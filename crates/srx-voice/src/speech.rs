@@ -52,6 +52,19 @@ impl HalfDuplexLeaseGuard {
         if self.active.is_some() {
             return Err(VoiceError::LeaseBusy);
         }
+        if grant.grant_id.0 == [0u8; 16] {
+            return Err(VoiceError::InvalidInput {
+                detail: "grant_id must not be all-zero".to_owned(),
+            });
+        }
+        if grant.owner_worker.trim().is_empty()
+            || grant.owner_worker.len() > 128
+            || grant.owner_worker.chars().any(char::is_control)
+        {
+            return Err(VoiceError::InvalidInput {
+                detail: "owner_worker must be 1..=128 non-control bytes".to_owned(),
+            });
+        }
         if grant.expires_ns <= now_ns {
             return Err(VoiceError::LeaseExpired);
         }
@@ -172,11 +185,19 @@ pub fn rerank_transcript_with_vocab(raw: &str, vocab: &VoiceVocab) -> String {
         .unwrap_or(MAX_VOICE_VOCAB_TERMS)
         .min(MAX_VOICE_VOCAB_TERMS);
     for (spoken, canonical) in vocab.aliases.iter().take(limit) {
-        if !spoken.trim().is_empty() {
+        if !spoken.trim().is_empty()
+            && canonical.len() <= 256
+            && !canonical.chars().any(char::is_control)
+        {
             text = replace_case_insensitive(&text, spoken, canonical, MAX_TRANSCRIPT_BYTES);
         }
     }
-    let terms: Vec<&String> = vocab.terms.iter().take(limit).collect();
+    let terms: Vec<&String> = vocab
+        .terms
+        .iter()
+        .take(limit)
+        .filter(|t| !t.is_empty() && t.len() <= 256 && !t.chars().any(char::is_control))
+        .collect();
     if terms.is_empty() {
         return text;
     }

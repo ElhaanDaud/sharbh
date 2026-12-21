@@ -62,8 +62,49 @@ impl From<OnnxError> for VoiceError {
     }
 }
 
+const MAX_ATTRIBUTION_BYTES: usize = 1_024;
+
+fn normalize_manifest_rel_path(raw: &str) -> Result<String, VoiceError> {
+    if raw.is_empty()
+        || raw.starts_with('/')
+        || raw.starts_with('\\')
+        || raw.contains('\\')
+        || raw.chars().any(char::is_control)
+        || raw.as_bytes().get(1) == Some(&b':')
+    {
+        return Err(VoiceError::InvalidInput {
+            detail: format!("invalid manifest artifact rel_path '{raw}'"),
+        });
+    }
+    let mut parts = Vec::new();
+    for seg in raw.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            return Err(VoiceError::InvalidInput {
+                detail: format!("parent traversal rejected in artifact rel_path '{raw}'"),
+            });
+        }
+        parts.push(seg);
+    }
+    if parts.is_empty() {
+        return Err(VoiceError::InvalidInput {
+            detail: format!("empty normalized artifact rel_path '{raw}'"),
+        });
+    }
+    Ok(parts.join("/"))
+}
+
 /// Allows strictly `MIT`, `Apache-2.0`, or attributed `CC-BY-4.0` external weights (`P-01`).
 pub fn validate_weight_license(license: &str, attribution: Option<&str>) -> Result<(), VoiceError> {
+    if let Some(attr) = attribution
+        && (attr.len() > MAX_ATTRIBUTION_BYTES || attr.chars().any(char::is_control))
+    {
+        return Err(VoiceError::InvalidInput {
+            detail: "attribution must be <= 1024 bytes without control characters".to_owned(),
+        });
+    }
     let trimmed = license.trim();
     match trimmed {
         "MIT" | "Apache-2.0" => Ok(()),
@@ -117,16 +158,18 @@ pub fn verify_voice_manifest(
     }
     let mut seen = BTreeSet::new();
     for artifact in &manifest.artifacts {
-        if !seen.insert(artifact.rel_path.as_str()) {
+        let norm_path = normalize_manifest_rel_path(&artifact.rel_path)?;
+        if artifact.expected_sha256 == [0u8; 32] {
             return Err(VoiceError::InvalidInput {
-                detail: format!("duplicate artifact rel_path '{}'", artifact.rel_path),
+                detail: format!("artifact '{norm_path}' has all-zero SHA-256 digest"),
             });
         }
-        let _ = guard.verify_artifact_sha256(
-            cache_dir,
-            &artifact.rel_path,
-            &artifact.expected_sha256,
-        )?;
+        if !seen.insert(norm_path.clone()) {
+            return Err(VoiceError::InvalidInput {
+                detail: format!("duplicate normalized artifact rel_path '{norm_path}'"),
+            });
+        }
+        let _ = guard.verify_artifact_sha256(cache_dir, &norm_path, &artifact.expected_sha256)?;
     }
     Ok(())
 }

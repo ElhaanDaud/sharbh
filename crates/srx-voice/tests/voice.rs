@@ -195,7 +195,7 @@ fn zero_gpl_g2p_half_duplex_lease_and_action_risk_barrier() {
         action_digest: digest,
         decision: ApprovalDecision::ApproveOnce,
         expires_ns: 100,
-        signature: HardwareSig::Ed25519([0u8; 64]),
+        signature: HardwareSig::Ed25519([0x11u8; 64]),
     };
     assert_eq!(
         evaluate_voice_action_barrier(
@@ -225,4 +225,181 @@ fn srx_voice_cli_self_test_passes() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("srx-voice self-test OK:"));
+}
+
+#[test]
+fn voice_hardening_rejects_zero_sigs_normalized_dups_bad_grants_and_ctrl_vocab() {
+    let draft = VoiceTranscriptDraft::from_transcript(
+        "echo ok".to_owned(),
+        9_000,
+        OnnxModelKind::ParakeetTdt06bInt8.model_id(),
+    );
+    let digest = ContentDigest([0xCD; 32]);
+    let base_receipt = ApprovalReceipt {
+        receipt_id: [0x55; 16],
+        host_node_id: [0u8; 32],
+        device_id: [1u8; 16],
+        session_id: SessionId([2u8; 16]),
+        request_id: [3u8; 16],
+        challenge_nonce: [4u8; 32],
+        card_display_digest: Sha256Digest([5u8; 32]),
+        action_digest: digest,
+        decision: ApprovalDecision::ApproveOnce,
+        expires_ns: 100,
+        signature: HardwareSig::Ed25519([0x11; 64]),
+    };
+
+    // Zero expected action digest fails closed.
+    assert!(matches!(
+        evaluate_voice_action_barrier(
+            &draft,
+            ActionRisk::ExternalMutation,
+            Some(&base_receipt),
+            ContentDigest([0u8; 32]),
+            10,
+            false
+        ),
+        Err(VoiceError::ApprovalReceiptInvalid)
+    ));
+
+    // Zero Ed25519 sig, invalid ECDSA DER, zero nonce/card/device/request IDs fail closed.
+    let mut bad_ed = base_receipt.clone();
+    bad_ed.signature = HardwareSig::Ed25519([0u8; 64]);
+    let mut bad_ecdsa_empty = base_receipt.clone();
+    bad_ecdsa_empty.signature = HardwareSig::EcdsaP256Der(Vec::new());
+    let mut bad_ecdsa_zero = base_receipt.clone();
+    bad_ecdsa_zero.signature = HardwareSig::EcdsaP256Der(vec![0u8; 16]);
+    let mut bad_nonce = base_receipt.clone();
+    bad_nonce.challenge_nonce = [0u8; 32];
+    let mut bad_card = base_receipt.clone();
+    bad_card.card_display_digest = Sha256Digest([0u8; 32]);
+    let mut bad_device = base_receipt.clone();
+    bad_device.device_id = [0u8; 16];
+    let mut bad_req = base_receipt.clone();
+    bad_req.request_id = [0u8; 16];
+    let mut bad_session_ttl = base_receipt.clone();
+    bad_session_ttl.decision = ApprovalDecision::AllowForSession {
+        grant_scope: "git:status".to_owned(),
+        ttl_s: 0,
+    };
+    let mut bad_session_ctrl = base_receipt;
+    bad_session_ctrl.decision = ApprovalDecision::AllowForSession {
+        grant_scope: "git\x07status".to_owned(),
+        ttl_s: 60,
+    };
+    for bad in [
+        bad_ed,
+        bad_ecdsa_empty,
+        bad_ecdsa_zero,
+        bad_nonce,
+        bad_card,
+        bad_device,
+        bad_req,
+        bad_session_ttl,
+        bad_session_ctrl,
+    ] {
+        assert!(matches!(
+            evaluate_voice_action_barrier(
+                &draft,
+                ActionRisk::ExternalMutation,
+                Some(&bad),
+                digest,
+                10,
+                false
+            ),
+            Err(VoiceError::ApprovalReceiptInvalid)
+        ));
+    }
+
+    // Attribution control chars rejected.
+    assert!(matches!(
+        validate_weight_license("CC-BY-4.0", Some("bad\x1battr")),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+
+    // Normalized duplicate manifest paths and all-zero digests fail closed.
+    let dir = std::env::temp_dir().join(format!("srx-voice-harden-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))
+            .unwrap_or_else(|e| panic!("chmod: {e}"));
+    }
+    let payload = b"onnx-harden";
+    std::fs::write(dir.join("model.onnx"), payload).unwrap_or_else(|e| panic!("write: {e}"));
+    let sha = compute_sha256(payload);
+    let dup_manifest = VoiceModelManifest {
+        model_kind: OnnxModelKind::SileroVad,
+        license: "MIT".to_owned(),
+        attribution: None,
+        artifacts: vec![
+            VoiceModelArtifact {
+                rel_path: "model.onnx".to_owned(),
+                expected_sha256: sha,
+            },
+            VoiceModelArtifact {
+                rel_path: "./model.onnx".to_owned(),
+                expected_sha256: sha,
+            },
+        ],
+    };
+    assert!(matches!(
+        verify_voice_manifest(&dup_manifest, &dir, 0o700, None),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+    let zero_manifest = VoiceModelManifest {
+        model_kind: OnnxModelKind::SileroVad,
+        license: "MIT".to_owned(),
+        attribution: None,
+        artifacts: vec![VoiceModelArtifact {
+            rel_path: "model.onnx".to_owned(),
+            expected_sha256: [0u8; 32],
+        }],
+    };
+    assert!(matches!(
+        verify_voice_manifest(&zero_manifest, &dir, 0o700, None),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+
+    // Zero grant_id and empty owner_worker rejected.
+    let mut guard = HalfDuplexLeaseGuard::new();
+    let zero_grant = ResourceGrant {
+        grant_id: LeaseId([0u8; 16]),
+        owner_worker: "srx-voice".to_owned(),
+        cpu_mb: 128,
+        vram_mb: 1024,
+        priority: 1,
+        expires_ns: 500,
+    };
+    assert!(matches!(
+        guard.acquire(zero_grant, 256, 10),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+    let empty_owner = ResourceGrant {
+        grant_id: LeaseId([2u8; 16]),
+        owner_worker: "   ".to_owned(),
+        cpu_mb: 128,
+        vram_mb: 1024,
+        priority: 1,
+        expires_ns: 500,
+    };
+    assert!(matches!(
+        guard.acquire(empty_owner, 256, 10),
+        Err(VoiceError::InvalidInput { .. })
+    ));
+
+    // Control-char aliases and terms are skipped during reranking.
+    let stt = OfflineParakeetPipeline::new(Some("check sharp".to_owned()));
+    let vocab = VoiceVocab {
+        terms: vec!["bad\x1bterm".to_owned()],
+        aliases: vec![("sharp".to_owned(), "evil\x07cmd".to_owned())],
+        max_terms: 64,
+    };
+    let text = stt
+        .transcribe_offline(&[1i16; 8], &vocab)
+        .unwrap_or_else(|e| panic!("stt: {e}"));
+    assert_eq!(text, "check sharp");
 }

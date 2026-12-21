@@ -133,7 +133,7 @@ fn run_self_test() -> Result<String, String> {
         action_digest: digest,
         decision: ApprovalDecision::ApproveOnce,
         expires_ns: 100,
-        signature: HardwareSig::Ed25519([0u8; 64]),
+        signature: HardwareSig::Ed25519([0x11u8; 64]),
     };
     match evaluate_voice_action_barrier(
         &draft,

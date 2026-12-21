@@ -18,14 +18,23 @@ fn contains_ci(haystack: &str, needle: &str) -> bool {
     haystack.to_ascii_lowercase().contains(needle)
 }
 
+fn has_disallowed_window_chars(s: &str) -> bool {
+    s.chars()
+        .any(|c| c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+}
+
 fn is_sharbh_owner(owner: &str, bundle_or_class: &str) -> bool {
+    let owner_base = owner.rsplit(['/', '\\']).next().unwrap_or(owner);
     for token in ["sharbh", "srx-ui", "srxd", "srx-computer", "srx"] {
-        if contains_ci(owner, token) || contains_ci(bundle_or_class, token) {
+        if contains_ci(owner, token)
+            || contains_ci(owner_base, token)
+            || contains_ci(bundle_or_class, token)
+        {
             // Avoid false positives like unrelated apps merely containing "srx" only when exact/delimited.
             if token != "srx" {
                 return true;
             }
-            let ol = owner.to_ascii_lowercase();
+            let ol = owner_base.to_ascii_lowercase();
             let bl = bundle_or_class.to_ascii_lowercase();
             if ol == "srx"
                 || ol == "srx.exe"
@@ -76,6 +85,12 @@ fn is_os_security_or_tcc_owner(owner: &str, bundle_or_class: &str, title: &str) 
 
 /// Returns a blocking error when `window` must never receive synthetic input (`INV-GUI-10`).
 pub fn is_blocked_window(window: &WindowInfo) -> Option<ComputerError> {
+    if has_disallowed_window_chars(&window.owner_app)
+        || has_disallowed_window_chars(&window.bundle_or_class_id)
+        || has_disallowed_window_chars(&window.title)
+    {
+        return Some(ComputerError::OsSecurityDialogBlocked(window.window_id));
+    }
     if window.is_cedar_approval_modal || contains_ci(&window.title, "cedar approval") {
         return Some(ComputerError::CedarModalPaused);
     }
@@ -176,12 +191,20 @@ impl ComputerSessionGate {
 
     /// Adds an operator-approved display identifier.
     pub fn allow_display(&mut self, display_id: u32) {
-        self.allowed_displays.insert(display_id);
+        if self.allowed_displays.contains(&display_id)
+            || self.allowed_displays.len() < MAX_ALLOWLIST_ENTRIES
+        {
+            self.allowed_displays.insert(display_id);
+        }
     }
 
     /// Adds an operator-approved VM identifier.
     pub fn allow_vm(&mut self, vm_id: String) {
-        if !vm_id.trim().is_empty() {
+        if !vm_id.trim().is_empty()
+            && vm_id.len() <= MAX_GRANT_ID_BYTES
+            && !vm_id.chars().any(char::is_control)
+            && (self.allowed_vms.contains(&vm_id) || self.allowed_vms.len() < MAX_ALLOWLIST_ENTRIES)
+        {
             self.allowed_vms.insert(vm_id);
         }
     }
@@ -277,6 +300,11 @@ impl ChordGuard {
         let InputEvent::KeyPress { key_code, mods } = *event else {
             return Ok(());
         };
+        if (mods & !VALID_MODS_MASK) != 0 {
+            return Err(ComputerError::DestructiveChordBlocked(
+                "InvalidModifierMask",
+            ));
+        }
         let eff = self.held_mods | mods;
         let has_meta = (eff & MOD_META) != 0;
         let has_alt = (eff & MOD_ALT) != 0;
@@ -294,6 +322,9 @@ impl ChordGuard {
         }
         if has_ctrl && has_alt && key_code == KEY_DELETE {
             return Err(ComputerError::DestructiveChordBlocked("Ctrl+Alt+Delete"));
+        }
+        if has_meta && key_code == KEY_DELETE {
+            return Err(ComputerError::DestructiveChordBlocked("Cmd+Delete"));
         }
         if has_meta && key_code == KEY_Q {
             return Err(ComputerError::DestructiveChordBlocked("Cmd+Q"));

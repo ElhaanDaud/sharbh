@@ -434,3 +434,64 @@ fn integration_dom_scrub_blocks_all_secrets_across_ipc_boundary()
     let _ = fs::remove_dir_all(&ws);
     Ok(())
 }
+
+#[test]
+fn design_hardening_strict_serde_and_bounded_open_source() -> Result<(), Box<dyn std::error::Error>>
+{
+    use srx_design::{
+        OverlayGridConfig, SanitizedDesignPayload, SourceNavigationTarget, open_source_in_editor,
+    };
+
+    let bad_grid =
+        r#"{"columns":12,"gutter_px":16.0,"margin_px":24.0,"baseline_px":8.0,"extra":1}"#;
+    assert!(serde_json::from_str::<OverlayGridConfig>(bad_grid).is_err());
+
+    let bad_rect = r#"{"x":0.0,"y":0.0,"width":10.0,"height":10.0,"extra":true}"#;
+    assert!(serde_json::from_str::<BoxRect>(bad_rect).is_err());
+
+    let bad_payload = r#"{"trust_rank":"UntrustedExternal","element_handle":"@e1","frame_epoch":1,"role":"button","tag_name":"button","css_selector":"button","css_token_diffs":[],"redaction_count":0,"raw_html":"<script>"}"#;
+    assert!(serde_json::from_str::<SanitizedDesignPayload>(bad_payload).is_err());
+
+    let ws = temp_dir("open-bounded")?;
+    let file_path = ws.join("sample.rs");
+    fs::write(&file_path, "fn main() {}\n")?;
+    let target = SourceNavigationTarget {
+        relative_path: PathBuf::from("sample.rs"),
+        canonical_path: file_path.clone(),
+        line: 0,
+        column: 0,
+        symbol_name: None,
+    };
+
+    assert!(matches!(
+        open_source_in_editor(&target, 0),
+        Err(DesignError::FileTooLarge { bytes: 0, limit: 0 })
+    ));
+    assert!(matches!(
+        open_source_in_editor(&target, 4),
+        Err(DesignError::FileTooLarge { limit: 4, .. })
+    ));
+    let (_buf, nav) = open_source_in_editor(&target, 1024)?;
+    assert_eq!(nav.line_preview, "fn main() {}");
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let link_path = ws.join("link.rs");
+        symlink(&file_path, &link_path)?;
+        let link_target = SourceNavigationTarget {
+            relative_path: PathBuf::from("link.rs"),
+            canonical_path: link_path,
+            line: 0,
+            column: 0,
+            symbol_name: None,
+        };
+        assert!(matches!(
+            open_source_in_editor(&link_target, 1024),
+            Err(DesignError::SymlinkRejected(_))
+        ));
+    }
+
+    let _ = fs::remove_dir_all(&ws);
+    Ok(())
+}

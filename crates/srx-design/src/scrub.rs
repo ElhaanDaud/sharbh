@@ -26,6 +26,7 @@ const REDACTED_MARKER: &str = "[REDACTED:SRX]";
 
 /// Optional 0-based generated bundle location captured by the browser inspector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct GeneratedSourceHint {
     pub generated_line: u32,
     pub generated_column: u32,
@@ -51,6 +52,7 @@ pub struct RawDomInspection {
 
 /// Sanitized single CSS property diff (`before != after`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CssTokenDiff {
     pub property: String,
     pub before: String,
@@ -59,6 +61,7 @@ pub struct CssTokenDiff {
 
 /// Workspace-relative source location returned to agents (never leaks host absolute paths).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SanitizedSourceLocation {
     pub relative_path: String,
     pub line: u32,
@@ -71,6 +74,7 @@ pub struct SanitizedSourceLocation {
 ///
 /// Structurally omits `raw_html`, `cookies`, `auth_headers`, raw `attributes`, and password text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SanitizedDesignPayload {
     pub trust_rank: TrustRank,
     pub element_handle: String,

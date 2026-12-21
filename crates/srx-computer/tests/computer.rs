@@ -373,3 +373,112 @@ fn srx_computer_cli_self_test_passes() {
         "stdout: {stdout}"
     );
 }
+
+#[test]
+fn computer_hardening_blocks_prefixed_srx_bidi_caps_bad_mods_and_origins() {
+    let mut gate = ComputerSessionGate::new();
+    gate.enable_with_operator_opt_in("grant-harden".to_owned())
+        .unwrap_or_else(|e| panic!("enable: {e}"));
+
+    let unix_srx = window(10, "/usr/local/bin/srx", "com.example.shell", "Main");
+    let win_srx = window(11, r"C:\bin\srx.exe", "com.example.shell", "Main");
+    let bidi_title = window(12, "Notes", "com.apple.Notes", "ok\u{202e}evil");
+    let ctrl_bundle = window(13, "Notes", "com.apple\x07Notes", "Todo");
+
+    assert_eq!(
+        gate.allow_window(&unix_srx),
+        Err(ComputerError::SharbhWindowBlocked(10))
+    );
+    assert_eq!(
+        gate.allow_window(&win_srx),
+        Err(ComputerError::SharbhWindowBlocked(11))
+    );
+    assert_eq!(
+        gate.allow_window(&bidi_title),
+        Err(ComputerError::OsSecurityDialogBlocked(12))
+    );
+    assert_eq!(
+        gate.allow_window(&ctrl_bundle),
+        Err(ComputerError::OsSecurityDialogBlocked(13))
+    );
+
+    // Display and VM allowlists enforce MAX_ALLOWLIST_ENTRIES and reject control chars.
+    for id in 0..300u32 {
+        gate.allow_display(id);
+    }
+    assert!(gate.is_display_allowed(0));
+    assert!(!gate.is_display_allowed(299));
+
+    gate.allow_vm("bad\x07vm".to_owned());
+    assert!(!gate.is_vm_allowed("bad\x07vm"));
+    gate.allow_vm("x".repeat(200));
+    assert!(!gate.is_vm_allowed(&"x".repeat(200)));
+    for id in 0..300u32 {
+        gate.allow_vm(format!("vm-{id}"));
+    }
+    assert!(gate.is_vm_allowed("vm-0"));
+    assert!(!gate.is_vm_allowed("vm-299"));
+
+    // Invalid modifier mask and Cmd+Delete fail closed.
+    let mut chord = ChordGuard::new();
+    assert_eq!(
+        chord.check_event(&InputEvent::KeyPress {
+            key_code: KEY_A,
+            mods: 0x80
+        }),
+        Err(ComputerError::DestructiveChordBlocked(
+            "InvalidModifierMask"
+        ))
+    );
+    assert_eq!(
+        chord.check_event(&InputEvent::KeyPress {
+            key_code: KEY_DELETE,
+            mods: MOD_META
+        }),
+        Err(ComputerError::DestructiveChordBlocked("Cmd+Delete"))
+    );
+
+    // Non-ASCII, double-slash, %20 origins and all-zero Ed25519 signatures fail closed.
+    let sk = SigningKey::from_bytes(&[0x33u8; 32]);
+    let vk = sk.verifying_key().to_bytes();
+    for bad_url in [
+        "https://github.com/Genymobile/scrcpy/releases//tag/v1",
+        "https://github.com/Genymobile/scrcpy/releases/tag/v1%20x",
+        "https://github.com/Genymobile/scrcpy/releases/tag/v1%0a",
+        "https://github.com/Genymobile/scrcpy/releases/tag/v1\u{00e9}",
+    ] {
+        let m = sign_helper_manifest(
+            &sk,
+            "scrcpy".to_owned(),
+            "3.1.0".to_owned(),
+            Sha256Digest([9u8; 32]),
+            bad_url.to_owned(),
+        );
+        assert!(matches!(
+            verify_helper_manifest(
+                EmulatorKind::AndroidScrcpy,
+                &m,
+                &vk,
+                DEFAULT_ALLOWLISTED_ORIGINS
+            ),
+            Err(ComputerError::UntrustedHelperOrigin(_))
+        ));
+    }
+    let mut zero_sig = sign_helper_manifest(
+        &sk,
+        "scrcpy".to_owned(),
+        "3.1.0".to_owned(),
+        Sha256Digest([9u8; 32]),
+        "https://github.com/Genymobile/scrcpy/releases/tag/v3.1.0".to_owned(),
+    );
+    zero_sig.ed25519_sig = [0u8; 64];
+    assert_eq!(
+        verify_helper_manifest(
+            EmulatorKind::AndroidScrcpy,
+            &zero_sig,
+            &vk,
+            DEFAULT_ALLOWLISTED_ORIGINS
+        ),
+        Err(ComputerError::HelperSignatureInvalid)
+    );
+}

@@ -45,6 +45,7 @@ impl OverlayMode {
 
 /// Finite, non-negative axis-aligned rectangle in CSS pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BoxRect {
     pub x: f64,
     pub y: f64,
@@ -88,6 +89,7 @@ impl BoxRect {
 
 /// Four-sided CSS box spacing in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BoxSpacing {
     pub top: f64,
     pub right: f64,
@@ -121,6 +123,7 @@ impl BoxSpacing {
 
 /// Grid overlay configuration for `OverlayMode::Grid`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OverlayGridConfig {
     pub columns: u16,
     pub gutter_px: f64,
@@ -171,6 +174,7 @@ pub enum GuideAxis {
 
 /// Single snapped alignment guide between a selected element and a sibling box.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct AlignmentGuide {
     pub axis: GuideAxis,
     pub position_px: f64,
@@ -181,6 +185,7 @@ pub struct AlignmentGuide {
 
 /// Computed box-model readout emitted when `OverlayMode::Dimensions` is active.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DimensionReadout {
     pub content: BoxRect,
     pub padding: BoxSpacing,

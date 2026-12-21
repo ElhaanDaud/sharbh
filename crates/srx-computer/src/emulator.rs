@@ -73,7 +73,9 @@ fn is_valid_version(version: &str) -> bool {
 
 fn origin_matches_allowlist(origin: &str, allowlist: &[&str]) -> bool {
     if !origin.starts_with("https://")
+        || !origin.is_ascii()
         || origin.len() > MAX_HELPER_ORIGIN_BYTES
+        || origin[8..].contains("//")
         || origin.contains('@')
         || origin.contains("..")
         || origin.contains('\\')
@@ -86,7 +88,7 @@ fn origin_matches_allowlist(origin: &str, allowlist: &[&str]) -> bool {
         return false;
     }
     let lower = origin.to_ascii_lowercase();
-    if ["%2e", "%2f", "%5c", "%00"]
+    if ["%2e", "%2f", "%5c", "%00", "%0a", "%0d", "%20"]
         .iter()
         .any(|enc| lower.contains(enc))
     {
@@ -137,7 +139,7 @@ pub fn verify_helper_manifest(
             manifest.allowlisted_origin.clone(),
         ));
     }
-    if pinned_verifying_key == &[0u8; 32] {
+    if pinned_verifying_key == &[0u8; 32] || manifest.ed25519_sig == [0u8; 64] {
         return Err(ComputerError::HelperSignatureInvalid);
     }
     let key = VerifyingKey::from_bytes(pinned_verifying_key)

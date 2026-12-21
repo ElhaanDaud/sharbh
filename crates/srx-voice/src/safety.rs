@@ -5,7 +5,18 @@
 //! require an explicit, unexpired, digest-bound [`ApprovalReceipt`].
 
 use crate::{MAX_TRANSCRIPT_BYTES, VoiceError};
-use srx_proto::{ActionRisk, ApprovalDecision, ApprovalReceipt, ContentDigest};
+use srx_proto::{ActionRisk, ApprovalDecision, ApprovalReceipt, ContentDigest, HardwareSig};
+
+const MAX_GRANT_SCOPE_BYTES: usize = 128;
+
+fn is_valid_hardware_sig(sig: &HardwareSig) -> bool {
+    match sig {
+        HardwareSig::Ed25519(bytes) => *bytes != [0u8; 64],
+        HardwareSig::EcdsaP256Der(der) => {
+            (8..=128).contains(&der.len()) && der.iter().any(|&b| b != 0)
+        }
+    }
+}
 
 /// Unconfirmed transcript draft produced by offline speech recognition.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,6 +80,9 @@ pub fn evaluate_voice_action_barrier(
             detail: "voice transcript contains disallowed control characters".to_owned(),
         });
     }
+    if expected_action_digest.0 == [0u8; 32] {
+        return Err(VoiceError::ApprovalReceiptInvalid);
+    }
     if risk < ActionRisk::ExternalMutation {
         return Ok(VoiceActionVerdict::StageDraftOnly);
     }
@@ -76,13 +90,26 @@ pub fn evaluate_voice_action_barrier(
         return Err(VoiceError::ApprovalReceiptRequired);
     };
     if receipt.receipt_id == [0u8; 16]
+        || receipt.device_id == [0u8; 16]
+        || receipt.request_id == [0u8; 16]
+        || receipt.challenge_nonce == [0u8; 32]
+        || receipt.card_display_digest.0 == [0u8; 32]
         || receipt.expires_ns <= now_ns
         || receipt.action_digest != expected_action_digest
+        || !is_valid_hardware_sig(&receipt.signature)
     {
         return Err(VoiceError::ApprovalReceiptInvalid);
     }
-    match receipt.decision {
-        ApprovalDecision::ApproveOnce | ApprovalDecision::AllowForSession { .. } => {
+    match &receipt.decision {
+        ApprovalDecision::ApproveOnce => Ok(VoiceActionVerdict::ApprovedWithReceipt {
+            receipt_id: receipt.receipt_id,
+        }),
+        ApprovalDecision::AllowForSession { grant_scope, ttl_s }
+            if !grant_scope.trim().is_empty()
+                && grant_scope.len() <= MAX_GRANT_SCOPE_BYTES
+                && !grant_scope.chars().any(char::is_control)
+                && *ttl_s > 0 =>
+        {
             Ok(VoiceActionVerdict::ApprovedWithReceipt {
                 receipt_id: receipt.receipt_id,
             })

@@ -9,11 +9,56 @@ use srx_webview::{
     BrowserProfileId, ElementRef, IsolatedWebviewEngine, WebviewIpcRequest, WebviewIpcResponse,
     dispatch_ipc_request,
 };
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::path::PathBuf;
 
 /// Maximum source file size loaded into `srx-editor::RopeBuffer` during Design Mode navigation.
 pub const MAX_EDITOR_OPEN_BYTES: usize = 4 * 1024 * 1024;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nofollow() -> i32 {
+    0x0100
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    any(target_arch = "aarch64", target_arch = "arm")
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o100000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o400000
+}
 
 /// Transport boundary keeping `srx-design` decoupled from OS WebView libraries.
 pub trait DesignWebviewTransport: Send + Sync {
@@ -59,6 +104,9 @@ pub fn open_source_in_editor(
     target: &SourceNavigationTarget,
     max_file_bytes: usize,
 ) -> Result<(RopeBuffer, EditorNavigationResult), DesignError> {
+    if max_file_bytes == 0 {
+        return Err(DesignError::FileTooLarge { bytes: 0, limit: 0 });
+    }
     let meta = fs::symlink_metadata(&target.canonical_path).map_err(|e| {
         DesignError::Io(format!(
             "stat source file {} failed: {e}",
@@ -76,19 +124,48 @@ pub fn open_source_in_editor(
             target.relative_path.display()
         )));
     }
-    let file_len = usize::try_from(meta.len()).unwrap_or(usize::MAX);
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow());
+    }
+    let mut file = opts.open(&target.canonical_path).map_err(|e| {
+        DesignError::Io(format!(
+            "open source file {} failed: {e}",
+            target.relative_path.display()
+        ))
+    })?;
+    let opened_meta = file.metadata().map_err(|e| {
+        DesignError::Io(format!(
+            "stat opened source file {} failed: {e}",
+            target.relative_path.display()
+        ))
+    })?;
+    if !opened_meta.file_type().is_file() {
+        return Err(DesignError::EditorNavigation(format!(
+            "source target is not a regular file: {}",
+            target.relative_path.display()
+        )));
+    }
+    let file_len = usize::try_from(opened_meta.len()).unwrap_or(usize::MAX);
     if file_len > max_file_bytes {
         return Err(DesignError::FileTooLarge {
             bytes: file_len,
             limit: max_file_bytes,
         });
     }
-    let bytes = fs::read(&target.canonical_path).map_err(|e| {
-        DesignError::Io(format!(
-            "read source file {} failed: {e}",
-            target.relative_path.display()
-        ))
-    })?;
+    let mut bytes = Vec::new();
+    (&mut file)
+        .take((max_file_bytes as u64).saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| {
+            DesignError::Io(format!(
+                "read source file {} failed: {e}",
+                target.relative_path.display()
+            ))
+        })?;
     if bytes.len() > max_file_bytes {
         return Err(DesignError::FileTooLarge {
             bytes: bytes.len(),
