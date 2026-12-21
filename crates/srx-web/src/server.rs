@@ -2,12 +2,14 @@
 
 use crate::daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, call_daemon_mcp_tool,
-    decide_daemon_approval, dispatch_daemon_work, fetch_daemon_worktree_diff, get_daemon_plan_item,
-    grant_daemon_mcp_tool, kill_daemon_session, list_daemon_plan_items, mutate_daemon_plan,
-    query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
-    query_daemon_swarm_events, read_daemon_session, revoke_daemon_mcp_tool, run_daemon_mcp_probe,
-    run_daemon_relay_probe, run_daemon_verify_self_test, sanitize_terminal_output,
-    spawn_daemon_session, start_daemon_loop, stream_daemon_swarm_events, update_daemon_run,
+    create_daemon_pair, create_daemon_run, create_daemon_worktree, decide_daemon_approval,
+    dispatch_daemon_work, fetch_daemon_worktree_diff, get_daemon_plan_item, grant_daemon_mcp_tool,
+    kill_daemon_session, list_daemon_gates, list_daemon_pairs, list_daemon_plan_items,
+    mutate_daemon_plan, query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
+    query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
+    revoke_daemon_mcp_tool, revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe,
+    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, start_daemon_loop,
+    stream_daemon_swarm_events, update_daemon_run, update_daemon_worktree_card,
     write_daemon_session,
 };
 use crate::error::WebError;
@@ -32,12 +34,13 @@ use srx_policy::{
     PolicyRequest, SecretMatcher,
 };
 use srx_proto::{
-    ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, LoopConfigDto,
-    LoopStartRequest, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq,
-    PairingTicket, PeerRole, PlanMutationOp, RunUpdateReq, SandboxTier, SessionId, SessionKillReq,
-    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SurfaceKind,
-    SwarmEventSubscribeRequest, TrustRank, WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec,
-    WorktreeDiffReq, WorktreeDiffResp,
+    ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, GateResolveReq,
+    LoopConfigDto, LoopStartRequest, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq,
+    McpRevokeReq, PairCreateReq, PairRevokeReq, PairingTicket, PeerRole, PlanMutationOp,
+    RunCreateReq, RunUpdateReq, SandboxTier, SessionId, SessionKillReq, SessionReadReq,
+    SessionReadResp, SessionSpawnReq, SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest,
+    TrustRank, WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -1504,6 +1507,698 @@ fn dispatch(
                         }
                     }
                 }
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/worktree/create") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_worktree_create",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can create worktrees.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let slug = form
+                .get("slug")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let branch = form
+                .get("branch")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let base_ref = form
+                .get("base_ref")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match create_daemon_worktree(
+                    sd,
+                    &WorktreeCreateReq {
+                        slug,
+                        branch,
+                        base_ref,
+                        cow_seed: false,
+                    },
+                ) {
+                    Ok(rec) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_worktree_create",
+                            &session.role,
+                            &rec.slug,
+                            "OK",
+                        );
+                        ("alert-ok", format!("Worktree '{}' created.", rec.slug))
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_worktree_create",
+                            &session.role,
+                            "form",
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/worktree/card") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_worktree_card",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden(
+                        "Only Operator sessions can update worktree cards.".to_owned(),
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let id = form
+                .get("worktree_id")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let state_raw = form.get("card_state").map(String::as_str).unwrap_or("");
+            let notice_res = match (&cfg.state_dir, parse_worktree_card_state(state_raw)) {
+                (Some(sd), Ok(card_state)) => {
+                    match update_daemon_worktree_card(sd, &WorktreeCardUpdateReq { id, card_state })
+                    {
+                        Ok(rec) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "daemon_worktree_card",
+                                &session.role,
+                                &format!("{} -> {}", rec.slug, rec.card_state.as_str()),
+                                "OK",
+                            );
+                            (
+                                "alert-ok",
+                                format!(
+                                    "Worktree '{}' moved to {}.",
+                                    rec.slug,
+                                    rec.card_state.as_str()
+                                ),
+                            )
+                        }
+                        Err(e) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "daemon_worktree_card",
+                                &session.role,
+                                "form",
+                                "DENY",
+                            );
+                            ("alert-bad", e.to_string())
+                        }
+                    }
+                }
+                (None, _) => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+                (Some(_), Err(e)) => ("alert-bad", e.to_string()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/worktree/remove") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_worktree_remove",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can remove worktrees.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let id = form
+                .get("worktree_id")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let force = form
+                .get("force")
+                .map(|v| matches!(v.as_str(), "1" | "true" | "on" | "yes"))
+                .unwrap_or(false);
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match remove_daemon_worktree(
+                    sd,
+                    &WorktreeRemoveReq {
+                        id: id.clone(),
+                        force,
+                    },
+                ) {
+                    Ok(()) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_worktree_remove",
+                            &session.role,
+                            &id,
+                            "OK",
+                        );
+                        ("alert-ok", format!("Worktree '{id}' removed."))
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_worktree_remove",
+                            &session.role,
+                            &id,
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/run/create") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_run_create",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can create runs.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let name = form
+                .get("name")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let worktree_id = form
+                .get("worktree_id")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let max_depth = form
+                .get("max_depth")
+                .map(String::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .and_then(|s| s.parse::<u32>().ok());
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match create_daemon_run(
+                    sd,
+                    &RunCreateReq {
+                        name,
+                        worktree_id,
+                        max_depth,
+                    },
+                ) {
+                    Ok(rec) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_run_create",
+                            &session.role,
+                            &rec.id,
+                            "OK",
+                        );
+                        (
+                            "alert-ok",
+                            format!("Run '{}' created ({}).", rec.name, rec.id),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_run_create",
+                            &session.role,
+                            "form",
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/gate/resolve") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_gate_resolve",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can resolve gates.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let gate_id = form
+                .get("gate_id")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let decision = form
+                .get("decision")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let note = form
+                .get("note")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match resolve_daemon_gate(
+                    sd,
+                    &GateResolveReq {
+                        gate_id: gate_id.clone(),
+                        actor: "web-operator".to_owned(),
+                        decision: decision.clone(),
+                        note,
+                    },
+                ) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_gate_resolve",
+                            &session.role,
+                            &format!("{} -> {}", resp.gate.id, decision),
+                            "OK",
+                        );
+                        (
+                            "alert-ok",
+                            format!(
+                                "Gate '{}' resolved (conflict={}).",
+                                resp.gate.id, resp.conflict
+                            ),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_gate_resolve",
+                            &session.role,
+                            &gate_id,
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/pair/create") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_pair_create",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can pair devices.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let surface = form
+                .get("surface")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_else(|| "tv".to_owned());
+            let ttl_secs = form
+                .get("ttl_secs")
+                .map(String::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .and_then(|s| s.parse::<u32>().ok());
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match create_daemon_pair(sd, &PairCreateReq { surface, ttl_secs }) {
+                    Ok(pair) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_pair_create",
+                            &session.role,
+                            &pair.surface,
+                            "OK",
+                        );
+                        (
+                            "alert-ok",
+                            format!(
+                                "One-time {} pairing ticket (not saved): {}",
+                                pair.surface, pair.ticket_code
+                            ),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_pair_create",
+                            &session.role,
+                            "form",
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/pair/revoke") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_pair_revoke",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can revoke devices.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let device_id = form
+                .get("device_id")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match revoke_daemon_pair(
+                    sd,
+                    &PairRevokeReq {
+                        device_id: device_id.clone(),
+                    },
+                ) {
+                    Ok(()) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_pair_revoke",
+                            &session.role,
+                            &device_id,
+                            "OK",
+                        );
+                        ("alert-ok", format!("Paired device '{device_id}' revoked."))
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_pair_revoke",
+                            &session.role,
+                            &device_id,
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
                 None => (
                     "alert-warn",
                     "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
@@ -3570,6 +4265,490 @@ fn dispatch(
                 }
             }
         }
+        ("POST", "/api/v1/daemon/worktrees") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_worktree_create",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can create worktrees.".to_owned(),
+                ));
+            }
+            let parsed: Result<WorktreeCreateReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid worktree create JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                create_daemon_worktree(sd, &req_body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_worktree_create",
+                        &session.role,
+                        &rec.slug,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_worktree_create",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/worktrees/card") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_worktree_card",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can update worktree cards.".to_owned(),
+                ));
+            }
+            let parsed: Result<WorktreeCardUpdateReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid worktree card JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                update_daemon_worktree_card(sd, &req_body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_worktree_card",
+                        &session.role,
+                        &format!("{} -> {}", rec.slug, rec.card_state.as_str()),
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_worktree_card",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/worktrees/remove") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_worktree_remove",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can remove worktrees.".to_owned(),
+                ));
+            }
+            let parsed: Result<WorktreeRemoveReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid worktree remove JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                remove_daemon_worktree(sd, &req_body)
+            }) {
+                Ok(()) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_worktree_remove",
+                        &session.role,
+                        "api",
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!({ "removed": true }))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_worktree_remove",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/runs") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_run_create",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can create runs.".to_owned(),
+                ));
+            }
+            let parsed: Result<RunCreateReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid run create JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                create_daemon_run(sd, &req_body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_run_create",
+                        &session.role,
+                        &rec.id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_run_create",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("GET", "/api/v1/daemon/gates") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let Some(run_id) = req.query.get("run_id").map(String::as_str) else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "Missing required query parameter 'run_id'.".to_owned(),
+                ));
+            };
+            match &cfg.state_dir {
+                Some(sd) => match list_daemon_gates(sd, run_id) {
+                    Ok(gates) => HttpResponse::json(200, json!(gates)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("POST", "/api/v1/daemon/gates/resolve") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_gate_resolve",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can resolve gates.".to_owned(),
+                ));
+            }
+            let parsed: Result<GateResolveReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid gate resolve JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                resolve_daemon_gate(sd, &req_body)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_gate_resolve",
+                        &session.role,
+                        &resp.gate.id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_gate_resolve",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("GET", "/api/v1/daemon/pairs") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            match &cfg.state_dir {
+                Some(sd) => match list_daemon_pairs(sd) {
+                    Ok(pairs) => HttpResponse::json(200, json!(pairs)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("POST", "/api/v1/daemon/pairs") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_pair_create",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can pair devices.".to_owned(),
+                ));
+            }
+            let parsed: Result<PairCreateReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid pair create JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                create_daemon_pair(sd, &req_body)
+            }) {
+                Ok(pair) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_pair_create",
+                        &session.role,
+                        &pair.surface,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(pair))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_pair_create",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/pairs/revoke") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_pair_revoke",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can revoke devices.".to_owned(),
+                ));
+            }
+            let parsed: Result<PairRevokeReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid pair revoke JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                revoke_daemon_pair(sd, &req_body)
+            }) {
+                Ok(()) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_pair_revoke",
+                        &session.role,
+                        "api",
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!({ "revoked": true }))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_pair_revoke",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
         ("POST", "/api/v1/daemon/verify/self-test") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
@@ -4835,6 +6014,18 @@ fn bearer_token(headers: &BTreeMap<String, String>) -> Option<&str> {
         .and_then(|v| v.strip_prefix("Bearer "))
         .map(str::trim)
         .filter(|s| !s.is_empty())
+}
+
+fn parse_worktree_card_state(raw: &str) -> Result<WorktreeCardState, WebError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "todo" => Ok(WorktreeCardState::Todo),
+        "in-progress" | "in_progress" => Ok(WorktreeCardState::InProgress),
+        "in-review" | "in_review" => Ok(WorktreeCardState::InReview),
+        "completed" | "done" => Ok(WorktreeCardState::Completed),
+        other => Err(WebError::BadRequest(format!(
+            "Invalid worktree card_state '{other}'."
+        ))),
+    }
 }
 
 fn parse_web_action_risk(raw: &str) -> Result<ActionRisk, WebError> {

@@ -4,7 +4,12 @@
 mod unix_e2e_web_daemon_tests {
     use serde_json::{Value, json};
     use sha2::{Digest, Sha256};
-    use srx_proto::{ActionRisk, EgressTier, McpCallReq, McpGrantReq, McpRevokeReq};
+    use srx_proto::{
+        ActionRisk, CMD_GATE_CREATE, EgressTier, GateCreateReq, GateRecord, GateResolveReq,
+        LocalRpcClient, McpCallReq, McpGrantReq, McpRevokeReq, PairCreateReq, PairRevokeReq,
+        RunCreateReq, SocketPlane, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq,
+        WorktreeRemoveReq,
+    };
     use srx_web::{WebSecurityConfig, WebServer};
     use std::fs;
     use std::io::{Read, Write};
@@ -906,6 +911,424 @@ done\n",
         );
         let _ = h.join();
         assert_eq!(post_revoke.status, 400, "{}", post_revoke.body);
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
+
+    #[test]
+    fn live_srxd_worktree_run_gate_and_pair_parity_e2e() {
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("ps");
+        let work_dir = temp_dir("pw");
+
+        // Initialize a real Git repo so CMD_WORKTREE_CREATE/REMOVE work live.
+        let status = Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(&work_dir)
+            .status()
+            .unwrap_or_else(|e| panic!("git init: {e}"));
+        assert!(status.success());
+        for (k, v) in [
+            ("user.name", "Sharbh Test"),
+            ("user.email", "test@sharbh.dev"),
+        ] {
+            let st = Command::new("git")
+                .args(["config", k, v])
+                .current_dir(&work_dir)
+                .status()
+                .unwrap_or_else(|e| panic!("git config {k}: {e}"));
+            assert!(st.success());
+        }
+        fs::write(work_dir.join("README.md"), "base\n")
+            .unwrap_or_else(|e| panic!("write README: {e}"));
+        assert!(
+            Command::new("git")
+                .args(["add", "README.md"])
+                .current_dir(&work_dir)
+                .status()
+                .unwrap_or_else(|e| panic!("git add: {e}"))
+                .success()
+        );
+        assert!(
+            Command::new("git")
+                .args(["commit", "-q", "-m", "init"])
+                .current_dir(&work_dir)
+                .status()
+                .unwrap_or_else(|e| panic!("git commit: {e}"))
+                .success()
+        );
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock_path = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock_path.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(50));
+        }
+        assert!(sock_path.exists(), "srxd client.sock did not appear");
+
+        let server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                root_dir: None,
+                workspace_dir: Some(work_dir.clone()),
+                state_dir: Some(state_dir.clone()),
+                relay_urls: Vec::new(),
+                egress: EgressTier::AirgapLocal,
+                allow_remote: false,
+            })
+            .unwrap_or_else(|e| panic!("bind web server: {e}")),
+        );
+        let addr = server.local_addr();
+
+        // Pair Operator and Observer sessions.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_page = send_http(addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(op_page.status, 200);
+        let op_token = extract_form_token(&op_page.body);
+        let op_bearer = format!("Bearer {op_token}");
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let inv = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/invite",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"role":"Observer","ttl_secs":60}"#,
+        );
+        let _ = h.join();
+        assert_eq!(inv.status, 200);
+        let iv: Value = serde_json::from_str(&inv.body).unwrap_or_else(|e| panic!("inv json: {e}"));
+        let handoff = iv["handoff_path"].as_str().unwrap_or("").to_owned();
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_page = send_http(addr, "POST", &handoff, &[], "");
+        let _ = h.join();
+        assert_eq!(obs_page.status, 200);
+        let obs_token = extract_form_token(&obs_page.body);
+        let obs_bearer = format!("Bearer {obs_token}");
+
+        // 1. Observer RBAC guards return 403 on all new JSON API and HTML form mutations.
+        for api_path in [
+            "/api/v1/daemon/worktrees",
+            "/api/v1/daemon/worktrees/card",
+            "/api/v1/daemon/worktrees/remove",
+            "/api/v1/daemon/runs",
+            "/api/v1/daemon/gates/resolve",
+            "/api/v1/daemon/pairs",
+            "/api/v1/daemon/pairs/revoke",
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let resp = send_http(
+                addr,
+                "POST",
+                api_path,
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Authorization", &obs_bearer),
+                ],
+                "{}",
+            );
+            let _ = h.join();
+            assert_eq!(resp.status, 403, "{api_path}: {}", resp.body);
+        }
+        let obs_form = format!("session_token={obs_token}");
+        for form_path in [
+            "/workspace/daemon/worktree/create",
+            "/workspace/daemon/worktree/card",
+            "/workspace/daemon/worktree/remove",
+            "/workspace/daemon/run/create",
+            "/workspace/daemon/gate/resolve",
+            "/workspace/daemon/pair/create",
+            "/workspace/daemon/pair/revoke",
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let resp = send_http(
+                addr,
+                "POST",
+                form_path,
+                &[("Content-Type", "application/x-www-form-urlencoded")],
+                &obs_form,
+            );
+            let _ = h.join();
+            assert_eq!(resp.status, 403, "{form_path}: {}", resp.body);
+        }
+
+        // 2. Worktree lifecycle (create JSON -> card JSON -> card HTML form -> remove JSON).
+        let wt_create_body = serde_json::to_string(&WorktreeCreateReq {
+            slug: "wt-web".to_owned(),
+            branch: None,
+            base_ref: None,
+            cow_seed: false,
+        })
+        .unwrap_or_else(|e| panic!("serialize wt create: {e}"));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let wt_create = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/worktrees",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &wt_create_body,
+        );
+        let _ = h.join();
+        assert_eq!(wt_create.status, 200, "{}", wt_create.body);
+        let wt_json: Value = serde_json::from_str(&wt_create.body).unwrap_or_default();
+        let wt_id = wt_json["id"].as_str().unwrap_or("").to_owned();
+        assert!(!wt_id.is_empty());
+
+        let wt_card_body = serde_json::to_string(&WorktreeCardUpdateReq {
+            id: wt_id.clone(),
+            card_state: WorktreeCardState::InProgress,
+        })
+        .unwrap_or_else(|e| panic!("serialize wt card: {e}"));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let wt_card = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/worktrees/card",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &wt_card_body,
+        );
+        let _ = h.join();
+        assert_eq!(wt_card.status, 200, "{}", wt_card.body);
+        assert!(wt_card.body.contains("in-progress"));
+
+        let wt_card_form =
+            format!("session_token={op_token}&worktree_id={wt_id}&card_state=in-review");
+        let h = spawn_one_shot(Arc::clone(&server));
+        let wt_form_resp = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/worktree/card",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &wt_card_form,
+        );
+        let _ = h.join();
+        assert_eq!(wt_form_resp.status, 200, "{}", wt_form_resp.body);
+        assert!(!wt_form_resp.body.to_ascii_lowercase().contains("<script"));
+        assert!(!wt_form_resp.body.to_ascii_lowercase().contains("style=\""));
+        assert!(wt_form_resp.body.contains("in-review"));
+
+        let wt_rm_body = serde_json::to_string(&WorktreeRemoveReq {
+            id: wt_id.clone(),
+            force: true,
+        })
+        .unwrap_or_else(|e| panic!("serialize wt rm: {e}"));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let wt_rm = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/worktrees/remove",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &wt_rm_body,
+        );
+        let _ = h.join();
+        assert_eq!(wt_rm.status, 200, "{}", wt_rm.body);
+        assert!(wt_rm.body.contains("\"removed\":true"));
+
+        // 3. Run create + Gate create (via UDS) -> list (Operator & Observer) -> resolve (Operator).
+        let run_body = serde_json::to_string(&RunCreateReq {
+            name: "web-parity-run".to_owned(),
+            worktree_id: None,
+            max_depth: Some(2),
+        })
+        .unwrap_or_else(|e| panic!("serialize run create: {e}"));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let run_resp = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/runs",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &run_body,
+        );
+        let _ = h.join();
+        assert_eq!(run_resp.status, 200, "{}", run_resp.body);
+        let run_json: Value = serde_json::from_str(&run_resp.body).unwrap_or_default();
+        let run_id = run_json["id"].as_str().unwrap_or("").to_owned();
+        assert!(!run_id.is_empty());
+
+        let mut rpc = LocalRpcClient::connect(&sock_path, SocketPlane::Client)
+            .unwrap_or_else(|e| panic!("connect srxd client.sock: {e}"));
+        let gate_req_bytes = serde_json::to_vec(&GateCreateReq {
+            run_id: run_id.clone(),
+            task_id: None,
+            question: "Ship web parity?".to_owned(),
+            options: vec!["approve".to_owned(), "reject".to_owned()],
+        })
+        .unwrap_or_else(|e| panic!("serialize gate create: {e}"));
+        let gate_raw = rpc
+            .call_raw(CMD_GATE_CREATE, gate_req_bytes)
+            .unwrap_or_else(|e| panic!("gate create rpc: {e}"));
+        let created_gate: GateRecord =
+            serde_json::from_slice(&gate_raw).unwrap_or_else(|e| panic!("decode gate: {e}"));
+
+        for bearer in [&op_bearer, &obs_bearer] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let gl = send_http(
+                addr,
+                "GET",
+                &format!("/api/v1/daemon/gates?run_id={run_id}"),
+                &[("Authorization", bearer)],
+                "",
+            );
+            let _ = h.join();
+            assert_eq!(gl.status, 200, "{}", gl.body);
+            assert!(gl.body.contains("Ship web parity?"));
+        }
+
+        let resolve_body = serde_json::to_string(&GateResolveReq {
+            gate_id: created_gate.id.clone(),
+            actor: "web-operator".to_owned(),
+            decision: "approve".to_owned(),
+            note: Some("verified".to_owned()),
+        })
+        .unwrap_or_else(|e| panic!("serialize gate resolve: {e}"));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let gr = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/gates/resolve",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &resolve_body,
+        );
+        let _ = h.join();
+        assert_eq!(gr.status, 200, "{}", gr.body);
+        let gr_json: Value = serde_json::from_str(&gr.body).unwrap_or_default();
+        assert_eq!(gr_json["conflict"], false);
+        assert_eq!(gr_json["gate"]["status"], "resolved");
+
+        // 4. Pair lifecycle + strict ticket_code redaction across lists, snapshots, and /tv.
+        let pair_body = serde_json::to_string(&PairCreateReq {
+            surface: "tv".to_owned(),
+            ttl_secs: Some(120),
+        })
+        .unwrap_or_else(|e| panic!("serialize pair create: {e}"));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let pr = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/pairs",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &pair_body,
+        );
+        let _ = h.join();
+        assert_eq!(pr.status, 200, "{}", pr.body);
+        let pj: Value = serde_json::from_str(&pr.body).unwrap_or_default();
+        let pair_id = pj["id"].as_str().unwrap_or("").to_owned();
+        let ticket_code = pj["ticket_code"].as_str().unwrap_or("").to_owned();
+        assert!(!pair_id.is_empty());
+        assert!(!ticket_code.is_empty());
+
+        for bearer in [&op_bearer, &obs_bearer] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let pl = send_http(
+                addr,
+                "GET",
+                "/api/v1/daemon/pairs",
+                &[("Authorization", bearer)],
+                "",
+            );
+            let _ = h.join();
+            assert_eq!(pl.status, 200, "{}", pl.body);
+            assert!(
+                !pl.body.contains(&ticket_code),
+                "leaked ticket_code in pairs"
+            );
+
+            let h = spawn_one_shot(Arc::clone(&server));
+            let snap = send_http(
+                addr,
+                "GET",
+                "/api/v1/daemon/snapshot",
+                &[("Authorization", bearer)],
+                "",
+            );
+            let _ = h.join();
+            assert_eq!(snap.status, 200, "{}", snap.body);
+            assert!(
+                !snap.body.contains(&ticket_code),
+                "leaked ticket_code in snapshot"
+            );
+        }
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let tv = send_http(addr, "GET", "/tv", &[], "");
+        let _ = h.join();
+        assert_eq!(tv.status, 200);
+        assert!(!tv.body.contains(&ticket_code), "leaked ticket_code in /tv");
+        assert!(!tv.body.to_ascii_lowercase().contains("<form"));
+        assert!(!tv.body.to_ascii_lowercase().contains("<script"));
+        assert!(!tv.body.to_ascii_lowercase().contains("style=\""));
+
+        let revoke_body = serde_json::to_string(&PairRevokeReq {
+            device_id: pair_id.clone(),
+        })
+        .unwrap_or_else(|e| panic!("serialize pair revoke: {e}"));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let prv = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/pairs/revoke",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &revoke_body,
+        );
+        let _ = h.join();
+        assert_eq!(prv.status, 200, "{}", prv.body);
+        assert!(prv.body.contains("\"revoked\":true"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let pl_after = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/pairs",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(pl_after.status, 200, "{}", pl_after.body);
+        let pa_json: Value = serde_json::from_str(&pl_after.body).unwrap_or_default();
+        let revoked_entry = pa_json
+            .as_array()
+            .and_then(|arr| arr.iter().find(|p| p["id"] == pair_id));
+        assert_eq!(
+            revoked_entry.and_then(|e| e["revoked"].as_bool()),
+            Some(true)
+        );
 
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);

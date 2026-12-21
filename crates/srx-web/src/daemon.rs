@@ -6,14 +6,16 @@ use crate::error::WebError;
 use serde::Serialize;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
-    ApprovalDecideReq, IndexStatusResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse,
-    McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp,
-    McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PendingApprovalRecord,
-    PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp,
-    RelayStatusResp, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent,
-    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
-    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    ApprovalDecideReq, GateRecord, GateResolveReq, GateResolveResp, IndexStatusResp,
+    LiveSessionInfo, LoopStartRequest, LoopStartResponse, McpCallReq, McpCallResp, McpGrantDto,
+    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
+    McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
+    PendingApprovalRecord, PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
+    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq,
+    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest,
+    SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
+    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -167,6 +169,67 @@ fn validate_identifier(val: &str, label: &str) -> Result<(), WebError> {
     Ok(())
 }
 
+const MAX_GATE_OPTIONS: usize = 8;
+const MAX_REF_BYTES: usize = 256;
+
+fn sanitize_gate_record(gate: &mut GateRecord) {
+    gate.id = sanitize_inline_label(&gate.id, MAX_ID_BYTES);
+    gate.run_id = sanitize_inline_label(&gate.run_id, MAX_ID_BYTES);
+    gate.task_id = gate
+        .task_id
+        .take()
+        .map(|t| sanitize_inline_label(&t, MAX_ID_BYTES));
+    gate.question = sanitize_inline_label(&gate.question, MAX_WORKER_SUMMARY_BYTES);
+    gate.options.truncate(MAX_GATE_OPTIONS);
+    gate.options = gate
+        .options
+        .iter()
+        .map(|o| sanitize_inline_label(o, MAX_ID_BYTES))
+        .collect();
+    gate.decision = gate
+        .decision
+        .take()
+        .map(|d| sanitize_inline_label(&d, MAX_ID_BYTES));
+    gate.resolved_by = gate
+        .resolved_by
+        .take()
+        .map(|a| sanitize_inline_label(&a, MAX_ID_BYTES));
+    gate.note = gate
+        .note
+        .take()
+        .map(|n| sanitize_inline_label(&n, MAX_NOTE_BYTES));
+}
+
+fn sanitize_pair_record(pair: &mut PairedDeviceRecord, redact_ticket: bool) {
+    pair.id = sanitize_inline_label(&pair.id, MAX_ID_BYTES);
+    pair.surface = sanitize_inline_label(&pair.surface, 32);
+    if redact_ticket {
+        pair.ticket_code = String::new();
+    } else {
+        pair.ticket_code = sanitize_inline_label(&pair.ticket_code, MAX_ID_BYTES);
+    }
+}
+
+fn validate_optional_ref(val: Option<&str>, label: &str) -> Result<(), WebError> {
+    if let Some(raw) = val
+        && (raw.trim().is_empty() || raw.len() > MAX_REF_BYTES || raw.chars().any(char::is_control))
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid {label}: must be 1..={MAX_REF_BYTES} bytes with no control characters."
+        )));
+    }
+    Ok(())
+}
+
+fn validate_pair_surface(surface: &str) -> Result<(), WebError> {
+    if !matches!(surface, "mobile" | "tablet" | "tv" | "web" | "desktop") {
+        return Err(WebError::BadRequest(format!(
+            "Invalid pair surface '{surface}'. Expected mobile, tablet, tv, web, or desktop."
+        )));
+    }
+    Ok(())
+}
+
 fn validate_approval_req(req: &ApprovalDecideReq) -> Result<(), WebError> {
     validate_identifier(&req.approval_id, "approval_id")?;
     validate_identifier(&req.actor, "actor")?;
@@ -284,6 +347,8 @@ pub struct DaemonSnapshot {
     pub relay_status: Option<RelayStatusResp>,
     pub mcp_status: Option<McpStatusResp>,
     pub mcp_grants: Vec<McpGrantDto>,
+    pub gates: Vec<GateRecord>,
+    pub paired_devices: Vec<PairedDeviceRecord>,
     pub swarm_events: Vec<SwarmPushEvent>,
 }
 
@@ -715,26 +780,30 @@ mod unix {
     use super::{
         DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PLAN_BODY_BYTES, MAX_PLAN_LABEL_BYTES,
         MAX_PLAN_LIST_ITEMS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES,
-        MAX_WORKTREE_DIFF_BYTES, sanitize_inline_label, sanitize_mcp_call, sanitize_mcp_grant,
-        sanitize_mcp_grants_list, sanitize_mcp_probe, sanitize_mcp_status,
-        sanitize_terminal_output, truncate_utf8_bytes,
+        MAX_WORKTREE_DIFF_BYTES, sanitize_gate_record, sanitize_inline_label, sanitize_mcp_call,
+        sanitize_mcp_grant, sanitize_mcp_grants_list, sanitize_mcp_probe, sanitize_mcp_status,
+        sanitize_pair_record, sanitize_terminal_output, truncate_utf8_bytes,
     };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
     use srx_proto::{
-        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_CALL,
-        CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
-        CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_RUN_UPDATE,
+        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE,
+        CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
+        CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
+        CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
         CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-        CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-        IndexStatusResp, LiveSessionInfo, LocalRpcClient, McpCallReq, McpCallResp, McpGrantDto,
-        McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-        McpRevokeResp, McpStatusResp, PendingApprovalRecord, PlanGetRequest, PlanGetResponse,
+        CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
+        CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, GateListReq, GateRecord,
+        GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo, LocalRpcClient,
+        McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp,
+        McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PairCreateReq,
+        PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest, PlanGetResponse,
         PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
-        RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
-        SessionWriteReq, SocketPlane, VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq,
-        WorktreeDiffResp, WorktreeRecord, rpc_kind,
+        RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
+        SessionSpawnReq, SessionWriteReq, SocketPlane, VerifySelfTestResp, VerifyStatusResp,
+        WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
+        WorktreeRecord, WorktreeRemoveReq, rpc_kind,
     };
     use std::os::unix::fs::FileTypeExt;
     use std::path::{Component, Path};
@@ -869,6 +938,29 @@ mod unix {
                 resp.grants
             })
             .unwrap_or_default();
+        let mut gates = Vec::new();
+        for run in &runs {
+            if gates.len() >= MAX_DAEMON_ITEMS {
+                break;
+            }
+            if let Ok(body) = serde_json::to_vec(&GateListReq {
+                run_id: run.id.clone(),
+            }) && let Ok(mut run_gates) =
+                call_json::<Vec<GateRecord>>(&mut client, CMD_GATE_LIST, &body)
+            {
+                for g in &mut run_gates {
+                    sanitize_gate_record(g);
+                }
+                gates.extend(run_gates);
+            }
+        }
+        gates.truncate(MAX_DAEMON_ITEMS);
+        let mut paired_devices: Vec<PairedDeviceRecord> =
+            call_json(&mut client, CMD_PAIR_LIST, &[]).unwrap_or_default();
+        paired_devices.truncate(MAX_DAEMON_ITEMS);
+        for pair in &mut paired_devices {
+            sanitize_pair_record(pair, true);
+        }
         let swarm_events = drain_swarm_events_on_client(
             &mut client,
             &srx_proto::SwarmEventSubscribeRequest {
@@ -890,6 +982,8 @@ mod unix {
             relay_status,
             mcp_status,
             mcp_grants,
+            gates,
+            paired_devices,
             swarm_events,
         }
     }
@@ -915,6 +1009,111 @@ mod unix {
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid run update payload: {e}")))?;
         call_json(&mut client, CMD_RUN_UPDATE, &body)
+    }
+
+    pub fn create_worktree(
+        state_dir: &Path,
+        req: &WorktreeCreateReq,
+    ) -> Result<WorktreeRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid worktree create payload: {e}")))?;
+        let mut rec: WorktreeRecord = call_json(&mut client, CMD_WORKTREE_CREATE, &body)?;
+        rec.slug = sanitize_inline_label(&rec.slug, MAX_ID_BYTES);
+        rec.branch = sanitize_inline_label(&rec.branch, 256);
+        Ok(rec)
+    }
+
+    pub fn update_worktree_card(
+        state_dir: &Path,
+        req: &WorktreeCardUpdateReq,
+    ) -> Result<WorktreeRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid worktree card payload: {e}")))?;
+        let mut rec: WorktreeRecord = call_json(&mut client, CMD_WORKTREE_UPDATE_CARD, &body)?;
+        rec.slug = sanitize_inline_label(&rec.slug, MAX_ID_BYTES);
+        rec.branch = sanitize_inline_label(&rec.branch, 256);
+        Ok(rec)
+    }
+
+    pub fn remove_worktree(state_dir: &Path, req: &WorktreeRemoveReq) -> Result<(), WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid worktree remove payload: {e}")))?;
+        client.call_raw(CMD_WORKTREE_REMOVE, body).map_err(|e| {
+            let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+            WebError::BadRequest(format!("srxd worktree remove error: {msg}"))
+        })?;
+        Ok(())
+    }
+
+    pub fn create_run(state_dir: &Path, req: &RunCreateReq) -> Result<RunRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid run create payload: {e}")))?;
+        let mut rec: RunRecord = call_json(&mut client, CMD_RUN_CREATE, &body)?;
+        rec.name = sanitize_inline_label(&rec.name, MAX_ID_BYTES);
+        Ok(rec)
+    }
+
+    pub fn list_gates(state_dir: &Path, run_id: &str) -> Result<Vec<GateRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&GateListReq {
+            run_id: run_id.to_owned(),
+        })
+        .map_err(|e| WebError::BadRequest(format!("Invalid gate list payload: {e}")))?;
+        let mut gates: Vec<GateRecord> = call_json(&mut client, CMD_GATE_LIST, &body)?;
+        gates.truncate(MAX_DAEMON_ITEMS);
+        for g in &mut gates {
+            sanitize_gate_record(g);
+        }
+        Ok(gates)
+    }
+
+    pub fn resolve_gate(
+        state_dir: &Path,
+        req: &GateResolveReq,
+    ) -> Result<GateResolveResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid gate resolve payload: {e}")))?;
+        let mut resp: GateResolveResp = call_json(&mut client, CMD_GATE_RESOLVE, &body)?;
+        sanitize_gate_record(&mut resp.gate);
+        Ok(resp)
+    }
+
+    pub fn list_pairs(state_dir: &Path) -> Result<Vec<PairedDeviceRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut pairs: Vec<PairedDeviceRecord> = call_json(&mut client, CMD_PAIR_LIST, &[])?;
+        pairs.truncate(MAX_DAEMON_ITEMS);
+        for pair in &mut pairs {
+            sanitize_pair_record(pair, true);
+        }
+        Ok(pairs)
+    }
+
+    pub fn create_pair(
+        state_dir: &Path,
+        req: &PairCreateReq,
+    ) -> Result<PairedDeviceRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid pair create payload: {e}")))?;
+        let mut pair: PairedDeviceRecord = call_json(&mut client, CMD_PAIR_CREATE, &body)?;
+        sanitize_pair_record(&mut pair, false);
+        Ok(pair)
+    }
+
+    pub fn revoke_pair(state_dir: &Path, req: &PairRevokeReq) -> Result<(), WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid pair revoke payload: {e}")))?;
+        client.call_raw(CMD_PAIR_REVOKE, body).map_err(|e| {
+            let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+            WebError::BadRequest(format!("srxd pair revoke error: {msg}"))
+        })?;
+        Ok(())
     }
 
     pub fn list_plan_items(state_dir: &Path) -> Result<PlanListResponse, WebError> {
@@ -1620,6 +1819,175 @@ pub fn call_daemon_mcp_tool(state_dir: &Path, req: &McpCallReq) -> Result<McpCal
     #[cfg(unix)]
     {
         unix::call_mcp_tool(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Creates an isolated Git worktree card (`CMD_WORKTREE_CREATE`) on `srxd`.
+pub fn create_daemon_worktree(
+    state_dir: &Path,
+    req: &WorktreeCreateReq,
+) -> Result<WorktreeRecord, WebError> {
+    validate_identifier(&req.slug, "slug")?;
+    validate_optional_ref(req.branch.as_deref(), "branch")?;
+    validate_optional_ref(req.base_ref.as_deref(), "base_ref")?;
+    #[cfg(unix)]
+    {
+        unix::create_worktree(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Updates the Kanban card state of one worktree (`CMD_WORKTREE_UPDATE_CARD`) on `srxd`.
+pub fn update_daemon_worktree_card(
+    state_dir: &Path,
+    req: &WorktreeCardUpdateReq,
+) -> Result<WorktreeRecord, WebError> {
+    validate_identifier(&req.id, "id")?;
+    #[cfg(unix)]
+    {
+        unix::update_worktree_card(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Removes an isolated Git worktree (`CMD_WORKTREE_REMOVE`) on `srxd`.
+pub fn remove_daemon_worktree(state_dir: &Path, req: &WorktreeRemoveReq) -> Result<(), WebError> {
+    validate_identifier(&req.id, "id")?;
+    #[cfg(unix)]
+    {
+        unix::remove_worktree(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Creates a new orchestration run (`CMD_RUN_CREATE`) on `srxd`.
+pub fn create_daemon_run(state_dir: &Path, req: &RunCreateReq) -> Result<RunRecord, WebError> {
+    validate_identifier(&req.name, "name")?;
+    if let Some(wt) = req.worktree_id.as_deref() {
+        validate_identifier(wt, "worktree_id")?;
+    }
+    #[cfg(unix)]
+    {
+        unix::create_run(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists decision gates for one orchestration run (`CMD_GATE_LIST`) from `srxd`.
+pub fn list_daemon_gates(state_dir: &Path, run_id: &str) -> Result<Vec<GateRecord>, WebError> {
+    validate_identifier(run_id, "run_id")?;
+    #[cfg(unix)]
+    {
+        unix::list_gates(state_dir, run_id)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, run_id);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Resolves an open decision gate (`CMD_GATE_RESOLVE`) on `srxd`.
+pub fn resolve_daemon_gate(
+    state_dir: &Path,
+    req: &GateResolveReq,
+) -> Result<GateResolveResp, WebError> {
+    validate_identifier(&req.gate_id, "gate_id")?;
+    validate_identifier(&req.actor, "actor")?;
+    validate_identifier(&req.decision, "decision")?;
+    if let Some(note) = req.note.as_deref()
+        && (note.len() > MAX_NOTE_BYTES || note.chars().any(char::is_control))
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid note: must be <= {MAX_NOTE_BYTES} bytes with no control characters."
+        )));
+    }
+    #[cfg(unix)]
+    {
+        unix::resolve_gate(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists paired devices with `ticket_code` redacted (`CMD_PAIR_LIST`) from `srxd`.
+pub fn list_daemon_pairs(state_dir: &Path) -> Result<Vec<PairedDeviceRecord>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_pairs(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Creates a short-lived device pairing record (`CMD_PAIR_CREATE`) on `srxd`.
+pub fn create_daemon_pair(
+    state_dir: &Path,
+    req: &PairCreateReq,
+) -> Result<PairedDeviceRecord, WebError> {
+    validate_pair_surface(&req.surface)?;
+    #[cfg(unix)]
+    {
+        unix::create_pair(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Revokes a paired device (`CMD_PAIR_REVOKE`) on `srxd`.
+pub fn revoke_daemon_pair(state_dir: &Path, req: &PairRevokeReq) -> Result<(), WebError> {
+    validate_identifier(&req.device_id, "device_id")?;
+    #[cfg(unix)]
+    {
+        unix::revoke_pair(state_dir, req)
     }
     #[cfg(not(unix))]
     {

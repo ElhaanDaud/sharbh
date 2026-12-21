@@ -13,7 +13,7 @@ use crate::workspace::{
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvFocusProfile, TvSanitizedView, canonical_wallboard_grid};
 use srx_policy::PolicyDecision;
-use srx_proto::{EgressTier, SessionReadResp, WorktreeDiffResp};
+use srx_proto::{EgressTier, GateStatus, SessionReadResp, WorktreeCardState, WorktreeDiffResp};
 
 /// Canonical 11-family Trinity registry: `(slug, display_name, dark_id, light_id)`.
 pub const TRINITY_FAMILIES: &[(&str, &str, ThemeId, ThemeId)] = &[
@@ -1290,6 +1290,107 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     if run_rows.is_empty() {
         run_rows.push_str("<p class=\"badge\">No orchestration runs active.</p>");
     }
+    let create_run_form = if is_operator && view.daemon.connected {
+        format!(
+            "<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/run/create\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input class=\"input\" type=\"text\" name=\"name\" placeholder=\"run-name\" required>\
+<button class=\"btn btn-primary\" type=\"submit\">Create Run</button></form>"
+        )
+    } else {
+        String::new()
+    };
+    let create_wt_form = if is_operator && view.daemon.connected {
+        format!(
+            "<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/worktree/create\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input class=\"input\" type=\"text\" name=\"slug\" placeholder=\"wt-slug\" required>\
+<button class=\"btn btn-primary\" type=\"submit\">Create Worktree</button></form>"
+        )
+    } else {
+        String::new()
+    };
+    let mut gate_rows = String::new();
+    for gate in &view.daemon.gates {
+        let decision_suffix = gate
+            .decision
+            .as_deref()
+            .map(|d| format!(" · {}", html_escape(d)))
+            .unwrap_or_default();
+        let status_label = match gate.status {
+            GateStatus::Open => "open",
+            GateStatus::Resolved => "resolved",
+        };
+        let controls = if is_operator && gate.status == GateStatus::Open {
+            let fallback = ["approve".to_owned(), "reject".to_owned()];
+            let opts: &[String] = if gate.options.is_empty() {
+                &fallback
+            } else {
+                &gate.options
+            };
+            let mut btns = String::new();
+            for opt in opts.iter().take(3) {
+                let opt_esc = html_escape(opt);
+                btns.push_str(&format!(
+                    "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/gate/resolve\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"gate_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"decision\" value=\"{opt_esc}\">\
+<button class=\"btn\" type=\"submit\">{opt_esc}</button></form>",
+                    html_escape(&gate.id),
+                ));
+            }
+            format!("<div class=\"pills\">{btns}</div>")
+        } else {
+            format!("<span class=\"badge\">{status_label}{decision_suffix}</span>")
+        };
+        gate_rows.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{}</span></span>{controls}</div>",
+            html_escape(&gate.id),
+            html_escape(&gate.question),
+        ));
+    }
+    if gate_rows.is_empty() {
+        gate_rows.push_str("<p class=\"badge\">No decision gates.</p>");
+    }
+    let pair_tv_form = if is_operator && view.daemon.connected {
+        format!(
+            "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pair/create\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"surface\" value=\"tv\">\
+<input type=\"hidden\" name=\"ttl_secs\" value=\"120\">\
+<button class=\"btn\" type=\"submit\">Pair TV (Read-Only)</button></form>"
+        )
+    } else {
+        String::new()
+    };
+    let mut pair_rows = String::new();
+    for pair in &view.daemon.paired_devices {
+        let state_label = if pair.revoked { "Revoked" } else { "Active" };
+        let revoke_btn = if is_operator && !pair.revoked {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pair/revoke\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"device_id\" value=\"{}\">\
+<button class=\"btn\" type=\"submit\">Revoke</button></form>",
+                html_escape(&pair.id),
+            )
+        } else {
+            String::new()
+        };
+        pair_rows.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{state_label}</span></span>{revoke_btn}</div>",
+            html_escape(&pair.surface),
+        ));
+    }
+    if pair_rows.is_empty() {
+        pair_rows.push_str("<p class=\"badge\">No paired devices.</p>");
+    }
     let mut wt_rows = String::new();
     for wt in &view.daemon.worktrees {
         let diff_btn = if view.daemon.connected {
@@ -1304,8 +1405,34 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         } else {
             String::new()
         };
+        let next_state = match wt.card_state {
+            WorktreeCardState::Todo => "in-progress",
+            WorktreeCardState::InProgress => "in-review",
+            WorktreeCardState::InReview => "completed",
+            WorktreeCardState::Completed => "todo",
+        };
+        let op_wt_btns = if is_operator && view.daemon.connected {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/worktree/card\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"worktree_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"card_state\" value=\"{next_state}\">\
+<button class=\"btn\" type=\"submit\">Next State</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/worktree/remove\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"worktree_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"force\" value=\"true\">\
+<button class=\"btn\" type=\"submit\">Remove</button></form>",
+                html_escape(&wt.id),
+                html_escape(&wt.id),
+            )
+        } else {
+            String::new()
+        };
         wt_rows.push_str(&format!(
-            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{}</span></span><div class=\"pills\"><span class=\"badge\">{}</span>{diff_btn}</div></div>",
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{}</span></span><div class=\"pills\"><span class=\"badge\">{}</span>{diff_btn}{op_wt_btns}</div></div>",
             html_escape(&wt.slug),
             html_escape(&wt.branch),
             html_escape(wt.card_state.as_str()),
@@ -1718,11 +1845,15 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <p>{}</p>\
 <div class=\"grid grid-2\">\n\
 <div><h3>Approvals</h3><div class=\"audit-list\">{approval_rows}</div></div>\n\
-<div><h3>Runs</h3><div class=\"audit-list\">{run_rows}</div></div>\n\
+<div><h3>Runs</h3>{create_run_form}<div class=\"audit-list\">{run_rows}</div></div>\n\
+</div>\n\
+<div class=\"grid grid-2 card-spacer\">\n\
+<div><h3>Decision Gates</h3><div class=\"audit-list\">{gate_rows}</div></div>\n\
+<div><h3>Paired Devices</h3>{pair_tv_form}<div class=\"audit-list\">{pair_rows}</div></div>\n\
 </div>\n\
 {worker_summary_html}\
 {swarm_feed_html}\
-<div class=\"card-spacer\"><h3>Worktrees</h3><div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
+<div class=\"card-spacer\"><h3>Worktrees</h3>{create_wt_form}<div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
 <div class=\"card-spacer\"><h3>Live PTY Terminal Console</h3>{spawn_pty_form}<div class=\"audit-list\">{pty_rows}</div>{active_pty_html}</div>\
 </div>\n",
         html_escape(&view.daemon.status_message),
