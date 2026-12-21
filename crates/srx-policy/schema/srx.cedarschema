@@ -57,7 +57,7 @@ namespace Srx {
            EgressHttp, InjectSecret, PromoteTier, ConfirmDestructive,
            InvokeTool, CallMcp, CallA2a, ReadProvenance,
            SuppressFinding, IngestInbox, MountWidget, ReadWallboard,
-           MutatePlan, DispatchPlanTask appliesTo {
+           MutatePlan, DispatchPlanTask, PqcKem, PqcSign, Entropy appliesTo {
         principal: [User, Agent, Worker, Plugin, Peer],
         resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
         context: SecurityContext

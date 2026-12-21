@@ -48,48 +48,81 @@ pub fn validate_sni_hostname(host: &str) -> Result<(), RelayError> {
     Ok(())
 }
 
-/// Parses the SNI `server_name` extension from a TLS `ClientHello` record without decrypting anything.
+enum ClientHelloState {
+    Complete(String),
+    NeedMoreBytes,
+}
+
+/// Parses the SNI `server_name` extension from one or more TLS `0x16` `ClientHello` records without decrypting anything.
 pub fn parse_client_hello_sni(buf: &[u8]) -> Result<String, RelayError> {
-    if buf.len() > MAX_ALLOWED_CLIENT_HELLO_BYTES {
+    match try_parse_client_hello_sni(buf, MAX_ALLOWED_CLIENT_HELLO_BYTES)? {
+        ClientHelloState::Complete(sni) => Ok(sni),
+        ClientHelloState::NeedMoreBytes => Err(RelayError::ConfigInvalid {
+            detail: "truncated TLS ClientHello record".to_owned(),
+        }),
+    }
+}
+
+fn try_parse_client_hello_sni(buf: &[u8], max_bytes: usize) -> Result<ClientHelloState, RelayError> {
+    if buf.len() > max_bytes {
         return Err(RelayError::ConfigInvalid {
             detail: "ClientHello exceeds 4096-byte cap".to_owned(),
         });
     }
-    if buf.len() < 5 {
-        return Err(RelayError::ConfigInvalid {
-            detail: "incomplete TLS record header".to_owned(),
-        });
-    }
-    if buf[0] != 0x16 || buf[1] != 0x03 {
-        return Err(RelayError::ConfigInvalid {
-            detail: "expected TLS handshake record".to_owned(),
-        });
-    }
-    let record_len = u16::from_be_bytes([buf[3], buf[4]]) as usize;
-    if record_len + 5 > MAX_ALLOWED_CLIENT_HELLO_BYTES {
-        return Err(RelayError::ConfigInvalid {
-            detail: "TLS record length exceeds 4096-byte cap".to_owned(),
-        });
-    }
-    if buf.len() < 5 + record_len {
-        return Err(RelayError::ConfigInvalid {
-            detail: "truncated TLS ClientHello record".to_owned(),
-        });
-    }
+    let mut offset = 0usize;
+    let mut reassembled = Vec::new();
+    while offset < buf.len() {
+        if buf.len() - offset < 5 {
+            return Ok(ClientHelloState::NeedMoreBytes);
+        }
+        if buf[offset] != 0x16 || buf[offset + 1] != 0x03 {
+            return Err(RelayError::ConfigInvalid {
+                detail: "expected TLS handshake record".to_owned(),
+            });
+        }
+        let record_len = u16::from_be_bytes([buf[offset + 3], buf[offset + 4]]) as usize;
+        if record_len == 0 {
+            return Err(RelayError::ConfigInvalid {
+                detail: "empty TLS handshake record".to_owned(),
+            });
+        }
+        let record_end = offset.saturating_add(5).saturating_add(record_len);
+        if record_end > max_bytes {
+            return Err(RelayError::ConfigInvalid {
+                detail: "TLS record length exceeds 4096-byte cap".to_owned(),
+            });
+        }
+        if buf.len() < record_end {
+            return Ok(ClientHelloState::NeedMoreBytes);
+        }
+        reassembled.extend_from_slice(&buf[offset + 5..record_end]);
+        offset = record_end;
 
-    let hs = &buf[5..5 + record_len];
-    if hs.len() < 4 || hs[0] != 0x01 {
-        return Err(RelayError::ConfigInvalid {
-            detail: "expected TLS ClientHello handshake".to_owned(),
-        });
+        if reassembled.len() >= 4 {
+            if reassembled[0] != 0x01 {
+                return Err(RelayError::ConfigInvalid {
+                    detail: "expected TLS ClientHello handshake".to_owned(),
+                });
+            }
+            let hs_len = ((reassembled[1] as usize) << 16)
+                | ((reassembled[2] as usize) << 8)
+                | (reassembled[3] as usize);
+            let total_hs = 4usize.saturating_add(hs_len);
+            if total_hs > max_bytes {
+                return Err(RelayError::ConfigInvalid {
+                    detail: "ClientHello body exceeds cap".to_owned(),
+                });
+            }
+            if reassembled.len() >= total_hs {
+                let sni = parse_client_hello_body_sni(&reassembled[4..total_hs])?;
+                return Ok(ClientHelloState::Complete(sni));
+            }
+        }
     }
-    let hs_len = ((hs[1] as usize) << 16) | ((hs[2] as usize) << 8) | (hs[3] as usize);
-    if hs.len() < 4 + hs_len {
-        return Err(RelayError::ConfigInvalid {
-            detail: "truncated ClientHello body".to_owned(),
-        });
-    }
-    let body = &hs[4..4 + hs_len];
+    Ok(ClientHelloState::NeedMoreBytes)
+}
+
+fn parse_client_hello_body_sni(body: &[u8]) -> Result<String, RelayError> {
     let mut pos = 0usize;
     // client_version (2) + random (32)
     pos = advance(body, pos, 34)?;
@@ -203,6 +236,66 @@ pub fn build_test_client_hello(sni: &str) -> Vec<u8> {
     record
 }
 
+/// Builds a synthetic TLS 1.3 `ClientHello` carrying an `X25519MLKEM768` (`0x11EC`) `key_share`
+/// extension split across one or more `0x16` handshake records (for PQC SNI tests).
+pub fn build_test_pqc_client_hello(
+    sni: &str,
+    key_share_bytes: usize,
+    max_record_payload: usize,
+) -> Vec<u8> {
+    let sni_bytes = sni.as_bytes();
+    let mut ext = Vec::with_capacity(20 + key_share_bytes + sni_bytes.len());
+
+    // Extension 0x0033 (key_share) with named group 0x11EC (X25519MLKEM768).
+    let entry_len = 4usize.saturating_add(key_share_bytes);
+    let ks_ext_len = 2usize.saturating_add(entry_len);
+    ext.extend_from_slice(&0x0033u16.to_be_bytes());
+    ext.extend_from_slice(&(ks_ext_len as u16).to_be_bytes());
+    ext.extend_from_slice(&(entry_len as u16).to_be_bytes());
+    ext.extend_from_slice(&0x11ECu16.to_be_bytes());
+    ext.extend_from_slice(&(key_share_bytes as u16).to_be_bytes());
+    ext.resize(ext.len().saturating_add(key_share_bytes), 0x5Au8);
+
+    // Extension 0x0000 (server_name).
+    ext.extend_from_slice(&0x0000u16.to_be_bytes());
+    let ext_len = (5 + sni_bytes.len()) as u16;
+    ext.extend_from_slice(&ext_len.to_be_bytes());
+    let list_len = (3 + sni_bytes.len()) as u16;
+    ext.extend_from_slice(&list_len.to_be_bytes());
+    ext.push(0x00);
+    ext.extend_from_slice(&(sni_bytes.len() as u16).to_be_bytes());
+    ext.extend_from_slice(sni_bytes);
+
+    let mut body = Vec::with_capacity(64 + ext.len());
+    body.extend_from_slice(&[0x03, 0x03]); // TLS 1.2 legacy version
+    body.extend_from_slice(&[0xAA; 32]); // random
+    body.push(0x00); // session_id length
+    body.extend_from_slice(&2u16.to_be_bytes()); // cipher_suites len
+    body.extend_from_slice(&[0x13, 0x02]); // TLS_AES_256_GCM_SHA384
+    body.push(0x01); // compression len
+    body.push(0x00); // null compression
+    body.extend_from_slice(&(ext.len() as u16).to_be_bytes());
+    body.extend_from_slice(&ext);
+
+    let hs_len = body.len();
+    let mut hs = Vec::with_capacity(4 + hs_len);
+    hs.push(0x01);
+    hs.push(((hs_len >> 16) & 0xff) as u8);
+    hs.push(((hs_len >> 8) & 0xff) as u8);
+    hs.push((hs_len & 0xff) as u8);
+    hs.extend_from_slice(&body);
+
+    let chunk_size = max_record_payload.max(1);
+    let mut records = Vec::new();
+    for chunk in hs.chunks(chunk_size) {
+        records.push(0x16);
+        records.extend_from_slice(&[0x03, 0x01]);
+        records.extend_from_slice(&(chunk.len() as u16).to_be_bytes());
+        records.extend_from_slice(chunk);
+    }
+    records
+}
+
 struct StreamSlotGuard {
     active: Arc<AtomicU32>,
 }
@@ -267,38 +360,32 @@ impl BlindTlsRelayServer {
         let mut filled = 0usize;
 
         let target_sni = tokio::time::timeout(timeout, async {
-            while filled < 5 {
+            loop {
+                if filled >= self.config.max_client_hello_bytes {
+                    return Err(RelayError::ConfigInvalid {
+                        detail: "ClientHello exceeds configured cap".to_owned(),
+                    });
+                }
                 let n = inbound
                     .read(&mut buf[filled..])
                     .await
                     .map_err(|e| RelayError::Io(e.to_string()))?;
                 if n == 0 {
                     return Err(RelayError::ConfigInvalid {
-                        detail: "EOF before TLS record header".to_owned(),
+                        detail: if filled < 5 {
+                            "EOF before TLS record header".to_owned()
+                        } else {
+                            "EOF inside TLS ClientHello".to_owned()
+                        },
                     });
                 }
                 filled += n;
-            }
-            let record_len = u16::from_be_bytes([buf[3], buf[4]]) as usize;
-            let needed = 5usize.saturating_add(record_len);
-            if needed > self.config.max_client_hello_bytes {
-                return Err(RelayError::ConfigInvalid {
-                    detail: "ClientHello exceeds configured cap".to_owned(),
-                });
-            }
-            while filled < needed {
-                let n = inbound
-                    .read(&mut buf[filled..needed])
-                    .await
-                    .map_err(|e| RelayError::Io(e.to_string()))?;
-                if n == 0 {
-                    return Err(RelayError::ConfigInvalid {
-                        detail: "EOF inside TLS ClientHello".to_owned(),
-                    });
+                if let ClientHelloState::Complete(sni) =
+                    try_parse_client_hello_sni(&buf[..filled], self.config.max_client_hello_bytes)?
+                {
+                    return Ok(sni);
                 }
-                filled += n;
             }
-            parse_client_hello_sni(&buf[..needed])
         })
         .await
         .map_err(|_| RelayError::ConfigInvalid {

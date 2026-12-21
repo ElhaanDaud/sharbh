@@ -399,5 +399,33 @@ fn proxy_airgap_kdf_floor_and_ca_file_lifecycle() -> Result<(), Box<dyn std::err
     assert!(std::path::Path::new(&ca_path).is_file());
     sup.stop_session(cfg.session_id)?;
     assert!(!std::path::Path::new(&ca_path).exists());
+
+    // ADR-0010: TLS 1.3-only outbound config constructs cleanly with ring + webpki-roots.
+    let _pqc_cfg = srx_sandbox::proxy_server::build_pqc_strict_rustls_client_config()?;
     Ok(())
+}
+
+#[test]
+fn g17_7_streaming_scrubber_detects_armored_pqc_keys_across_chunk_splits() {
+    let mut sk_scrubber = StreamingSecretScrubber::new();
+    assert!(matches!(sk_scrubber.push_chunk(b"export SRX-PQC-"), ScrubStatus::Clean));
+    assert!(matches!(
+        sk_scrubber.push_chunk(b"SK1:canarydeadbeef0123456789"),
+        ScrubStatus::SecretFound { .. }
+    ));
+
+    let mut wrap_scrubber = StreamingSecretScrubber::new();
+    assert!(matches!(wrap_scrubber.push_chunk(b"key=SRX-PQC-WR"), ScrubStatus::Clean));
+    assert!(matches!(
+        wrap_scrubber.push_chunk(b"AP1:canary9876543210fedcba"),
+        ScrubStatus::SecretFound { .. }
+    ));
+
+    let (redacted_sk, count_sk) = sk_scrubber.redact("SRX-PQC-SK1:canarydeadbeef0123456789");
+    assert_eq!(count_sk, 1);
+    assert_eq!(redacted_sk, "[REDACTED:SRX]");
+
+    let (redacted_wrap, count_wrap) = wrap_scrubber.redact("SRX-PQC-WRAP1:canary9876543210fedcba");
+    assert_eq!(count_wrap, 1);
+    assert_eq!(redacted_wrap, "[REDACTED:SRX]");
 }

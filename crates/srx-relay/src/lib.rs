@@ -21,7 +21,8 @@ pub use push::{
     verify_push_box_envelope,
 };
 pub use sni::{
-    BlindTlsRelayServer, build_test_client_hello, parse_client_hello_sni, validate_sni_hostname,
+    BlindTlsRelayServer, build_test_client_hello, build_test_pqc_client_hello,
+    parse_client_hello_sni, validate_sni_hostname,
 };
 
 /// Typed errors emitted by `srx-relay` (`specs/collab.md` Section 6.2).

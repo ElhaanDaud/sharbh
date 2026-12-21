@@ -3,7 +3,8 @@ use srx_proto::{ActionRisk, EgressTier, PairingTicket, PeerRole, PushEventKind, 
 use srx_relay::{
     BlindTlsRelayServer, BridgeSession, InMemoryRelayHub, MAX_PAIRING_TTL_NS, RelayConfig,
     RelayError, RelayPushTransport, SseFanoutHub, build_test_client_hello,
-    clear_event_signing_bytes, connect_via_http_proxy, connect_via_socks5_domain,
+    build_test_pqc_client_hello, clear_event_signing_bytes, connect_via_http_proxy,
+    connect_via_socks5_domain,
     pairing_ticket_signing_bytes, parse_client_hello_sni, seal_push_box,
 };
 use std::sync::Arc;
@@ -432,4 +433,87 @@ async fn relay_hardening_replay_proxy_smuggling_config_and_sse() {
         text,
         "id: 1\ndata: ok\ndata: \ndata: event: spoof\ndata: data: evil\n\n"
     );
+}
+
+#[tokio::test]
+async fn adr0010_pqc_1216b_single_and_multi_record_sni_forward() {
+    let single = build_test_pqc_client_hello("pqc1.srx.local", 1216, 4096);
+    assert_eq!(
+        parse_client_hello_sni(&single).unwrap_or_else(|e| panic!("single pqc sni: {e}")),
+        "pqc1.srx.local"
+    );
+
+    let multi = build_test_pqc_client_hello("pqc2.srx.local", 1216, 512);
+    assert_eq!(
+        parse_client_hello_sni(&multi).unwrap_or_else(|e| panic!("multi pqc sni: {e}")),
+        "pqc2.srx.local"
+    );
+    // Verify 3 TLS 0x16 records were generated (1,216 B key share + framing split at 512 B).
+    let mut rec_count = 0usize;
+    let mut pos = 0usize;
+    while pos < multi.len() {
+        assert_eq!(multi[pos], 0x16);
+        let len = u16::from_be_bytes([multi[pos + 3], multi[pos + 4]]) as usize;
+        pos += 5 + len;
+        rec_count += 1;
+    }
+    assert_eq!(rec_count, 3);
+    assert_eq!(pos, multi.len());
+
+    // Oversized > 4,096 B fragmented ClientHello fails closed.
+    let oversized = build_test_pqc_client_hello("pqc3.srx.local", 4000, 1024);
+    assert!(parse_client_hello_sni(&oversized).is_err());
+
+    // Stream multi-record ClientHello in 64-byte TCP chunks through BlindTlsRelayServer.
+    let expected_len = multi.len();
+    let echo_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind echo: {e}"));
+    let echo_addr = echo_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("echo addr: {e}"));
+    tokio::spawn(async move {
+        if let Ok((mut s, _)) = echo_listener.accept().await {
+            let mut buf = vec![0u8; expected_len];
+            if s.read_exact(&mut buf).await.is_ok() {
+                let _ = s.write_all(&buf).await;
+            }
+        }
+    });
+
+    let cfg = RelayConfig {
+        handshake_timeout_ms: 500,
+        ..RelayConfig::default()
+    };
+    let relay = BlindTlsRelayServer::new(cfg).unwrap_or_else(|e| panic!("relay new: {e}"));
+    relay
+        .register_route("pqc2.srx.local", echo_addr)
+        .await
+        .unwrap_or_else(|e| panic!("register route: {e}"));
+    let relay_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind relay: {e}"));
+    let relay_addr = relay_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("relay addr: {e}"));
+    let relay_bg = relay.clone();
+    tokio::spawn(async move {
+        let _ = relay_bg.serve(relay_listener).await;
+    });
+
+    let mut client = TcpStream::connect(relay_addr)
+        .await
+        .unwrap_or_else(|e| panic!("connect relay: {e}"));
+    for chunk in multi.chunks(64) {
+        client
+            .write_all(chunk)
+            .await
+            .unwrap_or_else(|e| panic!("write chunk: {e}"));
+    }
+    let mut echoed = vec![0u8; multi.len()];
+    client
+        .read_exact(&mut echoed)
+        .await
+        .unwrap_or_else(|e| panic!("read echoed: {e}"));
+    assert_eq!(echoed, multi);
 }

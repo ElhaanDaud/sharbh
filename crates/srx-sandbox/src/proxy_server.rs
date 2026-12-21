@@ -115,6 +115,21 @@ pub fn build_rustls_client_config() -> Result<rustls::ClientConfig, SandboxError
         .pipe_ok()
 }
 
+/// Builds a TLS 1.3-only `rustls::ClientConfig` for PQC-enforcing outbound connections (`ADR-0010`).
+pub fn build_pqc_strict_rustls_client_config() -> Result<rustls::ClientConfig, SandboxError> {
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    // `deny.toml` pins `ring` over `aws-lc-rs` in default builds.
+    #[allow(deprecated)]
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    rustls::ClientConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("rustls TLS 1.3 failed: {e}")))?
+        .with_root_certificates(roots)
+        .with_no_client_auth()
+        .pipe_ok()
+}
+
 trait PipeOk: Sized {
     fn pipe_ok(self) -> Result<Self, SandboxError> {
         Ok(self)

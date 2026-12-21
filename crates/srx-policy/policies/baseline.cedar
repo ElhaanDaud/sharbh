@@ -271,6 +271,31 @@ forbid (
     !(context.targetIsPinnedLlmProvider && context.actionRisk == 3)
 };
 
+// Invariant 10 (`ADR-0010`): Block tainted PqcKem and PqcSign without approval or declassification.
+@id("inv-10-pqc-tainted-sign-or-kem")
+forbid (
+    principal,
+    action in [
+        Srx::Action::"PqcKem",
+        Srx::Action::"PqcSign"
+    ],
+    resource
+) when {
+    context.actionConsumesTaintedInput &&
+    !context.humanApproved &&
+    !context.declassified
+};
+
+// Invariant 10a (`ADR-0010`): Forbid voice-only confirmation for PqcSign.
+@id("inv-10a-pqc-voice-only-sign")
+forbid (
+    principal,
+    action == Srx::Action::"PqcSign",
+    resource
+) when {
+    context.voiceConfirmed && !context.humanApproved
+};
+
 // Baseline permit allowing safe operations unless a forbid invariant fires.
 @id("base-permit-safe-defaults")
 permit (

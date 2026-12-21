@@ -2,6 +2,30 @@
 
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use serde::{Deserialize, Serialize};
+use subtle::ConstantTimeEq;
+use zeroize::ZeroizeOnDrop;
+
+/// Opaque 32-byte secret material zeroized on drop and compared in constant time (`ADR-0010`).
+#[derive(ZeroizeOnDrop)]
+pub struct PolicySecretBytes([u8; 32]);
+
+impl PolicySecretBytes {
+    /// Constructs an opaque secret wrapper from 32 raw bytes.
+    pub const fn from_bytes(bytes: [u8; 32]) -> Self {
+        Self(bytes)
+    }
+
+    /// Compares secret bytes in constant time.
+    pub fn ct_eq(&self, other: &[u8; 32]) -> bool {
+        bool::from(self.0.ct_eq(other))
+    }
+}
+
+impl std::fmt::Debug for PolicySecretBytes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PolicySecretBytes([REDACTED])")
+    }
+}
 
 /// Result of a secret scan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -36,6 +60,8 @@ const SECRET_PREFIXES: &[&str] = &[
     "xoxs-",
     "sk_live_",
     "rk_live_",
+    "SRX-PQC-SK1:",
+    "SRX-PQC-WRAP1:",
     "-----BEGIN ",
 ];
 

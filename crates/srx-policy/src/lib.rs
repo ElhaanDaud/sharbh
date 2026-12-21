@@ -22,4 +22,4 @@ pub use engine::{
 };
 pub use paths::is_protected_path;
 pub use report::{ReportPolicyError, authorize_report_submission, validate_report_draft};
-pub use secrets::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+pub use secrets::{LinearSecretMatcher, PolicySecretBytes, ScrubStatus, SecretMatcher};

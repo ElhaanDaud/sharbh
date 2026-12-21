@@ -3569,6 +3569,7 @@ dependencies = [
  "srx-proto",
  "subtle",
  "thiserror",
+ "zeroize",
 ]
 
 [[package]]

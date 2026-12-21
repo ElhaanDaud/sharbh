@@ -701,3 +701,79 @@ fn v_swm_01_plan_explore_inv_9b_tools_egress_and_secrets() {
         ));
     }
 }
+
+#[test]
+fn adr0010_pqc_actions_secret_wrapper_and_armor_prefixes() {
+    let eng = engine();
+
+    // Clean PqcKem, PqcSign, and Entropy actions permit.
+    for action in ["PqcKem", "PqcSign", "Entropy"] {
+        let req = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: action.into(),
+            resource_type: "Tool".into(),
+            resource_id: "pqc-leaf".into(),
+            context: base_ctx(),
+        };
+        assert!(matches!(
+            eng.evaluate(&req, 10).map(|d| d.verdict),
+            Ok(PolicyVerdict::Permit)
+        ));
+    }
+
+    // Tainted PqcKem and PqcSign forbid without approval or declassification.
+    for action in ["PqcKem", "PqcSign"] {
+        let mut ctx = base_ctx();
+        ctx.action_consumes_tainted_input = true;
+        let req = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: action.into(),
+            resource_type: "Tool".into(),
+            resource_id: "pqc-leaf".into(),
+            context: ctx,
+        };
+        assert!(matches!(
+            eng.evaluate(&req, 10).map(|d| d.verdict),
+            Ok(PolicyVerdict::Forbid { rule_id }) if rule_id == "inv-10-pqc-tainted-sign-or-kem"
+        ));
+    }
+
+    // Voice-only PqcSign forbids without human approval.
+    let mut voice_ctx = base_ctx();
+    voice_ctx.voice_confirmed = true;
+    voice_ctx.human_approved = false;
+    let voice_req = PolicyRequest {
+        principal_type: "Agent".into(),
+        principal_id: "a1".into(),
+        action: "PqcSign".into(),
+        resource_type: "Tool".into(),
+        resource_id: "pqc-leaf".into(),
+        context: voice_ctx,
+    };
+    assert!(matches!(
+        eng.evaluate(&voice_req, 10).map(|d| d.verdict),
+        Ok(PolicyVerdict::Forbid { rule_id }) if rule_id == "inv-10a-pqc-voice-only-sign"
+    ));
+
+    // Opaque PolicySecretBytes supports ct_eq and redacts Debug output.
+    let secret = PolicySecretBytes::from_bytes([0x42u8; 32]);
+    assert!(secret.ct_eq(&[0x42u8; 32]));
+    assert!(!secret.ct_eq(&[0x24u8; 32]));
+    let dbg = format!("{secret:?}");
+    assert!(!dbg.contains("66") && !dbg.contains("42"));
+    assert!(dbg.contains("REDACTED"));
+
+    // LinearSecretMatcher detects and redacts armored PQC key prefixes.
+    let matcher = LinearSecretMatcher::new();
+    for sample in ["SRX-PQC-SK1:abcd1234", "SRX-PQC-WRAP1:wxyz5678"] {
+        assert!(matches!(
+            matcher.scan(sample.as_bytes()),
+            ScrubStatus::SecretFound { match_count: 1 }
+        ));
+        let (redacted, count) = matcher.redact(sample);
+        assert_eq!(count, 1);
+        assert_eq!(redacted, "[REDACTED:SRX]");
+    }
+}
