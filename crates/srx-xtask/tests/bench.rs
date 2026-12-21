@@ -286,7 +286,11 @@ fn soak_harness_evaluates_slopes_audit_chain_and_surface_coverage() {
         .collect();
     let budget_72h = SoakBudget::for_mode(SoakMode::Soak72h);
     let ok = evaluate_soak_samples(SoakMode::Soak72h, &healthy, &budget_72h);
-    assert!(ok.passed, "expected healthy soak pass, got {:?}", ok.failures);
+    assert!(
+        ok.passed,
+        "expected healthy soak pass, got {:?}",
+        ok.failures
+    );
     assert_eq!(ok.final_audit_rows, 6);
     assert!(ok.all_audit_chains_valid);
     let encoded = format_soak_report_json(&ok);
@@ -325,19 +329,22 @@ fn soak_harness_evaluates_slopes_audit_chain_and_surface_coverage() {
     // Injected audit hash-chain break fails closed.
     let mut bad_audit = healthy.clone();
     bad_audit[3].audit_chain_ok = false;
-    let audit_fail = evaluate_soak_samples(SoakMode::Smoke, &bad_audit, &SoakBudget::for_mode(SoakMode::Smoke));
-    assert!(!audit_fail.passed);
-    assert!(
-        audit_fail
-            .failures
-            .iter()
-            .any(|f| f.contains("hash-chain"))
+    let audit_fail = evaluate_soak_samples(
+        SoakMode::Smoke,
+        &bad_audit,
+        &SoakBudget::for_mode(SoakMode::Smoke),
     );
+    assert!(!audit_fail.passed);
+    assert!(audit_fail.failures.iter().any(|f| f.contains("hash-chain")));
 
     // Non-monotonic audit_chain_rows drop fails closed.
     let mut regressed = healthy.clone();
     regressed[4].audit_chain_rows = 2;
-    let reg_fail = evaluate_soak_samples(SoakMode::Smoke, &regressed, &SoakBudget::for_mode(SoakMode::Smoke));
+    let reg_fail = evaluate_soak_samples(
+        SoakMode::Smoke,
+        &regressed,
+        &SoakBudget::for_mode(SoakMode::Smoke),
+    );
     assert!(!reg_fail.passed);
     assert!(
         reg_fail
@@ -351,7 +358,11 @@ fn soak_harness_evaluates_slopes_audit_chain_and_surface_coverage() {
     for s in &mut missing_collab {
         s.collab_ops = 0;
     }
-    let miss_fail = evaluate_soak_samples(SoakMode::Smoke, &missing_collab, &SoakBudget::for_mode(SoakMode::Smoke));
+    let miss_fail = evaluate_soak_samples(
+        SoakMode::Smoke,
+        &missing_collab,
+        &SoakBudget::for_mode(SoakMode::Smoke),
+    );
     assert!(!miss_fail.passed);
     assert!(
         miss_fail
@@ -363,9 +374,18 @@ fn soak_harness_evaluates_slopes_audit_chain_and_surface_coverage() {
     // Peak RSS breach fails closed.
     let mut high_peak = healthy;
     high_peak[2].rss_kib = 300 * 1024;
-    let peak_fail = evaluate_soak_samples(SoakMode::Smoke, &high_peak, &SoakBudget::for_mode(SoakMode::Smoke));
+    let peak_fail = evaluate_soak_samples(
+        SoakMode::Smoke,
+        &high_peak,
+        &SoakBudget::for_mode(SoakMode::Smoke),
+    );
     assert!(!peak_fail.passed);
-    assert!(peak_fail.failures.iter().any(|f| f.contains("peak_rss_mib")));
+    assert!(
+        peak_fail
+            .failures
+            .iter()
+            .any(|f| f.contains("peak_rss_mib"))
+    );
 
     // CLI parsing for smoke and soak-72h defaults + invalid inputs.
     let smoke_cfg = parse_soak_args(&["--mode".to_owned(), "smoke".to_owned()])
@@ -374,8 +394,12 @@ fn soak_harness_evaluates_slopes_audit_chain_and_surface_coverage() {
     assert_eq!(smoke_cfg.cycles, 6);
     assert_eq!(smoke_cfg.duration_secs, 0);
 
-    let full_cfg = parse_soak_args(&["--mode=72h".to_owned(), "--cycles".to_owned(), "1200".to_owned()])
-        .unwrap_or_else(|e| panic!("parse 72h: {e}"));
+    let full_cfg = parse_soak_args(&[
+        "--mode=72h".to_owned(),
+        "--cycles".to_owned(),
+        "1200".to_owned(),
+    ])
+    .unwrap_or_else(|e| panic!("parse 72h: {e}"));
     assert_eq!(full_cfg.mode, SoakMode::Soak72h);
     assert_eq!(full_cfg.duration_secs, 72 * 3_600);
     assert_eq!(full_cfg.cycles, 1200);

@@ -23,9 +23,7 @@ impl SoakMode {
         match raw.to_ascii_lowercase().as_str() {
             "smoke" => Ok(Self::Smoke),
             "soak-72h" | "72h" | "soak72h" => Ok(Self::Soak72h),
-            other => Err(format!(
-                "Unknown --mode '{other}'. Use smoke or soak-72h."
-            )),
+            other => Err(format!("Unknown --mode '{other}'. Use smoke or soak-72h.")),
         }
     }
 
@@ -137,7 +135,10 @@ pub struct SoakReport {
 
 /// Entrypoint for `cargo xtask bench soak [flags...]`.
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
-    if args.iter().any(|a| matches!(a.as_str(), "-h" | "--help" | "help")) {
+    if args
+        .iter()
+        .any(|a| matches!(a.as_str(), "-h" | "--help" | "help"))
+    {
         println!(
             "Usage:\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--max-rss-slope-kib <f64>] [--max-fd-slope <f64>] [--max-peak-rss-mib <f64>] [--skip-build] [--json] [--out <path>]"
         );
@@ -210,13 +211,17 @@ pub fn parse_soak_args(args: &[String]) -> Result<SoakConfig, String> {
         } else if let Some(v) = arg.strip_prefix("--cycles=") {
             cfg.cycles = parse_u32(v, "--cycles")?;
         } else if arg == "--duration-secs" {
-            cfg.duration_secs =
-                parse_u64(next_val(args, &mut i, "--duration-secs")?, "--duration-secs")?;
+            cfg.duration_secs = parse_u64(
+                next_val(args, &mut i, "--duration-secs")?,
+                "--duration-secs",
+            )?;
         } else if let Some(v) = arg.strip_prefix("--duration-secs=") {
             cfg.duration_secs = parse_u64(v, "--duration-secs")?;
         } else if arg == "--ops-per-cycle" {
-            cfg.ops_per_cycle =
-                parse_u32(next_val(args, &mut i, "--ops-per-cycle")?, "--ops-per-cycle")?;
+            cfg.ops_per_cycle = parse_u32(
+                next_val(args, &mut i, "--ops-per-cycle")?,
+                "--ops-per-cycle",
+            )?;
         } else if let Some(v) = arg.strip_prefix("--ops-per-cycle=") {
             cfg.ops_per_cycle = parse_u32(v, "--ops-per-cycle")?;
         } else if arg == "--sample-interval-secs" {
@@ -234,10 +239,8 @@ pub fn parse_soak_args(args: &[String]) -> Result<SoakConfig, String> {
         } else if let Some(v) = arg.strip_prefix("--max-rss-slope-kib=") {
             cfg.budget.max_rss_slope_kib_per_cycle = parse_non_neg_f64(v, "--max-rss-slope-kib")?;
         } else if arg == "--max-fd-slope" {
-            cfg.budget.max_fd_slope_per_cycle = parse_non_neg_f64(
-                next_val(args, &mut i, "--max-fd-slope")?,
-                "--max-fd-slope",
-            )?;
+            cfg.budget.max_fd_slope_per_cycle =
+                parse_non_neg_f64(next_val(args, &mut i, "--max-fd-slope")?, "--max-fd-slope")?;
         } else if let Some(v) = arg.strip_prefix("--max-fd-slope=") {
             cfg.budget.max_fd_slope_per_cycle = parse_non_neg_f64(v, "--max-fd-slope")?;
         } else if arg == "--max-peak-rss-mib" {
@@ -718,7 +721,14 @@ pub fn run_soak(repo_root: &Path, cfg: &SoakConfig) -> Result<SoakReport, String
         if cycle == 0 {
             let _ = run_json_cmd(
                 Command::new(&srx_bin)
-                    .args(["plan", "create", "t-soak-live", "Soak", "task", "--state-dir"])
+                    .args([
+                        "plan",
+                        "create",
+                        "t-soak-live",
+                        "Soak",
+                        "task",
+                        "--state-dir",
+                    ])
                     .arg(&state_dir)
                     .arg("--json"),
                 "srx plan create",
@@ -759,16 +769,19 @@ pub fn run_soak(repo_root: &Path, cfg: &SoakConfig) -> Result<SoakReport, String
 
         // 2. srx-pty synthetic VT/OSC soak.
         let pty_val = run_json_cmd(
-            Command::new(&pty_bin)
-                .args(["--soak-cycles", &cfg.ops_per_cycle.to_string()]),
+            Command::new(&pty_bin).args(["--soak-cycles", &cfg.ops_per_cycle.to_string()]),
             "srx-pty --soak-cycles",
         )?;
         let pty_ops = json_get_u64(&pty_val, "ops").unwrap_or(0);
 
         // 3. srx-agent prompt/compaction/policy/secret-scrub soak.
         let agent_val = run_json_cmd(
-            Command::new(&agent_bin)
-                .args(["soak", "--cycles", &cfg.ops_per_cycle.to_string(), "--json"]),
+            Command::new(&agent_bin).args([
+                "soak",
+                "--cycles",
+                &cfg.ops_per_cycle.to_string(),
+                "--json",
+            ]),
             "srx-agent soak",
         )?;
         let agent_ops = json_get_u64(&agent_val, "ops").unwrap_or(0);
