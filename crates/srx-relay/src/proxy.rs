@@ -22,6 +22,7 @@ fn validate_proxy_target(target_host: &str, target_port: u16) -> Result<(), Rela
     if target_port == 0
         || target_host.is_empty()
         || target_host.len() > 253
+        || !target_host.is_ascii()
         || target_host.chars().any(|c| {
             c == '\0'
                 || c.is_whitespace()
@@ -31,6 +32,36 @@ fn validate_proxy_target(target_host: &str, target_port: u16) -> Result<(), Rela
     {
         return Err(RelayError::ConfigInvalid {
             detail: "invalid proxy target host or port".to_owned(),
+        });
+    }
+    if target_host.starts_with('[') {
+        let Some(inner) = target_host
+            .strip_prefix('[')
+            .and_then(|s| s.strip_suffix(']'))
+        else {
+            return Err(RelayError::ConfigInvalid {
+                detail: "unterminated bracketed IPv6 proxy target".to_owned(),
+            });
+        };
+        if inner.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(RelayError::ConfigInvalid {
+                detail: "invalid IPv6 proxy target host".to_owned(),
+            });
+        }
+        return Ok(());
+    }
+    if target_host.contains(':')
+        || target_host.starts_with('.')
+        || target_host.ends_with('.')
+        || target_host.starts_with('-')
+        || target_host.ends_with('-')
+        || target_host.contains("..")
+        || !target_host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    {
+        return Err(RelayError::ConfigInvalid {
+            detail: "invalid proxy target host syntax".to_owned(),
         });
     }
     Ok(())

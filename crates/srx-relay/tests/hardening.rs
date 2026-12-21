@@ -221,3 +221,110 @@ async fn sni_router_enforces_max_routes_and_supports_route_removal()
     assert_eq!(server.route_count().await, MAX_SNI_ROUTES);
     Ok(())
 }
+
+#[tokio::test]
+async fn relay_config_proxy_gateway_and_mailbox_hardening() -> Result<(), Box<dyn std::error::Error>>
+{
+    use srx_proto::EgressTier;
+    use srx_relay::{GatewayConfig, connect_via_http_proxy, connect_via_socks5_domain};
+
+    // Upper bounds on RelayConfig.
+    let bad_ttl = RelayConfig {
+        mailbox_ttl_days: 15,
+        ..RelayConfig::default()
+    };
+    assert!(bad_ttl.validate().is_err());
+    let bad_streams = RelayConfig {
+        max_streams_per_tenant: 10_001,
+        ..RelayConfig::default()
+    };
+    assert!(bad_streams.validate().is_err());
+    let bad_bw = RelayConfig {
+        max_bandwidth_mbps: 100_001,
+        ..RelayConfig::default()
+    };
+    assert!(bad_bw.validate().is_err());
+
+    #[cfg(unix)]
+    {
+        let dir = std::env::temp_dir().join(format!("srx-relay-hard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir)?;
+        let real = dir.join("real.toml");
+        let link = dir.join("link.toml");
+        std::fs::write(&real, b"config_version = 1\n")?;
+        std::os::unix::fs::symlink(&real, &link)?;
+        assert!(RelayConfig::load_file(&link).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // Proxy target host smuggling & non-ASCII/BiDi/dot-dot rejected before dial.
+    let dummy: SocketAddr = "127.0.0.1:9".parse()?;
+    for bad_host in ["evil.com:80", "bad..host", "bad\u{202E}host", "-dash.local"] {
+        assert!(
+            connect_via_http_proxy(EgressTier::InternetRelay, dummy, bad_host, 443)
+                .await
+                .is_err(),
+            "expected http proxy reject: {bad_host}"
+        );
+        assert!(
+            connect_via_socks5_domain(EgressTier::InternetRelay, dummy, bad_host, 443)
+                .await
+                .is_err(),
+            "expected socks5 reject: {bad_host}"
+        );
+    }
+
+    // GatewayConfig bearer_token hardening.
+    for bad_tok in [
+        "tok\r\ninjected".to_owned(),
+        "tok\u{202E}bidi".to_owned(),
+        "t".repeat(513),
+        " padded ".to_owned(),
+    ] {
+        let mut gw = GatewayConfig::loopback(std::env::temp_dir());
+        gw.bearer_token = Some(bad_tok);
+        assert!(gw.validate().is_err());
+    }
+
+    // BlindMailbox rejects zero envelope_id / recipient_node_id / sender_node_id.
+    let mut mb = BlindMailbox::new();
+    let valid_env = BlindMailboxEnvelope {
+        envelope_id: [1u8; 16],
+        recipient_node_id: [2u8; 32],
+        sender_node_id: [3u8; 32],
+        expires_ns: 500,
+        mls_ciphertext: vec![9u8; 8],
+    };
+    assert!(
+        mb.deposit(
+            BlindMailboxEnvelope {
+                envelope_id: [0u8; 16],
+                ..valid_env.clone()
+            },
+            100
+        )
+        .is_err()
+    );
+    assert!(
+        mb.deposit(
+            BlindMailboxEnvelope {
+                recipient_node_id: [0u8; 32],
+                ..valid_env.clone()
+            },
+            100
+        )
+        .is_err()
+    );
+    assert!(
+        mb.deposit(
+            BlindMailboxEnvelope {
+                sender_node_id: [0u8; 32],
+                ..valid_env
+            },
+            100
+        )
+        .is_err()
+    );
+    Ok(())
+}

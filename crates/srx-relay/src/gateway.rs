@@ -33,11 +33,20 @@ const MAX_HTTP_BODY_BYTES: usize = 1024 * 1024;
 const MAX_PLAN_MUTATE_BODY_BYTES: usize = 64 * 1024;
 const MAX_WS_FRAME_BYTES: usize = 256 * 1024;
 
+const MAX_GATEWAY_BEARER_TOKEN_BYTES: usize = 512;
+
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn sanitize_gateway_error(raw: &str) -> String {
     const MAX_ERR_BYTES: usize = 256;
     let mut out = String::with_capacity(raw.len().min(MAX_ERR_BYTES));
     for ch in raw.chars() {
-        if ch.is_control() {
+        if ch.is_control() || is_bidi_override(ch) {
             continue;
         }
         if out.len() + ch.len_utf8() > MAX_ERR_BYTES {
@@ -96,10 +105,14 @@ impl GatewayConfig {
             });
         }
         if let Some(ref tok) = self.bearer_token
-            && tok.trim().is_empty()
+            && (tok.trim().is_empty()
+                || tok.len() > MAX_GATEWAY_BEARER_TOKEN_BYTES
+                || tok != tok.trim()
+                || tok.chars().any(|c| c.is_control() || is_bidi_override(c)))
         {
             return Err(RelayError::ConfigInvalid {
-                detail: "bearer_token must not be empty or whitespace".to_owned(),
+                detail: "bearer_token is invalid, oversized, or contains control/bidi chars"
+                    .to_owned(),
             });
         }
         if let Some(ref origin) = self.allowed_origin

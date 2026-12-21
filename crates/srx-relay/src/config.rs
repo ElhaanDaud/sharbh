@@ -8,6 +8,40 @@ use std::path::Path;
 pub const MAX_ALLOWED_CLIENT_HELLO_BYTES: usize = 4_096;
 /// Maximum timeout in ms for an unauthenticated TLS handshake read (`CLB-05`).
 pub const MAX_ALLOWED_HANDSHAKE_TIMEOUT_MS: u64 = 2_000;
+/// Maximum concurrent streams permitted per tenant.
+pub const MAX_STREAMS_PER_TENANT: u32 = 10_000;
+/// Maximum tenant bandwidth limit in Mbps.
+pub const MAX_BANDWIDTH_MBPS: u32 = 100_000;
+/// Maximum offline blind-mailbox retention in days.
+pub const MAX_MAILBOX_TTL_DAYS: u32 = 14;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
 
 /// Configuration file schema for `srx-relay.toml`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,11 +80,36 @@ impl RelayConfig {
         Ok(cfg)
     }
 
-    /// Loads and validates a `srx-relay.toml` file from disk (capped at `64 KiB`).
+    /// Loads and validates a `srx-relay.toml` file from disk (non-symlink, capped at `64 KiB`).
     pub fn load_file(path: &Path) -> Result<Self, RelayError> {
         use std::io::Read;
         const MAX_CONFIG_BYTES: u64 = 64 * 1024;
-        let file = std::fs::File::open(path).map_err(|e| RelayError::Io(e.to_string()))?;
+        #[cfg(unix)]
+        let file = {
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(UNIX_O_NOFOLLOW)
+                .open(path)
+                .map_err(|e| RelayError::Io(e.to_string()))?
+        };
+        #[cfg(not(unix))]
+        let file = {
+            let meta =
+                std::fs::symlink_metadata(path).map_err(|e| RelayError::Io(e.to_string()))?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(RelayError::ConfigInvalid {
+                    detail: "relay config must be a regular non-symlink file".to_owned(),
+                });
+            }
+            std::fs::File::open(path).map_err(|e| RelayError::Io(e.to_string()))?
+        };
+        let meta = file.metadata().map_err(|e| RelayError::Io(e.to_string()))?;
+        if !meta.file_type().is_file() {
+            return Err(RelayError::ConfigInvalid {
+                detail: "relay config must be a regular file".to_owned(),
+            });
+        }
         let mut buf = Vec::new();
         file.take(MAX_CONFIG_BYTES + 1)
             .read_to_end(&mut buf)
@@ -98,19 +157,22 @@ impl RelayConfig {
                 ),
             });
         }
-        if self.max_streams_per_tenant == 0 {
+        if self.max_streams_per_tenant == 0 || self.max_streams_per_tenant > MAX_STREAMS_PER_TENANT
+        {
             return Err(RelayError::ConfigInvalid {
-                detail: "max_streams_per_tenant must be at least 1".to_owned(),
+                detail: format!(
+                    "max_streams_per_tenant must be between 1 and {MAX_STREAMS_PER_TENANT}"
+                ),
             });
         }
-        if self.max_bandwidth_mbps == 0 {
+        if self.max_bandwidth_mbps == 0 || self.max_bandwidth_mbps > MAX_BANDWIDTH_MBPS {
             return Err(RelayError::ConfigInvalid {
-                detail: "max_bandwidth_mbps must be at least 1".to_owned(),
+                detail: format!("max_bandwidth_mbps must be between 1 and {MAX_BANDWIDTH_MBPS}"),
             });
         }
-        if self.mailbox_ttl_days == 0 {
+        if self.mailbox_ttl_days == 0 || self.mailbox_ttl_days > MAX_MAILBOX_TTL_DAYS {
             return Err(RelayError::ConfigInvalid {
-                detail: "mailbox_ttl_days must be at least 1".to_owned(),
+                detail: format!("mailbox_ttl_days must be between 1 and {MAX_MAILBOX_TTL_DAYS}"),
             });
         }
         Ok(())

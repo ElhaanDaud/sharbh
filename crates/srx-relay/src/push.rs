@@ -1010,6 +1010,14 @@ impl BlindMailbox {
     /// Checks size, TTL, uniqueness, and recipient cap, then deposits one opaque envelope.
     pub fn deposit(&mut self, env: BlindMailboxEnvelope, now_ns: i64) -> Result<(), RelayError> {
         let _ = self.purge_expired(now_ns);
+        if env.envelope_id == [0u8; 16]
+            || env.recipient_node_id == [0u8; 32]
+            || env.sender_node_id == [0u8; 32]
+        {
+            return Err(RelayError::ConfigInvalid {
+                detail: "mailbox envelope_id and node IDs must be non-zero".to_owned(),
+            });
+        }
         if env.mls_ciphertext.is_empty() {
             return Err(RelayError::ConfigInvalid {
                 detail: "mailbox ciphertext must not be empty".to_owned(),
