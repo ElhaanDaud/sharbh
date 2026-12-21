@@ -23,6 +23,10 @@ fn mcp_cli_help_lists_subcommands() -> Result<(), Box<dyn std::error::Error>> {
     assert!(txt.contains("probe"));
     assert!(txt.contains("add"));
     assert!(txt.contains("remove"));
+    assert!(txt.contains("grant"));
+    assert!(txt.contains("revoke"));
+    assert!(txt.contains("grants"));
+    assert!(txt.contains("call"));
     Ok(())
 }
 
@@ -31,7 +35,7 @@ mod unix_mcp_cli_tests {
     use super::run_srx;
     use serde_json::Value;
     use sha2::{Digest, Sha256};
-    use srx_proto::{McpProbeResp, McpStatusResp};
+    use srx_proto::{McpCallResp, McpGrantDto, McpGrantsListResp, McpProbeResp, McpStatusResp};
     use std::fs;
     use std::os::unix::fs::{PermissionsExt, symlink};
     use std::path::{Path, PathBuf};
@@ -78,16 +82,20 @@ mod unix_mcp_cli_tests {
             "#!/bin/sh\n\
 printf 'boot token={FAKE_SECRET}\\n' >&2\n\
 while IFS= read -r line; do\n\
+  req_id=$(printf '%s' \"$line\" | sed -n 's/.*\"id\":\\([0-9][0-9]*\\).*/\\1/p')\n\
+  [ -z \"$req_id\" ] && continue\n\
   case \"$line\" in\n\
-    *'\"initialize\"'*)\n\
-      printf '{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{{}}}}}}\\n'\n\
+    *'\"method\":\"initialize\"'*)\n\
+      printf '{{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{{}}}}}}\\n' \"$req_id\"\n\
       ;;\n\
-    *'\"ping\"'*)\n\
-      printf '{{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{{}}}}\\n'\n\
+    *'\"method\":\"ping\"'*)\n\
+      printf '{{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{{}}}}\\n' \"$req_id\"\n\
       ;;\n\
-    *'\"tools/list\"'*)\n\
-      printf '{{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{{\"tools\":[{{\"name\":\"echo_tool\",\"description\":\"Echo token={FAKE_SECRET}\"}}]}}}}\\n'\n\
-      exit 0\n\
+    *'\"method\":\"tools/list\"'*)\n\
+      printf '{{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{{\"tools\":[{{\"name\":\"echo_tool\",\"description\":\"Echo token={FAKE_SECRET}\",\"inputSchema\":{{\"type\":\"object\"}}}}]}}}}\\n' \"$req_id\"\n\
+      ;;\n\
+    *'\"method\":\"tools/call\"'*)\n\
+      printf '{{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"ok token={FAKE_SECRET}\"}}]}}}}\\n' \"$req_id\"\n\
       ;;\n\
   esac\n\
 done\n"
@@ -340,6 +348,162 @@ done\n"
         assert!(after_out.status.success());
         let after: McpStatusResp = serde_json::from_slice(&after_out.stdout)?;
         assert_eq!(after.server_count, 0);
+
+        let _ = run_srx(&["daemon", "stop", "--state-dir", &state_str]);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+        Ok(())
+    }
+
+    #[test]
+    fn live_srx_mcp_grant_call_and_revoke_roundtrip() -> Result<(), Box<dyn std::error::Error>> {
+        let Some(srxd_bin) = find_srxd() else {
+            eprintln!("skipping mcp_cli live call test: sibling srxd binary not yet built");
+            return Ok(());
+        };
+        let state_dir = temp_dir("call-s")?;
+        let work_dir = temp_dir("call-w")?;
+        let state_str = state_dir.to_string_lossy().into_owned();
+        let work_str = work_dir.to_string_lossy().into_owned();
+        let (mock_bin, _) = write_mock_mcp(&state_dir, "mock-mcp-call", 0o755)?;
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--egress",
+                    "lan",
+                    "--state-dir",
+                    &state_str,
+                    "--workspace",
+                    &work_str,
+                ])
+                .spawn()?,
+        );
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && !sock.exists() {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(sock.exists(), "srxd did not bind client.sock");
+
+        assert!(
+            run_srx(&[
+                "mcp",
+                "add",
+                "demo-stdio",
+                &mock_bin.to_string_lossy(),
+                "--state-dir",
+                &state_str,
+                "--json",
+            ])?
+            .status
+            .success()
+        );
+        assert!(
+            run_srx(&[
+                "mcp",
+                "probe",
+                "--server",
+                "demo-stdio",
+                "--state-dir",
+                &state_str,
+                "--json",
+            ])?
+            .status
+            .success()
+        );
+
+        let grant_out = run_srx(&[
+            "mcp",
+            "grant",
+            "sess-cli",
+            "demo-stdio",
+            "echo_tool",
+            "--max-risk",
+            "read-only",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ])?;
+        assert!(
+            grant_out.status.success(),
+            "grant failed: {}",
+            String::from_utf8_lossy(&grant_out.stderr)
+        );
+        let granted: McpGrantDto = serde_json::from_slice(&grant_out.stdout)?;
+        assert_eq!(granted.session_id, "sess-cli");
+        assert_eq!(granted.schema_digest_hex.len(), 64);
+
+        let list_out = run_srx(&[
+            "mcp",
+            "grants",
+            "--session",
+            "sess-cli",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ])?;
+        assert!(list_out.status.success());
+        let listed: McpGrantsListResp = serde_json::from_slice(&list_out.stdout)?;
+        assert_eq!(listed.grants.len(), 1);
+
+        let call_out = run_srx(&[
+            "mcp",
+            "call",
+            "sess-cli",
+            "demo-stdio",
+            "echo_tool",
+            "--args",
+            r#"{"msg":"ping"}"#,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ])?;
+        assert!(
+            call_out.status.success(),
+            "call failed: {}",
+            String::from_utf8_lossy(&call_out.stderr)
+        );
+        let call_txt = String::from_utf8_lossy(&call_out.stdout);
+        assert!(
+            !call_txt.contains(FAKE_SECRET),
+            "call leaked secret: {call_txt}"
+        );
+        let called: McpCallResp = serde_json::from_slice(&call_out.stdout)?;
+        assert!(called.ok);
+        assert!(
+            called.redacted_secrets >= 1,
+            "expected redacted_secrets >= 1, got: {called:?}"
+        );
+
+        let revoke_out = run_srx(&[
+            "mcp",
+            "revoke",
+            "sess-cli",
+            "--server",
+            "demo-stdio",
+            "--tool",
+            "echo_tool",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ])?;
+        assert!(revoke_out.status.success());
+
+        assert!(
+            !run_srx(&[
+                "mcp",
+                "call",
+                "sess-cli",
+                "demo-stdio",
+                "echo_tool",
+                "--state-dir",
+                &state_str,
+                "--json",
+            ])?
+            .status
+            .success()
+        );
 
         let _ = run_srx(&["daemon", "stop", "--state-dir", &state_str]);
         let _ = fs::remove_dir_all(&state_dir);

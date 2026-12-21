@@ -6,7 +6,10 @@ use clap::Subcommand;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_proto::{
-    CMD_MCP_PROBE, CMD_MCP_STATUS, McpProbeReq, McpProbeResp, McpStatusResp, SocketPlane,
+    ActionRisk, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE,
+    CMD_MCP_STATUS, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq,
+    McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
+    SocketPlane,
 };
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
@@ -63,6 +66,70 @@ pub enum McpAction {
         #[arg(long)]
         json: bool,
     },
+    /// Grant one session access to a probed MCP tool pinned to schema and fingerprint.
+    Grant {
+        session_id: String,
+        server_id: String,
+        tool_name: String,
+        /// Optional risk ceiling (read-only, local-reversible, local-state-write, network-read, external-mutation, destructive).
+        #[arg(long)]
+        max_risk: Option<String>,
+        /// Optional grant lifetime in seconds (1..=86400).
+        #[arg(long)]
+        ttl_secs: Option<u64>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Revoke active MCP tool grants for a session.
+    Revoke {
+        session_id: String,
+        #[arg(long)]
+        server: Option<String>,
+        #[arg(long)]
+        tool: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List active non-expired MCP tool grants.
+    Grants {
+        #[arg(long)]
+        session: Option<String>,
+        #[arg(long)]
+        server: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Call a granted MCP stdio tool through Cedar policy enforcement in srxd.
+    Call {
+        session_id: String,
+        server_id: String,
+        tool_name: String,
+        /// JSON object string passed as tool arguments.
+        #[arg(long, default_value = "{}")]
+        args: String,
+        /// Optional agent mode (build, plan, explore, general).
+        #[arg(long)]
+        mode: Option<String>,
+        /// Optional risk classification override.
+        #[arg(long)]
+        risk: Option<String>,
+        /// Mark the call as consuming tainted input.
+        #[arg(long)]
+        tainted: bool,
+        /// Mark the call as approved by the operator.
+        #[arg(long)]
+        human_approved: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,6 +156,20 @@ fn is_valid_server_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn parse_action_risk(raw: &str) -> Result<ActionRisk, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "read-only" | "readonly" => Ok(ActionRisk::ReadOnly),
+        "local-reversible" => Ok(ActionRisk::LocalReversible),
+        "local-state-write" => Ok(ActionRisk::LocalStateWrite),
+        "network-read" => Ok(ActionRisk::NetworkRead),
+        "external-mutation" => Ok(ActionRisk::ExternalMutation),
+        "destructive" | "destructive-or-privilege" => Ok(ActionRisk::DestructiveOrPrivilege),
+        other => Err(format!(
+            "invalid action risk '{other}'; expected read-only, local-reversible, local-state-write, network-read, external-mutation, or destructive"
+        )),
+    }
 }
 
 fn is_blocked_env_key(key: &str) -> bool {
@@ -429,6 +510,155 @@ pub fn cmd_mcp(action: McpAction) -> Result<ExitCode, String> {
             );
             print_or_json(&payload, json, &human)?;
             Ok(ExitCode::SUCCESS)
+        }
+        McpAction::Grant {
+            session_id,
+            server_id,
+            tool_name,
+            max_risk,
+            ttl_secs,
+            state_dir,
+            json,
+        } => {
+            if !is_valid_server_id(&session_id) {
+                return Err(format!("invalid MCP session_id '{session_id}'"));
+            }
+            if !is_valid_server_id(&server_id) {
+                return Err(format!("invalid MCP server_id '{server_id}'"));
+            }
+            let max_risk = max_risk.as_deref().map(parse_action_risk).transpose()?;
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = McpGrantReq {
+                session_id,
+                server_id,
+                tool_name,
+                max_risk,
+                ttl_secs,
+            };
+            let resp: McpGrantDto = rpc_call(&dir, SocketPlane::Client, CMD_MCP_GRANT, &req)?;
+            let short_fp = if resp.tool_fingerprint_hex.len() >= 12 {
+                &resp.tool_fingerprint_hex[..12]
+            } else {
+                resp.tool_fingerprint_hex.as_str()
+            };
+            let human = format!(
+                "srx mcp grant: session={} tool={}/{} max_risk={:?} fp={short_fp}... expires_ns={}",
+                resp.session_id, resp.server_id, resp.tool_name, resp.max_risk, resp.expires_ns
+            );
+            emit_json_or_text(&resp, json, &human)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        McpAction::Revoke {
+            session_id,
+            server,
+            tool,
+            state_dir,
+            json,
+        } => {
+            if !is_valid_server_id(&session_id) {
+                return Err(format!("invalid MCP session_id '{session_id}'"));
+            }
+            if let Some(id) = server.as_deref()
+                && !is_valid_server_id(id)
+            {
+                return Err(format!("invalid MCP server_id '{id}'"));
+            }
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = McpRevokeReq {
+                session_id,
+                server_id: server,
+                tool_name: tool,
+            };
+            let resp: McpRevokeResp = rpc_call(&dir, SocketPlane::Client, CMD_MCP_REVOKE, &req)?;
+            let human = format!(
+                "srx mcp revoke: revoked={} remaining={}",
+                resp.revoked_count, resp.remaining_grants
+            );
+            emit_json_or_text(&resp, json, &human)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        McpAction::Grants {
+            session,
+            server,
+            state_dir,
+            json,
+        } => {
+            if let Some(id) = session.as_deref()
+                && !is_valid_server_id(id)
+            {
+                return Err(format!("invalid MCP session_id '{id}'"));
+            }
+            if let Some(id) = server.as_deref()
+                && !is_valid_server_id(id)
+            {
+                return Err(format!("invalid MCP server_id '{id}'"));
+            }
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = McpGrantsListReq {
+                session_id: session,
+                server_id: server,
+            };
+            let resp: McpGrantsListResp =
+                rpc_call(&dir, SocketPlane::Client, CMD_MCP_GRANTS_LIST, &req)?;
+            let mut lines = vec![format!("srx mcp grants: count={}", resp.grants.len())];
+            for g in &resp.grants {
+                lines.push(format!(
+                    "  - session={} tool={}/{} max_risk={:?}",
+                    g.session_id, g.server_id, g.tool_name, g.max_risk
+                ));
+            }
+            emit_json_or_text(&resp, json, &lines.join("\n"))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        McpAction::Call {
+            session_id,
+            server_id,
+            tool_name,
+            args,
+            mode,
+            risk,
+            tainted,
+            human_approved,
+            state_dir,
+            json,
+        } => {
+            if !is_valid_server_id(&session_id) {
+                return Err(format!("invalid MCP session_id '{session_id}'"));
+            }
+            if !is_valid_server_id(&server_id) {
+                return Err(format!("invalid MCP server_id '{server_id}'"));
+            }
+            let action_risk = risk.as_deref().map(parse_action_risk).transpose()?;
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = McpCallReq {
+                session_id,
+                server_id,
+                tool_name,
+                arguments_json: Some(args),
+                agent_mode: mode,
+                action_risk,
+                tainted_by_untrusted_read: tainted,
+                action_consumes_tainted_input: tainted,
+                human_approved,
+                expected_schema_digest_hex: None,
+            };
+            let resp: McpCallResp = rpc_call(&dir, SocketPlane::Client, CMD_MCP_CALL, &req)?;
+            let human = format!(
+                "srx mcp call: ok={} tool={}/{} verdict={} redacted={} elapsed_ms={}\n{}",
+                resp.ok,
+                resp.server_id,
+                resp.tool_name,
+                resp.policy_verdict,
+                resp.redacted_secrets,
+                resp.elapsed_ms,
+                resp.result_json
+            );
+            emit_json_or_text(&resp, json, &human)?;
+            Ok(if resp.ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
         }
     }
 }
