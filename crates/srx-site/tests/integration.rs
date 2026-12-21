@@ -424,6 +424,8 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "Workspace Verify",
         "v0.1.0 CI Exit Budgets",
         "Built Today vs. Spec",
+        "https://app.sharbh.dev/",
+        "Live Preview",
     ] {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }

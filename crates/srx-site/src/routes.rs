@@ -418,6 +418,9 @@ fn page_shell(
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
     mobile_links.push_str(
+        "<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">Launch Workspace</a>",
+    );
+    mobile_links.push_str(
         "<a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a>",
     );
 
@@ -1423,7 +1426,8 @@ fn build_website(
 <h1 class=\"clip-title\"><span class=\"gradient-text\">One Rust runtime for isolated code agents.</span></h1>\
 <p class=\"lead\">Memory-safe terminal multiplexer, GPU editor, OS sandbox, and Cedar policy gate in one workspace across six native surfaces.</p>\
 <div class=\"btn-row\">\
-<a class=\"btn btn-primary\" href=\"#live-playground\">{} Try Containment Demos {}</a>\
+<a class=\"btn btn-primary\" href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">{} Launch Workspace {}</a>\
+<a class=\"btn\" href=\"#live-playground\">{} Try Containment Demos</a>\
 <a class=\"btn\" href=\"{}\">{} Read Architecture Docs</a>\
 <a class=\"btn\" href=\"{}\">Compare ADE Matrix</a>\
 </div>\
@@ -1498,7 +1502,7 @@ fn build_website(
 <tr><td>Clean-room audit &amp; docs SSG</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td>{} tool dossiers, {} verified papers, 0 B JS / WASM portal</td></tr>\
 <tr><td>Tier 1 microVM sandbox</td><td><span class=\"status-pill status-pill--info\">Planned</span></td><td><code>v0.1.0</code> exit gate (Linux/macOS microVM driver)</td></tr>\
 <tr><td>Signed multi-OS binaries</td><td><span class=\"status-pill status-pill--warn\">Pre-GA</span></td><td><code>v0.1.0</code> signed installers with <code>SHA256SUMS.sig</code></td></tr>\
-<tr><td>Live web workspace (<code>app.sharbh.dev</code>)</td><td><span class=\"status-pill status-pill--info\">Planned</span></td><td><code>v0.3.0</code> isolated origin with COOP/COEP and blind relay</td></tr>\
+<tr><td>Live web workspace (<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\"><code>app.sharbh.dev</code></a>)</td><td><span class=\"status-pill status-pill--ok\">Live Preview</span></td><td>Pure-Rust <code>srx-web</code> and <code>srxd</code> behind Cloudflare Zero Trust Access (blind relay in <code>v0.3.0</code>)</td></tr>\
 </tbody></table></div>\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">{} SYMMETRIC IPC &amp; BLIND-RELAY BUS</div><h2>Hover Any Surface to Trace Its Conduit</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\
 <div class=\"topo-wrap reveal-item\">{}</div>\n\
@@ -1524,8 +1528,9 @@ fn build_website(
 </div></div>\n\
 </section>\n",
         render_hero_crest_svg(),
+        icon("terminal"),
+        icon("external-link"),
         icon("zap"),
-        icon("arrow-right"),
         resolver.href("/docs/"),
         icon("book-open"),
         resolver.href("/matrix/"),
@@ -1665,15 +1670,17 @@ fn build_website(
         "<h1>Six Native Surfaces and Security Boundary</h1>\n\
 <p class=\"lead\">Every surface speaks to user-owned <code>srxd</code> over typed IPC. Unauthenticated static websites never connect to <code>srxd</code> or mount <code>/r/</code>.</p>\n\
 <div class=\"topo-wrap\">{}</div>\n\
-<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Read Surfaces Spec {}</a></div>\n\
+<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">{} Launch app.sharbh.dev {}</a><a class=\"btn\" href=\"{}\">Read Surfaces Spec {}</a></div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Surface</th><th>Transport</th><th>Isolation</th></tr></thead><tbody>\n\
 <tr><td>CLI and TUI</td><td>Local UDS / Named Pipe</td><td>OS user boundary</td></tr>\n\
 <tr><td>Desktop GUI</td><td>Local IPC</td><td>Sandbox Tier 1–3</td></tr>\n\
-<tr><td>Web (<code>app.sharbh.dev</code>, v0.3.0)</td><td>WebTransport / WSS via blind relay</td><td>COOP, COEP, zero stored secrets</td></tr>\n\
+<tr><td>Web (<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\"><code>app.sharbh.dev</code></a>)</td><td>Pure-Rust <code>srx-web</code> via Zero Trust Tunnel (blind relay in v0.3.0)</td><td>Isolated origin, same-origin CSRF, zero stored secrets</td></tr>\n\
 <tr><td>Mobile and Tablet</td><td>iroh QUIC / blind relay</td><td>Single-use QR pairing</td></tr>\n\
 <tr><td>TV Kiosk</td><td>Read-only LAN stream</td><td>Zero write authority</td></tr>\n\
 </tbody></table></div>\n",
         render_ipc_topology_svg(),
+        icon("terminal"),
+        icon("external-link"),
         resolver.href(&format!("{}/surfaces/", p.specs)),
         icon("arrow-right")
     );

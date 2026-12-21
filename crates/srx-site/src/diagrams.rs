@@ -43,7 +43,7 @@ pub fn render_ipc_topology_svg() -> &'static str {
   <g class="topo-node topo-node-cli"><rect x="24" y="24" width="142" height="58" rx="10"/><text x="95" y="49" text-anchor="middle" class="topo-title">CLI (srx)</text><text x="95" y="67" text-anchor="middle" class="topo-sub">Local UDS / Pipe</text></g>
   <g class="topo-node topo-node-tui"><rect x="178" y="24" width="142" height="58" rx="10"/><text x="249" y="49" text-anchor="middle" class="topo-title">TUI (srx-tui)</text><text x="249" y="67" text-anchor="middle" class="topo-sub">PTY Session Mux</text></g>
   <g class="topo-node topo-node-gui"><rect x="332" y="24" width="142" height="58" rx="10"/><text x="403" y="49" text-anchor="middle" class="topo-title">Desktop GUI</text><text x="403" y="67" text-anchor="middle" class="topo-sub">GPU Editor + SHM</text></g>
-  <g class="topo-node topo-node-web"><rect x="486" y="24" width="142" height="58" rx="10"/><text x="557" y="49" text-anchor="middle" class="topo-title">Web (v0.3.0)</text><text x="557" y="67" text-anchor="middle" class="topo-sub">COOP / COEP</text></g>
+  <g class="topo-node topo-node-web"><rect x="486" y="24" width="142" height="58" rx="10"/><text x="557" y="49" text-anchor="middle" class="topo-title">app.sharbh.dev</text><text x="557" y="67" text-anchor="middle" class="topo-sub">Zero Trust Web</text></g>
   <g class="topo-node topo-node-mob"><rect x="640" y="24" width="142" height="58" rx="10"/><text x="711" y="49" text-anchor="middle" class="topo-title">Mobile / Tablet</text><text x="711" y="67" text-anchor="middle" class="topo-sub">QUIC + QR Pair</text></g>
   <g class="topo-node topo-node-tv"><rect x="794" y="24" width="142" height="58" rx="10"/><text x="865" y="49" text-anchor="middle" class="topo-title">TV Kiosk</text><text x="865" y="67" text-anchor="middle" class="topo-sub">Read-Only LAN</text></g>
   <!-- Center tier: full-width sovereign kernel rail -->
@@ -51,7 +51,7 @@ pub fn render_ipc_topology_svg() -> &'static str {
   <!-- Bottom tier: 3 equal-width pillars (width=292, gap=18, x=24..936) -->
   <g class="topo-node topo-node-core"><rect x="24" y="304" width="292" height="72" rx="12"/><text x="170" y="335" text-anchor="middle" class="topo-title">Cedar Policy Gate</text><text x="170" y="357" text-anchor="middle" class="topo-sub">Fail-Closed · Tier 1–3 Sandbox</text></g>
   <g class="topo-node topo-node-cas"><rect x="334" y="304" width="292" height="72" rx="12"/><text x="480" y="335" text-anchor="middle" class="topo-title">CAS /undo Store</text><text x="480" y="357" text-anchor="middle" class="topo-sub">HolisticCheckpoint · Monotonic Audit</text></g>
-  <g class="topo-node topo-node-relay"><rect x="644" y="304" width="292" height="72" rx="12"/><text x="790" y="335" text-anchor="middle" class="topo-title">srx-relay → app.sharbh.dev</text><text x="790" y="357" text-anchor="middle" class="topo-sub">Blind E2EE Ciphertext · v0.3.0</text></g>
+  <g class="topo-node topo-node-relay"><rect x="644" y="304" width="292" height="72" rx="12"/><text x="790" y="335" text-anchor="middle" class="topo-title">srx-relay → app.sharbh.dev</text><text x="790" y="357" text-anchor="middle" class="topo-sub">Tunnel Live · E2EE v0.3.0</text></g>
 </svg>"#
 }
 
