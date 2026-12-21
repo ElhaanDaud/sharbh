@@ -1,0 +1,198 @@
+# Trae Agent
+
+* **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+* **Source / Distribution:** [bytedance/trae-agent](https://github.com/bytedance/trae-agent) | [Technical Report (arXiv:2507.23370)](https://arxiv.org/abs/2507.23370)
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **Python 3.12+** (`uv` / `pip` CLI, YAML configuration, optional MCP client)
+* **Sharbh Verdict:** **Supersede**
+* **Source Entry:** **Trae Agent** (`bytedance/trae-agent`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `bytedance/trae-agent` | SPDX `MIT` | stars `12,257` | pushed `2026-02-05` | verified `2026-12-21` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Ships `trae-cli run`, `trae-cli interactive`, and `trae-cli show-config`. |
+| **TUI** | Partial | Interactive terminal loop via `trae-cli interactive` without full pane management. |
+| **Desktop GUI** | None | Separate from ByteDance's proprietary Electron IDE ([trae](../trae/README.md)). |
+| **IDE** | None | Standalone Python CLI harness; repo contains `.vscode/` dev settings only. |
+| **Web** | None | No browser workbench. |
+| **Mobile** | None | No mobile companion app. |
+| **Tablet** | None | No tablet app. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Config precedence:** Resolves `CLI arguments > trae_config.yaml > environment variables > defaults`.
+* **Provider env vars:** Reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY`, and `DOUBAO_API_KEY` (plus `.env` files).
+* **Legacy config path:** Retains backward compatibility notes for older JSON configuration in `docs/legacy_config.md` while pushing YAML.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* **Research-friendly modular harness:** Separates LLM provider adapters, tool implementations, and evaluation scripts for reproducible agent experimentation ([arXiv:2507.23370](https://arxiv.org/abs/2507.23370)).
+* **Minimal core toolset:** Centers on `str_replace_based_edit_tool`, bash execution, and sequential thinking tools.
+* **YAML multi-provider schema:** Declares `model_providers` (with custom `base_url` overrides) and named `models` entries inside `trae_config.yaml`.
+* **Optional MCP integration:** Attaches external MCP servers (for example, `@playwright/mcp@0.0.27`) through the `mcp_servers` YAML section.
+* **Broad provider coverage:** Connects Anthropic, OpenAI, Google Gemini, OpenRouter, ByteDance Doubao, and local `Ollama` models.
+
+```mermaid
+flowchart LR
+    Cli["trae-cli (run / interactive / show-config)"] --> Cfg["trae_config.yaml + Env Vars + Flags"]
+    Cli --> Loop["Python 3.12 Modular Agent Loop"]
+    Loop --> Tools["str_replace Edit + Bash + Sequential Thinking"]
+    Loop --> Mcp["Optional mcp_servers (e.g. Playwright MCP)"]
+    Loop --> Prov["Anthropic / OpenAI / Gemini / Doubao / Ollama"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **Main branch (`pushed 2026-02-05`, no GitHub release tag, `12,257` stars, `1,372` forks, `MIT`):** Transitioned primary configuration from legacy JSON to `trae_config.yaml`, added `mcp_servers` support, expanded provider presets (OpenRouter, Doubao, Gemini, `Ollama`), and published technical report [arXiv:2507.23370](https://arxiv.org/abs/2507.23370).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Primary file:** `trae_config.yaml` (copied from `trae_config.yaml.example`; gitignored by default to reduce key commits).
+* **Key sections:** `model` (active profile name), `tools` (allowlisted tool names), `model_providers` (keys and custom `base_url`), `models` (provider + model ID mapping), and `mcp_servers`.
+* **Inspection command:** `trae-cli show-config` prints the merged runtime configuration across flags, YAML, and env vars.
+* **Local endpoint override:** Setting `base_url` under any provider entry routes requests to OpenRouter or self-hosted gateways.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Create Python environment:** Developer activates `.venv` (`uv` / Python `3.12+`) and installs dependencies.
+2. **Configure YAML:** Developer copies `trae_config.yaml.example` to `trae_config.yaml` or exports provider API keys.
+3. **Verify configuration:** Developer runs `trae-cli show-config` to inspect merged precedence.
+4. **Execute task:** Developer runs `trae-cli run "<task>" --provider <name> --model <id>` or enters `trae-cli interactive`.
+5. **Run evaluations:** Researchers inspect `evaluation/` scripts and `server/` helpers for reproducible benchmarks.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Technical report:** Detailed architecture and software-engineering benchmark methodology documented in [arXiv:2507.23370](https://arxiv.org/abs/2507.23370).
+* **Idle RSS and cold start:** `Unmeasured` inside Sharbh's harness (Python `3.12+` interpreter startup).
+* **GitHub traction:** `12,257` stars and `1,372` forks on `bytedance/trae-agent` (`MIT`), zero tagged GitHub releases.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Gitignored plaintext key files:** Stores API keys inside local `trae_config.yaml` or `.env` files rather than an OS keyring proxy.
+* **Unpinned execution host:** Default README workflow executes bash tools inside the local developer environment without built-in `Landlock` or `Seatbelt` defaults.
+* **CVEs and advisories:** No CVEs published in NVD inspected as of `2026-12-21`.
+* **User pain points:** No versioned GitHub release tags, slowing push cadence (last push `2026-02-05`), and `281` open issues.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Python runtime overhead:** Requires a virtual environment and `uv`/`pip` dependency management instead of one static binary.
+* **No release engineering:** Shipping exclusively from `main` without tagged releases hinders pinned CI reproducibility.
+* **Separate from IDE:** Provides no link to a native code editor, CoW worktrees, `Refinery` merge queue, or mobile surface.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Clean `MIT` modular Python design, transparent YAML config precedence with `show-config`, multi-provider + `Ollama` support, optional MCP, and strong research visibility (`12,257` stars, [arXiv:2507.23370](https://arxiv.org/abs/2507.23370)).
+* **Weaknesses:** Zero tagged GitHub releases, slower 2026 commit cadence (`2026-02-05`), Python venv friction, plaintext YAML/env keys, and no OS sandbox default.
+* **Opportunities:** Validates transparent config-precedence inspection (`show-config`) and clean modular tool/provider boundaries in `srx-agent` (`ADR-0006`).
+* **Threats:** Research harnesses without tagged releases or active maintenance drift behind fast-moving SWE-bench and ADE standards.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Trae Agent (`main`) | Sharbh `srx` Target |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Runtime & install | Python `3.12+` venv | Single pure-Rust binary (`srx`) |
+| Release discipline | No tagged releases | SSH-signed SemVer releases (`VERSION`) |
+| Config inspection | `trae-cli show-config` | `srx config show --explain` |
+| Credential storage | YAML / `.env` / env vars | OS keyring + `ByoProxyInjected` |
+| OS sandbox | None by default | `Landlock` / `Seatbelt` / `Cedar` (`ADR-0007`) |
+
+* **Operational TCO:** A single signed Rust binary removes Python venv breakage, unpinned commit churn, and host credential leaks.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **SWE-bench researcher:** Wants a readable, modular harness with YAML configs and clear trajectory logs for ablation tests.
+* **Multi-provider tinkerer:** Wants to swap Anthropic, OpenAI, Gemini, Doubao, OpenRouter, and `Ollama` with one flag.
+* **Production team:** Needs signed releases, native sandboxing, and multi-agent worktree isolation.
+* **Switching costs:** Low; YAML provider concepts map directly to `.srx/config.toml` with stronger secret isolation.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Trae Agent (`main`) | Mitigation in Sharbh (`srx` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Unpinned `main` commits lack signed tags | SSH-signed SemVer tags + verified checksums |
+| **Tampering** | Untrusted `trae_config.yaml` overrides `base_url` | Strict repo-vs-user config trust tiers |
+| **Repudiation** | Local trajectory files lack signing | Tamper-evident `srx-audit.db` receipts |
+| **Information Disclosure** | API keys in `trae_config.yaml` / `.env` | Host-side `ByoProxyInjected` keyring vault |
+| **Denial of Service** | Unbounded bash or MCP execution | Timeout, CPU, and token caps inside `srxd` |
+| **Elevation of Privilege** | Direct host bash execution | Default-deny `Landlock` / `Seatbelt` / `Cedar` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| User accidentally commits `trae_config.yaml` | Multi-provider API key leak | High | Secret scanner in pre-commit | Forbid inline secrets in config files |
+| Untrusted repo supplies `base_url` | Prompt exfiltration to attacker | High | Config trust gate alert | Ignore endpoint overrides from repo config |
+| Python dependency mismatch | Broken `trae-cli` environment | Medium | Import error on startup | Distribute static Rust binaries |
+| No release tag to pin | Non-reproducible CI evals | Medium | CI lockfile check | Pin signed SemVer releases |
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes Trae Agent Effective Today
+
+* Offers a clean, readable `MIT` harness with explicit config precedence (`flags > YAML > env > defaults`), `show-config` introspection, and broad provider plus `Ollama` support.
+* Documents its architecture and evaluation setup openly in [arXiv:2507.23370](https://arxiv.org/abs/2507.23370).
+
+### How Sharbh Outperforms or Uses It
+
+* **Static Rust binary with signed releases:** Eliminates Python venv overhead and unpinned `main` installs while preserving clean `show-config` introspection (`srx config show`).
+* **Fail-closed trust hierarchy:** Prevents untrusted repository configs from overriding provider `base_url` values or security policies (`ADR-0006`, `ADR-0007`).
+* **OS sandbox and worktree `Refinery`:** Upgrades host bash execution into `Landlock`/`Seatbelt`/`Cedar`-isolated CoW worktrees with deterministic merge validation (`ADR-0005`). Core Sharbh license stays `MIT`.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Shipping software without tagged, signed SemVer releases.
+* Encouraging plaintext API keys inside local YAML or `.env` files.
+* Running un-sandboxed bash tools directly on the developer host by default.
+
+---
+
+## Primary Sources
+
+* [bytedance/trae-agent Repository (MIT)](https://github.com/bytedance/trae-agent)
+* [Trae Agent Technical Report (arXiv:2507.23370)](https://arxiv.org/abs/2507.23370)
+* [Trae Dossier (Proprietary IDE)](../trae/README.md)
+
+---
+
+## Cross-References
+
+* [Trae IDE Dossier](../trae/README.md)
+* [Mini-SWE-Agent Dossier](../mini-swe-agent/README.md)
+* [Agentless Dossier](../agentless/README.md)
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 4)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)
