@@ -21,25 +21,31 @@
 | **Desktop GUI** | None | Embedders build custom UIs around async Rust event streams. |
 | **IDE** | None | No integrated editor, LSP, or diff viewer ships. |
 | **Web** | Partial | Optional HTTP/A2A server crates expose REST and streaming endpoints. |
-| **Mobile** | Library | Pure-Rust async crates can cross-compile selectively without Python/Node runtimes. |
+| **Mobile** | Library | Pure-Rust async crates cross-compile selectively without Python or Node runtimes. |
 | **Tablet** | Library | Same embedded Rust library scope. |
-| **TV** | None | Not applicable. |
+| **TV** | None | No TV surface ships. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Feature-gated optional crates (`v3.0.0`):** Splits providers, memory, A2A, MCP, graph workflows, and vision codecs across workspace crates so consumers disable heavy or non-permissive features.
-* **Non-permissive vision hazard:** Optional `adk-vision-sam-codec` pulls the non-allowlisted **SAM License** and must stay excluded from Sharbh `Cargo.lock`.
+* **Feature-gated optional crates (`v3.0.0`):** Splits providers, memory, `A2A`, `MCP`, graph workflows, and vision codecs across workspace crates.
+* **Non-permissive vision hazard:** Optional `adk-vision-sam-codec` pulls the non-allowlisted **SAM License** and stays excluded from Sharbh `Cargo.lock`.
 * **Google ADK alignment:** Mirrors sequential, parallel, and loop workflow agents plus structured evaluation hooks from Google's Python/Go ADK ecosystem.
 * **Active 2026 cadence:** Maintained actively (`v3.0.0`, pushed `2026-12-20`, `807` stars).
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Multi-crate async Rust SDK:** Eliminates Python/Node interpreter overhead for server-side agents using `tokio` and strongly typed Rust tool traits.
-* **Deterministic workflow combinators:** Composes sequential, parallel, and loop agent nodes explicitly around LLM reasoning steps.
-* **Protocol interoperability:** Integrates MCP tool loading and Agent-to-Agent (`A2A`) HTTP/JSON-RPC endpoints natively in Rust.
-* **Structured session and telemetry hooks:** Emits tracing spans compatible with OpenTelemetry collectors for debugging multi-agent flows.
+* **Multi-crate async Rust SDK:** Eliminates Python and Node interpreter overhead for server-side agents using `tokio`, `serde`, and typed Rust `Tool` traits.
+* **Deterministic workflow combinators:** Composes `sequential`, `parallel`, and `loop` agent nodes explicitly around LLM reasoning steps.
+* **Protocol interoperability:** Integrates `MCP` tool loading and Agent-to-Agent (`A2A`) `HTTP`/`JSON-RPC` endpoints natively in Rust.
+* **Structured session and telemetry hooks:** Emits tracing spans compatible with `OpenTelemetry` collectors for debugging multi-agent flows.
+* **Modular Cargo feature graph:** Lets downstream Rust services toggle `provider`, `memory`, `server`, and `codec` features inside `Cargo.toml`.
+* **Graph-based execution support:** Expresses conditional routing and handoffs across multi-step agent topologies without Python glue code.
+* **Evaluation harness crates:** Bundles headless runner binaries and `eval` hooks to verify agent outputs inside `CI` pipelines.
+* **Memory abstraction traits:** Separates short-term `session` state from long-term retrieval adapters behind async Rust interfaces.
+* **Vision codec extension risk:** Optional `adk-vision-sam-codec` attaches non-permissive `SAM License` code outside the core `Apache-2.0` boundary.
+* **Major-version trait evolution:** Rapid progression to `v3.0.0` introduces breaking API changes across `workspace` sub-crates.
 
 ```mermaid
 flowchart LR
@@ -52,28 +58,114 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Release / Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **Google ADK Rust port** | Recreated sequential, parallel, and loop workflow traits in async Rust. | Offered zero-Python agent orchestration for backend Rust services. |
+| **Protocol expansion (`MCP`/`A2A`)** | Added `MCP` tool client and `A2A` HTTP/JSON-RPC server crates. | Enabled interop with external agent servers and tool hosts. |
+| **`v3.0.0` (pushed `2026-12-20`)** | Current verified major release with feature-gated provider, memory, and codec crates. | Active cadence (`807` stars), though major bumps create API churn. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Cargo Feature | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `Cargo.toml` feature gates | Compile-time | Selects LLM providers, `MCP`, `A2A`, memory, graph workflows, and vision codecs. |
+| `adk-vision-sam-codec` | Optional crate | Carries **SAM License**; forbid inside Sharbh via `cargo-deny`. |
+| `OpenTelemetry` tracing config | Runtime | Exports spans for multi-agent execution and eval diagnostics. |
+| **Keybindings / UI config** | None | Library workspace ships no TUI, editor, or GUI keymaps. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Declare workspace features:** Service author adds `adk-rust` core crates in `Cargo.toml` and enables needed providers and protocols.
+2. **Define typed tools:** Developer implements async Rust tool traits and attaches them to agent structs.
+3. **Compose workflow graph:** Engineer chains sequential, parallel, or loop nodes for deterministic multi-step execution.
+4. **Serve or evaluate:** App runs headless eval binaries or exposes HTTP/`A2A` endpoints with `OpenTelemetry` spans.
+5. **Externalize safety controls:** Operator wraps host execution, credential proxies, and license audits outside `adk-rust`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Adoption and maintenance:** `807` GitHub stars, release `v3.0.0`, pushed `2026-12-20`.
-* **Idle RSS vs. `srx-agent`:** Exact side-by-side RSS and cold-start benchmarks comparing `adk-rust` against Sharbh's `srx-agent` remain `Unmeasured`.
-* **Compile-time footprint:** Multi-crate feature trees scale build times with enabled provider/codec flags (`Unmeasured`).
+* **Adoption and maintenance:** `807` GitHub stars, release `v3.0.0`, pushed `2026-12-20` (`Apache-2.0` core).
+* **Idle RSS vs. `srx-agent`:** Side-by-side RSS and cold-start measurements against Sharbh's `srx-agent` remain `Unmeasured`.
+* **Compile-time footprint:** Multi-crate feature trees scale build times with enabled provider and codec flags (`Unmeasured`).
+* **Throughput benchmarks:** No standardized `SWE-bench` or multi-agent latency suite is reported (`Unmeasured`).
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **License contamination hazard:** Enabling optional `adk-vision-sam-codec` introduces non-permissive **SAM License** terms outside Sharbh's strict Cargo allowlist.
-* **General-purpose SDK gap:** Provides service-agent building blocks without OS sandboxing (`Landlock`/`seccomp`/Seatbelt), `Cedar` policies, or host credential-injecting egress proxies.
-* **Zero ADE security model:** Lacks `TrustRank x ActionRisk` prompt-injection non-amplification and signed declassification receipts.
-* **Upgraded API churn:** Rapid major releases (`v3.0.0`) create trait-churn overhead compared to owning Sharbh's minimal internal `AgentRuntime` trait.
+* **License contamination hazard:** Enabling optional `adk-vision-sam-codec` adds non-permissive **SAM License** terms outside Sharbh's Cargo allowlist.
+* **No OS sandbox or `Cedar` gate:** Tool execution runs with caller host permissions unless isolated externally by `Landlock`, `seccomp`, or Seatbelt.
+* **Missing credential egress proxy:** Lacks built-in host-side secret injection to keep provider API keys out of agent child processes.
+* **Zero ADE security model:** Omits `TrustRank x ActionRisk` prompt-injection non-amplification and signed declassification receipts.
+* **API churn cost:** Rapid major releases (`v3.0.0`) increase maintenance overhead for embedders.
+* **CVE record:** No verified CVE advisory appeared in this snapshot (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Backend-service orientation:** Lacks CoW Git worktrees, `ChangeId` provenance, `HolisticCheckpoint` rollback manifests, and Refinery merge queues.
-* **Heavy transitive graph:** Broad provider/A2A/codec crates bloat dependency audits relative to Sharbh's lean `MIT` kernel.
-* **No unified IDE or PTY control plane:** Cannot attach persistent `srx-pty` sessions across six surfaces.
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Zero-Python async Rust design (`tokio`); deterministic sequential/parallel/loop combinators; `MCP`/`A2A` parity; `Apache-2.0` core license. |
+| **Weaknesses** | Optional `SAM License` crate risk; lacks OS sandboxing, `Cedar` policies, CoW worktrees, and `ChangeId` provenance; fast major-version churn. |
+| **Opportunities** | Pure-Rust server teams adopt typed ADK workflows to replace heavy Python agent stacks. |
+| **Threats** | Larger Rust SDKs (`rig`) and purpose-built ADE kernels (`srx-agent`) compete directly for Rust agent adoption. |
+
+### Strategic Takeaways
+
+* Study the clean deterministic workflow combinators and `MCP`/`A2A` trait layout without importing `adk-rust` crates.
+* Block non-allowlisted codec licenses such as `SAM License` permanently in `cargo-deny`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Scope | Runtime Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **`adk-rust` (`v3.0.0`)** | `Apache-2.0` core + optional `SAM License` codec | Lean `tokio` library; `Unmeasured` RSS; offline via custom provider config | Zero license fee; ongoing `v3.x` trait-churn upgrade cost |
+| **`rig` (`v0.47.2`)** | `MIT` Rust library (`9,496` stars) | Broad `20+` provider adapters; `Unmeasured` compile delta | Zero license fee; pre-1.0 `0.x` breaking-change churn |
+| **Sharbh (`srx-agent` + `srx-kernel`)** | Pure-Rust **`MIT`** ADE kernel | `<40 MB` `srx-agent` target; built-in `Airgap-Local` mode | Zero license fee; stable internal traits with zero external SDK churn |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Rust backend engineer** | Embed deterministic multi-step agents inside a microservice without Python. | Low switching friction from `adk-rust` traits to `srx-kernel` Task DAG IR via typed adapters. |
+| **ADE platform architect** | Enforce sandboxing, worktree isolation, and license compliance across agent tools. | High migration cost if deeply coupled to `adk-rust` `v3.0.0` graph types; build directly on `srx-agent`. |
+| **Legal / compliance reviewer** | Block non-permissive ML/vision licenses from shipping in `MIT` products. | Moderate audit friction when optional workspace crates mix `Apache-2.0` and `SAM License`. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `adk-rust` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | External `A2A` / `MCP` endpoints require caller-supplied auth middleware. | Enforce `SO_PEERCRED` Unix sockets and signed `ACP v2` tokens in `srxd`. |
+| **Tampering** | Untrusted tool outputs enter workflow graphs without `TrustRank` taint labels. | Gate every tool action with `TrustRank x ActionRisk` checks inside `srx-agent`. |
+| **Repudiation** | `OpenTelemetry` spans lack immutable `ChangeId` Git provenance. | Bind mutations to signed `HolisticCheckpoint` manifests and `ChangeId` refs. |
+| **Information Disclosure** | Ambient environment variables expose API keys inside tool handlers. | Inject bearer secrets only inside the `srx-sandbox` host egress proxy. |
+| **Denial of Service** | Unbounded loop workflow agents can spin LLM calls without spend caps. | Apply Task DAG step limits and 5 SQLite spend circuit breakers in `srx-llm`. |
+| **Elevation of Privilege** | Native Rust tool closures execute with full host process privileges. | Confine tool processes via `Landlock`, `seccomp`, Seatbelt, or microVM. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Accidental `SAM License` crate import** | High | Medium | `cargo-deny` CI gate | Exclude `adk-vision-sam-codec` via allowlist rules in CI. |
+| **Infinite `loop` workflow exhausts budget** | High | Medium | Spend circuit breaker | Enforce step caps and SQLite token budgets in `srx-agent`. |
+| **Breaking `v3.x` bump stalls workspace** | Medium | High | `cargo check` failure | Own minimal internal `AgentRuntime` traits inside `srx-kernel`. |
+| **Unconfined tool mutates host files** | Critical | Medium | Sandbox audit log | Wrap every tool invocation in `srx-sandbox` and `Cedar` rules. |
 
 ---
 
@@ -81,13 +173,13 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Clean async Rust architecture demonstrating zero-Python deterministic workflow combinators, MCP integration, and A2A framing.
+* Clean async Rust architecture showing zero-Python deterministic workflow combinators, `MCP` integration, and `A2A` framing.
 * Active maintenance cadence with `Apache-2.0` core crate licensing.
 
 ### How Sharbh Outperforms or Uses It
 
 * **First-party `MIT` `srx-agent` + `srx-kernel`:** Owns a minimal, ADE-specific Task DAG IR, single-lease claiming, `llguidance` schema constraints, and `ACP v2` / `rmcp` integration directly with zero `adk-rust` trait churn (`ADR-0001`, `ADR-0002`, `FF-AGT-002`).
-* **Kernel-enforced sandboxing:** Wraps every tool execution in `srx-sandbox`, `Cedar` policies, and `TrustRank` taint tracking (`ADR-0004`, `ADR-0007`).
+* **Kernel-backed sandboxing:** Wraps every tool execution in `srx-sandbox`, `Cedar` policies, and `TrustRank` taint tracking (`ADR-0004`, `ADR-0007`).
 * **Strict license hygiene:** Excludes `adk-vision-sam-codec` and similar non-allowlisted codecs completely via `cargo-deny` (`ADR-0003`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

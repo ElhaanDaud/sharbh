@@ -17,29 +17,35 @@
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
 | **CLI** | Partial | `subl` launcher opens files, folders, diffs, and wait-mode editor prompts from terminals. |
-| **TUI** | None | No headless terminal UI ships; SSH editing relies on external sync/forwarders. |
+| **TUI** | None | No headless terminal UI ships; SSH editing relies on external sync or forwarders. |
 | **Desktop GUI** | Full | Native GPU-accelerated C++ desktop editor across macOS, Windows, and Linux. |
-| **IDE** | Partial | Achieves IDE-class diagnostics/completion via `sublimelsp/LSP` and community ACP packages. |
-| **Web** | None | Desktop-only binary. |
-| **Mobile** | None | Not applicable. |
-| **Tablet** | None | Not applicable. |
-| **TV** | None | Not applicable. |
+| **IDE** | Partial | Adds IDE-class diagnostics and completion via `sublimelsp/LSP` and community ACP packages. |
+| **Web** | None | Desktop-only binary ships. |
+| **Mobile** | None | No mobile client ships. |
+| **Tablet** | None | No tablet client ships. |
+| **TV** | None | No TV surface ships. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Sub-100 ms cold start:** Launches in `<100 ms` with roughly `30-80 MB` idle RAM — the classic latency baseline beating Electron editors by an order of magnitude.
-* **`.sublime-syntax` DFA grammars:** Compiles syntax definitions into non-backtracking deterministic finite automata, preventing regex catastrophic backtracking on minified or generated files.
-* **Community ACP integration:** Third-party Package Control ACP packages attach external agents (Claude Code, Junie CLI, OpenRouter tools) into native Sublime buffers with `@` file completion.
-* **Instant session snapshots:** Hot-exits and restores unsaved buffers and workspace tabs immediately across restarts.
+* **Sub-100 ms cold start:** Launches in `<100 ms` with roughly `30-80 MB` idle RAM, outperforming Electron editors by an order of magnitude.
+* **`.sublime-syntax` DFA grammars:** Compiles syntax rules into non-backtracking deterministic finite automata to prevent regex catastrophic backtracking.
+* **Community ACP integration:** Third-party Package Control ACP packages attach `Claude Code`, `Junie CLI`, and `OpenRouter` tools with `@` file completion.
+* **Instant session snapshots:** Hot-exits and restores unsaved buffers and tabs immediately across restarts.
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Multi-cursor / multi-selection editing:** Applies simultaneous column, regex, and incremental-match edits across disjoint buffer spans cleanly.
-* **`Goto Anything` + Command Palette:** Combines fuzzy file open, symbol jump (`@`), line jump (`:`), and commands inside one keyboard-first modal overlay.
-* **Large-file fluency:** Streams and scrolls multi-hundred-megabyte logs and source files without stalling the UI thread.
-* **Companion tool split:** Separates Git staging, blame, and merge resolution into paid companion app Sublime Merge.
+* **Multi-cursor & multi-selection editing:** Applies simultaneous column, regex, and incremental-match edits across disjoint buffer spans.
+* **`Goto Anything` + Command Palette:** Combines fuzzy file open, symbol jump (`@`), line jump (`:`), and commands inside one keyboard overlay.
+* **Large-file fluency:** Streams and scrolls multi-hundred-megabyte logs and source files without stalling the `UI` thread.
+* **`.sublime-syntax` DFA grammars:** Compiles non-backtracking `DFA` highlighters that stay fast on minified or generated files.
+* **Native GPU text rendering:** Draws glyphs and scrolling via `OpenGL` / `Metal` in `C++` with `<100 ms` cold starts.
+* **Hot-exit session snapshots:** Persists unsaved buffers and tabs across restarts inside compact local state files.
+* **Embedded `Python 3.8` plugin host:** Runs `Package Control` extensions including `sublimelsp/LSP` and community `ACP` bridges.
+* **Terminal launcher (`subl`):** Supports `CLI` directory open, side-by-side `diff`, and wait-mode commit editing.
+* **Companion Git client split:** Moves full staging, blame, and merge conflict UI into paid companion `Sublime Merge`.
+* **Desktop-only architecture:** Omits headless `SSH` `TUI`, web client, mobile/tablet apps, and persistent agent `PTY` daemons.
 
 ```mermaid
 flowchart LR
@@ -52,28 +58,112 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Release / Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **`ST4` native GPU era** | Added `OpenGL`/`Metal` acceleration, updated `.sublime-syntax`, and improved LSP hooks. | Kept the `<100 ms` / `30-80 MB` idle bar ahead of Electron editors. |
+| **Community `sublimelsp/LSP` & `ACP`** | Added diagnostics, completion, and external agent hooks via Package Control. | Extended a fast text editor toward partial IDE/agent workflows. |
+| **Upgrade cycle model** | Maintained paid three-year upgrade cycles with `Sublime Merge` sold separately. | Splits core editor and Git ergonomics across two commercial products. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Artifact / Key | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `subl` wait / diff flags | CLI | Launches files, diffs, or blocking commit editor prompts from shell. |
+| `.sublime-syntax` | Language pack | Defines non-backtracking DFA syntax grammars (reusable via `MIT` `syntect`). |
+| `Goto Anything` (`@` / `:`) | Editor overlay | Jumps to files, symbols, or line numbers with fuzzy matching. |
+| `Package Control` (`LSP` / `ACP`) | Plugin host | Loads unsandboxed `Python 3.8` extensions under host user privileges. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Launch instantaneously:** Operator opens a repo with `subl .` in `<100 ms` and `~30-80 MB` idle RAM.
+2. **Navigate with `Goto Anything`:** Developer jumps straight to files, symbols (`@`), or lines (`:`) from the keyboard.
+3. **Edit with multi-cursor:** User applies column, regex, or incremental-match edits across disjoint buffer spans.
+4. **Add IDE/agent plugins:** User installs `sublimelsp/LSP` and community `ACP` packages through `Python 3.8` Package Control.
+5. **Switch apps for Git:** Developer opens separate paid `Sublime Merge` for staging, blame, and conflict resolution.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Cold-start & idle RAM baseline:** `<100 ms` startup and `~30-80 MB` idle RAM on standard desktop workstations (exact ST4 builds vary by loaded plugins; `Unmeasured` inside Sharbh CI).
-* **Large-file memory scaling:** Handles multi-hundred-megabyte files smoothly relative to Electron DOM editors (`Unmeasured` side-by-side vs. `srx-editor` `ropey`).
-* **Upgrade license cycle:** Paid three-year license cycle covers Sublime Text; Sublime Merge requires a separate purchase.
+* **Cold-start & idle RAM baseline:** `<100 ms` startup and `~30-80 MB` idle RAM on standard desktop hardware (varies by plugins; `Unmeasured` inside Sharbh CI).
+* **Large-file scaling:** Smoothly scrolls multi-hundred-megabyte logs vs. Electron DOM editors (`Unmeasured` vs. `srx-editor` `ropey`).
+* **Upgrade license cycle:** Paid three-year cycle for Sublime Text; `Sublime Merge` sold separately (`Undisclosed` team volume pricing).
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Unsandboxed Python 3.8 plugins:** Third-party Package Control extensions execute under the host user's full privileges and Python GIL with zero `WASI 0.3` memory isolation or capability gating.
-* **Closed proprietary core:** Prevents source auditing, custom security patches, or redistribution inside `MIT` Sharbh.
-* **No native agentic security plane:** Lacks `Cedar` policies, OS sandboxing (`Landlock`/`seccomp`/Seatbelt), `TrustRank` tagging, or `srx-oracle` blind holdouts.
-* **Split Git ergonomics:** Requires buying/running a separate GUI app (`Sublime Merge`) for full Git staging and conflict resolution.
+* **Unsandboxed `Python 3.8` plugins:** Third-party Package Control extensions execute with full host user privileges and GIL limits, lacking `WASI 0.3` isolation.
+* **Closed proprietary core:** Blocks source auditing, custom security patches, and `MIT` redistribution.
+* **Missing agentic security plane:** Lacks `Cedar` policies, OS sandboxing (`Landlock`/`seccomp`/Seatbelt), `TrustRank` taint tags, and `srx-oracle` holdouts.
+* **Split Git UX:** Forces purchasing and switching to a separate `Sublime Merge` binary for full staging and conflict resolution.
+* **CVE record:** No verified public CVE advisory appeared in this snapshot (`Undisclosed` due to closed source).
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Desktop-only footprint:** No SSH TUI, browser web client, mobile, tablet, or TV continuity.
-* **Legacy Python extension model:** Python 3.8 GIL limits concurrency and narrows capability isolation compared to `WASI 0.3`.
-* **No persistent daemon or PTY mux:** Cannot detach long-running agent processes cleanly across UI crashes.
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | `<100 ms` cold start and `30-80 MB` RAM bar; multi-cursor speed; non-backtracking `.sublime-syntax` DFA grammars; cross-OS native GPU rendering. |
+| **Weaknesses** | Closed proprietary core; paid split with `Sublime Merge`; unsandboxed `Python 3.8` plugins; no `SSH` TUI, web, mobile, or persistent `PTY` daemon. |
+| **Opportunities** | Developers prize instant startup, large-file fluency, and keyboard-first overlays inside modern agentic ADEs. |
+| **Threats** | Open-source pure-Rust GPU editors (`srx-editor` + `gpui` atop `ropey`) match native speed while adding `WASI 0.3` plugins, built-in Git, and 6-surface attach. |
+
+### Strategic Takeaways
+
+* Match Sublime Text's `<100 ms` startup, `ropey` large-file fluency, multi-cursor transactions, and `Goto Anything` overlays in `srx-editor`.
+* Replace unsandboxed `Python 3.8` plugins and proprietary C++ with `WASI 0.3` extensions and unified `MIT` Git/PTY integration.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Sublime Text (`ST4`)** | Proprietary `C++` + `Python 3.8` | `<100 ms` start, `30-80 MB` RAM; offline desktop | Paid 3-year cycle + separate `Sublime Merge` license |
+| **Electron IDEs** | Mixed OSS/proprietary JS | Higher RAM & slower startup vs. native GPU | Plugin/cloud lock-in and heavy idle footprint |
+| **Sharbh (`srx-editor` + `gpui`)** | Pure-Rust **`MIT`** 6-surface ADE | Native GPU + `ropey` + `srxd` (`<50 MB`); full `Airgap-Local` | Zero license cost; built-in Git, `PTY`, and `WASI 0.3` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Speed-focused developer** | Open huge files and edit with multi-cursor at zero lag. | Low switching cost once `srx-editor` matches `Goto Anything` and multi-cursor keymaps. |
+| **Remote / SSH engineer** | Keep the same editor and agent sessions alive over SSH. | Strong pull away from desktop-only ST4 toward `srxd` + SSH `Ratatui` attach. |
+| **Security-minded team** | Run syntax/LSP extensions safely without full host Python privileges. | High churn away from unsandboxed `Python 3.8` plugins to `WASI 0.3` sandboxes. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Sublime Text | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Community `ACP` packages handle external auth outside an OS policy gate. | Authenticate `ACP` and `MCP` channels via `srxd` + `SO_PEERCRED`. |
+| **Tampering** | Unsandboxed `Python 3.8` plugins can rewrite arbitrary workspace files. | Isolate extensions inside `wasmtime` (`WASI 0.3`) with fuel/memory caps. |
+| **Repudiation** | Multi-cursor and plugin edits lack `ChangeId` task attestations. | Record agent-driven edits with `ChangeId` and `HolisticCheckpoint`. |
+| **Information Disclosure** | Third-party Package Control code reads host `~/.ssh` or env secrets. | Deny filesystem/env access outside capability-granted `WASI` / `Cedar` scopes. |
+| **Denial of Service** | Blocking plugins stall the shared `Python 3.8` GIL host. | Run plugins in isolated `WASI` instances and crash-isolated `srx-pty` daemons. |
+| **Elevation of Privilege** | Compromised Package Control plugin inherits full host user rights. | Confine extensions via `srx-wasm` + `srx-sandbox` default-deny rules. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Malicious plugin reads host secrets** | Critical | Medium | Sandbox audit | Replace `Python 3.8` host with capability-bounded `WASI 0.3`. |
+| **Backtracking regex freezes highlighter** | Medium | Low | Frame-time spike | Use `tree-sitter` first plus non-backtracking `syntect` DFA fallback. |
+| **UI crash loses running agent shell** | High | Medium | Daemon reconnect | Detach long-running agent processes inside `srx-pty` / `srxd`. |
+| **Large-file open stalls editor thread** | Medium | Medium | Latency probe | Stream chunks using `MIT` `ropey` piece-table buffers in `srx-editor`. |
 
 ---
 
@@ -81,12 +171,12 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Sets the native GPU speed bar (`<100 ms` startup, `30-80 MB` RAM, effortless multi-cursor editing).
+* Sets the native GPU speed bar (`<100 ms` startup, `30-80 MB` RAM, fast multi-cursor editing).
 * Crisp fuzzy navigation (`Goto Anything`) and reliable non-backtracking `.sublime-syntax` highlighting.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Pure-Rust `srx-editor` + `gpui`:** Matches native GPU speed across macOS, Windows, and Linux atop `MIT` `ropey` (`ADR-0001`, `ADR-0004`, `FF-EDT-001`) with zero proprietary code.
+* **Pure-Rust `srx-editor` + `gpui`:** Matches native GPU speed across macOS, Windows, and Linux atop `MIT` `ropey` with zero proprietary code (`ADR-0001`, `ADR-0004`, `FF-EDT-001`).
 * **Unified `Goto Anything` + multi-cursor:** Ships multi-selection transactions and fuzzy file/symbol/line overlays across GUI, TUI, and tablet clients (`ADR-0002`).
 * **Optional `syntect` fallback + `WASI 0.3` extensions:** Uses `tree-sitter` first with permissive `MIT` `syntect` fallback for `.sublime-syntax` grammars, replacing unsandboxed Python plugins with capability-bounded `WASI 0.3` (`ADR-0005`, `ADR-0006`).
 * **Built-in Git + agentic kernel:** Unifies editor, persistent `srx-pty` mux, Magit-class staging, `Cedar` policy, and P2P collaboration inside one `MIT` ADE (`ADR-0003`, `ADR-0007`, `ADR-0008`).
@@ -94,8 +184,8 @@ flowchart LR
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * Never rely on closed-source proprietary licensing or split paid upgrade cycles for core Git staging.
-* Never ship unsandboxed Python 3.8 GIL plugins lacking `WASI 0.3` capability boundaries.
-* Never restrict fast native editing to desktop GUI only without TUI/remote attach.
+* Never ship unsandboxed `Python 3.8` GIL plugins lacking `WASI 0.3` capability boundaries.
+* Never restrict fast native editing to desktop GUI only without TUI or remote attach.
 
 ---
 

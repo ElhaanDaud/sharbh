@@ -12,45 +12,41 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Artiphishell is an `MIT`-licensed Cyber Reasoning System (CRS) built by Shellphish (UCSB, ASU, Purdue) for DARPA's AI Cyber Challenge (`AIxCC`). It chains static analysis, coverage-guided fuzzing, crash triage, and multi-agent patching into an automated **PoV -> patch -> regression-verify** pipeline.
-
-* **Four-phase CRS pipeline:** Divides execution into `Static Analysis`, `Dynamic Analysis`, `Triage Engine`, and `Patching` stages connected by task queues.
-* **Microservice scale (~55 components):** Splits discovery, grammar generation, triage, patching, and verification into roughly `55` containerized Kubernetes services.
-* **`GrammarGuy` LLM grammar engine:** Crawls target repositories incrementally to synthesize protocol and input grammars that steer fuzzers past strict parser checks.
-* **LLM-guided fuzzing:** Pairs static-analysis hints with LLM code evaluation to direct coverage-guided fuzzers toward risky memory or parsing paths.
-* **Multi-language target support:** Targets memory-unsafe `C/C++` projects alongside enterprise `Java` repositories under competition harnesses.
-* **Automated PoV synthesis:** Filters crashes, deduplicates stack traces, and builds executable **Proofs of Vulnerability (`PoV`)** proving reachability before patching.
-* **Agentic patching subsystem:** Coordinates multi-pass LLM patch generation using localized root-cause context and diff synthesis.
-* **Isolated verification engines:** Compiles candidate patches, replays the original `PoV` reproducer, and executes regression sanity checks inside separate containers.
-* **Horizontal & vertical elasticity:** Scales worker pods across high-core cloud nodes (e.g., `32`-core Azure nodes during AIxCC) via Kubernetes replica sets.
-* **Post-AIxCC `OSS-CRS` wrappers:** Community adapters extract Artiphishell build phases to run locally inside modular Docker environments instead of full competition clusters.
-
----
-
 ## Surface Audit
 
-| Surface | Status | Implementation & Notes |
-| --- | --- | --- |
-| CLI | Primary (ops) | Kubernetes deployment scripts, target ingestion, and CRS pipeline triggers. |
-| TUI | Not shipped | No interactive terminal UI. |
-| Desktop GUI | Not shipped | No native desktop app. |
-| IDE | Not shipped | No editor extension or inline diff review UI. |
-| Web | Not shipped | Competition telemetry and cluster logs only; no developer workspace. |
-| Mobile | Not shipped | No iOS or Android client. |
-| Tablet | Not shipped | No tablet interface. |
-| TV | Not shipped | No TV interface. |
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Kubernetes deployment scripts, target ingestion, and CRS pipeline triggers. |
+| **TUI** | None | No interactive terminal UI ships. |
+| **Desktop GUI** | None | No native desktop app ships. |
+| **IDE** | None | No editor extension or inline diff review UI ships. |
+| **Web** | None | Competition telemetry and cluster logs only; no developer workspace. |
+| **Mobile** | None | No iOS or Android client ships. |
+| **Tablet** | None | No tablet interface ships. |
+| **TV** | None | No TV interface ships. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Cluster deployment:** Driven by Kubernetes manifests, Azure node configs (`32`-core competition profiles), and internal message/task queue env vars.
-* **Competition harness coupling:** Original pipeline assumes DARPA AIxCC harness layouts (`cp_root`, `PoV` blob formats, sanitizer flags).
-* **Community wrappers:** `OSS-CRS` packages Artiphishell phases behind local Docker Compose workflows for post-competition research.
+* **Cluster deployment:** Driven by Kubernetes manifests, Azure node profiles (`32`-core competition nodes), and task-queue env vars.
+* **Competition harness coupling:** Original pipeline assumes DARPA `AIxCC` harness layouts (`cp_root`, `PoV` blob formats, sanitizer flags).
+* **Community wrappers (`OSS-CRS`):** Packages Artiphishell build phases behind local Docker Compose workflows for post-competition research.
 
 ---
 
-## Architecture
+## Core Concepts & Technical Mechanisms
+
+Artiphishell is an `MIT`-licensed Cyber Reasoning System (`CRS`) built by Shellphish (UCSB, ASU, Purdue) for DARPA's AI Cyber Challenge (`AIxCC`). It chains static analysis, coverage-guided fuzzing, crash triage, and multi-agent patching into an automated **PoV -> patch -> regression-verify** pipeline.
+
+* **Four-phase CRS pipeline:** Divides execution into `Static Analysis`, `Dynamic Analysis`, `Triage Engine`, and `Patching` stages connected by task queues.
+* **Microservice scale (`~55` components):** Splits discovery, grammar synthesis, triage, patching, and verification across roughly `55` containerized `Kubernetes` services.
+* **`GrammarGuy` LLM grammar engine:** Crawls target repositories incrementally to synthesize input grammars that steer `fuzzers` past strict parser checks.
+* **LLM-guided fuzzing:** Pairs static-analysis hints with LLM code evaluation to direct coverage-guided `fuzzers` toward risky memory or parsing paths.
+* **Multi-language target support:** Covers memory-unsafe `C`/`C++` projects alongside enterprise `Java` repositories under competition harnesses.
+* **Automated `PoV` synthesis:** Filters crashes, deduplicates stack traces, and builds executable Proofs of Vulnerability (`PoV`) before patching.
+* **Agentic patching subsystem:** Coordinates multi-pass LLM patch generation using localized root-cause context and `diff` synthesis.
+* **Isolated verification engines:** Compiles candidate patches, replays the original `PoV` reproducer, and runs regression checks inside separate containers.
+* **Horizontal & vertical elasticity:** Scales worker pods across `32`-core cloud nodes (`Azure`) via `Kubernetes` replica sets.
+* **Post-AIxCC `OSS-CRS` wrappers:** Community adapters extract `Artiphishell` phases to run locally inside `Docker` environments outside full competition clusters.
 
 ```mermaid
 flowchart LR
@@ -64,21 +60,114 @@ flowchart LR
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Release Notes and Feature Evolution
 
-* **Architecture scale:** Comprises roughly `55` specialized microservice components scaled across `32`-core cloud nodes during DARPA AIxCC runs.
-* **Repository baseline:** `Semi-Finals` release tag holds `143` GitHub stars with last push `2025-08-27`.
-* **Local laptop baseline:** No solo-laptop idle-RSS or sub-minute edit-loop benchmarks published (`unmeasured` local non-cluster footprint).
+| Release / Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **`Semi-Finals` snapshot** | Published `~55`-component `MIT` CRS pipeline targeting `C/C++` and `Java`. | Validated PoV-gated vulnerability patching at competition scale. |
+| **Last push (`2025-08-27`)** | Holds `143` GitHub stars with milestone-era `AIxCC` code layout. | Reflects research publication rather than continuous IDE maintenance. |
+| **`OSS-CRS` community follow-on** | Documented local Docker Compose wrapping ([arXiv:2510.16565](https://arxiv.org/abs/2510.16565)). | Reduced cluster barrier without removing multi-container overhead. |
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Application Settings, Keybindings, and Configuration Schema
 
-* **Heavy Kubernetes cluster tax:** Requires multi-node orchestration and ~`55` container definitions, unsuitable for solo developer laptops targeting `<50 MB` idle `srxd`.
-* **Python/C glue complexity:** Coordinating dozens of heterogeneous services slows local debugging, reproducibility, and edit-verify loops.
-* **Competition-specific coupling:** Raw repository assumes AIxCC challenge layouts, requiring wrappers such as `OSS-CRS` for ordinary repos.
-* **No interactive ADE or worktree UX:** Lacks live diff triage, rebase-stable `ChangeId` provenance, or lightweight Tier 0/1 local verification lanes.
-* **Stale post-competition cadence:** Last push on `2025-08-27` reflects milestone publication rather than continuous IDE product maintenance.
+| Setting / Artifact | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `Kubernetes` manifests | Cluster-wide | Defines replica counts, queues, and `32`-core node profiles for CRS phases. |
+| `cp_root` harness layout | Per-target | Declares `AIxCC` challenge repo structure, sanitizers, and `PoV` blob paths. |
+| `OSS-CRS` Docker Compose | Local wrapper | Adapts selected `Artiphishell` build phases for single-host runs. |
+| **Keybindings / IDE schema** | None | Ships no editor, TUI, or desktop keymaps. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Ingest challenge repo:** Operator prepares target source matching `cp_root` harness conventions and sanitizer flags.
+2. **Deploy `Kubernetes` pipeline:** Cluster launches `~55` microservices covering static analysis, `GrammarGuy`, fuzzing, triage, and patching.
+3. **Synthesize and verify `PoV`:** Triage engine deduplicates crashes and builds an executable `PoV` reproducer proving reachability.
+4. **Generate candidate patch:** Multi-agent patching subsystem produces a diff from localized root-cause context.
+5. **Replay and regress:** Isolated container compiles the patch, replays the `PoV`, and executes regression checks.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Architecture scale:** Roughly `55` specialized microservice components scaled across `32`-core cloud nodes during DARPA `AIxCC` runs.
+* **Repository baseline:** `Semi-Finals` tag holds `143` GitHub stars with last push `2025-08-27` (`MIT`).
+* **Local laptop baseline:** No solo-laptop idle-RSS or sub-minute edit-loop benchmarks are published (`Unmeasured`).
+* **Head-to-head fuzzing throughput:** Comparison against local `cargo-fuzz` / `bolero` in `srx-verify` remains `Unmeasured`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Heavy `Kubernetes` cluster tax:** Multi-node orchestration and `~55` containers overwhelm solo laptops targeting `<50 MB` idle `srxd`.
+* **Python/C glue complexity:** Coordinating dozens of heterogeneous services slows local debugging and reproducibility.
+* **Competition coupling:** Raw repository assumes `AIxCC` challenge layouts rather than standard developer repos.
+* **No interactive ADE or worktrees:** Lacks live diff triage, rebase-stable `ChangeId` provenance, and lightweight local verification lanes.
+* **Stale post-competition cadence:** Last push `2025-08-27` creates drift against 2026 dependencies and tooling.
+* **CVE record:** No verified CVE advisory appeared in this snapshot (`Unmeasured`).
+
+---
+
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Clean `MIT` reference proving PoV-gated patching works; `GrammarGuy` LLM grammar synthesis breaks deep parser checks; strong `AIxCC` engineering heritage. |
+| **Weaknesses** | Massive `~55`-microservice `Kubernetes` tax; `AIxCC` harness coupling; Python/C glue complexity; inactive since `2025-08-27`. |
+| **Opportunities** | Developers need lightweight local PoV-to-patch loops that run inside single-worktree verify lanes. |
+| **Threats** | Local pure-Rust verifiers (`srx-verify` + `srx-oracle`) with optional `kube-rs` burst replace permanent 55-service clusters. |
+
+### Strategic Takeaways
+
+* Preserve PoV-gated patching and grammar-guided fuzzing concepts inside `srx-verify` and `srx-oracle`.
+* Keep distributed fuzzing strictly optional via lazy `srx-cluster` burst jobs rather than mandatory desktop clusters.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Artiphishell (`Semi-Finals`)** | `MIT` Python/C/`Kubernetes` (`~55` services) | `32`-core cloud nodes in `AIxCC`; `Unmeasured` laptop RSS; offline cluster possible | High cloud compute & ops TCO; stale since `2025-08-27` |
+| **`OSS-CRS` local wrapper** | Research wrapper over Docker Compose | Multi-container local overhead (`Unmeasured` RSS) | Lower ops cost than K8s; still heavy container glue |
+| **Sharbh (`srx-verify` + `srx-oracle`)** | Pure-Rust **`MIT`** local verifier | Local CoW worktrees; `<50 MB` idle `srxd`; full `Airgap-Local` support | Zero mandatory cluster cost; optional `srx-cluster` burst |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Security researcher** | Study `AIxCC`-proven PoV-to-patch and `GrammarGuy` pipelines. | Zero switching friction: adopt the architectural pattern cleanly in `srx-verify`. |
+| **AppSec engineer** | Reproduce and patch memory or parser bugs inside CI and local worktrees. | High friction operating `~55` K8s services; migrate to `cargo-fuzz` + `bolero` + `srx-oracle`. |
+| **Platform ops lead** | Burst heavy fuzz campaigns to cloud nodes only when needed. | Low lock-in: trigger remote `srx-cluster` (`kube-rs`) jobs lazily instead of permanent clusters. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Artiphishell | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Multi-service internal queues depend on cluster network auth. | Authenticate local workers via `SO_PEERCRED` Unix sockets in `srxd`. |
+| **Tampering** | Untrusted target repos or crash inputs can escape weak fuzz harnesses. | Run target builds and `PoV` replays inside `srx-sandbox` microVM/Landlock. |
+| **Repudiation** | Distributed patch jobs lack rebase-stable `ChangeId` attestations. | Record `PoV` hash, patch hash, and verdict inside `srx-oracle.db` and `srx-audit.db`. |
+| **Information Disclosure** | Competition telemetry logs can leak proprietary source snippets. | Keep verification local-first in `Airgap-Local` mode with secret scrubbing. |
+| **Denial of Service** | Fuzzing campaigns saturate CPU/RAM across unthrottled workers. | Cap local workers via Sharbh Resource Lease Broker and cgroup limits. |
+| **Elevation of Privilege** | Compromised fuzz targets running inside loosely isolated containers risk lateral moves. | Enforce default-deny `Cedar` policies and strict OS confinement. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Speculative patch passes tests but fails `PoV`** | High | Medium | `PoV` replay failure | Block patch merge in `srx-oracle` until original `PoV` replay passes. |
+| **Cluster ops overhead stalls developer adoption** | High | High | Onboarding drop-off | Run `cargo-fuzz`/`bolero`/`proptest` locally with optional `srx-cluster`. |
+| **Stale `AIxCC` deps break target builds** | Medium | High | Build error | Maintain pure-Rust local verify lanes decoupled from `2025-08-27` repos. |
+| **Unbounded fuzzing exhausts laptop RAM** | Medium | Medium | Lease timeout | Throttle fuzz workers through the Resource Lease Broker. |
 
 ---
 
@@ -86,19 +175,20 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Strong `MIT`-licensed reference proving that gating LLM vulnerability patches against executable `PoV` reproducers eliminates speculative non-working fixes.
+* Strong `MIT`-licensed reference proving that gating LLM vulnerability patches against executable `PoV` reproducers drops speculative non-working fixes.
 * `GrammarGuy` shows the value of LLM-synthesized input grammars for breaking through deep parser validation gates during fuzzing.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Pure-Rust local PoV-to-patch in `srx-verify` + `srx-oracle`:** Runs `cargo-fuzz`, `bolero`, and `proptest` reproducers directly on local CoW worktrees with zero Kubernetes requirement inside Sharbh's `MIT` core.
-* **Optional Tier-2 cluster burst:** Teams needing distributed fuzzing offload campaigns lazily through `srx-cluster` (`kube-rs`) instead of embedding `55` microservices in every desktop install.
-* **Receipt-backed provenance:** Every `PoV` crash signature, patch hash, and replay verdict records inside `srx-oracle.db` and `srx-audit.db`.
+* **Pure-Rust local PoV-to-patch (`srx-verify` + `srx-oracle`):** Runs `cargo-fuzz`, `bolero`, and `proptest` reproducers directly on local CoW worktrees with zero Kubernetes requirement inside Sharbh's `MIT` core (`ADR-0001`, `ADR-0004`, `FF-VER-001`).
+* **Optional Tier-2 cluster burst:** Teams needing distributed fuzzing offload campaigns lazily through `srx-cluster` (`kube-rs`) instead of embedding `55` microservices in every desktop install (`ADR-0006`, `ADR-0008`).
+* **Receipt-backed provenance:** Every `PoV` crash signature, patch hash, and replay verdict records inside `srx-oracle.db` and `srx-audit.db` (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Requiring Kubernetes or ~`55` microservice containers for solo local vulnerability verification.
-* Accepting LLM-authored security patches without replaying the original `PoV` reproducer and regression suite.
+* Never require Kubernetes or `~55` microservice containers for solo local vulnerability verification.
+* Never accept LLM-authored security patches without replaying the original `PoV` reproducer and regression suite.
+* Never couple ordinary developer repos to competition-only `AIxCC` harness layouts.
 
 ---
 
@@ -108,6 +198,8 @@ flowchart LR
 * [ARTIPHISHELL project overview](https://artiphishell.com)
 * [Shellphish AIxCC technical papers (arXiv)](https://arxiv.org/abs/2506.03692)
 * [OSS-CRS local runner framework (arXiv)](https://arxiv.org/abs/2510.16565)
+
+---
 
 ## Cross-References
 
