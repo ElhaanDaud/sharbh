@@ -17,9 +17,34 @@ use std::path::Path;
 pub const MAX_DAEMON_ITEMS: usize = 128;
 /// Maximum UTF-8 payload accepted by a single PTY write RPC (`4096` bytes).
 pub const MAX_PTY_WRITE_BYTES: usize = 4096;
+/// Maximum UTF-8 payload requested or returned by a single PTY read RPC (`64 KiB`).
+pub const MAX_PTY_READ_BYTES: usize = 65_536;
+/// Maximum UTF-8 payload returned by a worktree diff RPC (`128 KiB`).
+pub const MAX_WORKTREE_DIFF_BYTES: usize = 131_072;
 const MAX_ID_BYTES: usize = 128;
 const MAX_NOTE_BYTES: usize = 512;
 const MAX_PROGRAM_BYTES: usize = 256;
+const MAX_CWD_BYTES: usize = 1_024;
+const MAX_PTY_ARGS: usize = 32;
+const MAX_PTY_ARG_BYTES: usize = 512;
+const MAX_PTY_DIM: u16 = 512;
+
+fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> (&str, bool) {
+    if s.len() <= max_bytes {
+        return (s, false);
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    (&s[..end], true)
+}
+
+fn sanitize_inline_label(raw: &str, max_bytes: usize) -> String {
+    let stripped: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let (redacted, _) = LinearSecretMatcher::new().redact(&stripped);
+    truncate_utf8_bytes(&redacted, max_bytes).0.to_owned()
+}
 
 fn validate_identifier(val: &str, label: &str) -> Result<(), WebError> {
     if val.trim().is_empty() || val.len() > MAX_ID_BYTES || val.chars().any(char::is_control) {
@@ -59,10 +84,75 @@ fn validate_spawn_req(req: &SessionSpawnReq) -> Result<(), WebError> {
         validate_identifier(wt, "worktree_id")?;
     }
     if let Some(prog) = req.program.as_deref()
-        && (prog.len() > MAX_PROGRAM_BYTES || prog.chars().any(char::is_control))
+        && (prog.trim().is_empty()
+            || prog.len() > MAX_PROGRAM_BYTES
+            || prog.chars().any(char::is_control))
     {
         return Err(WebError::BadRequest(format!(
-            "Invalid program: must be <= {MAX_PROGRAM_BYTES} bytes with no control characters."
+            "Invalid program: must be 1..={MAX_PROGRAM_BYTES} bytes with no control characters."
+        )));
+    }
+    if let Some(cwd) = req.cwd.as_deref()
+        && (cwd.trim().is_empty()
+            || cwd.len() > MAX_CWD_BYTES
+            || cwd.chars().any(char::is_control)
+            || Path::new(cwd)
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir)))
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid cwd: must be 1..={MAX_CWD_BYTES} bytes with no control characters or parent traversal."
+        )));
+    }
+    if req.args.len() > MAX_PTY_ARGS {
+        return Err(WebError::BadRequest(format!(
+            "Invalid args: at most {MAX_PTY_ARGS} arguments allowed."
+        )));
+    }
+    for arg in &req.args {
+        if arg.len() > MAX_PTY_ARG_BYTES || arg.chars().any(char::is_control) {
+            return Err(WebError::BadRequest(format!(
+                "Invalid arg: each argument must be <= {MAX_PTY_ARG_BYTES} bytes with no control characters."
+            )));
+        }
+    }
+    if let Some(cols) = req.cols
+        && (cols == 0 || cols > MAX_PTY_DIM)
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid cols: must be 1..={MAX_PTY_DIM}."
+        )));
+    }
+    if let Some(rows) = req.rows
+        && (rows == 0 || rows > MAX_PTY_DIM)
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid rows: must be 1..={MAX_PTY_DIM}."
+        )));
+    }
+    Ok(())
+}
+
+fn validate_read_req(req: &SessionReadReq) -> Result<(), WebError> {
+    validate_identifier(&req.session_id, "session_id")?;
+    if let Some(max_bytes) = req.max_bytes
+        && (max_bytes == 0 || max_bytes > MAX_PTY_READ_BYTES)
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid max_bytes: must be 1..={MAX_PTY_READ_BYTES}."
+        )));
+    }
+    Ok(())
+}
+
+fn validate_write_req(req: &SessionWriteReq) -> Result<(), WebError> {
+    validate_identifier(&req.session_id, "session_id")?;
+    if req.data_utf8.is_empty()
+        || req.data_utf8.len() > MAX_PTY_WRITE_BYTES
+        || req.data_utf8.contains('\0')
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid PTY write payload: must be 1..={MAX_PTY_WRITE_BYTES} bytes with no NUL bytes."
         )));
     }
     Ok(())
@@ -82,34 +172,47 @@ pub struct DaemonSnapshot {
     pub relay_status: Option<RelayStatusResp>,
 }
 
-/// Strips ANSI CSI/OSC escape sequences and unsafe control chars, then redacts secrets.
+/// Strips ANSI CSI/OSC/DCS/SOS/PM/APC escape sequences, C1 controls, BiDi overrides, and unsafe controls, then redacts secrets.
 pub fn sanitize_terminal_output(raw: &str) -> String {
+    fn is_bidi_control(ch: char) -> bool {
+        matches!(
+            ch,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
+    }
+
+    fn skip_string_seq(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+        while let Some(next) = chars.next() {
+            if next == '\x07' || next == '\u{009C}' {
+                break;
+            }
+            if next == '\x1b' && chars.peek() == Some(&'\\') {
+                let _ = chars.next();
+                break;
+            }
+        }
+    }
+
+    fn skip_csi_seq(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+        for next in chars.by_ref() {
+            if ('@'..='~').contains(&next) {
+                break;
+            }
+        }
+    }
+
     let mut cleaned = String::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();
     while let Some(ch) = chars.next() {
         if ch == '\x1b' {
             match chars.peek().copied() {
                 Some('[') => {
-                    // CSI sequence: ESC [ <0x20..=0x3F>* <0x40..=0x7E>
                     let _ = chars.next();
-                    for next in chars.by_ref() {
-                        if ('@'..='~').contains(&next) {
-                            break;
-                        }
-                    }
+                    skip_csi_seq(&mut chars);
                 }
-                Some(']') => {
-                    // OSC sequence: ESC ] ... (BEL or ESC \)
+                Some(']' | 'P' | 'X' | '^' | '_') => {
                     let _ = chars.next();
-                    while let Some(next) = chars.next() {
-                        if next == '\x07' {
-                            break;
-                        }
-                        if next == '\x1b' && chars.peek() == Some(&'\\') {
-                            let _ = chars.next();
-                            break;
-                        }
-                    }
+                    skip_string_seq(&mut chars);
                 }
                 Some(_) => {
                     let _ = chars.next();
@@ -118,8 +221,19 @@ pub fn sanitize_terminal_output(raw: &str) -> String {
             }
             continue;
         }
-        if ch == '\n' || ch == '\t' || !ch.is_control() {
-            cleaned.push(ch);
+        match ch {
+            '\u{009B}' => {
+                skip_csi_seq(&mut chars);
+                continue;
+            }
+            '\u{009D}' | '\u{0090}' | '\u{0098}' | '\u{009E}' | '\u{009F}' => {
+                skip_string_seq(&mut chars);
+                continue;
+            }
+            c if is_bidi_control(c) => continue,
+            '\n' | '\t' => cleaned.push(ch),
+            c if !c.is_control() => cleaned.push(c),
+            _ => {}
         }
     }
     let matcher = LinearSecretMatcher::new();
@@ -129,7 +243,11 @@ pub fn sanitize_terminal_output(raw: &str) -> String {
 
 #[cfg(unix)]
 mod unix {
-    use super::{DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_PTY_WRITE_BYTES};
+    use super::{
+        DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES,
+        MAX_WORKTREE_DIFF_BYTES, sanitize_inline_label, sanitize_terminal_output,
+        truncate_utf8_bytes,
+    };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
@@ -181,9 +299,10 @@ mod unix {
         cmd: u16,
         body: &[u8],
     ) -> Result<T, WebError> {
-        let raw = client
-            .call_raw(cmd, body.to_vec())
-            .map_err(|e| WebError::BadRequest(format!("srxd RPC error ({cmd:#06x}): {e}")))?;
+        let raw = client.call_raw(cmd, body.to_vec()).map_err(|e| {
+            let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+            WebError::BadRequest(format!("srxd RPC error ({cmd:#06x}): {msg}"))
+        })?;
         serde_json::from_slice(&raw)
             .map_err(|e| WebError::BadRequest(format!("srxd JSON decode error ({cmd:#06x}): {e}")))
     }
@@ -303,7 +422,11 @@ mod unix {
         let mut client = connect(state_dir)?;
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid session spawn payload: {e}")))?;
-        call_json(&mut client, CMD_SESSION_SPAWN, &body)
+        let mut info: LiveSessionInfo = call_json(&mut client, CMD_SESSION_SPAWN, &body)?;
+        let matcher = LinearSecretMatcher::new();
+        info.program = matcher.redact(&info.program).0;
+        info.cwd = matcher.redact(&info.cwd).0;
+        Ok(info)
     }
 
     pub fn read_session(
@@ -313,7 +436,12 @@ mod unix {
         let mut client = connect(state_dir)?;
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid session read payload: {e}")))?;
-        call_json(&mut client, CMD_SESSION_READ, &body)
+        let mut resp: SessionReadResp = call_json(&mut client, CMD_SESSION_READ, &body)?;
+        let cleaned = sanitize_terminal_output(&resp.data_utf8);
+        resp.data_utf8 = truncate_utf8_bytes(&cleaned, MAX_PTY_READ_BYTES)
+            .0
+            .to_owned();
+        Ok(resp)
     }
 
     pub fn write_session(state_dir: &Path, req: &SessionWriteReq) -> Result<(), WebError> {
@@ -325,9 +453,10 @@ mod unix {
         let mut client = connect(state_dir)?;
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid session write payload: {e}")))?;
-        client
-            .call_raw(CMD_SESSION_WRITE, body)
-            .map_err(|e| WebError::BadRequest(format!("srxd RPC error (0x0042): {e}")))?;
+        client.call_raw(CMD_SESSION_WRITE, body).map_err(|e| {
+            let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+            WebError::BadRequest(format!("srxd RPC error (0x0042): {msg}"))
+        })?;
         Ok(())
     }
 
@@ -335,9 +464,10 @@ mod unix {
         let mut client = connect(state_dir)?;
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid session kill payload: {e}")))?;
-        client
-            .call_raw(CMD_SESSION_KILL, body)
-            .map_err(|e| WebError::BadRequest(format!("srxd RPC error (0x0045): {e}")))?;
+        client.call_raw(CMD_SESSION_KILL, body).map_err(|e| {
+            let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+            WebError::BadRequest(format!("srxd RPC error (0x0045): {msg}"))
+        })?;
         Ok(())
     }
 
@@ -349,7 +479,13 @@ mod unix {
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid worktree diff payload: {e}")))?;
         let mut resp: WorktreeDiffResp = call_json(&mut client, CMD_WORKTREE_DIFF, &body)?;
-        resp.diff_utf8 = LinearSecretMatcher::new().redact(&resp.diff_utf8).0;
+        resp.worktree_id = sanitize_inline_label(&resp.worktree_id, MAX_ID_BYTES);
+        let cleaned = sanitize_terminal_output(&resp.diff_utf8);
+        let (capped, was_truncated) = truncate_utf8_bytes(&cleaned, MAX_WORKTREE_DIFF_BYTES);
+        resp.diff_utf8 = capped.to_owned();
+        if was_truncated {
+            resp.truncated = true;
+        }
         Ok(resp)
     }
 
@@ -444,7 +580,7 @@ pub fn read_daemon_session(
     state_dir: &Path,
     req: &SessionReadReq,
 ) -> Result<SessionReadResp, WebError> {
-    validate_identifier(&req.session_id, "session_id")?;
+    validate_read_req(req)?;
     #[cfg(unix)]
     {
         unix::read_session(state_dir, req)
@@ -460,7 +596,7 @@ pub fn read_daemon_session(
 
 /// Writes bounded UTF-8 input (`<= MAX_PTY_WRITE_BYTES`) to a live PTY session (`CMD_SESSION_WRITE`).
 pub fn write_daemon_session(state_dir: &Path, req: &SessionWriteReq) -> Result<(), WebError> {
-    validate_identifier(&req.session_id, "session_id")?;
+    validate_write_req(req)?;
     #[cfg(unix)]
     {
         unix::write_session(state_dir, req)
@@ -541,7 +677,11 @@ pub fn run_daemon_relay_probe(state_dir: &Path) -> Result<RelayProbeResp, WebErr
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_terminal_output;
+    use super::{
+        MAX_PTY_ARGS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, sanitize_terminal_output,
+        validate_read_req, validate_spawn_req, validate_write_req,
+    };
+    use srx_proto::{SessionReadReq, SessionSpawnReq, SessionWriteReq};
 
     #[test]
     fn sanitize_strips_ansi_and_redacts_secrets() {
@@ -554,5 +694,80 @@ mod tests {
         assert!(!out.contains('\x08'));
         assert!(!out.contains("title"));
         assert!(!out.contains("sk-1234567890abcdefghijklmnop"));
+    }
+
+    #[test]
+    fn sanitize_strips_dcs_apc_c1_and_bidi_controls() {
+        let raw = "A\x1bP1$rhidden-dcs\x1b\\B\x1b_hidden-apc\x1b\\C\u{009B}31mD\u{009D}0;t\u{009C}E\u{202E}F\u{2066}G\u{200F}H";
+        let out = sanitize_terminal_output(raw);
+        assert_eq!(out, "ABCDEFGH");
+    }
+
+    #[test]
+    fn validate_pty_requests_enforce_bounds_and_reject_traversal() {
+        let base_spawn = SessionSpawnReq {
+            worktree_id: None,
+            cwd: None,
+            program: Some("/bin/sh".to_owned()),
+            args: Vec::new(),
+            cols: Some(80),
+            rows: Some(24),
+        };
+        assert!(validate_spawn_req(&base_spawn).is_ok());
+
+        let mut bad_cwd = base_spawn.clone();
+        bad_cwd.cwd = Some("/tmp/../etc".to_owned());
+        assert!(validate_spawn_req(&bad_cwd).is_err());
+
+        let mut bad_args = base_spawn.clone();
+        bad_args.args = vec!["a".to_owned(); MAX_PTY_ARGS + 1];
+        assert!(validate_spawn_req(&bad_args).is_err());
+
+        let mut zero_cols = base_spawn.clone();
+        zero_cols.cols = Some(0);
+        assert!(validate_spawn_req(&zero_cols).is_err());
+
+        let mut huge_rows = base_spawn;
+        huge_rows.rows = Some(1000);
+        assert!(validate_spawn_req(&huge_rows).is_err());
+
+        assert!(
+            validate_read_req(&SessionReadReq {
+                session_id: "sess-1".to_owned(),
+                after_seq: 0,
+                max_bytes: Some(0),
+            })
+            .is_err()
+        );
+        assert!(
+            validate_read_req(&SessionReadReq {
+                session_id: "sess-1".to_owned(),
+                after_seq: 0,
+                max_bytes: Some(MAX_PTY_READ_BYTES + 1),
+            })
+            .is_err()
+        );
+
+        assert!(
+            validate_write_req(&SessionWriteReq {
+                session_id: "sess-1".to_owned(),
+                data_utf8: String::new(),
+            })
+            .is_err()
+        );
+        assert!(
+            validate_write_req(&SessionWriteReq {
+                session_id: "sess-1".to_owned(),
+                data_utf8: "hi\0there".to_owned(),
+            })
+            .is_err()
+        );
+        assert!(
+            validate_write_req(&SessionWriteReq {
+                session_id: "sess-1".to_owned(),
+                data_utf8: "x".repeat(MAX_PTY_WRITE_BYTES + 1),
+            })
+            .is_err()
+        );
     }
 }

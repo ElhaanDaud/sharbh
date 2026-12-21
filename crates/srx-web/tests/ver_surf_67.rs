@@ -2231,3 +2231,233 @@ fn ver_surf_67_hardening_daemon_ipc_symlinks_validation_and_diff_redaction() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn ver_surf_67_hardening_pty_spawn_read_write_and_worktree_diff_guards() {
+    use srx_proto::{
+        CMD_WORKTREE_DIFF, FrameFlags, KIND_SERVER_HELLO, ProtoVersion, RpcEnvelope, SocketPlane,
+        StreamSeqTracker, WorktreeDiffResp, read_wire_frame, write_wire_frame,
+    };
+    use std::os::unix::net::UnixListener;
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("sw-pty-h-{nanos}"));
+    let ws = root.join("ws");
+    let outside = root.join("outside");
+    let state_dir = root.join("state");
+    fs::create_dir_all(&ws).unwrap_or_else(|e| panic!("mkdir ws: {e}"));
+    fs::create_dir_all(&outside).unwrap_or_else(|e| panic!("mkdir outside: {e}"));
+    fs::create_dir_all(&state_dir).unwrap_or_else(|e| panic!("mkdir state: {e}"));
+
+    let sock_path = state_dir.join("client.sock");
+    let listener = UnixListener::bind(&sock_path).unwrap_or_else(|e| panic!("bind mock: {e}"));
+    let mock = std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut stream = stream;
+            let mut served_diff = false;
+            let mut rx = StreamSeqTracker::new();
+            if read_wire_frame(&mut stream, true, &mut rx).is_ok() {
+                let mut hello_bytes = Vec::with_capacity(36);
+                hello_bytes.extend_from_slice(&[1, 0]);
+                hello_bytes.extend_from_slice(&[9u8; 32]);
+                hello_bytes.extend_from_slice(&[0, 0]);
+                let sh = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: KIND_SERVER_HELLO,
+                    body_bytes: hello_bytes,
+                    ext_bytes: Vec::new(),
+                };
+                let _ = write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Client,
+                    FrameFlags::empty(),
+                    0,
+                    &sh,
+                    true,
+                );
+                if read_wire_frame(&mut stream, true, &mut rx).is_ok() {
+                    let mut tx_seq = 1u64;
+                    while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut rx) {
+                        let body_bytes = if env.kind == CMD_WORKTREE_DIFF {
+                            served_diff = true;
+                            serde_json::to_vec(&WorktreeDiffResp {
+                                worktree_id: "wt-1\x1b[31m".to_owned(),
+                                diff_utf8: "+\x1b_apc-hidden\x1b\\\u{202E}ok token=sk-1234567890abcdefghijklmnop\n".to_owned(),
+                                truncated: false,
+                            })
+                            .unwrap_or_default()
+                        } else {
+                            b"[]".to_vec()
+                        };
+                        let resp = RpcEnvelope {
+                            proto_version: ProtoVersion::CURRENT,
+                            kind: env.kind,
+                            body_bytes,
+                            ext_bytes: Vec::new(),
+                        };
+                        if write_wire_frame(
+                            &mut stream,
+                            SocketPlane::Client,
+                            FrameFlags::empty(),
+                            tx_seq,
+                            &resp,
+                            false,
+                        )
+                        .is_err()
+                        {
+                            break;
+                        }
+                        tx_seq = tx_seq.saturating_add(1);
+                    }
+                }
+            }
+            if served_diff {
+                break;
+            }
+        }
+    });
+
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            workspace_dir: Some(ws),
+            state_dir: Some(state_dir),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind server: {e}")),
+    );
+    let addr = server.local_addr();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let paired = send_http(addr, "POST", "/pair/local", &[], "");
+    let _ = h.join();
+    let marker = "name=\"session_token\" value=\"";
+    let start = paired
+        .body
+        .find(marker)
+        .map(|i| i + marker.len())
+        .unwrap_or_else(|| panic!("missing session token"));
+    let end = paired.body[start..]
+        .find('"')
+        .map(|i| start + i)
+        .unwrap_or(start);
+    let tok = paired.body[start..end].to_owned();
+    let bearer = format!("Bearer {tok}");
+
+    // Spawn escaping workspace_dir -> 403.
+    let esc_body = serde_json::json!({
+        "worktree_id": null,
+        "cwd": outside.display().to_string(),
+        "program": "/bin/sh",
+        "args": [],
+        "cols": 80,
+        "rows": 24,
+    })
+    .to_string();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let r = send_http(
+        addr,
+        "POST",
+        "/api/v1/daemon/session/spawn",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        &esc_body,
+    );
+    let _ = h.join();
+    assert_eq!(r.status, 403);
+
+    // Spawn with cols=0 -> 400; oversized args -> 400.
+    for body in [
+        r#"{"worktree_id":null,"cwd":null,"program":"/bin/sh","args":[],"cols":0,"rows":24}"#
+            .to_owned(),
+        serde_json::json!({
+            "worktree_id": null,
+            "cwd": null,
+            "program": "/bin/sh",
+            "args": vec!["x"; 40],
+            "cols": 80,
+            "rows": 24,
+        })
+        .to_string(),
+    ] {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let r = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/session/spawn",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &bearer),
+            ],
+            &body,
+        );
+        let _ = h.join();
+        assert_eq!(r.status, 400);
+    }
+
+    // Read with max_bytes=0 and max_bytes=1_000_000 -> 400.
+    for body in [
+        r#"{"session_id":"sess-1","after_seq":0,"max_bytes":0}"#,
+        r#"{"session_id":"sess-1","after_seq":0,"max_bytes":1000000}"#,
+    ] {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let r = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/session/read",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &bearer),
+            ],
+            body,
+        );
+        let _ = h.join();
+        assert_eq!(r.status, 400);
+    }
+
+    // Write empty and NUL byte -> 400.
+    for body in [
+        r#"{"session_id":"sess-1","data_utf8":""}"#,
+        "{\"session_id\":\"sess-1\",\"data_utf8\":\"echo\\u0000hi\"}",
+    ] {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let r = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/session/write",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &bearer),
+            ],
+            body,
+        );
+        let _ = h.join();
+        assert_eq!(r.status, 400);
+    }
+
+    // Worktree diff strips ANSI/APC/BiDi and redacts secrets.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let wd = send_http(
+        addr,
+        "POST",
+        "/api/v1/daemon/worktree-diff",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"id":"wt-1","cached":false}"#,
+    );
+    let _ = h.join();
+    assert_eq!(wd.status, 200, "wd.body={}", wd.body);
+    assert!(!wd.body.contains("apc-hidden"));
+    assert!(!wd.body.contains("\\u202e"));
+    assert!(!wd.body.contains("sk-1234567890abcdefghijklmnop"));
+
+    let _ = mock.join();
+    let _ = fs::remove_dir_all(&root);
+}

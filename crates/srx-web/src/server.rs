@@ -1700,57 +1700,83 @@ fn dispatch(
                 .map(String::as_str)
                 .unwrap_or("")
                 .to_owned();
-            if cmd.len() < MAX_PTY_WRITE_BYTES && !cmd.ends_with('\n') {
+            if !cmd.ends_with('\n') && cmd.len() < MAX_PTY_WRITE_BYTES {
                 cmd.push('\n');
             }
-            let (read_resp, notice_res) = match &cfg.state_dir {
-                Some(sd) => match write_daemon_session(
-                    sd,
-                    &SessionWriteReq {
-                        session_id: session_id.clone(),
-                        data_utf8: cmd,
+            let invalid_cmd = if cmd.contains('\0') {
+                Some("Invalid PTY write payload: NUL bytes are forbidden.")
+            } else if cmd.len() > MAX_PTY_WRITE_BYTES {
+                Some("Invalid PTY write payload: command exceeds maximum byte cap.")
+            } else {
+                None
+            };
+            let (read_resp, notice_res) = if let Some(msg) = invalid_cmd {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "pty_write",
+                    &session.role,
+                    &session_id,
+                    "DENY",
+                );
+                (None, ("alert-bad", msg.to_owned()))
+            } else {
+                match &cfg.state_dir {
+                    Some(sd) => match write_daemon_session(
+                        sd,
+                        &SessionWriteReq {
+                            session_id: session_id.clone(),
+                            data_utf8: cmd,
+                        },
+                    ) {
+                        Ok(()) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "pty_write",
+                                &session.role,
+                                &session_id,
+                                "OK",
+                            );
+                            thread::sleep(Duration::from_millis(80));
+                            let sr = read_daemon_session(
+                                sd,
+                                &SessionReadReq {
+                                    session_id: session_id.clone(),
+                                    after_seq: 0,
+                                    max_bytes: Some(16_384),
+                                },
+                            )
+                            .ok()
+                            .map(|mut r| {
+                                r.data_utf8 = sanitize_terminal_output(&r.data_utf8);
+                                r
+                            });
+                            (
+                                sr,
+                                ("alert-ok", format!("Sent command to PTY {session_id}.")),
+                            )
+                        }
+                        Err(e) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "pty_write",
+                                &session.role,
+                                &session_id,
+                                "DENY",
+                            );
+                            (None, ("alert-bad", e.to_string()))
+                        }
                     },
-                ) {
-                    Ok(()) => {
-                        record_audit(auth, now_ns, "pty_write", &session.role, &session_id, "OK");
-                        thread::sleep(Duration::from_millis(80));
-                        let sr = read_daemon_session(
-                            sd,
-                            &SessionReadReq {
-                                session_id: session_id.clone(),
-                                after_seq: 0,
-                                max_bytes: Some(16_384),
-                            },
-                        )
-                        .ok()
-                        .map(|mut r| {
-                            r.data_utf8 = sanitize_terminal_output(&r.data_utf8);
-                            r
-                        });
+                    None => (
+                        None,
                         (
-                            sr,
-                            ("alert-ok", format!("Sent command to PTY {session_id}.")),
-                        )
-                    }
-                    Err(e) => {
-                        record_audit(
-                            auth,
-                            now_ns,
-                            "pty_write",
-                            &session.role,
-                            &session_id,
-                            "DENY",
-                        );
-                        (None, ("alert-bad", e.to_string()))
-                    }
-                },
-                None => (
-                    None,
-                    (
-                        "alert-warn",
-                        "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                            "alert-warn",
+                            "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                        ),
                     ),
-                ),
+                }
             };
             render_ws_html(
                 cfg,
@@ -2603,6 +2629,21 @@ fn dispatch(
             let parsed: Result<SessionSpawnReq, WebError> = serde_json::from_slice(&req.body)
                 .map_err(|e| WebError::BadRequest(format!("Invalid session spawn JSON: {e}")));
             match parsed.and_then(|req_body| {
+                if let Some(ws) = cfg.workspace_dir.as_deref()
+                    && let Some(raw_cwd) = req_body.cwd.as_deref()
+                {
+                    let canon_ws = fs::canonicalize(ws).map_err(|_| {
+                        WebError::Forbidden("PTY cwd must reside inside workspace_dir.".to_owned())
+                    })?;
+                    let canon_cwd = fs::canonicalize(raw_cwd).map_err(|_| {
+                        WebError::Forbidden("PTY cwd must reside inside workspace_dir.".to_owned())
+                    })?;
+                    if !canon_cwd.starts_with(&canon_ws) {
+                        return Err(WebError::Forbidden(
+                            "PTY cwd must reside inside workspace_dir.".to_owned(),
+                        ));
+                    }
+                }
                 let sd = cfg
                     .state_dir
                     .as_deref()

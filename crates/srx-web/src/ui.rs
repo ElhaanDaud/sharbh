@@ -1270,8 +1270,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     }
     let worktree_diff_html = match view.worktree_diff {
         Some(wd) => {
+            const MAX_WORKTREE_DIFF_LINES: usize = 2_000;
             let mut rows = String::new();
+            let mut lines_truncated = false;
             for (idx, line) in wd.diff_utf8.lines().enumerate() {
+                if idx >= MAX_WORKTREE_DIFF_LINES {
+                    lines_truncated = true;
+                    break;
+                }
                 let (cls, sig) = if line.starts_with("@@") {
                     ("code-line--hit", "@")
                 } else if line.starts_with('+') && !line.starts_with("+++") {
@@ -1290,7 +1296,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             if rows.is_empty() {
                 rows.push_str("<tr class=\"diff-ctx\"><td class=\"code-ln\">0</td><td class=\"diff-sig\"> </td><td class=\"code-src\">Clean worktree (no diff).</td></tr>");
             }
-            let trunc_badge = if wd.truncated {
+            let trunc_badge = if wd.truncated || lines_truncated {
                 " <span class=\"badge badge-warn\">Truncated</span>"
             } else {
                 ""
