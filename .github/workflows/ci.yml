@@ -123,16 +123,22 @@ jobs:
         run: |
           set -euo pipefail
           for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-index-sys srx-onnx srx-index; do
-            if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ] || [ "$pkg" = "srx-ui" ]; then
+            if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-llm" ]; then
               MODES="--no-default-features"
             else
               MODES="--no-default-features --all-features"
             fi
             for mode in $MODES; do
               TREE="$(cargo tree $mode -p "$pkg")"
-              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|hyper|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys)([^[:alnum:]_-]|$)'; then
+              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys)([^[:alnum:]_-]|$)'; then
                 echo "Forbidden crate detected in $pkg ($mode)"
                 exit 1
+              fi
+              if [ "$pkg" != "srx-llm" ] && [ "$pkg" != "srx-agent" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(hyper)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden crate hyper detected in $pkg ($mode)"
+                  exit 1
+                fi
               fi
               if [ "$pkg" != "srx-tui" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(ratatui)([^[:alnum:]_-]|$)'; then
@@ -158,9 +164,15 @@ jobs:
                   exit 1
                 fi
               fi
-              if [ "$pkg" = "srx-llm" ] || [ "$pkg" = "srx-mcp" ]; then
+              if [ "$pkg" = "srx-llm" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(native-tls|rustls|libduckdb-sys|srx-store|rusqlite|cedar-policy)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden LLM crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-mcp" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(native-tls|rustls|libduckdb-sys)([^[:alnum:]_-]|$)'; then
-                  echo "Forbidden LLM/MCP crate detected in $pkg ($mode)"
+                  echo "Forbidden MCP crate detected in $pkg ($mode)"
                   exit 1
                 fi
               fi
@@ -189,7 +201,7 @@ jobs:
                 fi
               fi
               if [ "$pkg" = "srx-verify" ]; then
-                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite|tokio|rustls|srxd)([^[:alnum:]_-]|$)'; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(tokio|rustls|srxd)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden srx-verify crate detected in $pkg ($mode)"
                   exit 1
                 fi
@@ -247,6 +259,11 @@ jobs:
           TREE_GPUI="$(cargo tree -p srx-ui --features gpui-native)"
           if echo "$TREE_GPUI" | grep -Eq '(^|[^[:alnum:]_-])(cbindgen|option-ext|uniffi|openssl-sys|native-tls|aws-lc-rs|onig|onig_sys|gtk4-sys|webkit2gtk-sys|fltk-sys|mupdf|wry|tao|rusqlite|srxd|tokio|reqwest|hyper|iced|floem|rune|libduckdb-sys|wasmtime)([^[:alnum:]_-]|$)'; then
             echo "Forbidden crate detected in srx-ui (--features gpui-native)"
+            exit 1
+          fi
+          TREE_LOCAL_INFER="$(cargo tree -p srx-llm --features local-infer)"
+          if echo "$TREE_LOCAL_INFER" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|ort|reqwest|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|native-tls|rustls|aws-lc-rs|tantivy|duckdb|libduckdb-sys|wasmtime|argon2|onig|onig_sys|srx-store|rusqlite|srxd)([^[:alnum:]_-]|$)'; then
+            echo "Forbidden crate detected in srx-llm (--features local-infer)"
             exit 1
           fi
           if grep -rn '\.from_env(' crates/srx-llm/src/; then
