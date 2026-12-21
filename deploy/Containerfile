@@ -1,0 +1,26 @@
+# Multi-stage pure-Rust build for Sharbh Workspace (`srxd` + `srx web serve`).
+FROM rust:1.88-bookworm AS builder
+
+WORKDIR /src
+COPY . .
+
+RUN cargo build --release -p srxd --no-default-features \
+ && cargo build --release -p srx
+
+FROM debian:bookworm-slim AS runtime
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --system --create-home --home-dir /var/lib/sharbh --shell /usr/sbin/nologin srx \
+ && mkdir -p /var/lib/sharbh/state /srv/sharbh/workspace \
+ && chown -R srx:srx /var/lib/sharbh /srv/sharbh
+
+COPY --from=builder /src/target/release/srxd /usr/local/bin/srxd
+COPY --from=builder /src/target/release/srx /usr/local/bin/srx
+
+USER srx
+WORKDIR /srv/sharbh/workspace
+EXPOSE 4175
+
+ENTRYPOINT ["/usr/local/bin/srx", "web", "serve", "--bind", "127.0.0.1:4175", "--state-dir", "/var/lib/sharbh/state", "--workspace", "/srv/sharbh/workspace"]

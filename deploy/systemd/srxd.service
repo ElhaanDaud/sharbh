@@ -1,0 +1,20 @@
+[Unit]
+Description=Sharbh Daemon (srxd)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=srx
+Group=srx
+ExecStart=/usr/local/bin/srxd --state-dir /var/lib/sharbh/state --workspace /srv/sharbh/workspace
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/sharbh /srv/sharbh/workspace
+
+[Install]
+WantedBy=multi-user.target

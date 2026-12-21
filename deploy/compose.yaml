@@ -1,0 +1,66 @@
+services:
+  srxd:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile
+    entrypoint:
+      - /usr/local/bin/srxd
+      - --state-dir
+      - /var/lib/sharbh/state
+      - --workspace
+      - /srv/sharbh/workspace
+    volumes:
+      - srx-state:/var/lib/sharbh/state
+      - srx-workspace:/srv/sharbh/workspace
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  srx-web:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile
+    entrypoint:
+      - /usr/local/bin/srx
+      - web
+      - serve
+      - --bind
+      - 127.0.0.1:4175
+      - --state-dir
+      - /var/lib/sharbh/state
+      - --workspace
+      - /srv/sharbh/workspace
+    depends_on:
+      - srxd
+    volumes:
+      - srx-state:/var/lib/sharbh/state
+      - srx-workspace:/srv/sharbh/workspace
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+    network_mode: "service:srx-web"
+    depends_on:
+      - srx-web
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+
+volumes:
+  srx-state:
+  srx-workspace:

@@ -1,0 +1,22 @@
+# Fly.io auto-stop configuration for Sharbh Workspace (app.sharbh.dev).
+# Deploy with: fly deploy -c deploy/fly.toml --dockerfile deploy/Containerfile
+app = "sharbh-app"
+primary_region = "bom"
+
+[build]
+  dockerfile = "Containerfile"
+
+[http_service]
+  internal_port = 4175
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[mounts]]
+  source = "sharbh_state"
+  destination = "/var/lib/sharbh"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

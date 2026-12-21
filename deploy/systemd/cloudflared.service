@@ -1,0 +1,20 @@
+[Unit]
+Description=Cloudflare Tunnel Connector for app.sharbh.dev
+After=srx-web.service network-online.target
+Requires=srx-web.service
+
+[Service]
+Type=simple
+User=srx
+Group=srx
+EnvironmentFile=/etc/sharbh/cloudflared.env
+ExecStart=/usr/local/bin/cloudflared tunnel --no-autoupdate run
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

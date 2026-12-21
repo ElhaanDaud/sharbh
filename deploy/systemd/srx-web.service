@@ -1,0 +1,20 @@
+[Unit]
+Description=Sharbh Web Workspace (srx web serve)
+After=srxd.service network-online.target
+Requires=srxd.service
+
+[Service]
+Type=simple
+User=srx
+Group=srx
+ExecStart=/usr/local/bin/srx web serve --bind 127.0.0.1:4175 --state-dir /var/lib/sharbh/state --workspace /srv/sharbh/workspace
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/sharbh /srv/sharbh/workspace
+
+[Install]
+WantedBy=multi-user.target
