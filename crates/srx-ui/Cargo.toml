@@ -17,8 +17,8 @@ path = "src/main.rs"
 
 [features]
 default = []
-# Reserved for vendored gpui_platform_apple without MPL-2.0 cbindgen (ADR-0001).
-gpui-native = []
+# Enables native GPUI desktop windowing using vendored zero-cbindgen gpui_platform_apple (ADR-0001).
+gpui-native = ["dep:gpui", "dep:gpui_platform"]
 
 [dependencies]
 srx-proto = { workspace = true, features = ["std"] }
@@ -31,6 +31,8 @@ serde_json = { workspace = true }
 postcard = { workspace = true, features = ["use-std"] }
 sha2 = { workspace = true, features = ["std"] }
 thiserror = { workspace = true, features = ["std"] }
+gpui = { version = "=0.3.0", default-features = false, optional = true }
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"], optional = true }
 
 [lints]
 workspace = true

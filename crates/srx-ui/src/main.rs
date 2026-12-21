@@ -18,6 +18,7 @@ fn print_help() {
     );
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
     println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
+    println!("  srx-ui --window [--state-dir <path>] [--theme <slug>] [--kiosk-tv]");
     println!("  srx-ui --version | --help");
 }
 
@@ -26,6 +27,7 @@ fn run() -> Result<(), String> {
     let mut smoke_render = false;
     let mut headless_bench = false;
     let mut live_status = false;
+    let mut open_window = false;
     let mut as_json = false;
     let mut state_dir: Option<PathBuf> = None;
     let mut kiosk_tv = false;
@@ -50,6 +52,7 @@ fn run() -> Result<(), String> {
             "--smoke-render" => smoke_render = true,
             "--headless-bench" => headless_bench = true,
             "--live-status" => live_status = true,
+            "--window" => open_window = true,
             "--json" => as_json = true,
             "--kiosk-tv" => kiosk_tv = true,
             "--state-dir" => {
@@ -100,6 +103,20 @@ fn run() -> Result<(), String> {
             }
         }
         i += 1;
+    }
+
+    if open_window {
+        #[cfg(feature = "gpui-native")]
+        {
+            return srx_ui::gpui_app::run_native_window(state_dir, kiosk_tv, theme_id);
+        }
+        #[cfg(not(feature = "gpui-native"))]
+        {
+            let _ = (state_dir, kiosk_tv, theme_id);
+            return Err(
+                "native window mode requires srx-ui built with --features gpui-native".to_owned(),
+            );
+        }
     }
 
     let backend = Box::new(HeadlessDesktopBackend::default());

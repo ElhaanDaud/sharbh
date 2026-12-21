@@ -5,6 +5,8 @@
 
 pub mod backend;
 pub mod daemon;
+#[cfg(feature = "gpui-native")]
+pub mod gpui_app;
 pub mod security;
 pub mod shell;
 pub mod shm;
