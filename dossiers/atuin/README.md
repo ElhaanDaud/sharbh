@@ -1,0 +1,184 @@
+# Atuin
+
+* **Category:** Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons
+* **Source / Distribution:** [atuinsh/atuin](https://github.com/atuinsh/atuin) *(`atuin.sh`)*
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **Rust** CLI and daemon (`Cargo.toml`, `crates.io/crates/atuin`, SQLite, E2E-encrypted sync, built-in MCP server)
+* **Sharbh Verdict:** **Supersede**
+* **Source Entry:** **Atuin** (`atuinsh/atuin`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `atuinsh/atuin` | SPDX `MIT` | release `v18.29.0` | stars `33,070` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `atuin` Rust CLI (`atuin setup`, `atuin resume`, `Ctrl+R` interactive search) for `bash`, `zsh`, and `fish`. |
+| **TUI** | Full | Full-screen fuzzy/filtered history search (`Ctrl+R`) scoped by directory, host, or exit code. |
+| **Desktop GUI** | None | Core repo is terminal-first CLI/TUI. |
+| **IDE** | Partial | Integrates with coding agents (Claude Code, Codex) via built-in **MCP server** over **Atuin Threads**. |
+| **Web** | None | Optional encrypted sync server; docs at `docs.atuin.sh`. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Atuin Threads for coding agents:** Lets both humans (`atuin resume`) and coding agents search past shell commands and agent session history through Atuin's built-in **MCP server**.
+* **Rich command telemetry:** Records timestamp, execution duration, exit code, working directory, hostname, username, and terminal session ID inside local SQLite.
+* **Offline-first E2E sync:** Works 100% locally offline without an account; cross-machine sync is optional and end-to-end encrypted.
+* **Supply-chain & agent hygiene:** Repo ships `Cross.toml`, `Dockerfile`, `.greptile`, `.agents`, `.claude`, `.atuin.lua`, `.nvim.lua`, `.vale.ini`, `VOUCHED.td`, `AGENTS.md`, and `crates.io` releases. Note quickstart recommends `curl ... | sh` (`setup.atuin.sh`).
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* **Unified shell + agent session history:** Bridges interactive shell commands (`Ctrl+R`) and **Atuin Threads** so humans and agents share searchable execution context.
+* **Local-first SQLite ledger:** Persists timestamp, duration, exit code, working directory, hostname, username, and session ID offline in SQLite with zero account requirement.
+* **Optional E2E-encrypted sync:** Replicates shell and thread history across developer machines without exposing plaintext commands to the sync relay.
+* **Built-in MCP recall server:** Exposes past commands and agent transcripts to `claude-code`, `codex`, and other MCP clients so agents reuse solved workflows instead of guessing.
+* **Cross-shell hooks (`bash`, `zsh`, `fish`):** Captures interactive commands via shell integration installed by `atuin setup` alongside `atuin resume` session recall.
+* **Why Sharbh supersedes it:** Sharbh unifies terminal history, coding-agent transcripts, cryptographic audit receipts (`srx-audit.db`), `srx-mcp` recall, and `iroh` E2E sync natively inside `srxd` without shell hooks or `curl | sh` installers.
+
+```mermaid
+flowchart LR
+    Shell["bash / zsh / fish (Ctrl+R)"] --> Cli["Atuin v18.29.0 (Rust CLI)"]
+    Cli --> Db["Local SQLite History + Threads"]
+    Db --> Mcp["Built-in MCP Server (Agent Recall)"]
+    Db -.->|"Optional E2E Sync"| Sync["Encrypted Sync Relay"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v18.29.0` (`2026-12-18`, pushed `2026-12-21`, `33,070` stars, `1,105` forks, `MIT`):** Active pure-Rust release expanding **Atuin Threads** coding-agent session recall, `atuin resume`, built-in MCP server, and E2E-encrypted multi-machine sync.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Repository layout:** Organizes `Cargo.toml`, `Cargo.lock`, `Cross.toml`, `Dockerfile`, `.buildkite/`, `.cargo/`, `.agents/`, `.claude/`, `.atuin.lua`, `.nvim.lua`, `.greptile`, `.mailmap`, `.vale.ini`, `SECURITY.md`, `VOUCHED.td`, and `AGENTS.md`.
+* **Default search binding:** `Ctrl+R` opens filtered SQLite history search scoped by directory, host, or exit code.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install binary:** User installs `atuin` via package manager, `crates.io`, or the documented `setup.atuin.sh` script.
+2. **Initialize hooks:** Developer runs `atuin setup`, chooses recording rules, imports existing history, and restarts the shell.
+3. **Search and resume:** User presses `Ctrl+R` to recall past commands by directory/exit code or runs `atuin resume` for coding-agent threads.
+4. **Query from agents:** Connected coding agents invoke Atuin's MCP server to retrieve prior commands and session context.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Idle RSS and cold start:** `Unmeasured` inside Sharbh's harness (fast single Rust CLI binary writing to local SQLite).
+* **GitHub traction:** `33,070` stars, `1,105` forks, and `412` open issues on `atuinsh/atuin` (`MIT`), release `v18.29.0`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Secrets in shell history:** Recording raw CLI commands captures accidentally pasted API keys, passwords, or curl bearer tokens into SQLite unless aggressively redacted before insert.
+* **Curl-pipe-shell quickstart:** Recommending `curl ... | sh` (`setup.atuin.sh`) introduces avoidable supply-chain risk versus signed package-manager or checksum-verified installs.
+* **CVEs and advisories:** Always verify sync-server TLS, E2E key custody, and secret-filter regex coverage before enabling cross-machine sync.
+* **User pain points:** `412` open issues; separate sidecar tool requires manual shell hooks (`bash`/`zsh`/`fish`) and shell restarts outside native terminals like `srx-term`.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Loved pure-Rust UX (`33,070` stars, `MIT`, `v18.29.0`), offline-first SQLite, optional E2E-encrypted sync, and smart **Atuin Threads** + MCP agent recall integration.
+* **Weaknesses:** Sidecar shell-hook architecture requires shell restarts; raw command recording risks persisting secrets unless scrubbed; `curl | sh` quickstart.
+* **Opportunities:** Validates building unified human + agent session recall (`srx-audit.db` + `srx-mcp`) plus E2E-encrypted `iroh` sync directly into Sharbh's terminal daemon (`srxd`).
+* **Threats:** Integrated agentic terminals (`srx-term`, `OpenRig`, `Kaku`) absorb history, resume, and MCP recall natively with zero extra shell hooks.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Atuin (`v18.29.0`) | Sharbh `srx-term` + `srx-audit.db` Target |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Runtime stack | Pure-Rust sidecar CLI + shell hooks | Native pure-Rust `srx-term` + `srxd` |
+| Storage | Local SQLite (history + Threads) | Unified `srx-audit.db` SQLite ledger |
+| Secret hygiene | User-tuned history filters | Mandatory secret scrubbing before persist |
+| Sync transport | Optional E2E sync server | Peer-to-peer E2E `iroh` sync |
+| Install UX | `curl | sh` (`setup.atuin.sh`) / Cargo | Signed binary with zero shell-hook restart |
+
+* **Operational TCO:** Embedding searchable command and agent history directly inside `srxd` removes separate daemon setup, shell-hook fragility, and duplicate SQLite stores.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Terminal power user:** Wants instant `Ctrl+R` recall filtered by directory, host, and exit code with optional encrypted sync across laptops.
+* **AI-assisted developer:** Wants coding agents to search past commands and session threads (`atuin resume` + MCP) instead of repeating failed debug runs.
+* **Security engineer:** Wants automatic secret redaction before command strings ever hit disk or sync relays.
+* **Switching costs:** Low; Atuin stores plain SQLite locally (`MIT`) and Sharbh can import historical command metadata cleanly while keeping `srx-audit.db` authoritative.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Atuin (`v18.29.0`) | Mitigation in Sharbh (`srx` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Past command output tricks agent into wrong action | Mark recalled transcripts untrusted data |
+| **Tampering** | Compromised `setup.atuin.sh` modifies shell rc | Ship signed binaries; never curl-pipe install |
+| **Repudiation** | Shell-hook capture omits non-interactive tool runs | Capture PTY and tool calls inside `srxd` |
+| **Information Disclosure** | Pasted bearer token stored in SQLite history | Scrub secrets before write and before sync |
+| **Denial of Service** | Unbounded history DB slows fuzzy recall | Bounded retention + indexed FTS5 queries |
+| **Elevation of Privilege** | Agent replays dangerous recalled command verbatim | Gate replayed commands via `Cedar` + confirmation |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Secret pasted in shell saved to SQLite | Credential leak locally or via sync | High | Pre-insert secret scrubber | Redact tokens before persist + exclude sync |
+| Agent recalls destructive command (`rm`/`force`) | Accidental data loss | High | Policy gate | Require explicit user confirm before replay |
+| Shell hook conflicts with prompt theme | Broken shell startup | Low | Shell integration test | Capture natively inside `srx-term` PTY |
+| Sync relay unreachable | Cross-machine history stale | Low | Async sync status | Keep 100% local offline-first SQLite default |
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes Atuin Effective Today
+
+* Proved that uniting human shell history (`Ctrl+R`) and coding-agent session recall (**Atuin Threads**, `atuin resume`, built-in MCP server) over offline-first SQLite with E2E-encrypted sync creates massive developer value (`33,070` stars, `MIT`, `v18.29.0`).
+
+### How Sharbh Outperforms or Uses It
+
+* **Zero-hook native capture:** Records both interactive `srx-term` commands and headless agent tool receipts directly inside `srxd` and `srx-audit.db` with zero shell rc edits or restarts.
+* **Mandatory secret scrubbing:** Applies deterministic secret redaction before any command hits SQLite or peer-to-peer `iroh` sync.
+* **Policy-gated MCP recall:** Serves past commands and transcripts through `srx-mcp` as untrusted context requiring `Cedar` checks before re-execution.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Sidecar shell-hook fragility across `bash`, `zsh`, and `fish` startup scripts.
+* `curl | sh` quickstart installers.
+* Risk of storing unredacted shell secrets inside plaintext local SQLite tables.
+
+---
+
+## Primary Sources
+
+* [atuinsh/atuin Repository (MIT)](https://github.com/atuinsh/atuin)
+* [Atuin Official Documentation](https://docs.atuin.sh/)
+
+---
+
+## Cross-References
+
+* [Kaku Dossier](../kaku/README.md)
+* [OpenRig Dossier](../openrig/README.md)
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 1)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)
