@@ -23,14 +23,38 @@ use srx_proto::rpc_kind::{
 };
 use srx_sandbox::MappedWeightFile;
 use std::collections::HashMap;
-use std::path::Path;
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Component, Path};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncWriteExt, stdin, stdout};
 use tokio::sync::mpsc;
 
 const TOOL_ENVELOPE_DELIM: &str = "<<<SRX_TOOL_JSON>>>";
+const MAX_MODEL_PATH_BYTES: usize = 4_096;
+const MAX_ACTIVE_STREAMS: usize = 64;
+
+fn validate_model_path(raw: &str) -> Result<&Path, String> {
+    if raw.trim().is_empty() {
+        return Err("model_path cannot be empty".to_owned());
+    }
+    if raw.len() > MAX_MODEL_PATH_BYTES {
+        return Err(format!(
+            "model_path exceeds {MAX_MODEL_PATH_BYTES} byte limit"
+        ));
+    }
+    if raw.chars().any(char::is_control) {
+        return Err("model_path contains control characters".to_owned());
+    }
+    let path = Path::new(raw);
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err("model_path must not contain parent traversal".to_owned());
+    }
+    Ok(path)
+}
 
 /// First-party trait seam wrapping a local inference backend (future `mistralrs-core` / pure-Rust engine).
 trait LocalInferEngine: Send + Sync + 'static {
@@ -85,8 +109,34 @@ struct WorkerState {
     out_tx: mpsc::Sender<OutMsg>,
     mapped: Mutex<Option<MappedWeightFile>>,
     loaded_model: Arc<Mutex<Option<LoadedGgufModel>>>,
+    load_epoch: AtomicU64,
     active_streams: Mutex<HashMap<u64, CancelToken>>,
     slot1_fg: Mutex<Option<(u64, CancelToken)>>,
+}
+
+struct StreamCleanupGuard {
+    state: Arc<WorkerState>,
+    stream_id: u64,
+    cancel: CancelToken,
+}
+
+impl Drop for StreamCleanupGuard {
+    fn drop(&mut self) {
+        if let Ok(mut g) = self.state.active_streams.lock()
+            && g.get(&self.stream_id)
+                .is_some_and(|tok| Arc::ptr_eq(tok.notify_handle(), self.cancel.notify_handle()))
+        {
+            g.remove(&self.stream_id);
+        }
+        if let Ok(mut fg) = self.state.slot1_fg.lock()
+            && fg.as_ref().is_some_and(|(id, tok)| {
+                *id == self.stream_id
+                    && Arc::ptr_eq(tok.notify_handle(), self.cancel.notify_handle())
+            })
+        {
+            *fg = None;
+        }
+    }
 }
 
 impl WorkerState {
@@ -140,6 +190,7 @@ async fn main() -> ExitCode {
         out_tx,
         mapped: Mutex::new(None),
         loaded_model: Arc::new(Mutex::new(None)),
+        load_epoch: AtomicU64::new(0),
         active_streams: Mutex::new(HashMap::new()),
         slot1_fg: Mutex::new(None),
     });
@@ -170,10 +221,58 @@ async fn main() -> ExitCode {
 
         match req {
             WorkerRequest::Load { model_path } => {
+                let my_epoch = state
+                    .load_epoch
+                    .fetch_add(1, Ordering::AcqRel)
+                    .wrapping_add(1);
                 let st = Arc::clone(&state);
                 tokio::spawn(async move {
-                    let p = Path::new(&model_path);
+                    let p = match validate_model_path(&model_path) {
+                        Ok(path) => path,
+                        Err(message) => {
+                            st.send(
+                                CMD_WORKER_LOAD,
+                                Some(req_id),
+                                WorkerEvent::Error {
+                                    code: "load_failed".to_owned(),
+                                    message,
+                                },
+                            )
+                            .await;
+                            return;
+                        }
+                    };
                     let used_mib = if !is_stub_gguf_path(p) {
+                        match fs::symlink_metadata(p) {
+                            Ok(meta)
+                                if meta.file_type().is_symlink() || !meta.file_type().is_file() =>
+                            {
+                                st.send(
+                                    CMD_WORKER_LOAD,
+                                    Some(req_id),
+                                    WorkerEvent::Error {
+                                        code: "load_failed".to_owned(),
+                                        message: "refusing symlink or non-regular model file"
+                                            .to_owned(),
+                                    },
+                                )
+                                .await;
+                                return;
+                            }
+                            Ok(_) => {}
+                            Err(err) => {
+                                st.send(
+                                    CMD_WORKER_LOAD,
+                                    Some(req_id),
+                                    WorkerEvent::Error {
+                                        code: "load_failed".to_owned(),
+                                        message: err.to_string(),
+                                    },
+                                )
+                                .await;
+                                return;
+                            }
+                        }
                         let mapped_opt = match MappedWeightFile::open_readonly(p) {
                             Ok(mapped) => Some(mapped),
                             Err(err) => {
@@ -196,6 +295,22 @@ async fn main() -> ExitCode {
                                 .await;
                         match loaded_res {
                             Ok(Ok(model)) => {
+                                if st.load_epoch.load(Ordering::Acquire) != my_epoch {
+                                    drop(model);
+                                    drop(mapped_opt);
+                                    st.send(
+                                        CMD_WORKER_LOAD,
+                                        Some(req_id),
+                                        WorkerEvent::Error {
+                                            code: "load_superseded".to_owned(),
+                                            message:
+                                                "load superseded by newer load or lease revoke"
+                                                    .to_owned(),
+                                        },
+                                    )
+                                    .await;
+                                    return;
+                                }
                                 let mib = (model.weight_bytes / (1024 * 1024)).max(1) as u32;
                                 eprintln!(
                                     "srx-llm-local: loaded gguf arch={} device={} vocab={} bytes={}",
@@ -217,11 +332,13 @@ async fn main() -> ExitCode {
                                     "srx-llm-local: gguf load failed for {}: {err}",
                                     p.display()
                                 );
-                                if let Ok(mut g) = st.loaded_model.lock() {
-                                    *g = None;
-                                }
-                                if let Ok(mut g) = st.mapped.lock() {
-                                    *g = None;
+                                if st.load_epoch.load(Ordering::Acquire) == my_epoch {
+                                    if let Ok(mut g) = st.loaded_model.lock() {
+                                        *g = None;
+                                    }
+                                    if let Ok(mut g) = st.mapped.lock() {
+                                        *g = None;
+                                    }
                                 }
                                 st.send(
                                     CMD_WORKER_LOAD,
@@ -249,18 +366,24 @@ async fn main() -> ExitCode {
                             }
                         }
                     } else {
-                        if let Ok(mut g) = st.loaded_model.lock() {
-                            *g = None;
-                        }
-                        if p.is_file() {
-                            match MappedWeightFile::open_readonly(p) {
-                                Ok(mapped) => {
-                                    let mib = (mapped.len() / (1024 * 1024)) as u32;
-                                    if let Ok(mut g) = st.mapped.lock() {
-                                        *g = Some(mapped);
-                                    }
-                                    mib
-                                }
+                        let mapped_opt = match fs::symlink_metadata(p) {
+                            Ok(meta)
+                                if meta.file_type().is_symlink() || !meta.file_type().is_file() =>
+                            {
+                                st.send(
+                                    CMD_WORKER_LOAD,
+                                    Some(req_id),
+                                    WorkerEvent::Error {
+                                        code: "load_failed".to_owned(),
+                                        message: "refusing symlink or non-regular model file"
+                                            .to_owned(),
+                                    },
+                                )
+                                .await;
+                                return;
+                            }
+                            Ok(_) => match MappedWeightFile::open_readonly(p) {
+                                Ok(mapped) => Some(mapped),
                                 Err(err) => {
                                     eprintln!(
                                         "srx-llm-local: mmap failed for {}: {err}",
@@ -277,10 +400,46 @@ async fn main() -> ExitCode {
                                     .await;
                                     return;
                                 }
+                            },
+                            Err(err) if err.kind() == ErrorKind::NotFound => None,
+                            Err(err) => {
+                                st.send(
+                                    CMD_WORKER_LOAD,
+                                    Some(req_id),
+                                    WorkerEvent::Error {
+                                        code: "load_failed".to_owned(),
+                                        message: err.to_string(),
+                                    },
+                                )
+                                .await;
+                                return;
                             }
-                        } else {
-                            0
+                        };
+                        if st.load_epoch.load(Ordering::Acquire) != my_epoch {
+                            drop(mapped_opt);
+                            st.send(
+                                CMD_WORKER_LOAD,
+                                Some(req_id),
+                                WorkerEvent::Error {
+                                    code: "load_superseded".to_owned(),
+                                    message: "load superseded by newer load or lease revoke"
+                                        .to_owned(),
+                                },
+                            )
+                            .await;
+                            return;
                         }
+                        if let Ok(mut g) = st.loaded_model.lock() {
+                            *g = None;
+                        }
+                        let mib = mapped_opt
+                            .as_ref()
+                            .map(|m| (m.len() / (1024 * 1024)) as u32)
+                            .unwrap_or(0);
+                        if let Ok(mut g) = st.mapped.lock() {
+                            *g = mapped_opt;
+                        }
+                        mib
                     };
                     st.emit_headroom(used_mib).await;
                     st.send(
@@ -339,8 +498,12 @@ async fn main() -> ExitCode {
                     false
                 };
                 if revoke.grace_ms > 0 {
+                    state.load_epoch.fetch_add(1, Ordering::AcqRel);
                     if let Ok(mut g) = state.loaded_model.lock() {
                         *g = None;
+                    }
+                    if let Ok(mut fg) = state.slot1_fg.lock() {
+                        *fg = None;
                     }
                     if let Ok(mut g) = state.active_streams.lock() {
                         for (_, tok) in g.drain() {
@@ -370,6 +533,30 @@ async fn main() -> ExitCode {
                     req_id
                 };
                 let cancel = CancelToken::new();
+                let reject_reason = match st.active_streams.lock() {
+                    Ok(g) => {
+                        if g.contains_key(&stream_id) {
+                            Some(format!("duplicate active stream_id {stream_id}"))
+                        } else if g.len() >= MAX_ACTIVE_STREAMS {
+                            Some(format!("active stream cap {MAX_ACTIVE_STREAMS} reached"))
+                        } else {
+                            None
+                        }
+                    }
+                    Err(_) => Some("active streams lock poisoned".to_owned()),
+                };
+                if let Some(message) = reject_reason {
+                    st.send(
+                        CMD_WORKER_INFER,
+                        Some(stream_id),
+                        WorkerEvent::Error {
+                            code: "invalid_request".to_owned(),
+                            message,
+                        },
+                    )
+                    .await;
+                    continue;
+                }
                 // Two-slot priority scheduling: Slot 0 (EditPredict <= 2K) preempts Slot 1.
                 if infer.intent == ModelIntent::EditPredict {
                     let preempt = st.slot1_fg.lock().ok().and_then(|mut g| g.take());
@@ -400,6 +587,11 @@ async fn main() -> ExitCode {
                 }
 
                 tokio::spawn(async move {
+                    let _cleanup = StreamCleanupGuard {
+                        state: Arc::clone(&st),
+                        stream_id,
+                        cancel: cancel.clone(),
+                    };
                     let has_real_model =
                         st.loaded_model.lock().map(|g| g.is_some()).unwrap_or(false);
                     if has_real_model {

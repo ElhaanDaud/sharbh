@@ -1500,3 +1500,151 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn local_worker_rejects_bad_model_paths_symlinks_and_duplicate_stream_ids() {
+    use srx_llm::ipc::{WorkerEvent, decode_worker_event};
+    use srx_proto::FRAME_HEADER_LEN;
+
+    let dir = temp_test_dir("local-harden");
+    let real_gguf = dir.join("real.gguf");
+    std::fs::write(&real_gguf, b"GGUF\x03\x00\x00\x00stub")
+        .unwrap_or_else(|e| panic!("write real gguf: {e}"));
+    let sym_gguf = dir.join("sym.gguf");
+    std::os::unix::fs::symlink(&real_gguf, &sym_gguf)
+        .unwrap_or_else(|e| panic!("symlink gguf: {e}"));
+
+    // Subtest A: empty, parent traversal, and symlink paths rejected.
+    let (mut child_a, client_a) = spawn_local_worker();
+    assert!(client_a.load(String::new()).await.is_err());
+    assert!(client_a.load("../escape.gguf".to_owned()).await.is_err());
+    assert!(
+        client_a
+            .load(sym_gguf.to_string_lossy().into_owned())
+            .await
+            .is_err()
+    );
+    drop(client_a);
+    let _ = child_a.kill();
+    let _ = child_a.wait();
+
+    // Subtest B: raw duplicate active stream_id rejected while original stream remains cancellable.
+    let bin = env!("CARGO_BIN_EXE_srx-llm-local");
+    let mut child = Command::new(bin)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn srx-llm-local: {e}"));
+    let mut stdin = child
+        .stdin
+        .take()
+        .unwrap_or_else(|| panic!("missing stdin"));
+    let mut stdout = child
+        .stdout
+        .take()
+        .unwrap_or_else(|| panic!("missing stdout"));
+    let mut _guard = ChildGuard(Some(child));
+
+    let send_req =
+        |stdin: &mut std::process::ChildStdin, req_id: u64, seq: u64, req: &WorkerRequest| {
+            let frame = encode_worker_request(req_id, seq, req)
+                .unwrap_or_else(|e| panic!("encode worker req: {e}"));
+            stdin
+                .write_all(&frame)
+                .unwrap_or_else(|e| panic!("write worker req: {e}"));
+            stdin.flush().unwrap_or_else(|e| panic!("flush: {e}"));
+        };
+    let read_evt = |stdout: &mut std::process::ChildStdout,
+                    seq: &mut StreamSeqTracker|
+     -> (u16, Option<u64>, WorkerEvent) {
+        let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+        stdout
+            .read_exact(&mut hdr_buf)
+            .unwrap_or_else(|e| panic!("read hdr: {e}"));
+        let hdr = srx_proto::decode_worker_frame_header(&hdr_buf)
+            .unwrap_or_else(|e| panic!("decode hdr: {e}"));
+        let total = FRAME_HEADER_LEN + hdr.payload_len as usize;
+        let mut frame = vec![0u8; total];
+        frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+        stdout
+            .read_exact(&mut frame[FRAME_HEADER_LEN..])
+            .unwrap_or_else(|e| panic!("read body: {e}"));
+        decode_worker_event(&frame, seq).unwrap_or_else(|e| panic!("decode evt: {e}"))
+    };
+
+    let mut out_seq = 0u64;
+    let mut in_seq = StreamSeqTracker::new();
+    send_req(
+        &mut stdin,
+        1,
+        out_seq,
+        &WorkerRequest::Load {
+            model_path: "nonexistent-stub.gguf".to_owned(),
+        },
+    );
+    out_seq += 1;
+    let mut loaded = false;
+    while !loaded {
+        let (_kind, rid, evt) = read_evt(&mut stdout, &mut in_seq);
+        if rid == Some(1) && matches!(evt, WorkerEvent::LoadAck { ok: true }) {
+            loaded = true;
+        }
+    }
+
+    let infer_req = WorkerRequest::Infer {
+        req: WorkerInferReq {
+            req_id: 42,
+            model_label: "local".to_owned(),
+            prompt: "hi".to_owned(),
+            max_tokens: 32,
+            grammar: GrammarConstraint::None,
+            intent: ModelIntent::Quick,
+        },
+    };
+    send_req(&mut stdin, 42, out_seq, &infer_req);
+    out_seq += 1;
+    // Wait for first chunk of stream 42.
+    let (_k, rid, evt) = read_evt(&mut stdout, &mut in_seq);
+    assert_eq!(rid, Some(42));
+    assert!(matches!(evt, WorkerEvent::Chunk { .. }));
+
+    // Send duplicate stream_id 42 while stream 42 is still active.
+    send_req(&mut stdin, 42, out_seq, &infer_req);
+    out_seq += 1;
+    let mut saw_dup_err = false;
+    while !saw_dup_err {
+        let (_k, r, e) = read_evt(&mut stdout, &mut in_seq);
+        if r == Some(42)
+            && matches!(
+                &e,
+                WorkerEvent::Error { code, .. } if code == "invalid_request"
+            )
+        {
+            saw_dup_err = true;
+        }
+    }
+    assert!(
+        saw_dup_err,
+        "expected invalid_request on duplicate stream_id"
+    );
+
+    // Original stream 42 must still cancel cleanly.
+    send_req(
+        &mut stdin,
+        99,
+        out_seq,
+        &WorkerRequest::Cancel { req_id: 42 },
+    );
+    let mut saw_cancel_ack = false;
+    while !saw_cancel_ack {
+        let (_k, r, e) = read_evt(&mut stdout, &mut in_seq);
+        if r == Some(99) && matches!(e, WorkerEvent::CancelAck { ok: true }) {
+            saw_cancel_ack = true;
+        }
+    }
+
+    drop(stdin);
+    let _ = std::fs::remove_dir_all(&dir);
+}
