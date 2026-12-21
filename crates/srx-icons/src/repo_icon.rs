@@ -83,16 +83,18 @@ impl std::error::Error for RepoIconError {}
 
 fn is_safe_rel_path(path: &str) -> bool {
     if path.is_empty()
+        || path.len() > 256
         || path.starts_with('/')
         || path.starts_with('\\')
         || path.contains('\0')
         || path.contains(':')
+        || path.chars().any(char::is_control)
     {
         return false;
     }
     !path
         .split(['/', '\\'])
-        .any(|seg| seg == ".." || seg.is_empty())
+        .any(|seg| seg == ".." || seg == "." || seg.is_empty())
 }
 
 /// Validates a repository icon payload against size, dimension, and SVG security guards.
@@ -159,13 +161,27 @@ fn validate_svg(path: &str, bytes: &[u8]) -> Result<ValidatedRepoIcon, RepoIconE
     const FORBIDDEN_MARKERS: &[(&str, &str)] = &[
         ("<!doctype", "SVG DOCTYPE / DTD rejected"),
         ("<!entity", "SVG ENTITY bomb rejected"),
+        (
+            "<?xml-stylesheet",
+            "SVG xml-stylesheet processing instruction rejected",
+        ),
         ("<script", "SVG script element rejected"),
         ("<foreignobject", "SVG foreignObject rejected"),
+        ("<iframe", "SVG iframe element rejected"),
+        ("<object", "SVG object element rejected"),
+        ("<embed", "SVG embed element rejected"),
+        ("<applet", "SVG applet element rejected"),
+        ("<animate", "SVG SMIL animate element rejected"),
+        ("<set", "SVG SMIL set element rejected"),
         ("javascript:", "SVG javascript URI rejected"),
+        ("vbscript:", "SVG vbscript URI rejected"),
+        ("data:", "SVG data URI rejected"),
+        ("ftp://", "SVG ftp URI rejected"),
         ("http://", "SVG external HTTP reference rejected"),
         ("https://", "SVG external HTTPS reference rejected"),
         ("file://", "SVG local file URI rejected"),
         ("@import", "SVG CSS @import rejected"),
+        ("&#", "SVG numeric character entity obfuscation rejected"),
     ];
     for (needle, detail) in FORBIDDEN_MARKERS {
         if lower.contains(needle) {
@@ -197,26 +213,70 @@ fn validate_svg(path: &str, bytes: &[u8]) -> Result<ValidatedRepoIcon, RepoIconE
 
 fn only_contains_svg_xmlns(lower: &str) -> bool {
     let scrubbed = lower
-        .replace("http://www.w3.org/2000/svg", "")
-        .replace("http://www.w3.org/1999/xlink", "");
+        .replace("xmlns=\"http://www.w3.org/2000/svg\"", "")
+        .replace("xmlns='http://www.w3.org/2000/svg'", "")
+        .replace("xmlns:xlink=\"http://www.w3.org/1999/xlink\"", "")
+        .replace("xmlns:xlink='http://www.w3.org/1999/xlink'", "");
     !scrubbed.contains("http://")
 }
 
 fn has_protocol_relative_ref(lower: &str) -> bool {
-    lower.contains("=\"//") || lower.contains("='//") || lower.contains("url(//")
+    let bytes = lower.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'=' {
+            let mut j = i + 1;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if matches!(bytes.get(j), Some(b'"' | b'\'')) {
+                j += 1;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+            }
+            if bytes.get(j..j + 2) == Some(b"//") {
+                return true;
+            }
+        }
+        if bytes.get(i..i + 4) == Some(b"url(") {
+            let mut j = i + 4;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if matches!(bytes.get(j), Some(b'"' | b'\'')) {
+                j += 1;
+                while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                    j += 1;
+                }
+            }
+            if bytes.get(j..j + 2) == Some(b"//") {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 fn has_inline_event_handler(lower: &str) -> bool {
     let bytes = lower.as_bytes();
     let mut i = 0usize;
     while i + 3 < bytes.len() {
-        if bytes[i].is_ascii_whitespace() && bytes[i + 1] == b'o' && bytes[i + 2] == b'n' {
+        if (bytes[i].is_ascii_whitespace() || matches!(bytes[i], b'/' | b'"' | b'\''))
+            && bytes[i + 1] == b'o'
+            && bytes[i + 2] == b'n'
+        {
             let mut j = i + 3;
             let start = j;
             while j < bytes.len() && bytes[j].is_ascii_alphabetic() {
                 j += 1;
             }
-            if j > start && bytes.get(j) == Some(&b'=') {
+            let after_ident = j;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if after_ident > start && bytes.get(j) == Some(&b'=') {
                 return true;
             }
         }
@@ -321,7 +381,7 @@ fn validate_webp(path: &str, bytes: &[u8]) -> Result<ValidatedRepoIcon, RepoIcon
 
 fn validate_ico(path: &str, bytes: &[u8]) -> Result<ValidatedRepoIcon, RepoIconError> {
     let count = usize::from(u16::from_le_bytes([bytes[4], bytes[5]]));
-    if count == 0 || bytes.len() < 6 + count * 16 {
+    if count == 0 || count > 64 || bytes.len() < 6 + count * 16 {
         return Err(RepoIconError::InvalidHeader);
     }
     let mut max_w = 0u32;

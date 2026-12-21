@@ -90,3 +90,44 @@ fn selects_highest_priority_valid_icon_skipping_malicious() {
     assert_eq!(ico_ok.format, RepoIconFormat::Ico);
     assert_eq!((ico_ok.width, ico_ok.height), (32, 32));
 }
+
+#[test]
+fn rejects_svg_sanitizer_bypasses_and_control_paths() {
+    for bad in [
+        br#"<svg><image href="http://www.w3.org/2000/svg.evil.com/p.png"/></svg>"#.as_slice(),
+        br#"<svg/onload="alert(1)"></svg>"#.as_slice(),
+        br#"<svg onload = "alert(1)"></svg>"#.as_slice(),
+        br#"<svg><image href="data:image/svg+xml;base64,PHN2Zz4="/></svg>"#.as_slice(),
+        br#"<svg><a href="&#x6a;avascript:alert(1)"></a></svg>"#.as_slice(),
+        br#"<svg><animate attributeName="href"/></svg>"#.as_slice(),
+        br#"<?xml-stylesheet type="text/xsl" href="evil.xsl"?><svg></svg>"#.as_slice(),
+        br#"<svg style="background:url( //evil.com/a.svg )"></svg>"#.as_slice(),
+    ] {
+        assert!(
+            matches!(
+                validate_repo_icon("logo.svg", bad),
+                Err(RepoIconError::UnsafeSvg { .. })
+            ),
+            "expected UnsafeSvg for {}",
+            String::from_utf8_lossy(bad)
+        );
+    }
+
+    assert!(matches!(
+        validate_repo_icon("logo\n.svg", br#"<svg></svg>"#),
+        Err(RepoIconError::UnsafePath { .. })
+    ));
+    assert!(matches!(
+        validate_repo_icon("./logo.svg", br#"<svg></svg>"#),
+        Err(RepoIconError::UnsafePath { .. })
+    ));
+
+    let clean = br#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 16 16"><path d="M0 0h16v16H0z"/></svg>"#;
+    assert!(validate_repo_icon("logo.svg", clean).is_ok());
+
+    let too_many_ico = vec![0x00, 0x00, 0x01, 0x00, 65, 0x00];
+    assert!(matches!(
+        validate_repo_icon("favicon.ico", &too_many_ico),
+        Err(RepoIconError::InvalidHeader)
+    ));
+}
