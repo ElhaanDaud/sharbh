@@ -47,6 +47,7 @@ zeroize.workspace = true
 sha2 = { workspace = true, features = ["std"] }
 blake3 = { workspace = true, features = ["std"] }
 subtle.workspace = true
+ed25519-dalek.workspace = true
 
 tokio = { version = "1", optional = true, default-features = false, features = ["rt", "net", "io-util", "time", "sync", "macros"] }
 rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std", "tls12"] }
@@ -57,6 +58,3 @@ bytes = { workspace = true, optional = true }
 hyper = { workspace = true, optional = true, features = ["client", "server", "http1"] }
 hyper-util = { workspace = true, optional = true, features = ["server"] }
 http-body-util = { workspace = true, optional = true }
-
-[dev-dependencies]
-ed25519-dalek.workspace = true

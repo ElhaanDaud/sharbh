@@ -267,3 +267,92 @@ fn write_atomic_batch_under_validates_all_paths_before_writing() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+fn raw_tar_entry(name: &str, typeflag: u8, payload: &[u8]) -> Vec<u8> {
+    let mut hdr = [0u8; 512];
+    hdr[0..name.len()].copy_from_slice(name.as_bytes());
+    hdr[100..108].copy_from_slice(b"0000644\0");
+    hdr[108..116].copy_from_slice(b"0000000\0");
+    hdr[116..124].copy_from_slice(b"0000000\0");
+    hdr[124..136].copy_from_slice(format!("{:011o}\0", payload.len()).as_bytes());
+    hdr[136..148].copy_from_slice(b"00000000000\0");
+    hdr[148..156].fill(b' ');
+    hdr[156] = typeflag;
+    hdr[257..263].copy_from_slice(b"ustar\0");
+    hdr[263..265].copy_from_slice(b"00");
+    let sum: u32 = hdr.iter().map(|b| u32::from(*b)).sum();
+    hdr[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    let mut out = Vec::from(hdr);
+    out.extend_from_slice(payload);
+    let pad = (512 - (payload.len() % 512)) % 512;
+    out.resize(out.len() + pad, 0);
+    out.resize(out.len() + 1024, 0);
+    out
+}
+
+#[test]
+fn tar_pax_roundtrip_and_safe_extract_guards() {
+    let src = temp_dir("pax-src");
+    let out = temp_dir("pax-out");
+    let dst = temp_dir("pax-dst");
+    let deep_rel = format!("{}/{}/file.txt", "a".repeat(80), "b".repeat(80));
+    let deep_file = src.join(&deep_rel);
+    if let Some(p) = deep_file.parent() {
+        fs::create_dir_all(p).unwrap_or_else(|e| panic!("mkdir deep: {e}"));
+    }
+    fs::write(&deep_file, b"pax payload").unwrap_or_else(|e| panic!("write deep: {e}"));
+
+    let archive_path = out.join("pax.tar");
+    let archiver = DeterministicTarArchive;
+    archiver
+        .write_deterministic(&src.to_string_lossy(), &archive_path.to_string_lossy())
+        .unwrap_or_else(|e| panic!("write pax tar: {e}"));
+
+    let report = archiver
+        .extract_safe(&archive_path.to_string_lossy(), &dst.to_string_lossy())
+        .unwrap_or_else(|e| panic!("extract pax tar: {e}"));
+    assert_eq!(report.files_extracted, 1);
+    assert_eq!(
+        fs::read(dst.join(&deep_rel)).unwrap_or_else(|e| panic!("read extracted: {e}")),
+        b"pax payload"
+    );
+
+    // Reject absolute paths, traversal, symlinks, and hardlinks.
+    for (name, flag) in [
+        ("/etc/passwd", b'0'),
+        ("../escape.txt", b'0'),
+        ("link.txt", b'2'),
+        ("hard.txt", b'1'),
+    ] {
+        let tar = raw_tar_entry(name, flag, b"x");
+        assert!(
+            matches!(
+                DeterministicTarArchive::extract_safe_bytes(&tar, &dst),
+                Err(SysError::PathTraversal(_))
+            ),
+            "expected PathTraversal for {name} flag={flag}"
+        );
+    }
+
+    #[cfg(unix)]
+    {
+        let escape_target = out.join("outside.txt");
+        fs::write(&escape_target, b"keep").unwrap_or_else(|e| panic!("write outside: {e}"));
+        let pre_link = dst.join("prelink.txt");
+        std::os::unix::fs::symlink(&escape_target, &pre_link)
+            .unwrap_or_else(|e| panic!("symlink prelink: {e}"));
+        let tar = raw_tar_entry("prelink.txt", b'0', b"evil");
+        assert!(matches!(
+            DeterministicTarArchive::extract_safe_bytes(&tar, &dst),
+            Err(SysError::PathTraversal(_))
+        ));
+        assert_eq!(
+            fs::read(&escape_target).unwrap_or_else(|e| panic!("read outside: {e}")),
+            b"keep"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&src);
+    let _ = fs::remove_dir_all(&out);
+    let _ = fs::remove_dir_all(&dst);
+}

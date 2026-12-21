@@ -13,6 +13,7 @@ pub mod proxy_server;
 mod scrub;
 mod ssrf;
 mod types;
+pub mod updater;
 
 pub use broker::{
     BrokerSecretRef, BrokerSecretResolver, InMemoryBrokerResolver, MAX_BROKER_REF_BYTES,
@@ -32,3 +33,9 @@ pub use ssrf::{
     check_redirect, match_pinned_allowlist, parse_and_check_host_ip, strip_anti_spoof_headers,
 };
 pub use types::*;
+pub use updater::{
+    DeltaDecompressor, DeltaOp, IdentityDecompressor, MAX_OCPATCH_OPS, MAX_OCPATCH_TARGET_BYTES,
+    OCPATCH_SIGNING_DOMAIN, OCPATCH_V1_MAGIC, OcpatchCompression, OcpatchError, OcpatchManifest,
+    UpdaterPolicy, ZSTD_FRAME_MAGIC, apply_ocpatch_v1, encode_ocpatch_v1,
+    ocpatch_manifest_signing_bytes, sha256_bytes, sign_ocpatch_manifest, verify_ocpatch_manifest,
+};
