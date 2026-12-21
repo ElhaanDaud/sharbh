@@ -36,6 +36,7 @@ Local workspace edits must rewind atomically without losing concurrent human wor
 | Shadow `ghost_commit` and `expected_tree_oid` rollback | Live | `crates/srx-vcs/` unit tests (`FF-004`) |
 | `srx-oracle` custody and crash-recovery ledger | Live | `crates/srx-oracle/tests/oracle.rs` (`--self-test` in `ci.yml`) |
 | Offline `in-toto` / `DSSE` bundle export | Live | `crates/srx-verify/tests/dsse.rs` and `srx-verify --self-test` (`V-INV-14`, `V-INV-15`, `V-INV-21`, `V-TEST-22`) |
+| Detached hybrid PQC (`id-MLDSA65-Ed25519-SHA512` + `SLH-DSA`) release manifest check | Live | `crates/srx-verify/tests/pqc.rs` and `srx-verify --self-test` (`ADR-0010`, `G17.5`) |
 | Startup orphan GC for `Preparing`/`RollingBack` | Live | `crates/srx-kernel/` checkpoint lifecycle tests |
 
 ## 4. Refused Anti-Patterns
