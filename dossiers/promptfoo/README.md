@@ -114,6 +114,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `MIT` CLI (`0.128.0`, `28,643` stars), declarative `promptfooconfig.yaml`, 50+ probe red-teaming (`BOLA`/`BFLA`/`SSRF`/injection), `ModelAudit` `0.3.0` + `SARIF`, and local `promptfoo view`. |
+| **Weaknesses** | Node.js/npm runtime outside pure Rust, OpenAI acquisition neutrality watch (March 2026), batch-only focus (not live policy enforcement), and API spend multiplication on large matrices. |
+| **Opportunities** | Run pinned user-installed `promptfoo` strictly out-of-process (`Interop`) targeting local `mistral.rs` endpoints while keeping runtime authorization (`Cedar`) and `srx-oracle` in vendor-neutral Rust. |
+| **Threats** | Floating `npx promptfoo@latest` pulls risk supply-chain drift; omitting `PROMPTFOO_DISABLE_TELEMETRY=1` triggers accidental outbound pings in CI. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Promptfoo` (`0.128.0`)** | `MIT` (`$0` OSS CLI; OpenAI-owned) | YAML multi-provider eval matrices, red-team sweeps, and `ModelAudit` `SARIF`. | Node.js dependency; watch OpenAI neutrality (`0.128.0` `/v1/responses` default). |
+| **`Sharbh srx-oracle` + `Cedar`** | `MIT` (`$0` core software) | Vendor-independent pure-Rust runtime policy gates and `VerificationEnvelope` sealing. | Live runtime gate rather than batch YAML matrix runner. |
+| **`Langfuse` (`v4.101.0`)** | `MIT` core + `/ee/` | Live `OTLP` tracing and team datasets at `ClickHouse` scale. | Heavy 5+ service stack vs. local CLI. |
+
+* **Operational TCO:** Software is free (`MIT`); CI cost scales as `prompts * test_cases * providers`. Exact red-team recall vs. native `srx-verify` probes remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **AI Eval Engineer Persona:** Authors `promptfooconfig.yaml` matrices comparing `OpenAI`, `Anthropic`, `Gemini`, `Ollama`, or `mistral.rs` side by side.
+* **AppSec Red-Teamer:** Runs 50+ vulnerability probes (`promptfoo redteam`) and `ModelAudit` `0.3.0` `SARIF` baselines inside CI gates.
+* **Airgap CI Maintainer:** Executes `PROMPTFOO_DISABLE_TELEMETRY=1` with pinned binaries against local zero-egress endpoints.
+* **Switching costs:** Low for declarative YAML datasets and `SARIF`/`JSON`/`CSV` outputs; minimal lock-in while sticking to open `MIT` multi-provider configs.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Promptfoo` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Floating `npx promptfoo@latest` pulls tampered npm releases into CI. | Block floating `npx`; require explicit version-pinned user-installed binaries. |
+| **Tampering** | Mutated eval dataset or cache file masks failing prompt regressions. | Run deterministic CI sweeps with `--no-cache` and checksummed datasets. |
+| **Repudiation** | Unrecorded matrix runs detach CI pass verdicts from exact model versions. | Export `json`/`yaml`/`SARIF` artifacts linked to `srx-verify` receipts. |
+| **Information Disclosure** | Outbound telemetry or cloud eval calls expose sensitive test prompts. | Set `PROMPTFOO_DISABLE_TELEMETRY=1` and route strictly via host egress proxy. |
+| **Denial of Service** | Uncapped red-team matrix concurrency multiplies API bills or hits rate limits. | Use small smoke subsets, `--cache`, and explicit budget caps in CI. |
+| **Elevation of Privilege** | Custom JS/Python assertions execute untrusted code inside CI runners. | Isolate `promptfoo` out-of-process behind `AgentPolicyGate` and `srx-sandbox`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Runaway API bill from matrix sweep** | High | Medium | Budget alarm / rate-limit 429 | Cap concurrency, use smoke subsets, and test local `mistral.rs`. |
+| **Accidental telemetry egress in CI** | Medium | Medium | Proxy egress audit | Mandate `PROMPTFOO_DISABLE_TELEMETRY=1` under `AirgapLocal`. |
+| **Supply-chain drift via `npx @latest`** | High | Low | Lockfile / pin check | Block floating `npx` inside Sharbh workers. |
+| **Roadmap drift post-OpenAI acquisition** | Low | Medium | Release / license review | Keep core runtime policy gates and `srx-oracle` pure Rust (`MIT`). |
+| **Node.js unavailable on solo machine** | Low | Medium | `srx doctor` check | Keep offline Sharbh workflows complete without Promptfoo. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

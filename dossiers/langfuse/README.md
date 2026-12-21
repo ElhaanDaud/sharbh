@@ -113,6 +113,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-core `MIT` tracing/evals (`v4.101.0`, `38,844` stars), `ClickHouse` 25.12+ OLAP speed + `PostgreSQL`, standard `/api/public/otel` (`OTLP`), prompt versioning, and datasets. |
+| **Weaknesses** | Heavy 5+ service stack (`Next.js`, `Node.js`/`BullMQ`, `PostgreSQL`, `ClickHouse`, `Redis`/`Valkey`, `S3`), no official Rust SDK, commercial `/ee/` split (`NOASSERTION`), and ClickHouse acquisition watch. |
+| **Opportunities** | Offer opt-in `OTLP` export (`srx-telemetry`) to self-hosted Langfuse through Sharbh's egress proxy while keeping solo tracing offline in `JSONL`/`SQLite` + `duckdb`. |
+| **Threats** | Forwarding unredacted prompts leaks IP; coordinating `PostgreSQL` and `ClickHouse` schema migrations raises team self-hosting overhead. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Langfuse` (`v4.101.0`)** | `MIT` core + commercial `/ee/` (hosted pricing `Undisclosed` in dossier) | Shared team LLM observability at billion-event `ClickHouse` scale. | Five+ backing services; no official first-party Rust SDK. |
+| **`Sharbh srx-telemetry` + `duckdb`** | `MIT` (`$0` core software) | Zero-daemon local traces, cost breakers, and SQL analytics offline. | Single-user local scale rather than multi-tenant cloud cluster. |
+| **`Promptfoo` (`0.128.0`)** | `MIT` (`$0` CLI) | Pre-merge YAML eval matrices and 50+ red-team probes. | Batch eval focus; not a live `OTLP` trace collector. |
+
+* **Operational TCO:** Core self-hosting is free (`MIT`); team cost goes to operating 5+ services and storage. Ingestion throughput vs. `srx-telemetry` + `duckdb` remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **ML Platform Engineer Persona:** Exports `gen_ai.*` `OTLP` spans to `/api/public/otel` (`x-langfuse-ingestion-version=4`) for multi-user dashboards and evals.
+* **Product Quality Lead:** Converts failing production traces into regression datasets and runs async `BullMQ` LLM-as-a-judge experiments.
+* **Solo Offline Developer:** Inspects traces, spend limits, and SQL analytics locally in `SQLite`/`duckdb` with zero external servers.
+* **Switching costs:** Low for emitters using standard `OTLP` (`OTEL_EXPORTER_OTLP_ENDPOINT`); high for teams migrating `PostgreSQL` + `ClickHouse` histories and `/ee/` governance configs.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Langfuse` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Stolen `LANGFUSE_SECRET_KEY` (`sk-lf-...`) injects bogus spans into projects. | Seal `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` strictly in the host egress proxy. |
+| **Tampering** | Poisoned trace payload alters eval scores or downstream dataset benchmarks. | Scrub and validate telemetry spans before outbound export and keep local audit logs intact. |
+| **Repudiation** | Missing project/version headers obscure which run produced a trace. | Include `langfuse-project-id` and `x-langfuse-ingestion-version=4` headers with local receipts. |
+| **Information Disclosure** | Forwarding raw prompt bodies leaks private source code or secrets externally. | Emit metadata-only redacted spans by default; deny under `AirgapLocal`. |
+| **Denial of Service** | High-volume local traces overwhelm queues or exhaust laptop RAM if self-hosted. | Keep local tracing in `JSONL`/`SQLite` + `duckdb` with zero laptop daemons. |
+| **Elevation of Privilege** | Commercial `/ee/` dependency or compromised worker accesses `S3`/`DB` creds. | Never depend on `/ee/` modules; keep Sharbh `srx-policy` fully `MIT`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Raw source/secret leak in exported spans** | High | Medium | Redaction test failure | Default to metadata-only scrubbed `OTLP` spans; block under `AirgapLocal`. |
+| **Self-hosted 5-service stack stalls laptop** | High | High | OS RAM exhaustion | Use zero-daemon `JSONL`/`SQLite` + `duckdb` locally. |
+| **Schema migration breaks `PG` + `ClickHouse`** | Medium | Medium | Deploy / migration failure | Keep Sharbh independent of external Langfuse DB schemas. |
+| **No official Rust SDK slows integration** | Low | High | Crate maintenance gap | Export via standard `tracing-opentelemetry` / `OTLP` wire protocol. |
+| **Post-acquisition `/ee/` roadmap drift** | Low | Medium | License / release review | Retain pure-Rust `MIT` local telemetry and `srx-policy` core. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

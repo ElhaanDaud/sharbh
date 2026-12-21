@@ -39,6 +39,12 @@
 * **Deterministic structured refs:** Returns compact accessibility-tree YAML/JSON nodes mapped to unique IDs (`ref=e14`) so even text-only LLMs click buttons and fill forms accurately.
 * **Cross-browser verification:** Catches WebKit/Safari and Firefox CSS/JS regressions that Chromium-only DevTools bridges miss.
 * **Zero-vision-model option:** Executes end-to-end user journeys rapidly on non-vision local coding models using accessibility snapshots alone.
+* **NPX launch interface:** Starts `@playwright/mcp` over `stdio` or standalone HTTP/SSE (`--port`, e.g. `8931`).
+* **Engine selector flag:** Switches among `chrome`, `firefox`, `webkit`, and `msedge` via `--browser`.
+* **Headless ephemeral defaults:** Pairs `--headless` and `--isolated` to discard temporary browser profiles on exit.
+* **Persistent profile hazard:** Allows opt-in `--user-data-dir <path>` cookies/logins, which Sharbh disables by default.
+* **No Chrome perf overlap:** Leaves Core Web Vitals and flame-graph tracing to `chrome-devtools-mcp` without stacking duplicate schemas.
+* **Lease-gated `srx-verify` fit:** Normalizes E2E pass/fail output into `VerificationEnvelope` under `ResourceLeaseBroker` (`ADR-0001`–`ADR-0008`, `FF-QA-001`).
 
 ```mermaid
 flowchart LR
@@ -103,6 +109,63 @@ flowchart LR
 * **Pre-1.0 release numbering (`v0.0.88`):** Tool names and snapshot formats still iterate rapidly.
 * **External Node.js stack:** Adds subprocess startup and memory overhead outside `srxd`.
 * **Unbounded parallel browsers:** Concurrent worktrees spawning multiple browsers exhaust laptop RAM rapidly without Resource Lease Broker gating.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Official Microsoft `Apache-2.0` MCP server (`v0.0.88`, `41,252` stars), accessibility-tree refs (`ref=e14`) with zero vision-model dependency, and `Chromium`/`Firefox`/`WebKit` parity. |
+| **Weaknesses** | Pre-1.0 churn (`v0.0.88`), external Node.js + multi-hundred-MB browser binaries, no deep Chrome perf traces, and parallel RAM spikes without lease caps. |
+| **Opportunities** | Adopt as Sharbh's preferred optional E2E `Interop` (`FF-QA-001`) with ephemeral `--isolated` profiles gated by `Cedar` and `ResourceLeaseBroker`. |
+| **Threats** | Accessibility snapshots pass untrusted page text verbatim (prompt-injection risk); `--user-data-dir` exposes personal cookies if enabled carelessly. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`playwright-mcp` (`v0.0.88`)** | `Apache-2.0` (`$0` OSS) | Cross-browser (`Chromium`, `Firefox`, `WebKit`) E2E with compact `ref=e14` trees. | External Node.js + browser binaries; pre-1.0 API churn. |
+| **`chrome-devtools-mcp`** | `BSD-3-Clause` (`$0` OSS) | Deep Chrome profiling, Core Web Vitals, and source maps. | Chromium-only; avoid co-loading duplicate action tools. |
+| **`browser-use`** | `MIT` core (`$0` OSS) | Exploratory vision-driven autonomous web loops. | Non-deterministic vs. Playwright accessibility specs. |
+
+* **Operational TCO:** Software is free (`Apache-2.0`). Exact token savings vs. PNG screenshots and peak multi-browser RAM remain `Unmeasured` inside Sharbh CI.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **E2E QA Engineer Persona:** Drives `Chromium`, `Firefox`, and `WebKit` tests identically over compact accessibility-tree refs without vision-model fees.
+* **Local-Model Developer:** Runs browser verification using non-vision local coding models via `--headless --isolated`.
+* **Parallel Worktree Operator:** Relies on `ResourceLeaseBroker` to cap concurrent browser instances so 16 GB laptops avoid OOM kills.
+* **Switching costs:** Low for standard `stdio`/HTTP MCP configs; pin exact package versions to absorb pre-1.0 snapshot format changes cleanly.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `playwright-mcp` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Rogue target site mimics app origin inside automated E2E runs. | Bind test targets explicitly and isolate leased `--port` listeners (`ADR-0001`). |
+| **Tampering** | Indirect prompt injection inside page accessibility text steers clicks. | Tag all snapshot content `UntrustedExternal` (`ADR-0007`). |
+| **Repudiation** | Unversioned `@latest` runs obscure which driver produced a pass. | Pin package versions and bind `VerificationEnvelope` results to `ChangeId` (`ADR-0008`). |
+| **Information Disclosure** | Opting into `--user-data-dir` exposes personal cookies and logins. | Disable persistent profiles by default; enforce `--isolated` (`FF-QA-001`). |
+| **Denial of Service** | Parallel worktrees spawning multiple browsers exhaust 16 GB laptop RAM. | Cap concurrent headless browsers via `ResourceLeaseBroker` (`ADR-0003`, `ADR-0005`). |
+| **Elevation of Privilege** | Compromised web engine exploits host IPC outside sandbox limits. | Confine browser runs inside `srx-sandbox` and `Cedar` policies (`ADR-0004`, `ADR-0006`). |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **16 GB laptop OOM from parallel browsers** | High | High | `ResourceLeaseBroker` cap hit | Limit concurrent browser leases across worktrees (`ADR-0003`). |
+| **Prompt injection via accessibility snapshot** | High | High | `UntrustedExternal` policy check | Block tainted text from driving privileged tool actions. |
+| **Cookie leak from `--user-data-dir` reuse** | High | Low | `Cedar` flag deny | Force ephemeral `--isolated` profiles by default (`FF-QA-001`). |
+| **Duplicate tool bloat beside DevTools MCP** | Low | High | Schema-overlap check | Load `playwright-mcp` for E2E and `chrome-devtools-mcp` for traces. |
+| **Pre-1.0 tool-name churn breaks scripts** | Medium | Medium | MCP schema validation error | Pin exact package versions instead of `@latest`. |
 
 ---
 

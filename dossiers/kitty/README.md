@@ -39,6 +39,12 @@
 * **Kitty Keyboard Protocol (`CSI > flags u`):** Progressive enhancement protocol fixing legacy input ambiguities (`Ctrl+I` vs. `Tab`, `Ctrl+M` vs. `Enter`) and encoding press, repeat, and release events as `CSI keycode ; modifiers u`.
 * **Remote-control socket API (`kitty @`):** Unix-domain-socket interface allowing scripts and tools to launch windows/tabs, inspect scrollback, send keystrokes, and adjust layouts programmatically.
 * **GPU terminal and kittens:** Combines a C/OpenGL rendering core with Python and Go helpers ("kittens") for diffs, Unicode pickers, image viewing, and SSH shell integration.
+* **Config file surface:** Controls fonts, colors, layouts, and keymaps inside declarative `kitty.conf`.
+* **Socket gating directives:** Enables local scripting explicitly via `allow_remote_control socket` and `listen_on unix:/tmp/mykitty`.
+* **Control CLI verbs:** Runs `kitty @ --to unix:/tmp/mykitty launch --type=window` to manage panes, scrollback, and text input.
+* **Built-in kitten tools:** Ships `icat`, `diff`, `ssh`, and `unicode-input` helpers under `kitty +kitten`.
+* **Copyleft license wall:** Distributes source under `GPL-3.0`, strictly blocking code linking or vendoring inside `MIT` Sharbh.
+* **Clean-room Sharbh parity:** Targets public `APC _ G ... ST` and `CSI > flags u` specs inside `srx-pty` (`<15 MB` RSS) and `srx-ui` with partitioned UDS.
 
 ```mermaid
 flowchart LR
@@ -99,6 +105,63 @@ flowchart LR
 * **Multi-language runtime stack (C + Python + Go):** Requires C compilation, a Python runtime for kittens, and Go helpers rather than a single memory-safe Rust binary.
 * **Host-socket security boundary:** Generic remote-control sockets (`kitty @`) exposing arbitrary text injection and screen capture expand local privilege-escalation risk unless gated by explicit per-launch authentication and policy checks.
 * **Terminal-only scope:** Lacks integrated code editing (`ropey` + Tree-sitter), persistent daemon restart survival independent of GUI windows, CoW worktree orchestration, and `Cedar`-verified sandboxing.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Defines industry-standard `APC _ G ... ST` graphics and `CSI > flags u` keyboard wire specs (`v0.51.1`, `36,151` stars), fast C/OpenGL rendering, `kitty @` scripting, and kittens (`icat`, `diff`, `ssh`). |
+| **Weaknesses** | Strong copyleft `GPL-3.0` blocks `MIT` code reuse, multi-language C + Python + Go stack, coarse `kitty @` socket risk, and no editor, daemon persistence, or worktree orchestration. |
+| **Opportunities** | Implement clean-room wire compatibility with public Kitty graphics and keyboard specs inside `srx-pty`/`srx-ui`, plus outer-Kitty compatibility for Sharbh's `Ratatui` TUI. |
+| **Threats** | Unconstrained `kitty @` sockets allowing text injection and screen capture widen local privilege-escalation risk; GPL-3.0 contamination risks `MIT` compliance. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Kitty` (`v0.51.1`)** | `GPL-3.0` (`$0` OSS) | Fast macOS/Linux GPU terminal defining modern wire specs. | Copyleft; C + Python + Go stack; no built-in ADE or daemon. |
+| **`Sharbh srx-pty` + `srx-ui`** | `MIT` (`$0` core software) | Clean-room wire compatibility, `<15 MB` crash-isolated daemon, partitioned UDS + `Cedar`. | Zero GPL-3.0 code; includes full 16-track ADE workflows. |
+| **`Ghostty` / `Alacritty` / `WezTerm`** | Permissive OSS (`$0` software) | Alternative GPU terminals implementing modern wire protocols. | Differ in multiplexing, daemon persistence, and IDE features. |
+
+* **Operational TCO:** Software is free (`GPL-3.0`); exact C + Python + Go idle RSS and throughput vs. `<15 MB` `srx-pty` remain `Unmeasured` inside Sharbh CI.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Terminal / Neovim Power User Persona:** Runs rich TUIs with unambiguous `CSI > flags u` key chords and inline `icat`/`diff` graphics.
+* **Automation Scripter:** Uses `kitty @ --to unix:/tmp/mykitty` to spawn panes, read scrollback, and adjust layouts programmatically.
+* **Clean-Room ADE Engineer:** Supports public Kitty wire specs inside `MIT` `srx-pty` and `srx-ui` while rejecting `GPL-3.0` code reuse.
+* **Switching costs:** Low for apps using public `APC _ G` / `CSI u` specs; moderate when moving `kitty @` automation scripts to partitioned `srxd` UDS + `srx-proto`.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Kitty` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Local process accesses `listen_on` socket without per-launch capability checks. | Partition `client`/`worker`/`admin` UDS with `SO_PEERCRED`/`LOCAL_PEERCRED` + `LOCAL_PEERPID`. |
+| **Tampering** | Arbitrary `kitty @` text injection hijacks sibling terminal sessions. | Gate cross-pane automation behind launch tokens and Z3-analyzable `Cedar` policies. |
+| **Repudiation** | Unaudited socket commands obscure which client injected keystrokes. | Log authenticated `srxd` control actions inside `srx-audit.db`. |
+| **Information Disclosure** | Unconstrained `kitty @` screen capture reads secrets from peer panes. | Require explicit `Cedar` permission before cross-pane scrollback reads. |
+| **Denial of Service** | Unbounded chunked `APC _ G` image payloads bloat GPU/RAM allocations. | Enforce clean-room placement and memory caps inside `srx-ui` / `srx-pty`. |
+| **Elevation of Privilege** | Compromised child shell drives `kitty @` to run commands in admin tabs. | Separate `worker` and `admin` sockets strictly inside `srxd`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Child shell hijacks sibling pane via `kitty @`** | High | Medium | Socket capability / `Cedar` deny | Use partitioned `srxd` UDS with peer creds and launch tokens. |
+| **`GPL-3.0` code enters `MIT` build tree** | High | Low | `SPDX` / legal clean-room audit | Target public wire specs strictly; copy zero Kitty source or kittens. |
+| **Ambiguous legacy keys break TUI bindings** | Low | Medium | Input decode mismatch | Implement progressive `CSI > flags u` support in `srx-pty`. |
+| **GUI exit kills active agent processes** | High | Medium | Child PID exit | Persist live shells inside crash-isolated `srx-pty`. |
+| **Multi-language runtime bloat (`C`/`Python`/`Go`)** | Low | Medium | Packaging audit | Ship one pure-Rust `MIT` binary across targets. |
 
 ---
 

@@ -39,6 +39,12 @@
 * **Extracted semantic memory layer:** Distills raw multi-turn chat transcripts into compact atomic facts, reducing prompt size versus replaying full histories.
 * **Temporal state tracking:** Orders evolving user/project facts chronologically so agents retrieve up-to-date preferences instead of obsolete decisions.
 * **Cross-session continuity:** Scopes memories by user, agent, or project ID across independent sessions and tools.
+* **2026 Temporal Reasoning:** Tracks `valid-from`/`valid-to` timelines so queries prefer current facts over superseded historical states.
+* **LLM turn reconciliation:** Executes `Add`, `Update`, and `Delete` passes per turn to merge duplicates and drop contradicted entries.
+* **OSS initialization API:** Configures `Memory.from_config` with explicit `llm`, `embedder`, and `vector_store` dictionaries.
+* **Pluggable store matrix:** Supports `Qdrant`, `Chroma`, `pgvector`, `milvus`, `pinecone`, and optional `Neo4j` graph memory.
+* **Cloud SaaS client:** Connects `MemoryClient` via `MEM0_API_KEY` to proprietary `Mem0 Cloud` dashboards (opt-in `Interop` only).
+* **Pure-Rust `srx-memory` alternative:** Uses single-writer `SQLite` (`FTS5` + `sqlite-vec` + RRF `k=60`), `min(source_ranks)`, and `ChangeId` provenance (`ADR-0002`–`ADR-0008`, `FF-MEM-002`).
 
 ```mermaid
 flowchart LR
@@ -102,6 +108,63 @@ flowchart LR
 * **Non-Rust SDK footprint:** Unsuitable for embedding natively inside Sharbh's `MIT` pure-Rust `srxd`.
 * **Cloud upsell split:** Managed UI, scale, and audit features sit behind proprietary Mem0 Cloud SaaS.
 * **Probabilistic extraction drift:** Fact summarization can lose exact compiler flags, file paths, or error strings.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Popular `Apache-2.0` core (`ts-v3.3.1`, `70,742` stars), 2026 Temporal Reasoning (`valid-from`/`valid-to`), `Add`/`Update`/`Delete` reconciliation, and pluggable vector/graph backends. |
+| **Weaknesses** | Memory-poisoning risk without `TrustRank` tagging, secret/PII memorization risk, Python/TS + vector/graph DB stack, probabilistic drift, and no `ChangeId` provenance. |
+| **Opportunities** | Attach optionally over MCP behind `AgentPolicyGate` and `UntrustedExternal` (`FF-MEM-002`) while building pure-Rust `srx-memory` (`SQLite FTS5` + `sqlite-vec` + RRF `k=60`). |
+| **Threats** | Poisoned web/repo facts persist permanently across future sessions if `min(source_ranks)` non-amplification is omitted; external cloud upsells split OSS features. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Mem0` (`ts-v3.3.1`)** | `Apache-2.0` core + proprietary `Mem0 Cloud` (`Undisclosed` pricing in dossier) | Extracted semantic + temporal memory layer across `Python`/`TS` agents. | Per-turn LLM extraction cost; external DB daemons. |
+| **`Sharbh srx-memory`** | `MIT` (`$0` core software) | Single-writer `SQLite` (`FTS5` + `sqlite-vec` + RRF `k=60`) + `ChangeId` + `min(source_ranks)`. | Zero external DB daemons or cloud lock-in. |
+| **Raw transcript replay** | `$0` built-in | Exact lossless compiler flags, paths, and errors. | Higher prompt token cost on long sessions. |
+
+* **Operational TCO:** Core SDK is free (`Apache-2.0`); per-turn LLM extraction token spend, cloud pricing, and temporal accuracy remain `Unmeasured` or `Undisclosed`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Multi-Session Agent Engineer Persona:** Uses `memory.add` and `memory.search` scoped by `user_id` to retain evolving preferences without replaying full histories.
+* **IDE MCP User:** Connects `OpenMemory`/MCP wrappers into `Cursor`, `Claude Code`, and `Windsurf`.
+* **Security / Local-First Team:** Replaces external vector/graph daemons with `MIT` `srx-memory` (`ChangeId`-bound, secret-redacted, `min(source_ranks)`).
+* **Switching costs:** Low for JSON fact exports and MCP hooks; moderate when migrating `Neo4j`/`Qdrant` schemas and `MEM0_API_KEY` cloud histories.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Mem0` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Forged `user_id` scope reads or writes another user's project memory. | Enforce local workspace scoping inside `AgentPolicyGate` (`ADR-0001`, `ADR-0006`). |
+| **Tampering** | Untrusted web/repo content poisons permanent `Add`/`Update` memory stores. | Enforce deterministic `min(source_ranks)` non-amplification (`ADR-0002`, `ADR-0007`). |
+| **Repudiation** | Reverted Git branches leave stale prose facts with no commit link. | Bind every stored fact to `ChangeId` provenance (`ADR-0003`, `ADR-0005`, `ADR-0008`). |
+| **Information Disclosure** | Automated extractors memorize pasted API keys, tokens, or PII. | Scrub secrets with Sharbh's shared redactor before any memory write (`ADR-0004`). |
+| **Denial of Service** | Per-turn LLM reconciliation calls multiply token cost and latency. | Use deterministic local `SQLite FTS5` + `sqlite-vec` indexing. |
+| **Elevation of Privilege** | Poisoned memory entries persist and steer future high-privilege sessions. | Tag external memory `TrustRank::UntrustedExternal` and block privilege lift. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Persistent memory poisoning across sessions** | High | High | `TrustRank` audit check | Enforce `min(source_ranks)` non-amplification on every stored fact. |
+| **Secret or PII memorized permanently** | High | Medium | Redaction scanner hit | Scrub API keys and tokens before `memory.add` persistence. |
+| **Ghost facts survive reverted Git branch** | Medium | Medium | `ChangeId` mismatch | Link facts to `ChangeId` inside `srx-memory`. |
+| **Lost exact compiler flags in prose summary** | Low | High | Retry / patch error | Keep raw spans recoverable via local `CAS` / transcript search. |
+| **Extra `Qdrant`/`Neo4j` daemon RAM overhead** | Medium | Medium | OS RSS check | Default to embedded single-writer `SQLite` (`srx-memory`). |
 
 ---
 

@@ -39,6 +39,12 @@
 * **Event-sourced durable execution:** Records every activity result, timer, signal, and retry into an immutable workflow history so workers survive network drops, pod restarts, and multi-day human approvals transparently.
 * **Automatic backoff & heartbeats:** Separates transient API outages (`429`/`5xx`) from non-retryable application errors with configurable exponential retry policies.
 * **Signals & queries:** Lets humans or external webhooks pause, approve, redirect, or inspect running long-horizon agents cleanly.
+* **Local SQLite dev mode:** Launches `temporal server start-dev` without `Postgres` or `Cassandra` clusters during testing.
+* **Cluster persistence tier:** Backs production multi-node durable histories with `Postgres` or `Cassandra` inside `srx-cluster` (`FF-CLU-001`).
+* **Deterministic replay rule:** Separates deterministic `Workflow` logic from checkpointed `Activity` LLM and tool side effects.
+* **History compaction:** Calls `Continue-As-New` to bound event-history replay overhead across multi-day runs.
+* **Payload encryption codec:** Applies `DataConverter` Payload Codec encryption before writing inputs or outputs to cluster DBs.
+* **Shared pure-Rust core:** Drives `Python`, `TS`, `.NET`, `Ruby`, and `Rust` SDKs consistently through `temporalio/sdk-core`.
 
 ```mermaid
 flowchart LR
@@ -102,6 +108,63 @@ flowchart LR
 * **External cluster infrastructure:** Kept strictly outside solo local `srxd` binaries.
 * **Separate workflow/activity programming model:** Higher learning curve than Sharbh's concise Task DAG IR nodes.
 * **Missing VCS/worktree semantics:** Tracks abstract activity payloads instead of CoW Git worktrees and `ChangeId` provenance.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Gold-standard `MIT` durable execution (`v1.33.0`, `25,171` stars), shared pure-Rust `temporalio/sdk-core`, 2026 AI hooks (large payloads, streaming, branching), and mature retries/signals. |
+| **Weaknesses** | Heavy Go server + `Postgres`/`Cassandra` cluster footprint for solo laptops, plaintext default histories without `DataConverter`, determinism footguns, and zero VCS/sandbox semantics. |
+| **Opportunities** | Expose optional `srx-cluster` `Interop` (`FF-CLU-001`) for multi-day enterprise fleets while using zero-daemon single-writer `SQLite WAL` (`srx-kernel.db`) locally. |
+| **Threats** | Storing unencrypted prompts or API keys inside workflow histories creates high leak exposure; accidental non-deterministic I/O breaks live replays silently. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Temporal` (`v1.33.0`)** | `MIT` (`$0` OSS server & `sdk-core`) | Multi-node, multi-day durable enterprise agent fleets. | Go cluster + `Postgres`/`Cassandra` ops far exceed solo laptops. |
+| **`Sharbh srx-kernel`** | `MIT` (`$0` core software) | Zero-daemon `<50 MB` single-writer `SQLite WAL` Task DAG IR + `HolisticCheckpoint`. | Built directly for local coding worktrees and `ChangeId`s. |
+| **Raw cron / CI scripts** | `$0` built-in | Simple stateless one-shot jobs. | Lose durable replay, signals, and crash recovery. |
+
+* **Operational TCO:** Server and SDKs are free (`MIT`); enterprise cost covers operating `Postgres`/`Cassandra` clusters and workers. Minimal cluster RSS and replay latency remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Distributed Systems Engineer Persona:** Wraps non-deterministic LLM/tool calls inside checkpointed `Activities` with exponential backoff and heartbeats.
+* **Enterprise Fleet Operator:** Connects `srx-cluster` (`FF-CLU-001`) to existing Temporal clusters for multi-day approvals and signals.
+* **Solo Workstation Developer:** Uses `srx-kernel.db` `SQLite WAL` Task DAGs with zero cluster setup or `Continue-As-New` gymnastics.
+* **Switching costs:** Low for Sharbh tasks dispatched through `srx-cluster`; moderate when porting `Workflow`/`Activity` replay semantics into Task DAG IR nodes.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Temporal` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Forged signal or webhook pauses/redirects an active agent workflow. | Authenticate cluster dispatch and human signals before entering `srx-cluster`. |
+| **Tampering** | Determinism violation (timestamps/random/I/O) breaks replay across deploys. | Isolate non-deterministic tool calls in `Activities`; use Task DAG IR locally. |
+| **Repudiation** | Unlinked external cluster histories detach steps from local `ChangeId`s. | Keep redacted append-only audit records inside `srx-audit.db` (`ADR-0004`, `ADR-0008`). |
+| **Information Disclosure** | Default plaintext workflow histories store raw prompts and activity secrets. | Mandate `DataConverter` encryption on clusters; seal keys in host proxies (`ADR-0007`). |
+| **Denial of Service** | Unbounded workflow histories spike replay latency and DB storage. | Compact via `Continue-As-New` on clusters and `HolisticCheckpoint` locally. |
+| **Elevation of Privilege** | Over-privileged worker pools run unvetted agent code without sandboxes. | Pair scheduling with `srx-sandbox` and `Cedar` policies (`ADR-0001`, `ADR-0006`). |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Plaintext secrets stored in workflow history** | High | Medium | Security / DB audit | Keep keys in host proxies; enable `DataConverter` Payload Codec. |
+| **Non-deterministic edit breaks replay** | High | Medium | Replay error on deploy | Enforce strict `Workflow` vs. `Activity` split; use Task DAG IR locally. |
+| **Unbounded event-history growth** | Medium | Medium | Replay latency alert | Trigger `Continue-As-New` or `HolisticCheckpoint` compaction. |
+| **Cluster ops overload on solo laptop** | Medium | High | Setup friction | Default solo users to `srx-kernel.db` `SQLite WAL` (`<50 MB`). |
+| **Missing VCS worktree awareness** | Low | High | Integration gap | Bind `srx-vcs` CoW worktrees and `ChangeId`s around `Interop` jobs. |
 
 ---
 

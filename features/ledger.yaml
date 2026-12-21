@@ -54918,7 +54918,7 @@ items:
     title: "Clear tiered --auto autonomy ladder (low / medium / high) separates read-only, edit, lo..."
     summary: "Clear tiered --auto autonomy ladder (low / medium / high) separates read-only, edit, local-commit, and remote-push risk cleanly."
     origin: dossier
-    origin_ref: dossiers/factory-droid/README.md#L112
+    origin_ref: dossiers/factory-droid/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -54938,7 +54938,7 @@ items:
     title: Smooth parity between interactive TUI (droid) and headless CI runner (droid exec) with ...
     summary: Smooth parity between interactive TUI (droid) and headless CI runner (droid exec) with AGENTS.md support.
     origin: dossier
-    origin_ref: dossiers/factory-droid/README.md#L113
+    origin_ref: dossiers/factory-droid/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -54949,6 +54949,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 37a0ca7efe8de866
+  - id: FEAT-FACTORY-DROID-009
+    kind: feature
+    source_slug: factory-droid
+    source_name: "Factory Droid (droid, Factory AI)"
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: User and local settings
+    summary: Persists preferences in ~/.factory/settings.json with uncommitted overrides in settings.local.json.
+    origin: dossier
+    origin_ref: dossiers/factory-droid/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6131e0e8a940f8ea
+  - id: FEAT-FACTORY-DROID-010
+    kind: feature
+    source_slug: factory-droid
+    source_name: "Factory Droid (droid, Factory AI)"
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: MCP server helper
+    summary: Adds external tool servers such as auggie --mcp directly through droid mcp add.
+    origin: dossier
+    origin_ref: dossiers/factory-droid/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 991ace0823ba6745
+  - id: FEAT-FACTORY-DROID-011
+    kind: feature
+    source_slug: factory-droid
+    source_name: "Factory Droid (droid, Factory AI)"
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Reusable repo rules
+    summary: Loads /skills and AGENTS.md consistently across interactive droid and headless droid exec.
+    origin: dossier
+    origin_ref: dossiers/factory-droid/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69d05037f2fded30
+  - id: FEAT-FACTORY-DROID-012
+    kind: feature
+    source_slug: factory-droid
+    source_name: "Factory Droid (droid, Factory AI)"
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Bun SEA runtime constraint
+    summary: Packages JS/TS inside a standalone binary needing glibc on Linux (musl/Alpine unsupported).
+    origin: dossier
+    origin_ref: dossiers/factory-droid/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 48712a78daff2f45
+  - id: FEAT-FACTORY-DROID-013
+    kind: feature
+    source_slug: factory-droid
+    source_name: "Factory Droid (droid, Factory AI)"
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: BYOK free entry
+    summary: Supports local CLI runs on user API keys without requiring paid Pro (~$20/mo) SaaS tiers.
+    origin: dossier
+    origin_ref: dossiers/factory-droid/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c41f1626335fb7f
+  - id: FEAT-FACTORY-DROID-014
+    kind: feature
+    source_slug: factory-droid
+    source_name: "Factory Droid (droid, Factory AI)"
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Kernel-backed Sharbh parity
+    summary: Mirrors ReadOnly/Edit/LocalVerify/RemoteWrite via Cedar + Landlock/seccomp/microVM inside static MIT Rust (ADR-0001–ADR-0008).
+    origin: dossier
+    origin_ref: dossiers/factory-droid/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 48525fa4101d4e2e
   - id: FEAT-FACTORY-SAAS-001
     kind: feature
     source_slug: factory-saas
@@ -80538,7 +80658,7 @@ items:
     title: Defines the two most widely adopted modern terminal wire specifications — the Kitty gra...
     summary: Defines the two most widely adopted modern terminal wire specifications — the Kitty graphics protocol (APC _ G ... ST) and the Kitty keyboard protocol (CSI > flags u) — supporte...
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L108
+    origin_ref: dossiers/kitty/README.md#L171
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: deferred
@@ -80618,7 +80738,7 @@ items:
     title: Shows practical local Unix-socket automation (kitty @) for scripting terminal windows a...
     summary: Shows practical local Unix-socket automation (kitty @) for scripting terminal windows and inspecting output.
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L109
+    origin_ref: dossiers/kitty/README.md#L172
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -80629,6 +80749,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 016a4adacfdf210f
+  - id: FEAT-KITTY-010
+    kind: feature
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Config file surface
+    summary: "Controls fonts, colors, layouts, and keymaps inside declarative kitty.conf."
+    origin: dossier
+    origin_ref: dossiers/kitty/README.md#L42
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e6d12758431fd141
+  - id: FEAT-KITTY-011
+    kind: feature
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Socket gating directives
+    summary: Enables local scripting explicitly via allow_remote_control socket and listen_on unix:/tmp/mykitty.
+    origin: dossier
+    origin_ref: dossiers/kitty/README.md#L43
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1fe2d0f69676874d
+  - id: FEAT-KITTY-012
+    kind: feature
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Control CLI verbs
+    summary: "Runs kitty @ --to unix:/tmp/mykitty launch --type=window to manage panes, scrollback, and text input."
+    origin: dossier
+    origin_ref: dossiers/kitty/README.md#L44
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8fa58ef45e339967
+  - id: FEAT-KITTY-013
+    kind: feature
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Built-in kitten tools
+    summary: "Ships icat, diff, ssh, and unicode-input helpers under kitty +kitten."
+    origin: dossier
+    origin_ref: dossiers/kitty/README.md#L45
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2143fbfca40d603b
+  - id: FEAT-KITTY-014
+    kind: feature
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Copyleft license wall
+    summary: "Distributes source under GPL-3.0, strictly blocking code linking or vendoring inside MIT Sharbh."
+    origin: dossier
+    origin_ref: dossiers/kitty/README.md#L46
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b4d226db72ee6acf
+  - id: FEAT-KITTY-015
+    kind: feature
+    source_slug: kitty
+    source_name: Kitty
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Clean-room Sharbh parity
+    summary: Targets public APC _ G ... ST and CSI > flags u specs inside srx-pty (<15 MB RSS) and srx-ui with partitioned UDS.
+    origin: dossier
+    origin_ref: dossiers/kitty/README.md#L47
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f60a50777af32791
   - id: FEAT-KODO-001
     kind: feature
     source_slug: kodo
@@ -82438,7 +82678,7 @@ items:
     title: Mature web UI and ClickHouse-backed OLAP speed for multi-user teams storing billions of...
     summary: "Mature web UI and ClickHouse-backed OLAP speed for multi-user teams storing billions of traces, prompts, and evaluations."
     origin: dossier
-    origin_ref: dossiers/langfuse/README.md#L119
+    origin_ref: dossiers/langfuse/README.md#L176
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: pending-approval
@@ -82458,7 +82698,7 @@ items:
     title: Standard /api/public/otel endpoint enables clean wire decoupling via OpenTelemetry.
     summary: Standard /api/public/otel endpoint enables clean wire decoupling via OpenTelemetry.
     origin: dossier
-    origin_ref: dossiers/langfuse/README.md#L120
+    origin_ref: dossiers/langfuse/README.md#L177
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: pending-approval
@@ -82478,7 +82718,7 @@ items:
     title: "MIT core self-hosting includes tracing, prompts, evals, and datasets without artificial..."
     summary: "MIT core self-hosting includes tracing, prompts, evals, and datasets without artificial usage caps."
     origin: dossier
-    origin_ref: dossiers/langfuse/README.md#L121
+    origin_ref: dossiers/langfuse/README.md#L178
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: pending-approval
@@ -90918,7 +91158,7 @@ items:
     title: Clean Temporal Reasoning insight distinguishing current facts from superseded states ac...
     summary: Clean Temporal Reasoning insight distinguishing current facts from superseded states across long-running sessions.
     origin: dossier
-    origin_ref: dossiers/mem0/README.md#L112
+    origin_ref: dossiers/mem0/README.md#L175
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -90938,7 +91178,7 @@ items:
     title: "Permissive Apache-2.0 core SDK with broad ecosystem reach (70,742 stars)."
     summary: "Permissive Apache-2.0 core SDK with broad ecosystem reach (70,742 stars)."
     origin: dossier
-    origin_ref: dossiers/mem0/README.md#L113
+    origin_ref: dossiers/mem0/README.md#L176
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -90949,6 +91189,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: e465d21d24a46288
+  - id: FEAT-MEM0-013
+    kind: feature
+    source_slug: mem0
+    source_name: Mem0 (mem0ai/mem0)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: 2026 Temporal Reasoning
+    summary: Tracks valid-from/valid-to timelines so queries prefer current facts over superseded historical states.
+    origin: dossier
+    origin_ref: dossiers/mem0/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 455880c550214d14
+  - id: FEAT-MEM0-014
+    kind: feature
+    source_slug: mem0
+    source_name: Mem0 (mem0ai/mem0)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: LLM turn reconciliation
+    summary: "Executes Add, Update, and Delete passes per turn to merge duplicates and drop contradicted entries."
+    origin: dossier
+    origin_ref: dossiers/mem0/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 82e07724603f43c3
+  - id: FEAT-MEM0-015
+    kind: feature
+    source_slug: mem0
+    source_name: Mem0 (mem0ai/mem0)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: OSS initialization API
+    summary: "Configures Memory.from_config with explicit llm, embedder, and vector_store dictionaries."
+    origin: dossier
+    origin_ref: dossiers/mem0/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 491102957b6a1591
+  - id: FEAT-MEM0-016
+    kind: feature
+    source_slug: mem0
+    source_name: Mem0 (mem0ai/mem0)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Pluggable store matrix
+    summary: "Supports Qdrant, Chroma, pgvector, milvus, pinecone, and optional Neo4j graph memory."
+    origin: dossier
+    origin_ref: dossiers/mem0/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 953355792fb95839
+  - id: FEAT-MEM0-017
+    kind: feature
+    source_slug: mem0
+    source_name: Mem0 (mem0ai/mem0)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Cloud SaaS client
+    summary: Connects MemoryClient via MEM0_API_KEY to proprietary Mem0 Cloud dashboards (opt-in Interop only).
+    origin: dossier
+    origin_ref: dossiers/mem0/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c9ac566035a37192
+  - id: FEAT-MEM0-018
+    kind: feature
+    source_slug: mem0
+    source_name: Mem0 (mem0ai/mem0)
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Pure-Rust srx-memory alternative
+    summary: "Uses single-writer SQLite (FTS5 + sqlite-vec + RRF k=60), min(source_ranks), and ChangeId provenance (ADR-0002–ADR-0008, FF-MEM-002)."
+    origin: dossier
+    origin_ref: dossiers/mem0/README.md#L47
+    sharbh_owner: srxd
+    sharbh_spec: features/vcs.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 71cda0ccb331849d
   - id: FEAT-MERGIFY-001
     kind: feature
     source_slug: mergify
@@ -119418,7 +119778,7 @@ items:
     title: "Clean accessibility-tree-first design enabling fast, deterministic cross-browser automa..."
     summary: "Clean accessibility-tree-first design enabling fast, deterministic cross-browser automation (Chromium, Firefox, WebKit) with zero vision model required."
     origin: dossier
-    origin_ref: dossiers/playwright-mcp/README.md#L113
+    origin_ref: dossiers/playwright-mcp/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -119438,7 +119798,7 @@ items:
     title: "Permissive Apache-2.0 licensing backed by Microsoft's Playwright team."
     summary: "Permissive Apache-2.0 licensing backed by Microsoft's Playwright team."
     origin: dossier
-    origin_ref: dossiers/playwright-mcp/README.md#L114
+    origin_ref: dossiers/playwright-mcp/README.md#L177
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -119449,6 +119809,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: ccdaac9057c56c4e
+  - id: FEAT-PLAYWRIGHT-MCP-013
+    kind: feature
+    source_slug: playwright-mcp
+    source_name: Playwright MCP (microsoft/playwright-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: NPX launch interface
+    summary: "Starts @playwright/mcp over stdio or standalone HTTP/SSE (--port, e.g. 8931)."
+    origin: dossier
+    origin_ref: dossiers/playwright-mcp/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 790961662f221c49
+  - id: FEAT-PLAYWRIGHT-MCP-014
+    kind: feature
+    source_slug: playwright-mcp
+    source_name: Playwright MCP (microsoft/playwright-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Engine selector flag
+    summary: "Switches among chrome, firefox, webkit, and msedge via --browser."
+    origin: dossier
+    origin_ref: dossiers/playwright-mcp/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6b33583b0bd793c4
+  - id: FEAT-PLAYWRIGHT-MCP-015
+    kind: feature
+    source_slug: playwright-mcp
+    source_name: Playwright MCP (microsoft/playwright-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Headless ephemeral defaults
+    summary: Pairs --headless and --isolated to discard temporary browser profiles on exit.
+    origin: dossier
+    origin_ref: dossiers/playwright-mcp/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc919cfd04e3312b
+  - id: FEAT-PLAYWRIGHT-MCP-016
+    kind: feature
+    source_slug: playwright-mcp
+    source_name: Playwright MCP (microsoft/playwright-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Persistent profile hazard
+    summary: "Allows opt-in --user-data-dir <path> cookies/logins, which Sharbh disables by default."
+    origin: dossier
+    origin_ref: dossiers/playwright-mcp/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9fc235a3b6cd2a2d
+  - id: FEAT-PLAYWRIGHT-MCP-017
+    kind: feature
+    source_slug: playwright-mcp
+    source_name: Playwright MCP (microsoft/playwright-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: No Chrome perf overlap
+    summary: Leaves Core Web Vitals and flame-graph tracing to chrome-devtools-mcp without stacking duplicate schemas.
+    origin: dossier
+    origin_ref: dossiers/playwright-mcp/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2838ecbe0feaf59e
+  - id: FEAT-PLAYWRIGHT-MCP-018
+    kind: feature
+    source_slug: playwright-mcp
+    source_name: Playwright MCP (microsoft/playwright-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Lease-gated srx-verify fit
+    summary: "Normalizes E2E pass/fail output into VerificationEnvelope under ResourceLeaseBroker (ADR-0001–ADR-0008, FF-QA-001)."
+    origin: dossier
+    origin_ref: dossiers/playwright-mcp/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e8b9093ab12fb125
   - id: FEAT-PORTKEY-GATEWAY-001
     kind: feature
     source_slug: portkey-gateway
@@ -120918,7 +121398,7 @@ items:
     title: "Concise YAML syntax for multi-provider regression testing, assertion grading, and CI ga..."
     summary: "Concise YAML syntax for multi-provider regression testing, assertion grading, and CI gating."
     origin: dossier
-    origin_ref: dossiers/promptfoo/README.md#L120
+    origin_ref: dossiers/promptfoo/README.md#L177
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: deferred
@@ -120938,7 +121418,7 @@ items:
     title: Broad 50+ probe adversarial red-team suite and ModelAudit SARIF baseline support.
     summary: Broad 50+ probe adversarial red-team suite and ModelAudit SARIF baseline support.
     origin: dossier
-    origin_ref: dossiers/promptfoo/README.md#L121
+    origin_ref: dossiers/promptfoo/README.md#L178
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: deferred
@@ -120958,7 +121438,7 @@ items:
     title: Local-first CLI workflow with zero mandatory cloud upload.
     summary: Local-first CLI workflow with zero mandatory cloud upload.
     origin: dossier
-    origin_ref: dossiers/promptfoo/README.md#L122
+    origin_ref: dossiers/promptfoo/README.md#L179
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: deferred
@@ -140998,7 +141478,7 @@ items:
     title: Gold-standard MIT durable execution engine for multi-day enterprise fleets with Rust sd...
     summary: "Gold-standard MIT durable execution engine for multi-day enterprise fleets with Rust sdk-core, history branching, and retry/signal guarantees."
     origin: dossier
-    origin_ref: dossiers/temporal/README.md#L112
+    origin_ref: dossiers/temporal/README.md#L175
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: deferred
@@ -141009,6 +141489,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: ee41ec9dba779f7a
+  - id: FEAT-TEMPORAL-012
+    kind: feature
+    source_slug: temporal
+    source_name: Temporal (temporalio/temporal)
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Local SQLite dev mode
+    summary: Launches temporal server start-dev without Postgres or Cassandra clusters during testing.
+    origin: dossier
+    origin_ref: dossiers/temporal/README.md#L42
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d2514ba2e323e48
+  - id: FEAT-TEMPORAL-013
+    kind: feature
+    source_slug: temporal
+    source_name: Temporal (temporalio/temporal)
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Cluster persistence tier
+    summary: Backs production multi-node durable histories with Postgres or Cassandra inside srx-cluster (FF-CLU-001).
+    origin: dossier
+    origin_ref: dossiers/temporal/README.md#L43
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2abdbb5dcf1bcaac
+  - id: FEAT-TEMPORAL-014
+    kind: feature
+    source_slug: temporal
+    source_name: Temporal (temporalio/temporal)
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Deterministic replay rule
+    summary: Separates deterministic Workflow logic from checkpointed Activity LLM and tool side effects.
+    origin: dossier
+    origin_ref: dossiers/temporal/README.md#L44
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10c45a005f14e30c
+  - id: FEAT-TEMPORAL-015
+    kind: feature
+    source_slug: temporal
+    source_name: Temporal (temporalio/temporal)
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: History compaction
+    summary: Calls Continue-As-New to bound event-history replay overhead across multi-day runs.
+    origin: dossier
+    origin_ref: dossiers/temporal/README.md#L45
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d366199f271899a
+  - id: FEAT-TEMPORAL-016
+    kind: feature
+    source_slug: temporal
+    source_name: Temporal (temporalio/temporal)
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Payload encryption codec
+    summary: Applies DataConverter Payload Codec encryption before writing inputs or outputs to cluster DBs.
+    origin: dossier
+    origin_ref: dossiers/temporal/README.md#L46
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb5ba7e5dfcd19ae
+  - id: FEAT-TEMPORAL-017
+    kind: feature
+    source_slug: temporal
+    source_name: Temporal (temporalio/temporal)
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Shared pure-Rust core
+    summary: "Drives Python, TS, .NET, Ruby, and Rust SDKs consistently through temporalio/sdk-core."
+    origin: dossier
+    origin_ref: dossiers/temporal/README.md#L47
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4ca3163c508edae9
   - id: FEAT-THEIA-IDE-001
     kind: feature
     source_slug: theia-ide
@@ -192958,7 +193558,7 @@ items:
     title: Proprietary runtime boundary
     summary: "Cannot embed, modify, or redistribute inside MIT Sharbh packages."
     origin: dossier
-    origin_ref: dossiers/factory-droid/README.md#L102
+    origin_ref: dossiers/factory-droid/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -192978,7 +193578,7 @@ items:
     title: Bundled Bun runtime weight
     summary: Heavier memory footprint and slower startup than pure Rust.
     origin: dossier
-    origin_ref: dossiers/factory-droid/README.md#L103
+    origin_ref: dossiers/factory-droid/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -192998,7 +193598,7 @@ items:
     title: No local worktree DAG or Refinery
     summary: Relies on external Git/CI wrappers for sequential parallel-branch integration.
     origin: dossier
-    origin_ref: dossiers/factory-droid/README.md#L104
+    origin_ref: dossiers/factory-droid/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -193018,7 +193618,7 @@ items:
     title: Never rely solely on CLI autonomy flags without OS-level sandbox and egress enforcement.
     summary: Never rely solely on CLI autonomy flags without OS-level sandbox and egress enforcement.
     origin: dossier
-    origin_ref: dossiers/factory-droid/README.md#L123
+    origin_ref: dossiers/factory-droid/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -193038,7 +193638,7 @@ items:
     title: Never ship Bun SEA binaries that break on musl/Alpine Linux containers.
     summary: Never ship Bun SEA binaries that break on musl/Alpine Linux containers.
     origin: dossier
-    origin_ref: dossiers/factory-droid/README.md#L124
+    origin_ref: dossiers/factory-droid/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -193058,7 +193658,7 @@ items:
     title: "Never adopt a proprietary CLI as Sharbh's primary agent runtime."
     summary: "Never adopt a proprietary CLI as Sharbh's primary agent runtime."
     origin: dossier
-    origin_ref: dossiers/factory-droid/README.md#L125
+    origin_ref: dossiers/factory-droid/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -210218,7 +210818,7 @@ items:
     title: GPL-3.0 Copyleft Incompatibility
     summary: "Strict GPL-3.0 licensing prohibits linking, vendoring, or copying Kitty source code into Sharbh's MIT core binaries."
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L98
+    origin_ref: dossiers/kitty/README.md#L104
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -210238,7 +210838,7 @@ items:
     title: Multi-Language Runtime Stack (C + Python + Go)
     summary: "Requires C compilation, a Python runtime for kittens, and Go helpers rather than a single memory-safe Rust binary."
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L99
+    origin_ref: dossiers/kitty/README.md#L105
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -210258,7 +210858,7 @@ items:
     title: Host-Socket Security Boundary
     summary: Generic remote-control sockets (kitty @) exposing arbitrary text injection and screen capture expand local privilege-escalation risk unless gated by explicit per-launch authenti...
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L100
+    origin_ref: dossiers/kitty/README.md#L106
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -210278,7 +210878,7 @@ items:
     title: Terminal-Only Scope
     summary: "Lacks integrated code editing (ropey + Tree-sitter), persistent daemon restart survival independent of GUI windows, CoW worktree orchestration, and Cedar-verified sandboxing."
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L101
+    origin_ref: dossiers/kitty/README.md#L107
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -210318,7 +210918,7 @@ items:
     title: C + Python + Go runtime footprint inside core terminal tooling.
     summary: C + Python + Go runtime footprint inside core terminal tooling.
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L118
+    origin_ref: dossiers/kitty/README.md#L181
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -210338,7 +210938,7 @@ items:
     title: Unauthenticated or coarse-grained remote-control socket APIs allowing arbitrary child s...
     summary: Unauthenticated or coarse-grained remote-control socket APIs allowing arbitrary child sessions to hijack sibling panes.
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L119
+    origin_ref: dossiers/kitty/README.md#L182
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -210358,7 +210958,7 @@ items:
     title: Clean-room boundary
     summary: "Sharbh targets public wire specifications strictly; zero Kitty source code, kittens, or verbatim schemas are included."
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L120
+    origin_ref: dossiers/kitty/README.md#L183
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -210378,7 +210978,7 @@ items:
     title: GPL-3.0 copyleft licensing contaminating permissive MIT distribution.
     summary: GPL-3.0 copyleft licensing contaminating permissive MIT distribution.
     origin: dossier
-    origin_ref: dossiers/kitty/README.md#L117
+    origin_ref: dossiers/kitty/README.md#L180
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -211938,7 +212538,7 @@ items:
     title: "No PostgreSQL, ClickHouse, Redis/Valkey, S3, or Node.js servers bundled inside Sharbh's..."
     summary: "No PostgreSQL, ClickHouse, Redis/Valkey, S3, or Node.js servers bundled inside Sharbh's core ADE."
     origin: dossier
-    origin_ref: dossiers/langfuse/README.md#L129
+    origin_ref: dossiers/langfuse/README.md#L186
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: pending-approval
@@ -211958,7 +212558,7 @@ items:
     title: No dependency on proprietary /ee/ modules or vendor-specific Rust SDKs.
     summary: No dependency on proprietary /ee/ modules or vendor-specific Rust SDKs.
     origin: dossier
-    origin_ref: dossiers/langfuse/README.md#L130
+    origin_ref: dossiers/langfuse/README.md#L187
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: pending-approval
@@ -211978,7 +212578,7 @@ items:
     title: "Local diagnostics, cost breakers, and trace queries stay 100% offline when Langfuse is ..."
     summary: "Local diagnostics, cost breakers, and trace queries stay 100% offline when Langfuse is absent."
     origin: dossier
-    origin_ref: dossiers/langfuse/README.md#L131
+    origin_ref: dossiers/langfuse/README.md#L188
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: pending-approval
@@ -218278,7 +218878,7 @@ items:
     title: Non-Rust SDK footprint
     summary: "Unsuitable for embedding natively inside Sharbh's MIT pure-Rust srxd."
     origin: dossier
-    origin_ref: dossiers/mem0/README.md#L102
+    origin_ref: dossiers/mem0/README.md#L108
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -218298,7 +218898,7 @@ items:
     title: Cloud upsell split
     summary: "Managed UI, scale, and audit features sit behind proprietary Mem0 Cloud SaaS."
     origin: dossier
-    origin_ref: dossiers/mem0/README.md#L103
+    origin_ref: dossiers/mem0/README.md#L109
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -218318,7 +218918,7 @@ items:
     title: Probabilistic extraction drift
     summary: "Fact summarization can lose exact compiler flags, file paths, or error strings."
     origin: dossier
-    origin_ref: dossiers/mem0/README.md#L104
+    origin_ref: dossiers/mem0/README.md#L110
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -218338,7 +218938,7 @@ items:
     title: Never persist extracted memory facts from untrusted sources without min(source_ranks) t...
     summary: Never persist extracted memory facts from untrusted sources without min(source_ranks) taint enforcement.
     origin: dossier
-    origin_ref: dossiers/mem0/README.md#L123
+    origin_ref: dossiers/mem0/README.md#L186
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -218358,7 +218958,7 @@ items:
     title: "Never require Python, Node.js, Qdrant, or Neo4j daemons for local session memory."
     summary: "Never require Python, Node.js, Qdrant, or Neo4j daemons for local session memory."
     origin: dossier
-    origin_ref: dossiers/mem0/README.md#L124
+    origin_ref: dossiers/mem0/README.md#L187
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -218378,7 +218978,7 @@ items:
     title: Never memorize unredacted secrets or API keys inside long-term memory stores.
     summary: Never memorize unredacted secrets or API keys inside long-term memory stores.
     origin: dossier
-    origin_ref: dossiers/mem0/README.md#L125
+    origin_ref: dossiers/mem0/README.md#L188
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -237238,7 +237838,7 @@ items:
     title: Pre-1.0 release numbering (v0.0.88)
     summary: Tool names and snapshot formats still iterate rapidly.
     origin: dossier
-    origin_ref: dossiers/playwright-mcp/README.md#L103
+    origin_ref: dossiers/playwright-mcp/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -237258,7 +237858,7 @@ items:
     title: External Node.js stack
     summary: Adds subprocess startup and memory overhead outside srxd.
     origin: dossier
-    origin_ref: dossiers/playwright-mcp/README.md#L104
+    origin_ref: dossiers/playwright-mcp/README.md#L110
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -237278,7 +237878,7 @@ items:
     title: Unbounded parallel browsers
     summary: Concurrent worktrees spawning multiple browsers exhaust laptop RAM rapidly without Resource Lease Broker gating.
     origin: dossier
-    origin_ref: dossiers/playwright-mcp/README.md#L105
+    origin_ref: dossiers/playwright-mcp/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -237298,7 +237898,7 @@ items:
     title: "Never bundle Node.js or multi-hundred-MB browser binaries inside Sharbh's core MIT inst..."
     summary: "Never bundle Node.js or multi-hundred-MB browser binaries inside Sharbh's core MIT installer."
     origin: dossier
-    origin_ref: dossiers/playwright-mcp/README.md#L124
+    origin_ref: dossiers/playwright-mcp/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -237318,7 +237918,7 @@ items:
     title: Never mount personal authenticated cookies into automated QA sessions by default.
     summary: Never mount personal authenticated cookies into automated QA sessions by default.
     origin: dossier
-    origin_ref: dossiers/playwright-mcp/README.md#L125
+    origin_ref: dossiers/playwright-mcp/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -237338,7 +237938,7 @@ items:
     title: Never stack duplicate Playwright and DevTools action schemas simultaneously in agent pr...
     summary: Never stack duplicate Playwright and DevTools action schemas simultaneously in agent prompts.
     origin: dossier
-    origin_ref: dossiers/playwright-mcp/README.md#L126
+    origin_ref: dossiers/playwright-mcp/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -238278,7 +238878,7 @@ items:
     title: No Node.js/npm dependency bundled inside Sharbh release archives.
     summary: No Node.js/npm dependency bundled inside Sharbh release archives.
     origin: dossier
-    origin_ref: dossiers/promptfoo/README.md#L130
+    origin_ref: dossiers/promptfoo/README.md#L187
     sharbh_owner: srx-oracle
     sharbh_spec: specs/verify.md
     status: approved
@@ -238298,7 +238898,7 @@ items:
     title: "No single-vendor control over Sharbh's core eval, red-team, or policy-gate roadmap."
     summary: "No single-vendor control over Sharbh's core eval, red-team, or policy-gate roadmap."
     origin: dossier
-    origin_ref: dossiers/promptfoo/README.md#L131
+    origin_ref: dossiers/promptfoo/README.md#L188
     sharbh_owner: srx-oracle
     sharbh_spec: specs/verify.md
     status: approved
@@ -238318,7 +238918,7 @@ items:
     title: Solo offline workflows stay complete without Promptfoo installed.
     summary: Solo offline workflows stay complete without Promptfoo installed.
     origin: dossier
-    origin_ref: dossiers/promptfoo/README.md#L132
+    origin_ref: dossiers/promptfoo/README.md#L189
     sharbh_owner: srx-oracle
     sharbh_spec: specs/verify.md
     status: approved
@@ -253258,7 +253858,7 @@ items:
     title: External cluster infrastructure
     summary: Kept strictly outside solo local srxd binaries.
     origin: dossier
-    origin_ref: dossiers/temporal/README.md#L102
+    origin_ref: dossiers/temporal/README.md#L108
     sharbh_owner: srxd
     sharbh_spec: specs/agent.md
     status: approved
@@ -253278,7 +253878,7 @@ items:
     title: Separate workflow/activity programming model
     summary: "Higher learning curve than Sharbh's concise Task DAG IR nodes."
     origin: dossier
-    origin_ref: dossiers/temporal/README.md#L103
+    origin_ref: dossiers/temporal/README.md#L109
     sharbh_owner: srx-cluster
     sharbh_spec: specs/agent.md
     status: approved
@@ -253298,7 +253898,7 @@ items:
     title: Missing VCS/worktree semantics
     summary: Tracks abstract activity payloads instead of CoW Git worktrees and ChangeId provenance.
     origin: dossier
-    origin_ref: dossiers/temporal/README.md#L104
+    origin_ref: dossiers/temporal/README.md#L110
     sharbh_owner: srx-cluster
     sharbh_spec: specs/collab.md
     status: approved
@@ -253318,7 +253918,7 @@ items:
     title: "Never require Go server clusters, Postgres, or Cassandra to run durable local agent wor..."
     summary: "Never require Go server clusters, Postgres, or Cassandra to run durable local agent workflows."
     origin: dossier
-    origin_ref: dossiers/temporal/README.md#L122
+    origin_ref: dossiers/temporal/README.md#L185
     sharbh_owner: srx-cluster
     sharbh_spec: specs/agent.md
     status: approved
@@ -253338,7 +253938,7 @@ items:
     title: Never store unencrypted API keys or raw sensitive prompts inside durable workflow histo...
     summary: Never store unencrypted API keys or raw sensitive prompts inside durable workflow histories.
     origin: dossier
-    origin_ref: dossiers/temporal/README.md#L123
+    origin_ref: dossiers/temporal/README.md#L186
     sharbh_owner: srx-cluster
     sharbh_spec: specs/agent.md
     status: approved
@@ -253358,7 +253958,7 @@ items:
     title: Never force Continue-As-New replay gymnastics onto simple local Task DAG authors.
     summary: Never force Continue-As-New replay gymnastics onto simple local Task DAG authors.
     origin: dossier
-    origin_ref: dossiers/temporal/README.md#L124
+    origin_ref: dossiers/temporal/README.md#L187
     sharbh_owner: srx-cluster
     sharbh_spec: specs/agent.md
     status: approved

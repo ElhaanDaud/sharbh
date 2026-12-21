@@ -39,6 +39,12 @@
 * **Explicit autonomy ladder:** Separates safe read-only exploration, local editing, local build/commit, and remote push/deploy behind explicit `--auto` flags instead of one binary "YOLO" switch.
 * **Headless CI parity (`droid exec`):** Shares identical tool definitions, `AGENTS.md` rules, and MCP configs between interactive TUI sessions and non-interactive CI runs.
 * **Multi-agent Missions:** Coordinates specialized sub-droids (`/droids`) inside one terminal workspace to tackle structured backlog tasks.
+* **User and local settings:** Persists preferences in `~/.factory/settings.json` with uncommitted overrides in `settings.local.json`.
+* **MCP server helper:** Adds external tool servers such as `auggie --mcp` directly through `droid mcp add`.
+* **Reusable repo rules:** Loads `/skills` and `AGENTS.md` consistently across interactive `droid` and headless `droid exec`.
+* **`Bun SEA` runtime constraint:** Packages `JS/TS` inside a standalone binary needing `glibc` on Linux (`musl`/`Alpine` unsupported).
+* **BYOK free entry:** Supports local CLI runs on user API keys without requiring paid `Pro` (`~$20`/mo) SaaS tiers.
+* **Kernel-backed Sharbh parity:** Mirrors `ReadOnly`/`Edit`/`LocalVerify`/`RemoteWrite` via `Cedar` + `Landlock`/`seccomp`/microVM inside static `MIT` Rust (`ADR-0001`–`ADR-0008`).
 
 ```mermaid
 flowchart LR
@@ -102,6 +108,63 @@ flowchart LR
 * **Proprietary runtime boundary:** Cannot embed, modify, or redistribute inside `MIT` Sharbh packages.
 * **Bundled Bun runtime weight:** Heavier memory footprint and slower startup than pure Rust.
 * **No local worktree DAG or Refinery:** Relies on external Git/CI wrappers for sequential parallel-branch integration.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Clear `--auto` autonomy ladder (`low`, `medium`, `high`), `droid`/`droid exec` CI parity, `/droids` Missions, `/skills`, `droid mcp add`, `AGENTS.md`, and BYOK free tier. |
+| **Weaknesses** | Proprietary closed-source binary, `Bun SEA` requires `glibc` (`0%` `musl`/Alpine support), no OS `Landlock`/Seatbelt enforcement, and higher RSS than pure Rust. |
+| **Opportunities** | Wrap user-installed `droid` strictly as BYO `Interop` (`FF-AGT-003`) while shipping static `musl`/`glibc` `MIT` `srx-agent` with kernel-backed `Cedar` autonomy tiers. |
+| **Threats** | `--auto high` grants push/deploy authority without kernel sandboxing; closed binary blocks audits of tool execution, telemetry, and secret handling. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Factory Droid` (`droid`)** | Proprietary (`Free`/BYOK, `Pro ~$20`/mo, Enterprise custom) | Terminal TUI + headless `droid exec` with tiered `--auto` flags. | Closed `Bun SEA` binary; breaks on `musl`/Alpine Linux. |
+| **`Sharbh srx-agent`** | `MIT` (`$0` core software) | Static `glibc`/`musl`/macOS/Windows `<40 MB` idle agent with `Cedar` tiers. | Zero proprietary JS/Bun runtime or closed tool executors. |
+| **`Factory SaaS`** | Proprietary (`$20`–`$200`/mo baseline) | Cloud portal and persistent `Droid Computers`. | Tracked separately; heavy recurring SaaS lock-in. |
+
+* **Operational TCO:** Local CLI offers a free BYOK tier; `Pro` sits around `~$20`/mo. Exact `Bun SEA` RSS delta vs. `<40 MB` `srx-agent` remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **CLI Developer Persona:** Steps safely from read-only exploration to `--auto low` edits and `--auto medium` local builds/commits.
+* **CI Automation Engineer:** Runs `droid exec` headlessly using identical `AGENTS.md`, `/skills`, and `MCP` configs.
+* **Container / Alpine Operator:** Migrates off `glibc`-only `Bun SEA` binaries to static `musl`-compatible pure-Rust `srx-agent`.
+* **Switching costs:** Low for `AGENTS.md` rules, `MCP` definitions, and BYOK keys; moderate when migrating custom `/droids` and `.factory/settings.local.json` overrides.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Factory Droid` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Closed `MCP` client connects to unverified external tool servers. | Isolate BYO `droid` behind `srx-sandbox` and `AgentPolicyGate` (`ADR-0004`, `ADR-0006`). |
+| **Tampering** | `--auto high` runs remote push/deploy commands with no OS fence. | Enforce `Cedar` + `Landlock`/`seccomp`/microVM autonomy tiers (`ADR-0002`, `ADR-0007`). |
+| **Repudiation** | Closed binary hides internal tool executor and telemetry actions. | Record every gated action inside open `srx-audit.db` (`ADR-0008`). |
+| **Information Disclosure** | Proprietary secret handling cannot be audited in binary distributions. | Keep credentials sealed behind pinned host egress allowlists (`ADR-0001`). |
+| **Denial of Service** | `Bun SEA` runtime consumes extra RSS and fails on `musl`/Alpine CI images. | Ship static pure-Rust `srx-agent` under `<40 MB` idle RSS (`ADR-0003`, `ADR-0005`). |
+| **Elevation of Privilege** | Logical CLI flags alone fail to stop prompt-injected shell escapes. | Back every tier (`ReadOnly`, `Edit`, `LocalVerify`, `RemoteWrite`) with OS sandboxes. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **CI break on Alpine / `musl` container** | Medium | High | Dynamic linker `glibc` error | Use static pure-Rust `srx-agent` across `musl` and `glibc`. |
+| **Accidental remote push via `--auto high`** | High | Medium | `Cedar` risk-tier deny | Require explicit human gate and `Cedar` `RemoteWrite` approval. |
+| **Unsandboxed tool command hits host files** | High | Medium | Sandbox audit failure | Wrap external `droid` inside `srx-sandbox` by default. |
+| **Closed telemetry / secret-handling gap** | Medium | Low | Compliance review | Route BYO traffic strictly through host egress proxy allowlists. |
+| **Heavier startup/RSS than native Rust** | Low | Medium | OS RSS check | Default to native `<40 MB` `srx-agent`. |
 
 ---
 
