@@ -7831,6 +7831,7 @@ dependencies = [
  "async-trait",
  "bytes",
  "candle-core",
+ "candle-nn",
  "candle-transformers",
  "http-body-util",
  "hyper",

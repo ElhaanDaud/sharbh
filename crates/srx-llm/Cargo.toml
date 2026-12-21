@@ -14,12 +14,14 @@ local-infer = [
   "dep:srx-sandbox",
   "dep:llguidance",
   "dep:candle-core",
+  "dep:candle-nn",
   "dep:candle-transformers",
   "dep:tokenizers",
 ]
 local-infer-metal = [
   "local-infer",
   "candle-core/metal",
+  "candle-nn/metal",
   "candle-transformers/metal",
 ]
 cloud-transport = []
@@ -41,6 +43,7 @@ srx-proto.workspace = true
 srx-sandbox = { workspace = true, optional = true }
 llguidance = { version = "1.11.0", default-features = false, features = ["lark"], optional = true }
 candle-core = { version = "0.11.1", default-features = false, optional = true }
+candle-nn = { version = "0.11.1", default-features = false, optional = true }
 candle-transformers = { version = "0.11.1", default-features = false, optional = true }
 tokenizers = { version = "0.23.1", default-features = false, features = ["fancy-regex"], optional = true }
 async-trait.workspace = true
