@@ -1277,3 +1277,208 @@ fn daemon_bridge_syncs_runs_updates_cards_and_loads_worktree_diff() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn daemon_bridge_plan_list_mutate_roadmap_and_slash_commands() {
+    use srx_proto::{
+        CMD_PLAN_GRAPH, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, PlanListItem,
+        PlanListResponse, PlanMutationOp, PlanMutationResponse, ProtoVersion, RpcEnvelope,
+        SocketPlane, StreamSeqTracker, read_wire_frame, rpc_kind, write_wire_frame,
+    };
+    use srx_tui::DaemonBridge;
+    use std::sync::{Arc, Mutex};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+        % 1_000_000_000;
+    let dir = std::env::temp_dir().join(format!("srx-tp-{nanos}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let sock_path = dir.join("client.sock");
+    let listener =
+        std::os::unix::net::UnixListener::bind(&sock_path).unwrap_or_else(|e| panic!("bind: {e}"));
+    let items: Arc<Mutex<Vec<PlanListItem>>> = Arc::new(Mutex::new(Vec::new()));
+
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            let items = Arc::clone(&items);
+            std::thread::spawn(move || {
+                let mut stream = conn;
+                let mut recv_seq = StreamSeqTracker::new();
+                let Ok((_h, hello_env)) = read_wire_frame(&mut stream, true, &mut recv_seq) else {
+                    return;
+                };
+                if hello_env.kind != KIND_CLIENT_HELLO {
+                    return;
+                }
+                let mut sh_bytes = Vec::with_capacity(36);
+                sh_bytes.extend_from_slice(&[1u8, 0u8]);
+                sh_bytes.extend_from_slice(&[9u8; 32]);
+                sh_bytes.extend_from_slice(&[0u8, 0u8]);
+                let sh_env = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: KIND_SERVER_HELLO,
+                    body_bytes: sh_bytes,
+                    ext_bytes: Vec::new(),
+                };
+                if write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Client,
+                    FrameFlags::empty(),
+                    0,
+                    &sh_env,
+                    true,
+                )
+                .is_err()
+                {
+                    return;
+                }
+                if read_wire_frame(&mut stream, true, &mut recv_seq).is_err() {
+                    return;
+                }
+                let mut send_seq = 1u64;
+                while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
+                    let body = match env.kind {
+                        CMD_PLAN_GRAPH => {
+                            b"```mermaid\nflowchart TD\n    n_t_alpha[\"[DONE] Alpha\"]\n```"
+                                .to_vec()
+                        }
+                        rpc_kind::PLAN_LIST => {
+                            let guard = items
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            serde_json::to_vec(&PlanListResponse {
+                                items: guard.clone(),
+                                diagnostics: Vec::new(),
+                            })
+                            .unwrap_or_default()
+                        }
+                        rpc_kind::PLAN_MUTATE => {
+                            let Ok(op) = serde_json::from_slice::<PlanMutationOp>(&env.body_bytes)
+                            else {
+                                break;
+                            };
+                            let mut guard = items
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            let item = match op {
+                                PlanMutationOp::CreateTask { key, title, .. } => {
+                                    let rec = PlanListItem {
+                                        key,
+                                        kind: "task".to_owned(),
+                                        title,
+                                        status: "todo".to_owned(),
+                                        priority: "p2".to_owned(),
+                                        epic: None,
+                                        depends_on: Vec::new(),
+                                        labels: Vec::new(),
+                                        content_blake3_hex: "a".repeat(64),
+                                    };
+                                    guard.push(rec.clone());
+                                    rec
+                                }
+                                PlanMutationOp::SetStatus { key, status, .. } => {
+                                    if let Some(it) = guard.iter_mut().find(|i| i.key == key) {
+                                        it.status = status;
+                                        it.clone()
+                                    } else {
+                                        break;
+                                    }
+                                }
+                                PlanMutationOp::AddDep {
+                                    key, blocker_key, ..
+                                } => {
+                                    if let Some(it) = guard.iter_mut().find(|i| i.key == key) {
+                                        if !it.depends_on.contains(&blocker_key) {
+                                            it.depends_on.push(blocker_key);
+                                        }
+                                        it.clone()
+                                    } else {
+                                        break;
+                                    }
+                                }
+                                PlanMutationOp::RemoveDep {
+                                    key, blocker_key, ..
+                                } => {
+                                    if let Some(it) = guard.iter_mut().find(|i| i.key == key) {
+                                        it.depends_on.retain(|d| d != &blocker_key);
+                                        it.clone()
+                                    } else {
+                                        break;
+                                    }
+                                }
+                            };
+                            serde_json::to_vec(&PlanMutationResponse {
+                                item,
+                                diagnostics: Vec::new(),
+                                readme_synced: true,
+                            })
+                            .unwrap_or_default()
+                        }
+                        _ => b"{}".to_vec(),
+                    };
+                    let resp = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: env.kind,
+                        body_bytes: body,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::RESPONSE,
+                        send_seq,
+                        &resp,
+                        false,
+                    )
+                    .is_err()
+                    {
+                        break;
+                    }
+                    send_seq = send_seq.saturating_add(1);
+                }
+            });
+        }
+    });
+
+    let bridge = DaemonBridge::new(dir.clone());
+    let mut app = TuiApp::new();
+    let s1 = bridge
+        .dispatch_plan_slash(&mut app, "/plan-create t-alpha Alpha Foundation")
+        .unwrap_or_else(|e| panic!("plan-create alpha: {e}"));
+    assert!(s1.contains("t-alpha"));
+    let _ = bridge
+        .dispatch_plan_slash(&mut app, "/plan-create t-beta Beta Wiring")
+        .unwrap_or_else(|e| panic!("plan-create beta: {e}"));
+    let s2 = bridge
+        .dispatch_plan_slash(&mut app, "/plan-status t-alpha done")
+        .unwrap_or_else(|e| panic!("plan-status: {e}"));
+    assert!(s2.contains("[done]"));
+    let s3 = bridge
+        .dispatch_plan_slash(&mut app, "/plan-dep add t-beta t-alpha")
+        .unwrap_or_else(|e| panic!("plan-dep add: {e}"));
+    assert!(s3.contains("deps=t-alpha"));
+    assert!(
+        app.dag_lines
+            .iter()
+            .any(|l| l.contains("t-beta") && l.contains("<- t-alpha"))
+    );
+    let s4 = bridge
+        .dispatch_plan_slash(&mut app, "/plan-dep remove t-beta t-alpha")
+        .unwrap_or_else(|e| panic!("plan-dep remove: {e}"));
+    assert!(s4.contains("deps="));
+    let listed = bridge
+        .list_plan_items()
+        .unwrap_or_else(|e| panic!("list_plan_items: {e}"));
+    assert_eq!(listed.items.len(), 2);
+    let graph = bridge
+        .plan_graph()
+        .unwrap_or_else(|e| panic!("plan_graph: {e}"));
+    assert!(graph.contains("flowchart TD"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -780,6 +780,92 @@ mod unix_cli_tests {
         ]);
         assert!(rm_out.status.success());
 
+        // Interactive plan create, status, dep add/remove, and list over live srxd.
+        let p_a = run_srx(&[
+            "plan",
+            "create",
+            "t-alpha",
+            "Alpha",
+            "Task",
+            "--priority",
+            "p0",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            p_a.status.success(),
+            "plan create t-alpha failed: {}",
+            String::from_utf8_lossy(&p_a.stderr)
+        );
+        let p_b = run_srx(&[
+            "plan",
+            "create",
+            "t-beta",
+            "Beta",
+            "Task",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            p_b.status.success(),
+            "plan create t-beta failed: {}",
+            String::from_utf8_lossy(&p_b.stderr)
+        );
+        let p_st = run_srx(&[
+            "plan",
+            "status",
+            "t-alpha",
+            "done",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(p_st.status.success());
+        let p_st_json: serde_json::Value =
+            serde_json::from_slice(&p_st.stdout).unwrap_or_else(|e| panic!("status json: {e}"));
+        assert_eq!(p_st_json["item"]["status"].as_str(), Some("done"));
+
+        let p_dep_add = run_srx(&[
+            "plan",
+            "dep",
+            "add",
+            "t-beta",
+            "t-alpha",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(p_dep_add.status.success());
+        let p_dep_add_json: serde_json::Value =
+            serde_json::from_slice(&p_dep_add.stdout).unwrap_or_else(|e| panic!("dep add: {e}"));
+        assert_eq!(p_dep_add_json["item"]["depends_on"][0], "t-alpha");
+
+        let p_list = run_srx(&["plan", "list", "--state-dir", &state_str, "--json"]);
+        assert!(p_list.status.success());
+        let p_list_json: serde_json::Value =
+            serde_json::from_slice(&p_list.stdout).unwrap_or_else(|e| panic!("plan list: {e}"));
+        assert_eq!(p_list_json["items"].as_array().map(Vec::len), Some(2));
+
+        let p_dep_rm = run_srx(&[
+            "plan",
+            "dep",
+            "remove",
+            "t-beta",
+            "t-alpha",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(p_dep_rm.status.success());
+        let p_dep_rm_json: serde_json::Value =
+            serde_json::from_slice(&p_dep_rm.stdout).unwrap_or_else(|e| panic!("dep rm: {e}"));
+        assert_eq!(
+            p_dep_rm_json["item"]["depends_on"].as_array().map(Vec::len),
+            Some(0)
+        );
+
         let stop_out = run_srx(&["daemon", "stop", "--state-dir", &state_str, "--json"]);
         assert!(stop_out.status.success());
 

@@ -494,13 +494,78 @@ enum PolicyAction {
 }
 
 #[derive(Debug, Subcommand)]
+enum PlanDepAction {
+    /// Add a dependency edge (`blocker_key -> key`).
+    Add {
+        key: String,
+        blocker_key: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        expected_blake3: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove a dependency edge (`blocker_key -> key`).
+    Remove {
+        key: String,
+        blocker_key: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        expected_blake3: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum PlanAction {
-    /// List plan items under the repository root.
+    /// List plan items under the repository root or live srxd.
     List {
         #[arg(long, default_value = ".")]
         repo: PathBuf,
         #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
         json: bool,
+    },
+    /// Create a new plan task via live srxd.
+    Create {
+        key: String,
+        title: Vec<String>,
+        #[arg(long)]
+        kind: Option<String>,
+        #[arg(long)]
+        status: Option<String>,
+        #[arg(long)]
+        priority: Option<String>,
+        #[arg(long)]
+        epic: Option<String>,
+        #[arg(long = "depends-on")]
+        depends_on: Vec<String>,
+        #[arg(long = "label")]
+        labels: Vec<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Update a plan task status via live srxd.
+    Status {
+        key: String,
+        status: String,
+        #[arg(long)]
+        expected_blake3: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add or remove a plan task dependency via live srxd.
+    Dep {
+        #[command(subcommand)]
+        action: PlanDepAction,
     },
     /// Validate plan items and dependency graph under plan/.
     Check {
@@ -1861,6 +1926,12 @@ fn cmd_plan(action: PlanAction) -> Result<ExitCode, String> {
     let json = matches!(
         action,
         PlanAction::List { json: true, .. }
+            | PlanAction::Create { json: true, .. }
+            | PlanAction::Status { json: true, .. }
+            | PlanAction::Dep {
+                action: PlanDepAction::Add { json: true, .. }
+                    | PlanDepAction::Remove { json: true, .. }
+            }
             | PlanAction::Check { json: true, .. }
             | PlanAction::Sync { json: true, .. }
     );
@@ -1881,7 +1952,33 @@ fn cmd_plan(action: PlanAction) -> Result<ExitCode, String> {
 
 fn cmd_plan_inner(action: PlanAction) -> Result<ExitCode, String> {
     match action {
-        PlanAction::List { repo, json } => {
+        PlanAction::List {
+            repo,
+            state_dir,
+            json,
+        } => {
+            if let Some(dir) = state_dir {
+                let resp: srx_proto::PlanListResponse = client::rpc_call_empty_structured(
+                    &dir,
+                    srx_proto::SocketPlane::Client,
+                    srx_proto::rpc_kind::PLAN_LIST,
+                )
+                .map_err(|e| e.message)?;
+                if json {
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                    );
+                } else {
+                    for item in &resp.items {
+                        println!(
+                            "{} [{}] {} ({})",
+                            item.key, item.status, item.title, item.priority
+                        );
+                    }
+                }
+                return Ok(ExitCode::SUCCESS);
+            }
             let root = ConfinedDir::open(&repo).map_err(|e| e.to_string())?;
             let (items, diagnostics) = load_plan_workspace(&root)?;
             if !diagnostics.is_empty() {
@@ -1906,6 +2003,135 @@ fn cmd_plan_inner(action: PlanAction) -> Result<ExitCode, String> {
                 for item in &items {
                     println!("{} {:?} {}", item.key, item.git_status, item.title);
                 }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        PlanAction::Create {
+            key,
+            title,
+            kind,
+            status,
+            priority,
+            epic,
+            depends_on,
+            labels,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let op = srx_proto::PlanMutationOp::CreateTask {
+                key,
+                title: title.join(" "),
+                kind,
+                status,
+                priority,
+                epic,
+                depends_on,
+                labels,
+            };
+            let resp: srx_proto::PlanMutationResponse = client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::PLAN_MUTATE,
+                &op,
+            )
+            .map_err(|e| e.message)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "created {} [{}] {}",
+                    resp.item.key, resp.item.status, resp.item.title
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        PlanAction::Status {
+            key,
+            status,
+            expected_blake3,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let op = srx_proto::PlanMutationOp::SetStatus {
+                key,
+                status,
+                expected_blake3_hex: expected_blake3,
+            };
+            let resp: srx_proto::PlanMutationResponse = client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::PLAN_MUTATE,
+                &op,
+            )
+            .map_err(|e| e.message)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("updated {} -> {}", resp.item.key, resp.item.status);
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        PlanAction::Dep { action: dep_action } => {
+            let (op, dir, json, verb) = match dep_action {
+                PlanDepAction::Add {
+                    key,
+                    blocker_key,
+                    state_dir,
+                    expected_blake3,
+                    json,
+                } => (
+                    srx_proto::PlanMutationOp::AddDep {
+                        key,
+                        blocker_key,
+                        expected_blake3_hex: expected_blake3,
+                    },
+                    state_dir.unwrap_or_else(default_state_dir),
+                    json,
+                    "added",
+                ),
+                PlanDepAction::Remove {
+                    key,
+                    blocker_key,
+                    state_dir,
+                    expected_blake3,
+                    json,
+                } => (
+                    srx_proto::PlanMutationOp::RemoveDep {
+                        key,
+                        blocker_key,
+                        expected_blake3_hex: expected_blake3,
+                    },
+                    state_dir.unwrap_or_else(default_state_dir),
+                    json,
+                    "removed",
+                ),
+            };
+            let resp: srx_proto::PlanMutationResponse = client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::PLAN_MUTATE,
+                &op,
+            )
+            .map_err(|e| e.message)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "{verb} dependency on {} (deps={})",
+                    resp.item.key,
+                    resp.item.depends_on.join(",")
+                );
             }
             Ok(ExitCode::SUCCESS)
         }

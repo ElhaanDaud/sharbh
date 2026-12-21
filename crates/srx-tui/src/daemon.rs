@@ -4,16 +4,17 @@ use crate::app::TuiApp;
 use srx_kit::{SlashDispatchEnvelope, SwarmSlashCommand};
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_LIST, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_LIST,
-    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD, LiveSessionInfo,
-    LocalRpcClient, PendingApprovalRecord, SocketPlane, rpc_kind,
+    CMD_APPROVAL_LIST, CMD_PLAN_GRAPH, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
+    CMD_SESSION_LIST, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD,
+    LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, SocketPlane, rpc_kind,
 };
 use srx_proto::{
     LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse,
-    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest,
-    PlanProposeResponse, RunCreateReq, RunRecord, RunUpdateReq, SwarmEventSubscribeRequest,
-    SwarmPushEvent, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq,
-    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanProposalApplyRequest,
+    PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest, PlanProposeResponse,
+    RunCreateReq, RunRecord, RunUpdateReq, SwarmEventSubscribeRequest, SwarmPushEvent,
+    WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeDiffReq,
+    WorktreeDiffResp, WorktreeRecord,
 };
 use std::path::{Path, PathBuf};
 
@@ -195,6 +196,120 @@ impl DaemonBridge {
         _req: &WorktreeCardUpdateReq,
     ) -> Result<WorktreeRecord, String> {
         Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `rpc_kind::PLAN_LIST` (`0x0130`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn list_plan_items(&self) -> Result<PlanListResponse, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd at {}: {e}", sock.display()))?;
+        let raw = client
+            .call_raw(rpc_kind::PLAN_LIST, Vec::new())
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| format!("invalid srxd response JSON: {e}"))
+    }
+
+    #[cfg(not(unix))]
+    pub fn list_plan_items(&self) -> Result<PlanListResponse, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `rpc_kind::PLAN_MUTATE` (`0x0132`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn mutate_plan(&self, op: &PlanMutationOp) -> Result<PlanMutationResponse, String> {
+        self.call_json(rpc_kind::PLAN_MUTATE, op)
+    }
+
+    #[cfg(not(unix))]
+    pub fn mutate_plan(&self, _op: &PlanMutationOp) -> Result<PlanMutationResponse, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Fetches the live Mermaid `plan/` graph via `CMD_PLAN_GRAPH` (`0x0014`).
+    #[cfg(unix)]
+    pub fn plan_graph(&self) -> Result<String, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd at {}: {e}", sock.display()))?;
+        let raw = client
+            .call_raw(CMD_PLAN_GRAPH, Vec::new())
+            .map_err(|e| e.to_string())?;
+        String::from_utf8(raw).map_err(|e| format!("invalid plan graph UTF-8: {e}"))
+    }
+
+    #[cfg(not(unix))]
+    pub fn plan_graph(&self) -> Result<String, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Syncs bounded `plan/` task items and dependency edges into `app.dag_lines`.
+    pub fn sync_plan_roadmap(&self, app: &mut TuiApp) -> Result<usize, String> {
+        let resp = self.list_plan_items()?;
+        let count = resp.items.len();
+        let mut lines = Vec::new();
+        for item in resp.items.iter().take(64) {
+            let deps = if item.depends_on.is_empty() {
+                String::new()
+            } else {
+                format!(" <- {}", item.depends_on.join(","))
+            };
+            lines.push(format!(
+                "[{}] {} {}{deps}",
+                item.status, item.key, item.title
+            ));
+        }
+        if !lines.is_empty() {
+            app.dag_lines = lines;
+        }
+        Ok(count)
+    }
+
+    /// Dispatches `/plan-create`, `/plan-status`, or `/plan-dep` slash commands against `srxd`.
+    pub fn dispatch_plan_slash(&self, app: &mut TuiApp, line: &str) -> Result<String, String> {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        let op = match parts.as_slice() {
+            ["/plan-create", key, rest @ ..] if !rest.is_empty() => PlanMutationOp::CreateTask {
+                key: (*key).to_owned(),
+                title: rest.join(" "),
+                kind: None,
+                status: None,
+                priority: None,
+                epic: None,
+                depends_on: Vec::new(),
+                labels: Vec::new(),
+            },
+            ["/plan-status", key, status] => PlanMutationOp::SetStatus {
+                key: (*key).to_owned(),
+                status: (*status).to_owned(),
+                expected_blake3_hex: None,
+            },
+            ["/plan-dep", "add", key, blocker] => PlanMutationOp::AddDep {
+                key: (*key).to_owned(),
+                blocker_key: (*blocker).to_owned(),
+                expected_blake3_hex: None,
+            },
+            ["/plan-dep", "remove", key, blocker] => PlanMutationOp::RemoveDep {
+                key: (*key).to_owned(),
+                blocker_key: (*blocker).to_owned(),
+                expected_blake3_hex: None,
+            },
+            _ => {
+                return Err(
+                    "usage: /plan-create <key> <title>, /plan-status <key> <status>, or /plan-dep add|remove <key> <blocker>".to_owned(),
+                );
+            }
+        };
+        let resp = self.mutate_plan(&op)?;
+        let summary = format!(
+            "[srxd] plan {} [{}] deps={}",
+            resp.item.key,
+            resp.item.status,
+            resp.item.depends_on.join(",")
+        );
+        app.chat_lines.push(summary.clone());
+        let _ = self.sync_plan_roadmap(app);
+        Ok(summary)
     }
 
     /// Sends `CMD_WORKTREE_DIFF` (`0x0025`) to `srxd`'s `client.sock`.
