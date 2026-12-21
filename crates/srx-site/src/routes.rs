@@ -360,7 +360,7 @@ fn page_shell(
         drawer_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
     drawer_links.push_str(&format!(
-        "<a href=\"{}\">{}</a>",
+        "<a href=\"{}\">{}</a><a href=\"https://github.com/sarvex/sharbh\">GitHub Source</a>",
         cross_link.0, cross_link.1
     ));
 
@@ -378,7 +378,8 @@ fn page_shell(
     let canonical = resolver.canonical(route);
 
     let theme_radios = "\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\" checked>\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-parchment\">\
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-twilight\">\
@@ -396,6 +397,7 @@ fn page_shell(
     let theme_drawer = format!(
         "<div id=\"theme-drawer\" class=\"theme-drawer\" popover=\"auto\">\
 <div class=\"pop-head\"><strong>{} Theme Studio</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"theme-drawer\" popovertargetaction=\"hide\">Esc</button></div>\
+<label class=\"theme-opt\" for=\"theme-auto\"><span class=\"theme-dot theme-dot--auto\"></span>Auto (System)</label>\
 <label class=\"theme-opt\" for=\"theme-obsidian\"><span class=\"theme-dot theme-dot--obsidian\"></span>Black Titanium</label>\
 <label class=\"theme-opt\" for=\"theme-light\"><span class=\"theme-dot theme-dot--light\"></span>Alabaster Light</label>\
 <label class=\"theme-opt\" for=\"theme-parchment\"><span class=\"theme-dot theme-dot--parchment\"></span>Parchment</label>\
@@ -407,7 +409,7 @@ fn page_shell(
 <label class=\"theme-opt\" for=\"cvd-safe\">{} CVD-Safe Overlay</label>\
 <label class=\"theme-opt\" for=\"no-aura\">{} Pause Ambient Embers</label>\
 </div>\
-<p class=\"muted\">Live session preview · 0 B JS</p>\
+<p class=\"muted\">Follows system by default · 0 B JS</p>\
 </div>\n",
         icon("palette"),
         icon("shield"),
@@ -550,6 +552,11 @@ fn page_shell(
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\n\
 <div class=\"nav-actions\">\n\
 <button type=\"button\" class=\"nav-btn\" popovertarget=\"quick-jump\" accesskey=\"k\">{} <span class=\"nav-pill-hide\">Jump</span><span class=\"kbd-chip nav-pill-hide\">K</span></button>\n\
+<div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
+<label class=\"mode-opt\" for=\"theme-light\" title=\"Day mode\">{}<span class=\"sr-only\">Day</span></label>\
+<label class=\"mode-opt\" for=\"theme-auto\" title=\"Auto system mode\">{}<span class=\"sr-only\">Auto</span></label>\
+<label class=\"mode-opt\" for=\"theme-obsidian\" title=\"Night mode\">{}<span class=\"sr-only\">Night</span></label>\
+</div>\n\
 <button type=\"button\" class=\"nav-btn\" popovertarget=\"theme-drawer\" aria-label=\"Theme Studio\">{} <span class=\"nav-pill-hide\">Theme</span></button>\n\
 <a class=\"nav-ext-link nav-pill-hide\" href=\"{}\">{} {}</a>\n\
 <a class=\"nav-icon-btn\" href=\"https://github.com/sarvex/sharbh\" aria-label=\"GitHub Repository\">{}</a>\n\
@@ -577,6 +584,9 @@ fn page_shell(
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&pill_text),
         icon("search"),
+        icon("sun"),
+        icon("sun-moon"),
+        icon("moon"),
         icon("palette"),
         cross_link.0,
         cross_link.1,

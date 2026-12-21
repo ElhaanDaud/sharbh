@@ -275,6 +275,12 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
     let web_home = fs::read_to_string(web_out.join("index.html"))
         .unwrap_or_else(|e| panic!("read web home failed: {e}"));
     assert!(!web_home.contains("Sharbh — Sharbh"));
+    assert!(web_home.contains("id=\"theme-auto\" checked"));
+    assert!(!web_home.contains("id=\"theme-obsidian\" checked"));
+    assert!(web_home.contains("class=\"mode-switch\""));
+    assert!(web_home.contains("for=\"theme-light\""));
+    assert!(web_home.contains("for=\"theme-auto\""));
+    assert!(web_home.contains("for=\"theme-obsidian\""));
     assert!(web_home.contains("theme-obsidian"));
     assert!(web_home.contains("theme-parchment"));
     assert!(web_home.contains("ade-pane-1"));
@@ -298,6 +304,12 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
     let gh_home = fs::read_to_string(gh_out.join("index.html"))
         .unwrap_or_else(|e| panic!("read gh home failed: {e}"));
     assert!(gh_home.contains("verdict-bar-svg"));
+    assert!(gh_home.contains("id=\"theme-auto\" checked"));
+    assert!(!gh_home.contains("id=\"theme-obsidian\" checked"));
+    assert!(gh_home.contains("class=\"mode-switch\""));
+    assert!(gh_home.contains("for=\"theme-light\""));
+    assert!(gh_home.contains("for=\"theme-auto\""));
+    assert!(gh_home.contains("for=\"theme-obsidian\""));
     assert!(gh_home.contains("theme-obsidian"));
 
     for rel in [
@@ -362,6 +374,10 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "srx-tok",
         "--srx-syn-kw",
         "cvd-safe",
+        "@media (prefers-color-scheme: light)",
+        ":root:has(#theme-auto:checked)",
+        ":root:not(:has(.theme-radio))",
+        ".mode-switch",
     ] {
         assert!(css.contains(needle), "site.css missing '{needle}'");
     }

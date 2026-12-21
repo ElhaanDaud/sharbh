@@ -63,6 +63,24 @@ fn emit_dynamic_token_css(bt: &BrandTokens) -> String {
             emit_cvd_block(&mut out, &cvd_sel, theme);
         }
     }
+    if let Some(light) = bt.themes.get("light") {
+        let mut auto_body = String::new();
+        emit_syntax_block(
+            &mut auto_body,
+            "  :root:has(#theme-auto:checked), :root:not(:has(.theme-radio))",
+            light,
+        );
+        emit_cvd_block(
+            &mut auto_body,
+            "  :root:has(#theme-auto:checked):has(#cvd-safe:checked)",
+            light,
+        );
+        if !auto_body.is_empty() {
+            out.push_str("@media (prefers-color-scheme: light) {\n");
+            out.push_str(&auto_body);
+            out.push_str("}\n");
+        }
+    }
     out
 }
 
@@ -149,6 +167,12 @@ pub fn icon(name: &str) -> &'static str {
         "download" => {
             r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>"#
         }
+        "sun" => {
+            r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>"#
+        }
+        "moon" => {
+            r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>"#
+        }
         "sun-moon" => {
             r#"<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8a2.83 2.83 0 0 0 4 4 4 4 0 1 1-4-4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.9 4.9 1.4 1.4"/><path d="m17.7 17.7 1.4 1.4"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.3 17.7-1.4 1.4"/><path d="m19.1 4.9-1.4 1.4"/></svg>"#
         }
@@ -200,6 +224,8 @@ pub const ICON_NAMES: &[&str] = &[
     "external-link",
     "github",
     "download",
+    "sun",
+    "moon",
     "sun-moon",
     "terminal",
     "cpu",
