@@ -1,13 +1,16 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
+#[cfg(unix)]
+use srx_oracle::{AuthorView, EvalUtc, LocalOracleBarrier, OracleBarrier, walk_tree_custody};
 use srx_oracle::{
-    AuthorView, BoundedCommandProbe, EvalUtc, LocalOracleBarrier, MAX_PROBE_OUTPUT_BYTES,
-    MAX_PROBE_TIMEOUT_MS, OracleBarrier, OracleError, OracleStore, walk_tree_custody,
+    BoundedCommandProbe, MAX_PROBE_OUTPUT_BYTES, MAX_PROBE_TIMEOUT_MS, OracleError, OracleStore,
 };
+#[cfg(unix)]
 use srx_proto::Sha256Digest;
 use std::path::PathBuf;
 use std::process::Command;
+#[cfg(unix)]
 use std::sync::Arc;
 use uuid::Uuid;
 
