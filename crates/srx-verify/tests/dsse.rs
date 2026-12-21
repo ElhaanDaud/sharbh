@@ -1,5 +1,6 @@
 use ed25519_dalek::{Signer, SigningKey};
 use proptest::prelude::*;
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{
     AssuranceRank, Bucket, ChangeId, ContentDigest, Disposition, EvidenceTier, Oid, ProtoVersion,
     RepoHashAlgo, Sha384Digest, Verdict, VerificationEnvelope, VerificationStatus, VerifyLane,
@@ -12,6 +13,23 @@ use srx_verify::{
     verify_offline_proof_bundle_json,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+fn test_secret_matcher() -> &'static LinearSecretMatcher {
+    static MATCHER: OnceLock<LinearSecretMatcher> = OnceLock::new();
+    MATCHER.get_or_init(LinearSecretMatcher::new)
+}
+
+fn contains_forbidden_metadata_prefix(val: &str) -> bool {
+    const PREFIXES: &[&str] = &[
+        "sk-",
+        "ghp_",
+        "AKIA",
+        "BEGIN PRIVATE KEY",
+        "BEGIN OPENSSH PRIVATE KEY",
+    ];
+    PREFIXES.iter().any(|p| val.contains(p))
+}
 
 fn make_report(metadata: BTreeMap<String, String>) -> VerifyReport {
     VerifyReport {
@@ -155,6 +173,12 @@ proptest! {
         meta_val in "[a-zA-Z0-9._-]{0,32}",
         flip_idx in 0usize..256usize,
     ) {
+        let matcher = test_secret_matcher();
+        prop_assume!(
+            !contains_forbidden_metadata_prefix(&meta_val)
+                && !matches!(matcher.scan(nonce.as_bytes()), ScrubStatus::SecretFound { .. })
+                && !matches!(matcher.scan(meta_val.as_bytes()), ScrubStatus::SecretFound { .. })
+        );
         let mut meta = BTreeMap::new();
         meta.insert("lane_label".to_owned(), meta_val);
         let report = make_report(meta);
@@ -519,4 +543,24 @@ fn offline_bundle_rejects_oversized_json_and_linear_matcher_secrets() {
             Err(SupplyChainError::SignatureInvalid(_))
         ));
     }
+}
+
+#[test]
+fn v_inv_21_rejects_short_secret_prefix_sk_in_metadata() {
+    let (sk, entry) = make_signer(12, "k1", "ci-bot");
+    let root = make_trust_root(1, 1, vec![entry]);
+    let mut meta = BTreeMap::new();
+    meta.insert("lane_label".to_owned(), "sk-".to_owned());
+    let report = make_report(meta);
+    assert!(matches!(
+        export_offline_proof_bundle_json(
+            &report,
+            "srx-artifact.tar.zst",
+            [0u8; 32],
+            "nonce-sk-prefix",
+            root,
+            &[("k1", &sk)],
+        ),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
 }

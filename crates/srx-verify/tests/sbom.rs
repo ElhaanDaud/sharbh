@@ -257,3 +257,62 @@ fn cyclonedx_16_json_schema_and_cli_self_test() {
     assert!(stdout.contains("srx-verify self-test OK"));
     assert!(stdout.contains("sbom_symbols=pass"));
 }
+
+#[test]
+fn cli_sbom_audits_spdx_and_symbol_tables() {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!(
+        "srx-verify-sbom-cli-{}-{nanos}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir tmp: {e}"));
+    let clean_syms = tmp.join("clean.nm");
+    let bad_syms = tmp.join("bad.nm");
+    std::fs::write(&clean_syms, "00000000 T ring_core_init\n")
+        .unwrap_or_else(|e| panic!("write clean.nm: {e}"));
+    std::fs::write(&bad_syms, "00000000 T _espeak_Initialize\n")
+        .unwrap_or_else(|e| panic!("write bad.nm: {e}"));
+
+    let bin = env!("CARGO_BIN_EXE_srx-verify");
+
+    let ok_out = std::process::Command::new(bin)
+        .args([
+            "sbom",
+            "--spdx",
+            "sqlite-vec=MIT",
+            "--symbols",
+            &clean_syms.to_string_lossy(),
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("run clean sbom: {e}"));
+    assert!(ok_out.status.success());
+    let ok_json: serde_json::Value = serde_json::from_slice(&ok_out.stdout)
+        .unwrap_or_else(|e| panic!("parse clean sbom json: {e}"));
+    assert_eq!(ok_json["ok"], true);
+    assert_eq!(ok_json["spdx_checked"], 1);
+    assert_eq!(ok_json["symbols_checked"], 1);
+
+    let spdx_fail = std::process::Command::new(bin)
+        .args(["sbom", "--spdx", "evil-lib=GPL-3.0-only", "--json"])
+        .output()
+        .unwrap_or_else(|e| panic!("run bad spdx: {e}"));
+    assert!(!spdx_fail.status.success());
+    let spdx_json: serde_json::Value = serde_json::from_slice(&spdx_fail.stdout)
+        .unwrap_or_else(|e| panic!("parse bad spdx json: {e}"));
+    assert_eq!(spdx_json["ok"], false);
+
+    let sym_fail = std::process::Command::new(bin)
+        .args(["sbom", "--symbols", &bad_syms.to_string_lossy(), "--json"])
+        .output()
+        .unwrap_or_else(|e| panic!("run bad syms: {e}"));
+    assert!(!sym_fail.status.success());
+    let sym_json: serde_json::Value = serde_json::from_slice(&sym_fail.stdout)
+        .unwrap_or_else(|e| panic!("parse bad syms json: {e}"));
+    assert_eq!(sym_json["ok"], false);
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

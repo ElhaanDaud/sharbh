@@ -57,6 +57,7 @@ fn print_help() {
         "  srx-verify run --workspace <dir> [--path <rel>]... [--cache-db <path>] [--deferred <path>] [--max-deferred <N>] [--eval-utc <rfc3339>] [--json]"
     );
     println!("  srx-verify sarif --file <path> --root <dir> [--json]");
+    println!("  srx-verify sbom [--spdx <name>=<expr>]... [--symbols <path>] [--json]");
     println!("  srx-verify --self-test");
     println!("  srx-verify --help");
     println!("  srx-verify --version");
@@ -1114,6 +1115,90 @@ fn run_formal_self_test() -> Result<(), String> {
     Ok(())
 }
 
+fn run_cli_sbom(args: &[String]) -> Result<ExitCode, String> {
+    const MAX_SYMBOL_FILE_BYTES: u64 = 4 * 1024 * 1024;
+    let mut spdx_specs: Vec<(String, String)> = Vec::new();
+    let mut symbols_path: Option<PathBuf> = None;
+    let mut as_json = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--spdx" => {
+                let raw = next_flag(args, &mut i, "--spdx")?;
+                let Some((name, expr)) = raw.split_once('=') else {
+                    return Err(format!("--spdx expects <name>=<expr>, got '{raw}'"));
+                };
+                if name.trim().is_empty() || expr.trim().is_empty() {
+                    return Err(format!(
+                        "--spdx name and expression must be non-empty: '{raw}'"
+                    ));
+                }
+                spdx_specs.push((name.trim().to_owned(), expr.trim().to_owned()));
+            }
+            "--symbols" => {
+                symbols_path = Some(PathBuf::from(next_flag(args, &mut i, "--symbols")?));
+            }
+            "--json" => as_json = true,
+            other => return Err(format!("unknown sbom flag '{other}'")),
+        }
+        i += 1;
+    }
+    if spdx_specs.is_empty() && symbols_path.is_none() {
+        return Err(
+            "sbom requires at least one --spdx <name>=<expr> or --symbols <path>".to_owned(),
+        );
+    }
+
+    let mut violations: Vec<String> = Vec::new();
+    for (name, expr) in &spdx_specs {
+        if let Err(err) = audit_spdx_expression(name, expr) {
+            violations.push(err.to_string());
+        }
+    }
+
+    let mut symbols_checked = 0usize;
+    if let Some(path) = symbols_path.as_deref() {
+        let label = path.to_string_lossy();
+        let bytes = read_capped_file(path, MAX_SYMBOL_FILE_BYTES, &label)?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|e| format!("symbols file '{label}' is not valid UTF-8: {e}"))?;
+        symbols_checked = text.lines().filter(|l| !l.trim().is_empty()).count();
+        match audit_symbol_table(text) {
+            Ok(report) => {
+                symbols_checked = report.scanned_lines;
+            }
+            Err(err) => violations.push(err.to_string()),
+        }
+    }
+
+    let ok = violations.is_empty();
+    if as_json {
+        let payload = serde_json::json!({
+            "ok": ok,
+            "spdx_checked": spdx_specs.len(),
+            "symbols_checked": symbols_checked,
+            "violations": violations,
+        });
+        println!("{payload}");
+    } else if ok {
+        println!(
+            "srx-verify sbom OK: spdx_checked={} symbols_checked={symbols_checked}",
+            spdx_specs.len()
+        );
+    } else {
+        println!(
+            "srx-verify sbom FAIL: spdx_checked={} symbols_checked={symbols_checked} violations={}",
+            spdx_specs.len(),
+            violations.join("; ")
+        );
+    }
+    Ok(if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
 fn run_self_test() -> Result<String, String> {
     let backend = SteLintBackend::new(SteGlossary::default());
     let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
@@ -1194,6 +1279,13 @@ fn main() -> ExitCode {
             }
         },
         ["sarif", ..] => match run_cli_sarif(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["sbom", ..] => match run_cli_sbom(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("ERROR: {e}");
