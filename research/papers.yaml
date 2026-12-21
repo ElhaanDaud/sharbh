@@ -492,6 +492,51 @@
   relation: threat
   sharbh_components: "srxd, srx-tui, srx-relay"
   summary: "Analyzes empirical failure modes of human-automation interaction including over-reliance (misuse), false-alarm neglect (disuse), and excessive automation (abuse)."
+- id: 2612.28759v1
+  canonical_id: arxiv:2612.28759
+  channel: arxiv
+  title: What Do Additional Agents Buy? A Controlled Comparison of Single- & Multi-Agent Systems
+  authors:
+    - Max Ruiz Luyten
+    - Rahul Duggal
+    - Tomas Pfister
+    - Mihaela van der Schaar
+    - Jinsung Yoon
+  published: 2026-12-17
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.AI
+  abs_url: https://arxiv.org/abs/2612.28759v1
+  pdf_url: https://arxiv.org/pdf/2612.28759v1
+  doi: null
+  domain: orchestration
+  subdomain: sas-vs-mas
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: validate
+  sharbh_components: "srx-kernel, srx-agent"
+  summary: "Compares optimized single-agent systems against multi-agent systems across reasoning, research, automation, and software tasks on modern model backbones."
+- id: 2612.25697v1
+  canonical_id: arxiv:2612.25697
+  channel: arxiv
+  title: "Claimed Fixed, Merged, but Verified? The Verification Gap in Security Review of Agent-Authored Pull Requests"
+  authors:
+    - Niruthiha Selvanayagam
+    - Cedric Lam
+  published: 2026-12-16
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2612.25697v1
+  pdf_url: https://arxiv.org/pdf/2612.25697v1
+  doi: null
+  domain: orchestration
+  subdomain: review-verification
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-verify, Refinery, EGM"
+  summary: "Audits 120 review concerns across 74 agent-authored security-fix pull requests, finding 57 of 93 security warnings likely inapplicable and tracking unverified fix claims."
 - id: 2612.25996v1
   canonical_id: arxiv:2612.25996
   channel: arxiv
@@ -513,6 +558,56 @@
   relation: adopt
   sharbh_components: "srx-kernel, EGM, Refinery"
   summary: "Software Engineering 3.0 frames agentic engineering around explicit specifications, constraints, and verifiable artifacts."
+- id: 2612.24188v1
+  canonical_id: arxiv:2612.24188
+  channel: arxiv
+  title: "From Open Source to Industry: An Experience Report on Actionability Prediction for Agentic Code Reviews"
+  authors:
+    - Xiaoping Yu
+    - Jirat Pasuksmit
+    - Patanamon Thongtanunam
+    - Minwoo Jeong
+    - Ming Wu
+  published: 2026-12-15
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2612.24188v1
+  pdf_url: https://arxiv.org/pdf/2612.24188v1
+  doi: null
+  domain: orchestration
+  subdomain: review-actionability
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: baseline
+  sharbh_components: "EGM, Refinery"
+  summary: "Analyzes 10,000 open-source and 12,000 Atlassian internal agentic code-review comments, finding 32.8 to 52.2 percent of labeled comments lead to developer action."
+- id: 2612.24280v1
+  canonical_id: arxiv:2612.24280
+  channel: arxiv
+  title: "More Agents, More Echo: Why LLM Multi-Agent Systems Overlook What Only One Agent Knows"
+  authors:
+    - Enhao Huang
+    - Nanjun Zhou
+    - Yiming Li
+    - Mengze Hong
+    - Benying Tan
+    - Zhan Qin
+    - Kui Ren
+  published: 2026-12-15
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CL
+  abs_url: https://arxiv.org/abs/2612.24280v1
+  pdf_url: https://arxiv.org/pdf/2612.24280v1
+  doi: null
+  domain: orchestration
+  subdomain: echo-failure
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: counterpoint
+  sharbh_components: "srx-kernel, EGM"
+  summary: "Demonstrates the hidden-profile trap in multi-agent systems: when crucial facts are split across agents, peer chatter amplifies shared bias and adding agents degrades accuracy."
 - id: 2612.18011v1
   canonical_id: arxiv:2612.18011
   channel: arxiv
@@ -1828,6 +1923,30 @@
   relation: validate
   sharbh_components: "srx-index, srx-agent"
   summary: This study diagnoses information loss between repository retrieval and final prompt construction in single-pass bug fixing.
+- id: 2612.13381v1
+  canonical_id: arxiv:2612.13381
+  channel: arxiv
+  title: "One Bad Apple Spoils the Bunch: Tracing and Repairing Stealthily Poisoned Memory in LLM Agents"
+  authors:
+    - Hao Sui
+    - Xiaojun Jia
+    - Jiale Zhang
+    - Bing Chen
+    - Yang Liu
+  published: 2026-12-08
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2612.13381v1
+  pdf_url: https://arxiv.org/pdf/2612.13381v1
+  doi: null
+  domain: memory
+  subdomain: memory-poisoning
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-dream, srx-kernel, srx-policy"
+  summary: "Investigates stealthy poisoning of long-term agent memory via ordinary emails or web pages, showing interception alone fails to purge already stored poison."
 - id: 2612.11982v1
   canonical_id: arxiv:2612.11982
   channel: arxiv
@@ -1882,6 +2001,51 @@
   relation: validate
   sharbh_components: "srx-dream, adebench"
   summary: E2Mem evolves agent memory inside cross-turn semantic boundaries instead of isolated fixed-length text chunks.
+- id: 2611.36401v1
+  canonical_id: arxiv:2611.36401
+  channel: arxiv
+  title: "Ask, Forget, Repair: What Provenance-Gated Agent Memory Costs Across Six Language Models"
+  authors:
+    - Radhika Motwani
+  published: 2026-11-26
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2611.36401v1
+  pdf_url: https://arxiv.org/pdf/2611.36401v1
+  doi: null
+  domain: memory
+  subdomain: provenance-gating
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: validate
+  sharbh_components: "srx-dream, srx-policy"
+  summary: Measures the cost and model-versus-runtime attribution of provenance-gated agent memory across six language models from four vendors in 60-session workloads.
+- id: 2611.20455v1
+  canonical_id: arxiv:2611.20455
+  channel: arxiv
+  title: "Embeddings vs. Grep: Rethinking the Dense Advantage in Code Search"
+  authors:
+    - Siqiao Xue
+    - Ziyin Zhang
+    - Zihan Liao
+    - Jin Qin
+    - Yixiang Mu
+    - Hang Yu
+  published: 2026-11-16
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2611.20455v1
+  pdf_url: https://arxiv.org/pdf/2611.20455v1
+  doi: null
+  domain: memory
+  subdomain: code-search
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: counterpoint
+  sharbh_components: "srx-index, srx-agent"
+  summary: "Introduces Repo-Premium across Python, JS, TS, Go, Rust, and Java PRs (2022-2026) to test whether dense code embeddings truly beat tuned BM25 and `grep`."
 - id: "2501.13956"
   canonical_id: arxiv:2501.13956
   channel: arxiv
@@ -2008,6 +2172,27 @@
   relation: baseline
   sharbh_components: "srx-dream, srx-index"
   summary: "SSP-MMC formulates spaced-repetition scheduling as a stochastic shortest path problem, underpinning modern memory-stability decay models."
+- id: 10.1561/1500000019
+  canonical_id: doi:10.1561/1500000019
+  channel: doi
+  title: "The Probabilistic Relevance Framework: BM25 and Beyond"
+  authors:
+    - Stephen Robertson
+    - Hugo Zaragoza
+  published: 2009-09-17
+  venue: FnTIR 2009
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1561/1500000019
+  pdf_url: null
+  doi: 10.1561/1500000019
+  domain: memory
+  subdomain: lexical-retrieval
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-index
+  summary: Robertson and Zaragoza synthesize the Probabilistic Relevance Framework and BM25 lexical scoring underlying modern full-text retrieval engines.
 - id: 10.1145/1571941.1572114
   canonical_id: doi:10.1145/1571941.1572114
   channel: doi
@@ -2435,6 +2620,48 @@
   relation: baseline
   sharbh_components: srx-collab
   summary: ESBT presents a scalable deterministic sequence CRDT for decentralized collaborative editing workloads.
+- id: 2606.31759v2
+  canonical_id: arxiv:2606.31759
+  channel: arxiv
+  title: "Decoupling Trust in Byzantine CRDTs: Fine-grained Post-Compromise Handling without Breaking Causality"
+  authors:
+    - Amos Brocco
+  published: 2026-06-30
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.DC
+  abs_url: https://arxiv.org/abs/2606.31759v2
+  pdf_url: https://arxiv.org/pdf/2606.31759v2
+  doi: null
+  domain: crdt
+  subdomain: byzantine-trust
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-collab, srx-relay"
+  summary: Studies Byzantine CRDTs under post-compromise scenarios where a previously trusted peer turns malicious and retroactive exclusion risks breaking causal dependencies.
+- id: 2604.23560v1
+  canonical_id: arxiv:2604.23560
+  channel: arxiv
+  title: Towards System-Oriented Formal Verification of Local-First Access Control
+  authors:
+    - Florian Jacob
+    - Johanna Stuber
+    - Hannes Hartenstein
+  published: 2026-04-26
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.DC
+  abs_url: https://arxiv.org/abs/2604.23560v1
+  pdf_url: https://arxiv.org/pdf/2604.23560v1
+  doi: null
+  domain: crdt
+  subdomain: formal-access-control
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: validate
+  sharbh_components: "srx-collab, srx-policy"
+  summary: Examines system-oriented formal verification gaps between informal specifications and implementations in local-first access-control systems such as Matrix and Keyhive.
 - id: 2409.14252v1
   canonical_id: arxiv:2409.14252
   channel: arxiv
@@ -2456,6 +2683,50 @@
   relation: adopt
   sharbh_components: "srx-collab, loro"
   summary: Eg-walker combines CRDT event graphs with lightweight transient state to cut load time and memory usage.
+- id: 2305.00583v3
+  canonical_id: arxiv:2305.00583
+  channel: arxiv
+  title: "The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing"
+  authors:
+    - Matthew Weidner
+    - Martin Kleppmann
+  published: 2023-04-30
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.DC
+  abs_url: https://arxiv.org/abs/2305.00583v3
+  pdf_url: https://arxiv.org/pdf/2305.00583v3
+  doi: 10.1109/TPDS.2025.3611880
+  domain: crdt
+  subdomain: non-interleaving
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-collab, loro"
+  summary: Weidner and Kleppmann define maximal non-interleaving for replicated list CRDTs and present Fugue to prevent corrupted merged text during concurrent inserts.
+- id: 10.1109/TPDS.2021.3118603
+  canonical_id: doi:10.1109/TPDS.2021.3118603
+  channel: doi
+  title: A Highly-Available Move Operation for Replicated Trees
+  authors:
+    - Martin Kleppmann
+    - Dominic P. Mulligan
+    - Victor B. F. Gomes
+    - Alastair R. Beresford
+  published: 2022-07-01
+  venue: IEEE TPDS 2022
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/tpds.2021.3118603
+  pdf_url: null
+  doi: 10.1109/TPDS.2021.3118603
+  domain: crdt
+  subdomain: tree-move
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-collab
+  summary: Kleppmann et al. formalize a highly available move operation for replicated tree CRDTs that preserves acyclic hierarchy invariants without central locks.
 - id: 10.1145/3517209.3524041
   canonical_id: doi:10.1145/3517209.3524041
   channel: doi

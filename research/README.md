@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 <!-- srx:sync:start:research_index_summary -->
-* **Version:** `0.0.1` | **Verified Papers:** 171 | **Domain Briefs:** 12
+* **Version:** `0.0.1` | **Verified Papers:** 183 | **Domain Briefs:** 12
 <!-- srx:sync:end:research_index_summary -->
 
 This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.yaml](./catalog.yaml).
@@ -38,12 +38,12 @@ flowchart LR
 | Brief | Domain | Sharbh Specs and ADRs | Papers |
 | :--- | :--- | :--- | ---: |
 | [agents.md](./agents.md) | Coding Agents and ADE Benchmarks | [`specs/agent.md`](../specs/agent.md), [`specs/pty.md`](../specs/pty.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 18 |
-| [orchestration.md](./orchestration.md) | Multi-Agent Orchestration and Review | [`specs/kernel.md`](../specs/kernel.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 11 |
+| [orchestration.md](./orchestration.md) | Multi-Agent Orchestration and Review | [`specs/kernel.md`](../specs/kernel.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 15 |
 | [security.md](./security.md) | Agent Security, Sandboxing, and Prompt Injection | [`specs/sandbox.md`](../specs/sandbox.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md), [`adr/0008-microvm.md`](../adr/0008-microvm.md) | 26 |
 | [verification.md](./verification.md) | Formal Verification, Rust, and Proof Assistants | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 15 |
-| [memory.md](./memory.md) | Agent Memory and Code Indexing | [`specs/agent.md`](../specs/agent.md), [`specs/kernel.md`](../specs/kernel.md), [`adr/0003-search.md`](../adr/0003-search.md) | 11 |
+| [memory.md](./memory.md) | Agent Memory and Code Indexing | [`specs/agent.md`](../specs/agent.md), [`specs/kernel.md`](../specs/kernel.md), [`adr/0003-search.md`](../adr/0003-search.md) | 15 |
 | [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Routing | [`specs/agent.md`](../specs/agent.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 14 |
-| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | [`specs/collab.md`](../specs/collab.md), [`adr/0002-crdt.md`](../adr/0002-crdt.md) | 10 |
+| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | [`specs/collab.md`](../specs/collab.md), [`adr/0002-crdt.md`](../adr/0002-crdt.md) | 14 |
 | [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 13 |
 | [editor.md](./editor.md) | Text Buffers, Incremental Parsing, and Code Editing | [`specs/surfaces.md`](../specs/surfaces.md), [`adr/0004-buffer.md`](../adr/0004-buffer.md), [`adr/0001-ui.md`](../adr/0001-ui.md) | 12 |
 | [terminal.md](./terminal.md) | Terminal Emulation, Escape Security, and CLI Agents | [`specs/pty.md`](../specs/pty.md), [`adr/0005-vt.md`](../adr/0005-vt.md) | 13 |
@@ -55,10 +55,10 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (171 admitted, 192 claims, 17 cached PDFs, 21 rejected, 7 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (183 admitted, 204 claims, 20 cached PDFs, 26 rejected, 8 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
-| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (171 entries) |
-| [references.bib](./references.bib) | Deterministic BibTeX bibliography (171 entries) |
+| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (183 entries) |
+| [references.bib](./references.bib) | Deterministic BibTeX bibliography (183 entries) |
 
 ## Window Coverage Ledger
 
@@ -71,8 +71,9 @@ flowchart LR
 | `2026-11-01..2026-12-20` | `2026-12-20` | `full` | agents, orchestration, security, verification, memory, decoding, crdt, fuzzing, editor, terminal, transport, voice | 57 | 10 | 5 | First closed full-battery 12-domain recent-window sweep via OpenAlex date filter, CrossRef, and arXiv; remaining 42 hits were broad overlaps or lower-relevance entries. |
 | `1966-03-01..2026-12-20` | `2026-12-20` | `targeted` | security, orchestration, transport, editor, verification, agents, memory, decoding | 24 | 20 | 0 | Targeted foundational classics and counter-evidence sweep backing principles P-01 to P-15. |
 | `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | terminal, voice, fuzzing, transport, editor | 171 | 27 | 5 | Deepened five thinnest domains (terminal, voice, fuzzing, transport, editor) to >=12 papers each and closed threat, foundational, and recent coverage axes. |
+| `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | crdt, memory, orchestration | 64 | 12 | 5 | Deepened final three domains below 12 papers (crdt, memory, orchestration) so all 12 research domains hold >=12 verified papers with full foundational, recent, and threat axis coverage. |
 
-## Master Paper Catalog (171 Verified Papers)
+## Master Paper Catalog (183 Verified Papers)
 
 | ID | Published | Domain | Tier / GRADE | Relation | Venue | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -94,7 +95,11 @@ flowchart LR
 | [`2310.06770`](https://arxiv.org/abs/2310.06770) | 2024-05-31 | [agents](./agents.md) | `T1` / `high` | `baseline` | ICLR 2024 | SWE-bench: Can Language Models Resolve Real-World GitHub Issues? |
 | [`10.1109/TSE.2023.3267446`](https://doi.org/10.1109/tse.2023.3267446) | 2023-07-01 | [agents](./agents.md) | `T1` / `high` | `counterpoint` | IEEE Transactions on Software Engineering | MultiPL-E: A Scalable and Polyglot Approach to Benchmarking Neural Code Generation |
 | [`10.1518/001872097778543886`](https://doi.org/10.1518/001872097778543886) | 1997-06-01 | [agents](./agents.md) | `T1` / `high` | `threat` | Human Factors: The Journal of the Human Factors and Ergonomics Society | Humans and Automation: Use, Misuse, Disuse, Abuse |
+| [`2612.28759v1`](https://arxiv.org/abs/2612.28759v1) | 2026-12-17 | [orchestration](./orchestration.md) | `T1` / `moderate` | `validate` | arXiv | What Do Additional Agents Buy? A Controlled Comparison of Single- & Multi-Agent Systems |
+| [`2612.25697v1`](https://arxiv.org/abs/2612.25697v1) | 2026-12-16 | [orchestration](./orchestration.md) | `T1` / `moderate` | `threat` | arXiv | Claimed Fixed, Merged, but Verified? The Verification Gap in Security Review of Agent-Authored Pull Requests |
 | [`2612.25996v1`](https://arxiv.org/abs/2612.25996v1) | 2026-12-16 | [orchestration](./orchestration.md) | `T1` / `moderate` | `adopt` | arXiv | Software Engineering 3.0: A Specification-Driven Agentic Engineering Paradigm |
+| [`2612.24188v1`](https://arxiv.org/abs/2612.24188v1) | 2026-12-15 | [orchestration](./orchestration.md) | `T1` / `moderate` | `baseline` | arXiv | From Open Source to Industry: An Experience Report on Actionability Prediction for Agentic Code Reviews |
+| [`2612.24280v1`](https://arxiv.org/abs/2612.24280v1) | 2026-12-15 | [orchestration](./orchestration.md) | `T1` / `moderate` | `counterpoint` | arXiv | More Agents, More Echo: Why LLM Multi-Agent Systems Overlook What Only One Agent Knows |
 | [`2612.18011v1`](https://arxiv.org/abs/2612.18011v1) | 2026-12-11 | [orchestration](./orchestration.md) | `T1` / `high` | `threat` | arXiv | Promptly Crashed: Systematic Crash Consistency Testing for LLM Agents |
 | [`2611.35056v1`](https://arxiv.org/abs/2611.35056v1) | 2026-11-25 | [orchestration](./orchestration.md) | `T1` / `moderate` | `validate` | arXiv | Capturing Design Intent Before The Code |
 | [`2611.29942v1`](https://arxiv.org/abs/2611.29942v1) | 2026-11-23 | [orchestration](./orchestration.md) | `T1` / `moderate` | `baseline` | arXiv | LLM-Assisted Software Migration: from Module-Level Transformation to Repository-Level Integration |
@@ -148,13 +153,17 @@ flowchart LR
 | [`10.1145/1538788.1538814`](https://doi.org/10.1145/1538788.1538814) | 2009-07-01 | [verification](./verification.md) | `T1` / `high` | `adopt` | Communications of the ACM | Formal verification of a realistic compiler |
 | [`2612.21492v1`](https://arxiv.org/abs/2612.21492v1) | 2026-12-14 | [memory](./memory.md) | `T1` / `moderate` | `threat` | arXiv | Uproot: Black-Box Discovery of Re-Derivation Routes for Fact Forgetting in LLM Agent Memory |
 | [`2612.21797v1`](https://arxiv.org/abs/2612.21797v1) | 2026-12-14 | [memory](./memory.md) | `T1` / `moderate` | `validate` | arXiv | From Retrieval to Prompt Construction: Diagnosing Information Loss in Single-Pass Bug Fixing |
+| [`2612.13381v1`](https://arxiv.org/abs/2612.13381v1) | 2026-12-08 | [memory](./memory.md) | `T1` / `moderate` | `threat` | arXiv | One Bad Apple Spoils the Bunch: Tracing and Repairing Stealthily Poisoned Memory in LLM Agents |
 | [`2612.11982v1`](https://arxiv.org/abs/2612.11982v1) | 2026-12-07 | [memory](./memory.md) | `T1` / `moderate` | `validate` | arXiv | FlashMEM: Bridging Agent Memory and Efficient LLM Inference |
 | [`2612.05645v1`](https://arxiv.org/abs/2612.05645v1) | 2026-12-03 | [memory](./memory.md) | `T1` / `moderate` | `validate` | arXiv | E2Mem: Learning to Evolve Agentic Memory Efficiently via Reasoning within Semantic Boundaries |
+| [`2611.36401v1`](https://arxiv.org/abs/2611.36401v1) | 2026-11-26 | [memory](./memory.md) | `T1` / `moderate` | `validate` | arXiv | Ask, Forget, Repair: What Provenance-Gated Agent Memory Costs Across Six Language Models |
+| [`2611.20455v1`](https://arxiv.org/abs/2611.20455v1) | 2026-11-16 | [memory](./memory.md) | `T1` / `moderate` | `counterpoint` | arXiv | Embeddings vs. Grep: Rethinking the Dense Advantage in Code Search |
 | [`2501.13956`](https://arxiv.org/abs/2501.13956) | 2025-01-20 | [memory](./memory.md) | `T1` / `moderate` | `adopt` | arXiv | Zep: A Temporal Knowledge Graph Architecture for Agent Memory |
 | [`10.1162/tacl_a_00638`](https://doi.org/10.1162/tacl_a_00638) | 2024-02-23 | [memory](./memory.md) | `T1` / `high` | `threat` | Transactions of the Association for Computational Linguistics | Lost in the Middle: How Language Models Use Long Contexts |
 | [`2310.08560v2`](https://arxiv.org/abs/2310.08560v2) | 2023-10-12 | [memory](./memory.md) | `T1` / `moderate` | `baseline` | arXiv | MemGPT: Towards LLMs as Operating Systems |
 | [`2303.12570v3`](https://arxiv.org/abs/2303.12570v3) | 2023-03-22 | [memory](./memory.md) | `T1` / `moderate` | `baseline` | arXiv | RepoCoder: Repository-Level Code Completion Through Iterative Retrieval and Generation |
 | [`10.1145/3534678.3539081`](https://doi.org/10.1145/3534678.3539081) | 2022-08-14 | [memory](./memory.md) | `T1` / `high` | `baseline` | Proceedings of the 28th ACM SIGKDD Conference on Knowledge Discovery and Data Mining | A Stochastic Shortest Path Algorithm for Optimizing Spaced Repetition Scheduling |
+| [`10.1561/1500000019`](https://doi.org/10.1561/1500000019) | 2009-09-17 | [memory](./memory.md) | `T1` / `high` | `adopt` | FnTIR 2009 | The Probabilistic Relevance Framework: BM25 and Beyond |
 | [`10.1145/1571941.1572114`](https://doi.org/10.1145/1571941.1572114) | 2009-07-19 | [memory](./memory.md) | `T1` / `high` | `adopt` | ACM SIGIR 2009 | Reciprocal rank fusion outperforms condorcet and individual rank learning methods |
 | [`10.1109/TSE.2005.72`](https://doi.org/10.1109/tse.2005.72) | 2005-06-01 | [memory](./memory.md) | `T1` / `high` | `adopt` | IEEE Transactions on Software Engineering | Mining version histories to guide software changes |
 | [`2609.39869v1`](https://arxiv.org/abs/2609.39869v1) | 2026-09-30 | [decoding](./decoding.md) | `T1` / `moderate` | `baseline` | arXiv | GrammarRL: Effective Grammar-Constrained Decoding via Reinforcement Learning |
@@ -173,7 +182,11 @@ flowchart LR
 | [`2211.17192v2`](https://arxiv.org/abs/2211.17192v2) | 2022-11-30 | [decoding](./decoding.md) | `T1` / `high` | `adopt` | ICML 2023 | Fast Inference from Transformers via Speculative Decoding |
 | [`2612.25200v1`](https://arxiv.org/abs/2612.25200v1) | 2026-10-14 | [crdt](./crdt.md) | `T1` / `moderate` | `validate` | arXiv | Text Editing with Character IDs: Collaboration Made Simple |
 | [`2607.28101v1`](https://arxiv.org/abs/2607.28101v1) | 2026-07-30 | [crdt](./crdt.md) | `T1` / `moderate` | `baseline` | arXiv | ESBT: A Scalable and Deterministic Sequence CRDT for Distributed Collaborative Editing |
+| [`2606.31759v2`](https://arxiv.org/abs/2606.31759v2) | 2026-06-30 | [crdt](./crdt.md) | `T1` / `moderate` | `threat` | arXiv | Decoupling Trust in Byzantine CRDTs: Fine-grained Post-Compromise Handling without Breaking Causality |
+| [`2604.23560v1`](https://arxiv.org/abs/2604.23560v1) | 2026-04-26 | [crdt](./crdt.md) | `T1` / `moderate` | `validate` | arXiv | Towards System-Oriented Formal Verification of Local-First Access Control |
 | [`2409.14252v1`](https://arxiv.org/abs/2409.14252v1) | 2024-09-21 | [crdt](./crdt.md) | `T1` / `high` | `adopt` | ACM EuroSys 2025 | Collaborative Text Editing with Eg-walker: Better, Faster, Smaller |
+| [`2305.00583v3`](https://arxiv.org/abs/2305.00583v3) | 2023-04-30 | [crdt](./crdt.md) | `T1` / `high` | `adopt` | arXiv | The Art of the Fugue: Minimizing Interleaving in Collaborative Text Editing |
+| [`10.1109/TPDS.2021.3118603`](https://doi.org/10.1109/tpds.2021.3118603) | 2022-07-01 | [crdt](./crdt.md) | `T1` / `high` | `adopt` | IEEE TPDS 2022 | A Highly-Available Move Operation for Replicated Trees |
 | [`10.1145/3517209.3524041`](https://doi.org/10.1145/3517209.3524041) | 2022-04-05 | [crdt](./crdt.md) | `T1` / `high` | `validate` | ACM PaPoC 2022 | Merge what you can, fork what you can't |
 | [`2006.10494v1`](https://arxiv.org/abs/2006.10494v1) | 2020-06-18 | [crdt](./crdt.md) | `T1` / `moderate` | `threat` | arXiv | The Only Undoable CRDTs are Counters |
 | [`10.1145/3359591.3359737`](https://doi.org/10.1145/3359591.3359737) | 2019-10-23 | [crdt](./crdt.md) | `T1` / `high` | `adopt` | ACM Onward! 2019 | Local-first software: you own your data, in spite of the cloud |
@@ -250,7 +263,7 @@ flowchart LR
 
 ## Rejected and Negative-Dedup Ledger
 
-The catalog tracks **21** rejected entries in [catalog.yaml](./catalog.yaml) so future sweeps do not re-triage off-domain or disqualified papers.
+The catalog tracks **26** rejected entries in [catalog.yaml](./catalog.yaml) so future sweeps do not re-triage off-domain or disqualified papers.
 
 ## Cross-References
 
