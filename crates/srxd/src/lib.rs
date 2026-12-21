@@ -1238,6 +1238,13 @@ impl DaemonRuntime {
         &self,
         req: &WorkDispatchRequest,
     ) -> Result<WorkDispatchResponse, DaemonError> {
+        if let Some(preset) = req.preset.as_deref()
+            && (preset.len() > 64 || preset.chars().any(char::is_control))
+        {
+            return Err(DaemonError::BadRequest(
+                "invalid preset: must be <= 64 bytes with no control characters".to_owned(),
+            ));
+        }
         let free_gib = self.host_memory_mib().1 / 1024;
         let (host_cap, low_memory_warning) = compute_work_concurrency_cap(free_gib);
         let concurrency_cap = req.manifest.max_concurrency.clamp(1, host_cap);
@@ -1303,8 +1310,11 @@ impl DaemonRuntime {
                 .map(|t| (t.key.as_str(), t))
                 .collect();
             let workspace_root = self.config.workspace_root.to_string_lossy().into_owned();
-            let agent_bin = crate::sup::locate_sibling_or_path("srx-agent")
-                .unwrap_or_else(|| PathBuf::from("srx-agent"));
+            let agent_bin = crate::sup::locate_sibling_or_path("srx-agent").ok_or_else(|| {
+                DaemonError::Io(
+                    "srx-agent binary not found or failed safe executable check".to_owned(),
+                )
+            })?;
             let chunk_size = usize::from(concurrency_cap).max(1);
 
             for (wave_idx, wave_keys) in waves.iter().enumerate() {
@@ -1367,10 +1377,7 @@ impl DaemonRuntime {
                                     }))
                                 })
                                 .collect();
-                            handles
-                                .into_iter()
-                                .filter_map(|h| h.join().ok())
-                                .collect()
+                            handles.into_iter().filter_map(|h| h.join().ok()).collect()
                         });
 
                     for (task_key, outcome) in chunk_outcomes {
@@ -1387,13 +1394,14 @@ impl DaemonRuntime {
                                 error: Some(err.to_string()),
                             },
                         };
-                        let summary = if resp.passed {
-                            resp.stdout_summary.clone()
+                        let raw_summary = if resp.passed {
+                            resp.stdout_summary.as_str()
                         } else if let Some(ref e) = resp.error {
-                            e.clone()
+                            e.as_str()
                         } else {
-                            resp.stderr_summary.clone()
+                            resp.stderr_summary.as_str()
                         };
+                        let summary = sanitize_worker_line(raw_summary, MAX_WORKER_STATUS_BYTES);
                         let task_passed = resp.passed;
                         let exit_code = resp.exit_code;
                         let duration_ms = resp.duration_ms;
@@ -1429,11 +1437,10 @@ impl DaemonRuntime {
                             "passed": task_passed,
                         }))
                         .map_err(|e| DaemonError::Io(e.to_string()))?;
-                        let change_digest =
-                            srx_proto::ContentDigest::compute(
-                                format!("{run_id}:{}", resp.task_key).as_bytes(),
-                            )
-                            .0;
+                        let change_digest = srx_proto::ContentDigest::compute(
+                            format!("{run_id}:{}", resp.task_key).as_bytes(),
+                        )
+                        .0;
                         let mut change_bytes = [0u8; 16];
                         change_bytes.copy_from_slice(&change_digest[..16]);
                         let change_id = ChangeId(change_bytes);
@@ -1573,6 +1580,27 @@ impl DaemonRuntime {
                 .clamp(1, WORK_ATTEMPT_CAP)
         };
 
+        if let Some(preset) = req.preset.as_deref()
+            && (preset.len() > 64 || preset.chars().any(char::is_control))
+        {
+            return Ok(LoopStartResponse {
+                run_id: run_bytes,
+                session_id: session_bytes,
+                task_key: req.task_key.clone(),
+                generation: 0,
+                max_generations,
+                max_attempts_per_generation,
+                dry_run: req.dry_run,
+                accepted: false,
+                converged: false,
+                ticks_executed: 0,
+                final_exit_code: None,
+                status: "rejected".to_owned(),
+                error: Some(
+                    "invalid preset: must be <= 64 bytes with no control characters".to_owned(),
+                ),
+            });
+        }
         if !is_valid_plan_key(&req.task_key) {
             return Ok(LoopStartResponse {
                 run_id: run_bytes,
@@ -1590,7 +1618,10 @@ impl DaemonRuntime {
                 error: Some(format!("invalid task_key `{}`", req.task_key)),
             });
         }
-        if req.config.verify_cmd.trim().is_empty() {
+        if req.config.verify_cmd.trim().is_empty()
+            || req.config.verify_cmd.len() > srx_kernel::MAX_VERIFY_CMD_BYTES
+            || req.config.verify_cmd.chars().any(char::is_control)
+        {
             return Ok(LoopStartResponse {
                 run_id: run_bytes,
                 session_id: session_bytes,
@@ -1604,7 +1635,10 @@ impl DaemonRuntime {
                 ticks_executed: 0,
                 final_exit_code: None,
                 status: "rejected".to_owned(),
-                error: Some("mandatory non-empty verify_cmd required for /loop".to_owned()),
+                error: Some(
+                    "mandatory non-empty verify_cmd required for /loop (<= 4096 bytes, no control chars)"
+                        .to_owned(),
+                ),
             });
         }
 
@@ -1674,8 +1708,9 @@ impl DaemonRuntime {
             timestamp_ns: now_ns,
         });
 
-        let agent_bin = crate::sup::locate_sibling_or_path("srx-agent")
-            .unwrap_or_else(|| PathBuf::from("srx-agent"));
+        let agent_bin = crate::sup::locate_sibling_or_path("srx-agent").ok_or_else(|| {
+            DaemonError::Io("srx-agent binary not found or failed safe executable check".to_owned())
+        })?;
         let worker_req = LoopTickWorkerRequest {
             run_id: run_bytes,
             session_id: session_bytes,
@@ -1699,7 +1734,7 @@ impl DaemonRuntime {
         });
         let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
 
-        let worker = match worker_res {
+        let mut worker = match worker_res {
             Ok(w) => w,
             Err(err) => LoopTickWorkerResponse {
                 task_key: req.task_key.clone(),
@@ -1715,6 +1750,11 @@ impl DaemonRuntime {
                 error: Some(err.to_string()),
             },
         };
+        worker.status = sanitize_worker_line(&worker.status, MAX_WORKER_STATUS_BYTES);
+        worker.error = worker
+            .error
+            .as_deref()
+            .map(|e| sanitize_worker_line(e, MAX_WORKER_STATUS_BYTES));
 
         let finish_ns = SystemClock.now_ns();
         if worker.ticks_executed > 0 {
@@ -1742,10 +1782,10 @@ impl DaemonRuntime {
             attempt: worker.final_attempt,
             status: worker.status.clone(),
             exit_code: Some(worker.exit_code),
-            summary: worker
-                .error
-                .clone()
-                .unwrap_or_else(|| worker.status.clone()),
+            summary: sanitize_worker_line(
+                worker.error.as_deref().unwrap_or(worker.status.as_str()),
+                MAX_WORKER_STATUS_BYTES,
+            ),
             timestamp_ns: finish_ns,
         });
 
@@ -1758,10 +1798,8 @@ impl DaemonRuntime {
             "status": worker.status,
         }))
         .map_err(|e| DaemonError::Io(e.to_string()))?;
-        let change_digest = srx_proto::ContentDigest::compute(
-            format!("{run_id}:{}", req.task_key).as_bytes(),
-        )
-        .0;
+        let change_digest =
+            srx_proto::ContentDigest::compute(format!("{run_id}:{}", req.task_key).as_bytes()).0;
         let mut change_bytes = [0u8; 16];
         change_bytes.copy_from_slice(&change_digest[..16]);
         let change_id = ChangeId(change_bytes);

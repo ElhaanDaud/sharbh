@@ -1568,4 +1568,142 @@ mod unix_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn live_uds_swarm_subscribe_cap_and_clean_disconnect_release() {
+        use srx_proto::{
+            LoopConfigDto, LoopStartRequest, LoopStartResponse, SwarmEventSubscribeRequest,
+            rpc_kind,
+        };
+
+        let state_dir = temp_dir("sw-subcap-s");
+        let work_dir = temp_dir("sw-subcap-w");
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let client_sock_t = client_sock.clone();
+        let admin_sock_t = admin_sock.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut client = LocalRpcClient::connect(&client_sock_t, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            // First 4 subscriptions succeed.
+            for idx in 0..4 {
+                let ack = client
+                    .call_raw(
+                        rpc_kind::SWARM_EVENT_SUBSCRIBE,
+                        serde_json::to_vec(&SwarmEventSubscribeRequest {
+                            run_id: None,
+                            max_events: 0,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("subscribe #{idx} failed: {e}"));
+                let val: serde_json::Value =
+                    serde_json::from_slice(&ack).unwrap_or_else(|e| panic!("ack json: {e}"));
+                assert_eq!(val["subscribed"], serde_json::json!(true));
+            }
+
+            // 5th subscription on the same connection is rejected.
+            let fifth = client.call_raw(
+                rpc_kind::SWARM_EVENT_SUBSCRIBE,
+                serde_json::to_vec(&SwarmEventSubscribeRequest {
+                    run_id: None,
+                    max_events: 0,
+                })
+                .unwrap_or_default(),
+            );
+            assert!(fifth.is_err(), "expected 5th subscription to fail");
+            let err_msg = fifth.err().map(|e| e.to_string()).unwrap_or_default();
+            assert!(
+                err_msg.contains("too_many_subscriptions"),
+                "unexpected error: {err_msg}"
+            );
+
+            // SWARM_LOOP_START rejects control chars in verify_cmd even on dry_run and oversized preset.
+            let bad_ctrl: LoopStartResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_LOOP_START,
+                        serde_json::to_vec(&LoopStartRequest {
+                            task_key: "t-ctrl".to_owned(),
+                            config: LoopConfigDto {
+                                verify_cmd: "true\x1b".to_owned(),
+                                max_generations: 2,
+                                max_attempts_per_generation: 2,
+                                max_stalls: 2,
+                                task_usd_cap_micros: 100_000,
+                            },
+                            preset: None,
+                            dry_run: true,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("loop ctrl rpc: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("loop ctrl json: {e}"));
+            assert!(!bad_ctrl.accepted);
+            assert_eq!(bad_ctrl.status, "rejected");
+
+            let bad_preset: LoopStartResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_LOOP_START,
+                        serde_json::to_vec(&LoopStartRequest {
+                            task_key: "t-preset".to_owned(),
+                            config: LoopConfigDto {
+                                verify_cmd: "true".to_owned(),
+                                max_generations: 2,
+                                max_attempts_per_generation: 2,
+                                max_stalls: 2,
+                                task_usd_cap_micros: 100_000,
+                            },
+                            preset: Some("p".repeat(65)),
+                            dry_run: true,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("loop preset rpc: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("loop preset json: {e}"));
+            assert!(!bad_preset.accepted);
+            assert_eq!(bad_preset.status, "rejected");
+
+            // Drop client with 4 active subscriptions open, then trigger daemon shutdown.
+            drop(client);
+
+            let mut admin = LocalRpcClient::connect(&admin_sock_t, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("blocking join: {e}"));
+
+        // Server must shut down cleanly without hanging on subscriber tasks.
+        let srv_res = tokio::time::timeout(Duration::from_secs(5), server_task)
+            .await
+            .unwrap_or_else(|e| panic!("server shutdown timed out: {e}"))
+            .unwrap_or_else(|e| panic!("server task join failed: {e}"));
+        assert!(srv_res.is_ok(), "server returned error: {srv_res:?}");
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

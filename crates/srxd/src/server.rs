@@ -48,6 +48,7 @@ const LLM_SERVE_REGISTER_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_PENDING_RELAYS: usize = 1_024;
 const MAX_SPAWN_WAITERS: usize = 64;
 const MAX_INFLIGHT_PER_CONN: usize = 32;
+const MAX_SWARM_SUBS_PER_CONN: usize = 4;
 
 struct ConnSlotGuard(Arc<AtomicUsize>);
 
@@ -445,6 +446,8 @@ async fn handle_client_admin_connection(
     });
 
     let inflight = Arc::new(Semaphore::new(MAX_INFLIGHT_PER_CONN));
+    let conn_closed = Arc::new(Notify::new());
+    let swarm_subs = Arc::new(Semaphore::new(MAX_SWARM_SUBS_PER_CONN));
     while let Ok(raw) = read_len_prefixed_frame(&mut reader, MAX_FRAME_BYTES).await {
         let Ok((hdr, env)) = decode_frame(&raw, false, &mut recv_seq) else {
             break;
@@ -464,10 +467,13 @@ async fn handle_client_admin_connection(
             Arc::clone(&relay),
             Arc::clone(&shutdown_notify),
             Arc::clone(&inflight),
+            Arc::clone(&conn_closed),
+            Arc::clone(&swarm_subs),
         );
     }
 
     on_peer_disconnect(conn_id, &runtime, &relay).await;
+    conn_closed.notify_waiters();
     drop(out_tx);
     let _ = writer_task.await;
     Ok(())
@@ -539,6 +545,8 @@ async fn handle_worker_connection(
     });
 
     let inflight = Arc::new(Semaphore::new(MAX_INFLIGHT_PER_CONN));
+    let conn_closed = Arc::new(Notify::new());
+    let swarm_subs = Arc::new(Semaphore::new(0));
     let mut recv_seq = StreamSeqTracker::new();
     let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
     loop {
@@ -578,10 +586,13 @@ async fn handle_worker_connection(
             Arc::clone(&relay),
             Arc::clone(&shutdown_notify),
             Arc::clone(&inflight),
+            Arc::clone(&conn_closed),
+            Arc::clone(&swarm_subs),
         );
     }
 
     on_peer_disconnect(conn_id, &runtime, &relay).await;
+    conn_closed.notify_waiters();
     drop(out_tx);
     let _ = writer_task.await;
     Ok(())
@@ -600,6 +611,8 @@ fn dispatch_inbound(
     relay: Arc<RelayState>,
     shutdown_notify: Arc<Notify>,
     inflight: Arc<Semaphore>,
+    conn_closed: Arc<Notify>,
+    swarm_subs: Arc<Semaphore>,
 ) {
     let Ok(permit) = inflight.try_acquire_owned() else {
         let req_id = extract_req_id(&env.ext_bytes);
@@ -967,6 +980,18 @@ fn dispatch_inbound(
                         }
                     }
                 };
+                let Ok(sub_permit) = swarm_subs.try_acquire_owned() else {
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "too_many_subscriptions",
+                        "per-connection swarm subscription cap reached",
+                    )
+                    .await;
+                    return;
+                };
                 let (recent, mut rx) = runtime.subscribe_swarm_events();
                 send_json(
                     &out_tx,
@@ -979,7 +1004,14 @@ fn dispatch_inbound(
 
                 let push_tx = out_tx.clone();
                 let push_shutdown = Arc::clone(&shutdown_notify);
+                let push_conn_closed = Arc::clone(&conn_closed);
                 tokio::spawn(async move {
+                    let _sub_permit = sub_permit;
+                    let closed_fut = push_conn_closed.notified();
+                    tokio::pin!(closed_fut);
+                    if push_tx.is_closed() {
+                        return;
+                    }
                     let mut last_seq = 0u64;
                     let mut sent = 0u32;
                     for ev in recent {
@@ -1018,8 +1050,12 @@ fn dispatch_inbound(
                         }
                     }
                     loop {
+                        if push_tx.is_closed() {
+                            break;
+                        }
                         tokio::select! {
                             _ = push_shutdown.notified() => break,
+                            _ = &mut closed_fut => break,
                             res = rx.recv() => {
                                 match res {
                                     Ok(ev) => {
