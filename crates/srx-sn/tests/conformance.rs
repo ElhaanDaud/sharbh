@@ -891,3 +891,74 @@ fn wave1_proto_sn_checks_emits_matches_abi_and_executes_under_ubsan() -> Result<
     );
     Ok(())
 }
+
+#[test]
+fn wave2_sbc_sn_checks_emits_matches_abi_and_executes_under_ubsan() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let sbc_path = manifest_dir.join("wave2/sbc/sbc.sn");
+    let tracked_h_path = manifest_dir.join("wave2/sbc/abi/sbc.h");
+    let harness_c_path = manifest_dir.join("wave2/sbc/sbc_harness.c");
+
+    let src = fs::read_to_string(&sbc_path)
+        .map_err(|e| format!("failed reading wave2/sbc/sbc.sn: {e}"))?;
+    let ast = parse_module("sbc.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
+    let once = format_module(&ast);
+    assert_eq!(once, src, "wave2/sbc/sbc.sn is not canonically formatted");
+    let ast2 = parse_module("sbc.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
+    assert_eq!(once, format_module(&ast2), "formatter not idempotent");
+
+    let module = check_source("sbc.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
+    let artifacts = emit_c11(&module, "sbc").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
+    assert!(!artifacts.c_source.contains("setjmp"));
+    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+
+    let tracked_h = fs::read_to_string(&tracked_h_path)
+        .map_err(|e| format!("failed reading tracked sbc.h: {e}"))?;
+    assert_eq!(
+        artifacts.header_source, tracked_h,
+        "tracked wave2/sbc/abi/sbc.h drifted from emit_c11 output"
+    );
+
+    let dir = temp_dir("wave2-sbc");
+    let out_dir = dir.join("out");
+    let abi_dir = dir.join("abi");
+    write_artifacts(&artifacts, &out_dir, &abi_dir, "sbc")?;
+
+    let bin_path = out_dir.join("sbc_parity");
+    let cc = host_cc();
+    let compile = Command::new(cc)
+        .args([
+            "-std=c11",
+            "-pedantic-errors",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-ffp-contract=off",
+            "-fsanitize=undefined",
+            "-I",
+        ])
+        .arg(&abi_dir)
+        .arg(out_dir.join("sbc.c"))
+        .arg(&harness_c_path)
+        .arg("-o")
+        .arg(&bin_path)
+        .output()
+        .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+    if !compile.status.success() {
+        let stderr = String::from_utf8_lossy(&compile.stderr);
+        let _ = fs::remove_dir_all(&dir);
+        return Err(format!("{cc} failed compiling sbc_parity:\n{stderr}"));
+    }
+
+    let run = Command::new(&bin_path)
+        .output()
+        .map_err(|e| format!("failed running sbc_parity: {e}"))?;
+    let _ = fs::remove_dir_all(&dir);
+    assert!(
+        run.status.success(),
+        "sbc_parity failed ({:?}): {}",
+        run.status.code(),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    Ok(())
+}

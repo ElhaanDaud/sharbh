@@ -379,6 +379,9 @@ jobs:
       - name: Run Wave 1 srx-proto non-crypto parity seam
         run: cargo xtask sn parity-proto
 
+      - name: Run Wave 2 srx-sbc Pratyangira parity core
+        run: cargo xtask sn parity-sbc
+
       - name: Test srx-sn release gates (V-SN-03 10k LOC <= 100 ms)
         run: cargo test --release --manifest-path crates/srx-sn/Cargo.toml
 
