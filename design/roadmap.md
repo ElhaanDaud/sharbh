@@ -150,6 +150,7 @@ flowchart LR
 * Desktop packagers (`macos.sh`, `linux.sh`, `windows.sh`, `windows.ps1`) bundle all `14` `v0.1.0` runtime binaries across `3` Cargo builds. This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, and `srx-oracle` while excluding `srx-drive`.
 * `cargo llvm-cov --branch` reaches `>= 75%` on `srx-proto`, `srx-policy`, `srx-kernel`, and `srx-store`. `cargo deny check licenses bans sources` passes.
 * Verified `FF-132` to `FF-134` swarm work (`PlanProposalBatch` `0x0133`/`0x0137`, `inv-9b`, blind `/hyperplan`, offline `/map` `0x0800`, and live `srxd`/`srx`/`srx-tui`/`srx-ui` UDS IPC).
+* Verified `FF-135` and `FF-136` pure-Rust guards and live UDS IPC (`SWARM_V1`, `0x0138`/`0x0139`, `--council` firewall, `Observer`, presets); `user_version = 2` stays staged for `v0.2.0`.
 
 ### `v0.2.0` Browser, Design, Bots and Dream (+4 = 34 Crates)
 
