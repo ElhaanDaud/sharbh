@@ -34,11 +34,20 @@
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Hybrid fuzz + static + LLM CRS:** Pairs deterministic bug-finding engines (fuzzers and static analyzers) with LLM patch synthesis and automated PoV (Proof of Vulnerability) verification.
-* **Crash-to-patch closed loop:** Validates synthesized patches by re-running the triggering PoV exploit and regression test suites before submission.
-* **Multi-language target coverage:** Coordinates language-specific analyzers and build wrappers inside distributed cluster workers.
+Team Atlanta Atlantis (`Team-Atlanta/aixcc-*-atlantis`) won the DARPA AI Cyber Challenge (`AIxCC`) using a distributed C/C++/Python Cyber Reasoning System (`CRS`). It is `Disqualified` from Sharbh due to mixed/unspecified non-OSI research licensing and cluster-only compute assumptions.
+
+* **Hybrid fuzz + static + LLM CRS:** Pairs deterministic bug-finding engines (fuzzers and static analyzers) with LLM patch synthesis.
+* **Crash-to-patch closed loop:** Validates synthesized patches by re-running the triggering Proof of Vulnerability (`PoV`) exploit plus regression tests.
+* **Coverage-guided fuzzing:** Discovers memory-safety and logic crashes automatically across large C/C++/Java open-source targets.
+* **Directed symbolic/static analysis:** Narrows deep reachability paths where random fuzzing alone stalls.
+* **Crash deduplication:** Groups noisy duplicate stack traces into actionable root-cause buckets ahead of LLM prompting.
+* **Multi-model patch synthesis:** Routes triaged vulnerabilities across diverse models to improve valid patch yield.
+* **Cluster worker orchestration:** Assumes large Linux container clusters far exceeding solo laptop RAM and CPU budgets.
+* **Mixed/unspecified research licensing:** `aixcc-*-atlantis` sub-repos omit a uniform permissive OSI SPDX tree, failing Sharbh compliance.
+* **Competition API bias:** Targets ephemeral `AIxCC` scoring APIs rather than continuous interactive ADE workflows.
+* **Clean-room pure-Rust replacement:** `srx-verify` + `srx-oracle` rebuild the fuzz+static+patch loop cleanly using `z3`, `bolero`, `cargo-fuzz`, and `ast-grep-core` (`FF-VRF-003`).
 
 ```mermaid
 flowchart LR
@@ -48,6 +57,35 @@ flowchart LR
     Synth --> Verify["Re-Run PoV + Regression Suite"]
     Verify --> Out["Verified Patch Submission"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **DARPA `AIxCC` milestone:** Won the competition showing automated vulnerability discovery, `PoV` generation, and verified patching.
+* **Public archival layout:** Distributed across separate `Team-Atlanta/aixcc-*-atlantis` research repositories with mixed/unspecified licenses.
+* **Sharbh intake status:** `0%` eligible for direct crate or source reuse under Sharbh's strict permissive allowlist.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Stage | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Fuzzing campaign | Discovery | Cluster coverage-guided fuzzers | Local `bolero` / `cargo-fuzz` (+ `srx-cluster`) |
+| Static/symbolic pass | Discovery | Directed reachability analysis | `ast-grep-core` + `z3` / `cvc5` |
+| `PoV` verification | Gate | Re-runs crash exploit pre-submit | Blind `srx-oracle` Red-to-Green gate |
+| LLM patch synthesis | Fix | Multi-model candidate patches | `srx-agent` + `srx-llm` router |
+| `aixcc-*-atlantis` repos | License | Mixed / unspecified non-OSI | Excluded (`Disqualified`) |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Challenge ingestion:** Cluster scripts pull target C/C++/Java repositories and compile fuzzing harnesses.
+2. **Automated triage:** Distributed fuzzers and static analyzers locate crashes, deduplicate traces, and produce `PoV` repros.
+3. **Synthesize & verify:** LLM workers propose patches verified against both the triggering `PoV` and regression suites.
+4. **Sharbh approach:** Delivers `<200 ms` local `VerifyLane 0` feedback first, escalates selectively to permissive `bolero`/`cargo-fuzz`/`z3`, and bursts heavy fuzzing only through optional `srx-cluster` (`FF-VRF-003`).
 
 ---
 
@@ -61,18 +99,75 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Ambiguous / mixed license risk:** Vendoring or copying code from sub-repositories lacking uniform permissive OSI licenses exposes downstream `MIT` projects to copyright ambiguity.
-* **Heavy C/C++/Python attack surface:** Research harnesses execute untrusted PoV inputs and build scripts requiring dedicated isolated clusters.
-* **Competition tuning bias:** Optimized for AIxCC scoring APIs and ephemeral challenge targets rather than continuous developer ADE loops.
-* **Zero Windows/macOS parity:** Assumes Linux container clusters with large core counts.
+* **Ambiguous / mixed license risk (pain point):** Copying code from sub-repositories lacking uniform permissive OSI licenses exposes `MIT` projects to copyright ambiguity.
+* **CVEs and advisories:** Research competition artifacts carry no standard product NVD CVE stream as of `2026-12-20`.
+* **Heavy C/C++/Python attack surface (pain point):** Executes untrusted `PoV` inputs and build scripts requiring strictly isolated Linux clusters.
+* **Zero laptop/Windows/macOS parity (pain point):** Assumes Linux cluster nodes rather than everyday developer workstations.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Non-permissive research packaging:** Blocks direct code reuse inside Sharbh.
-* **Cluster-only economics:** Too heavy for synchronous `<200 ms` local inner-loop verification.
-* **No IDE/VCS integration:** Lacks `ropey` editing, `ChangeId` provenance, or sequential Refinery merge queues.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Proven DARPA `AIxCC` winner; validated fuzz + static/symbolic + LLM patch synthesis with `PoV`-verified regression loops. |
+| **Weaknesses** | Mixed/unspecified non-OSI research licenses (`0%` reusable); heavy C/C++/Python cluster compute; competition API bias; no IDE/VCS/desktop UX. |
+| **Opportunities** | Implementing the deterministic fuzz + static + `PoV`-gated patch pattern cleanly in `MIT` Rust (`srx-verify`, `srx-oracle`, `FF-VRF-003`). |
+| **Threats** | License contamination from mixed research sub-repos; cluster-scale fuzz bills if run unbudgeted. |
+
+### Strategic Takeaways
+
+* **SO:** Require reproducible failing-test/`PoV` verification inside blind `srx-oracle` before accepting security patches (`FF-VRF-003`).
+* **WO:** Keep everyday checks under `<200 ms` `VerifyLane 0` and burst heavy `bolero`/`cargo-fuzz` campaigns optionally onto `srx-cluster`.
+* **ST:** Exclude every repository with mixed or unspecified SPDX licensing strictly from Cargo and release bundles.
+* **WT:** Never confuse competition batch CRS tooling with interactive developer ADE workflows.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Atlantis` (`AIxCC` CRS) | `Big Sleep / XBOW` | `Sharbh` (`srx-verify` + `srx-oracle`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Mixed/Unspecified (excluded) | Proprietary / Closed | `MIT` core (`$0`) | Allowlisted only |
+| **Idle Footprint** | Multi-node Linux cluster | Cloud research / SaaS | `<200 ms` local Lane 0 | Laptop-first |
+| **Offline / Air-Gap** | Needs cluster infra | `0%` local | Full `AirgapLocal` default | Zero cloud needed |
+| **Target UX** | Batch competition CRS | Internal / offensive SaaS | Integrated IDE + `ChangeId` | Developer inner loop |
+| **Sharbh Status** | **Disqualified** | **Disqualified** | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Security Researcher** | Confirm bugs with real `PoV` repros before patching. | Competition harness needs huge clusters. | Zero; clean-room pattern reuse. | Local `bolero`/`cargo-fuzz` + `srx-oracle`. |
+| **Compliance Lead** | Prevent mixed-license research code entry. | Unclear SPDX across sub-repos. | Zero; zero code reused. | Strict `cargo-deny` allowlist. |
+| **App Developer** | Catch security defects inside PR workflow. | Batch CRS sits far outside IDE/VCS. | Low; `SARIF` + `ChangeId`. | Inline `<200 ms` `VerifyLane 0`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | False `PoV` claims bug fixed prematurely. | Automated re-run harness. | Blind `srx-oracle` holds test separate from agent. |
+| **Tampering** | Untrusted `PoV` escapes research build container. | Cluster container isolation. | Disposable `srx-sandbox` / microVM tiers. |
+| **Repudiation** | Disputed patch provenance or license origin. | Competition logs only. | Signed `DSSE` receipts + SPDX audit gate. |
+| **Information Disclosure** | Multi-model LLM API receives sensitive source. | Operator-configured API keys. | `AirgapLocal` + `srx-redact` default. |
+| **Denial of Service** | Fuzzing campaign burns cluster budget/CPU. | Competition quotas. | `srxd` Broker CPU/RAM/budget breakers. |
+| **Elevation of Privilege** | Malicious target build script runs in CRS worker. | Isolated cluster runners. | Default-deny `Cedar` + `srx-sandbox` rules. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Mixed-license snippet copied into `MIT`** | Critical | Low | Legal violation | SPDX / license audit | Zero code reuse; clean-room only. |
+| **Untrusted `PoV` compromises fuzz host** | Critical | Low | Worker takeover | Sandbox alert | Run fuzzers strictly in disposable sandboxes. |
+| **Fuzzing stalls on laptop RAM/CPU** | Medium | High | Unresponsive machine | Resource monitor | Burst heavy campaigns to `srx-cluster`. |
+| **Synthesized patch suppresses crash only** | High | Medium | Latent bug remains | Regression test | Blind `srx-oracle` + property tests (`bolero`). |
+| **Name confusion with Terraform Atlantis** | Low | Medium | Wrong tool referenced | Doc audit | Maintain explicit disambiguation note. |
 
 ---
 
@@ -80,7 +175,7 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Validated combining fuzzing, static/symbolic analysis, and LLM patch synthesis with PoV-based regression checks on large multi-language codebases.
+* Validated combining fuzzing, static/symbolic analysis, and LLM patch synthesis with `PoV`-based regression checks on large multi-language codebases.
 
 ### How Sharbh Outperforms or Uses This
 
@@ -91,7 +186,7 @@ flowchart LR
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * Never ingest, vendor, or copy code from repositories with ambiguous or mixed non-OSI licensing.
-* Never require distributed AIxCC cluster harnesses for routine local security checks.
+* Never require distributed `AIxCC` cluster harnesses for routine local security checks.
 * Never confuse DARPA competition CRS tooling with local developer ADE ergonomics.
 
 ---

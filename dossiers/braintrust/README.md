@@ -33,11 +33,20 @@
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Eval-driven CI regressions:** Runs datasets through code scorers, LLM judges, and human review labels to catch prompt or model regressions before shipping.
-* **Closed columnar trace engine (*Brainstore*):** Indexes nested agent spans and payloads over object storage behind proprietary APIs.
-* **Separated scorer formulas (`autoevals`):** Decouples portable scoring metrics from ingestion storage infrastructure.
+Braintrust (`braintrust.dev`) is a proprietary commercial observability and evaluation SaaS platform combining a closed web control plane and *Brainstore* columnar engine over S3/GCS, paired with separate `MIT` helper repos (`autoevals`, `braintrust-proxy`).
+
+* **Eval-driven CI regressions:** Runs datasets through code scorers, LLM judges, and human review labels to catch prompt or model regressions.
+* **Closed *Brainstore* engine:** Indexes nested agent spans and payloads over S3/GCS object storage behind proprietary APIs with zero direct SQL.
+* **Mandatory SaaS control plane:** Even Enterprise BYOC keeps auth, UI, and coordination on Braintrust-managed SaaS infrastructure.
+* **Separated `autoevals` (`MIT`):** Decouples reusable scoring metric functions from closed ingestion infrastructure.
+* **`braintrust-proxy` (`MIT`):** Provides a standalone OpenAI-compatible HTTP caching proxy separate from the proprietary backend.
+* **SDK eval runners (`braintrust eval`):** Runs Python and JS/TS dataset evaluations locally before uploading results to SaaS.
+* **Prompt playgrounds & human labels:** Offers hosted web diffing across experiments, datasets, and trace spans.
+* **Zero offline UI (`0%`):** Requires external SaaS reachability for search, eval comparison, and trace inspection.
+* **Usage-based pricing lock-in:** Scales costs by ingested traces, seats, and Enterprise BYOC contracts without open self-hosting.
+* **Open OTLP alternative:** Sharbh writes local `gen_ai.*` OTLP spans directly to JSONL/SQLite/Parquet queried offline via `duckdb` (`FF-OBS-001`).
 
 ```mermaid
 flowchart LR
@@ -47,6 +56,36 @@ flowchart LR
     Store --> Ui
     Auto["autoevals (MIT Scorers)"] -. "Separate utility" .-> App
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **Platform snapshot (`2026-12-20`):** Closed SaaS control plane and *Brainstore* remain proprietary; peripheral `autoevals` and `braintrust-proxy` stay `MIT`.
+* **Enterprise BYOC architecture:** Keeps data blobs in customer object storage while retaining vendor-managed auth and UI control plane.
+* **Packaging hygiene:** Minor historical package metadata discrepancies noted on peripheral `Apache-2.0` SDKs require manual license verification.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Component | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `braintrust eval` | CLI / SDK | Runs datasets locally, pushes to SaaS | Local `srx-oracle` eval runner |
+| *Brainstore* (S3/GCS) | Storage | Closed columnar engine (no SQL) | Local JSONL/SQLite/Parquet + `duckdb` |
+| Auth / UI control plane | SaaS | Always vendor-managed (even BYOC) | Fully local `srxd` + `srx-ui` |
+| `autoevals` | Library | `MIT` standalone scorers | Clean-room Rust scorers in `srx-oracle` |
+| `braintrust-proxy` | HTTP proxy | `MIT` OpenAI-compatible cache | Native `srx-llm` router + cache |
+| Remote OTLP export | Telemetry | Proprietary ingestion API | Explicit opt-in OSS sinks (`Langfuse`/`Opik`) |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Instrument SDK:** Engineer embeds Python or JS/TS Braintrust SDK hooks and runs `braintrust eval` on curated datasets.
+2. **Upload to SaaS:** Eval runs and live agent traces ship outbound into the closed control plane and *Brainstore*.
+3. **Inspect in web UI:** Team compares diffs, scores, and LLM-judge outputs inside the hosted browser playground.
+4. **Sharbh approach:** Emits `gen_ai.*` OTLP spans locally to JSONL/SQLite/Parquet with zero prompt egress by default, queries offline via `duckdb`, and supports optional self-hosted OSS sinks (`Langfuse`, `Opik`, `Arize Phoenix`).
 
 ---
 
@@ -60,18 +99,75 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Mandatory SaaS control plane:** Air-gapped and strict-sovereignty teams cannot operate Braintrust without vendor-controlled cloud access.
-* **Closed trace database lock-in:** *Brainstore* blocks direct SQL queries, offline DuckDB inspection, and independent open-format archival.
-* **Prompt and secret egress risk:** Shipping unredacted agent spans to SaaS trace collectors exposes code snippets and secrets unless scrubbed client-side.
-* **SDK/metadata hygiene gaps:** Minor historical package metadata discrepancies noted across peripheral SDKs require manual license verification.
+* **Mandatory SaaS control plane (pain point):** Air-gapped and strict-sovereignty teams cannot operate Braintrust without vendor-controlled cloud access.
+* **Closed trace database lock-in (pain point):** *Brainstore* blocks direct SQL queries, offline `duckdb` inspection, and independent open-format archival.
+* **Prompt and secret egress risk (pain point):** Shipping unredacted agent spans to SaaS collectors exposes code snippets and secrets unless scrubbed client-side.
+* **SDK/metadata hygiene gaps:** Minor historical package metadata discrepancies noted across peripheral SDKs require manual license checks.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **No open server runtime:** Cannot self-host a pure open-source Braintrust server under `MIT`.
-* **External Python/TS SDK bias:** Adds runtime overhead outside pure Rust.
-* **Proprietary UI coupling:** Evaluation datasets and trace comparisons remain tied to vendor APIs instead of open OTLP/Parquet files.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Polished eval diffing across datasets, LLM judges, and traces; clean `MIT` separation for `autoevals` and `braintrust-proxy`. |
+| **Weaknesses** | Mandatory proprietary SaaS control plane even under BYOC; closed *Brainstore* with zero direct SQL; `0%` offline UI; usage-based lock-in; Python/TS SDK bias. |
+| **Opportunities** | Delivering open local-first `gen_ai.*` OTLP -> Parquet/`duckdb` trace inspection and reproducible offline eval diffing inside `srx-telemetry` (`FF-OBS-001`). |
+| **Threats** | Enterprises refusing external SaaS egress for sensitive source code traces and prompts. |
+
+### Strategic Takeaways
+
+* **SO:** Store `gen_ai.*` OTLP traces in open local JSONL/SQLite/Parquet queried offline via `duckdb` with zero prompt egress by default.
+* **WO:** Provide explicit opt-in OTLP export to self-hosted OSS sinks (`Langfuse`, `Opik`, `Arize Phoenix`) for teams wanting shared dashboards.
+* **ST:** Apply mandatory pre-write `srx-redact` scrubbing before any trace leaves the workstation.
+* **WT:** Never lock developer eval history inside a closed API-only database blocking direct SQL or offline export.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Braintrust` (SaaS) | `Langfuse` / `Opik` (Self-Host) | `Sharbh` (`srx-telemetry`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Proprietary` usage pricing | Open-source self-host | `MIT` core (`$0`) | Zero seat/trace tax |
+| **Idle Footprint** | Closed cloud + BYOC SaaS | Container stack | Local Parquet/SQLite + `duckdb` | Minimal local RSS |
+| **Offline / Air-Gap** | `0%` offline control plane | Self-hosted LAN | Full `AirgapLocal` default | Zero egress default |
+| **Direct SQL Access** | Blocked (closed *Brainstore*) | Postgres/ClickHouse | Full SQL via `duckdb` | Open formats |
+| **Sharbh Status** | **Disqualified** | Optional `Interop` sink | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Eval Engineer** | Diff prompt/model regressions reproducibly. | Closed *Brainstore* traps trace archives. | High; proprietary API export. | Open Parquet + `duckdb` + `srx-oracle`. |
+| **Security / Privacy Lead** | Stop raw code traces from leaving laptops. | SaaS control plane required even in BYOC. | Zero; local-first default. | Zero-egress `AirgapLocal` + `srx-redact`. |
+| **FinOps Reviewer** | Track token cost without per-trace SaaS bills. | Usage-based trace pricing spikes fast. | Low; standard OTLP `gen_ai.*`. | `$0` local `srx-telemetry`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Leaked API key uploads forged eval scores. | SaaS workspace tokens. | Local `DSSE`-signed `srx-oracle` receipts. |
+| **Tampering** | Vendor API change alters historical eval view. | Managed SaaS storage. | Immutable local Parquet + `blake3` hashes. |
+| **Repudiation** | Disputed eval dataset version before release. | Hosted experiment history. | Pin dataset digests to `ChangeId` commits. |
+| **Information Disclosure** | Unredacted prompts/keys sent to SaaS cloud. | Client-side opt-in scrubbing. | Zero prompt egress default + `srx-redact`. |
+| **Denial of Service** | SaaS outage or quota cap blocks CI evals. | Vendor SLA only. | Offline local `srx-telemetry` never stalls. |
+| **Elevation of Privilege** | Over-broad BYOC IAM role over S3/GCS bucket. | Customer IAM tuning. | No cloud bucket required for local traces. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unredacted secret pushed to SaaS trace** | Critical | Medium | Third-party credential leak | Secret scanner | Local-only default + pre-write `srx-redact`. |
+| **Vendor SaaS outage breaks eval CI** | Medium | Low | Blocked release pipeline | HTTP `5xx` | Offline local `srx-oracle` + Parquet store. |
+| **Usage bill spikes on verbose agent loops** | Medium | High | Unexpected SaaS invoice | Billing alert | Zero per-trace fee inside local `srx-telemetry`. |
+| **Closed *Brainstore* blocks custom SQL** | Low | High | Slow incident forensics | API limit | Direct `duckdb` queries over Parquet files. |
+| **Historical SDK metadata mismatch** | Low | Low | Compliance review delay | SPDX scan | Audit only allowlisted `MIT`/`Apache-2.0` libs. |
 
 ---
 
@@ -82,7 +178,7 @@ flowchart LR
 * Polished evaluation diffing and scoring workflows connecting datasets, LLM judges, and span traces.
 * Clean separation between reusable scorer formulas (`autoevals`, `MIT`) and backend storage.
 
-### How Sharbh Outperforms or Uses It
+### How Sharbh Outperforms or Uses This
 
 * **Status (`Disqualified`):** Excluded from Sharbh's Cargo graph, release archives, and recommended observability backends due to mandatory SaaS control plane and closed *Brainstore* (`ADR-0001`, `ADR-0006`).
 * **Open local-first alternative (`srx-telemetry` + `srx-oracle`):** Emits `gen_ai.*` OTLP spans directly to local JSONL/SQLite/Parquet files queried offline via `duckdb`, keeping zero prompts enabled by default (`ADR-0002`, `ADR-0004`, `ADR-0007`, `FF-OBS-001`).
@@ -91,7 +187,7 @@ flowchart LR
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * Never require a proprietary SaaS control plane for tracing, search, or evaluation workflows.
-* Never lock developer agent traces inside a closed database that blocks direct SQL or offline export.
+* Never lock developer agent traces inside a closed database blocking direct SQL or offline export.
 * Never transmit unredacted prompts to external observability clouds by default.
 
 ---

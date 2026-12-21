@@ -34,11 +34,20 @@
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Reproducible Nix-defined VMs:** Booted fresh cloud Linux workspaces from committed `idx.nix` config files to avoid local "works on my machine" drift.
-* **Browser-streamed emulators:** Co-located live web previews and remote Android emulators inside the hosted `Code - OSS` workbench.
-* **Integrated Gemini agent panel:** Paired cloud editing with Google-managed model completions and template scaffolding.
+Firebase Studio (formerly Project IDX) was a proprietary Google Cloud browser IDE combining `Code - OSS`, Open VSX, `idx.nix` Linux VMs, Gemini agents, and streamed emulators. Google announced its sunset on March 19, 2026, with permanent deletion on March 22, 2027.
+
+* **Reproducible `idx.nix` VMs:** Booted cloud Linux workspaces from committed `idx.nix` manifests to cut environment drift.
+* **Hosted `Code - OSS` + Open VSX:** Delivered browser-based VS Code editing and extensions with zero local install.
+* **Browser-streamed emulators:** Co-located live web previews and remote Android emulators inside browser tabs.
+* **Integrated Gemini agent panel:** Paired cloud editing with Google-managed completions and template scaffolding.
+* **Zero offline operation:** Required continuous Google Cloud VM uptime, disabling air-gapped or local-only workflows.
+* **Confirmed sunset (`2026-03-19`):** Stopped new workspace creation on `2026-06-22` ahead of permanent shutdown on `2027-03-22`.
+* **Permanent data deletion:** Any unexported cloud workspaces face total removal on March 22, 2027.
+* **Product consolidation:** Folded active capabilities into `Google AI Studio` and `Google Antigravity`.
+* **Proprietary lock-in:** Offered zero self-hosted open-source backend or `MIT` local escape hatch.
+* **Single-vendor model coupling:** Tied default AI workflows strictly to Google-hosted Gemini APIs.
 
 ```mermaid
 flowchart LR
@@ -50,28 +59,114 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Sunset announced (`2026-03-19`):** Google confirmed end of life for standalone Firebase Studio following the Project IDX rebrand.
+* **New workspaces disabled (`2026-06-22`):** Onboarding closed permanently while existing projects shifted to export mode.
+* **Permanent shutdown (`2027-03-22`):** All hosted workspaces and data scheduled for permanent deletion.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / File | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `idx.nix` | Env config | Declarative Nix VM packages/previews | `devcontainer.json` + optional Nix `Interop` |
+| `Code - OSS` + Open VSX | Editor | Hosted browser IDE frontend | Local pure-Rust `srx-editor` + 6 surfaces |
+| Cloud Linux VM | Compute | Proprietary Google Cloud runtime | Native `SandboxProvider` (`Firecracker`/`Landlock`) |
+| Android/web emulator | Preview | Remote streamed tab preview | Local emulator bridges over `MCP` |
+| Gemini panel | AI | Google-only model integration | Model-neutral `srx-llm` (`AirgapLocal` default) |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Legacy setup:** Developer defined packages and previews inside `idx.nix` and booted a Google Cloud VM from the browser.
+2. **Cloud-only editing:** Edits, builds, Gemini prompts, and Android/web previews streamed strictly through remote Google servers.
+3. **Mandatory exit (`2026-2027`):** Remaining teams must export code and migrate before March 22, 2027 data deletion.
+4. **Sharbh approach:** Stores plain Git/JJ repositories and reproducible local manifests (`devcontainer.json`, optional Nix) on disk so developers stay immune to SaaS shutdowns (`FF-CLU-003`).
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Remaining service lifetime:** Less than four months remain between December 2026 and permanent shutdown on **March 22, 2027** (`0` new workspaces allowed since June 22, 2026).
 * **Offline parity:** `0%` offline operation; all workspaces require Google Cloud VMs.
-* **Migration export urgency:** Existing users must export code and data before permanent deletion.
+* **Browser stream latency:** Exact remote emulator frame latency remains `Unmeasured` due to deprecated status.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
 * **Permanent data-deletion hazard:** Cloud-only workspaces face total deletion on March 22, 2027 if users miss manual export windows.
-* **Abrupt platform churn:** Rebranding from Project IDX to Firebase Studio followed by sunsetting within two years illustrates single-vendor cloud IDE fragility.
-* **Proprietary cloud VM coupling:** Zero ability to run identical Firebase Studio backends offline or self-hosted under `MIT`.
-* **Remote latency and idle timeouts:** Browser-streamed editing and emulators suffer network latency and cloud sleep disconnects.
+* **Abrupt platform churn (pain point):** Rebranding from Project IDX to Firebase Studio followed by sunsetting within two years illustrates single-vendor cloud IDE fragility.
+* **Proprietary cloud VM coupling (pain point):** Zero ability to run identical Firebase Studio backends offline or self-hosted under `MIT`.
+* **Remote latency and idle timeouts (pain point):** Browser-streamed editing and emulators suffer network latency and sleep disconnects.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **End-of-life status:** Unsuitable for new projects or automation pipelines.
-* **Cloud-VM requirement:** Wastes remote compute and bandwidth on edits that run faster locally.
-* **Single-vendor Gemini lock-in:** Coupled default AI assistance to Google Cloud services.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Historically clean declarative `idx.nix` manifests paired with co-located web and Android emulator previews inside `Code - OSS`. |
+| **Weaknesses** | **Shutting down `2027-03-22`** (`0` new workspaces since `2026-06-22`); proprietary closed backend; `0%` offline support; single-vendor Gemini lock-in. |
+| **Opportunities** | Applying declarative local environment manifests + local `MCP` emulator bridges inside durable `MIT` local-first Sharbh crates (`FF-CLU-003`). |
+| **Threats** | Permanent workspace data deletion for teams delaying migration; ongoing vendor churn across hosted cloud IDEs. |
+
+### Strategic Takeaways
+
+* **SO:** Support reproducible local `devcontainer.json` manifests (and optional Nix `Interop`) directly on native `SandboxProvider` tiers.
+* **WO:** Keep all code, history, and environment configs in plain local repos immune to SaaS discontinuations.
+* **ST:** Exclude sunsetting proprietary cloud IDEs permanently from recommended workflows and docs.
+* **WT:** Never trap developer environments or data inside vendor-controlled browser VM platforms.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Firebase Studio` (EOL) | `Google Antigravity` / AI Studio | `Sharbh` (`srxd` + `srx-sandbox`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Proprietary` (shutting down) | Proprietary vendor terms | `MIT` core (`$0`) | Forever local `MIT` |
+| **Idle Footprint** | Remote Google Cloud VM | Cloud + desktop | `<15 MB` `srxd` local binary | Zero cloud VM tax |
+| **Offline / Air-Gap** | `0%` offline | Cloud-coupled | Full `AirgapLocal` default | Complete offline |
+| **Service Lifespan** | Deletes data `2027-03-22` | Vendor-controlled | Immutable local Git/JJ + Rust | Zero sunset risk |
+| **Sharbh Status** | **Disqualified** | External ecosystem | Default runtime | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Legacy IDX User** | Export projects safely before `2027-03-22`. | Forced migration & data deletion clock. | Medium; `idx.nix` needs local port. | Local Git + `devcontainer.json`/Nix. |
+| **Mobile/Web Dev** | Preview web & Android builds cleanly. | Browser-streamed lag & sleep timeouts. | Low; local emulators via `MCP`. | Local `MCP` emulator bridges. |
+| **Enterprise Architect** | Guarantee 10-year dev environment longevity. | Cloud IDE sunsetting within two years. | Zero; open local-first binaries. | Pure `MIT` offline-first ADE. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Phishing portal impersonates export tool pre-EOL. | Official Google Cloud auth. | Verify export domains and sign local archives. |
+| **Tampering** | Vendor shutdown drops unexported workspace edits. | Manual export window until `2027-03-22`. | Local-first Git/JJ eliminates cloud custody. |
+| **Repudiation** | Disputed audit trail after VM deletion. | Temporary cloud logs only. | Durable local `srx-audit.db` receipts. |
+| **Information Disclosure** | Source code stored on third-party cloud VMs. | Google Cloud IAM controls. | `AirgapLocal` keeps code strictly on device. |
+| **Denial of Service** | Service cutoff (`2026-06-22` / `2027-03-22`). | None for cloud-only users. | Offline pure-Rust binaries cannot be turned off. |
+| **Elevation of Privilege** | Over-scoped cloud VM IAM credentials. | Cloud IAM config required. | `srx-proxy --broker` + local `Cedar` rules. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Team misses `2027-03-22` export deadline** | Critical | Medium | Permanent workspace data loss | EOL banner | Migrate all repos to local Git/JJ immediately. |
+| **CI references `firebase.studio` URL** | High | Medium | Broken onboarding scripts | HTTP `404`/disabled | Replace with local `devcontainer.json` + `srx`. |
+| **Network outage halts remote VM editing** | Medium | High | Total developer stoppage | Disconnect alert | Local-first `srxd` runs offline continuously. |
+| **Vendor rebrands/pivots cloud IDE again** | High | High | Repeat migration churn | Roadmap shift | Own local `MIT` toolchain permanently. |
+| **Streamed emulator lags on large builds** | Low | High | Slow mobile UI testing | Frame lag | Run local emulators bridged via `MCP`. |
 
 ---
 
@@ -84,7 +179,7 @@ flowchart LR
 ### How Sharbh Outperforms or Uses It
 
 * **Status (`Disqualified`):** Excluded completely due to confirmed shutdown (`2027-03-22`), disabled workspace creation (`2026-06-22`), and proprietary cloud-only lifecycle (`ADR-0001`, `ADR-0006`).
-* **Durable local-first replacement:** Pairs reproducible local manifests (`devcontainer.json`, optional Nix/flake interop where installed) with native `SandboxProvider` tiers (`Firecracker`, `apple/containerization`, `Landlock`) and local emulator/preview bridges over MCP (`ADR-0002`, `ADR-0004`, `ADR-0005`, `FF-CLU-003`).
+* **Durable local-first replacement:** Pairs reproducible local manifests (`devcontainer.json`, optional Nix/flake interop where installed) with native `SandboxProvider` tiers (`Firecracker`, `apple/containerization`, `Landlock`) and local emulator/preview bridges over `MCP` (`ADR-0002`, `ADR-0004`, `ADR-0005`, `FF-CLU-003`).
 * **Immune to vendor sunsetting:** Pure `MIT` Rust local binaries and plain Git repositories keep developer history usable forever with zero cloud-deletion risk (`ADR-0003`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

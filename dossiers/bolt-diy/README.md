@@ -12,37 +12,20 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Bolt.diy (`stackblitz-labs/bolt.diy`, `v1.0.3`) is the open-source counterpart to commercial Bolt.new—running Node.js full-stack web apps directly inside browser tabs over StackBlitz **WebContainers (`WASM` + `SharedArrayBuffer`)**.
-
-* **In-browser Node.js via WebContainers:** Boots a virtual filesystem, executes `npm` installs, runs dev servers, and renders live previews inside browser tabs with zero remote VM provisioning.
-* **Multi-provider routing (`22+`):** Uses the **Vercel AI SDK** to swap per prompt across `Anthropic`, `OpenAI`, `Google Gemini`, `DeepSeek`, `Groq`, `Mistral`, `xAI`, `Ollama`, and `LM Studio`.
-* **Agentic workspace control:** Grants the LLM tool access over virtual project files, package managers, `@xterm/xterm` terminal output, and live preview error logs.
-* **Modern web frontend stack:** Combines `Remix`, `Vite`, `Tailwind CSS`, `Nano Stores`, `Zustand`, and `CodeMirror`/`Monaco` editors.
-* **Built-in deployment & DB hooks:** Wires `Supabase` database integration, Git/GitHub sync, MCP connections, and one-click deploys to `Netlify`, `Vercel`, and `GitHub Pages`.
-* **Optional Electron desktop wrapper:** Packages the Remix/WebContainer app for local desktop usage via Electron builds.
-* **Docker self-hosting option:** Ships Docker configs for serving the browser IDE app locally or on internal hosts.
-* **COOP/COEP browser requirements:** Relies on `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers to unlock `SharedArrayBuffer` for WebContainers.
-* **Proprietary `@webcontainer/api` dependency:** Despite the `MIT` app repo badge, commercial or production distribution requires a separate StackBlitz proprietary agreement.
-* **JS/TS web-app scope ceiling:** Limited strictly to WASM-compatible Node.js workloads rather than native compiled systems languages.
-
----
-
 ## Surface Audit
 
-| Surface | Status | Implementation & Notes |
-| --- | --- | --- |
-| CLI | Self-host only | `pnpm` / Docker scripts start the Remix web app. |
-| TUI | Not shipped | Browser/GUI focused. |
-| Desktop GUI | Optional Electron | Optional Electron packaging wrapping the Remix web app. |
-| IDE | Primary (browser) | Browser IDE built over `CodeMirror`/`Monaco` and `@xterm/xterm`. |
-| Web | Primary | Full-stack browser AI IDE powered by `@webcontainer/api` (`WASM`). |
-| Mobile | Not practical | Desktop browser required for `SharedArrayBuffer`/WebContainers ergonomics. |
-| Tablet | Partial (browser) | Limited by browser memory and keyboard ergonomics. |
-| TV | Not shipped | No TV interface. |
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Self-host only | `pnpm` / Docker scripts start the `Remix` web app. |
+| **TUI** | Not shipped | Browser/GUI focused. |
+| **Desktop GUI** | Optional Electron | Optional Electron packaging wrapping the `Remix` web app. |
+| **IDE** | Primary (browser) | Browser IDE built over `CodeMirror`/`Monaco` and `@xterm/xterm`. |
+| **Web** | Primary | Full-stack browser AI IDE powered by `@webcontainer/api` (`WASM`). |
+| **Mobile** | Not practical | Desktop browser required for `SharedArrayBuffer`/WebContainers ergonomics. |
+| **Tablet** | Partial (browser) | Limited by browser memory and keyboard ergonomics. |
+| **TV** | Not shipped | No TV interface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
 * **Provider keys:** Reads `.env.local` keys for `22+` providers (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OLLAMA_API_BASE_URL`, `LMSTUDIO_API_BASE_URL`).
 * **Browser security headers:** Requires `COOP` (`same-origin`) and `COEP` (`require-corp`) to enable `SharedArrayBuffer`.
@@ -50,7 +33,20 @@ Bolt.diy (`stackblitz-labs/bolt.diy`, `v1.0.3`) is the open-source counterpart t
 
 ---
 
-## Architecture
+## Core Concepts & Technical Mechanisms
+
+Bolt.diy (`stackblitz-labs/bolt.diy`, `v1.0.3`, `20,221` stars) runs Node.js web apps directly in browser tabs via StackBlitz WebContainers (`WASM` + `SharedArrayBuffer`). Despite an `MIT` app repo, its core `@webcontainer/api` runtime carries proprietary commercial licensing terms.
+
+* **In-browser Node.js via WebContainers:** Boots a virtual FS, `npm` installs, dev servers, and live previews inside tabs with zero VM provisioning.
+* **Multi-provider routing (`22+`):** Uses Vercel AI SDK across `Anthropic`, `OpenAI`, `Google Gemini`, `DeepSeek`, `Groq`, `Mistral`, `xAI`, `Ollama`, and `LM Studio`.
+* **Agentic workspace control:** Grants the LLM tool access to virtual files, package managers, `@xterm/xterm` output, and live preview errors.
+* **Web frontend stack:** Combines `Remix`, `Vite`, `Tailwind CSS`, `Nano Stores`, `Zustand`, and `CodeMirror`/`Monaco`.
+* **Built-in deploy & DB hooks:** Wires `Supabase`, Git/GitHub sync, `MCP`, and one-click deploys to `Netlify`, `Vercel`, and `GitHub Pages`.
+* **Optional Electron wrapper:** Packages the `Remix`/WebContainer app as a local desktop binary via Electron.
+* **Docker self-hosting:** Provides Docker configs for running the web app locally or internally.
+* **`COOP`/`COEP` header requirement:** Demands strict `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` headers for `SharedArrayBuffer`.
+* **Proprietary `@webcontainer/api` trap:** Commercial or production use requires a separate StackBlitz license agreement beneath the `MIT` badge.
+* **WASM-only toolchain ceiling:** Cannot execute `rustc`, `Cargo`, `Docker`, `Postgres`, `Xcode`, or native Linux/macOS binaries.
 
 ```mermaid
 flowchart LR
@@ -63,21 +59,115 @@ flowchart LR
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Release Notes and Feature Evolution
 
-* **Adoption baseline:** Release `v1.0.3` holds `20,221` GitHub stars with commits pushed `2026-12-04`.
-* **Provider count:** Integrates `22+` LLM providers (cloud and local `Ollama`/`LM Studio`) via Vercel AI SDK.
-* **Measured native parity:** Browser WASM sandbox cannot execute `rustc`, `Cargo`, Docker, or native Postgres (`0` native systems-toolchain support; desktop Electron idle-RSS `unmeasured` vs. `<50 MB` `srxd`).
+* **`v1.0.3` (verified `2026-12-20`, `20,221` stars):** Popular `MIT`-badged community release pushed `2026-12-04` supporting `22+` LLM providers.
+* **Commercial dependency persistence:** Core execution continues to depend on proprietary `@webcontainer/api` binaries.
+* **Integration growth:** Expanded local model support (`Ollama`, `LM Studio`), `MCP`, `Supabase`, and deploy adapters.
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Application Settings, Keybindings, and Configuration Schema
 
-* **Commercial `@webcontainer/api` license trap:** `MIT` badge on `stackblitz-labs/bolt.diy` hides proprietary commercial restrictions inside `@webcontainer/api`.
-* **WASM-only execution ceiling:** Cannot run `rustc`, `Cargo`, `Docker`, `Postgres`, `Xcode`, `Metal`, or arbitrary native Linux/macOS binaries.
-* **Browser memory & tab crashes:** Large `node_modules` installs inside `SharedArrayBuffer` heaps destabilize browser tabs rapidly.
-* **Redundant web/Electron runtime:** `Remix`/`Vite`/`CodeMirror`/`@xterm/xterm`/Electron duplicates editor, terminal, and daemon planes unnecessarily.
-* **Client-side API-key risk:** Misconfigured local/hosted deployments risk exposing BYO provider keys inside browser storage or unauthenticated endpoints.
+| Control / Env Var | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` | `.env.local` | Provider credentials | `srx-proxy --broker` + OS keyring |
+| `OLLAMA_API_BASE_URL` / `LMSTUDIO_API_BASE_URL` | `.env.local` | Local model endpoints | Native `srx-llm` + `mistral.rs` |
+| `COOP` / `COEP` | HTTP headers | Enables `SharedArrayBuffer` | Native OS sandbox (no browser hack) |
+| `@webcontainer/api` | Runtime | Proprietary `WASM` Node.js | Excluded; native `Landlock`/`Firecracker` |
+| `CodeMirror`/`Monaco` + `@xterm/xterm` | UI | Browser IDE + terminal | Pure-Rust `srx-editor` + `srx-pty` |
+| Deploy hooks | Integrations | `Supabase`/`Netlify`/`Vercel` | Optional `MCP` / CLI `Interop` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Boot browser IDE:** Developer launches the `Remix` app locally (`pnpm`/Docker) or Electron wrapper with `COOP`/`COEP` headers enabled.
+2. **Select model & prompt:** Developer supplies `.env.local` keys across `22+` providers (or `Ollama`) and prompts the LLM to scaffold a JS/TS web app.
+3. **Preview & deploy:** WebContainers run `npm` and live previews inside the browser tab before deploying to `Netlify`, `Vercel`, or `GitHub Pages`.
+4. **Sharbh approach:** Executes real native toolchains (`rustc`, Node.js, Python, Docker/OCI, Postgres/Dolt) inside OS sandboxes (`Landlock`/`seccompiler`, `Firecracker`, `apple/containerization`), connects live previews via open `MCP`/Playwright/CDP, and routes `60+` providers through `srx-llm`.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption baseline:** Release `v1.0.3` holds `20,221` GitHub stars with commits pushed `2026-12-04`.
+* **Provider count:** Integrates `22+` LLM providers (cloud and local `Ollama`/`LM Studio`) via Vercel AI SDK.
+* **Measured native parity:** Browser `WASM` sandbox cannot execute `rustc`, `Cargo`, Docker, or native Postgres (`0` native systems-toolchain support; desktop Electron idle-RSS `Unmeasured` vs. `<50 MB` `srxd`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Commercial license trap (pain point):** `MIT` badge on `stackblitz-labs/bolt.diy` masks proprietary `@webcontainer/api` commercial terms.
+* **CVEs and advisories:** No major NVD CVE entries disclosed specifically for `stackblitz-labs/bolt.diy` `v1.0.3` as of `2026-12-20`.
+* **Client-side API-key risk (pain point):** Misconfigured deployments risk exposing BYO provider keys in browser storage or unauthenticated routes.
+* **Browser heap crashes (pain point):** Large `node_modules` installs inside `SharedArrayBuffer` heaps destabilize tabs quickly.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Zero-VM-provision live preview UX for JS/TS web apps (`20,221` stars, `v1.0.3`); wide `22+` BYOK provider routing incl. `Ollama`/`LM Studio`. |
+| **Weaknesses** | Proprietary `@webcontainer/api` commercial license trap; cannot run `rustc`/`Cargo`/Docker/Postgres; heavy `Remix`/Electron/`CodeMirror` bloat; tab RAM crashes. |
+| **Opportunities** | Pairing fast live-preview UX (via open `MCP`/CDP) and `60+` provider routing (`srx-llm`) with real native OS sandboxes (`Landlock`, `Firecracker`). |
+| **Threats** | Legal exposure if teams mistake the `MIT` repo badge for full commercial freedom; browser security shifts tightening `SharedArrayBuffer`. |
+
+### Strategic Takeaways
+
+* **SO:** Run real native toolchains (`rustc`, Node.js, Python, Docker, Postgres) inside `srx-sandbox` instead of `WASM`-only browser shims.
+* **WO:** Keep `60+` provider routing inside pure-Rust `srx-llm` with OS-keyring brokered keys (`srx-proxy --broker`).
+* **ST:** Audit transitive commercial runtime licenses explicitly—never trust top-level GitHub `MIT` badges blindly.
+* **WT:** Never bundle `@webcontainer/api` or `Remix`/Electron clones into Sharbh installers.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Bolt.diy` (`v1.0.3`) | `Firebase Studio` (EOL) | `Sharbh` (`srxd` + `srx-sandbox`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MIT` app + **Prop. runtime** | `Proprietary` (EOL) | `MIT` core (`$0`) | Pure permissive stack |
+| **Idle Footprint** | Browser `WASM` / Electron | Cloud Linux VM | `<15 MB` `srxd` + native UI | Low native RSS |
+| **Offline / Air-Gap** | Needs `npm` + `Ollama` | `0%` offline | Full `AirgapLocal` default | Native toolchains |
+| **Systems Toolchains** | `0` (`rustc`/Docker blocked) | Cloud Linux VM | Full native OS + microVM | Polyglot parity |
+| **Sharbh Status** | **Disqualified** | **Disqualified** | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Full-Stack Web Dev** | Prototype web apps with fast live preview. | Tab crashes & `COOP`/`COEP` setup. | Low; standard JS/TS repos. | Native runtime + `MCP`/CDP preview. |
+| **Commercial Legal Lead** | Verify true commercial freedom on OSS picks. | Hidden StackBlitz `@webcontainer/api` terms. | Zero; zero code reused. | Audited `MIT` + `cargo-deny`. |
+| **Systems / Rust Dev** | Edit, compile, and test native binaries. | `WASM` cannot run `rustc`/`Cargo`/Postgres. | Zero; native OS sandboxes. | Full `srx-sandbox` toolchains. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious app page steals `SharedArrayBuffer` data. | `COOP`/`COEP` isolation headers. | Native OS sandbox removes browser-tab risk. |
+| **Tampering** | Compromised `npm` script alters virtual FS. | Browser tab sandbox. | `Cedar` + CoW worktree isolation. |
+| **Repudiation** | Disputed commercial deployment violating API terms. | License docs only. | Exclude proprietary runtimes completely. |
+| **Information Disclosure** | BYO API keys leak via browser storage / unauth route. | `.env.local` server config. | Hold all keys inside `srx-proxy --broker`. |
+| **Denial of Service** | Giant `node_modules` crashes browser tab heap. | Browser tab limits. | Native FS + `srxd` Broker RAM caps. |
+| **Elevation of Privilege** | Electron wrapper IPC exposes host filesystem. | Optional desktop packaging. | Zero Electron; hardened native `srx-sandbox`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Commercial use breaches `@webcontainer/api`** | Critical | Medium | Legal liability despite `MIT` badge | License audit | Exclude proprietary runtime entirely. |
+| **Browser tab OOM during `npm install`** | Medium | High | Lost preview session | Tab crash | Native OS toolchains + CoW caches. |
+| **Missing `COOP`/`COEP` breaks runtime** | Low | High | App fails to boot | Console error | Native runtime needs no browser headers. |
+| **API key leaked inside browser bundle** | Critical | Low | Account quota theft | Secret scan | Keep keys strictly in `srx-proxy --broker`. |
+| **Project needs `rustc` or Postgres** | High | High | Hard `WASM` dead-end | Tool missing | Native `Landlock`/`Firecracker` backends. |
 
 ---
 
@@ -91,12 +181,12 @@ flowchart LR
 
 * **Verdict: `Disqualified`:** Sharbh excludes both `bolt.diy` and proprietary `@webcontainer/api` from its `MIT` workspace and installers.
 * **Full native OS toolchains:** Executes `rustc`, Node.js, Python, Docker/OCI, and Postgres/Dolt inside real OS sandboxes (`Landlock`/`seccompiler`, `Firecracker`, `apple/containerization`).
-* **Open preview + `60+` providers:** Connects live app previews via open MCP/Playwright/CDP while routing cloud and local models cleanly through `srx-llm`.
+* **Open preview + `60+` providers:** Connects live app previews via open `MCP`/Playwright/CDP while routing cloud and local models cleanly through `srx-llm`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * Hiding proprietary `@webcontainer/api` commercial clauses beneath an `MIT` app repository.
-* Restricting developers to WASM-only browser sandboxes unable to compile native software.
+* Restricting developers to `WASM`-only browser sandboxes unable to compile native software.
 
 ---
 
@@ -105,6 +195,8 @@ flowchart LR
 * [stackblitz-labs/bolt.diy GitHub repository](https://github.com/stackblitz-labs/bolt.diy)
 * [bolt.diy official documentation](https://stackblitz-labs.github.io/bolt.diy/)
 * [StackBlitz WebContainers licensing overview](https://webcontainers.io)
+
+---
 
 ## Cross-References
 

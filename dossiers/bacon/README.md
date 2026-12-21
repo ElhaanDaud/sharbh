@@ -12,37 +12,20 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-`bacon` (`Canop/bacon`, `v3.27.0`) is a popular Rust terminal UI background code checker that watches source files and continuously runs `cargo check`, `clippy`, tests, or custom jobs inside a side terminal pane.
-
-* **Declarative `bacon.toml` jobs:** Configures project-specific commands, env vars, summaries, and wrapping via `bacon --init` and custom job blocks.
-* **Smart diagnostic ordering:** Prioritizes compiler errors ahead of warnings and initial root errors first so developers rarely scroll upward.
-* **Interactive single-key shortcuts:** Switches live between jobs (`c` for `clippy`, `t` for tests, `d` for docs) and isolates failing tests with `f`.
-* **Job replacement actions (`replace-job-with:`):** Supports chained workflows such as refreshing documentation live (`doc-open`) with toggled mouse capture.
-* **Multi-ecosystem analyzer framework:** Extended past Rust using an internal analyzer/transformer model (adopting standardized `BURP` reporting) covering `ESLint` and Python test outputs.
-* **Companion LSP (`bacon-ls`):** Bridges `bacon`'s background diagnostics directly into LSP editors (`Neovim`, `VS Code`) as a lighter alternative to `rust-analyzer`.
-* **Deduplicated live terminal pane:** Re-renders compact diagnostic views automatically on every save without manual re-execution.
-* **Low-friction installation:** Ships via `cargo install --locked bacon` and precompiled GitHub release binaries.
-* **Strong copyleft (`AGPL-3.0`):** Permits standalone personal execution while prohibiting source embedding, linking, or redistribution inside `MIT` ADEs.
-* **Standalone TUI duplication:** Duplicates file watching, build status, and diagnostic routing already owned inside `srxd`.
-
----
-
 ## Surface Audit
 
-| Surface | Status | Implementation & Notes |
-| --- | --- | --- |
-| CLI | Primary | `bacon`, `bacon --init`, and job selector flags (`cargo install --locked bacon`). |
-| TUI | Primary | Dedicated interactive terminal pane with hotkeys (`c`, `t`, `d`, `f`). |
-| Desktop GUI | Not shipped | No native desktop app. |
-| IDE | Companion (`bacon-ls`) | External LSP bridge feeds diagnostics into `Neovim` or `VS Code`. |
-| Web | Not shipped | No hosted web UI. |
-| Mobile | Not shipped | No iOS or Android client. |
-| Tablet | Not shipped | No tablet interface. |
-| TV | Not shipped | No TV interface. |
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Primary | `bacon`, `bacon --init`, and job selector flags (`cargo install --locked bacon`). |
+| **TUI** | Primary | Dedicated interactive terminal pane with hotkeys (`c`, `t`, `d`, `f`). |
+| **Desktop GUI** | Not shipped | No native desktop app. |
+| **IDE** | Companion (`bacon-ls`) | External LSP bridge feeds diagnostics into `Neovim` or `VS Code`. |
+| **Web** | Not shipped | No hosted web UI. |
+| **Mobile** | Not shipped | No iOS or Android client. |
+| **Tablet** | Not shipped | No tablet interface. |
+| **TV** | Not shipped | No TV interface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
 * **Config & actions:** `bacon --init` creates `bacon.toml`; recent versions add `replace-job-with:` actions, custom job wrapping, and mouse-capture toggles.
 * **Reporting format:** Internal analyzers adopt `BURP`-style output transforms for non-Rust tools (`ESLint`, Python tests).
@@ -50,7 +33,20 @@
 
 ---
 
-## Architecture
+## Core Concepts & Technical Mechanisms
+
+`bacon` (`Canop/bacon`, `v3.27.0`, `3,488` stars) is an `AGPL-3.0` Rust terminal background code checker that watches source files and continuously runs `cargo check`, `clippy`, tests, or custom jobs inside a side pane.
+
+* **Declarative `bacon.toml` jobs:** Configures project commands, env vars, summaries, and wrapping via `bacon --init` and custom job blocks.
+* **Smart diagnostic ordering:** Places compiler errors before warnings and initial root errors first to eliminate upward scrolling.
+* **Interactive single-key shortcuts:** Switches live between `c` (`clippy`), `t` (tests), `d` (docs), and `f` (isolate failing tests).
+* **Chained actions (`replace-job-with:`):** Supports live doc refreshes (`doc-open`) alongside mouse-capture toggles.
+* **Multi-ecosystem analyzers (`BURP`):** Extends beyond Rust with analyzer/transformer rules covering `ESLint` and Python test output.
+* **Companion LSP (`bacon-ls`):** Bridges background diagnostics directly into `Neovim` or `VS Code` as a lightweight `rust-analyzer` supplement.
+* **Deduplicated live terminal pane:** Re-renders compact diagnostic panes on every file save with zero manual re-runs.
+* **Low-friction installation:** Installs via `cargo install --locked bacon` or precompiled GitHub release binaries.
+* **Strong copyleft (`AGPL-3.0`):** Prohibits source embedding, linking, or redistribution inside Sharbh's `MIT` workspace.
+* **Cargo `target/` lock contention:** Running beside `rust-analyzer` and agent builds competes for the same `target/` lock unless brokered.
 
 ```mermaid
 flowchart LR
@@ -62,21 +58,116 @@ flowchart LR
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Release Notes and Feature Evolution
+
+* **`v3.27.0` (verified `2026-12-20`, `3,488` stars):** Mature `AGPL-3.0` Rust release pushed `2026-12-18` with `BURP` analyzers and `replace-job-with:` actions.
+* **Non-Rust expansion:** Grew past `cargo` jobs to wrap `ESLint` and Python test outputs cleanly.
+* **IDE ecosystem:** Companion `bacon-ls` feeds background diagnostics into `Neovim` and `VS Code`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `bacon.toml` / `bacon --init` | Config | Declarative job definitions | `.srx/config.toml` + `cargo xtask` |
+| `c` / `t` / `d` / `f` | TUI keys | `clippy`, test, docs, failing tests | Native `srx-tui` / `srx-ui` diagnostic keys |
+| `replace-job-with:` | Action | Chains job transitions (`doc-open`) | Typed `srx-kernel` task triggers |
+| `BURP` analyzer | Parsing | Transforms `ESLint`/Python outputs | Structured JSON / `SARIF` parsers |
+| `bacon-ls` | LSP bridge | Feeds `Neovim` / `VS Code` | Built-in `srxd` diagnostics stream |
+| `cargo install --locked bacon` | Install | Standalone `AGPL-3.0` binary | Built into `MIT` `srxd` daemon |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Initialize jobs:** Developer runs `bacon --init` to generate `bacon.toml` inside a Rust workspace.
+2. **Watch side pane:** Running `bacon` continuously re-executes `check`, `clippy`, or `test` on save, putting root errors at the top.
+3. **Toggle checks:** Keys `c`, `t`, `d`, and `f` switch checks interactively while `bacon-ls` optionally pushes lines to editors.
+4. **Sharbh approach:** Streams OS file events + `cargo check --message-format=json` (`clippy`/`nextest`) natively inside `MIT` `srxd`, feeding both human panes and agent `VerificationEnvelope` records while brokering `target/` locks with `sccache`.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Adoption baseline:** Release `v3.27.0` carries `3,488` GitHub stars with active commits pushed `2026-12-18`.
-* **Measured runtime benchmarks:** Upstream publishes no quantitative idle-RSS or latency comparison against direct `cargo check --message-format=json` streaming (`unmeasured` CPU/memory overhead per watched workspace).
+* **Measured runtime benchmarks:** Upstream publishes no quantitative idle-RSS or latency comparison against direct `cargo check --message-format=json` streaming (`Unmeasured` CPU/memory overhead per watched workspace).
 * **License constraint:** `AGPL-3.0` yields `0` linkable crates permissible inside Sharbh's `MIT` workspace.
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **`AGPL-3.0` strong copyleft:** Linking, modifying, vendoring, or adapting `bacon` source triggers `AGPL-3.0`, violating Sharbh's `MIT` core allowlist (`AGENTS.md` Section 1).
-* **Redundant standalone TUI:** Spawns a separate interactive terminal pane disconnected from `srxd`, agent context windows, and `VerificationEnvelope` receipts.
-* **ANSI parsing vs. structured JSON:** Traditional job views focus on terminal display rather than feeding structured `rustc`/`clippy` JSON directly to coding agents.
-* **Extra process & lock contention:** Running `bacon` beside `rust-analyzer` and agent builds fights over Cargo's `target/` directory lock.
-* **No worktree lease awareness:** Watches one checkout blindly without coordinating CoW worktree jobs or Resource Lease Broker caps.
+* **`AGPL-3.0` strong copyleft:** Linking, modifying, vendoring, or adapting `bacon` source violates Sharbh's `MIT` core allowlist.
+* **CVEs and advisories:** No major NVD CVE entries disclosed specifically for `Canop/bacon` `v3.27.0` as of `2026-12-20`.
+* **ANSI vs. structured JSON (pain point):** Terminal-oriented display formatting forces extra parsing versus consuming `--message-format=json` directly.
+* **`target/` lock contention (pain point):** Fighting `rust-analyzer` and agent builds over one `target/` lock stalls feedback loops.
+* **No worktree awareness (pain point):** Watches one checkout blindly without coordinating parallel CoW worktrees.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Snappy error-first background `check`/`clippy`/`test` UX (`3,488` stars, `v3.27.0`); `c`/`t`/`d`/`f` hotkeys; `BURP` multi-language analyzers; `bacon-ls` LSP bridge. |
+| **Weaknesses** | **`AGPL-3.0`** strong copyleft blocks `MIT` reuse; detached standalone TUI outside `srxd`; `target/` lock contention; ANSI display bias; no CoW worktree awareness. |
+| **Opportunities** | Implementing clean-room `MIT` `--message-format=json` background watching inside `srxd` coupled with the Resource Lease Broker and `sccache`. |
+| **Threats** | Accidental `AGPL-3.0` dependency or code borrowing polluting an `MIT` workspace. |
+
+### Strategic Takeaways
+
+* **SO:** Consume `cargo check --message-format=json` directly inside `srxd` to feed both human UI panes and agent `VerificationEnvelope` records.
+* **WO:** Coordinate parallel background checks through the Resource Lease Broker and `sccache` to prevent `target/` lock deadlocks.
+* **ST:** Exclude `Canop/bacon` and `bacon-ls` strictly via `cargo-deny` SPDX gates in CI.
+* **WT:** Never scrape ANSI terminal panes when structured compiler JSON or `SARIF` output exists.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `bacon` (`v3.27.0`, `AGPL-3.0`) | `rust-analyzer` Flycheck | `Sharbh` (`srxd` Watcher) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `AGPL-3.0` (excluded) | `MIT OR Apache-2.0` | `MIT` core (`$0`) | Pure permissive stack |
+| **Idle Footprint** | Extra TUI process | Part of LSP server | Built into `<15 MB` `srxd` | Zero duplicate watch |
+| **Offline / Air-Gap** | Fully offline local | Fully offline local | Full `AirgapLocal` default | Zero cloud needed |
+| **Lock Coordination** | Fights `target/` lock | Separate target option | Broker + `sccache` | Deadlock-free |
+| **Sharbh Status** | **Disqualified** | `Interop` LSP | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rust Developer** | See root compiler errors instantly on save. | `target/` lock clashes with `rust-analyzer`. | Low; standard `cargo` flags. | Brokered `srxd` watcher + JSON. |
+| **Agent Operator** | Feed live compiler diagnostics into agents. | ANSI TUI lacks `VerificationEnvelope`. | Zero; native JSON routing. | Structured `srxd` diagnostics. |
+| **Compliance Lead** | Keep `AGPL-3.0` out of `MIT` distributions. | Strong copyleft license on `bacon`. | Zero; zero code reused. | `cargo-deny` SPDX allowlist. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Untrusted repo `bacon.toml` mimics benign check. | User starts `bacon` manually. | Committed-`HEAD` `.srx/` trust gate. |
+| **Tampering** | Malicious build script runs on auto-watch save. | Standard user OS permissions. | Run checks inside `srx-sandbox` jail. |
+| **Repudiation** | Disputed failing test vs pass before commit. | Transient terminal pane only. | Signed `VerificationEnvelope` in `srx-audit.db`. |
+| **Information Disclosure** | Env vars or stderr leak secrets in TUI pane. | Local terminal display only. | Pre-display `srx-redact` masking. |
+| **Denial of Service** | Rapid saves trigger endless `cargo` thrash. | File-watch debouncing. | Broker lease queue + debounce caps. |
+| **Elevation of Privilege** | Custom job executes arbitrary command in repo. | User config execution. | Fail-closed `Cedar` + trust approval. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`AGPL-3.0` code copied into `MIT` core** | Critical | Low | Legal license violation | `cargo-deny` / audit | Strict clean-room study only. |
+| **`target/` lock deadlock with agent build** | Medium | High | Stalled diagnostics & CI | Lock wait warning | Resource Lease Broker + `sccache`. |
+| **ANSI format change breaks parser** | Low | Medium | Garbled error list | Display glitch | Consume `--message-format=json` directly. |
+| **Save storm burns laptop CPU/battery** | Low | Medium | Sluggish editor UI | CPU spike | Debounced file events + Broker cap. |
+| **Detached TUI hides error from agent** | Medium | High | Agent repeats failed edit | Turn loop waste | Route structured JSON straight to agent. |
 
 ---
 
@@ -86,7 +177,7 @@ flowchart LR
 
 * Snappy background `cargo check`/`clippy`/`test` feedback with smart error-first ordering and clean deduplication.
 
-### How Sharbh Outperforms or Uses It
+### How Sharbh Outperforms or Uses This
 
 * **Verdict: `Disqualified`:** Sharbh excludes `Canop/bacon` completely from its `MIT` Cargo graph, release archives, and default workflows due to `AGPL-3.0`.
 * **Clean-room native diagnostic watcher:** Streams OS file notifications + `cargo check --message-format=json` (`clippy`/`nextest`) directly inside `srxd` under `MIT`, feeding both human panes and agent `VerificationEnvelope` records simultaneously.
@@ -105,6 +196,8 @@ flowchart LR
 * [Canop/bacon GitHub repository](https://github.com/Canop/bacon)
 * [bacon official documentation](https://dystroy.org/bacon/)
 * [bacon on crates.io](https://crates.io/crates/bacon)
+
+---
 
 ## Cross-References
 
