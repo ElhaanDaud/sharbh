@@ -5,53 +5,49 @@
 * **Access & License:** Open-source, **Apache-2.0** *(optional Dagger Cloud SaaS tracing and shared caching sold separately)*
 * **Language / Stack:** Go engine atop custom `BuildKit` container DAG runner exposing a `GraphQL` API; native SDKs in `Rust` (`dagger-sdk`), Go, Python, TypeScript, PHP, Java, `.NET`, and Elixir
 * **Sharbh Verdict:** **Interop**
-* **Source Entry:** **Dagger** (`dagger/dagger`)
+* **Source Entry:** **`Dagger`** (`dagger/dagger`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `dagger/dagger` | SPDX `Apache-2.0` | release `v0.21.12` | stars `16,714` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Dagger (`v0.21.12`) is an `Apache-2.0` programmable CI/CD engine built on custom `BuildKit`. It replaces brittle YAML pipelines and shell scripts with strongly typed container DAGs authored in real languages that run identically on laptops and remote CI runners.
-
-* **Programmable typed modules:** Authors pipelines in `Go`, `Python`, `TypeScript`, `Java`, `PHP`, or `Rust` (`dagger-sdk`) compiling down to `GraphQL` queries against the Dagger Engine.
-* **Custom `BuildKit` DAG engine:** Executes steps inside isolated OCI containers with parallel scheduling, content-addressed layer caching, and reproducible outputs.
-* **Local-to-CI parity:** Eliminates "works on my machine vs CI YAML" drift because laptop runs and CI runners execute identical containerized graphs.
-* **Native LLM primitives (`dag.LLM().WithEnv(...)`):** Absorbed the workflow from archived `dagger/container-use`, exposing sandboxed container environments directly to tool-using LLMs.
-* **`MCP` tool exposure:** Exposes typed Dagger module functions straight as `MCP` tools so external coding agents run builds, tests, or reviews inside clean containers.
-* **Explicit environment and secret APIs:** Methods like `.withEnv()`, `.withEnvVariable()`, and secret handles isolate filesystem mounts and credentials per container step.
-* **Cross-language module composition:** Calls a Dagger module written in Go or Python seamlessly from a TypeScript or Rust pipeline via the shared `GraphQL` schema.
-* **Optional Dagger Cloud:** Adds hosted execution traces, DAG visualizations, and shared remote layer caching on top of the open-source engine.
-* **Active `v0.21.x` release line:** Steady development through `2026-12-20` (`16,714` stars), superseding archived `dagger/container-use`.
-* **Docker/VM dependency:** Requires a local container runtime (`Docker`/`BuildKit` Linux VM on macOS) even for small local builds.
-
----
-
 ## Surface Audit
 
 | Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Full | `dagger` CLI (`call`, `run`, `develop`, `init`, `functions`, `shell`, `mcp`) driving the Engine. |
-| TUI | Partial | Live expandable hierarchical progress tree and log output inside terminals. |
-| Desktop GUI | None | No desktop app; traces render in terminal or optional Dagger Cloud web UI. |
-| IDE | Partial | Integrates with typed language LSPs via generated SDK bindings and `dagger mcp`. |
-| Web | Partial | Optional proprietary Dagger Cloud UI for trace inspection and cache metrics. |
-| Mobile | None | No mobile client. |
-| Tablet | None | No tablet client. |
-| TV | None | No TV surface. |
+| :--- | :--- | :--- |
+| **CLI** | Full | `dagger` (`call`, `run`, `develop`, `init`, `functions`, `shell`, `mcp`). |
+| **TUI** | Partial | Live expandable hierarchical progress tree and logs in terminals. |
+| **Desktop GUI** | None | No desktop app; traces render in CLI or `Dagger Cloud` web UI. |
+| **IDE** | Partial | Works via typed language `LSP`s, SDKs, and `dagger mcp`. |
+| **Web** | Partial | Optional proprietary `Dagger Cloud` UI for traces and cache metrics. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No TV surface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **LLM provider env vars:** Native `dag.LLM()` calls inspect standard provider keys configured on the host before executing container loops.
-* **Engine endpoint:** `_EXPERIMENTAL_DAGGER_RUNNER_HOST` redirects CLI runs to remote/persistent `BuildKit` engine hosts.
-* **Built-in `MCP` server:** `dagger mcp` exposes installed module functions directly to `MCP` clients without manual glue code.
-* **SDK schema drift:** Updating Dagger Engine minor versions regenerates `dagger-sdk` GraphQL bindings, creating version-coupling friction for embedded callers.
+* **LLM provider env vars:** Native `dag.LLM()` reads standard host provider keys before container loops.
+* **Engine endpoint:** `_EXPERIMENTAL_DAGGER_RUNNER_HOST` points CLI runs at remote/persistent `BuildKit` engines.
+* **Built-in `MCP` server:** `dagger mcp` exposes module functions directly to `MCP` clients.
+* **SDK schema drift:** Minor engine bumps regenerate `dagger-sdk` `GraphQL` bindings, coupling embedded callers.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+`Dagger` (`v0.21.12`, `Apache-2.0`, `16,714` stars) is a programmable CI/CD engine on custom `BuildKit` replacing `YAML` pipelines with typed container DAGs (`GraphQL`) across `Rust`, `Go`, `Python`, `TS`, and more.
+
+* **Typed programmable modules:** Authors pipelines in `Go`, `Python`, `TS`, `Java`, `PHP`, or `Rust` (`dagger-sdk`) lowered to `GraphQL`.
+* **Custom `BuildKit` DAG engine:** Runs steps inside isolated `OCI` containers with content-addressed layer caching.
+* **Local-to-CI parity:** Eliminates drift because laptops and CI execute identical containerized graphs.
+* **Native `dag.LLM().WithEnv(...)`:** Absorbed archived `dagger/container-use` into core engine primitives for LLM sandboxes.
+* **`MCP` exposure (`dagger mcp`):** Publishes typed module functions as `MCP` tools for coding agents.
+* **Explicit secret/env handles:** `.withEnv()` and `.withEnvVariable()` isolate mounts and secrets per step.
+* **Cross-language composition:** Calls `Go`/`Python` modules from `Rust`/`TS` pipelines via shared `GraphQL` schema.
+* **Optional `Dagger Cloud`:** Adds paid hosted traces, DAG views, and shared remote layer caches.
+* **Active `v0.21.x` line:** Supersedes archived `dagger/container-use` with steady commits (`2026-12-20`).
+* **`Docker`/`BuildKit` VM tax:** Needs a Linux VM (`Docker`/`BuildKit`) on `macOS` even for small local builds.
 
 ```mermaid
 flowchart LR
@@ -63,44 +59,141 @@ flowchart LR
   Eng --> Opt["Optional Dagger Cloud Traces"]
 ```
 
-* Treating Dagger strictly as an opaque CLI leaf node keeps `BuildKit` VMs and evolving `GraphQL` schemas cleanly isolated outside `srxd`.
+---
+
+## Release Notes and Feature Evolution
+
+* **`container-use` absorption:** Folded archived `dagger/container-use` concepts into `dag.LLM().WithEnv(...)` and `dagger mcp`.
+* **`v0.21.12` (`16,714` stars, pushed `2026-12-20`):** Active `Apache-2.0` release with typed SDKs and custom `BuildKit` caching.
+* **Sharbh intake status (verified `2026-12-20`):** Opaque leaf CLI **`Interop`** node inside `srx-verify`/`Refinery`; zero `dagger-sdk` in `srxd`.
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `dagger call` / `mcp` | CLI cmd | Executes module DAG / `MCP` | Opaque leaf `Interop` |
+| `_EXPERIMENTAL_DAGGER_RUNNER_HOST` | Env var | Targets remote `BuildKit` host | Optional CI burst only |
+| `dag.LLM().WithEnv(...)` | Engine API | Nested container agent loop | Bypassed in favor of `srx-kernel` |
+| `dagger-sdk` (`GraphQL`) | Binding | Regenerates per minor bump | Excluded from `srxd` |
+| `Dagger Cloud` | SaaS | Paid traces & shared cache | Optional external UI |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Invoke as opaque leaf:** Repos with `Dagger` pipelines run `dagger` out-of-process from `srx-verify` or `Refinery`.
+2. **Keep local work native:** Daily editing uses APFS `clonefile`/`FICLONE` CoW worktrees and `Landlock`/microVMs—no Docker VM.
+3. **Avoid nested `dag.LLM()` loops:** Keep agent orchestration, budgets, and `Cedar` policies single-plane inside `srx-kernel`.
+4. **Scope container secrets:** Pass credentials only via explicit handles, never broad host env mounts.
+5. **Isolate `GraphQL` churn:** Never link `dagger-sdk` into `srxd` so core releases stay decoupled.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `16,714` GitHub stars, release `v0.21.12`, pushed `2026-12-20`, license `Apache-2.0`.
-* **macOS VM overhead:** Requires a persistent Linux VM (`Docker`/`BuildKit`) with RAM, disk, and bind-mount latency disproportionate to fast native Rust edits.
-* **Benchmark note:** Sharbh contains no measured build-latency comparison between Dagger `v0.21.12` and native `cargo` + `sccache`.
+* **macOS VM overhead:** Persistent Linux VM (`Docker`/`BuildKit`) spends RAM, disk, and bind-mount overhead disproportionate to fast native Rust edits.
+* **Benchmark note:** Sharbh holds no build-latency comparison between `Dagger v0.21.12` and native `cargo` + `sccache` (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **Container VM weight on laptops:** Mandating `Docker`/`BuildKit` consumes gigabytes of RAM and disk for routine local edit-test loops.
-* **Nested agent loop risk:** Delegating tasks to Dagger's `dag.LLM()` inside an already orchestrated ADE creates duplicate uncoordinated agent loops bypassing `Cedar` policy, token budgets, and host egress proxies.
-* **GraphQL schema version churn:** Linking `dagger-sdk` into `srxd` couples core binary releases to Dagger Engine schema changes.
-* **Optional SaaS split:** Shared cloud caching and web trace histories live behind commercial Dagger Cloud.
-* **Secret leak surface:** Misconfigured container env mounts risk passing host secrets into untrusted build steps without strict secret-handle scoping.
+* **Container VM weight:** `Docker`/`BuildKit` eats gigabytes of RAM/disk for routine laptop loops.
+* **Nested agent loop risk:** Running `dag.LLM()` inside an orchestrated ADE bypasses `Cedar`, budgets, and egress proxies.
+* **`GraphQL` schema churn:** Linking `dagger-sdk` couples `srxd` builds to minor engine updates.
+* **Optional SaaS split:** Shared caches and web traces live in commercial `Dagger Cloud`.
+* **Secret leak surface:** Sloppy env mounts pass host secrets into untrusted build steps.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `v0.21.12` as of `2026-12-20`; nested `dag.LLM()` bypasses and secret mounts dominate risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | `Apache-2.0` (`16,714` stars, `v0.21.12`); typed `BuildKit` DAGs; local-to-CI parity; polyglot SDKs incl. `Rust`. |
+| **Weaknesses** | Mandatory `Docker`/`BuildKit` VM tax; `GraphQL` SDK churn; nested `dag.LLM()` conflict; paid `Dagger Cloud` extras. |
+| **Opportunities** | Run existing `Dagger` pipelines and Linux release builds as opaque leaf nodes from `Refinery` (`FF-BLD-004`). |
+| **Threats** | Opaque nested `dag.LLM()` loops bypassing `Cedar`/egress/budgets and host secrets leaking via container mounts. |
+
+### Strategic Takeaways
+
+* **SO:** Invoke `dagger` out-of-process as an opaque leaf node from `srx-verify` or `Refinery` (`FF-BLD-004`).
+* **WO:** Use APFS `clonefile`/`FICLONE` CoW worktrees and `Landlock`/microVMs locally instead of a persistent Docker VM (`ADR-0001`, `ADR-0002`).
+* **ST:** Keep all agent loops, budgets, egress proxies, and `Cedar` policies single-plane inside `srx-kernel` (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Never link `dagger-sdk` or delegate to nested `dag.LLM()` loops inside `srxd` (`ADR-0003`, `ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Dagger` (`Apache-2.0` `Interop`) | `Turborepo` / `Nx` | Native `cargo` + `sccache` | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`Cloud` SaaS paid) | `MIT` (SaaS optional) | Built-in / `Apache-2.0` (`$0`) | Zero VM tax |
+| **Idle Footprint** | Multi-GB `BuildKit` VM | Lightweight CLI / daemon | Small `sccache` daemon | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Needs local cached images | `--cache=local:` offline | Full offline default | Local-first |
+| **Policy Plane** | Nested `dag.LLM()` risk | Plain task runner | Single `srx-kernel` plane | Unified `Cedar` |
+| **Sharbh Status** | Opaque leaf CLI `Interop` | Companion `JS`/`TS` | Built-in Rust path | Zero SDK link |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Release Engineer** | Run identical `OCI` builds. | CI `YAML` drifts from laptops. | Zero; call `dagger` leaf. | `srx-verify` integration. |
+| **Security Architect** | Keep one policy/egress plane. | `dag.LLM()` bypasses `Cedar`. | Zero; disable nested LLMs. | Single `srx-kernel` gate. |
+| **Solo Rust Dev** | Edit/test fast with low RAM. | `BuildKit` VM eats gigabytes. | Zero; native `cargo`. | Zero Docker required. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue `_EXPERIMENTAL_DAGGER_RUNNER_HOST`. | Explicit host config. | Pin approved runner endpoint. |
+| **Tampering** | Poisoned remote layer cache. | Content-addressed digests. | Verify output checksums on pull. |
+| **Repudiation** | Disputed release artifact origin. | `BuildKit` DAG logs. | Record artifact hash in envelope. |
+| **Information Disclosure** | Host secret mounted into step. | Explicit secret handles. | Strip raw keys from worker env. |
+| **Denial of Service** | `BuildKit` cache fills laptop SSD. | Manual prune commands. | Enforce disk caps / run CI-side. |
+| **Elevation of Privilege** | Nested `dag.LLM()` bypasses `Cedar`. | Disabled in Sharbh leaf mode. | Never hand LLM keys to `dagger`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Nested `dag.LLM()` bypasses policy** | Critical | Medium | Unmonitored spend/egress | Key/flag audit | Block LLM keys in leaf `dagger`. |
+| **`BuildKit` VM drains laptop RAM** | High | High | Slow IDE / builds | `srx diag top` | Use native `cargo` locally. |
+| **SDK `GraphQL` skew breaks build** | Medium | High | Broken core compile | Policy ban | Keep `dagger-sdk` outside `srxd`. |
+| **Host secret leaked in mount** | Critical | Low | Credential exposure | Mount audit | Use scoped secret handles only. |
+| **Missing Docker VM offline** | Low | High | Local leaf run fails | `srx doctor` probe | Run `Dagger` lanes in CI runners. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Clean `Apache-2.0` programmable CI/CD replacing brittle YAML with typed container DAGs and `BuildKit` caching.
-* First-class multi-language SDKs (including Rust) plus reproducible local-to-CI parity.
-* Absorbed `container-use` concepts directly into active `v0.21.x` engine primitives.
+
+* Clean `Apache-2.0` programmable CI/CD replacing brittle `YAML` with typed container DAGs and `BuildKit` caching.
+* Multi-language SDKs (including `Rust`) with local-to-CI parity.
+* Absorbed `container-use` primitives into active `v0.21.x` engine releases.
 
 ### How Sharbh Outperforms or Uses It
-* **Opaque leaf DAG `Interop` node:** Invokes `dagger` strictly out-of-process from `srx-verify` or Refinery for repos that already define Dagger pipelines or need Linux release packaging—zero `Docker`/`BuildKit` or `dagger-sdk` inside `srxd`.
-* **Lighter local isolation default:** Uses native APFS `clonefile`/Linux `FICLONE` CoW worktrees plus `Landlock`/microVM sandboxing instead of mandating a persistent Docker VM for daily coding.
-* **Single orchestration and policy plane:** Keeps agent loops, LLM routing, budgets, and `Cedar` enforcement inside `srx-kernel` rather than delegating to opaque nested `dag.LLM()` loops.
+
+* **Opaque leaf DAG `Interop` node:** Calls `dagger` out-of-process from `srx-verify` or `Refinery` for repos with `Dagger` pipelines or Linux packaging—zero `Docker`/`BuildKit` or `dagger-sdk` inside `srxd` (`ADR-0001`, `ADR-0006`, `FF-BLD-004`).
+* **Lighter local isolation default:** Uses APFS `clonefile`/Linux `FICLONE` CoW worktrees plus `Landlock`/microVMs instead of a persistent Docker VM (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Single orchestration/policy plane:** Keeps agent loops, LLM routing, budgets, and `Cedar` inside `srx-kernel` rather than nested `dag.LLM()` loops (`ADR-0004`, `ADR-0005`, `ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
+
 * No mandatory `Docker`/`BuildKit` VM overhead for local-first Rust editing and testing.
 * No version-coupled `GraphQL` SDK linked inside core `srxd`.
-* No nested opaque `dag.LLM()` agent loops bypassing Sharbh's egress proxy and `VerificationEnvelope`.
+* No nested opaque `dag.LLM()` loops bypassing Sharbh's egress proxy and `VerificationEnvelope`.
 
 ---
 

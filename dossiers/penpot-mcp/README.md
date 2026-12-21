@@ -12,46 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Penpot is a self-hostable open-source design platform built on web standards (SVG, CSS Grid/Flexbox). The standalone `penpot/penpot-mcp` repository is **archived** as of `2026-03-19`; official MCP development moved into the main `penpot/penpot` monorepo (`mcp/` directory on the `develop` branch).
-
-* **Monorepo consolidation:** Future updates, bug fixes, and schema changes ship inside `penpot/penpot/tree/develop/mcp` rather than the archived standalone repo.
-* **WebSocket plugin bridge:** A browser-hosted Penpot MCP Plugin maintains a live WebSocket connection to the local TypeScript MCP server so AI clients reach open design documents.
-* **Plugin API sandbox execution:** MCP tool calls execute inside the Penpot Plugin API JavaScript context to read layers, components, typography, CSS tokens, and layout constraints.
-* **Bidirectional design mutation:** Supports both design-to-code inspection and AI-driven edits that create or modify shapes, frames, colors, and design tokens live on the canvas.
-* **MCP client compatibility:** Connects standard MCP hosts such as Claude Desktop, Cursor, or Sharbh over stdio or HTTP/SSE transports.
-* **Self-hosted privacy:** Works against local Docker or on-premise Penpot instances with zero mandatory third-party cloud lock-in.
-* **Open standards data model:** Avoids proprietary binary file formats by representing canvas layouts in SVG-compatible and CSS-aligned structures.
-* **Token extraction workflows:** Exports semantic colors, spacing, and typography tokens directly for frontend code generation.
-* **Archived standalone boundary:** Read-only archive preserves historical issues and early prototypes while directing integrators to the main monorepo.
-* **Cross-platform browser support:** Runs on macOS and Linux inside standard browsers without native platform SDK locks.
-
----
-
 ## Surface Audit
 
 | Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Partial | Local TypeScript MCP server launched via Node.js/npx inside `penpot/penpot/mcp`. |
-| TUI | None | No terminal UI. |
-| Desktop GUI | None | Uses web browser UI for Penpot canvas plus plugin side panel. |
-| IDE | Partial | Integrates indirectly through external MCP clients (Claude Desktop, Cursor, VS Code MCP hosts). |
-| Web | Full | Requires an active Penpot web app session with the MCP Plugin running and connected. |
-| Mobile | None | No mobile plugin host or MCP server support. |
-| Tablet | None | No tablet plugin workflow. |
-| TV | None | No TV surface. |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Local `TypeScript` `MCP` server launched via `Node.js`/`npx` from `penpot/penpot/mcp`. |
+| **TUI** | None | No terminal UI. |
+| **Desktop GUI** | None | Browser `Penpot` canvas plus plugin side panel. |
+| **IDE** | Partial | Connects through external `MCP` clients (`Claude Desktop`, `Cursor`, `VS Code`). |
+| **Web** | Full | Needs an open `Penpot` web session with the `MCP` Plugin connected. |
+| **Mobile** | None | No mobile plugin host or `MCP` support. |
+| **Tablet** | None | No tablet plugin workflow. |
+| **TV** | None | No TV surface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Upstream migration path:** Active code lives under `https://github.com/penpot/penpot/tree/develop/mcp`; pinning URLs to the archived `penpot/penpot-mcp` repo freezes deployments at `2026-03-19`.
-* **Transport and port configuration:** Local MCP server binds a WebSocket bridge port for the browser plugin plus an MCP transport port/stdio stream for the AI client.
-* **Browser pairing step:** Users must load the Penpot MCP Plugin URL inside the open Penpot file and trigger connection before tool calls succeed.
-* **Community forks:** Several community MCP servers wrap Penpot REST APIs directly for headless reads without requiring the browser plugin, though with narrower mutation coverage.
+* **Upstream migration path:** Active code lives under `penpot/penpot/tree/develop/mcp`; standalone `penpot/penpot-mcp` froze `2026-03-19`.
+* **Transport and ports:** Local server binds a WebSocket port for the browser plugin plus an `MCP` `stdio` or `HTTP`/`SSE` port.
+* **Browser pairing step:** Users must load the `Penpot MCP Plugin` URL inside the open file before tool calls run.
+* **Community forks:** REST-only wrappers skip the browser tab for reads but cover fewer mutations.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+`Penpot` is a self-hostable `SVG`/`CSS` design tool; archived standalone `penpot/penpot-mcp` (`539` stars, `MPL-2.0`) moved into `penpot/penpot` under `mcp/` and bridges `MCP` clients to open browser tabs over `WebSocket`.
+
+* **Monorepo consolidation:** Future fixes and schemas ship in `penpot/penpot/tree/develop/mcp`, not the archived standalone repo.
+* **`WebSocket` plugin bridge:** Browser-hosted `Penpot MCP Plugin` connects live to the local `TS` `MCP` server.
+* **Plugin `API` sandbox:** Executes tool calls inside the `Penpot Plugin API` JS context to inspect layers, fonts, and layout rules.
+* **Bidirectional mutation:** Supports read inspection plus AI-driven creation and edits of shapes, frames, colors, and tokens.
+* **Standard `MCP` clients:** Speaks `stdio` or `HTTP`/`SSE` to `Claude Desktop`, `Cursor`, or `Sharbh`.
+* **Self-hosted privacy:** Targets local `Docker` or on-prem `Penpot` servers with zero cloud lock-in.
+* **Open `SVG`/`CSS` model:** Stores canvas layouts in `SVG`/`CSS Grid`/`Flexbox` structures instead of opaque binaries.
+* **Design-token export:** Pulls semantic colors, spacing, and typography tokens for frontend code generation.
+* **Archived repo boundary:** Read-only `2026-03-19` snapshot directs integrators to the main monorepo.
+* **`MPL-2.0` copyleft wall:** File-level copyleft blocks vendoring or linking source inside Sharbh's `MIT` pure-Rust core.
 
 ```mermaid
 flowchart LR
@@ -62,44 +58,141 @@ flowchart LR
   API --> Canvas["Open Design File and Tokens"]
 ```
 
-* Because mutations run through the browser Plugin API, the MCP server acts as a thin protocol relay between the AI client and an active Penpot browser tab.
+---
+
+## Release Notes and Feature Evolution
+
+* **Standalone archive (`2026-03-19`):** Archived `penpot/penpot-mcp` (`539` stars, `MPL-2.0`) after consolidating into `penpot/penpot` under `mcp/`.
+* **Active monorepo line:** Tracks `penpot/penpot/tree/develop/mcp` alongside upstream Plugin `API` changes.
+* **Sharbh intake status (verified `2026-12-20`):** Optional wire-only `MCP` **`Interop`** targeting the main monorepo; zero `MPL-2.0` source in core.
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Path | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `penpot/penpot/tree/develop/mcp` | Source | Active upstream `MCP` dir | Replaces archived repo |
+| `WebSocket` bridge port | IPC | Connects browser plugin tab | Scoped to loopback |
+| `stdio` / `HTTP` transport | `MCP` | Client wire transport | Attached via `srx-mcp` |
+| Plugin `API` JS context | Browser | Executes read/write canvas ops | Gated by `Cedar` policy |
+| `MPL-2.0` boundary | Legal | File-level copyleft | Zero Cargo / source link |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Track active monorepo:** Point external installs at `penpot/penpot/mcp`, never the archived standalone repo.
+2. **Pair browser tab:** Open target `Penpot` file and connect the `MCP Plugin` over loopback `WebSocket`.
+3. **Wire `srx-mcp` externally:** Attach over `stdio`/`HTTP` with host egress restricted to loopback or self-hosted URLs.
+4. **Gate mutating calls:** Require `Cedar` and `AgentPolicyGate` approvals before running Plugin `API` JS edits.
+5. **Stay headless elsewhere:** Non-Penpot repos pay zero runtime cost and keep local offline Rust previews.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `539` GitHub stars, pushed `2026-03-19`, status `ARCHIVED`, license `MPL-2.0`.
-* **Upstream successor:** Development moved to `penpot/penpot` monorepo (`mcp/` directory).
-* **Benchmark note:** No Sharbh-internal latency or token-efficiency benchmark compares Penpot MCP against Figma MCP or headless design parsers.
+* **Upstream successor:** Active code moved into `penpot/penpot` monorepo (`mcp/` directory).
+* **Benchmark note:** No Sharbh-internal latency or token-efficiency benchmark compares `Penpot MCP` vs. `Figma MCP` (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **`MPL-2.0` copyleft boundary:** File-level copyleft blocks vendoring, copying, or linking Penpot MCP source code into Sharbh's `MIT` pure-Rust core.
-* **Active browser session dependency:** Headless CI/CD pipelines cannot run plugin-backed inspection or mutation because an open browser tab with the connected plugin must remain live.
-* **Arbitrary script execution risk:** Passing LLM-generated JavaScript snippets into the Plugin API sandbox widens blast radius without strict user approval and policy scoping.
-* **Archived repo drift:** Integrators who track `penpot/penpot-mcp` miss updates merged into `penpot/penpot`.
-* **Node.js sidecar footprint:** Running the local TypeScript MCP server requires an external Node.js runtime outside Sharbh's native binary graph.
+* **`MPL-2.0` copyleft wall:** Blocks vendoring, copying, or linking `Penpot MCP` source inside Sharbh's `MIT` core.
+* **Open browser session need:** Headless CI cannot run plugin-backed ops without a live connected browser tab.
+* **Arbitrary JS plugin risk:** LLM-authored JS run inside the Plugin `API` expands blast radius without user approval.
+* **Archived repo drift:** Pinning `penpot/penpot-mcp` misses fixes shipped inside `penpot/penpot`.
+* **`Node.js` sidecar weight:** Needs external `Node.js` outside Sharbh's native Rust binary graph.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified as of `2026-12-20`; unreviewed plugin JS execution stays top risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Free self-hostable `SVG`/`CSS` design tool; live bidirectional `MCP` + `WebSocket` bridge; zero proprietary cloud lock. |
+| **Weaknesses** | `MPL-2.0` copyleft; archived standalone repo; requires open browser tab; `Node.js` sidecar; JS sandbox risk. |
+| **Opportunities** | Let self-hosted OSS design teams connect `penpot/penpot/mcp` safely via `srx-mcp` (`FF-UI-004`). |
+| **Threats** | Accidental `MPL-2.0` source incorporation into `MIT` core and unreviewed LLM JS mutating open canvases. |
+
+### Strategic Takeaways
+
+* **SO:** Connect user-managed `penpot/penpot/mcp` strictly across the `MCP` wire boundary via `srx-mcp` (`FF-UI-004`).
+* **WO:** Keep non-Penpot repos free of `Node.js` and browser tabs using native local Rust previews (`ADR-0001`, `ADR-0002`).
+* **ST:** Gate mutating Plugin `API` calls with `Cedar` and pin egress to loopback or explicit self-hosted URLs (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Never vendor `MPL-2.0` source or require live browser tabs for headless CI design checks (`ADR-0003`, `ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Penpot MCP` (`MPL-2.0` `Interop`) | `Figma MCP` (`Proprietary`) | `Sharbh srx-ui` (`MIT` Core) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MPL-2.0` (self-host `$0`) | Paid `Dev`/`Full` seat | `MIT` core (`$0`) | Clean `MIT` core |
+| **Idle Footprint** | `Docker` + browser + `Node.js` | Heavy desktop app or cloud | Native `srx-ui` pane | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | LAN/local self-host ok | Blocked (cloud system) | Full `AirgapLocal` | Local-first |
+| **Headless CI Fit** | Needs open browser tab | Cloud `OAuth` API | Headless native checks | CI-friendly |
+| **Sharbh Status** | Wire-only `MCP` `Interop` | Optional RO `Interop` | Built-in preview | Zero `MPL-2.0` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **OSS Designer** | Self-host designs with `MCP`. | Standalone repo archived. | Low; switch to monorepo `mcp/`. | Wire-only `srx-mcp`. |
+| **Legal / Compliance** | Keep Sharbh strictly `MIT`. | `MPL-2.0` file copyleft. | Zero; hard wire boundary. | Zero source vendored. |
+| **CI Engineer** | Check UI assets headlessly. | Plugin needs open browser. | Zero; native Rust checks. | Headless CI parity. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Stale archived pkg used in prod. | Upstream migration notice. | Target `penpot/penpot/mcp`. |
+| **Tampering** | LLM JS mutates live canvas file. | `Cedar` + `AgentPolicyGate`. | Approve writes explicitly. |
+| **Repudiation** | Disputed automated canvas edit. | `MCP` session logs. | Record action hash in receipt. |
+| **Information Disclosure** | Plugin leaks tokens to third host. | Self-hosted loopback egress. | Pin allowed host URL in proxy. |
+| **Denial of Service** | Heavy JS script freezes browser tab. | Browser sandbox limits. | Bound call rate and timeout. |
+| **Elevation of Privilege** | Unsafe Plugin `API` escape. | Browser JS sandbox. | Deny untrusted JS snippets. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`MPL-2.0` code copied into core** | Critical | Low | `MIT` license breach | CI license scanner | Remove code; keep wire-only. |
+| **Unreviewed JS edits open canvas** | High | Medium | Corrupted design file | `Cedar` mutate gate | Undo in `Penpot` / approve writes. |
+| **Pinned to archived `2026-03-19` repo** | Medium | High | Stale bugs / broken schema | Repo URL check | Switch to `penpot/penpot/mcp`. |
+| **Closed browser tab drops `MCP`** | Low | High | Failed live tool call | `WebSocket` error | Reconnect tab or use REST reads. |
+| **Headless CI lacks browser host** | Medium | High | Blocked automated check | Environment check | Use headless native Rust preview. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Delivers a free, self-hostable, open-standards alternative to proprietary Figma workflows on macOS and Linux.
-* Enables live bidirectional canvas inspection and design-token generation over standard MCP and WebSocket bridges.
-* Consolidation into `penpot/penpot` aligns MCP evolution directly with upstream Plugin API releases.
+
+* Free, self-hostable, open-standards alternative to proprietary `Figma` workflows on `macOS` and `Linux`.
+* Bidirectional canvas inspection and design-token generation over standard `MCP` and `WebSocket`.
+* Consolidation into `penpot/penpot` aligns `MCP` updates with Plugin `API` releases.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop` only:** Connects strictly across the MCP wire boundary to a user-managed Penpot MCP server from `penpot/penpot/mcp`. Zero `MPL-2.0` source or TypeScript dependencies enter Sharbh's `MIT` Cargo graph.
-* **Policy-gated mutations:** Enforces `Cedar` policies and `AgentPolicyGate` approvals before invoking mutating Plugin API tools, and restricts host egress proxy targets to loopback or explicit self-hosted URLs.
-* **Offline headless independence:** Repos that do not use Penpot pay zero runtime cost; native Rust preview surfaces handle local asset inspection without requiring an open browser tab.
+
+* **Optional out-of-process `Interop` only:** Connects strictly over the `MCP` wire boundary to user-managed `penpot/penpot/mcp` via `srx-mcp`; zero `MPL-2.0` source or `TypeScript` deps enter Sharbh's `MIT` Cargo graph (`ADR-0001`, `ADR-0006`, `FF-UI-004`).
+* **Policy-gated mutations:** Enforces `Cedar` and `AgentPolicyGate` approvals before mutating Plugin `API` calls, pinning egress to loopback or self-hosted URLs (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **Offline headless independence:** Non-Penpot repos pay zero runtime cost; native Rust preview panes inspect local assets without an open browser tab (`ADR-0002`, `ADR-0003`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* No `MPL-2.0` copyleft source code inside Sharbh's `MIT` codebase.
+
+* No `MPL-2.0` copyleft source inside Sharbh's `MIT` codebase.
 * No mandatory open browser tab for headless CI design checks.
-* No unreviewed LLM-generated script execution inside browser plugin contexts without policy gates.
+* No unreviewed LLM-generated script execution in browser plugin contexts without policy gates.
 
 ---
 

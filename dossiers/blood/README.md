@@ -12,46 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Blood (`anomalyco/blood`) is an experimental `MIT`-licensed, self-hosting systems programming language compiling to native code (`LLVM 18`) and `WebAssembly`/`WASI`. It pairs zero-`unsafe` memory safety and typed algebraic effects with Unison-style content-addressed definitions aimed at verifiable AI-assisted systems development.
-
-* **Zero `unsafe` escape hatch:** Enforces memory safety with no tracing garbage collector and no `unsafe` keyword, replacing Rust-style lifetime annotations with value semantics and generational memory references.
-* **Typed algebraic effects:** Declares side effects (I/O, state, errors, external capabilities) directly inside function signatures and handles them cleanly in user code (similar conceptually to `Koka` or `Effect-TS`).
-* **Refinement types:** Encodes bounds and domain constraints (such as array index ranges) directly into types checked at compile time.
-* **Multiple dispatch:** Selects function implementations dynamically across all argument types, drawing inspiration from `Julia`.
-* **Content-addressed hashed definitions:** Keys functions and types by cryptographic AST/semantic hash (Unison-style) rather than fragile filenames, eliminating rename drift and redundant recompilation.
-* **Millisecond-scale incremental checks:** Targets tight feedback loops suited to interactive editors and iterative coding-agent edit cycles.
-* **`LLVM 18` native codegen:** Emits optimized native machine code for CLI tools and server workloads.
-* **`WebAssembly` / `WASI` target:** Compiles isolated effect-bounded modules straight to `WASM`/`WASI` guests runnable inside `wasmtime`.
-* **Self-hosting bootstrap:** Compiler infrastructure is written in Blood itself, targeting byte-identical multi-generation bootstrap binaries.
-* **Permissive `MIT` license:** Cleanly aligned with Sharbh's design-reference and `WASI` guest rules.
-
----
-
 ## Surface Audit
 
 | Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Full | Self-hosting Blood compiler CLI building native `LLVM 18` and `WASI`/`WASM` targets. |
-| TUI | None | Compiler stdout/diagnostic output only. |
-| Desktop GUI | None | No standalone desktop ADE. |
-| IDE | Partial | Emerging editor/LSP tooling far smaller than `rust-analyzer`. |
-| Web | Partial | Compiles to `WASM` modules; no first-party hosted web IDE. |
-| Mobile | None | No native mobile IDE or compiler target. |
-| Tablet | None | No tablet client. |
-| TV | None | No TV surface. |
+| :--- | :--- | :--- |
+| **CLI** | Full | Self-hosting `Blood` compiler CLI targeting native `LLVM 18` and `WASI`/`WASM`. |
+| **TUI** | None | Compiler `stdout` diagnostics only. |
+| **Desktop GUI** | None | No standalone desktop ADE. |
+| **IDE** | Partial | Emerging editor/`LSP` tooling far smaller than `rust-analyzer`. |
+| **Web** | Partial | Emits `WASM` modules; no first-party hosted web IDE. |
+| **Mobile** | None | No mobile IDE or compiler target. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No TV surface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Dual backend targets:** Supports native executables via `LLVM 18` plus sandboxed `WASM`/`WASI` output suitable for `wasmtime` hosts.
-* **Effect handler discipline:** Functions calling I/O or host operations must explicitly propagate or handle corresponding algebraic effect types.
-* **Related lineage:** Earlier research repos (such as `jkindrix/blood`) carry dual `MIT OR Apache-2.0` licensing; Sharbh pins references to `anomalyco/blood` (`MIT`).
-* **Ecosystem maturity note:** Experimental language lifecycle means compilers, stdlib APIs, and diagnostics evolve rapidly without Rust's stability guarantees.
+* **Dual backend targets:** Builds native executables via `LLVM 18` plus sandboxed `WASM`/`WASI` modules for `wasmtime`.
+* **Effect handler discipline:** Functions calling I/O or host ops must declare or handle matching algebraic effect types.
+* **Related lineage:** Earlier `jkindrix/blood` repos carry `MIT OR Apache-2.0`; Sharbh tracks `anomalyco/blood` (`MIT`).
+* **Experimental lifecycle:** Compiler, stdlib, and diagnostics shift fast without Rust's stability guarantees.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+`Blood` (`anomalyco/blood`, `MIT`, `2,605` stars) is a self-hosting zero-`unsafe` systems language compiling to `LLVM 18` native code and `WASM`/`WASI` with algebraic effects, refinement types, and content-addressed definitions.
+
+* **Zero `unsafe` escape hatch:** Drops both tracing GC and `unsafe`, using value semantics and generational memory refs instead of lifetimes.
+* **Typed algebraic effects:** Declares I/O, state, errors, and capabilities inside function signatures handled in user code.
+* **Refinement types:** Encodes bounds and domain rules (like array ranges) inside compile-time-checked types.
+* **Multiple dispatch:** Picks implementations dynamically across all argument types (`Julia`-inspired).
+* **Content-addressed definitions:** Keys functions and types by cryptographic `AST`/semantic hash (`Unison`-style), ending rename drift.
+* **Fast incremental re-checks:** Targets millisecond checks for tight editor and agent edit loops.
+* **`LLVM 18` native backend:** Compiles optimized native machine code for CLI tools and servers.
+* **`WebAssembly`/`WASI` target:** Emits effect-bounded guest modules runnable directly inside `wasmtime`.
+* **Self-hosting bootstrap:** Compiles `Blood` with itself, targeting byte-identical bootstrap binaries.
+* **Permissive `MIT` license:** Aligns cleanly with `WASI` guest testing and proof-cache design study.
 
 ```mermaid
 flowchart LR
@@ -62,44 +58,141 @@ flowchart LR
   WASI --> Host["Sharbh srx-wasm (wasmtime + fuel Caps)"]
 ```
 
-* Combining explicit algebraic effects with content-addressed hashing aligns naturally with capability-gated `WASI` execution and incremental proof caching.
+---
+
+## Release Notes and Feature Evolution
+
+* **Self-hosting `LLVM 18` + `WASI` language:** Paired zero-`unsafe` generational refs with algebraic effects and content-addressed hashing.
+* **Snapshot (`2,605` stars, pushed `2026-12-13`):** Active `MIT` repo separate from earlier `jkindrix/blood` research lineage.
+* **Sharbh intake status (verified `2026-12-20`):** Optional target language and `WASI` guest **`Interop`** inside `srx-wasm`; host stays stable `Rust`.
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Concept | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `LLVM 18` native target | Compiler | Builds standalone native binary | External compiler only |
+| `WASM`/`WASI` target | Compiler | Emits capability-bounded guest | Runs inside `srx-wasm` |
+| Algebraic effect types | Language | Forces explicit I/O capabilities | Mirrors `Cedar` grants |
+| Content-hash key | Compiler | Avoids rename/whitespace rebuild | Reused in `srx-oracle.db` |
+| `fuel` + memory cap | Host | Stops guest DoS / OOM | Mandatory in `srx-wasm` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Keep host in stable `Rust`:** `srxd` stays on `Rust 1.100.x` (MSRV `1.92.0+`) for crate ecosystem and ABI stability.
+2. **Author `Blood` externally:** Developers run the external `Blood` compiler/`LSP` inside Sharbh worktrees.
+3. **Run `WASI` guests safely:** Execute compiled `WASM` in `srx-wasm` (`wasmtime 48.0.x` LTS) with `fuel` and linear-memory caps.
+4. **Reuse content-hash cache:** `srx-oracle.db` keys proofs by `(ast_hash, spec_hash, solver_version, flags)` skipping rename rebuilds.
+5. **Gate effects via `Cedar`:** Outer OS/`WASI` sandboxing still enforces every external capability regardless of guest safety.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `2,605` GitHub stars, pushed `2026-12-13`, license `MIT`.
-* **Ecosystem gap:** Library, debugger, profiler, and IDE ecosystem remains far smaller than stable Rust (`1.100.x`, rolling MSRV `1.92.0+`).
-* **Benchmark note:** Sharbh contains no measured compile-speed or runtime comparison between Blood (`LLVM 18`) and stable Rust.
+* **Ecosystem gap:** Library, debugger, profiler, and IDE tooling lag stable `Rust` (`1.100.x`, rolling MSRV `1.92.0+`).
+* **Benchmark note:** Sharbh holds no measured compile-speed or runtime comparison between `Blood` (`LLVM 18`) and stable `Rust` (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **Immature library ecosystem:** Cannot replace Rust's audited crate graph (`tokio`, `rustls`, `wasmtime`, `tree-sitter`, `cedar-policy`, `rusqlite`, `iroh`, `wgpu`).
-* **Tooling and debugger gap:** Fewer production profilers, fuzzers, IDE integrations, and long-term ABI guarantees than stable Rust.
-* **Runtime check trade-off:** Generational references avoid Rust borrow-checker friction at the cost of runtime generation checks compared to purely static zero-cost borrows.
-* **External compiler maintenance:** Embedding an experimental self-hosting compiler inside Sharbh's core build pipeline would stall cross-platform packaging.
-* **Language safety != OS sandbox:** Compiling memory-safe code still requires outer `wasmtime` / `srx-sandbox` isolation against DoS, resource exhaustion, and host-call abuse.
+* **Immature library ecosystem:** Cannot replace `tokio`, `rustls`, `wasmtime`, `tree-sitter`, `cedar-policy`, `rusqlite`, `iroh`, or `wgpu`.
+* **Tooling/debugger gap:** Fewer profilers, fuzzers, IDE tools, and ABI guarantees than stable `Rust`.
+* **Runtime check cost:** Generational refs add runtime checks vs. `Rust`'s zero-cost static borrow checks.
+* **Compiler packaging burden:** Embedding an experimental self-hosting compiler stalls cross-platform builds.
+* **Language safety != sandbox:** Safe guest code still needs `wasmtime`/`srx-sandbox` caps against DoS and host-call abuse.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified as of `2026-12-20`; experimental maturity and unmetered guests dominate risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Zero `unsafe` + algebraic effects + refinements + content hashing in `MIT` (`2,605` stars); clean `WASI` guest target. |
+| **Weaknesses** | Immature ecosystem; smaller debugger/LSP suite; runtime generational checks; experimental ABI churn. |
+| **Opportunities** | Reuse content-addressed hashing in `srx-oracle.db` and run `Blood` `WASM` guests inside `srx-wasm` (`FF-FRM-003`). |
+| **Threats** | Premature rewrite off stable `Rust` losing audited crates, or trusting language safety without OS/`WASI` sandboxes. |
+
+### Strategic Takeaways
+
+* **SO:** Run `Blood`-compiled `WASM` inside `srx-wasm` (`wasmtime 48.0.x` LTS, `fuel` + memory caps) (`FF-FRM-003`).
+* **WO:** Apply content-addressed hashing in `srx-oracle.db` keyed by `(ast_hash, spec_hash, solver_version, flags)` (`ADR-0001`, `ADR-0002`).
+* **ST:** Keep outer `Cedar`/`AgentPolicyGate` and OS/`WASI` sandboxes mandatory (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Never replace stable `Rust` as host language or link an experimental compiler inside `srxd` (`ADR-0003`, `ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Blood` (`MIT` `Interop`) | `Fire` (`MIT` `Interop`) | Stable `Rust` (`1.100.x`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MIT` (`$0` OSS) | `MIT` (`$0` OSS) | `MIT`/`Apache-2.0` (`$0`) | Stable `MIT` core |
+| **Idle Footprint** | External `LLVM 18` compiler | External `Zig`-linked CLI | Native binary `<50 MB` | Low idle RSS |
+| **Offline / Air-Gap** | Full offline post-install | Full offline post-fetch | Full `AirgapLocal` | Local-first |
+| **Crate Ecosystem** | Early experimental | Tiny pre-`1.0` | Production-grade audited | Zero rewrite risk |
+| **Sharbh Status** | Optional `WASI` guest `Interop` | Optional `WASI` guest | Host ADE language | Proof-hash lesson |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Language Researcher** | Run effect-typed `WASI` plugins. | Needs safe `fuel`-capped host. | Zero; drop into `srx-wasm`. | `wasmtime 48.0.x` LTS. |
+| **ADE Architect** | Skip redundant proof checks. | Renames bust naive caches. | Zero; hash-keyed cache. | `srx-oracle.db` keys. |
+| **Systems Engineer** | Ship reliable production ADE. | Experimental stdlib churns. | Zero; stay on stable `Rust`. | Audited crate graph. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Confused repo (`jkindrix` vs `anomalyco`). | Explicit repo pin. | Verify `anomalyco/blood` origin. |
+| **Tampering** | Altered bootstrap compiler binary. | Self-host reproducibility. | Pin compiler release digests. |
+| **Repudiation** | Disputed cached proof hit. | Content-hash key tuple. | Store full key inside receipt. |
+| **Information Disclosure** | Guest reads ungranted host file. | Effect types + `wasmtime`. | Zero ambient FS grants. |
+| **Denial of Service** | Guest loop / memory exhaustion. | `srx-wasm` `fuel` + mem cap. | Abort guest on limit hit. |
+| **Elevation of Privilege** | Unsafe native binary runs bare. | `WASM` target preferred. | Confine native in `srx-sandbox`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Guest language safety trusted alone** | High | Medium | Host DoS / call abuse | Sandbox policy check | Enforce `wasmtime` `fuel` + `Cedar`. |
+| **Compiler ABI churn breaks builds** | Medium | High | Broken plugin compile | Version check | Keep compiler external to `srxd`. |
+| **Generational check hot-loop drag** | Low | Medium | Slower micro-kernel | Bench compare | Use native `Rust` on hot paths. |
+| **Missing `LLVM 18` toolchain** | Low | High | Native build fails | `srx doctor` probe | Target `WASI` or skip native. |
+| **Premature host language rewrite** | Critical | Low | Lost audited crates | Architecture ADR | Keep Track A on stable `Rust`. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Combines zero `unsafe`, typed algebraic effects, refinement types, and content-addressed hashing inside one `MIT` systems language.
-* Strong conceptual fit for generating auditable, effect-bounded `WASI` guest plugins.
-* Fast incremental re-checks support tight interactive coding-agent edit loops.
+
+* Combines zero `unsafe`, typed algebraic effects, refinement types, and content-addressed hashing in one `MIT` systems language.
+* Fits auditable, effect-bounded `WASI` guest plugins cleanly.
+* Fast incremental re-checks support tight coding-agent edit loops.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional target language & `WASI` guest (`Interop`):** Developers authoring Blood projects run the external Blood compiler/LSP inside Sharbh worktrees and execute Blood-compiled `WASM` modules inside `srx-wasm` (`wasmtime 48.0.x` LTS) under `fuel` and linear-memory caps.
-* **Proof-cache architecture reuse:** Blood's Unison-style content-addressed hashing directly informs `srx-oracle.db` verification cache keys—`(ast_hash, spec_hash, solver_version, flags)`—skipping re-verification across whitespace or rename edits.
-* **Capability alignment:** Mirrors Sharbh's capability-passing model in `srx-sandbox` (`psychoscript` removed per `ADR-0007`), requiring explicit `Cedar` / `AgentPolicyGate` grants for every external effect.
+
+* **Optional target language and `WASI` guest (`Interop`):** External `Blood` compiler/`LSP` runs inside worktrees; emitted `WASM` runs inside `srx-wasm` (`wasmtime 48.0.x` LTS) with `fuel` and linear-memory caps (`ADR-0001`, `ADR-0006`, `FF-FRM-003`).
+* **Proof-cache architecture reuse:** Content-addressed hashing directly informs `srx-oracle.db` cache keys—`(ast_hash, spec_hash, solver_version, flags)`—skipping re-checks on whitespace or rename edits (`ADR-0002`, `ADR-0004`).
+* **Capability alignment:** Mirrors `srx-sandbox` capability passing (`psychoscript` removed per `ADR-0007`), requiring explicit `Cedar` / `AgentPolicyGate` grants (`ADR-0005`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* No replacement of stable Rust (`1.100.x`, MSRV `1.92.0+`) as Sharbh's host language or sacrifice of Rust's security/UI crate ecosystem.
+
+* No replacement of stable `Rust` (`1.100.x`, MSRV `1.92.0+`) as Sharbh's host language (`ADR-0003`, `ADR-0008`).
 * No external self-hosting compiler linked inside `srxd`.
-* No assumption that a memory-safe guest language removes the need for OS or `WASI` sandboxing.
+* No assumption that guest memory safety removes the need for OS or `WASI` sandboxing.
 
 ---
 
