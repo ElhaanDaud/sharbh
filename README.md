@@ -7,20 +7,27 @@
 <p>Local-first pure-Rust runtime for isolated code agents. One immutable kernel governs six native surfaces and eight lazy worker domains.</p>
 
 <p>
-  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml"><img alt="Docs Check CI" src="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml/badge.svg" /></a>
-  <a href="./VERSION"><img alt="Status 0.0.1 Pre-Code" src="https://img.shields.io/badge/Status-0.0.1_Pre--Code-0369A1?style=flat-square" /></a>
-  <a href="./specs/README.md"><img alt="Rust Edition 2024" src="https://img.shields.io/badge/Rust-Edition_2024-EA580C?style=flat-square&logo=rust&logoColor=white" /></a>
+  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SharbhDev/sharbh/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml"><img alt="Docs Check" src="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml/badge.svg" /></a>
+  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/miri.yml"><img alt="Miri" src="https://github.com/SharbhDev/sharbh/actions/workflows/miri.yml/badge.svg" /></a>
+  <a href="https://sharbh.dev/"><img alt="Website sharbh.dev" src="https://img.shields.io/badge/Website-sharbh.dev-0F766E?style=flat-square" /></a>
+  <a href="https://app.sharbh.dev/"><img alt="Live Preview app.sharbh.dev" src="https://img.shields.io/badge/Live_Preview-app.sharbh.dev-2563EB?style=flat-square" /></a>
+  <a href="./VERSION"><img alt="Version 0.0.1" src="https://img.shields.io/badge/Version-0.0.1-0369A1?style=flat-square" /></a>
+  <a href="./Cargo.toml"><img alt="Rust Edition 2024" src="https://img.shields.io/badge/Rust-Edition_2024_%7C_1.92.0+-EA580C?style=flat-square&logo=rust&logoColor=white" /></a>
+  <a href="./specs/README.md"><img alt="Workspace 44 Crates" src="https://img.shields.io/badge/Workspace-44_Crates-475569?style=flat-square" /></a>
   <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" /></a>
+  <a href="./AGENTS.md"><img alt="Standard ASD-STE100" src="https://img.shields.io/badge/Docs-ASD--STE100-0F766E?style=flat-square" /></a>
 </p>
 
 <p>
+  <a href="#problem-statement">Problem Statement</a> ·
   <a href="#explore-today">Explore Today</a> ·
-  <a href="#why-sharbh">Why Sharbh</a> ·
-  <a href="#six-native-surfaces">Surfaces</a> ·
+  <a href="#six-native-surfaces">Six Surfaces</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#security-model">Security</a> ·
   <a href="#roadmap">Roadmap</a> ·
-  <a href="#why-the-name-sharbh">Why the Name?</a>
+  <a href="#why-the-name-sharbh">The Trinity</a> ·
+  <a href="#documentation-community-and-license">Documentation</a>
 </p>
 
 </div>
@@ -38,43 +45,31 @@
   </picture>
 </p>
 
-<p align="center"><sub>Planned <code>v0.1.0</code> workflow preview — pre-code design target (<code>VERSION 0.0.1</code>).</sub></p>
+<p align="center"><sub>Planned <code>v0.1.0</code> workflow preview — active scaffold (<code>VERSION 0.0.1</code>). Live web preview runs at <a href="https://app.sharbh.dev/">app.sharbh.dev</a>.</sub></p>
 
 ---
 
-## Explore Today
+## Problem Statement
 
-Clone the repository and use the live research catalog, normative specs, and pure-Rust doc checker right now.
+Current code-agent environments introduce five structural failures for local developers and security-sensitive teams:
 
-| Resource | What You Get Today |
-| :--- | :--- |
-| [ADE Tool Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
-| [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
-| [103 Verified Papers](./research/README.md) | `catalog.json`, PRISMA-S receipts, BibTeX, and 12 Sharbh domain briefs. |
-| [9 Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
+1. **Heavy Electron shells:** Chromium and Node runtimes consume `741–2,397 MiB` of idle RAM across multiple processes before a user opens a workspace.
+2. **Large idle prompt overhead:** Tools send `19.5K–120K+` background tokens on every turn and lose exact audit trails after lossy compaction.
+3. **Secret leakage to child processes:** Raw API keys and SSH sockets sit inside untrusted agent environments with no scoped host proxy.
+4. **Unverified agent edits:** Agents read test files, ignore failures, and overwrite workspaces without hidden holdout checks, policy proofs, or instant rollback.
+5. **External runtime lock-in:** Many tools require Docker, cloud accounts, or proprietary relays before a first local run.
 
-```bash
-git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
-cargo xtask docs check                                     # Verify links, counts, and style rules
-cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
-cargo xtask package --target all --dry-run                 # Preview cross-platform package steps
-```
-
----
-
-## Why Sharbh
-
-Most code-agent tools wrap Electron shells, pass API keys into child processes, and send large idle prompts every turn. Sharbh builds a zero-config, local-first runtime in pure Rust with fail-closed defaults and zero local Docker requirement.
+Sharbh replaces that stack with a zero-config, local-first pure-Rust runtime, fail-closed defaults, and zero local Docker requirement.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/budgets-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="./brand/assets/budgets-light.svg" />
-    <img alt="Sharbh resource and prompt budgets bar chart comparing pre-code CI exit budgets against common baselines" src="./brand/assets/budgets-dark.svg" width="100%" />
+    <img alt="Sharbh resource and prompt budgets bar chart comparing CI exit budgets against common baselines" src="./brand/assets/budgets-dark.svg" width="100%" />
   </picture>
 </p>
 
-All Sharbh figures below are **pre-code CI exit budgets**, not released measurements:
+All Sharbh figures below are **CI exit budgets**, not released measurements:
 
 | Dimension | Common Code-Agent Tools | Sharbh Target | Release |
 | :--- | :--- | :--- | :--- |
@@ -84,6 +79,31 @@ All Sharbh figures below are **pre-code CI exit budgets**, not released measurem
 | **Secret safety** | API keys and SSH sockets in child env | Zero keys in child env; host proxy injects scoped tokens | `v0.1.0` |
 | **Edit rollback** | Manual `git checkout` or lost history | Per-turn `CAS` snapshots and `/undo` rollback | `v0.1.0` |
 | **Checks and proofs** | Agents read tests or ignore failures | Isolated hidden holdouts (`srx-oracle`) and 3 check lanes | `v0.1.0` |
+
+---
+
+## Explore Today
+
+Clone the repository and use the live research catalog, normative specs, documentation portal, and pure-Rust validators right now.
+
+| Resource | What You Get Today |
+| :--- | :--- |
+| [sharbh.dev](https://sharbh.dev/) | Dedicated pure-Rust documentation portal, architecture guides, and verified literature browser. |
+| [app.sharbh.dev](https://app.sharbh.dev/) | Live web workspace preview running behind Cloudflare Zero Trust Access. |
+| [540-Tool ADE Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
+| [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
+| [187 Verified Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and 12 Sharbh domain briefs. |
+| [10 Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
+| [15 Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
+| [12 Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers (`ADR-0001`–`ADR-0012`). |
+
+```bash
+git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
+cargo xtask docs check                                     # Verify links, counts, and style rules
+cargo xtask validate                                       # Check pure-Rust layout, TOML, SVGs, and hooks
+cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
+cargo xtask package --target all --dry-run                 # Preview cross-platform package steps
+```
 
 ---
 
@@ -97,16 +117,16 @@ Every surface connects to the same resident `srxd` kernel over authenticated IPC
 | **Terminal** | `ratatui` over `srx-pty` | `v0.1.0` | Low-RSS client for local shells, tmux replacement, and SSH hosts. |
 | **Mobile & Tablet** | `libsrx_mobile` + `srx-relay` | `v0.1.0` | Encrypted iOS and Android companion approvals and session handoff. |
 | **CLI & Daemon** | `srx` + `srxd` | `v0.1.0` | Scriptable automation, policy checks, audit export, and headless CI. |
-| **Web** | `wasm32` DOM + Canvas2D PTY | `v0.3.0` | Thin browser client (`<= 2.0 MiB` gzip core) with optional WebGPU shard. |
+| **Web** | `wasm32` DOM + Canvas2D PTY | `v0.3.0` | Thin browser client (`<= 2.0 MiB` gzip core; preview at [app.sharbh.dev](https://app.sharbh.dev/)). |
 | **TV Kiosk** | `srx-kit::tv` (10-foot read-only UI) | `v0.3.0` | D-pad wallboard (`<= 2 Hz` redraw) with phone step-up approvals. |
 
 <details>
 <summary><strong>Planned <code>v0.1.0</code> CLI Preview and Core Capabilities</strong></summary>
 
-**Design preview only — these commands do not exist yet (`VERSION 0.0.1`).** Target platforms for `v0.1.0` are macOS, Linux, Windows (ConPTY and Job Objects), iOS, and Android.
+**Design preview only — no packaged `v0.1.0` release exists yet (`VERSION 0.0.1`).** Target platforms for `v0.1.0` are macOS, Linux, Windows (ConPTY and Job Objects), iOS, and Android.
 
 ```bash
-# Planned v0.1.0 workflow (not yet runnable; no install package exists)
+# Planned v0.1.0 workflow (no install package exists yet)
 srx doctor                    # Check OS sandbox, Cedar rules, and audit chain
 srx config show --defaults    # Show built-in fail-closed defaults and layers
 srx --ui                      # Start gpui desktop on macOS, Linux, or Windows
@@ -169,6 +189,16 @@ flowchart TD
     Proxy -->|"Scoped Credentials"| Ext["LLM APIs, MCP, Interop Tools"]
 ```
 
+### Sharbh Trinity and Two-Track Architecture
+
+Sharbh uses a strict two-track boundary ([ADR-0009](./adr/0009-shulini.md)). Track A ships the `44`-crate Rust ADE with zero build or runtime dependency on Track B. Track B wings evolve in separate repositories behind shared seams (`StranglerSeam`, `ModuleSeam`, and `brand/tokens.toml`):
+
+| Track / Wing | Repository | Role |
+| :--- | :--- | :--- |
+| **Track A (Center)** | [`SharbhDev/sharbh`](https://github.com/SharbhDev/sharbh) | `44`-crate pure-Rust ADE kernel, six surfaces, policy gate, and verification suite. |
+| **Track B (Right Wing)** | [`SharbhDev/shulni`](https://github.com/SharbhDev/shulni) | **Shulni (`.sn`)** systems and AI-native language with strict ISO C11 backend (`G0`–`G17`). |
+| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pg`)** pure-Rust GPU and low-memory `srx-sbc` GUI toolkit (`G13`, `G14`). |
+
 <details>
 <summary><strong>Component Memory Budgets (16 GB Host Targets)</strong></summary>
 
@@ -184,7 +214,7 @@ A host **Resource Lease Broker** tracks CPU RSS, GPU VRAM, codec slots, and prio
 | `srx-relay`, `srx-mobile` | `<25 MB` (`0 MB` idle) / `<80–140 MB` | `v0.1.0` | Lazy `srx-relay bridge` + push; iOS/Android `libsrx_mobile.{a,so}`. |
 | `srx-oracle`, `srx-verify`, `srx-index` | `<30 MB` / `<40 MB` / `<30 MB` | `v0.1.0` | Hidden holdouts; `VerifyLane 0/1/2` + `cvc5`; LRU LSP pool. |
 | `srx-webview`, `srx-bots`, `srx-dream` | Lazy (`0 MB`) / `<30 MB` / Lazy | `v0.2.0` | Out-of-process browser/PDF (`srx-design`); self-hosted webhooks. |
-| `srx-collab`, `srx-web` | `<40 MB` / `<8 MB` gzip | `v0.3.0` | `loro`, `iroh`, `BEP 52` COBs/A-V; DOM + Canvas2D PTY client. |
+| `srx-collab`, `srx-web` | `<40 MB` / `<= 2.0 MiB` gzip | `v0.3.0` | `loro`, `iroh`, `BEP 52` COBs/A-V; DOM + Canvas2D PTY client. |
 | `srx-voice`, `srx-computer` | `10–15 MB` VAD / Lazy (`0 MB`) | `v0.4.0` | `Parakeet` wakes on speech; pure-Rust 3-OS AX + emulator pane. |
 | `srx-wasm`, `srx-cluster` | `<25 MB` / `<50 MB` idle | `v0.4.0` | AOT `WASI 0.3`; K8s crates stay walled inside `srx-cluster`. |
 
@@ -193,7 +223,7 @@ Full budget details live in [design/architecture.md](./design/architecture.md).
 </details>
 
 <details>
-<summary><strong>Accepted Architecture Decisions (8 ADRs)</strong></summary>
+<summary><strong>Accepted Architecture Decisions (12 ADRs)</strong></summary>
 
 Each external library sits behind a first-party Sharbh trait in [adr/README.md](./adr/README.md):
 
@@ -207,6 +237,10 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 | [ADR-0006](./adr/0006-transport.md) | Patched `opencode-ai` (`MIT`, `.no_auth()`) | Multi-provider LLM transport behind `srx-llm`. |
 | [ADR-0007](./adr/0007-sandbox.md) | `WASI 0.3` (`wasmtime >= 48.0.12` LTS) | AOT extensions (`psychoscript` cut from core). |
 | [ADR-0008](./adr/0008-microvm.md) | Out-of-process `microsoft/nvx` (`MIT`, `Interop`) | Optional Windows WHP and Linux KVM `Tier1MicroVm` backend. |
+| [ADR-0009](./adr/0009-shulini.md) | Two-Track isolation (`srx-sn`, `srx-sbc`) | Separates Track A Rust ADE from Track B `Shulni` and `Prangri` wings. |
+| [ADR-0010](./adr/0010-pqc.md) | `ring` + `libcrux-ml-kem` + `srx-pqc-sys` | Hybrid PQC TLS 1.3 (`X25519MLKEM768`) and external `-fno-lto` archive. |
+| [ADR-0011](./adr/0011-inference.md) | Local-first hybrid LLM routing | `srxd`-owned leases, Phase 1 `Interop`, gated Phase 2 `srx-llm-local`. |
+| [ADR-0012](./adr/0012-font.md) | Zero-dependency `srx-font` (`MIT`) | Clean-room `Normal`, `Mono`, and `Symbols` Nerd Font TTFs and patcher. |
 
 </details>
 
@@ -226,6 +260,7 @@ Key security invariants:
 
 * **Scoped credential proxy:** `ScopedReverseProxy` is the default. It injects tokens only on pinned routes while child tools keep native OS TLS roots. Operators may enable local-CA MITM explicitly.
 * **Action-scoped taint gates:** Untrusted reads mark data spans. `Cedar` blocks tainted shell, plugin, protected-path write, and unpinned network actions across every egress tier without explicit approval.
+* **Hybrid post-quantum trust plane:** Track A pairs `ring` with `libcrux-ml-kem` for `X25519MLKEM768` TLS 1.3 and keeps cryptographic code inside the external `-fno-lto` `srx-pqc-sys` archive ([ADR-0010](./adr/0010-pqc.md)).
 * **Honest OS sandbox limits:** macOS `Seatbelt` and older Linux kernels cannot enforce strict kernel airgap alone. `srx doctor` reports `BestEffort` instead of silent downgrade.
 * **Hash-chained local audit ledgers:** Isolated SQLite databases separate kernel state, append-only hash-chained audit logs, search indexes, and rebuildable caches. Details live in [specs/sandbox.md](./specs/sandbox.md) and [features/freeze.md](./features/freeze.md).
 
@@ -265,7 +300,7 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-ar
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs **Sharbh (`sr` / `srx`, center)** with two private wing repositories: [**Prangri**](https://github.com/SharbhDev/prangri) (`pg`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://github.com/SharbhDev/shulni) (`sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for X, YouTube, Instagram, Threads, and LinkedIn brand kits.
+The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pg`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://shulni.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for X, YouTube, Instagram, Threads, and LinkedIn brand kits.
 
 ---
 
@@ -275,10 +310,10 @@ The **Sharbh Trinity** pairs **Sharbh (`sr` / `srx`, center)** with two private 
 | :--- | :--- |
 | [principles/README.md](./principles/README.md) | Fifteen normative core principles (`P-01`–`P-15`), Rank 1–4 precedence, and literature backing. |
 | [design/roadmap.md](./design/roadmap.md) | `v0.1.0`–`v1.0.0` crate partition, exit gates, and pre-kickoff freeze checklist. |
-| [specs/README.md](./specs/README.md) | Nine normative Rust crate specifications, workspace DAG, and config map. |
+| [specs/README.md](./specs/README.md) | Ten normative Rust crate specifications, workspace DAG, and config map. |
 | [design/architecture.md](./design/architecture.md) | Master system architecture, CUJs, alternatives, NFRs, and file-by-file plan. |
 | [features/matrix.md](./features/matrix.md) | Cross-ADE feature matrix, token-overhead matrix, and auth-rotation matrix. |
-| [adr/README.md](./adr/README.md) | Eight accepted Architecture Decision Records and exit triggers. |
+| [adr/README.md](./adr/README.md) | Twelve accepted Architecture Decision Records and exit triggers. |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, Mermaid standard, and ASD-STE100 rules. |
 
 <details>
