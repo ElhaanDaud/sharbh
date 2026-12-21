@@ -13,10 +13,29 @@ use srx_kernel::{
 };
 use std::path::Path;
 use std::sync::Mutex;
+use subtle::ConstantTimeEq as _;
 use uuid::Uuid;
 
 /// Maximum rows returned by [`AuditStore::recent_events`].
 pub const MAX_RECENT_AUDIT_EVENTS: usize = 256;
+/// Maximum permitted `payload_jcs` size for one audit event (`1 MiB`).
+pub const MAX_AUDIT_PAYLOAD_BYTES: usize = 1024 * 1024;
+/// Maximum permitted `ext_jcs` size for one audit event or receipt (`64 KiB`).
+pub const MAX_AUDIT_EXT_JCS_BYTES: usize = 64 * 1024;
+
+fn checked_i64(field: &str, value: u64) -> Result<i64, KernelError> {
+    i64::try_from(value)
+        .map_err(|_| KernelError::Storage(format!("{field} exceeds i64::MAX ({value})")))
+}
+
+fn require_clean_text(field: &str, value: &str) -> Result<(), KernelError> {
+    if value.trim().is_empty() || value.chars().any(char::is_control) {
+        return Err(KernelError::Storage(format!(
+            "{field} must be non-empty and free of control characters"
+        )));
+    }
+    Ok(())
+}
 
 /// Single-writer SQLite adapter for append-only `srx-audit.db`.
 pub struct AuditStore {
@@ -27,8 +46,7 @@ pub struct AuditStore {
 impl AuditStore {
     /// Opens or initializes an on-disk `srx-audit.db` file with append-only `ABORT` triggers.
     pub fn open(path: &Path, breaker_cfg: BreakerConfig) -> Result<Self, KernelError> {
-        let conn = open_db_nofollow(path)
-            .map_err(|e| KernelError::Storage(format!("open audit db failed: {e}")))?;
+        let conn = open_db_nofollow(path)?;
         Self::init(conn, false, breaker_cfg)
     }
 
@@ -36,20 +54,7 @@ impl AuditStore {
     ///
     /// Rejects missing files, symlinks, non-regular files, and uninitialized or future schemas.
     pub fn open_read_only(path: &Path) -> Result<Self, KernelError> {
-        if path.to_string_lossy().chars().any(char::is_control) {
-            return Err(KernelError::Storage(
-                "audit db path contains control characters".to_owned(),
-            ));
-        }
-        let meta = std::fs::symlink_metadata(path)
-            .map_err(|e| KernelError::Storage(format!("stat audit db failed: {e}")))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(KernelError::Storage(
-                "audit db path must be a regular non-symlink file".to_owned(),
-            ));
-        }
-        let conn = open_db_read_only_nofollow(path)
-            .map_err(|e| KernelError::Storage(format!("open audit db read-only failed: {e}")))?;
+        let conn = open_db_read_only_nofollow(path)?;
         conn.pragma_update(None, "query_only", "ON")
             .map_err(|e| KernelError::Storage(format!("set query_only pragma failed: {e}")))?;
         conn.busy_timeout(std::time::Duration::from_millis(2000))
@@ -372,6 +377,17 @@ impl AuditStore {
         entry: &AuditOutboxEntry,
         ext_jcs: &str,
     ) -> Result<AuditEvent, KernelError> {
+        require_clean_text("actor", &entry.actor)?;
+        if entry.payload_jcs.len() > MAX_AUDIT_PAYLOAD_BYTES {
+            return Err(KernelError::Storage(format!(
+                "audit payload_jcs exceeds {MAX_AUDIT_PAYLOAD_BYTES} bytes"
+            )));
+        }
+        if ext_jcs.len() > MAX_AUDIT_EXT_JCS_BYTES {
+            return Err(KernelError::Storage(format!(
+                "audit ext_jcs exceeds {MAX_AUDIT_EXT_JCS_BYTES} bytes"
+            )));
+        }
         let norm_ext = normalize_ext_jcs(ext_jcs)?;
         let mut conn = self.lock()?;
         let tx = conn
@@ -632,13 +648,13 @@ impl AuditStore {
                 input.output_digest.as_ref().map(|d| d.0.as_slice()),
                 input.exit_code.map(i64::from),
                 i64::from(input.availability_hold),
-                input.duration_ms as i64,
-                input.llm_ms as i64,
-                input.remote_compute_ms as i64,
-                input.queue_ms as i64,
-                input.human_wait_ms as i64,
-                input.local_tool_ms as i64,
-                input.cost_micro_usd.0 as i64,
+                checked_i64("duration_ms", input.duration_ms)?,
+                checked_i64("llm_ms", input.llm_ms)?,
+                checked_i64("remote_compute_ms", input.remote_compute_ms)?,
+                checked_i64("queue_ms", input.queue_ms)?,
+                checked_i64("human_wait_ms", input.human_wait_ms)?,
+                checked_i64("local_tool_ms", input.local_tool_ms)?,
+                checked_i64("cost_micro_usd", input.cost_micro_usd.0)?,
                 norm_ext,
                 prev_hash.as_slice(),
                 row_hash.as_slice(),
@@ -915,6 +931,9 @@ impl AuditLedger for AuditStore {
     }
 
     fn verify_chain(&self, from_seq: u64, to_seq: Option<u64>) -> Result<u64, KernelError> {
+        if from_seq > i64::MAX as u64 {
+            return Err(KernelError::Storage("from_seq exceeds i64::MAX".to_owned()));
+        }
         if to_seq.is_some_and(|end| from_seq > end) {
             return Ok(0);
         }
@@ -932,7 +951,7 @@ impl AuditLedger for AuditStore {
             bytes_to_32(&b)?
         };
 
-        let upper = to_seq.unwrap_or(i64::MAX as u64);
+        let upper = to_seq.unwrap_or(i64::MAX as u64).min(i64::MAX as u64);
         let mut stmt = conn
             .prepare(
                 "SELECT seq, event_id, category, actor, payload_jcs, ext_jcs, prev_row_hash, row_hash, created_ns
@@ -966,7 +985,7 @@ impl AuditLedger for AuditStore {
             }
             let prev = bytes_to_32(&prev_b)?;
             let stored = bytes_to_32(&row_b)?;
-            if prev != expected_prev {
+            if !bool::from(prev.ct_eq(&expected_prev)) {
                 return Err(KernelError::Storage(format!(
                     "hash chain prev_row_hash mismatch at seq {seq}"
                 )));
@@ -981,7 +1000,7 @@ impl AuditLedger for AuditStore {
                 created_ns,
             )?;
             let computed = compute_row_hash(&prev, &jcs);
-            if computed != stored {
+            if !bool::from(computed.ct_eq(&stored)) {
                 return Err(KernelError::Storage(format!(
                     "hash chain row_hash mismatch at seq {seq}"
                 )));
@@ -1040,9 +1059,12 @@ impl BreakerLedger for AuditStore {
         generation: Generation,
         now_ns: i64,
     ) -> Result<BreakerState, KernelError> {
-        let conn = self.lock()?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin record_attempt tx: {e}")))?;
         let scope = format!("{}:g{}", task_id.0, generation.0);
-        let (prev_status, prev) = Self::latest_breaker(&conn, &scope, BreakerKind::AttemptCap)?
+        let (prev_status, prev) = Self::latest_breaker(&tx, &scope, BreakerKind::AttemptCap)?
             .map(|(s, v, _)| (s, v))
             .unwrap_or((BreakerStatus::Closed, 0.0));
         let next = prev + 1.0;
@@ -1052,8 +1074,8 @@ impl BreakerLedger for AuditStore {
         } else {
             BreakerStatus::Closed
         };
-        Self::append_breaker_event(
-            &conn,
+        let state = Self::append_breaker_event(
+            &tx,
             &scope,
             BreakerKind::AttemptCap,
             status,
@@ -1062,7 +1084,10 @@ impl BreakerLedger for AuditStore {
             next as u32,
             json!({"delta": 1}),
             now_ns,
-        )
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit record_attempt tx: {e}")))?;
+        Ok(state)
     }
 
     fn record_spend(
@@ -1072,12 +1097,15 @@ impl BreakerLedger for AuditStore {
         cost: MicroUsd,
         now_ns: i64,
     ) -> Result<Vec<BreakerState>, KernelError> {
-        let conn = self.lock()?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin record_spend tx: {e}")))?;
         let task_scope = task_id.0.to_string();
         let camp_scope = campaign_id.0.to_string();
 
         let (prev_task_status, prev_task) =
-            Self::latest_breaker(&conn, &task_scope, BreakerKind::TaskUsdCap)?
+            Self::latest_breaker(&tx, &task_scope, BreakerKind::TaskUsdCap)?
                 .map(|(s, v, _)| (s, v))
                 .unwrap_or((BreakerStatus::Closed, 0.0));
         let next_task = prev_task + cost.0 as f64;
@@ -1088,7 +1116,7 @@ impl BreakerLedger for AuditStore {
             BreakerStatus::Closed
         };
         let t_state = Self::append_breaker_event(
-            &conn,
+            &tx,
             &task_scope,
             BreakerKind::TaskUsdCap,
             task_status,
@@ -1100,7 +1128,7 @@ impl BreakerLedger for AuditStore {
         )?;
 
         let (prev_camp_status, prev_camp) =
-            Self::latest_breaker(&conn, &camp_scope, BreakerKind::CampaignUsdCap)?
+            Self::latest_breaker(&tx, &camp_scope, BreakerKind::CampaignUsdCap)?
                 .map(|(s, v, _)| (s, v))
                 .unwrap_or((BreakerStatus::Closed, 0.0));
         let next_camp = prev_camp + cost.0 as f64;
@@ -1111,7 +1139,7 @@ impl BreakerLedger for AuditStore {
             BreakerStatus::Closed
         };
         let c_state = Self::append_breaker_event(
-            &conn,
+            &tx,
             &camp_scope,
             BreakerKind::CampaignUsdCap,
             camp_status,
@@ -1122,6 +1150,8 @@ impl BreakerLedger for AuditStore {
             now_ns,
         )?;
 
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit record_spend tx: {e}")))?;
         Ok(vec![t_state, c_state])
     }
 
@@ -1132,10 +1162,13 @@ impl BreakerLedger for AuditStore {
         reason: &str,
         now_ns: i64,
     ) -> Result<BreakerState, KernelError> {
-        let conn = self.lock()?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin record_fault tx: {e}")))?;
         let scope = campaign_id.0.to_string();
         let (prev_status, prev_val, prev_samples) = Self::latest_breaker(
-            &conn,
+            &tx,
             &scope,
             BreakerKind::SystemicFaultStreak,
         )?
@@ -1159,8 +1192,8 @@ impl BreakerLedger for AuditStore {
         } else {
             BreakerStatus::Closed
         };
-        Self::append_breaker_event(
-            &conn,
+        let state = Self::append_breaker_event(
+            &tx,
             &scope,
             BreakerKind::SystemicFaultStreak,
             status,
@@ -1169,19 +1202,25 @@ impl BreakerLedger for AuditStore {
             prev_samples + 1,
             json!({"reason": reason}),
             now_ns,
-        )
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit record_fault tx: {e}")))?;
+        Ok(state)
     }
 
     fn clear_fault_streak(&self, campaign_id: CampaignId, now_ns: i64) -> Result<(), KernelError> {
-        let conn = self.lock()?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin clear_fault_streak tx: {e}")))?;
         let scope = campaign_id.0.to_string();
         if let Some((BreakerStatus::Open, _, _)) =
-            Self::latest_breaker(&conn, &scope, BreakerKind::SystemicFaultStreak)?
+            Self::latest_breaker(&tx, &scope, BreakerKind::SystemicFaultStreak)?
         {
             return Err(KernelError::BreakerOpen(BreakerKind::SystemicFaultStreak));
         }
         Self::append_breaker_event(
-            &conn,
+            &tx,
             &scope,
             BreakerKind::SystemicFaultStreak,
             BreakerStatus::Closed,
@@ -1191,6 +1230,8 @@ impl BreakerLedger for AuditStore {
             json!({"event": "clean_reset"}),
             now_ns,
         )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit clear_fault_streak tx: {e}")))?;
         Ok(())
     }
 
@@ -1200,21 +1241,24 @@ impl BreakerLedger for AuditStore {
         clean: bool,
         now_ns: i64,
     ) -> Result<BreakerState, KernelError> {
-        let conn = self.lock()?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin record_task_outcome tx: {e}")))?;
         let scope = campaign_id.0.to_string();
         let already_open = matches!(
-            Self::latest_breaker(&conn, &scope, BreakerKind::RollingCleanRate)?,
+            Self::latest_breaker(&tx, &scope, BreakerKind::RollingCleanRate)?,
             Some((BreakerStatus::Open, _, _))
         );
-        let mut stmt = conn
-            .prepare(
-                "SELECT delta_jcs FROM breaker_events
-                 WHERE scope_id = ?1 AND kind = 'RollingCleanRate'
-                 ORDER BY seq DESC LIMIT ?2",
-            )
-            .map_err(|e| KernelError::Storage(format!("prepare clean window: {e}")))?;
-        let past: Vec<String> = stmt
-            .query_map(
+        let past: Vec<String> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT delta_jcs FROM breaker_events
+                     WHERE scope_id = ?1 AND kind = 'RollingCleanRate'
+                     ORDER BY seq DESC LIMIT ?2",
+                )
+                .map_err(|e| KernelError::Storage(format!("prepare clean window: {e}")))?;
+            stmt.query_map(
                 params![
                     scope,
                     i64::from(self.breaker_cfg.rolling_window_n.saturating_sub(1))
@@ -1223,7 +1267,8 @@ impl BreakerLedger for AuditStore {
             )
             .map_err(|e| KernelError::Storage(format!("query clean window: {e}")))?
             .filter_map(Result::ok)
-            .collect();
+            .collect()
+        };
 
         let mut total = 1u32;
         let mut clean_count = u32::from(clean);
@@ -1253,8 +1298,8 @@ impl BreakerLedger for AuditStore {
         } else {
             BreakerStatus::Closed
         };
-        Self::append_breaker_event(
-            &conn,
+        let state = Self::append_breaker_event(
+            &tx,
             &scope,
             BreakerKind::RollingCleanRate,
             status,
@@ -1263,7 +1308,10 @@ impl BreakerLedger for AuditStore {
             total,
             json!({"clean": clean}),
             now_ns,
-        )
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit record_task_outcome tx: {e}")))?;
+        Ok(state)
     }
 
     fn operator_reset(
@@ -1274,7 +1322,13 @@ impl BreakerLedger for AuditStore {
         reason: &str,
         now_ns: i64,
     ) -> Result<BreakerState, KernelError> {
-        let conn = self.lock()?;
+        require_clean_text("scope_id", scope_id)?;
+        require_clean_text("actor", actor)?;
+        require_clean_text("reason", reason)?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin operator_reset tx: {e}")))?;
         let threshold = match kind {
             BreakerKind::AttemptCap => f64::from(self.breaker_cfg.attempt_cap),
             BreakerKind::TaskUsdCap => self.breaker_cfg.task_usd_cap.0 as f64,
@@ -1282,8 +1336,8 @@ impl BreakerLedger for AuditStore {
             BreakerKind::SystemicFaultStreak => f64::from(self.breaker_cfg.systemic_fault_streak),
             BreakerKind::RollingCleanRate => self.breaker_cfg.rolling_clean_rate_min,
         };
-        Self::append_breaker_event(
-            &conn,
+        let state = Self::append_breaker_event(
+            &tx,
             scope_id,
             kind,
             BreakerStatus::Closed,
@@ -1292,7 +1346,10 @@ impl BreakerLedger for AuditStore {
             0,
             json!({"operator_reset": true, "actor": actor, "reason": reason}),
             now_ns,
-        )
+        )?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit operator_reset tx: {e}")))?;
+        Ok(state)
     }
 }
 

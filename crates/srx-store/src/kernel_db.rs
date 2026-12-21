@@ -272,22 +272,19 @@ fn validate_rel_intent_path(rel_path: &str) -> Result<(), KernelError> {
     if rel_path.trim().is_empty()
         || rel_path.len() > 1_024
         || rel_path.contains(':')
+        || rel_path.contains('\\')
         || rel_path.chars().any(char::is_control)
     {
         return Err(KernelError::Storage(
-            "file_edit_intents rel_path must be non-empty, <= 1024 bytes, and free of ':' or control chars".to_owned(),
+            "file_edit_intents rel_path must be non-empty, <= 1024 bytes, and free of ':', '\\', or control chars".to_owned(),
         ));
     }
-    if rel_path.starts_with('/') || rel_path.starts_with('\\') {
+    if rel_path.starts_with('/') {
         return Err(KernelError::Storage(
             "file_edit_intents rel_path must be relative".to_owned(),
         ));
     }
-    if rel_path
-        .replace('\\', "/")
-        .split('/')
-        .any(|seg| seg == "..")
-    {
+    if rel_path.split('/').any(|seg| seg == "..") {
         return Err(KernelError::Storage(
             "file_edit_intents rel_path must not contain '..'".to_owned(),
         ));
@@ -347,8 +344,7 @@ impl KernelStore {
 
     /// Opens or initializes an on-disk `srx-kernel.db` file using `now_ns` for migration backfill.
     pub fn open_at(path: &Path, now_ns: i64) -> Result<Self, KernelError> {
-        let conn = open_db_nofollow(path)
-            .map_err(|e| KernelError::Storage(format!("open kernel db failed: {e}")))?;
+        let conn = open_db_nofollow(path)?;
         Self::init(conn, false, Some(path), now_ns)
     }
 
@@ -917,6 +913,10 @@ impl KernelStore {
         &self,
         limit: usize,
     ) -> Result<Vec<AuditOutboxEntry>, KernelError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let sql_limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let conn = self.lock()?;
         let mut stmt = conn
             .prepare(
@@ -928,7 +928,7 @@ impl KernelStore {
             )
             .map_err(|e| KernelError::Storage(format!("prepare outbox query failed: {e}")))?;
         let rows = stmt
-            .query_map(params![limit as i64], |row| {
+            .query_map(params![sql_limit], |row| {
                 let seq: i64 = row.get(0)?;
                 let eid: Vec<u8> = row.get(1)?;
                 let cat: String = row.get(2)?;
@@ -953,6 +953,19 @@ impl KernelStore {
             });
         }
         Ok(out)
+    }
+
+    /// Returns the count of unmirrored `audit_outbox` rows without loading payloads into memory.
+    pub fn unmirrored_outbox_count(&self) -> Result<u64, KernelError> {
+        let conn = self.lock()?;
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM audit_outbox WHERE mirrored_ns IS NULL",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("count unmirrored outbox failed: {e}")))?;
+        Ok(u64::try_from(count).unwrap_or(0))
     }
 
     /// Marks one outbox entry mirrored into `srx-audit.db`.

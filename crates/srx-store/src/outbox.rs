@@ -3,6 +3,9 @@
 use crate::{AuditStore, KernelStore};
 use srx_kernel::{AuditLedger, KernelError, OutboxRelay};
 
+/// Maximum number of `audit_outbox` entries drained in one batch.
+pub const MAX_OUTBOX_DRAIN_BATCH: usize = 4_096;
+
 /// Single-threaded relay draining unmirrored `audit_outbox` entries into `srx-audit.db`.
 pub struct SqliteOutboxRelay<'a> {
     kernel: &'a KernelStore,
@@ -18,7 +21,11 @@ impl<'a> SqliteOutboxRelay<'a> {
 
 impl OutboxRelay for SqliteOutboxRelay<'_> {
     fn drain_batch(&self, limit: usize, now_ns: i64) -> Result<u64, KernelError> {
-        let entries = self.kernel.unmirrored_outbox_entries(limit)?;
+        if limit == 0 {
+            return Ok(0);
+        }
+        let bounded = limit.min(MAX_OUTBOX_DRAIN_BATCH);
+        let entries = self.kernel.unmirrored_outbox_entries(bounded)?;
         let mut drained = 0u64;
         for entry in entries {
             self.audit.append_idempotent(&entry)?;
@@ -29,7 +36,6 @@ impl OutboxRelay for SqliteOutboxRelay<'_> {
     }
 
     fn pending_count(&self) -> Result<u64, KernelError> {
-        let pending = self.kernel.unmirrored_outbox_entries(usize::MAX)?;
-        Ok(pending.len() as u64)
+        self.kernel.unmirrored_outbox_count()
     }
 }
