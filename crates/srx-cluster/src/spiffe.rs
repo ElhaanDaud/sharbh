@@ -8,6 +8,8 @@ use subtle::ConstantTimeEq;
 
 /// Maximum byte length of a validated SPIFFE URI.
 pub const MAX_SPIFFE_ID_BYTES: usize = 256;
+/// Maximum number of pinned SPIFFE identities held in one registry.
+pub const MAX_SPIFFE_PINS: usize = 1_024;
 
 /// Validated exact `spiffe://<trust-domain>/<workload-path>` identifier.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -40,9 +42,15 @@ impl SpiffeId {
             )));
         };
         if trust_domain.is_empty()
-            || !trust_domain
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
+            || !trust_domain.split('.').all(|label| {
+                !label.is_empty()
+                    && label.len() <= 63
+                    && !label.starts_with('-')
+                    && !label.ends_with('-')
+                    && label
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            })
         {
             return Err(HoldReason::SpiffeIdentityMismatch(format!(
                 "invalid trust domain in SPIFFE ID '{raw}'"
@@ -90,6 +98,11 @@ impl SpiffePinRegistry {
         if svid_sha256 == [0u8; 32] {
             return Err(HoldReason::SpiffeUnpinned(
                 "refusing all-zero SVID digest pin".to_owned(),
+            ));
+        }
+        if !self.pins.contains_key(&spiffe_id) && self.pins.len() >= MAX_SPIFFE_PINS {
+            return Err(HoldReason::SpiffeUnpinned(
+                "SPIFFE pin registry capacity exceeded".to_owned(),
             ));
         }
         self.pins.insert(spiffe_id, svid_sha256);

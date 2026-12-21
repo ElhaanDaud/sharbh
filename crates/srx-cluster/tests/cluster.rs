@@ -228,3 +228,85 @@ fn k8s_job_target_enforces_hardening_spiffe_image_pin_and_platform()
     );
     Ok(())
 }
+
+#[test]
+fn cluster_hardening_rejects_bad_images_quantities_runtime_class_and_spiffe_domains()
+-> Result<(), Box<dyn std::error::Error>> {
+    let spiffe_str = "spiffe://sharbh.internal/ns/srx/sa/worker";
+    let mut pins = SpiffePinRegistry::new();
+    pins.pin(SpiffeId::parse(spiffe_str)?, digest(0xCC))?;
+    let target = K8sJobTarget::new(pins);
+    let mut fsm = ClusterOfflineFsm::new();
+    let tenant = TenantId::parse("tenant-one")?;
+
+    let good_digest = "a".repeat(64);
+    for bad_img in [
+        format!("@sha256:{good_digest}"),
+        format!("ghcr.io/sharbhdev/worker@sha256:{}", "A".repeat(64)),
+        format!("ghcr.io/sharbhdev/worker@sha256:{}", "0".repeat(64)),
+        format!("ghcr.io/sharbhdev/worker@sha256:{good_digest}\n"),
+        format!("ghcr.io/sharbhdev/worker @sha256:{good_digest}"),
+    ] {
+        let mut s = sample_spec(tenant.clone(), spiffe_str, digest(0xCC));
+        s.image = bad_img.clone();
+        assert!(
+            matches!(
+                target.prepare_dispatch(&mut fsm, true, true, &s),
+                Err((HOLD_EXIT_CODE, HoldReason::InvalidJobSpec(_)))
+            ),
+            "expected InvalidJobSpec for image {bad_img:?}"
+        );
+    }
+
+    let mut bad_rc = sample_spec(tenant.clone(), spiffe_str, digest(0xCC));
+    bad_rc.runtime_class = "gvisor\n".to_owned();
+    assert!(matches!(
+        target.prepare_dispatch(&mut fsm, true, true, &bad_rc),
+        Err((HOLD_EXIT_CODE, HoldReason::InvalidJobSpec(_)))
+    ));
+
+    for bad_cpu in ["0", "", "-1", "0.0"] {
+        let mut s = sample_spec(tenant.clone(), spiffe_str, digest(0xCC));
+        s.cpu_limit = bad_cpu.to_owned();
+        assert!(
+            matches!(
+                target.prepare_dispatch(&mut fsm, true, true, &s),
+                Err((HOLD_EXIT_CODE, HoldReason::InvalidJobSpec(_)))
+            ),
+            "expected InvalidJobSpec for cpu_limit {bad_cpu:?}"
+        );
+    }
+    for bad_mem in ["0Gi", "100XYZ", ""] {
+        let mut s = sample_spec(tenant.clone(), spiffe_str, digest(0xCC));
+        s.memory_limit = bad_mem.to_owned();
+        assert!(
+            matches!(
+                target.prepare_dispatch(&mut fsm, true, true, &s),
+                Err((HOLD_EXIT_CODE, HoldReason::InvalidJobSpec(_)))
+            ),
+            "expected InvalidJobSpec for memory_limit {bad_mem:?}"
+        );
+    }
+
+    for bad_spiffe in [
+        "spiffe://.evil./ns/a",
+        "spiffe://-bad/ns/a",
+        "spiffe://a..b/ns/a",
+    ] {
+        assert!(
+            matches!(
+                SpiffeId::parse(bad_spiffe),
+                Err(HoldReason::SpiffeIdentityMismatch(_))
+            ),
+            "expected SpiffeIdentityMismatch for {bad_spiffe:?}"
+        );
+    }
+
+    for (cpu, mem) in [("500m", "512Mi"), ("0.5", "1Gi")] {
+        let mut s = sample_spec(tenant.clone(), spiffe_str, digest(0xCC));
+        s.cpu_limit = cpu.to_owned();
+        s.memory_limit = mem.to_owned();
+        assert!(target.prepare_dispatch(&mut fsm, true, true, &s).is_ok());
+    }
+    Ok(())
+}

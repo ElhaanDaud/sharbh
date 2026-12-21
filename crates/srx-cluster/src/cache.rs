@@ -5,9 +5,14 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_proto::TrustRank;
 use std::collections::BTreeMap;
+use subtle::ConstantTimeEq;
 
 /// Ownership marker checked before pruning any cache entry (`CMP-10`).
 pub const CACHE_OWNER_MARKER: &str = "srx-compute-v1";
+/// Maximum entries retained in [`TenantCacheStore`].
+pub const MAX_CACHE_ENTRIES: usize = 4_096;
+/// Maximum byte length allowed for one cached artifact (`16 MiB`).
+pub const MAX_CACHE_ENTRY_BYTES: usize = 16 * 1024 * 1024;
 
 /// Validated tenant identifier (`1..=64` ASCII `[a-z0-9_-]`).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -108,6 +113,16 @@ impl TenantCacheStore {
                 "unexpected cache owner_marker '{owner_marker}'"
             )));
         }
+        if bytes.len() > MAX_CACHE_ENTRY_BYTES {
+            return Err(HoldReason::TenantCacheViolation(format!(
+                "cache entry exceeds {MAX_CACHE_ENTRY_BYTES} byte cap"
+            )));
+        }
+        if !self.entries.contains_key(&key) && self.entries.len() >= MAX_CACHE_ENTRIES {
+            return Err(HoldReason::TenantCacheViolation(format!(
+                "tenant cache exceeded {MAX_CACHE_ENTRIES} entries"
+            )));
+        }
         let digest: [u8; 32] = Sha256::digest(&bytes).into();
         self.entries.insert(
             key,
@@ -136,7 +151,7 @@ impl TenantCacheStore {
             return Ok(None);
         };
         let actual: [u8; 32] = Sha256::digest(&rec.bytes).into();
-        if actual != rec.sha256 {
+        if !bool::from(actual.ct_eq(&rec.sha256)) {
             return Err(HoldReason::TenantCacheViolation(
                 "cached entry SHA-256 mismatch".to_owned(),
             ));

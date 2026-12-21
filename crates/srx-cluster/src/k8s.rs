@@ -56,15 +56,79 @@ fn validate_dns_label(label: &str, name: &str) -> Result<(), HoldReason> {
     Ok(())
 }
 
+const MAX_IMAGE_BYTES: usize = 512;
+const MAX_IMAGE_REPO_BYTES: usize = 256;
+const MAX_QUANTITY_BYTES: usize = 32;
+const VALID_QUANTITY_SUFFIXES: &[&str] = &[
+    "", "m", "k", "M", "G", "T", "P", "E", "Ki", "Mi", "Gi", "Ti", "Pi", "Ei",
+];
+
 fn validate_pinned_image(image: &str) -> Result<(), HoldReason> {
-    let Some((_, digest)) = image.split_once("@sha256:") else {
+    if image.len() > MAX_IMAGE_BYTES
+        || image
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '?' | '#' | '\\'))
+    {
+        return Err(HoldReason::InvalidJobSpec(format!(
+            "invalid image string: '{image}'"
+        )));
+    }
+    let Some((repo, digest)) = image.split_once("@sha256:") else {
         return Err(HoldReason::InvalidJobSpec(format!(
             "image must be pinned with @sha256:<64-hex>: '{image}'"
         )));
     };
-    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if repo.is_empty()
+        || repo.len() > MAX_IMAGE_REPO_BYTES
+        || repo.contains('@')
+        || repo.starts_with('/')
+        || repo.ends_with('/')
+        || repo.contains("//")
+        || repo.contains("..")
+        || !repo
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/' | b':'))
+    {
+        return Err(HoldReason::InvalidJobSpec(format!(
+            "invalid image repository in '{image}'"
+        )));
+    }
+    if digest.len() != 64
+        || !digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        || digest.bytes().all(|b| b == b'0')
+    {
         return Err(HoldReason::InvalidJobSpec(format!(
             "invalid sha256 image digest in '{image}'"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_k8s_quantity(raw: &str, name: &str) -> Result<(), HoldReason> {
+    if raw.is_empty()
+        || raw.len() > MAX_QUANTITY_BYTES
+        || raw.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(HoldReason::InvalidJobSpec(format!(
+            "invalid K8s quantity for {name}: '{raw}'"
+        )));
+    }
+    let num_end = raw
+        .bytes()
+        .take_while(|b| b.is_ascii_digit() || *b == b'.')
+        .count();
+    let num = &raw[..num_end];
+    let suffix = &raw[num_end..];
+    if num.is_empty()
+        || num == "."
+        || num.bytes().filter(|b| *b == b'.').count() > 1
+        || !num.bytes().any(|b| matches!(b, b'1'..=b'9'))
+        || !VALID_QUANTITY_SUFFIXES.contains(&suffix)
+    {
+        return Err(HoldReason::InvalidJobSpec(format!(
+            "invalid K8s quantity for {name}: '{raw}'"
         )));
     }
     Ok(())
@@ -111,12 +175,9 @@ impl K8sJobTarget {
         validate_dns_label(&spec.job_name, "job_name").map_err(|r| (75, r))?;
         validate_dns_label(&spec.namespace, "namespace").map_err(|r| (75, r))?;
         validate_pinned_image(&spec.image).map_err(|r| (75, r))?;
-        if spec.runtime_class.trim().is_empty() {
-            return Err((
-                75,
-                HoldReason::InvalidJobSpec("runtime_class must be non-empty".to_owned()),
-            ));
-        }
+        validate_dns_label(&spec.runtime_class, "runtime_class").map_err(|r| (75, r))?;
+        validate_k8s_quantity(&spec.cpu_limit, "cpu_limit").map_err(|r| (75, r))?;
+        validate_k8s_quantity(&spec.memory_limit, "memory_limit").map_err(|r| (75, r))?;
         if spec.active_deadline_seconds == 0
             || spec.active_deadline_seconds > MAX_JOB_DEADLINE_SECONDS
         {
