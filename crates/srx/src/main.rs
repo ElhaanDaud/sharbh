@@ -218,6 +218,8 @@ enum WebAction {
         bind: String,
         #[arg(long)]
         root: Option<PathBuf>,
+        #[arg(long)]
+        workspace: Option<PathBuf>,
         #[arg(long = "relay-url")]
         relay_urls: Vec<String>,
         #[arg(long, default_value = "AirgapLocal")]
@@ -629,14 +631,21 @@ fn cmd_web(action: WebAction) -> Result<(), String> {
         WebAction::Serve {
             bind,
             root,
+            workspace,
             relay_urls,
             egress,
             allow_remote,
         } => {
             let egress_tier = parse_egress(&egress)?;
+            let workspace_dir = workspace.or_else(|| std::env::current_dir().ok());
+            let ws_label = workspace_dir
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "none".to_owned());
             let cfg = srx_web::WebSecurityConfig {
                 bind: bind.clone(),
                 root_dir: root,
+                workspace_dir,
                 relay_urls,
                 egress: egress_tier,
                 allow_remote,
@@ -645,7 +654,7 @@ fn cmd_web(action: WebAction) -> Result<(), String> {
             let server = srx_web::WebServer::bind(cfg).map_err(|e| e.to_string())?;
             let addr = server.local_addr();
             println!(
-                "srx-web listening on http://{addr}/ (COOP/COEP, Document CSP connect-src 'self', egress={egress_tier:?})"
+                "srx-web listening on http://{addr}/ (COOP/COEP, Document CSP connect-src 'self', egress={egress_tier:?}, workspace={ws_label})"
             );
             server.serve_forever().map_err(|e| e.to_string())
         }

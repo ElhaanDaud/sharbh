@@ -41,6 +41,7 @@ static ENTROPY_SEQ: AtomicU64 = AtomicU64::new(1);
 pub struct WebSecurityConfig {
     pub bind: String,
     pub root_dir: Option<PathBuf>,
+    pub workspace_dir: Option<PathBuf>,
     pub relay_urls: Vec<String>,
     pub egress: EgressTier,
     pub allow_remote: bool,
@@ -51,6 +52,7 @@ impl Default for WebSecurityConfig {
         Self {
             bind: "127.0.0.1:8443".to_owned(),
             root_dir: None,
+            workspace_dir: None,
             relay_urls: Vec::new(),
             egress: EgressTier::AirgapLocal,
             allow_remote: false,
@@ -562,6 +564,51 @@ impl WebAuthState {
             return false;
         }
         self.sessions.remove(token).is_some()
+    }
+
+    /// Returns the number of active unexpired sessions after pruning expired ones.
+    pub fn active_session_count(&mut self, now_ns: i64) -> usize {
+        self.sessions.retain(|_, s| s.expires_ns > now_ns);
+        self.sessions.len()
+    }
+
+    /// Revokes every active session, triggering `ZeroizeOnDrop` on all session keys.
+    pub fn revoke_all(&mut self) -> usize {
+        let count = self.sessions.len();
+        self.sessions.clear();
+        count
+    }
+
+    /// Mints a single-use `/r/<slug>` invite for an authenticated Operator session (`<= 120 s` TTL).
+    pub fn mint_slug_for_session(
+        &mut self,
+        token: &str,
+        role: PeerRole,
+        ttl_secs: u64,
+        now_ns: i64,
+    ) -> Result<(String, i64), WebError> {
+        let session_role = self
+            .sessions
+            .get(token)
+            .filter(|s| s.expires_ns > now_ns)
+            .map(|s| s.role)
+            .ok_or_else(|| {
+                WebError::Unauthorized("Invalid or expired session token.".to_owned())
+            })?;
+        if session_role != PeerRole::Operator {
+            return Err(WebError::Forbidden(
+                "Only Operator sessions can mint peer invites.".to_owned(),
+            ));
+        }
+        let mut ticket = self.mint_ticket(ttl_secs, None, now_ns)?;
+        if role != ticket.max_role {
+            ticket.max_role = role;
+            let msg = pairing_ticket_signing_bytes(&ticket);
+            ticket.host_sig = self.host_key.sign(&msg).to_bytes();
+        }
+        let expires_ns = ticket.expires_ns;
+        let slug = self.register_slug(ticket, now_ns)?;
+        Ok((slug, expires_ns))
     }
 
     /// Reports a QR camera abort (`SRX-WEB-E05`) instructing manual paste fallback.

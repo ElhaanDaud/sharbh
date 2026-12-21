@@ -94,6 +94,7 @@ fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
     let cfg = WebSecurityConfig {
         bind: "127.0.0.1:0".to_owned(),
         root_dir: None,
+        workspace_dir: None,
         relay_urls: vec!["https://relay.sharbh.dev".to_owned()],
         egress: EgressTier::InternetRelay,
         allow_remote: false,
@@ -152,6 +153,7 @@ fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
     let airgap_bad = WebSecurityConfig {
         bind: "127.0.0.1:0".to_owned(),
         root_dir: None,
+        workspace_dir: None,
         relay_urls: vec!["https://relay.sharbh.dev".to_owned()],
         egress: EgressTier::AirgapLocal,
         allow_remote: false,
@@ -168,6 +170,7 @@ fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
         let cfg_bad = WebSecurityConfig {
             bind: "127.0.0.1:0".to_owned(),
             root_dir: None,
+            workspace_dir: None,
             relay_urls: vec![bad.to_owned()],
             egress: EgressTier::InternetRelay,
             allow_remote: false,
@@ -183,6 +186,7 @@ fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
     let remote_refused = WebSecurityConfig {
         bind: "0.0.0.0:8443".to_owned(),
         root_dir: None,
+        workspace_dir: None,
         relay_urls: Vec::new(),
         egress: EgressTier::AirgapLocal,
         allow_remote: false,
@@ -653,4 +657,187 @@ fn ver_surf_67_hardening_self_signed_ticket_csrf_smuggling_and_bounds() {
     }
 
     let _ = fs::remove_dir_all(&tmp);
+}
+#[test]
+fn ver_surf_67_workspace_explorer_sticky_policy_invites_and_trinity_css() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let ws = std::env::temp_dir().join(format!("srx-web-ws-{nanos}"));
+    let _ = fs::create_dir_all(ws.join("src"));
+    let _ = fs::create_dir_all(ws.join(".git"));
+    fs::write(ws.join("src/lib.rs"), "pub fn hello() -> u32 { 42 }\n")
+        .unwrap_or_else(|e| panic!("write lib.rs failed: {e}"));
+    fs::write(ws.join(".env"), "SECRET=nope\n")
+        .unwrap_or_else(|e| panic!("write .env failed: {e}"));
+    fs::write(ws.join(".git/config"), "[core]\n")
+        .unwrap_or_else(|e| panic!("write git failed: {e}"));
+
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            workspace_dir: Some(ws.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    // 1. Dynamic /assets/app.css includes srx-icons 10-family Trinity CSS.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let css = send_http(addr, "GET", "/assets/app.css", &[], "");
+    let _ = h.join();
+    assert_eq!(css.status, 200);
+    for needle in [
+        ":root:has(#fam-shulni:checked)",
+        ":root:has(#fam-prangri:checked)",
+        ":root:has(#fam-hc:checked)",
+        ":root:has(#fam-shulni:checked):has(#mode-day:checked)",
+    ] {
+        assert!(css.body.contains(needle), "app.css missing '{needle}'");
+    }
+
+    // 2. Mint + claim Operator session.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let minted = send_http(addr, "POST", "/api/v1/pair/mint", &[], "");
+    let _ = h.join();
+    let mv: Value = serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("{e}"));
+    let claim_body = serde_json::json!({ "ticket": mv["ticket"] }).to_string();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let claimed = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &claim_body,
+    );
+    let _ = h.join();
+    let cv: Value = serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("{e}"));
+    let tok = cv["session_token"].as_str().unwrap_or("").to_owned();
+    let bearer = format!("Bearer {tok}");
+
+    // 3. Tree listing hides .env and .git, shows src/.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let tree = send_http(
+        addr,
+        "GET",
+        "/api/v1/workspace/tree",
+        &[("Authorization", &bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(tree.status, 200);
+    assert!(tree.body.contains("\"src\""));
+    assert!(!tree.body.contains(".env"));
+    assert!(!tree.body.contains(".git"));
+
+    // 4. Safe file preview allowed; traversal / .env / .git/config rejected with 403.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let ok_file = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/file",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"path":"src/lib.rs"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(ok_file.status, 200);
+    assert!(ok_file.body.contains("pub fn hello()"));
+
+    for blocked in ["../etc/passwd", ".env", ".git/config"] {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let bad = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/file",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &bearer),
+            ],
+            &serde_json::json!({ "path": blocked }).to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(bad.status, 403, "expected 403 for {blocked}");
+    }
+
+    // 5. Sticky Cedar policy form keeps submitted action and resource_id.
+    let form_body = format!(
+        "session_token={}&action=ForcePush&resource_id=origin%2Fmain&autonomy=Manual&sandbox=Tier1MicroVm&tainted=1",
+        url_encode(&tok)
+    );
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let sticky = send_http(
+        addr,
+        "POST",
+        "/workspace/policy",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &form_body,
+    );
+    let _ = h.join();
+    assert_eq!(sticky.status, 200);
+    assert!(sticky.body.contains("FORBID"));
+    assert!(sticky.body.contains("value=\"ForcePush\" selected"));
+    assert!(sticky.body.contains("value=\"origin/main\""));
+    assert!(sticky.body.contains("value=\"Manual\" selected"));
+    assert!(sticky.body.contains("value=\"Tier1MicroVm\" selected"));
+
+    // 6. Operator mints single-use /r/<slug> invite; peer claims once; replay fails.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let inv = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/invite",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"role":"Observer","ttl_secs":60}"#,
+    );
+    let _ = h.join();
+    assert_eq!(inv.status, 200);
+    let iv: Value = serde_json::from_str(&inv.body).unwrap_or_else(|e| panic!("{e}"));
+    let handoff = iv["handoff_path"].as_str().unwrap_or("").to_owned();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let claim_slug = send_http(addr, "POST", &handoff, &[], "");
+    let _ = h.join();
+    assert_eq!(claim_slug.status, 200);
+    assert!(claim_slug.body.contains("Role: Observer"));
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let replay = send_http(addr, "POST", &handoff, &[], "");
+    let _ = h.join();
+    assert_eq!(replay.status, 401);
+    assert!(replay.body.contains("SRX-WEB-E02"));
+
+    // 7. Revoke All clears every session.
+    let rev_body = format!("session_token={}", url_encode(&tok));
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let rev = send_http(
+        addr,
+        "POST",
+        "/workspace/revoke-all",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &rev_body,
+    );
+    let _ = h.join();
+    assert_eq!(rev.status, 200);
+    assert!(rev.body.contains("Revoked 2 session(s)"));
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let after = send_http(
+        addr,
+        "GET",
+        "/api/v1/workspace/tree",
+        &[("Authorization", &bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(after.status, 401);
+
+    let _ = fs::remove_dir_all(&ws);
 }

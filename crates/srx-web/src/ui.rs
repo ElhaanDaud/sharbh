@@ -1,13 +1,109 @@
 //! Pure-Rust HTML + CSS workspace UI for `app.sharbh.dev` and loopback `srx web serve`.
 //!
-//! Ships `0 B` JavaScript, zero inline `style=""` attributes, zero cookies, and auto dark/light mode.
+//! Ships `0 B` JavaScript, zero inline `style=""` attributes, zero cookies, auto dark/light mode,
+//! and all 10 symmetric Sharbh Trinity families + High Contrast sourced directly from `srx-icons`.
 
 use crate::security::WebSessionSummary;
+use crate::workspace::{WorkspaceEntry, WorkspaceFileView, parent_rel_dir};
+use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_policy::PolicyDecision;
 use srx_proto::EgressTier;
 
-/// Embedded pure-CSS stylesheet served at `/assets/app.css` (`style-src 'self'`).
-pub const APP_CSS: &str = r#"/* Sharbh Web Workspace (app.sharbh.dev) — 0 B JS · COOP/COEP · Strict CSP */
+/// Canonical 11-family Trinity registry: `(slug, display_name, dark_id, light_id)`.
+pub const TRINITY_FAMILIES: &[(&str, &str, ThemeId, ThemeId)] = &[
+    (
+        "sharbh",
+        "Sharbh",
+        ThemeId::SharbhDark,
+        ThemeId::SharbhLight,
+    ),
+    ("patra", "Patra", ThemeId::PatraDark, ThemeId::PatraLight),
+    (
+        "sandhya",
+        "Sandhya",
+        ThemeId::SandhyaDark,
+        ThemeId::SandhyaLight,
+    ),
+    (
+        "shunya",
+        "Shunya",
+        ThemeId::ShunyaDark,
+        ThemeId::ShunyaLight,
+    ),
+    ("sutra", "Sutra", ThemeId::SutraDark, ThemeId::SutraLight),
+    (
+        "aranya",
+        "Aranya",
+        ThemeId::AranyaDark,
+        ThemeId::AranyaLight,
+    ),
+    (
+        "nalanda",
+        "Nalanda",
+        ThemeId::NalandaDark,
+        ThemeId::NalandaLight,
+    ),
+    (
+        "yantra",
+        "Yantra",
+        ThemeId::YantraDark,
+        ThemeId::YantraLight,
+    ),
+    (
+        "shulni",
+        "Shulni",
+        ThemeId::ShulniDark,
+        ThemeId::ShulniLight,
+    ),
+    (
+        "prangri",
+        "Prangri",
+        ThemeId::PrangriDark,
+        ThemeId::PrangriLight,
+    ),
+    ("hc", "HC", ThemeId::HcDark, ThemeId::HcLight),
+];
+
+/// Sticky form state for the live Cedar policy evaluator panel.
+#[derive(Debug, Clone)]
+pub struct PolicyProbeInput {
+    pub action: String,
+    pub resource_id: String,
+    pub autonomy: String,
+    pub sandbox: String,
+    pub tainted: bool,
+    pub human_approved: bool,
+}
+
+impl Default for PolicyProbeInput {
+    fn default() -> Self {
+        Self {
+            action: "ReadFile".to_owned(),
+            resource_id: ".git/config".to_owned(),
+            autonomy: "PairXp".to_owned(),
+            sandbox: "Tier2OsSandbox".to_owned(),
+            tainted: false,
+            human_approved: false,
+        }
+    }
+}
+
+/// Complete view state rendered on the authenticated workspace page.
+pub struct WorkspaceView<'a> {
+    pub egress: EgressTier,
+    pub session: &'a WebSessionSummary,
+    pub active_sessions: usize,
+    pub workspace_label: &'a str,
+    pub current_dir: &'a str,
+    pub entries: &'a [WorkspaceEntry],
+    pub open_file: Option<&'a WorkspaceFileView>,
+    pub probe_form: &'a PolicyProbeInput,
+    pub decision: Option<(&'a str, &'a PolicyDecision)>,
+    pub minted_invite: Option<(&'a str, i64)>,
+    pub notice: Option<(&'a str, &'a str)>,
+}
+
+const BASE_APP_CSS: &str = r#"/* Sharbh Web Workspace (app.sharbh.dev) — 0 B JS · COOP/COEP · Strict CSP */
 :root {
   color-scheme: light dark;
   --bg: #000000; --panel: #111319; --elev: #181B24; --border: rgba(255,255,255,0.12);
@@ -56,9 +152,9 @@ body {
   position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--border);
   background: var(--panel); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
 }
-.header-inner, .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
-.header-inner { display: flex; align-items: center; justify-content: space-between; min-height: 60px; gap: 0.75rem; }
-.brand { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 800; letter-spacing: 0.08em; font-size: 0.92rem; color: var(--ink); text-decoration: none; }
+.header-inner, .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
+.header-inner { display: flex; align-items: center; justify-content: space-between; min-height: 60px; gap: 0.75rem; flex-wrap: wrap; }
+.brand { display: inline-flex; align-items: center; gap: 0.55rem; font-weight: 800; letter-spacing: 0.08em; font-size: 0.92rem; color: var(--ink); text-decoration: none; }
 .badge {
   display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.18rem 0.6rem;
   border-radius: 999px; border: 1px solid var(--border); background: var(--elev);
@@ -79,47 +175,173 @@ body {
 :root:has(#mode-day:checked) .mode-opt[for="mode-day"],
 :root:has(#mode-auto:checked) .mode-opt[for="mode-auto"],
 :root:has(#mode-night:checked) .mode-opt[for="mode-night"] { background: var(--cta-bg); color: var(--cta-ink); }
-.wrap { padding: 2rem 20px 4rem; }
-.hero { margin-bottom: 1.8rem; }
-h1 { font-size: clamp(1.9rem, 4vw, 2.75rem); letter-spacing: -0.03em; margin: 0.45rem 0 0.55rem; line-height: 1.1; }
-h2 { font-size: 1.18rem; margin: 0 0 0.6rem; letter-spacing: -0.015em; }
-p { margin: 0 0 0.8rem; color: var(--prose); }
+.fam-bar { display: flex; flex-wrap: wrap; gap: 0.36rem; margin: 0.9rem 0 1.35rem; }
+.fam-pill {
+  display: inline-flex; align-items: center; gap: 0.36rem; padding: 0.28rem 0.68rem;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--panel);
+  color: var(--prose); font-size: 0.76rem; font-weight: 640; cursor: pointer;
+}
+.fam-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(148,163,184,0.5); }
+.fam-dot--sharbh { background: linear-gradient(135deg, #000000 50%, #DEC2A3 50%); }
+.wrap { padding: 1.8rem 20px 4rem; }
+.hero { margin-bottom: 1.4rem; }
+h1 { font-size: clamp(1.85rem, 3.8vw, 2.65rem); letter-spacing: -0.03em; margin: 0.45rem 0 0.55rem; line-height: 1.1; }
+h2 { font-size: 1.14rem; margin: 0 0 0.55rem; letter-spacing: -0.015em; }
+p { margin: 0 0 0.75rem; color: var(--prose); }
 .grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
-@media (min-width: 820px) { .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 860px) { .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ws-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); margin-bottom: 1rem; }
+@media (min-width: 920px) { .ws-grid { grid-template-columns: 310px minmax(0, 1fr); } }
 .card {
-  background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 1.25rem 1.35rem;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 1.2rem 1.3rem;
 }
 .card-hi { border-color: var(--border-hi); }
-.pills { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.7rem 0; }
-label.field-lbl { display: block; font-size: 0.78rem; font-weight: 700; color: var(--ink); margin: 0.75rem 0 0.3rem; }
+.card-spacer { margin-top: 1rem; }
+.pills { display: flex; flex-wrap: wrap; gap: 0.42rem; margin: 0.65rem 0; align-items: center; }
+label.field-lbl { display: block; font-size: 0.78rem; font-weight: 700; color: var(--ink); margin: 0.7rem 0 0.28rem; }
 input[type="text"], select, textarea {
   width: 100%; border-radius: 10px; border: 1px solid var(--border); background: var(--bg);
-  color: var(--ink); padding: 0.6rem 0.75rem; font-family: var(--font-mono); font-size: 0.84rem;
+  color: var(--ink); padding: 0.58rem 0.72rem; font-family: var(--font-mono); font-size: 0.84rem;
 }
 textarea { min-height: 120px; resize: vertical; }
-.row { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.check-row { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0.8rem 0; font-size: 0.84rem; color: var(--prose); }
+.row { display: grid; gap: 0.7rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.check-row { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0.75rem 0; font-size: 0.84rem; color: var(--prose); }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
-  padding: 0.62rem 1.2rem; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--elev); color: var(--ink); font-weight: 660; font-size: 0.88rem; cursor: pointer;
-  text-decoration: none; font-family: var(--font-sans);
+  padding: 0.56rem 1.12rem; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--elev); color: var(--ink); font-weight: 660; font-size: 0.85rem; cursor: pointer;
+  text-decoration: none; font-family: var(--font-sans); white-space: nowrap;
 }
 .btn-primary { background: var(--cta-bg); color: var(--cta-ink); border-color: transparent; }
 .btn-danger { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
-.btn-row { display: flex; flex-wrap: wrap; gap: 0.65rem; margin-top: 1rem; align-items: center; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.85rem; align-items: center; }
+.file-list { display: flex; flex-direction: column; gap: 0.22rem; max-height: 440px; overflow-y: auto; margin-top: 0.6rem; }
+.file-form { margin: 0; }
+.file-row {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  padding: 0.36rem 0.6rem; border-radius: 8px; border: 1px solid transparent;
+  background: transparent; color: var(--prose); font-family: var(--font-mono); font-size: 0.8rem;
+  cursor: pointer; text-align: left;
+}
+.file-row:hover { background: var(--elev); border-color: var(--border); color: var(--ink); }
+.file-row--dir { color: var(--accent-hi); font-weight: 700; }
+.file-size { color: var(--muted); font-size: 0.72rem; flex-shrink: 0; }
+.code-view {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+  overflow: auto; max-height: 460px; margin-top: 0.6rem; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.5;
+}
+.code-table { width: 100%; border-collapse: collapse; }
+.code-ln { width: 1%; padding: 0 0.7rem; text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--border); vertical-align: top; }
+.code-txt { padding: 0 0.85rem; white-space: pre; color: var(--ink); }
 .alert {
-  padding: 0.85rem 1rem; border-radius: 12px; border: 1px solid var(--border);
+  padding: 0.82rem 1rem; border-radius: 12px; border: 1px solid var(--border);
   background: var(--info-soft); color: var(--ink); margin-bottom: 1rem; font-size: 0.9rem;
 }
 .alert-ok { border-color: var(--ok); background: var(--ok-soft); }
 .alert-bad { border-color: var(--bad); background: var(--bad-soft); }
 .alert-warn { border-color: var(--warn); background: var(--warn-soft); }
-.kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0.38rem 0.75rem; font-size: 0.84rem; }
+.invite-box {
+  padding: 0.78rem 0.95rem; border-radius: 12px; border: 1px solid var(--warn);
+  background: var(--warn-soft); font-family: var(--font-mono); font-size: 0.82rem;
+  margin-top: 0.75rem; word-break: break-all;
+}
+.kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0.36rem 0.75rem; font-size: 0.83rem; }
 .kv dt { color: var(--muted); font-family: var(--font-mono); }
 .kv dd { margin: 0; color: var(--ink); font-family: var(--font-mono); word-break: break-all; }
 .footer { border-top: 1px solid var(--border); padding: 1.2rem 20px; text-align: center; font-size: 0.8rem; color: var(--muted); }
 "#;
+
+fn hex(c: Rgba8) -> String {
+    format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b)
+}
+
+fn rgba(c: Rgba8, alpha: &str) -> String {
+    format!("rgba({}, {}, {}, {alpha})", c.r, c.g, c.b)
+}
+
+fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId) {
+    let chrome = spec_for(id, false).chrome();
+    let is_light = id.polarity() == ThemePolarity::Light;
+    let is_hc = matches!(id, ThemeId::HcDark | ThemeId::HcLight);
+    let panel = if is_light {
+        chrome.bg_recessed
+    } else {
+        chrome.bg_elevated
+    };
+    let elev = if is_light {
+        chrome.bg_elevated
+    } else {
+        chrome.bg_overlay
+    };
+    let border = if is_hc {
+        hex(chrome.border_default)
+    } else {
+        rgba(chrome.border_subtle, "0.30")
+    };
+    let border_hi = if is_hc {
+        if is_light {
+            hex(chrome.fg_primary)
+        } else {
+            hex(chrome.focus_ring)
+        }
+    } else {
+        rgba(chrome.accent_primary, "0.45")
+    };
+    out.push_str(&format!(
+        "{selector} {{\n  color-scheme: {};\n  --bg: {}; --panel: {}; --elev: {}; --border: {border}; --border-hi: {border_hi};\n  --ink: {}; --prose: {}; --muted: {};\n  --accent: {}; --accent-hi: {}; --cta-bg: {}; --cta-ink: {};\n  --ok: {}; --ok-soft: {}; --warn: {}; --warn-soft: {};\n  --bad: {}; --bad-soft: {}; --info: {}; --info-soft: {};\n}}\n",
+        if is_light { "light" } else { "dark" },
+        hex(chrome.bg_canvas),
+        hex(panel),
+        hex(elev),
+        hex(chrome.fg_primary),
+        hex(chrome.fg_secondary),
+        hex(chrome.fg_muted),
+        hex(chrome.accent_primary),
+        hex(chrome.accent_primary),
+        hex(chrome.fg_primary),
+        hex(chrome.fg_inverse),
+        hex(chrome.status_pass),
+        rgba(chrome.status_pass, "0.12"),
+        hex(chrome.status_warn),
+        rgba(chrome.status_warn, "0.12"),
+        hex(chrome.status_fail),
+        rgba(chrome.status_fail, "0.12"),
+        hex(chrome.status_info),
+        rgba(chrome.status_info, "0.12"),
+    ));
+}
+
+/// Builds `/assets/app.css` dynamically from `srx_icons::theme::spec_for` (11 families x 2 polarities).
+pub fn build_app_css() -> String {
+    let mut out = String::from(BASE_APP_CSS);
+    out.push_str("/* --- 10-Family Trinity CSS generated from srx-icons --- */\n");
+    let mut auto_light = String::new();
+    for &(slug, _, dark_id, light_id) in &TRINITY_FAMILIES[1..] {
+        let dark_sel = format!(":root:has(#fam-{slug}:checked)");
+        emit_family_vars(&mut out, &dark_sel, dark_id);
+        let day_sel = format!(":root:has(#fam-{slug}:checked):has(#mode-day:checked)");
+        emit_family_vars(&mut out, &day_sel, light_id);
+        let auto_sel = format!("  :root:has(#fam-{slug}:checked):has(#mode-auto:checked)");
+        emit_family_vars(&mut auto_light, &auto_sel, light_id);
+        let dc = spec_for(dark_id, false).chrome();
+        out.push_str(&format!(
+            ".fam-dot--{slug} {{ background: linear-gradient(135deg, {} 50%, {} 50%); }}\n",
+            hex(dc.bg_canvas),
+            hex(dc.accent_primary)
+        ));
+    }
+    if !auto_light.is_empty() {
+        out.push_str("@media (prefers-color-scheme: light) {\n");
+        out.push_str(&auto_light);
+        out.push_str("}\n");
+    }
+    for &(slug, _, _, _) in TRINITY_FAMILIES {
+        out.push_str(&format!(
+            ":root:has(#fam-{slug}:checked) .fam-pill[for=\"fam-{slug}\"] {{ border-color: var(--border-hi); background: var(--elev); color: var(--ink); }}\n"
+        ));
+    }
+    out
+}
 
 /// Escapes HTML special characters.
 pub fn html_escape(input: &str) -> String {
@@ -137,8 +359,32 @@ pub fn html_escape(input: &str) -> String {
     out
 }
 
+fn family_radios() -> String {
+    let mut out = String::new();
+    for (idx, &(slug, _, _, _)) in TRINITY_FAMILIES.iter().enumerate() {
+        let chk = if idx == 0 { " checked" } else { "" };
+        out.push_str(&format!(
+            "<input class=\"sr-only\" type=\"radio\" name=\"srx-fam\" id=\"fam-{slug}\"{chk}>"
+        ));
+    }
+    out
+}
+
+fn family_bar() -> String {
+    let mut out =
+        String::from("<div class=\"fam-bar\" role=\"group\" aria-label=\"Theme family\">");
+    for &(slug, name, _, _) in TRINITY_FAMILIES {
+        out.push_str(&format!(
+            "<label class=\"fam-pill\" for=\"fam-{slug}\"><span class=\"fam-dot fam-dot--{slug}\"></span>{name}</label>"
+        ));
+    }
+    out.push_str("</div>\n");
+    out
+}
+
 fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
     let egress_label = format!("{egress:?}");
+    let fams = family_radios();
     format!(
         "<!doctype html>\n\
 <html lang=\"en\">\n\
@@ -152,6 +398,7 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-auto\" checked>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-day\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-night\">\n\
+{fams}\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand\" href=\"/\">SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
@@ -212,6 +459,7 @@ pub fn render_pairing_page(
 <span class=\"badge\">Pinned Relays: {relay_count}</span>\
 </div>\
 </section>\n\
+{fbar}\
 {notice_html}\
 <div class=\"grid grid-2\">\n\
 {loopback_card}\
@@ -227,12 +475,13 @@ pub fn render_pairing_page(
 </form>\
 </div>\n\
 </div>\n\
-<div class=\"card\" >\
+<div class=\"card card-spacer\">\
 <h2>Host Node Identity</h2>\
 <dl class=\"kv\"><dt>host_node_id</dt><dd>{}</dd><dt>egress_tier</dt><dd>{:?}</dd><dt>document_csp</dt><dd>connect-src 'self'</dd></dl>\
 </div>\n",
         html_escape(host_node_id_hex),
-        egress
+        egress,
+        fbar = family_bar(),
     );
     page_shell("Pairing", egress, &body)
 }
@@ -257,13 +506,25 @@ pub fn render_slug_page(egress: EgressTier, slug: &str) -> String {
     page_shell("Claim Link", egress, &body)
 }
 
-/// Renders the authenticated workspace with live Cedar policy evaluator and `ZeroizeOnDrop` logout.
-pub fn render_workspace_page(
-    egress: EgressTier,
-    session: &WebSessionSummary,
-    decision: Option<(&str, &PolicyDecision)>,
-) -> String {
-    let decision_html = match decision {
+fn select_opt(val: &str, current: &str) -> String {
+    let sel = if val == current { " selected" } else { "" };
+    format!("<option value=\"{val}\"{sel}>{val}</option>")
+}
+
+/// Renders the authenticated interactive workspace (`explorer`, `code viewer`, sticky `Cedar`, `/r/<slug>` invites).
+pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
+    let tok = html_escape(&view.session.session_token);
+    let cur_dir_esc = html_escape(view.current_dir);
+
+    let notice_html = match view.notice {
+        Some((cls, msg)) => format!(
+            "<div class=\"alert {cls}\"><strong>{}</strong></div>\n",
+            html_escape(msg)
+        ),
+        None => String::new(),
+    };
+
+    let decision_html = match view.decision {
         Some((summary, dec)) => {
             let (cls, label) = if dec.cedar_allow && !dec.cedar_forbid {
                 ("alert-ok", "PERMIT")
@@ -290,88 +551,199 @@ pub fn render_workspace_page(
         None => String::new(),
     };
 
-    let tok = html_escape(&session.session_token);
+    let mut file_rows = String::new();
+    if let Some(parent) = parent_rel_dir(view.current_dir) {
+        file_rows.push_str(&format!(
+            "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{}\">\
+<button class=\"file-row file-row--dir\" type=\"submit\"><span>.. (up)</span><span class=\"file-size\">DIR</span></button>\
+</form>",
+            html_escape(&parent)
+        ));
+    }
+    for entry in view.entries {
+        if entry.is_dir {
+            file_rows.push_str(&format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{}\">\
+<button class=\"file-row file-row--dir\" type=\"submit\"><span>{}/</span><span class=\"file-size\">DIR</span></button>\
+</form>",
+                html_escape(&entry.rel_path),
+                html_escape(&entry.name)
+            ));
+        } else {
+            file_rows.push_str(&format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"file\" value=\"{}\">\
+<button class=\"file-row\" type=\"submit\"><span>{}</span><span class=\"file-size\">{} B</span></button>\
+</form>",
+                html_escape(&entry.rel_path),
+                html_escape(&entry.name),
+                entry.size_bytes
+            ));
+        }
+    }
+    if file_rows.is_empty() {
+        file_rows.push_str("<p class=\"badge\">No visible entries (or no --workspace set).</p>");
+    }
+
+    let code_panel = match view.open_file {
+        Some(fv) if fv.is_binary => format!(
+            "<h2>{}</h2><p class=\"badge badge-warn\">Binary file ({} B) — preview skipped</p>",
+            html_escape(&fv.rel_path),
+            fv.size_bytes
+        ),
+        Some(fv) => {
+            let mut rows = String::new();
+            for (idx, line) in fv.lines.iter().enumerate() {
+                rows.push_str(&format!(
+                    "<tr><td class=\"code-ln\">{}</td><td class=\"code-txt\">{}</td></tr>\n",
+                    idx + 1,
+                    html_escape(line)
+                ));
+            }
+            let trunc_badge = if fv.truncated {
+                " <span class=\"badge badge-warn\">Truncated at 128 KiB</span>"
+            } else {
+                ""
+            };
+            format!(
+                "<h2>{} <span class=\"badge badge-ok\">Cedar ReadFile</span>{trunc_badge}</h2>\
+<div class=\"code-view\"><table class=\"code-table\"><tbody>{rows}</tbody></table></div>",
+                html_escape(&fv.rel_path)
+            )
+        }
+        None => format!(
+            "<h2>Code Viewer</h2><p>Select any file from <code>{}</code> to inspect line-numbered source under Cedar <code>ReadFile</code> policy gating.</p>",
+            html_escape(view.workspace_label)
+        ),
+    };
+
+    let invite_html = match view.minted_invite {
+        Some((slug, exp_ns)) => format!(
+            "<div class=\"invite-box\">Single-use invite: <strong>/r/{}</strong> · expires_ns: {exp_ns}</div>",
+            html_escape(slug)
+        ),
+        None => String::new(),
+    };
+
+    let p = view.probe_form;
+    let action_opts = [
+        "ReadFile",
+        "WriteFile",
+        "ForcePush",
+        "EgressHttp",
+        "InjectSecret",
+    ]
+    .iter()
+    .map(|v| select_opt(v, &p.action))
+    .collect::<String>();
+    let auto_opts = ["PairXp", "Manual", "SupervisedWave", "DarkFactory"]
+        .iter()
+        .map(|v| select_opt(v, &p.autonomy))
+        .collect::<String>();
+    let sb_opts = ["Tier2OsSandbox", "Tier1MicroVm", "Tier3WorktreeOnly"]
+        .iter()
+        .map(|v| select_opt(v, &p.sandbox))
+        .collect::<String>();
+    let tainted_chk = if p.tainted { " checked" } else { "" };
+    let approved_chk = if p.human_approved { " checked" } else { "" };
+
+    let dir_label = if view.current_dir.is_empty() {
+        "/"
+    } else {
+        view.current_dir
+    };
+
     let body = format!(
         "<section class=\"hero\">\
 <div class=\"pills\">\
-<span class=\"badge badge-ok\">Session Active</span>\
+<span class=\"badge badge-ok\">Session Active ({})</span>\
 <span class=\"badge badge-info\">SAS: {}</span>\
 <span class=\"badge\">Role: {}</span>\
 <span class=\"badge\">GPU: {}</span>\
-<span class=\"badge\">Theme: {}</span>\
+<span class=\"badge\">Workspace: {}</span>\
 </div>\
 <h1>Sharbh Web Workspace</h1>\
-<p>Ephemeral session key resides strictly in server memory (<code>ZeroizeOnDrop</code>). No cookie or Web Storage secret exists.</p>\
-<form method=\"post\" action=\"/logout\">\
-<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
-<div class=\"btn-row\"><button class=\"btn btn-danger\" type=\"submit\">Zeroize &amp; Log Out</button></div>\
-</form>\
+<p>Ephemeral session key resides strictly in server memory (<code>ZeroizeOnDrop</code>). Zero cookies, zero Web Storage, 11 Trinity theme families live below.</p>\
+<div class=\"btn-row\">\
+<form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><button class=\"btn btn-danger\" type=\"submit\">Zeroize &amp; Log Out</button></form>\
+<form method=\"post\" action=\"/workspace/revoke-all\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><button class=\"btn\" type=\"submit\">Revoke All Sessions</button></form>\
+</div>\
 </section>\n\
+{fbar}\
+{notice_html}\
 {decision_html}\
+<div class=\"ws-grid\">\n\
+<div class=\"card\">\
+<h2>Explorer <span class=\"badge\">{}</span></h2>\
+<div class=\"file-list\">{file_rows}</div>\
+</div>\n\
+<div class=\"card card-hi\">{code_panel}</div>\n\
+</div>\n\
 <div class=\"grid grid-2\">\n\
 <div class=\"card card-hi\">\
 <h2>Live Cedar Policy Evaluator</h2>\
-<p>Evaluate real <code>srx-policy::CedarPolicyEngine</code> rules against this session posture.</p>\
+<p>Evaluate real <code>srx-policy::CedarPolicyEngine</code> rules; submitted inputs remain sticky.</p>\
 <form method=\"post\" action=\"/workspace/policy\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <div class=\"row\">\
-<div><label class=\"field-lbl\" for=\"action\">Action</label>\
-<select id=\"action\" name=\"action\">\
-<option value=\"ReadFile\">ReadFile</option>\
-<option value=\"WriteFile\">WriteFile</option>\
-<option value=\"ForcePush\">ForcePush</option>\
-<option value=\"EgressHttp\">EgressHttp</option>\
-<option value=\"InjectSecret\">InjectSecret</option>\
-</select></div>\
-<div><label class=\"field-lbl\" for=\"resource_id\">Resource Path / Target</label>\
-<input id=\"resource_id\" type=\"text\" name=\"resource_id\" value=\".git/config\"></div>\
+<div><label class=\"field-lbl\" for=\"action\">Action</label><select id=\"action\" name=\"action\">{action_opts}</select></div>\
+<div><label class=\"field-lbl\" for=\"resource_id\">Resource Path / Target</label><input id=\"resource_id\" type=\"text\" name=\"resource_id\" value=\"{}\"></div>\
 </div>\
 <div class=\"row\">\
-<div><label class=\"field-lbl\" for=\"autonomy\">AutonomyMode</label>\
-<select id=\"autonomy\" name=\"autonomy\">\
-<option value=\"PairXp\">PairXp</option>\
-<option value=\"Manual\">Manual</option>\
-<option value=\"SupervisedWave\">SupervisedWave</option>\
-<option value=\"DarkFactory\">DarkFactory</option>\
-</select></div>\
-<div><label class=\"field-lbl\" for=\"sandbox\">SandboxTier</label>\
-<select id=\"sandbox\" name=\"sandbox\">\
-<option value=\"Tier2OsSandbox\">Tier2OsSandbox</option>\
-<option value=\"Tier1MicroVm\">Tier1MicroVm</option>\
-<option value=\"Tier3WorktreeOnly\">Tier3WorktreeOnly</option>\
-</select></div>\
+<div><label class=\"field-lbl\" for=\"autonomy\">AutonomyMode</label><select id=\"autonomy\" name=\"autonomy\">{auto_opts}</select></div>\
+<div><label class=\"field-lbl\" for=\"sandbox\">SandboxTier</label><select id=\"sandbox\" name=\"sandbox\">{sb_opts}</select></div>\
 </div>\
 <div class=\"check-row\">\
-<label><input type=\"checkbox\" name=\"tainted\" value=\"1\"> Tainted untrusted input</label>\
-<label><input type=\"checkbox\" name=\"human_approved\" value=\"1\"> Human approved</label>\
+<label><input type=\"checkbox\" name=\"tainted\" value=\"1\"{tainted_chk}> Tainted untrusted input</label>\
+<label><input type=\"checkbox\" name=\"human_approved\" value=\"1\"{approved_chk}> Human approved</label>\
 </div>\
 <div class=\"btn-row\"><button class=\"btn btn-primary\" type=\"submit\">Evaluate Cedar Policy</button></div>\
 </form>\
 </div>\n\
 <div class=\"card\">\
-<h2>Session Security Posture</h2>\
+<h2>Peer Handoff &amp; Security Posture</h2>\
 <dl class=\"kv\">\
 <dt>sas_code</dt><dd>{}</dd>\
 <dt>role</dt><dd>{}</dd>\
-<dt>egress_tier</dt><dd>{egress:?}</dd>\
+<dt>egress_tier</dt><dd>{:?}</dd>\
 <dt>gpu_backend</dt><dd>{}</dd>\
-<dt>theme_family</dt><dd>{}</dd>\
 <dt>storage_secrets</dt><dd>0 (cookies=0, web_storage=0)</dd>\
-<dt>expires_ns</dt><dd>{}</dd>\
+<dt>active_sessions</dt><dd>{}</dd>\
 </dl>\
+<form method=\"post\" action=\"/workspace/invite\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<label class=\"field-lbl\" for=\"invite_role\">Mint Single-Use /r/&lt;slug&gt; Invite (60 s TTL)</label>\
+<div class=\"btn-row\">\
+<select id=\"invite_role\" name=\"role\"><option value=\"Observer\">Observer</option><option value=\"Operator\">Operator</option></select>\
+<button class=\"btn btn-primary\" type=\"submit\">Mint /r/&lt;slug&gt; Invite</button>\
+</div>\
+</form>\
+{invite_html}\
 </div>\n\
 </div>\n",
-        html_escape(&session.sas_code),
-        html_escape(&session.role),
-        html_escape(&session.gpu_backend),
-        html_escape(&session.theme_family),
-        html_escape(&session.sas_code),
-        html_escape(&session.role),
-        html_escape(&session.gpu_backend),
-        html_escape(&session.theme_family),
-        session.expires_ns,
+        view.active_sessions,
+        html_escape(&view.session.sas_code),
+        html_escape(&view.session.role),
+        html_escape(&view.session.gpu_backend),
+        html_escape(view.workspace_label),
+        html_escape(dir_label),
+        html_escape(&p.resource_id),
+        html_escape(&view.session.sas_code),
+        html_escape(&view.session.role),
+        view.egress,
+        html_escape(&view.session.gpu_backend),
+        view.active_sessions,
+        fbar = family_bar(),
     );
-    page_shell("Workspace", egress, &body)
+    page_shell("Workspace", view.egress, &body)
 }
 
 /// Renders a fail-closed error page carrying the exact `SRX-WEB-E0*` code.

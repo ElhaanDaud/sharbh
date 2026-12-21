@@ -2,18 +2,20 @@
 
 use crate::error::WebError;
 use crate::security::{
-    WebAuthState, WebSecurityConfig, document_headers, is_loopback_bind, system_now_ns,
-    validate_config, worker_headers,
+    WebAuthState, WebSecurityConfig, WebSessionSummary, document_headers, is_loopback_bind,
+    system_now_ns, validate_config, worker_headers,
 };
 use crate::ui::{
-    APP_CSS, render_error_page, render_pairing_page, render_slug_page, render_workspace_page,
+    PolicyProbeInput, WorkspaceView, build_app_css, render_error_page, render_pairing_page,
+    render_slug_page, render_workspace_page,
 };
+use crate::workspace::{WorkspaceEntry, list_workspace_dir, read_workspace_file};
 use serde::Deserialize;
 use serde_json::json;
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
 use srx_proto::{
-    ActionRisk, AgentMode, AutonomyMode, EgressTier, PairingTicket, SandboxTier, SessionId,
-    SurfaceKind, TrustRank,
+    ActionRisk, AgentMode, AutonomyMode, EgressTier, PairingTicket, PeerRole, SandboxTier,
+    SessionId, SurfaceKind, TrustRank,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -69,6 +71,7 @@ pub struct WebServer {
     cfg: Arc<WebSecurityConfig>,
     auth: Arc<Mutex<WebAuthState>>,
     active_conns: Arc<AtomicUsize>,
+    app_css: Arc<Vec<u8>>,
 }
 
 impl WebServer {
@@ -83,6 +86,7 @@ impl WebServer {
             cfg: Arc::new(cfg),
             auth: Arc::new(Mutex::new(WebAuthState::new())),
             active_conns: Arc::new(AtomicUsize::new(0)),
+            app_css: Arc::new(build_app_css().into_bytes()),
         })
     }
 
@@ -94,7 +98,7 @@ impl WebServer {
     /// Serves a single accepted HTTP connection synchronously.
     pub fn serve_once(&self) -> Result<(), WebError> {
         let (stream, peer) = self.listener.accept()?;
-        handle_connection(stream, peer, &self.cfg, &self.auth);
+        handle_connection(stream, peer, &self.cfg, &self.auth, &self.app_css);
         Ok(())
     }
 
@@ -119,9 +123,10 @@ impl WebServer {
                         .unwrap_or_else(|_| SocketAddr::from(([127, 0, 0, 1], 0)));
                     let cfg = Arc::clone(&self.cfg);
                     let auth = Arc::clone(&self.auth);
+                    let app_css = Arc::clone(&self.app_css);
                     let _ = thread::spawn(move || {
                         let _guard = guard;
-                        handle_connection(stream, peer, &cfg, &auth);
+                        handle_connection(stream, peer, &cfg, &auth, &app_css);
                     });
                 }
                 Err(e) => return Err(WebError::Io(e)),
@@ -135,6 +140,7 @@ impl WebServer {
 struct HttpRequest {
     method: String,
     path: String,
+    query: BTreeMap<String, String>,
     headers: BTreeMap<String, String>,
     body: Vec<u8>,
 }
@@ -212,13 +218,14 @@ fn handle_connection(
     peer: SocketAddr,
     cfg: &WebSecurityConfig,
     auth: &Mutex<WebAuthState>,
+    app_css: &[u8],
 ) {
     let Ok(mut write_stream) = stream.try_clone() else {
         return;
     };
     let _ = write_stream.set_write_timeout(Some(Duration::from_secs(10)));
     let resp = match read_request(stream) {
-        Ok(req) => dispatch(&req, peer, cfg, auth),
+        Ok(req) => dispatch(&req, peer, cfg, auth, app_css),
         Err(err) => HttpResponse::err_json(&err),
     };
     let _ = write_response(&mut write_stream, &resp);
@@ -280,7 +287,12 @@ fn read_request(mut stream: TcpStream) -> Result<HttpRequest, WebError> {
         ));
     }
     let method = method_raw.to_owned();
-    let path = raw_target.split('?').next().unwrap_or("/").to_owned();
+    let (path_str, query_str) = match raw_target.split_once('?') {
+        Some((p, q)) => (p, q),
+        None => (raw_target, ""),
+    };
+    let path = path_str.to_owned();
+    let query = parse_form(query_str.as_bytes());
 
     let mut headers = BTreeMap::new();
     let mut header_count = 0usize;
@@ -355,6 +367,7 @@ fn read_request(mut stream: TcpStream) -> Result<HttpRequest, WebError> {
     Ok(HttpRequest {
         method,
         path,
+        query,
         headers,
         body,
     })
@@ -416,11 +429,63 @@ fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Resul
     stream.flush()
 }
 
+fn workspace_label(cfg: &WebSecurityConfig) -> String {
+    cfg.workspace_dir
+        .as_ref()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_else(|| "none".to_owned())
+}
+
+fn load_dir_entries(cfg: &WebSecurityConfig, dir: &str) -> Result<Vec<WorkspaceEntry>, WebError> {
+    match &cfg.workspace_dir {
+        Some(root) => list_workspace_dir(root, dir, cfg.egress),
+        None => Ok(Vec::new()),
+    }
+}
+
+fn active_count(auth: &Mutex<WebAuthState>, now_ns: i64) -> usize {
+    auth.lock()
+        .map(|mut a| a.active_session_count(now_ns))
+        .unwrap_or(0)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_ws_html(
+    cfg: &WebSecurityConfig,
+    auth: &Mutex<WebAuthState>,
+    now_ns: i64,
+    session: &WebSessionSummary,
+    current_dir: &str,
+    entries: &[WorkspaceEntry],
+    open_file: Option<&crate::workspace::WorkspaceFileView>,
+    probe_form: &PolicyProbeInput,
+    decision: Option<(&str, &PolicyDecision)>,
+    minted_invite: Option<(&str, i64)>,
+    notice: Option<(&str, &str)>,
+) -> HttpResponse {
+    let label = workspace_label(cfg);
+    let view = WorkspaceView {
+        egress: cfg.egress,
+        session,
+        active_sessions: active_count(auth, now_ns),
+        workspace_label: &label,
+        current_dir,
+        entries,
+        open_file,
+        probe_form,
+        decision,
+        minted_invite,
+        notice,
+    };
+    HttpResponse::html(200, render_workspace_page(&view))
+}
+
 fn dispatch(
     req: &HttpRequest,
     peer: SocketAddr,
     cfg: &WebSecurityConfig,
     auth: &Mutex<WebAuthState>,
+    app_css: &[u8],
 ) -> HttpResponse {
     let client_ip = peer.ip().to_string();
     let now_ns = system_now_ns();
@@ -468,7 +533,7 @@ fn dispatch(
                 ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
                 ("Cache-Control", "no-store".to_owned()),
             ],
-            body: APP_CSS.as_bytes().to_vec(),
+            body: app_css.to_vec(),
         },
         ("GET", "/worker") | ("GET", "/worker.js") => match worker_headers(cfg) {
             Ok(headers) => HttpResponse {
@@ -488,6 +553,7 @@ fn dispatch(
                 "origin_isolated": true,
                 "egress": format!("{:?}", cfg.egress),
                 "pinned_relays": cfg.relay_urls.len(),
+                "workspace_attached": cfg.workspace_dir.is_some(),
                 "cookies": 0,
                 "web_storage": 0,
             }),
@@ -508,7 +574,11 @@ fn dispatch(
                 });
             match res {
                 Ok(session) => {
-                    HttpResponse::html(200, render_workspace_page(cfg.egress, &session, None))
+                    let entries = load_dir_entries(cfg, "").unwrap_or_default();
+                    let probe = PolicyProbeInput::default();
+                    render_ws_html(
+                        cfg, auth, now_ns, &session, "", &entries, None, &probe, None, None, None,
+                    )
                 }
                 Err(err) => HttpResponse::err_html(cfg.egress, &err),
             }
@@ -530,59 +600,224 @@ fn dispatch(
             });
             match res {
                 Ok(session) => {
-                    HttpResponse::html(200, render_workspace_page(cfg.egress, &session, None))
+                    let entries = load_dir_entries(cfg, "").unwrap_or_default();
+                    let probe = PolicyProbeInput::default();
+                    render_ws_html(
+                        cfg, auth, now_ns, &session, "", &entries, None, &probe, None, None, None,
+                    )
                 }
                 Err(err) => HttpResponse::err_html(cfg.egress, &err),
             }
         }
-        ("POST", "/workspace/policy") => {
+        ("POST", "/workspace/browse") => {
             let form = parse_form(&req.body);
             let token = form.get("session_token").map(String::as_str).unwrap_or("");
-            let session = match auth
+            let Some(session) = auth
                 .lock()
                 .ok()
                 .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = match load_dir_entries(cfg, dir) {
+                Ok(list) => list,
+                Err(err) => {
+                    let root_entries = load_dir_entries(cfg, "").unwrap_or_default();
+                    let probe = PolicyProbeInput::default();
+                    let msg = err.to_string();
+                    return render_ws_html(
+                        cfg,
+                        auth,
+                        now_ns,
+                        &session,
+                        "",
+                        &root_entries,
+                        None,
+                        &probe,
+                        None,
+                        None,
+                        Some(("alert-bad", &msg)),
+                    );
+                }
+            };
+            let mut open_file = None;
+            let mut notice_owned = None;
+            if let Some(file_rel) = form
+                .get("file")
+                .map(String::as_str)
+                .filter(|s| !s.is_empty())
             {
-                Some(s) => s,
-                None => {
+                if let Some(root) = &cfg.workspace_dir {
+                    match read_workspace_file(root, file_rel, cfg.egress) {
+                        Ok(fv) => open_file = Some(fv),
+                        Err(err) => notice_owned = Some(err.to_string()),
+                    }
+                } else {
+                    notice_owned = Some("No --workspace directory configured.".to_owned());
+                }
+            }
+            let probe = PolicyProbeInput::default();
+            let notice = notice_owned.as_deref().map(|m| ("alert-bad", m));
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                open_file.as_ref(),
+                &probe,
+                None,
+                None,
+                notice,
+            )
+        }
+        ("POST", "/workspace/policy") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput {
+                action: form
+                    .get("action")
+                    .cloned()
+                    .unwrap_or_else(|| "ReadFile".to_owned()),
+                resource_id: form
+                    .get("resource_id")
+                    .cloned()
+                    .unwrap_or_else(|| ".git/config".to_owned()),
+                autonomy: form
+                    .get("autonomy")
+                    .cloned()
+                    .unwrap_or_else(|| "PairXp".to_owned()),
+                sandbox: form
+                    .get("sandbox")
+                    .cloned()
+                    .unwrap_or_else(|| "Tier2OsSandbox".to_owned()),
+                tainted: form.contains_key("tainted"),
+                human_approved: form.contains_key("human_approved"),
+            };
+            match eval_cedar_probe(
+                &probe.action,
+                &probe.resource_id,
+                parse_autonomy(&probe.autonomy),
+                parse_sandbox(&probe.sandbox),
+                cfg.egress,
+                probe.tainted,
+                probe.human_approved,
+            ) {
+                Ok(dec) => {
+                    let summary = format!("{} on {}", probe.action, probe.resource_id);
+                    render_ws_html(
+                        cfg,
+                        auth,
+                        now_ns,
+                        &session,
+                        dir,
+                        &entries,
+                        None,
+                        &probe,
+                        Some((&summary, &dec)),
+                        None,
+                        None,
+                    )
+                }
+                Err(err) => HttpResponse::err_html(cfg.egress, &err),
+            }
+        }
+        ("POST", "/workspace/invite") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let role = parse_peer_role(form.get("role").map(String::as_str).unwrap_or("Observer"));
+            let res = auth
+                .lock()
+                .map_err(|_| WebError::BadRequest("Auth lock poisoned.".to_owned()))
+                .and_then(|mut a| a.mint_slug_for_session(token, role, 60, now_ns));
+            let probe = PolicyProbeInput::default();
+            match res {
+                Ok((slug, exp)) => render_ws_html(
+                    cfg,
+                    auth,
+                    now_ns,
+                    &session,
+                    dir,
+                    &entries,
+                    None,
+                    &probe,
+                    None,
+                    Some((&slug, exp)),
+                    Some(("alert-ok", "Minted single-use /r/<slug> invite (60 s TTL).")),
+                ),
+                Err(err) => {
+                    let msg = err.to_string();
+                    render_ws_html(
+                        cfg,
+                        auth,
+                        now_ns,
+                        &session,
+                        dir,
+                        &entries,
+                        None,
+                        &probe,
+                        None,
+                        None,
+                        Some(("alert-bad", &msg)),
+                    )
+                }
+            }
+        }
+        ("POST", "/workspace/revoke-all") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let (revoked, node_hex) = if let Ok(mut a) = auth.lock() {
+                if a.get_session(token, now_ns).is_none() {
                     return HttpResponse::err_html(
                         cfg.egress,
                         &WebError::Unauthorized("Session expired or logged out.".to_owned()),
                     );
                 }
+                let n = a.revoke_all();
+                (n, a.host_node_id_hex())
+            } else {
+                (0, String::new())
             };
-            let action = form.get("action").map(String::as_str).unwrap_or("ReadFile");
-            let resource_id = form
-                .get("resource_id")
-                .map(String::as_str)
-                .unwrap_or(".git/config");
-            let autonomy =
-                parse_autonomy(form.get("autonomy").map(String::as_str).unwrap_or("PairXp"));
-            let sandbox = parse_sandbox(
-                form.get("sandbox")
-                    .map(String::as_str)
-                    .unwrap_or("Tier2OsSandbox"),
-            );
-            let tainted = form.contains_key("tainted");
-            let approved = form.contains_key("human_approved");
-            match eval_cedar_probe(
-                action,
-                resource_id,
-                autonomy,
-                sandbox,
-                cfg.egress,
-                tainted,
-                approved,
-            ) {
-                Ok(dec) => {
-                    let summary = format!("{action} on {resource_id}");
-                    HttpResponse::html(
-                        200,
-                        render_workspace_page(cfg.egress, &session, Some((&summary, &dec))),
-                    )
-                }
-                Err(err) => HttpResponse::err_html(cfg.egress, &err),
-            }
+            let msg = format!("Revoked {revoked} session(s) and zeroized all ephemeral keys.");
+            HttpResponse::html(
+                200,
+                render_pairing_page(
+                    cfg.egress,
+                    loopback,
+                    &node_hex,
+                    Some(("alert-ok", &msg)),
+                    cfg.relay_urls.len(),
+                ),
+            )
         }
         ("POST", "/logout") => {
             let form = parse_form(&req.body);
@@ -652,6 +887,96 @@ fn dispatch(
             });
             match res {
                 Ok(summary) => HttpResponse::json(200, json!(summary)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("GET", "/api/v1/workspace/tree") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let dir = req.query.get("dir").map(String::as_str).unwrap_or("");
+            match load_dir_entries(cfg, dir) {
+                Ok(entries) => HttpResponse::json(200, json!({ "dir": dir, "entries": entries })),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/workspace/file") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            #[derive(Deserialize)]
+            struct FileBody {
+                path: String,
+            }
+            let parsed: Result<FileBody, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid file JSON: {e}")));
+            match parsed.and_then(|fb| {
+                let root = cfg
+                    .workspace_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::Forbidden("No workspace directory set.".to_owned()))?;
+                read_workspace_file(root, &fb.path, cfg.egress)
+            }) {
+                Ok(fv) => HttpResponse::json(200, json!(fv)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/workspace/invite") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            #[derive(Deserialize)]
+            struct InviteBody {
+                #[serde(default)]
+                role: Option<String>,
+                #[serde(default)]
+                ttl_secs: Option<u64>,
+            }
+            let parsed: Result<InviteBody, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid invite JSON: {e}")));
+            let res = parsed.and_then(|ib| {
+                let role = parse_peer_role(ib.role.as_deref().unwrap_or("Observer"));
+                let ttl = ib.ttl_secs.unwrap_or(60);
+                let mut a = auth
+                    .lock()
+                    .map_err(|_| WebError::BadRequest("Auth lock poisoned.".to_owned()))?;
+                a.mint_slug_for_session(token, role, ttl, now_ns)
+            });
+            match res {
+                Ok((slug, expires_ns)) => HttpResponse::json(
+                    200,
+                    json!({
+                        "slug": slug,
+                        "handoff_path": format!("/r/{slug}"),
+                        "expires_ns": expires_ns,
+                    }),
+                ),
                 Err(err) => HttpResponse::err_json(&err),
             }
         }
@@ -737,7 +1062,12 @@ fn dispatch_dynamic(
                     .and_then(|mut a| a.claim_slug(slug, client_ip, now_ns));
                 match res {
                     Ok(session) => {
-                        HttpResponse::html(200, render_workspace_page(cfg.egress, &session, None))
+                        let entries = load_dir_entries(cfg, "").unwrap_or_default();
+                        let probe = PolicyProbeInput::default();
+                        render_ws_html(
+                            cfg, auth, now_ns, &session, "", &entries, None, &probe, None, None,
+                            None,
+                        )
                     }
                     Err(err) => HttpResponse::err_html(cfg.egress, &err),
                 }
@@ -916,6 +1246,15 @@ fn parse_sandbox(raw: &str) -> SandboxTier {
         "Tier1MicroVm" => SandboxTier::Tier1MicroVm,
         "Tier3WorktreeOnly" => SandboxTier::Tier3WorktreeOnly,
         _ => SandboxTier::Tier2OsSandbox,
+    }
+}
+
+fn parse_peer_role(raw: &str) -> PeerRole {
+    match raw {
+        "Operator" => PeerRole::Operator,
+        "Collaborator" => PeerRole::Collaborator,
+        "KioskViewer" => PeerRole::KioskViewer,
+        _ => PeerRole::Observer,
     }
 }
 
