@@ -302,3 +302,156 @@ fn osc8_userinfo_osc52_query_and_unterminated_stream_rejected() {
     let events = parser.scan_stream(b"\x1b]133;A", SeqId(1), ByteOffset(0));
     assert!(events.is_empty());
 }
+
+#[test]
+fn pty_osc_images_and_server_hardening_guards() -> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::{ClientHello, HandshakeAuth, Ready, ReconnectSecret, SocketPlane};
+    use srx_pty::{
+        AttachSessionRequest, FencedWriteRequest, IdempotencyKey, OscEvent, PtyError,
+        PtyGroupState, WorkspaceGroupId, verify_reconnect_handshake,
+    };
+
+    // OSC 8: block remote file:// hosts, empty http hosts, LRM/RLM, Unicode space, and userinfo label spoof.
+    assert!(matches!(
+        validate_osc8_link("file://attacker.example/share", "local"),
+        Osc8Verdict::Blocked("remote_file_host")
+    ));
+    assert!(matches!(
+        validate_osc8_link("https:///empty", "ok"),
+        Osc8Verdict::Blocked("unsafe_uri")
+    ));
+    assert!(matches!(
+        validate_osc8_link("https://example.com/\u{200F}a", "ok"),
+        Osc8Verdict::Blocked("bidi_control_character")
+    ));
+    assert!(matches!(
+        validate_osc8_link("https://example.com/\u{00A0}a", "ok"),
+        Osc8Verdict::Blocked("unsafe_uri")
+    ));
+    assert!(matches!(
+        validate_osc8_link("https://evil.example/x", "https://user@good.example"),
+        Osc8Verdict::NeedsConfirmHostMismatch { .. }
+    ));
+
+    // EscapeGuard blocks C1 CSI 21t, CSI 20t, C1 DCS, and multi-param OSC 10/11/12 queries.
+    assert!(EscapeGuard::is_blocked_query("\u{009B}21t"));
+    assert!(EscapeGuard::is_blocked_query("\x1b[20t"));
+    assert!(EscapeGuard::is_blocked_query("10;white;?"));
+
+    // BoundedOscParser strips controls/BiDi from OSC 99 and OSC 7501, rejects invalid OSC 7577 resume_id.
+    let cookie = [0x11u8; 16];
+    let hmac_key = [0x22u8; 32];
+    let mut parser = BoundedOscParser::new(cookie, hmac_key);
+    let ev99 = parser
+        .parse_osc(
+            "99;Hi\u{202E}\x07:body\u{200F}ok".as_bytes(),
+            SeqId(2),
+            ByteOffset(0),
+        )
+        .ok_or("expected osc99")?;
+    assert!(matches!(
+        ev99,
+        OscEvent::Notification99 { ref title, ref body, .. }
+        if !title.contains('\u{202E}') && !title.contains('\x07') && !body.contains('\u{200F}')
+    ));
+    let cookie_hex: String = cookie.iter().map(|b| format!("{b:02x}")).collect();
+    let ev7501 = parser
+        .parse_osc(
+            format!("7501;{cookie_hex};running;hi\u{202E}\x07ok").as_bytes(),
+            SeqId(3),
+            ByteOffset(0),
+        )
+        .ok_or("expected osc7501")?;
+    assert!(matches!(
+        ev7501,
+        OscEvent::Status7501 { detail: Some(ref d), .. }
+        if !d.contains('\u{202E}') && !d.contains('\x07')
+    ));
+    let ev7577 = parser.parse_osc(
+        format!("7577;bad\nid;{}", "00".repeat(32)).as_bytes(),
+        SeqId(4),
+        ByteOffset(0),
+    );
+    assert!(ev7577.is_none());
+    assert_eq!(parser.dropped_unauth_7577, 1);
+
+    // InlineImageStore rejects empty images and enforces MAX_STORED_IMAGES entry cap.
+    let mut store = InlineImageStore::new(ImageStorageConfig {
+        image_storage_limit_bytes: 1_000_000,
+        allow_osc1337_fallback: false,
+        evict_lru: true,
+    });
+    assert_eq!(
+        store.insert(InlineImageProtocol::KittyGraphics, Vec::new()),
+        Err("empty_image")
+    );
+    for _ in 0..1_025usize {
+        let _ = store.insert(InlineImageProtocol::KittyGraphics, vec![1u8])?;
+    }
+    assert_eq!(store.len(), 1_024);
+    assert_eq!(store.evicted_count, 1);
+
+    // PtyGroupState rejects operations after kill_group(); verify_reconnect_handshake rejects zero nonces.
+    let secret = ReconnectSecret::from_bytes([0x55; 32]);
+    let mut group = PtyGroupState::new(WorkspaceGroupId([1; 16]), "pty.sock", secret);
+    let _ = group.kill_group();
+    assert!(group.is_shutdown_requested());
+    assert!(
+        group
+            .attach_session(AttachSessionRequest {
+                session_id: SessionId([2; 16]),
+                cols: 80,
+                rows: 24,
+            })
+            .is_err()
+    );
+    assert!(
+        group
+            .fenced_write(FencedWriteRequest {
+                session_id: SessionId([2; 16]),
+                idempotency_key: IdempotencyKey([3; 16]),
+                expected_fg_pgid: 0,
+                expected_seq_id: SeqId(0),
+                payload: b"ls\n".to_vec(),
+            })
+            .is_err()
+    );
+
+    let hello_zero = ClientHello {
+        min_ver: ProtoVersion::CURRENT,
+        max_ver: ProtoVersion::CURRENT,
+        plane: SocketPlane::Client,
+        client_nonce: [0u8; 32],
+        client_caps: 0,
+        auth: HandshakeAuth::ReconnectChallenge,
+    };
+    let ready = Ready {
+        negotiated: ProtoVersion::CURRENT,
+        reconnect_mac: Some([0x11; 32]),
+    };
+    assert!(matches!(
+        verify_reconnect_handshake(
+            &ReconnectSecret::from_bytes([0x55; 32]),
+            &hello_zero,
+            ProtoVersion::CURRENT,
+            &[0x33; 32],
+            &ready,
+        ),
+        Err(PtyError::ReconnectAuthFailed)
+    ));
+    let hello_ok = ClientHello {
+        client_nonce: [0x44; 32],
+        ..hello_zero
+    };
+    assert!(matches!(
+        verify_reconnect_handshake(
+            &ReconnectSecret::from_bytes([0x55; 32]),
+            &hello_ok,
+            ProtoVersion::CURRENT,
+            &[0u8; 32],
+            &ready,
+        ),
+        Err(PtyError::ReconnectAuthFailed)
+    ));
+    Ok(())
+}

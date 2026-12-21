@@ -137,6 +137,11 @@ impl PtyGroupState {
 
     /// Attaches to an existing session (resizing it) or spawns a new bounded `VtActorHandle`.
     pub fn attach_session(&mut self, req: AttachSessionRequest) -> Result<VtSnapshot, PtyError> {
+        if self.shutdown_requested {
+            return Err(PtyError::VtFailure {
+                reason: "workspace group is shutting down".to_owned(),
+            });
+        }
         validate_grid(req.cols, req.rows)?;
         let size = GridSize {
             cols: req.cols,
@@ -207,6 +212,11 @@ impl PtyGroupState {
         &mut self,
         req: FencedWriteRequest,
     ) -> Result<FencedWriteOutcome, PtyError> {
+        if self.shutdown_requested {
+            return Err(PtyError::VtFailure {
+                reason: "workspace group is shutting down".to_owned(),
+            });
+        }
         let Some(session) = self.sessions.get_mut(&req.session_id.0) else {
             return Err(PtyError::SessionNotFound);
         };
@@ -241,6 +251,11 @@ impl PtyGroupState {
 
     /// Resizes an active VT session and returns the updated screen snapshot.
     pub fn resize_session(&mut self, req: ResizeSessionRequest) -> Result<VtSnapshot, PtyError> {
+        if self.shutdown_requested {
+            return Err(PtyError::VtFailure {
+                reason: "workspace group is shutting down".to_owned(),
+            });
+        }
         validate_grid(req.size.cols, req.size.rows)?;
         let Some(session) = self.sessions.get_mut(&req.session_id.0) else {
             return Err(PtyError::SessionNotFound);
@@ -343,6 +358,13 @@ impl UnixPtyServer {
         if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
             return Err(PtyError::SocketLinkUnsupported {
                 reason: "socket parent directory must be a non-symlink directory".to_owned(),
+            });
+        }
+        let pmode = parent_meta.permissions().mode();
+        if (pmode & 0o002) != 0 && (pmode & 0o1000) == 0 {
+            return Err(PtyError::SocketLinkUnsupported {
+                reason: "socket parent directory must not be world-writable without sticky bit"
+                    .to_owned(),
             });
         }
         if let Ok(meta) = fs::symlink_metadata(&path) {
@@ -532,6 +554,9 @@ pub fn verify_reconnect_handshake(
         return Err(PtyError::ReconnectAuthFailed);
     }
     if hello.auth != HandshakeAuth::ReconnectChallenge {
+        return Err(PtyError::ReconnectAuthFailed);
+    }
+    if hello.client_nonce == [0u8; 32] || *daemon_nonce == [0u8; 32] {
         return Err(PtyError::ReconnectAuthFailed);
     }
     let negotiated = negotiate_protocol_version(hello.max_ver, shim_version)?;

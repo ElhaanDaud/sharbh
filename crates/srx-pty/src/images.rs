@@ -5,6 +5,8 @@ use std::collections::VecDeque;
 
 /// Maximum compressed payload size for one inline image (`4 MiB`).
 pub const MAX_SINGLE_IMAGE_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum number of cached inline images retained simultaneously.
+pub const MAX_STORED_IMAGES: usize = 1_024;
 
 /// Stored inline image record.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -51,6 +53,9 @@ impl InlineImageStore {
         if protocol == InlineImageProtocol::Iterm2Osc1337 && !self.config.allow_osc1337_fallback {
             return Err("osc1337_disabled");
         }
+        if bytes.is_empty() {
+            return Err("empty_image");
+        }
         if bytes.len() > MAX_SINGLE_IMAGE_BYTES {
             return Err("single_image_too_large");
         }
@@ -58,7 +63,9 @@ impl InlineImageStore {
         if len > self.config.image_storage_limit_bytes {
             return Err("image_exceeds_group_limit");
         }
-        while self.total_bytes.saturating_add(len) > self.config.image_storage_limit_bytes {
+        while self.total_bytes.saturating_add(len) > self.config.image_storage_limit_bytes
+            || self.entries.len() >= MAX_STORED_IMAGES
+        {
             if !self.config.evict_lru {
                 return Err("image_store_full");
             }
@@ -70,7 +77,7 @@ impl InlineImageStore {
             }
         }
         let id = self.next_id;
-        self.next_id += 1;
+        self.next_id = self.next_id.saturating_add(1);
         self.total_bytes = self.total_bytes.saturating_add(len);
         self.entries.push_back(StoredImage {
             id,

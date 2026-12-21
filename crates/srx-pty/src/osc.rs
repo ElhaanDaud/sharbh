@@ -20,13 +20,18 @@ pub enum Osc8Verdict {
     Blocked(&'static str),
 }
 
+/// Maximum byte length accepted for an `OSC 8` hyperlink URI.
+const MAX_OSC8_URI_BYTES: usize = 4_096;
+/// Maximum byte length accepted for an `OSC 7577` resume identifier.
+const MAX_OSC7577_RESUME_ID_BYTES: usize = 256;
+
 /// Validates an `OSC 8` hyperlink target URI and visible label.
 pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
     let trimmed = uri.trim();
-    if trimmed.contains('\\')
-        || trimmed
-            .chars()
-            .any(|c| c.is_control() || c.is_ascii_whitespace())
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_OSC8_URI_BYTES
+        || trimmed.contains('\\')
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
     {
         return Osc8Verdict::Blocked("unsafe_uri");
     }
@@ -39,11 +44,10 @@ pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
     {
         return Osc8Verdict::Blocked("forbidden_scheme");
     }
-    let allowed = lower.starts_with("https://")
-        || lower.starts_with("http://")
-        || lower.starts_with("file://")
-        || lower.starts_with("sharbh://v1/");
-    if !allowed {
+    let is_http = lower.starts_with("https://") || lower.starts_with("http://");
+    let is_file = lower.starts_with("file://");
+    let is_sharbh = lower.starts_with("sharbh://v1/");
+    if !is_http && !is_file && !is_sharbh {
         return Osc8Verdict::Blocked("unsupported_scheme");
     }
     if let Some((_, rest)) = lower.split_once("://") {
@@ -51,13 +55,19 @@ pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
         if authority.contains('@') {
             return Osc8Verdict::Blocked("unsafe_uri");
         }
+        if is_file && !authority.is_empty() && authority != "localhost" {
+            return Osc8Verdict::Blocked("remote_file_host");
+        }
+    }
+    if is_http && extract_url_host(&lower).is_none() {
+        return Osc8Verdict::Blocked("unsafe_uri");
     }
     if contains_bidi_control(uri) || contains_bidi_control(visible_label) {
         return Osc8Verdict::Blocked("bidi_control_character");
     }
     if let (Some(target_host), Some(display_host)) = (
         extract_url_host(&lower),
-        extract_url_host(&visible_label.to_ascii_lowercase()),
+        extract_display_host(&visible_label.to_ascii_lowercase()),
     ) && target_host != display_host
     {
         return Osc8Verdict::NeedsConfirmHostMismatch {
@@ -68,13 +78,21 @@ pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
     Osc8Verdict::Allow
 }
 
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x061C | 0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069
+    )
+}
+
 fn contains_bidi_control(text: &str) -> bool {
-    text.chars().any(|c| {
-        matches!(
-            c as u32,
-            0x202A..=0x202E | 0x2066..=0x2069
-        )
-    })
+    text.chars().any(is_bidi_control)
+}
+
+fn sanitize_osc_text(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control() && !is_bidi_control(*c))
+        .collect()
 }
 
 fn extract_url_host(url: &str) -> Option<String> {
@@ -89,6 +107,27 @@ fn extract_url_host(url: &str) -> Option<String> {
     } else {
         authority.split(':').next()?
     };
+    let host = host.trim_end_matches('.');
+    if host.is_empty() {
+        None
+    } else {
+        Some(host.to_owned())
+    }
+}
+
+fn extract_display_host(url: &str) -> Option<String> {
+    let (_, rest) = url.split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host_port = authority
+        .rsplit_once('@')
+        .map_or(authority, |(_, host)| host);
+    let host = if host_port.starts_with('[') {
+        let (bracketed, _) = host_port.split_once(']')?;
+        bracketed.trim_start_matches('[')
+    } else {
+        host_port.split(':').next()?
+    };
+    let host = host.trim_end_matches('.');
     if host.is_empty() {
         None
     } else {
@@ -138,14 +177,31 @@ impl EscapeGuard {
         self.allow_osc52_write && payload.len() <= 65_536
     }
 
-    /// Rejects information-leak queries (`CSI 21t`, `DECRQSS`, `XTGETTCAP`, `OSC 10/11/12`).
+    /// Rejects information-leak queries (`CSI 20/21t`, `DECRQSS`, `XTGETTCAP`, `OSC 10/11/12`).
     pub fn is_blocked_query(seq: &str) -> bool {
-        seq.contains("[21t")
+        if seq.contains("[20t")
+            || seq.contains("[21t")
+            || seq.contains("\u{009B}20t")
+            || seq.contains("\u{009B}21t")
             || seq.contains("P$q")
             || seq.contains("P+q")
-            || seq.starts_with("10;?")
-            || seq.starts_with("11;?")
-            || seq.starts_with("12;?")
+            || seq.contains("\u{0090}$q")
+            || seq.contains("\u{0090}+q")
+        {
+            return true;
+        }
+        let osc_body = seq
+            .strip_prefix("\x1b]")
+            .or_else(|| seq.strip_prefix('\u{009D}'))
+            .or_else(|| seq.strip_prefix(']'))
+            .unwrap_or(seq);
+        if let Some((code, rest)) = osc_body.split_once(';')
+            && matches!(code.trim(), "10" | "11" | "12")
+            && rest.split(';').any(|param| param.trim() == "?")
+        {
+            return true;
+        }
+        false
     }
 
     /// Flushes the `DA`/`DSR` reply budget on `fg_pgid` transition.
@@ -211,7 +267,9 @@ impl BoundedOscParser {
         let mut parts = body.splitn(3, ';');
         let cookie_hex = parts.next()?;
         let state_str = parts.next()?;
-        let detail = parts.next().map(|d| self.scrubber.redact(d).0);
+        let detail = parts
+            .next()
+            .map(|d| sanitize_osc_text(&self.scrubber.redact(d).0));
 
         let cookie_bytes = decode_hex_16(cookie_hex)?;
         if !bool::from(cookie_bytes.ct_eq(&self.session_cookie)) {
@@ -237,6 +295,15 @@ impl BoundedOscParser {
 
     fn parse_osc7577(&mut self, body: &str, seq_id: SeqId) -> Option<OscEvent> {
         let (resume_id, mac_hex) = body.split_once(';')?;
+        if resume_id.is_empty()
+            || resume_id.len() > MAX_OSC7577_RESUME_ID_BYTES
+            || resume_id
+                .chars()
+                .any(|c| c.is_control() || is_bidi_control(c))
+        {
+            self.dropped_unauth_7577 = self.dropped_unauth_7577.saturating_add(1);
+            return None;
+        }
         let provided = decode_hex_32(mac_hex)?;
         let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.hmac_key).ok()?;
         mac.update(resume_id.as_bytes());
@@ -259,8 +326,8 @@ impl BoundedOscParser {
         let (clean_body, _) = self.scrubber.redact(&truncate_utf8(raw_body, 512));
         OscEvent::Notification99 {
             seq_id,
-            title,
-            body: clean_body,
+            title: sanitize_osc_text(&title),
+            body: sanitize_osc_text(&clean_body),
         }
     }
 
