@@ -23,14 +23,15 @@ use srx_kit::{
 };
 use srx_proto::{
     ApprovalDecideReq, ChangeId, IndexStatusResp, LoopConfigDto, LoopStartRequest,
-    LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanGetRequest,
-    PlanGetResponse, PlanListItem, PlanMutationOp, PlanProposalApplyResponse, PlanProposeRequest,
-    ProtoVersion, RelayProbeResp, RelayStatusResp, ReportDraft, ReportKind, ReportSymptomKind,
-    ReportValidationResult, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq,
-    SessionSpawnReq, SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, SwarmPushEvent,
-    VerifySelfTestResp, VerifyStatusResp, WorkDispatchManifest, WorkDispatchRequest,
-    WorkDispatchResponse, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq,
-    WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
+    LoopStartResponse, MapRpcRequest, MapRpcResponse, McpProbeReq, McpProbeResp, McpStatusResp,
+    PairCreateReq, PairRevokeReq, PlanGetRequest, PlanGetResponse, PlanListItem, PlanMutationOp,
+    PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, RelayProbeResp, RelayStatusResp,
+    ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult, RunCreateReq, RunRecord,
+    RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq, SurfaceKind,
+    SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
+    WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
+    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -329,6 +330,8 @@ pub struct SharbhDesktopView {
     pub last_verify_self_test: Option<VerifySelfTestResp>,
     pub last_relay_status: Option<RelayStatusResp>,
     pub last_relay_probe: Option<RelayProbeResp>,
+    pub last_mcp_status: Option<McpStatusResp>,
+    pub last_mcp_probe: Option<McpProbeResp>,
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
     pub workspace: WorkspaceWorkbenchState,
@@ -430,6 +433,8 @@ impl SharbhDesktopView {
             last_verify_self_test: None,
             last_relay_status: None,
             last_relay_probe: None,
+            last_mcp_status: None,
+            last_mcp_probe: None,
             active_report_draft: None,
             active_report_validation: None,
             workspace,
@@ -1556,14 +1561,63 @@ impl SharbhDesktopView {
                 ));
             }
         };
+        let mcp = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::McpStatus)?
+        {
+            DesktopLiveResult::McpStatus(resp) => resp,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
         self.status_message = format!(
-            "Workers: index={} chunks, verify_found={}, relay_paired={}.",
-            index.chunks, verify.worker_found, relay.paired_devices
+            "Workers: index={} chunks, verify_found={}, relay_paired={}, mcp={}/{}.",
+            index.chunks,
+            verify.worker_found,
+            relay.paired_devices,
+            mcp.healthy_count,
+            mcp.server_count
         );
         self.last_index_status = Some(index);
         self.last_verify_status = Some(verify);
         self.last_relay_status = Some(relay);
+        self.last_mcp_status = Some(mcp);
         Ok(())
+    }
+
+    /// Runs live pinned stdio MCP handshakes via `srxd` (denied in TV kiosk mode).
+    pub fn run_mcp_probe(
+        &mut self,
+        server_id: Option<String>,
+    ) -> Result<McpProbeResp, SurfaceError> {
+        let resp = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::McpProbe(McpProbeReq { server_id }))?
+        {
+            DesktopLiveResult::McpProbe(resp) => resp,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        self.status_message = format!(
+            "MCP probe: ok={} ({}/{} healthy, {} tools, {} ms)",
+            resp.ok, resp.healthy_count, resp.probed_count, resp.total_tools, resp.elapsed_ms
+        );
+        self.last_mcp_probe = Some(resp.clone());
+        self.last_mcp_status = Some(McpStatusResp {
+            protocol_version: resp.protocol_version.clone(),
+            server_count: u32::try_from(resp.servers.len()).unwrap_or(u32::MAX),
+            healthy_count: resp.healthy_count,
+            total_tools: resp.total_tools,
+            servers: resp.servers.clone(),
+            tools: resp.tools.clone(),
+            last_diagnostic: Some(resp.summary.clone()),
+        });
+        Ok(resp)
     }
 
     /// Runs the read-only `srx-verify` self-test RPC via `srxd`.
@@ -5710,6 +5764,25 @@ impl SharbhDesktopView {
                         cx.notify();
                     }))
                     .child("Probe Relay"),
+            )
+            .child(
+                div()
+                    .id("btn-mcp-probe")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this.run_mcp_probe(None).map(|_| ());
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Probe MCP"),
             );
 
         let mut workers_panel = div()
@@ -5725,7 +5798,9 @@ impl SharbhDesktopView {
             || self.last_verify_status.is_some()
             || self.last_verify_self_test.is_some()
             || self.last_relay_status.is_some()
-            || self.last_relay_probe.is_some();
+            || self.last_relay_probe.is_some()
+            || self.last_mcp_status.is_some()
+            || self.last_mcp_probe.is_some();
         if !any_worker {
             workers_panel = workers_panel.child(
                 div()
@@ -5791,6 +5866,57 @@ impl SharbhDesktopView {
                             probe.ok, probe.egress_tier, probe.summary
                         )),
                 );
+            }
+            if let Some(mcp) = &self.last_mcp_status {
+                workers_panel = workers_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "srx-mcp ({}): healthy={}/{} tools={}",
+                            mcp.protocol_version,
+                            mcp.healthy_count,
+                            mcp.server_count,
+                            mcp.total_tools
+                        )),
+                );
+                for srv in mcp.servers.iter().take(6) {
+                    let err_part = srv
+                        .last_error
+                        .as_deref()
+                        .map(|e| format!(" err={e}"))
+                        .unwrap_or_default();
+                    let stderr_part = srv
+                        .stderr_tail
+                        .as_deref()
+                        .map(|s| format!(" stderr={s}"))
+                        .unwrap_or_default();
+                    workers_panel = workers_panel.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(format!(
+                                "  - {} [{}] pinned={} tools={}{}{}",
+                                srv.server_id,
+                                srv.lifecycle,
+                                srv.pinned,
+                                srv.tool_count,
+                                err_part,
+                                stderr_part
+                            )),
+                    );
+                }
+                for tool in mcp.tools.iter().take(6) {
+                    workers_panel = workers_panel.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(format!(
+                                "    tool {}/{}: {}",
+                                tool.server_id, tool.name, tool.description
+                            )),
+                    );
+                }
             }
         }
 

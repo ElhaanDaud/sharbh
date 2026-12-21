@@ -5,26 +5,26 @@ use serde::{Deserialize, Serialize};
 use srx_kit::SurfaceError;
 use srx_proto::{
     ApprovalDecideReq, GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo,
-    LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq,
-    PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest, PlanGetResponse,
-    PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanProposalApplyRequest,
-    PlanProposalApplyResponse, PlanProposeRequest, PlanProposeResponse, ProtoVersion,
-    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq,
-    SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
-    SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq, TaskRecord,
-    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
+    LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse, McpProbeReq, McpProbeResp,
+    McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord,
+    PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
+    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposeRequest, PlanProposeResponse,
+    ProtoVersion, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
+    SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
+    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq,
+    TaskRecord, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
     WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
     WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_PAIR_CREATE,
-    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
-    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
-    CMD_TASK_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
-    CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane,
-    rpc_kind,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_MCP_PROBE,
+    CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH,
+    CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
+    CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
+    CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -173,6 +173,8 @@ pub enum DesktopLiveAction {
     VerifySelfTest,
     RelayStatus,
     RelayProbe,
+    McpStatus,
+    McpProbe(McpProbeReq),
 }
 
 impl DesktopLiveAction {
@@ -192,7 +194,8 @@ impl DesktopLiveAction {
             | Self::VerifyStatus
             | Self::VerifySelfTest
             | Self::RelayStatus
-            | Self::RelayProbe => false,
+            | Self::RelayProbe
+            | Self::McpStatus => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -211,7 +214,8 @@ impl DesktopLiveAction {
             | Self::CreatePair(_)
             | Self::RevokePair(_)
             | Self::ApplyPlanProposal(_)
-            | Self::PlanMutate(_) => true,
+            | Self::PlanMutate(_)
+            | Self::McpProbe(_) => true,
         }
     }
 }
@@ -245,6 +249,8 @@ pub enum DesktopLiveResult {
     VerifySelfTest(VerifySelfTestResp),
     RelayStatus(RelayStatusResp),
     RelayProbe(RelayProbeResp),
+    McpStatus(McpStatusResp),
+    McpProbe(McpProbeResp),
     Ack,
 }
 
@@ -486,6 +492,15 @@ impl DesktopDaemonClient {
             DesktopLiveAction::RelayProbe => Ok(DesktopLiveResult::RelayProbe(call_empty(
                 &mut client,
                 CMD_RELAY_PROBE,
+            )?)),
+            DesktopLiveAction::McpStatus => Ok(DesktopLiveResult::McpStatus(call_empty(
+                &mut client,
+                CMD_MCP_STATUS,
+            )?)),
+            DesktopLiveAction::McpProbe(req) => Ok(DesktopLiveResult::McpProbe(call_json(
+                &mut client,
+                CMD_MCP_PROBE,
+                &req,
             )?)),
         }
     }

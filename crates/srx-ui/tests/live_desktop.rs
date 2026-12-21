@@ -3,23 +3,23 @@ mod unix_desktop_tests {
     use srx_icons::theme::ThemeId;
     use srx_kit::SurfaceError;
     use srx_proto::{
-        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS,
-        CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
+        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE,
+        CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
         CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
         CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
         CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
         CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, ContentDigest,
         EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO, KIND_SERVER_HELLO,
-        LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq,
-        PairedDeviceRecord, PendingApprovalRecord, PlanItemId, PlanKind, PlanListItem,
-        PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanOp, PlanProposalApplyResponse,
-        PlanProposalBatch, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse,
-        ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope, RunCreateReq, RunRecord,
-        RunUpdateReq, ServerHello, SessionKillReq, SessionReadReq, SessionReadResp,
-        SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker, VerifySelfTestResp,
-        VerifyStatusResp, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq,
-        WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq, read_wire_frame,
-        rpc_kind, write_wire_frame,
+        LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, McpProbeResp,
+        McpServerStatusDto, McpStatusResp, McpToolStubDto, PairCreateReq, PairedDeviceRecord,
+        PendingApprovalRecord, PlanItemId, PlanKind, PlanListItem, PlanListResponse,
+        PlanMutationOp, PlanMutationResponse, PlanOp, PlanProposalApplyResponse, PlanProposalBatch,
+        PlanProposalEntry, PlanProposeRequest, PlanProposeResponse, ProtoVersion, RelayProbeResp,
+        RelayStatusResp, RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq, ServerHello,
+        SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
+        SocketPlane, StreamSeqTracker, VerifySelfTestResp, VerifyStatusResp, WorktreeCardState,
+        WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
+        WorktreeRecord, WorktreeRemoveReq, read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
@@ -683,6 +683,56 @@ mod unix_desktop_tests {
                                 worker_found: true,
                                 egress_tier: EgressTier::AirgapLocal,
                                 summary: "airgap local only".to_owned(),
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_STATUS => serde_json::to_vec(&McpStatusResp {
+                                protocol_version: "2025-03-26".to_owned(),
+                                server_count: 1,
+                                healthy_count: 1,
+                                total_tools: 1,
+                                servers: vec![McpServerStatusDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    pinned: true,
+                                    binary_present: true,
+                                    lifecycle: "ok".to_owned(),
+                                    tool_count: 1,
+                                    last_probe_ok: Some(true),
+                                    last_elapsed_ms: Some(5),
+                                    last_error: None,
+                                    stderr_tail: Some("boot ok".to_owned()),
+                                }],
+                                tools: vec![McpToolStubDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    name: "echo_tool".to_owned(),
+                                    description: "Echo helper".to_owned(),
+                                }],
+                                last_diagnostic: Some("probed 1/1 healthy".to_owned()),
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_PROBE => serde_json::to_vec(&McpProbeResp {
+                                ok: true,
+                                protocol_version: "2025-03-26".to_owned(),
+                                probed_count: 1,
+                                healthy_count: 1,
+                                total_tools: 1,
+                                elapsed_ms: 6,
+                                summary: "probed 1/1 healthy (1 tools, 6 ms)".to_owned(),
+                                servers: vec![McpServerStatusDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    pinned: true,
+                                    binary_present: true,
+                                    lifecycle: "ok".to_owned(),
+                                    tool_count: 1,
+                                    last_probe_ok: Some(true),
+                                    last_elapsed_ms: Some(6),
+                                    last_error: None,
+                                    stderr_tail: Some("boot ok".to_owned()),
+                                }],
+                                tools: vec![McpToolStubDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    name: "echo_tool".to_owned(),
+                                    description: "Echo helper".to_owned(),
+                                }],
                             })
                             .unwrap_or_default(),
                             CMD_PAIR_CREATE => {
@@ -1660,11 +1710,25 @@ mod unix_desktop_tests {
             .unwrap_or_else(|e| panic!("relay probe: {e}"));
         assert!(probe.ok);
         assert_eq!(probe.egress_tier, EgressTier::AirgapLocal);
+        assert_eq!(
+            view.last_mcp_status.as_ref().map(|m| m.healthy_count),
+            Some(1)
+        );
+        assert_eq!(
+            view.last_mcp_status.as_ref().map(|m| m.total_tools),
+            Some(1)
+        );
+        let mcp_probe = view
+            .run_mcp_probe(None)
+            .unwrap_or_else(|e| panic!("mcp probe: {e}"));
+        assert!(mcp_probe.ok);
+        assert_eq!(mcp_probe.tools.len(), 1);
 
         let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
         assert!(kiosk.refresh_worker_diagnostics().is_ok());
         assert!(kiosk.run_verify_self_test().is_ok());
         assert!(kiosk.run_relay_probe().is_ok());
+        assert!(kiosk.run_mcp_probe(None).is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
