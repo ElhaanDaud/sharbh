@@ -120,8 +120,9 @@ fn native_themes_match_all_22_schema_v2_slugs() {
     let root = repo_root();
     let tokens_rs = std::fs::read_to_string(root.join("brand/generated/tokens.rs"))
         .unwrap_or_else(|e| panic!("read brand/generated/tokens.rs: {e}"));
-    let swift_tokens = std::fs::read_to_string(root.join("app/apple/Sources/SrxMobileKit/Themes.swift"))
-        .unwrap_or_else(|e| panic!("read Themes.swift: {e}"));
+    let swift_tokens =
+        std::fs::read_to_string(root.join("app/apple/Sources/SrxMobileKit/Themes.swift"))
+            .unwrap_or_else(|e| panic!("read Themes.swift: {e}"));
     let kt_tokens = std::fs::read_to_string(
         root.join("app/android/app/src/main/kotlin/dev/sharbh/app/theme/Tokens.kt"),
     )
@@ -194,8 +195,9 @@ fn native_security_and_manifests_are_present_and_hardened() {
         .unwrap_or_else(|e| panic!("read app/apple/NSEInfo.plist: {e}"));
     assert!(nse_plist.contains("com.apple.usernotifications.service"));
 
-    let apple_sec = std::fs::read_to_string(root.join("app/apple/Sources/SrxMobileKit/Security.swift"))
-        .unwrap_or_else(|e| panic!("read Security.swift: {e}"));
+    let apple_sec =
+        std::fs::read_to_string(root.join("app/apple/Sources/SrxMobileKit/Security.swift"))
+            .unwrap_or_else(|e| panic!("read Security.swift: {e}"));
     assert!(apple_sec.contains("kSecAttrTokenIDSecureEnclave"));
     assert!(apple_sec.contains("LAContext"));
 

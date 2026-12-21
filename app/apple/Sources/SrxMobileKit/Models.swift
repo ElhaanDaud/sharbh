@@ -438,12 +438,35 @@ public struct PlanMutationResp: Codable, Equatable, Sendable {
     }
 }
 
+/// Swarm event entry emitted inside SSE snapshots.
+public struct SwarmEventRecord: Codable, Equatable, Sendable {
+    public let kind: String
+
+    public var isPlanEvent: Bool {
+        kind.hasPrefix("plan_")
+    }
+
+    public init(kind: String) {
+        self.kind = kind
+    }
+}
+
 /// Live snapshot delivered over `/api/v1/events/sse`.
 public struct GatewaySnapshot: Codable, Equatable, Sendable {
     public let worktrees: [WorktreeRecord]
     public let runs: [RunRecord]
     public let sessions: [LiveSessionInfo]
     public let approvals: [PendingApprovalRecord]
+    public let planItems: [PlanListItem]
+    public let planMermaid: String
+    public let swarmEvents: [SwarmEventRecord]
+
+    enum CodingKeys: String, CodingKey {
+        case worktrees, runs, sessions, approvals
+        case planItems = "plan_items"
+        case planMermaid = "plan_mermaid"
+        case swarmEvents = "swarm_events"
+    }
 
     public var pendingApprovalCount: Int {
         approvals.filter { $0.status == "pending" }.count
@@ -453,11 +476,28 @@ public struct GatewaySnapshot: Codable, Equatable, Sendable {
         worktrees: [WorktreeRecord] = [],
         runs: [RunRecord] = [],
         sessions: [LiveSessionInfo] = [],
-        approvals: [PendingApprovalRecord] = []
+        approvals: [PendingApprovalRecord] = [],
+        planItems: [PlanListItem] = [],
+        planMermaid: String = "",
+        swarmEvents: [SwarmEventRecord] = []
     ) {
         self.worktrees = worktrees
         self.runs = runs
         self.sessions = sessions
         self.approvals = approvals
+        self.planItems = planItems
+        self.planMermaid = planMermaid
+        self.swarmEvents = swarmEvents
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        worktrees = try container.decodeIfPresent([WorktreeRecord].self, forKey: .worktrees) ?? []
+        runs = try container.decodeIfPresent([RunRecord].self, forKey: .runs) ?? []
+        sessions = try container.decodeIfPresent([LiveSessionInfo].self, forKey: .sessions) ?? []
+        approvals = try container.decodeIfPresent([PendingApprovalRecord].self, forKey: .approvals) ?? []
+        planItems = try container.decodeIfPresent([PlanListItem].self, forKey: .planItems) ?? []
+        planMermaid = try container.decodeIfPresent(String.self, forKey: .planMermaid) ?? ""
+        swarmEvents = try container.decodeIfPresent([SwarmEventRecord].self, forKey: .swarmEvents) ?? []
     }
 }

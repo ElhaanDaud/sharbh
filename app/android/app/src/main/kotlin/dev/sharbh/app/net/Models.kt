@@ -433,11 +433,27 @@ data class PlanGraphResp(
     }
 }
 
+data class SwarmEventRecord(
+    val kind: String,
+) {
+    val isPlanEvent: Boolean
+        get() = kind.startsWith("plan_")
+
+    companion object {
+        fun fromJson(json: JSONObject): SwarmEventRecord = SwarmEventRecord(
+            kind = json.optString("kind"),
+        )
+    }
+}
+
 data class GatewaySnapshot(
     val worktrees: List<WorktreeRecord> = emptyList(),
     val runs: List<RunRecord> = emptyList(),
     val sessions: List<LiveSessionInfo> = emptyList(),
     val approvals: List<PendingApprovalRecord> = emptyList(),
+    val planItems: List<PlanListItem> = emptyList(),
+    val planMermaid: String = "",
+    val swarmEvents: List<SwarmEventRecord> = emptyList(),
 ) {
     val pendingApprovalCount: Int
         get() = approvals.count { it.status == "pending" }
@@ -448,6 +464,9 @@ data class GatewaySnapshot(
             runs = jsonArrayObjects(json.optJSONArray("runs"), RunRecord::fromJson),
             sessions = jsonArrayObjects(json.optJSONArray("sessions"), LiveSessionInfo::fromJson),
             approvals = jsonArrayObjects(json.optJSONArray("approvals"), PendingApprovalRecord::fromJson),
+            planItems = jsonArrayObjects(json.optJSONArray("plan_items"), PlanListItem::fromJson),
+            planMermaid = json.optString("plan_mermaid"),
+            swarmEvents = jsonArrayObjects(json.optJSONArray("swarm_events"), SwarmEventRecord::fromJson),
         )
 
         private fun <T> jsonArrayObjects(arr: JSONArray?, mapper: (JSONObject) -> T): List<T> {

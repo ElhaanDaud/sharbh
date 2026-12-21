@@ -1,6 +1,7 @@
 package dev.sharbh.app
 
 import dev.sharbh.app.net.GatewayClient
+import dev.sharbh.app.net.GatewaySnapshot
 import dev.sharbh.app.net.PlanDetailResp
 import dev.sharbh.app.net.PlanGraphResp
 import dev.sharbh.app.net.PlanMutationResp
@@ -12,7 +13,10 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 
 class GatewayAndThemeTest {
     @Test
@@ -117,5 +121,84 @@ class GatewayAndThemeTest {
         assertEquals(2, dag.edges.size)
         assertEquals(0, dag.cycleEdges)
         assertFalse(dag.sanitizedMermaid.lowercase().contains("javascript:"))
+    }
+
+    @Test
+    fun liveGatewayRestSseAndTvKioskE2e() {
+        val gatewayUrl = System.getenv("SRX_LIVE_GATEWAY_URL").orEmpty()
+        val gatewayToken = System.getenv("SRX_LIVE_GATEWAY_TOKEN").orEmpty()
+        assumeTrue(
+            "Set SRX_LIVE_GATEWAY_URL and SRX_LIVE_GATEWAY_TOKEN to run live E2E",
+            gatewayUrl.isNotEmpty() && gatewayToken.isNotEmpty(),
+        )
+
+        val client = GatewayClient(baseUrl = gatewayUrl, token = gatewayToken)
+        val kiosk = GatewayClient(baseUrl = gatewayUrl, token = gatewayToken, tvKiosk = true)
+        val sseQueue = LinkedBlockingQueue<GatewaySnapshot>()
+        val sseCall = client.openSseCall()
+        val sseThread = Thread {
+            runCatching {
+                client.readSse(sseCall) { snap -> sseQueue.offer(snap) }
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        fun awaitSnapshot(predicate: (GatewaySnapshot) -> Boolean): GatewaySnapshot {
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (System.nanoTime() < deadline) {
+                val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()).coerceAtLeast(1)
+                val snap = sseQueue.poll(remainingMs, TimeUnit.MILLISECONDS) ?: break
+                if (predicate(snap)) return snap
+            }
+            throw AssertionError("Timed out waiting for matching SSE GatewaySnapshot")
+        }
+
+        try {
+            assertTrue(client.health().optBoolean("daemon_connected", false))
+
+            val initialKeys = client.listPlanItems().items.map { it.key }
+            assertTrue(initialKeys.containsAll(listOf("t-alpha", "t-beta")))
+
+            val initialDag = client.planGraph().parseDag()
+            assertTrue(initialDag.edges.any { it.from == "n_t_alpha" && it.to == "n_t_beta" })
+
+            val firstSnap = awaitSnapshot { snap ->
+                snap.planItems.any { it.key == "t-alpha" } &&
+                    snap.planMermaid.contains("n_t_alpha --> n_t_beta")
+            }
+            assertTrue(firstSnap.planItems.size >= 2)
+
+            val created = client.createPlanTask("t-ci-live", "CI live task", priority = "p1")
+            assertEquals("t-ci-live", created.item.key)
+
+            val updated = client.setPlanTaskStatus("t-ci-live", "in_progress")
+            assertEquals("in_progress", updated.item.status)
+
+            val withDep = client.addPlanDependency("t-ci-live", "t-alpha")
+            assertTrue(withDep.item.dependsOn.contains("t-alpha"))
+
+            val noDep = client.removePlanDependency("t-ci-live", "t-alpha")
+            assertTrue(noDep.item.dependsOn.isEmpty())
+
+            val liveSnap = awaitSnapshot { snap ->
+                snap.planItems.any { it.key == "t-ci-live" } &&
+                    snap.planMermaid.contains("n_t_ci_live") &&
+                    snap.swarmEvents.any { it.isPlanEvent }
+            }
+            assertTrue(liveSnap.swarmEvents.any { it.isPlanEvent })
+
+            assertTrue(kiosk.planGraph().parseDag().nodes.isNotEmpty())
+            assertTrue(kiosk.listPlanItems().items.isNotEmpty())
+            assertThrows(IllegalStateException::class.java) {
+                kiosk.createPlanTask("t-kiosk-denied", "Denied")
+            }
+        } finally {
+            sseCall.cancel()
+            sseThread.join(2_000)
+            client.close()
+            kiosk.close()
+        }
     }
 }

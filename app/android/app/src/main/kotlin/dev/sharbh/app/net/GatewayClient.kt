@@ -303,14 +303,18 @@ class GatewayClient(
         postRaw("/api/v1/pairs/revoke", JSONObject().put("device_id", deviceId))
     }
 
-    fun connectSse(onSnapshot: (GatewaySnapshot) -> Unit): Response {
+    fun openSseCall(): okhttp3.Call {
         val query = if (token.isNotEmpty()) mapOf("token" to token) else emptyMap()
         val req = Request.Builder().url(buildUrl("/api/v1/events/sse", query)).build()
-        val resp = httpClient.newCall(req).execute()
+        return httpClient.newCall(req)
+    }
+
+    fun readSse(call: okhttp3.Call, onSnapshot: (GatewaySnapshot) -> Unit): Response {
+        val resp = call.execute()
         check(resp.isSuccessful) { "SSE connect failed (${resp.code})" }
         val source = resp.body?.source() ?: return resp
         val block = StringBuilder()
-        while (!source.exhausted()) {
+        while (!call.isCanceled() && !source.exhausted()) {
             val line = source.readUtf8Line() ?: break
             if (line.isEmpty()) {
                 parseSseSnapshotBlock(block.toString())?.let(onSnapshot)
@@ -320,6 +324,14 @@ class GatewayClient(
             }
         }
         return resp
+    }
+
+    fun connectSse(onSnapshot: (GatewaySnapshot) -> Unit): Response = readSse(openSseCall(), onSnapshot)
+
+    fun close() {
+        httpClient.dispatcher.cancelAll()
+        httpClient.dispatcher.executorService.shutdown()
+        httpClient.connectionPool.evictAll()
     }
 
     fun connectTerminalWs(sessionId: String, listener: WebSocketListener): WebSocket {

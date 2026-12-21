@@ -465,8 +465,8 @@ jobs:
       - name: Run Android Kotlin unit tests
         run: gradle -p app/android :app:testDebugUnitTest
 
-  flutter-live-gateway-e2e:
-    name: flutter-live-gateway-e2e
+  native-live-gateway-e2e:
+    name: native-live-gateway-e2e
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -478,16 +478,21 @@ jobs:
       - name: Cache Cargo dependencies and build artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Install Flutter SDK
-        uses: subosito/flutter-action@v2
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
-          channel: stable
-          flutter-version: "3.27.x"
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
 
       - name: Build srxd and srx-relay gateway binaries
         run: cargo build -p srxd --no-default-features -p srx-relay
 
-      - name: Run live srxd + srx-relay gateway E2E test from Flutter
+      - name: Run live srxd + srx-relay gateway E2E test from native Android client
         shell: bash
         run: |
           set -euo pipefail
@@ -559,9 +564,9 @@ jobs:
           done
           curl -fsS http://127.0.0.1:17840/api/v1/health | grep -q '"daemon_connected":true'
 
-          cd app
-          flutter pub get
-          SRX_LIVE_GATEWAY_URL=http://127.0.0.1:17840 SRX_LIVE_GATEWAY_TOKEN=ci-live-token flutter test test/live_gateway_e2e_test.dart
+          SRX_LIVE_GATEWAY_URL=http://127.0.0.1:17840 \
+          SRX_LIVE_GATEWAY_TOKEN=ci-live-token \
+          gradle -p app/android :app:testDebugUnitTest --tests dev.sharbh.app.GatewayAndThemeTest.liveGatewayRestSseAndTvKioskE2e
 
   apple-xcframework-and-ios:
     name: apple-xcframework-and-ios
