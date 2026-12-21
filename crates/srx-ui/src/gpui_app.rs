@@ -11,8 +11,8 @@ use crate::shell::DesktopShell;
 use crate::state::SrxCapWriteReport;
 use crate::workspace::{DEFAULT_EDITOR_PAGE_LINES, FilePreviewKind, WorkspaceWorkbenchState};
 use gpui::{
-    App, AsyncApp, Bounds, Context, Rgba, SharedString, WeakEntity, Window, WindowBounds,
-    WindowOptions, div, prelude::*, px, size,
+    App, AsyncApp, Bounds, Context, FocusHandle, KeyDownEvent, Rgba, SharedString, WeakEntity,
+    Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
 use sha2::{Digest, Sha256};
 use srx_icons::theme::{Rgba8, ThemeId};
@@ -42,6 +42,17 @@ pub const MAX_TERMINAL_SCROLLBACK_BYTES: usize = 128 * 1024;
 pub const MAX_WORKTREE_DIFF_BYTES: usize = 256 * 1024;
 /// Maximum hunks parsed from a single unified diff payload.
 pub const MAX_PARSED_HUNKS: usize = 512;
+/// Maximum UTF-8 bytes accepted in a single interactive input buffer (`4 KiB`).
+pub const MAX_INPUT_BUF_BYTES: usize = 4_096;
+
+/// Active keyboard input target inside [`SharbhDesktopView`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputTarget {
+    None,
+    QuickOpen,
+    EditorLine,
+    SessionCommand,
+}
 
 /// Active center workspace tab inside [`SharbhDesktopView`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,6 +314,10 @@ pub struct SharbhDesktopView {
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
     pub workspace: WorkspaceWorkbenchState,
+    pub active_input: InputTarget,
+    pub editor_line_buf: String,
+    pub session_input_buf: String,
+    focus_handle: Option<FocusHandle>,
     pub status_message: String,
     worktree_counter: u32,
     run_counter: u32,
@@ -387,10 +402,19 @@ impl SharbhDesktopView {
             active_report_draft: None,
             active_report_validation: None,
             workspace,
+            active_input: InputTarget::None,
+            editor_line_buf: String::new(),
+            session_input_buf: String::new(),
+            focus_handle: None,
             status_message,
             worktree_counter: 1,
             run_counter: 1,
         }
+    }
+
+    /// Attaches a GPUI [`FocusHandle`] created inside a live window context.
+    pub fn set_focus_handle(&mut self, handle: FocusHandle) {
+        self.focus_handle = Some(handle);
     }
 
     /// Selects the active center workspace tab.
@@ -1394,9 +1418,226 @@ impl SharbhDesktopView {
         self.workspace.quick_open_query = query;
     }
 
+    /// Activates an interactive keyboard input target (mutations blocked on TV kiosks).
+    pub fn focus_input(&mut self, target: InputTarget) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv()
+            && matches!(
+                target,
+                InputTarget::EditorLine | InputTarget::SessionCommand
+            )
+        {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        self.active_input = target;
+        if target == InputTarget::EditorLine
+            && let Some(doc) = &self.workspace.active_doc
+        {
+            let line_idx = doc.cursor_line;
+            self.editor_line_buf = doc
+                .visible_lines(line_idx, 1)
+                .into_iter()
+                .next()
+                .map(|(_, text)| text)
+                .unwrap_or_default();
+        }
+        Ok(())
+    }
+
+    /// Selects a 0-based line in the active editor document and loads it into `editor_line_buf`.
+    pub fn select_editor_line(&mut self, line_idx: usize) -> Result<(), SurfaceError> {
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            return Err(SurfaceError::Platform(
+                "no active editor document".to_owned(),
+            ));
+        };
+        let clamped = line_idx.min(doc.line_count().saturating_sub(1));
+        doc.cursor_line = clamped;
+        let line_text = doc
+            .visible_lines(clamped, 1)
+            .into_iter()
+            .next()
+            .map(|(_, text)| text)
+            .unwrap_or_default();
+        self.editor_line_buf = line_text;
+        if !self.shell.is_kiosk_tv() {
+            self.active_input = InputTarget::EditorLine;
+        }
+        self.status_message = format!("Line {} selected in {}.", clamped + 1, doc.rel_path);
+        Ok(())
+    }
+
+    /// Applies `editor_line_buf` onto the active cursor line and keeps buffer dirty state current.
+    pub fn commit_editor_line(&mut self) -> Result<(), SurfaceError> {
+        let kiosk = self.shell.is_kiosk_tv();
+        let line_text = self.editor_line_buf.clone();
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            return Err(SurfaceError::Platform(
+                "no active editor document".to_owned(),
+            ));
+        };
+        let line_idx = doc.cursor_line;
+        if line_idx < doc.line_count() {
+            doc.replace_line(line_idx, &line_text, kiosk)?;
+        } else {
+            doc.append_line(&line_text, kiosk)?;
+        }
+        self.status_message = format!(
+            "Updated {}:{} (rev {}).",
+            doc.rel_path,
+            line_idx + 1,
+            doc.rev()
+        );
+        Ok(())
+    }
+
+    /// Opens the top fuzzy-matched file for the current Jump Anywhere query.
+    pub fn submit_quick_open(&mut self) -> Result<(), SurfaceError> {
+        let Some((entry, _)) = self.workspace.quick_open_results(1).into_iter().next() else {
+            self.status_message = "No matching file for quick-open query.".to_owned();
+            return Ok(());
+        };
+        let rel = entry.rel_path;
+        self.open_workspace_file(&rel)?;
+        self.active_input = InputTarget::None;
+        Ok(())
+    }
+
+    /// Sends `session_input_buf` followed by newline to the selected PTY session and clears the buffer.
+    pub fn submit_session_command(&mut self) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let cmd = std::mem::take(&mut self.session_input_buf);
+        self.send_session_input(format!("{cmd}\n"))
+    }
+
+    fn active_input_buf_mut(&mut self) -> Option<&mut String> {
+        match self.active_input {
+            InputTarget::None => None,
+            InputTarget::QuickOpen => Some(&mut self.workspace.quick_open_query),
+            InputTarget::EditorLine => Some(&mut self.editor_line_buf),
+            InputTarget::SessionCommand => Some(&mut self.session_input_buf),
+        }
+    }
+
+    /// Processes a single normalized keystroke for interactive tabs and shortcuts.
+    ///
+    /// Returns `true` when state changed or the keystroke was consumed.
+    pub fn handle_key_input(
+        &mut self,
+        key: &str,
+        key_char: Option<&str>,
+        ctrl: bool,
+        platform: bool,
+    ) -> bool {
+        let lower_key = key.to_ascii_lowercase();
+        let mod_primary = ctrl || platform;
+
+        if mod_primary && lower_key == "p" {
+            self.active_tab = DesktopTab::Editor;
+            self.active_input = InputTarget::QuickOpen;
+            self.status_message = "Jump Anywhere active. Type to filter, Enter to open.".to_owned();
+            return true;
+        }
+        if mod_primary && lower_key == "s" && self.active_tab == DesktopTab::Editor {
+            let res = self.save_active_document().map(|_| ());
+            self.apply_action_status(res);
+            return true;
+        }
+        if ctrl && lower_key == "c" && self.active_input == InputTarget::SessionCommand {
+            let res = self.send_session_input("\x03".to_owned());
+            self.apply_action_status(res);
+            return true;
+        }
+        if mod_primary && lower_key == "k" && self.active_input != InputTarget::None {
+            if let Some(buf) = self.active_input_buf_mut() {
+                buf.clear();
+            }
+            return true;
+        }
+
+        if self.active_input == InputTarget::None {
+            return false;
+        }
+        if self.shell.is_kiosk_tv()
+            && matches!(
+                self.active_input,
+                InputTarget::EditorLine | InputTarget::SessionCommand
+            )
+        {
+            self.active_input = InputTarget::None;
+            self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+            return true;
+        }
+
+        match lower_key.as_str() {
+            "escape" => {
+                self.active_input = InputTarget::None;
+                return true;
+            }
+            "tab" => return false,
+            "backspace" => {
+                if let Some(buf) = self.active_input_buf_mut() {
+                    buf.pop();
+                }
+                return true;
+            }
+            "enter" => {
+                let res = match self.active_input {
+                    InputTarget::QuickOpen => self.submit_quick_open(),
+                    InputTarget::EditorLine => self.commit_editor_line(),
+                    InputTarget::SessionCommand => self.submit_session_command(),
+                    InputTarget::None => Ok(()),
+                };
+                self.apply_action_status(res);
+                return true;
+            }
+            "up" if self.active_input == InputTarget::EditorLine => {
+                if let Some(line) = self.workspace.active_doc.as_ref().map(|d| d.cursor_line) {
+                    let _ = self.select_editor_line(line.saturating_sub(1));
+                }
+                return true;
+            }
+            "down" if self.active_input == InputTarget::EditorLine => {
+                if let Some(line) = self.workspace.active_doc.as_ref().map(|d| d.cursor_line) {
+                    let _ = self.select_editor_line(line.saturating_add(1));
+                }
+                return true;
+            }
+            _ => {}
+        }
+
+        if mod_primary {
+            return false;
+        }
+
+        let insert_opt = match key_char {
+            Some(ch) if !ch.is_empty() && !ch.chars().any(char::is_control) => Some(ch),
+            _ if lower_key == "space" => Some(" "),
+            _ if key.chars().count() == 1 && !key.chars().any(char::is_control) => Some(key),
+            _ => None,
+        };
+        if let Some(chunk) = insert_opt
+            && let Some(buf) = self.active_input_buf_mut()
+            && buf.len().saturating_add(chunk.len()) <= MAX_INPUT_BUF_BYTES
+        {
+            buf.push_str(chunk);
+            return true;
+        }
+        false
+    }
+
     /// Opens a confined workspace file and switches to `Editor` or `Preview`.
     pub fn open_workspace_file(&mut self, rel_path: &str) -> Result<(), SurfaceError> {
         let kind = self.workspace.open_file(rel_path)?;
+        if let Some(doc) = &self.workspace.active_doc {
+            self.editor_line_buf = doc
+                .visible_lines(doc.cursor_line, 1)
+                .into_iter()
+                .next()
+                .map(|(_, text)| text)
+                .unwrap_or_default();
+        }
         self.active_tab = match kind {
             FilePreviewKind::Image | FilePreviewKind::Pdf | FilePreviewKind::Binary => {
                 DesktopTab::Preview
@@ -2070,6 +2311,7 @@ impl SharbhDesktopView {
                     doc.line_count(),
                     doc.encoding_label()
                 );
+                let cursor_line = doc.cursor_line;
                 let lines =
                     doc.visible_lines(self.workspace.editor_scroll_line, DEFAULT_EDITOR_PAGE_LINES);
                 let mut viewport = div()
@@ -2083,12 +2325,29 @@ impl SharbhDesktopView {
                     .border_1()
                     .border_color(rgba8_to_gpui(chrome.border_subtle));
                 for (line_no, text) in lines {
+                    let line_idx = line_no.saturating_sub(1);
+                    let is_cursor = line_idx == cursor_line;
+                    let row_bg = if is_cursor {
+                        rgba8_to_gpui(chrome.bg_selection)
+                    } else {
+                        rgba8_to_gpui(chrome.bg_recessed)
+                    };
                     viewport = viewport.child(
                         div()
+                            .id(SharedString::from(format!("editor-line-{line_no}")))
                             .flex()
                             .flex_row()
                             .gap_3()
+                            .px_1()
+                            .rounded_sm()
+                            .bg(row_bg)
                             .text_xs()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let res = this.select_editor_line(line_idx);
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
                             .child(
                                 div()
                                     .w(px(40.0))
@@ -2222,12 +2481,101 @@ impl SharbhDesktopView {
                 }
                 toolbar = toolbar.child(actions);
 
+                let line_edit_focused = self.active_input == InputTarget::EditorLine;
+                let line_edit_bar = if kiosk {
+                    div().into_any_element()
+                } else {
+                    let border_col = if line_edit_focused {
+                        rgba8_to_gpui(chrome.accent_primary)
+                    } else {
+                        rgba8_to_gpui(chrome.border_subtle)
+                    };
+                    let caret = if line_edit_focused { "|" } else { "" };
+                    let prompt = if self.editor_line_buf.is_empty() && !line_edit_focused {
+                        format!(
+                            "Click line {} or here to edit (Enter applies, Cmd/Ctrl+S saves)...",
+                            cursor_line + 1
+                        )
+                    } else {
+                        format!("L{}: {}{caret}", cursor_line + 1, self.editor_line_buf)
+                    };
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("input-editor-line")
+                                .flex_1()
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(border_col)
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.focus_input(InputTarget::EditorLine);
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child(prompt),
+                        )
+                        .child(
+                            div()
+                                .id("btn-editor-apply-line")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.commit_editor_line();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Apply"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-editor-new-line")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.append_editor_note("");
+                                    this.apply_action_status(res);
+                                    if let Some(doc) = &this.workspace.active_doc {
+                                        let _ = this
+                                            .select_editor_line(doc.line_count().saturating_sub(1));
+                                    }
+                                    cx.notify();
+                                }))
+                                .child("+ Line"),
+                        )
+                        .into_any_element()
+                };
+
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
                     .gap_2()
                     .child(toolbar)
+                    .child(line_edit_bar)
                     .child(viewport)
             }
             None => div()
@@ -2245,6 +2593,20 @@ impl SharbhDesktopView {
                 .child("No file open. Click a file in the sidebar or pass --workspace <dir>."),
         };
 
+        let quick_focused = self.active_input == InputTarget::QuickOpen;
+        let quick_border = if quick_focused {
+            rgba8_to_gpui(chrome.accent_primary)
+        } else {
+            rgba8_to_gpui(chrome.border_subtle)
+        };
+        let quick_caret = if quick_focused { "|" } else { "" };
+        let quick_text = if self.workspace.quick_open_query.is_empty() && !quick_focused {
+            "Jump Anywhere: click or press Cmd/Ctrl+P to filter files (Enter opens top match)..."
+                .to_owned()
+        } else {
+            format!("Filter: {}{quick_caret}", self.workspace.quick_open_query)
+        };
+
         div()
             .flex()
             .flex_col()
@@ -2257,9 +2619,21 @@ impl SharbhDesktopView {
                     .gap_1()
                     .child(
                         div()
+                            .id("input-quick-open")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(quick_border)
                             .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_muted))
-                            .child("Jump Anywhere (fuzzy matches)"),
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let _ = this.focus_input(InputTarget::QuickOpen);
+                                cx.notify();
+                            }))
+                            .child(quick_text),
                     )
                     .child(quick_strip),
             )
@@ -2848,6 +3222,7 @@ impl SharbhDesktopView {
             .child(list)
             .child(
                 div()
+                    .id("session-output-pane")
                     .flex_1()
                     .p_3()
                     .rounded_sm()
@@ -2856,8 +3231,71 @@ impl SharbhDesktopView {
                     .border_color(rgba8_to_gpui(chrome.border_subtle))
                     .text_xs()
                     .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let _ = this.focus_input(InputTarget::SessionCommand);
+                        cx.notify();
+                    }))
                     .child(display_output),
             )
+            .when(!kiosk, |el| {
+                let cmd_focused = self.active_input == InputTarget::SessionCommand;
+                let border_col = if cmd_focused {
+                    rgba8_to_gpui(chrome.accent_primary)
+                } else {
+                    rgba8_to_gpui(chrome.border_subtle)
+                };
+                let caret = if cmd_focused { "|" } else { "" };
+                let display_cmd = if self.session_input_buf.is_empty() && !cmd_focused {
+                    "> Click to type command (Enter sends, Ctrl+C interrupts)...".to_owned()
+                } else {
+                    format!("> {}{caret}", self.session_input_buf)
+                };
+                el.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("input-session-cmd")
+                                .flex_1()
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(border_col)
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.focus_input(InputTarget::SessionCommand);
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child(display_cmd),
+                        )
+                        .child(
+                            div()
+                                .id("btn-send-session-cmd")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.accent_primary))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.submit_session_command();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Send"),
+                        ),
+                )
+            })
     }
 
     fn render_diff_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -3878,13 +4316,29 @@ impl Render for SharbhDesktopView {
             DesktopTab::Report => self.render_report_tab(cx).into_any_element(),
         };
 
-        div()
+        let root = div()
+            .id("sharbh-desktop-root")
             .flex()
             .flex_col()
             .size_full()
             .bg(rgba8_to_gpui(chrome.bg_canvas))
             .text_color(rgba8_to_gpui(chrome.fg_primary))
-            .child(self.render_top_bar(cx))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                let ks = &event.keystroke;
+                if this.handle_key_input(
+                    &ks.key,
+                    ks.key_char.as_deref(),
+                    ks.modifiers.control,
+                    ks.modifiers.platform,
+                ) {
+                    cx.notify();
+                }
+            }));
+        let root = match &self.focus_handle {
+            Some(handle) => root.track_focus(handle),
+            None => root,
+        };
+        root.child(self.render_top_bar(cx))
             .child(
                 div()
                     .flex()
@@ -3925,11 +4379,14 @@ pub fn run_native_window(
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
-                move |_, cx| {
+                move |window, cx| {
                     cx.new(|cx| {
-                        let view = SharbhDesktopView::with_workspace(
+                        let handle = cx.focus_handle();
+                        let mut view = SharbhDesktopView::with_workspace(
                             dir, ws, kiosk_tv, theme_id, cvd_safe,
                         );
+                        view.set_focus_handle(handle.clone());
+                        window.focus(&handle, cx);
                         view.start_live_stream_loop(cx);
                         view
                     })
@@ -4258,6 +4715,101 @@ diff --git a/src/main.rs b/src/main.rs
             kiosk.revert_active_document(),
             Err(SurfaceError::TvKioskReadOnly)
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_view_interactive_keyboard_input_editor_quick_open_sessions_and_kiosk() {
+        let dir = std::env::temp_dir().join(format!("srx-gpui-kbd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+        std::fs::write(dir.join("src/app.rs"), "fn alpha() {}\nfn beta() {}\n")
+            .unwrap_or_else(|e| panic!("write app.rs: {e}"));
+
+        let mut view = SharbhDesktopView::with_workspace(
+            None,
+            Some(dir.clone()),
+            false,
+            ThemeId::SharbhDark,
+            false,
+        );
+
+        // Cmd/Ctrl+P activates Jump Anywhere quick-open, typing filters, Enter opens top match.
+        assert!(view.handle_key_input("p", Some("p"), true, false));
+        assert_eq!(view.active_tab, DesktopTab::Editor);
+        assert_eq!(view.active_input, InputTarget::QuickOpen);
+        for ch in ["a", "p", "p"] {
+            assert!(view.handle_key_input(ch, Some(ch), false, false));
+        }
+        assert_eq!(view.workspace.quick_open_query, "app");
+        assert!(view.handle_key_input("enter", None, false, false));
+        assert_eq!(view.active_input, InputTarget::None);
+        assert_eq!(
+            view.workspace
+                .active_doc
+                .as_ref()
+                .map(|d| d.rel_path.as_str()),
+            Some("src/app.rs")
+        );
+
+        // Select line 0, edit interactively, move down with arrow, save via Ctrl+S.
+        view.select_editor_line(0)
+            .unwrap_or_else(|e| panic!("select line 0: {e}"));
+        assert_eq!(view.active_input, InputTarget::EditorLine);
+        assert!(view.handle_key_input("k", Some("k"), true, false)); // clear buffer
+        assert_eq!(view.editor_line_buf, "");
+        for (k, c) in [("f", "f"), ("n", "n"), ("space", " "), ("x", "x")] {
+            assert!(view.handle_key_input(k, Some(c), false, false));
+        }
+        assert!(view.handle_key_input("backspace", None, false, false));
+        assert!(view.handle_key_input("y", Some("y"), false, false));
+        assert!(view.handle_key_input("enter", None, false, false));
+        assert!(view.handle_key_input("s", Some("s"), true, false));
+        assert!(
+            std::fs::read_to_string(dir.join("src/app.rs"))
+                .unwrap_or_default()
+                .starts_with("fn y\n")
+        );
+        assert!(view.handle_key_input("down", None, false, false));
+        assert_eq!(
+            view.workspace.active_doc.as_ref().map(|d| d.cursor_line),
+            Some(1)
+        );
+        assert!(view.handle_key_input("escape", None, false, false));
+        assert_eq!(view.active_input, InputTarget::None);
+
+        // Session command input captures typing and clears on Escape.
+        view.focus_input(InputTarget::SessionCommand)
+            .unwrap_or_else(|e| panic!("focus session cmd: {e}"));
+        assert!(view.handle_key_input("l", Some("l"), false, false));
+        assert!(view.handle_key_input("s", Some("s"), false, false));
+        assert_eq!(view.session_input_buf, "ls");
+        assert!(view.handle_key_input("backspace", None, false, false));
+        assert_eq!(view.session_input_buf, "l");
+        assert!(view.handle_key_input("escape", None, false, false));
+
+        // TV kiosk blocks mutating input focus and key handling.
+        let mut kiosk = SharbhDesktopView::with_workspace(
+            None,
+            Some(dir.clone()),
+            true,
+            ThemeId::SharbhDark,
+            false,
+        );
+        assert_eq!(
+            kiosk.focus_input(InputTarget::EditorLine),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.focus_input(InputTarget::SessionCommand),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.submit_session_command(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert!(kiosk.focus_input(InputTarget::QuickOpen).is_ok());
 
         let _ = std::fs::remove_dir_all(&dir);
     }
