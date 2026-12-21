@@ -180,6 +180,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: agentless
+    name: Agentless
+    track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/agentless/README.md
+    local_checkout: null
+    upstream_repo: OpenAutoCoder/Agentless
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: agents-md
     name: AGENTS.md (agentsmd/agents.md)
     track: "Section 7. Spec-Driven Planning, Memory & Instruction Conventions"
@@ -465,6 +477,18 @@ sources:
     local_checkout: null
     upstream_repo: augmentcode/auggie
     poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: auto-code-rover
+    name: AutoCodeRover
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Disqualified
+    license: "Source-available, SONAR Source-Available License v1.0 *(GitHub API reports NOASSERTION; prohibits competing substitut..."
+    dossier_path: dossiers/auto-code-rover/README.md
+    local_checkout: null
+    upstream_repo: AutoCodeRoverSG/auto-code-rover
+    poll_tier: none
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -984,6 +1008,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.0.20
     last_polled_at: 2026-12-20
+  - slug: claurst
+    name: Claurst
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Disqualified
+    license: "Open-source, GPL-3.0 *(copyleft — excluded from Sharbh code, prompt, template, and schema reuse)"
+    dossier_path: dossiers/claurst/README.md
+    local_checkout: null
+    upstream_repo: Kuberwastaken/claurst
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: claw-code
     name: Claw Code
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -1749,6 +1785,18 @@ sources:
     local_checkout: null
     upstream_repo: null
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: every-code
+    name: Every Code
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/every-code/README.md
+    local_checkout: null
+    upstream_repo: just-every/code
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -3144,6 +3192,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: mimo-code
+    name: MiMo Code
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, MIT *(derived from opencode; accompanied by repository USE_RESTRICTIONS.md acceptable-use policy)"
+    dossier_path: dossiers/mimo-code/README.md
+    local_checkout: null
+    upstream_repo: XiaomiMiMo/MiMo-Code
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: mini-swe-agent
     name: SWE-agent / mini-swe-agent
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -3216,6 +3276,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: 2026-12-20
+  - slug: moltis
+    name: Moltis
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/moltis/README.md
+    local_checkout: null
+    upstream_repo: moltis-org/moltis
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: moonbit
     name: MoonBit
     track: Section 8D. AI-Specific & LLM-Native Programming Languages
@@ -4944,6 +5016,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: trae-agent
+    name: Trae Agent
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/trae-agent/README.md
+    local_checkout: null
+    upstream_repo: bytedance/trae-agent
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: traycer
     name: Traycer (traycerai/traycer)
     track: "Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses"
@@ -5220,6 +5304,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.43.0
     last_polled_at: 2026-12-20
+  - slug: vtcode
+    name: VT Code
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, Apache-2.0 *(README states dual MIT OR Apache-2.0; GitHub API detects root LICENSE as Apache-2.0)"
+    dossier_path: dossiers/vtcode/README.md
+    local_checkout: null
+    upstream_repo: vinhnx/VTCode
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: warp
     name: Warp (warpdotdev/warp)
     track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
@@ -11141,6 +11237,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e46cc62e582ed477
+  - id: FEAT-AGENTLESS-001
+    kind: feature
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Non-agentic three-phase pipeline
+    summary: "Rejects open-ended autonomous tool loops in favor of fixed, inspectable stages: Localization, Repair, and Patch Validation (arXiv:[2407.01489](https://arxiv.org/abs/2407.01489))."
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L38
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ef6bd97064fc2496
+  - id: FEAT-AGENTLESS-002
+    kind: feature
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Hierarchical fault localization
+    summary: "Narrows search space top-down from repository structure to files, then classes/functions, and finally exact edit line ranges."
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L39
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3f5cc65a4fa879ef
+  - id: FEAT-AGENTLESS-003
+    kind: feature
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Multi-sample focused repair
+    summary: Generates multiple candidate patches strictly over the narrowed edit locations rather than roaming freely across files.
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L40
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f3ffdefe5420a370
+  - id: FEAT-AGENTLESS-004
+    kind: feature
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Test-backed patch validation
+    summary: "Ranks candidate patches using reproduction tests, regression tests, and majority voting across samples."
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L41
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 497e38a6c5337314
+  - id: FEAT-AGENTLESS-005
+    kind: feature
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Token Optimization
+    title: Cost-efficiency baseline
+    summary: Proves structured deterministic routing can match or beat autonomous agent loops at a fraction of token cost.
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L42
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2e66a6ad561c6562
+  - id: FEAT-AGENTLESS-006
+    kind: feature
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Proves that cheap, deterministic localization (file -> symbol -> lines), focused multi-..."
+    summary: "Proves that cheap, deterministic localization (file -> symbol -> lines), focused multi-sample repair, and test-backed validation can rival open-ended agent loops ($0.34/issue v1..."
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L165
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8ae59b8e9748684c
+  - id: FEAT-AGENTLESS-007
+    kind: feature
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Provides a clean, MIT-licensed mental model for bounding LLM autonomy and cost."
+    summary: "Provides a clean, MIT-licensed mental model for bounding LLM autonomy and cost."
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L166
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 01e11ca6275e0580
   - id: FEAT-AGENTS-MD-001
     kind: feature
     source_slug: agents-md
@@ -19961,6 +20197,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d3419ab7eeea8e15
+  - id: FEAT-AUTO-CODE-ROVER-001
+    kind: feature
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Collaboration and CRDT
+    title: Program-structure-aware retrieval
+    summary: "Replaces naive text grep and full-file dumps with AST-based APIs that search classes, methods, and code symbols (arXiv:[2404.05427](https://arxiv.org/abs/2404.05427))."
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L38
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 310a0f4d78c2d7f4
+  - id: FEAT-AUTO-CODE-ROVER-002
+    kind: feature
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Spectrum-based fault localization (SBFL)
+    summary: Uses existing test-suite pass/fail spectra to rank buggy methods before patch generation.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L39
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 17267e0d996e1e05
+  - id: FEAT-AUTO-CODE-ROVER-003
+    kind: feature
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Token Optimization
+    title: Two-stage retrieve-then-patch loop
+    summary: Separates iterative context retrieval (via AST search) from focused patch synthesis to reduce wasted context tokens.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L40
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 073fe989fa3849c0
+  - id: FEAT-AUTO-CODE-ROVER-004
+    kind: feature
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Location-only output mode
+    summary: Supports emitting ranked bug locations for human engineers or downstream repair tools.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L41
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 48aed79379e2bf14
+  - id: FEAT-AUTO-CODE-ROVER-005
+    kind: feature
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Proves that AST/program-structure retrieval and spectrum-based fault localization (SBFL...
+    summary: Proves that AST/program-structure retrieval and spectrum-based fault localization (SBFL) outperform blind string search for issue resolution.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L165
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 687687cf6bd0b649
+  - id: FEAT-AUTO-CODE-ROVER-006
+    kind: feature
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Introduces a clean fix-location-only output mode suitable for triage and downstream pat...
+    summary: Introduces a clean fix-location-only output mode suitable for triage and downstream patch review.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L166
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78a8767965b3b77f
   - id: FEAT-AWS-CAO-001
     kind: feature
     source_slug: aws-cao
@@ -36041,6 +36397,166 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: cbe6601dc661d049
+  - id: FEAT-CLAURST-001
+    kind: feature
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Spec-driven Rust reconstruction
+    summary: Started as a clean-room behavioral Rust rewrite documented inside spec/ rather than wrapping Node.js.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L38
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 916a5bc18fa321ee
+  - id: FEAT-CLAURST-002
+    kind: feature
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Multi-provider routing
+    summary: "Supports ANTHROPIC_API_KEY, ChatGPT subscription login (Codex), and interactive /connect provider setup."
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 125f76ec7a323285
+  - id: FEAT-CLAURST-003
+    kind: feature
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Structured headless CI contract
+    summary: Emits line-delimited stream-json or schema-validated JSON answers for automated scripts and pipelines.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a02a797575786b2b
+  - id: FEAT-CLAURST-004
+    kind: feature
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Chat forking and memory consolidation
+    summary: Branches session history and compacts long threads into retained memory summaries.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 646d9badd7f6ecfd
+  - id: FEAT-CLAURST-005
+    kind: feature
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Optional voice feature gate
+    summary: Compiles microphone support as a default feature that operators can disable cleanly for headless servers.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 65c36e498a2880a0
+  - id: FEAT-CLAURST-006
+    kind: feature
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Zero telemetry posture
+    summary: README states zero tracking or telemetry collection.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 77f752038c203304
+  - id: FEAT-CLAURST-007
+    kind: feature
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: "Demonstrates strong demand for a pure-Rust, zero-telemetry coding agent with stream-jso..."
+    summary: "Demonstrates strong demand for a pure-Rust, zero-telemetry coding agent with stream-json and --json-schema headless CI modes."
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b90f64d2169c302c
+  - id: FEAT-CLAURST-008
+    kind: feature
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Offers ergonomic chat forking and optional voice stripping via Cargo features.
+    summary: Offers ergonomic chat forking and optional voice stripping via Cargo features.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L166
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 014d9bbf24735819
   - id: FEAT-CLAW-CODE-001
     kind: feature
     source_slug: claw-code
@@ -59681,6 +60197,166 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: dfbc091891013df1
+  - id: FEAT-EVERY-CODE-001
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Decoupled Auto Drive and Auto Review
+    summary: Runs background Auto Review concurrently so Esc and typing stay responsive while review finalization continues.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L38
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 85335225871df064
+  - id: FEAT-EVERY-CODE-002
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Bounded runtime state maps
+    summary: "Enforces hard caps with deterministic drop and trim rules in core, coordinator, and TUI caches to prevent long-session memory leaks."
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L39
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd2715af3ed4d7eb
+  - id: FEAT-EVERY-CODE-003
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Queryable review metadata
+    summary: Preserves branch and worktree context on completed background reviews so Auto Drive sessions can inspect outcomes later.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L40
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 93c99c325908c0a9
+  - id: FEAT-EVERY-CODE-004
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Inline CDP browser integration
+    summary: Drives headless browsers via CDP and displays captured screenshots inline inside the terminal.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L41
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 83a2b2c201149c96
+  - id: FEAT-EVERY-CODE-005
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-agent slash commands
+    summary: "Exposes /plan, /code, and /solve to coordinate multiple CLI agents with configurable reasoning levels (medium, high, xhigh)."
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L42
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 983aae286e6e5899
+  - id: FEAT-EVERY-CODE-006
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Non-blocking history notes
+    summary: Appends background review findings as visible history notes instead of injecting disruptive foreground tasks.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L43
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a60e2c11d936473
+  - id: FEAT-EVERY-CODE-007
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Solves two real long-session pain points cleanly
+    summary: hard-capped state maps for bounded memory and non-blocking Auto Review that never freezes Esc or typing.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L169
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e8e31411df00c9e9
+  - id: FEAT-EVERY-CODE-008
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Preserves branch and worktree linkage on archived review metadata so operators can audi...
+    summary: Preserves branch and worktree linkage on archived review metadata so operators can audit outcomes later.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L170
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a712acfb9d9d682
   - id: FEAT-EXO-001
     kind: feature
     source_slug: exo
@@ -102381,6 +103057,166 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8bbf5f61c52bd32c
+  - id: FEAT-MIMO-CODE-001
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Per-model compaction ceiling
+    summary: "/context-limit writes compaction.max_context (200K, 300K, 500K, 1M, or 0 to reset) to compact earlier than the raw model window."
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L38
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c9e37f5dc4d1a2d7
+  - id: FEAT-MIMO-CODE-002
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Resolved route window check
+    summary: "mimo models <provider> prints the effective context window resolved for a specific API route or reseller (for example, OpenRouter) rather than trusting catalog marketing specs."
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ce2ba0278be7602
+  - id: FEAT-MIMO-CODE-003
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: SQLite trajectory memory
+    summary: Persists session state across runs and ships a builtin memory-search skill that queries the session trajectory database with SQL.
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d5f3a9d3e220c6cf
+  - id: FEAT-MIMO-CODE-004
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Builtin workflow skills
+    summary: "Bundles modern-python-toolchain, deep-research, arxiv, mimocode-docs, and memory-search out of the box."
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 837faa19049fac6b
+  - id: FEAT-MIMO-CODE-005
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Model-agent co-evolution
+    summary: Ships alongside MiMo-V2.6-Pro and MiMo-V2.6-Flash models while keeping custom OpenAI-compatible provider routing open.
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a62a24f53a97cb98
+  - id: FEAT-MIMO-CODE-006
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-agent desktop pairing
+    summary: Feeds the proprietary Xiaomi MiMo Desktop app with smart cost-based orchestration and browser checks.
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f9957e13e8e0a47d
+  - id: FEAT-MIMO-CODE-007
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Directly fixes two real operational bugs
+    summary: "silent reseller context-window mismatch (mimo models <provider>, /context-limit) and hung permission prompts (60-second forced-ask auto-reject)."
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L169
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d69189d4a6350ff
+  - id: FEAT-MIMO-CODE-008
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Decouples remote server execution from local TUI rendering and offers practical SQLite ...
+    summary: Decouples remote server execution from local TUI rendering and offers practical SQLite trajectory querying (memory-search).
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L170
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a2ed6cff0058417e
   - id: FEAT-MINI-SWE-AGENT-001
     kind: feature
     source_slug: mini-swe-agent
@@ -104561,6 +105397,166 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 280d65f1917a6547
+  - id: FEAT-MOLTIS-001
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Single-binary Rust daemon
+    summary: "Combines tool execution, configuration validation, MCP bridging, memory, voice, and browser control in one binary."
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L38
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c958e368d53c66ec
+  - id: FEAT-MOLTIS-002
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Container-sandboxed commands
+    summary: Executes shell and tool commands inside a sandboxed container instead of directly on the host.
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 600373332827a400
+  - id: FEAT-MOLTIS-003
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: WASM tool packs
+    summary: "Compiles helper tools (moltis-wasm-calc, moltis-wasm-web-fetch, moltis-wasm-web-search) via moltis-wasm-precompile (1.4K LoC)."
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 918c22c1b6610417
+  - id: FEAT-MOLTIS-004
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Integrated MCP and plugin plane
+    summary: "Pairs moltis-mcp, moltis-mcp-agent-bridge, moltis-skills, and moltis-plugins (11.5K LoC) over stdio and HTTP/SSE."
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9ce55f34b5d4110a
+  - id: FEAT-MOLTIS-005
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Hybrid local memory
+    summary: "Bundles moltis-memory, moltis-qmd, moltis-code-index, and moltis-projects (11.7K LoC) on SQLite + FTS + vector storage."
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 659a0d8a00151bf7
+  - id: FEAT-MOLTIS-006
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Voice and browser crates
+    summary: Isolates optional multimodal adapters in moltis-voice and moltis-browser (9.2K LoC).
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f47042871acad74c
+  - id: FEAT-MOLTIS-007
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Proves a pure-Rust MIT single binary can unify tool execution, WASM helpers, MCP bridgi..."
+    summary: "Proves a pure-Rust MIT single binary can unify tool execution, WASM helpers, MCP bridging, SQLite hybrid memory, voice, and browser adapters."
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L169
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7ea861002bb494c3
+  - id: FEAT-MOLTIS-008
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Demonstrates clear security intent with local-only provider keys and mandatory command ...
+    summary: Demonstrates clear security intent with local-only provider keys and mandatory command sandboxing.
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L170
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 91c80ca8aff156d8
   - id: FEAT-MOONBIT-001
     kind: feature
     source_slug: moonbit
@@ -157541,6 +158537,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a7f09a1602aa0412
+  - id: FEAT-TRAE-AGENT-001
+    kind: feature
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Research-friendly modular harness
+    summary: "Separates LLM provider adapters, tool implementations, and evaluation scripts for reproducible agent experimentation (arXiv:[2507.23370](https://arxiv.org/abs/2507.23370))."
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L38
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4f612817e8eecf35
+  - id: FEAT-TRAE-AGENT-002
+    kind: feature
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Minimal core toolset
+    summary: "Centers on str_replace_based_edit_tool, bash execution, and sequential thinking tools."
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L39
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5d08b53b41d093a1
+  - id: FEAT-TRAE-AGENT-003
+    kind: feature
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: YAML multi-provider schema
+    summary: Declares model_providers (with custom base_url overrides) and named models entries inside trae_config.yaml.
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L40
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1724ac71467aac0f
+  - id: FEAT-TRAE-AGENT-004
+    kind: feature
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Optional MCP integration
+    summary: "Attaches external MCP servers (for example, @playwright/mcp@0.0.27) through the mcp_servers YAML section."
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L41
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 134c34ef6d2efc4f
+  - id: FEAT-TRAE-AGENT-005
+    kind: feature
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Broad provider coverage
+    summary: "Connects Anthropic, OpenAI, Google Gemini, OpenRouter, ByteDance Doubao, and local Ollama models."
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L42
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa0150f512bde6fe
+  - id: FEAT-TRAE-AGENT-006
+    kind: feature
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Offers a clean, readable MIT harness with explicit config precedence (flags > YAML > en..."
+    summary: "Offers a clean, readable MIT harness with explicit config precedence (flags > YAML > env > defaults), show-config introspection, and broad provider plus Ollama support."
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L166
+    sharbh_owner: srxd
+    sharbh_spec: features/defaults.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e28f284b16f8cee5
+  - id: FEAT-TRAE-AGENT-008
+    kind: feature
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Documents its architecture and evaluation setup openly in the published technical report.
+    summary: Documents its architecture and evaluation setup openly in the published technical report.
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L167
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 816ec54921b93cb4
   - id: FEAT-TRAYCER-001
     kind: feature
     source_slug: traycer
@@ -165961,6 +167097,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: c80bc74c2a75f10b
+  - id: FEAT-VTCODE-001
+    kind: feature
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Lean default tool surface
+    summary: "Exposes six default tools (apply_patch, exec_command, write_stdin, search_tools, record_decision, message_user) to keep model prompts small."
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L38
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3e48dcabf5dde9da
+  - id: FEAT-VTCODE-002
+    kind: feature
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: On-demand tool discovery
+    summary: "Packs 33 builtin tool registrations into 9 packs; MCP servers, skills, subagents, and planning load dynamically through search_tools."
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L39
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c643a53b0d7d4f4
+  - id: FEAT-VTCODE-003
+    kind: feature
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Shared single runloop
+    summary: Drives both the terminal TUI and the native macOS desktop app from one Rust execution engine.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L40
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1268d458c660cfbc
+  - id: FEAT-VTCODE-004
+    kind: feature
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: OS-backed secret storage
+    summary: Stores provider keys through vtcode secret add <provider> instead of writing secrets into vtcode.toml.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L41
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 197951feeff67b7d
+  - id: FEAT-VTCODE-005
+    kind: feature
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Reviewable patch gate
+    summary: Applies edits via apply_patch diffs while sandbox and approval policies gate shell commands.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fde8dab103c3eaed
+  - id: FEAT-VTCODE-006
+    kind: feature
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Cuts prompt bloat sharply with 6 default tools and lazy search_tools discovery across 3...
+    summary: Cuts prompt bloat sharply with 6 default tools and lazy search_tools discovery across 33 registrations in 9 packs.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L168
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 92d9e8784f3cca5e
+  - id: FEAT-VTCODE-007
+    kind: feature
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Ships clean security defaults (vtcode secret add, tool-free vtcode ask, reviewable appl..."
+    summary: "Ships clean security defaults (vtcode secret add, tool-free vtcode ask, reviewable apply_patch diffs) on a modern Rust 1.100.1+ runloop."
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L169
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cbbfc600914b6663
   - id: FEAT-WARP-001
     kind: feature
     source_slug: warp
@@ -178101,6 +179377,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f64f11367306b1be
+  - id: PAIN-AGENTLESS-001
+    kind: pain-point
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: No iterative feedback on wrong localization
+    summary: A missed file in Phase 1 blocks Phase 2 repair unless operators fall back to a second loop.
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L98
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4af41025842961e8
+  - id: PAIN-AGENTLESS-002
+    kind: pain-point
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Benchmark-specific scripts
+    summary: Tailored to offline Python/Docker SWE-bench evaluations rather than real multi-language monorepos.
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L99
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6beb126b7b43e45f
+  - id: PAIN-AGENTLESS-003
+    kind: pain-point
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Zero interactive UX
+    summary: "Offers no terminal UI, code editor, worktree isolation, or live diff review."
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L100
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b708d2ffc9c2f09d
+  - id: PAIN-AGENTLESS-004
+    kind: pain-point
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Rigid no-backtrack batch pipelines that cannot recover from a missed localization step.
+    summary: Rigid no-backtrack batch pipelines that cannot recover from a missed localization step.
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L176
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a403af67ab454260
+  - id: PAIN-AGENTLESS-005
+    kind: pain-point
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "Offline SWE-bench script coupling with no live IDE, worktree, or CI integration."
+    summary: "Offline SWE-bench script coupling with no live IDE, worktree, or CI integration."
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L177
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8863f84f7e49ded9
+  - id: PAIN-AGENTLESS-006
+    kind: pain-point
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Self-authored reproduction tests without an independent verifier boundary.
+    summary: Self-authored reproduction tests without an independent verifier boundary.
+    origin: dossier
+    origin_ref: dossiers/agentless/README.md#L178
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3dbadf24727146a2
   - id: PAIN-AGENTS-MD-001
     kind: pain-point
     source_slug: agents-md
@@ -183761,6 +185157,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: fd9a40366dfeb640
+  - id: PAIN-AUTO-CODE-ROVER-001
+    kind: pain-point
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Strict license disqualification
+    summary: "SONAR Source-Available License v1.0 violates Sharbh's permissive Cargo/code allowlist (AGENTS.md)."
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L98
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c0b4cfb822ba529f
+  - id: PAIN-AUTO-CODE-ROVER-002
+    kind: pain-point
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: Batch repair vs interactive ADE
+    summary: "Built for automated issue-to-patch pipelines rather than live editing, multi-agent worktree orchestration, or mobile review."
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L99
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d0e34a6cb01dd908
+  - id: PAIN-AUTO-CODE-ROVER-003
+    kind: pain-point
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Language/tooling weight
+    summary: Python plus Docker plus Conda yields heavy setup latency compared to native Rust Tree-sitter + SCIP.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L100
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 098c5817f3022e24
+  - id: PAIN-AUTO-CODE-ROVER-004
+    kind: pain-point
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: SONAR Source-Available License v1.0 non-compete restrictions.
+    summary: SONAR Source-Available License v1.0 non-compete restrictions.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L176
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 594fa68dc4228c42
+  - id: PAIN-AUTO-CODE-ROVER-005
+    kind: pain-point
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Heavy Python + Conda + Docker setup required for basic AST search.
+    summary: Heavy Python + Conda + Docker setup required for basic AST search.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L177
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9cf72e53c28379a9
+  - id: PAIN-AUTO-CODE-ROVER-006
+    kind: pain-point
+    source_slug: auto-code-rover
+    source_name: AutoCodeRover
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Closed-source divergence between public repo and hosted product.
+    summary: Closed-source divergence between public repo and hosted product.
+    origin: dossier
+    origin_ref: dossiers/auto-code-rover/README.md#L178
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a95dc427efca3ee1
   - id: PAIN-AWS-CAO-001
     kind: pain-point
     source_slug: aws-cao
@@ -194421,6 +195937,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 9197fec64168111a
+  - id: PAIN-CLAURST-001
+    kind: pain-point
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Strict GPL-3.0 boundary
+    summary: Strong copyleft blocks embedding or linking inside permissive MIT/Apache-2.0 developer tools.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L98
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3f4ab8070ee3f2e5
+  - id: PAIN-CLAURST-002
+    kind: pain-point
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: No ADE control plane
+    summary: "Lacks CoW Git worktrees, deterministic Refinery merge queues, native GPU editor, and blind oracle verification."
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L99
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f0055d2459cdd7d8
+  - id: PAIN-CLAURST-003
+    kind: pain-point
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: "High fork-to-star ratio (7,607 forks)"
+    summary: Signals heavy community modification churn and fragmented security maintenance across clones.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L100
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28dec47d2952d1a3
+  - id: PAIN-CLAURST-004
+    kind: pain-point
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: "GPL-3.0 licensing and any code, prompt, template, or spec/ reuse from copyleft reposito..."
+    summary: "GPL-3.0 licensing and any code, prompt, template, or spec/ reuse from copyleft repositories."
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L176
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: feecb95f81b33cc9
+  - id: PAIN-CLAURST-005
+    kind: pain-point
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Default-on native audio libraries (libasound2-dev) in core CLI builds.
+    summary: Default-on native audio libraries (libasound2-dev) in core CLI builds.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L177
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0f61f2af4c67e1cf
+  - id: PAIN-CLAURST-006
+    kind: pain-point
+    source_slug: claurst
+    source_name: Claurst
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Plaintext environment-variable API key workflows inside child processes.
+    summary: Plaintext environment-variable API key workflows inside child processes.
+    origin: dossier
+    origin_ref: dossiers/claurst/README.md#L178
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f0eb700b0c877b32
   - id: PAIN-CLAW-CODE-001
     kind: pain-point
     source_slug: claw-code
@@ -209381,6 +211017,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 86eff4f336e08b94
+  - id: PAIN-EVERY-CODE-001
+    kind: pain-point
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Upstream fork coupling
+    summary: "Carrying Auto Drive, Auto Review, and CDP patches on top of openai/codex complicates rebase maintenance."
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L102
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b58c64149bd5d401
+  - id: PAIN-EVERY-CODE-002
+    kind: pain-point
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Terminal-only ergonomics
+    summary: "Lacks a native GPU editor, mobile companion, and deterministic Refinery merge queue."
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L103
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2f97396ae653cf7f
+  - id: PAIN-EVERY-CODE-003
+    kind: pain-point
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: External subscription coupling
+    summary: Optional multi-CLI orchestration depends on third-party Node.js runtimes and vendor logins.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L104
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 456f8c91c1fefd64
+  - id: PAIN-EVERY-CODE-004
+    kind: pain-point
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Downstream fork maintenance burden against a fast-moving vendor CLI.
+    summary: Downstream fork maintenance burden against a fast-moving vendor CLI.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L180
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 83ab8b544918282a
+  - id: PAIN-EVERY-CODE-005
+    kind: pain-point
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Colliding code executable names on developer paths.
+    summary: Colliding code executable names on developer paths.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L181
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8be19f19a6d3689a
+  - id: PAIN-EVERY-CODE-006
+    kind: pain-point
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Relying on external Node.js companion CLIs as the multi-agent backbone.
+    summary: Relying on external Node.js companion CLIs as the multi-agent backbone.
+    origin: dossier
+    origin_ref: dossiers/every-code/README.md#L182
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e5bb03bb8c0538c5
   - id: PAIN-EXO-001
     kind: pain-point
     source_slug: exo
@@ -237041,6 +238797,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fc2315e383949b33
+  - id: PAIN-MIMO-CODE-001
+    kind: pain-point
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Bun/TypeScript runtime
+    summary: Higher baseline memory and runtime dependency count than a pure-Rust daemon (srxd).
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L102
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8b28b61e3082be9e
+  - id: PAIN-MIMO-CODE-002
+    kind: pain-point
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Split open/closed surface
+    summary: CLI engine stays MIT while Xiaomi MiMo Desktop remains proprietary.
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 36c946ba1ef7af1d
+  - id: PAIN-MIMO-CODE-003
+    kind: pain-point
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: No CoW worktree merge queue
+    summary: "Lacks native Git worktree scheduling, deterministic CI merge promotion (Refinery), and blind oracle verification."
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e20eb53f6bf910e0
+  - id: PAIN-MIMO-CODE-004
+    kind: pain-point
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Mixing USE_RESTRICTIONS.md riders onto an MIT-badged repository.
+    summary: Mixing USE_RESTRICTIONS.md riders onto an MIT-badged repository.
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L180
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47c03873719c166a
+  - id: PAIN-MIMO-CODE-005
+    kind: pain-point
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Splitting an open-source CLI engine from a closed-source desktop shell.
+    summary: Splitting an open-source CLI engine from a closed-source desktop shell.
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L181
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0c27a016fac9195c
+  - id: PAIN-MIMO-CODE-006
+    kind: pain-point
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Heavy TypeScript/Bun runtime and plaintext {env:...} secret configuration."
+    summary: "Heavy TypeScript/Bun runtime and plaintext {env:...} secret configuration."
+    origin: dossier
+    origin_ref: dossiers/mimo-code/README.md#L182
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26d52818e4df899a
   - id: PAIN-MINI-SWE-AGENT-001
     kind: pain-point
     source_slug: mini-swe-agent
@@ -238541,6 +240417,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: f731d75de961b55b
+  - id: PAIN-MOLTIS-001
+    kind: pain-point
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Personal-agent focus vs ADE control plane
+    summary: "Targets persistent personal assistants rather than multi-agent CoW worktrees, Refinery merge queues, and GPU code editors."
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L102
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28f6ecde4e169991
+  - id: PAIN-MOLTIS-002
+    kind: pain-point
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: No first-class worktree DAG
+    summary: "Lacks native Git worktree scheduling, deterministic CI gate promotion, and blind oracle verification."
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6400c6b95e190c54
+  - id: PAIN-MOLTIS-003
+    kind: pain-point
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Monolithic crate count
+    summary: 270K LoC across 59 crates increases maintenance cost compared to a compact core daemon (srxd).
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L104
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 93a4604a92f6648e
+  - id: PAIN-MOLTIS-004
+    kind: pain-point
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Requiring a container daemon for routine local command sandboxing.
+    summary: Requiring a container daemon for routine local command sandboxing.
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L180
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ce18a4b86455e868
+  - id: PAIN-MOLTIS-005
+    kind: pain-point
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Bundling broad personal-assistant features without CoW worktree or code-review architec...
+    summary: Bundling broad personal-assistant features without CoW worktree or code-review architecture.
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L181
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 71dcb4d28ff04981
+  - id: PAIN-MOLTIS-006
+    kind: pain-point
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: 59-crate workspace sprawl before core ADE workflows stabilize.
+    summary: 59-crate workspace sprawl before core ADE workflows stabilize.
+    origin: dossier
+    origin_ref: dossiers/moltis/README.md#L182
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6fa8c3883c358456
   - id: PAIN-MOONBIT-001
     kind: pain-point
     source_slug: moonbit
@@ -272861,6 +274857,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: aae34214443bc69a
+  - id: PAIN-TRAE-AGENT-001
+    kind: pain-point
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Python runtime overhead
+    summary: Requires a virtual environment and uv/pip dependency management instead of one static binary.
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L99
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a7beaa909b29654
+  - id: PAIN-TRAE-AGENT-002
+    kind: pain-point
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: No release engineering
+    summary: Shipping exclusively from main without tagged releases hinders pinned CI reproducibility.
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L100
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ce47e8df0275b9b
+  - id: PAIN-TRAE-AGENT-003
+    kind: pain-point
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Separate from IDE
+    summary: "Provides no link to a native code editor, CoW worktrees, Refinery merge queue, or mobile surface."
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L101
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 61a9341b49ff3595
+  - id: PAIN-TRAE-AGENT-004
+    kind: pain-point
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Shipping software without tagged, signed SemVer releases."
+    summary: "Shipping software without tagged, signed SemVer releases."
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L177
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9ad9ced41c5c7697
+  - id: PAIN-TRAE-AGENT-005
+    kind: pain-point
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Encouraging plaintext API keys inside local YAML or .env files.
+    summary: Encouraging plaintext API keys inside local YAML or .env files.
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L178
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 636ed9a9351dea24
+  - id: PAIN-TRAE-AGENT-006
+    kind: pain-point
+    source_slug: trae-agent
+    source_name: Trae Agent
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Running un-sandboxed bash tools directly on the developer host by default.
+    summary: Running un-sandboxed bash tools directly on the developer host by default.
+    origin: dossier
+    origin_ref: dossiers/trae-agent/README.md#L179
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0a9096d177ce781f
   - id: PAIN-TRAYCER-001
     kind: pain-point
     source_slug: traycer
@@ -278441,6 +280557,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: d5052a0ff5606f1f
+  - id: PAIN-VTCODE-001
+    kind: pain-point
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Single-OS desktop GUI
+    summary: "Native macOS desktop limits cross-platform parity across Linux, Windows, Web, and Mobile."
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L101
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 33f96003a64fb21c
+  - id: PAIN-VTCODE-002
+    kind: pain-point
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: No CoW worktree orchestrator
+    summary: Focuses on one coding loop rather than multi-agent DAG execution and merge queues.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L102
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5fa9b0e99d2116dc
+  - id: PAIN-VTCODE-003
+    kind: pain-point
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: License metadata mismatch
+    summary: README advertises MIT OR Apache-2.0 while GitHub detects root LICENSE as Apache-2.0; consumers must verify crate manifests before reuse.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L103
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e68b8790411c3d81
+  - id: PAIN-VTCODE-004
+    kind: pain-point
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: macOS-only desktop GUI coverage.
+    summary: macOS-only desktop GUI coverage.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L179
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5205ffa0fe5c5bed
+  - id: PAIN-VTCODE-005
+    kind: pain-point
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Ambiguous root LICENSE vs README dual-license wording.
+    summary: Ambiguous root LICENSE vs README dual-license wording.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L180
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d89107ef38d9f900
+  - id: PAIN-VTCODE-006
+    kind: pain-point
+    source_slug: vtcode
+    source_name: VT Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Plaintext config risk when TOML files accept inline secrets alongside OS storage.
+    summary: Plaintext config risk when TOML files accept inline secrets alongside OS storage.
+    origin: dossier
+    origin_ref: dossiers/vtcode/README.md#L181
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10947a8873bcb8b5
   - id: PAIN-WARP-001
     kind: pain-point
     source_slug: warp

@@ -164,7 +164,7 @@ flowchart LR
 ### What Makes Trae Agent Effective Today
 
 * Offers a clean, readable `MIT` harness with explicit config precedence (`flags > YAML > env > defaults`), `show-config` introspection, and broad provider plus `Ollama` support.
-* Documents its architecture and evaluation setup openly in [arXiv:2507.23370](https://arxiv.org/abs/2507.23370).
+* Documents its architecture and evaluation setup openly in [the published technical report](https://arxiv.org/abs/2507.23370).
 
 ### How Sharbh Outperforms or Uses It
 

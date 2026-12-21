@@ -192,6 +192,7 @@
 | SuperPlane | [superplane](./superplane/README.md) | Mixed (**Apache-2.0** + `/ee/LICENSE`) | **Supersede** |
 | Bernstein | [bernstein](./bernstein/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Berd | [berd](./berd/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Moltis | [moltis](./moltis/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -260,6 +261,12 @@
 | Codewhale | [codewhale](./codewhale/README.md) | Open-source, **MIT** | **Supersede** |
 | jcode | [jcode](./jcode/README.md) | Open-source, **MIT** | **Supersede** |
 | Freehand | [freehand](./freehand/README.md) | Open-source, **MIT** | **Supersede** |
+| VT Code | [vtcode](./vtcode/README.md) | Open-source, **Apache-2.0** *(README notes dual MIT)* | **Supersede** |
+| Every Code | [every-code](./every-code/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Claurst | [claurst](./claurst/README.md) | Open-source, **GPL-3.0** | **Disqualified** |
+| MiMo Code | [mimo-code](./mimo-code/README.md) | Open-source, **MIT** *(+ `USE_RESTRICTIONS.md`)* | **Supersede** |
+| Trae Agent | [trae-agent](./trae-agent/README.md) | Open-source, **MIT** | **Supersede** |
+| AutoCodeRover | [auto-code-rover](./auto-code-rover/README.md) | Source-available, **SONAR Source-Available v1.0** | **Disqualified** |
 
 ### 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 
@@ -434,6 +441,7 @@
 | Cua | [cua](./cua/README.md) | Open-source, **MIT** | **Interop** |
 | LongHorizon-Harness | [longhorizon-harness](./longhorizon-harness/README.md) | Open-source, **MIT** | **Supersede** |
 | Agent Duel | [agent-duel](./agent-duel/README.md) | Open-source, **AGPL-3.0-or-later** *(clean-room)* | **Supersede** |
+| Agentless | [agentless](./agentless/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 

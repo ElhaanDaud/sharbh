@@ -99,6 +99,11 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `CodebuffAI/codebuff` | [codebuff](./codebuff/README.md) | Renamed to `CodebuffAI/freebuff` (verified 2026-12-21) |
 | `yetone/avante.nvim` | [neovim-ai](./neovim-ai/README.md) | Renamed to `avante-corp/avante.nvim` (verified 2026-12-21) |
 | `prisma/prisma` | [prisma](./prisma/README.md) | Renamed to `prisma/orm` (verified 2026-12-21) |
+| `OpenInterpreter/open-interpreter` | [rust-cli-agents](./rust-cli-agents/README.md) | Renamed to `openinterpreter/openinterpreter` (already audited in `rust-cli-agents`) |
+| `antinomyhq/forge` | [forgecode](./forgecode/README.md) | Renamed to `tailcallhq/forgecode` (verified 2026-12-21) |
+| `letta-ai/letta-code` | [letta](./letta/README.md) | Official coding CLI sibling covered in `letta` dossier |
+| `gavrielc/nanoclaw` | [nanoclaw](./nanoclaw/README.md) | Transferred to `nanocoai/nanoclaw` (verified 2026-12-21) |
+| `anthropics/claude-code` | [claude-code](./claude-code/README.md) | Official Claude Code repo (dossier header tracks Apache-2.0 ACP wrapper) |
 
 ---
 
