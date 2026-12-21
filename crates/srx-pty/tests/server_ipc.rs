@@ -303,3 +303,43 @@ fn pty_cli_help_and_self_test_succeed() {
         "stdout={st_out}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn unix_pty_server_refuses_regular_file_traversal_and_replaces_stale_socket() {
+    use srx_pty::UnixPtyServer;
+    use std::fs;
+    use std::os::unix::net::UnixListener;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("sx-pty-h-{nanos}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+
+    // Must not overwrite or delete an existing regular file.
+    let victim = dir.join("victim.txt");
+    fs::write(&victim, b"do-not-delete").unwrap_or_else(|e| panic!("write victim: {e}"));
+    assert!(UnixPtyServer::bind(&victim).is_err());
+    assert_eq!(
+        fs::read(&victim).unwrap_or_else(|e| panic!("read victim: {e}")),
+        b"do-not-delete"
+    );
+
+    // Reject traversal and control chars.
+    assert!(UnixPtyServer::bind(dir.join("../escape.sock")).is_err());
+    assert!(UnixPtyServer::bind(dir.join("bad\nsock")).is_err());
+
+    // Replacing a stale Unix socket still works.
+    let sock = dir.join("stale.sock");
+    let stale_listener = UnixListener::bind(&sock).unwrap_or_else(|e| panic!("bind stale: {e}"));
+    drop(stale_listener);
+    let srv = UnixPtyServer::bind(&sock).unwrap_or_else(|e| panic!("rebind stale: {e}"));
+    assert!(srv.socket_path().exists());
+    drop(srv);
+
+    let _ = fs::remove_dir_all(&dir);
+}

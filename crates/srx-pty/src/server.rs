@@ -5,7 +5,7 @@ use crate::{
     AlacrittyBackendFactory, CMD_ATTACH, CMD_FENCED_WRITE, CMD_KILL_GROUP, CMD_LIST_MANIFESTS,
     CMD_RESIZE, FencedWriteOutcome, FencedWriteRequest, GridSize, IdempotencyKey, ProtoVersion,
     PtyError, ReplayBuffer, SeqId, SessionId, SessionManifest, VtActorHandle, VtBackendKind,
-    VtSnapshot, WorkspaceGroupId, evaluate_fenced_write,
+    VtSnapshot, WRITE_QUEUE_CAP_BYTES, WorkspaceGroupId, evaluate_fenced_write,
 };
 use serde::{Deserialize, Serialize};
 #[cfg(unix)]
@@ -21,11 +21,11 @@ use std::collections::{BTreeMap, VecDeque};
 #[cfg(unix)]
 use std::fs;
 #[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 #[cfg(unix)]
 use std::os::unix::net::UnixListener;
 #[cfg(unix)]
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 #[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(unix)]
@@ -210,6 +210,9 @@ impl PtyGroupState {
         let Some(session) = self.sessions.get_mut(&req.session_id.0) else {
             return Err(PtyError::SessionNotFound);
         };
+        if session.queued_bytes.saturating_add(req.payload.len()) > WRITE_QUEUE_CAP_BYTES {
+            return Ok(FencedWriteOutcome::BackpressureLimit);
+        }
         if session.seen_keys.contains(&req.idempotency_key) {
             return Ok(FencedWriteOutcome::Written {
                 bytes: req.payload.len(),
@@ -319,6 +322,15 @@ impl UnixPtyServer {
     /// Binds a `0o600` Unix socket at `socket_path` after rejecting symlinked parents/leaves.
     pub fn bind(socket_path: impl Into<PathBuf>) -> Result<Self, PtyError> {
         let path = socket_path.into();
+        if path.as_os_str().is_empty()
+            || path.to_string_lossy().chars().any(char::is_control)
+            || path.components().any(|c| matches!(c, Component::ParentDir))
+        {
+            return Err(PtyError::SocketLinkUnsupported {
+                reason: "socket path is empty, contains control chars, or traverses '..'"
+                    .to_owned(),
+            });
+        }
         let Some(parent) = path.parent() else {
             return Err(PtyError::SocketLinkUnsupported {
                 reason: "socket path has no parent directory".to_owned(),
@@ -334,9 +346,9 @@ impl UnixPtyServer {
             });
         }
         if let Ok(meta) = fs::symlink_metadata(&path) {
-            if meta.file_type().is_symlink() {
+            if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
                 return Err(PtyError::SocketLinkUnsupported {
-                    reason: "socket path must not be a symlink".to_owned(),
+                    reason: "refusing to overwrite existing non-socket path".to_owned(),
                 });
             }
             let _ = fs::remove_file(&path);
@@ -363,6 +375,9 @@ impl UnixPtyServer {
     }
 
     fn derive_daemon_nonce(&self, client_nonce: &[u8; 32]) -> [u8; 32] {
+        use std::collections::hash_map::RandomState;
+        use std::hash::{BuildHasher, Hasher};
+
         let ctr = self.nonce_counter.fetch_add(1, Ordering::Relaxed);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -373,6 +388,11 @@ impl UnixPtyServer {
         hasher.update(ctr.to_le_bytes());
         hasher.update(nanos.to_le_bytes());
         hasher.update(client_nonce);
+        for round in 0..4usize {
+            let mut h = RandomState::new().build_hasher();
+            h.write_usize(round);
+            hasher.update(h.finish().to_le_bytes());
+        }
         let digest = hasher.finalize();
         let mut out = [0u8; 32];
         out.copy_from_slice(&digest);
@@ -397,6 +417,9 @@ impl UnixPtyServer {
         }
         let hello: ClientHello = postcard::from_bytes(&hello_env.body_bytes)
             .map_err(|_| PtyError::ReconnectAuthFailed)?;
+        if hello.client_nonce == [0u8; 32] {
+            return Err(PtyError::ReconnectAuthFailed);
+        }
         let negotiated = negotiate_protocol_version(hello.max_ver, state.shim_version)?;
         let daemon_nonce = self.derive_daemon_nonce(&hello.client_nonce);
         let sh = ServerHello {
