@@ -81,6 +81,15 @@ fn ver_surf_26_and_66_morph_stability_and_seven_theme_swatches() {
     assert_eq!(swatches.theme_count, THEME_COUNT);
     assert_eq!(swatches.distinct_sheets, THEME_COUNT);
 
+    let cvd_swatches = runner
+        .run_swatch_audit_cvd(true)
+        .unwrap_or_else(|e| panic!("cvd swatches: {e}"));
+    assert_eq!(cvd_swatches.theme_count, THEME_COUNT);
+    assert_eq!(cvd_swatches.distinct_sheets, THEME_COUNT);
+    let base_sheet = render_swatch_sheet(spec_for(ThemeId::SharbhDark, false));
+    let cvd_sheet = render_swatch_sheet(spec_for(ThemeId::SharbhDark, true));
+    assert_ne!(base_sheet.pixels, cvd_sheet.pixels);
+
     // Identical swatch sheets diff at 0%; dark vs light differs clearly.
     let dark = render_swatch_sheet(spec_for(ALL_THEME_IDS[0], false));
     let light = render_swatch_sheet(spec_for(ALL_THEME_IDS[1], false));
@@ -202,6 +211,11 @@ fn renderer_workloads_w1_to_w4_all_pass() {
     assert!(suite.ver_surf_49.max_abs_oled_shift_px <= 6);
     assert!(suite.ver_surf_49.stale_escalated);
     assert!(suite.ver_surf_49.kiosk_mutating_denied);
+    assert!(suite.ver_surf_30.passed);
+    assert_eq!(suite.ver_surf_30.frames, 1_000);
+    assert!(suite.ver_surf_30.breaker_tripped);
+    assert!(suite.ver_surf_30.software_fallback_active);
+    assert_eq!(suite.ver_surf_30.frame_bytes, 160 * 96 * 4);
     assert!(suite.ver_surf_49.dpad_single_scc);
     assert!(suite.ver_surf_49.kiosk_tick_hz <= 2);
     assert!(suite.all_passed);
@@ -235,7 +249,9 @@ fn inv_gui_10_live_uds_server_roundtrip_and_mode_enforcement() {
             let op1 = server.serve_one(&mut shell);
             let op2 = server.serve_one(&mut shell);
             let op3 = server.serve_one(&mut shell);
-            (op1, op2, op3, server, shell.layout.mode)
+            let op4 = server.serve_one(&mut shell);
+            let op5 = server.serve_one(&mut shell);
+            (op1, op2, op3, op4, op5, server, shell.layout.mode)
         }
     });
 
@@ -273,11 +289,39 @@ fn inv_gui_10_live_uds_server_roundtrip_and_mode_enforcement() {
     .unwrap_or_else(|e| panic!("synth resp: {e}"));
     assert!(!synth_resp.ok);
 
-    let (op1, op2, op3, server, final_mode) =
+    // 4. QueryTelemetry returns scrubbed startup metadata.
+    let tel_resp = DriveUdsClient::send(
+        &sock_path,
+        &DriveRequest {
+            opcode: DriveOpcode::QueryTelemetry.as_u16(),
+            payload: Vec::new(),
+        },
+    )
+    .unwrap_or_else(|e| panic!("telemetry resp: {e}"));
+    assert!(tel_resp.ok);
+    let tel_text = String::from_utf8_lossy(&tel_resp.payload);
+    assert!(tel_text.contains("[startup] boot"));
+
+    // 5. RunWorkloads returns full passing JSON suite.
+    let wl_resp = DriveUdsClient::send(
+        &sock_path,
+        &DriveRequest {
+            opcode: DriveOpcode::RunWorkloads.as_u16(),
+            payload: Vec::new(),
+        },
+    )
+    .unwrap_or_else(|e| panic!("workloads resp: {e}"));
+    assert!(wl_resp.ok);
+    let wl_text = String::from_utf8_lossy(&wl_resp.payload);
+    assert!(wl_text.contains("\"all_passed\":true"));
+
+    let (op1, op2, op3, op4, op5, server, final_mode) =
         ping_server.join().unwrap_or_else(|_| panic!("join failed"));
     assert_eq!(op1, Ok(DriveOpcode::Ping));
     assert_eq!(op2, Ok(DriveOpcode::MorphWorkspace));
     assert_eq!(op3, Err(DriveError::SyntheticReceiptForbidden));
+    assert_eq!(op4, Ok(DriveOpcode::QueryTelemetry));
+    assert_eq!(op5, Ok(DriveOpcode::RunWorkloads));
     assert_eq!(final_mode, srx_kit::WorkspaceMode::IdeFull);
 
     // 4. Insecure 0o644 socket mode rejected before connect.

@@ -85,13 +85,25 @@ pub struct VerSurf49Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4`, `VER-SURF-36`, and `VER-SURF-49`.
+/// Result of `VER-SURF-30` (software fallback `1,000`-frame stability after GPU breaker trip).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf30Report {
+    pub frames: u64,
+    pub breaker_tripped: bool,
+    pub software_fallback_active: bool,
+    pub frame_bytes: usize,
+    pub elapsed_us: u64,
+    pub passed: bool,
+}
+
+/// Combined report covering `W1`–`W4`, `VER-SURF-30`, `VER-SURF-36`, and `VER-SURF-49`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
     pub w2: W2Report,
     pub w3: W3Report,
     pub w4: W4Report,
+    pub ver_surf_30: VerSurf30Report,
     pub ver_surf_36: VerSurf36Report,
     pub ver_surf_49: VerSurf49Report,
     pub all_passed: bool,
@@ -433,18 +445,60 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4`, `VER-SURF-36`, and `VER-SURF-49` suite and aggregates pass/fail status.
+    /// Runs `VER-SURF-30`: trips the GPU circuit breaker and renders `1,000` software fallback frames.
+    pub fn run_ver_surf_30(&self) -> Result<VerSurf30Report, DriveError> {
+        let start = Instant::now();
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        for now_sec in [10u64, 20, 30] {
+            let _ = shell.dispatch_intent(UiIntent::ReportGpuReset { now_sec })?;
+        }
+        let breaker_tripped = shell.gpu_breaker.is_tripped();
+        let software_fallback_active = shell.gpu_breaker.active_backend().is_software();
+        let expected_bytes = 160usize * 96 * 4;
+        let frames = 1_000u64;
+        let mut frame_bytes = 0usize;
+        let mut constant_size = true;
+
+        for idx in 0..frames {
+            let frame = shell.render_frame(idx)?;
+            frame_bytes = frame.pixels.len();
+            if frame_bytes != expected_bytes {
+                constant_size = false;
+                break;
+            }
+        }
+        let passed = breaker_tripped
+            && software_fallback_active
+            && constant_size
+            && frame_bytes == expected_bytes;
+        Ok(VerSurf30Report {
+            frames,
+            breaker_tripped,
+            software_fallback_active,
+            frame_bytes,
+            elapsed_us: elapsed_us_u64(start),
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4`, `VER-SURF-30`, `VER-SURF-36`, and `VER-SURF-49` suite and aggregates pass/fail status.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
         let w3 = self.run_w3()?;
         let w4 = self.run_w4()?;
+        let ver_surf_30 = self.run_ver_surf_30()?;
         let ver_surf_36 = self.run_ver_surf_36()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
         let all_passed = w1.passed
             && w2.passed
             && w3.passed
             && w4.passed
+            && ver_surf_30.passed
             && ver_surf_36.passed
             && ver_surf_49.passed;
         Ok(WorkloadsSuiteReport {
@@ -452,6 +506,7 @@ impl DriveRunner {
             w2,
             w3,
             w4,
+            ver_surf_30,
             ver_surf_36,
             ver_surf_49,
             all_passed,

@@ -63,6 +63,8 @@ pub enum DriveOpcode {
     DiffFrames = 0x0E03,
     SwatchAudit = 0x0E04,
     Benchmark = 0x0E05,
+    RunWorkloads = 0x0E06,
+    QueryTelemetry = 0x0E07,
     /// Explicitly rejected by [`DriveTransportGuard`] (`INV-GUI-10`).
     SubmitSyntheticReceipt = 0x0E0F,
 }
@@ -82,6 +84,8 @@ impl DriveOpcode {
             0x0E03 => Some(Self::DiffFrames),
             0x0E04 => Some(Self::SwatchAudit),
             0x0E05 => Some(Self::Benchmark),
+            0x0E06 => Some(Self::RunWorkloads),
+            0x0E07 => Some(Self::QueryTelemetry),
             0x0E0F => Some(Self::SubmitSyntheticReceipt),
             _ => None,
         }
@@ -255,12 +259,17 @@ impl DriveRunner {
         })
     }
 
-    /// Renders swatch sheets for all 7 curated themes and confirms every theme is distinct.
+    /// Renders swatch sheets for all 22 Trinity schema v2 themes (`cvd_safe = false`).
     pub fn run_swatch_audit(&self) -> Result<SwatchAuditReport, DriveError> {
+        self.run_swatch_audit_cvd(false)
+    }
+
+    /// Renders swatch sheets for all 22 Trinity schema v2 themes with optional CVD-safe tokens.
+    pub fn run_swatch_audit_cvd(&self, cvd_safe: bool) -> Result<SwatchAuditReport, DriveError> {
         let mut sheets = Vec::with_capacity(ALL_THEME_IDS.len());
         let mut slugs = Vec::with_capacity(ALL_THEME_IDS.len());
         for theme_id in ALL_THEME_IDS {
-            let spec = spec_for(theme_id, false);
+            let spec = spec_for(theme_id, cvd_safe);
             sheets.push(render_swatch_sheet(spec));
             slugs.push(theme_id.slug());
         }
@@ -491,6 +500,27 @@ mod uds {
                         opcode: opcode.as_u16(),
                         ok: true,
                         payload: info.into_bytes(),
+                        error: None,
+                    }
+                }
+                DriveOpcode::RunWorkloads => {
+                    let suite = runner.run_workloads_all()?;
+                    let payload =
+                        serde_json::to_vec(&suite).map_err(|e| DriveError::Codec(e.to_string()))?;
+                    DriveResponse {
+                        opcode: opcode.as_u16(),
+                        ok: suite.all_passed,
+                        payload,
+                        error: (!suite.all_passed)
+                            .then(|| "one or more workloads failed".to_owned()),
+                    }
+                }
+                DriveOpcode::QueryTelemetry => {
+                    let lines = shell.telemetry.export_lines()?;
+                    DriveResponse {
+                        opcode: opcode.as_u16(),
+                        ok: true,
+                        payload: lines.join("\n").into_bytes(),
                         error: None,
                     }
                 }

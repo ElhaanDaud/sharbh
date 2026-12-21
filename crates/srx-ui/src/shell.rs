@@ -7,7 +7,9 @@ use crate::daemon::{
 use crate::state::{SrxCapWriteReport, flush_srxcap_to_dir};
 use srx_editor::KeymapMode;
 use srx_icons::DefaultIconRegistry;
-use srx_icons::theme::{ThemeFamily, ThemeId, ThemeResolver, ThemeSpec, spec_for};
+use srx_icons::theme::{
+    ResolveInput, ResolvedTheme, ThemeFamily, ThemeId, ThemeResolver, ThemeSpec, spec_for,
+};
 use srx_kit::{
     AdaptiveFramePacer, DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController,
     HeadlessDiffReview, IntentEffect, KeybindingResolver, LayoutTree, MAX_SRXCAP_DIR_BYTES,
@@ -401,6 +403,19 @@ impl DesktopShell {
     /// Returns the idle or active tick rate in Hz reported by the backend (`VER-SURF-28`).
     pub fn tick_hz(&self, active_streaming: bool) -> u32 {
         self.backend.tick_hz(active_streaming)
+    }
+
+    /// Resolves and applies a 3-axis theme request (`INV-SURF-02`).
+    pub fn apply_resolved_theme(&mut self, input: ResolveInput<'_>) -> ResolvedTheme {
+        let resolved = ThemeResolver::resolve(input);
+        self.theme_id = resolved.selection.id;
+        self.cvd_safe = resolved.selection.cvd_safe;
+        resolved
+    }
+
+    /// Returns whether CVD-safe palette tokens are currently active.
+    pub const fn is_cvd_safe(&self) -> bool {
+        self.cvd_safe
     }
 
     /// Updates the active theme identifier.

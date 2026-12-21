@@ -10,10 +10,14 @@ fn print_help() {
     println!("srx-drive - Sharbh dev/CI headless UI pixeldiff and swatch harness");
     println!("Usage:");
     println!("  srx-drive smoke");
-    println!("  srx-drive swatches");
+    println!("  srx-drive swatches [--cvd-safe]");
     println!("  srx-drive bench [--frames <N>]");
-    println!("  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-36|ver-surf-49|all] [--json]");
-    println!("  srx-drive send --sock <path> <ping|render|morph|swatches|bench>");
+    println!(
+        "  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-30|ver-surf-36|ver-surf-49|all] [--json]"
+    );
+    println!(
+        "  srx-drive send --sock <path> <ping|render|morph|swatches|bench|workloads|telemetry>"
+    );
     println!("  srx-drive serve --sock <path> [--requests <N>] [--kiosk-tv] [--theme <slug>]");
     println!("  srx-drive --version | --help");
 }
@@ -51,11 +55,22 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         "swatches" => {
-            let report = runner.run_swatch_audit().map_err(|e| e.to_string())?;
+            let mut cvd_safe = false;
+            for arg in &args[1..] {
+                if arg == "--cvd-safe" {
+                    cvd_safe = true;
+                } else {
+                    return Err(format!("unknown swatches option: {arg}"));
+                }
+            }
+            let report = runner
+                .run_swatch_audit_cvd(cvd_safe)
+                .map_err(|e| e.to_string())?;
             println!(
-                "srx-drive swatches: themes={} distinct={} list={}",
+                "srx-drive swatches: themes={} distinct={} cvd_safe={} list={}",
                 report.theme_count,
                 report.distinct_sheets,
+                cvd_safe,
                 report.slugs.join(",")
             );
             Ok(())
@@ -170,6 +185,26 @@ fn run() -> Result<(), String> {
                         Err("workload w4 failed".to_owned())
                     }
                 }
+                "ver-surf-30" => {
+                    let r = runner.run_ver_surf_30().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-30: frames={} tripped={} software={} bytes={} passed={}",
+                            r.frames,
+                            r.breaker_tripped,
+                            r.software_fallback_active,
+                            r.frame_bytes,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-30 failed".to_owned())
+                    }
+                }
                 "ver-surf-36" => {
                     let r = runner.run_ver_surf_36().map_err(|e| e.to_string())?;
                     if json {
@@ -218,11 +253,12 @@ fn run() -> Result<(), String> {
                         println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
                     } else {
                         println!(
-                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_36={} ver_surf_49={} all_passed={}",
+                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_30={} ver_surf_36={} ver_surf_49={} all_passed={}",
                             r.w1.passed,
                             r.w2.passed,
                             r.w3.passed,
                             r.w4.passed,
+                            r.ver_surf_30.passed,
                             r.ver_surf_36.passed,
                             r.ver_surf_49.passed,
                             r.all_passed
@@ -235,7 +271,7 @@ fn run() -> Result<(), String> {
                     }
                 }
                 other => Err(format!(
-                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-36|ver-surf-49|all)"
+                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-30|ver-surf-36|ver-surf-49|all)"
                 )),
             }
         }
@@ -271,12 +307,14 @@ fn run_send(args: &[String]) -> Result<(), String> {
 
     let Some(sock_path) = sock else {
         return Err(
-            "usage: srx-drive send --sock <path> <ping|render|morph|swatches|bench>".to_owned(),
+            "usage: srx-drive send --sock <path> <ping|render|morph|swatches|bench|workloads|telemetry>"
+                .to_owned(),
         );
     };
     let Some(name) = op_name else {
         return Err(
-            "usage: srx-drive send --sock <path> <ping|render|morph|swatches|bench>".to_owned(),
+            "usage: srx-drive send --sock <path> <ping|render|morph|swatches|bench|workloads|telemetry>"
+                .to_owned(),
         );
     };
     let opcode = match name {
@@ -285,9 +323,11 @@ fn run_send(args: &[String]) -> Result<(), String> {
         "morph" => DriveOpcode::MorphWorkspace,
         "swatches" => DriveOpcode::SwatchAudit,
         "bench" => DriveOpcode::Benchmark,
+        "workloads" => DriveOpcode::RunWorkloads,
+        "telemetry" => DriveOpcode::QueryTelemetry,
         other => {
             return Err(format!(
-                "unknown send command: {other} (expected ping|render|morph|swatches|bench)"
+                "unknown send command: {other} (expected ping|render|morph|swatches|bench|workloads|telemetry)"
             ));
         }
     };

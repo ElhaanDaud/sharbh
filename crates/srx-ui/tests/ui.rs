@@ -809,6 +809,68 @@ fn trinity_v2_theme_slugs_and_family_switching() {
 }
 
 #[test]
+fn inv_surf_02_desktop_shell_three_axis_theme_resolver() {
+    use srx_icons::theme::{ResolveInput, ThemeSource, spec_for};
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+
+    // OrgMdm locked overrides OS HC, CLI, env, and user global.
+    let mdm = shell.apply_resolved_theme(ResolveInput {
+        org_mdm_locked: Some("parchment"),
+        org_mdm_locked_cvd_safe: Some(true),
+        os_high_contrast: true,
+        auto_hc: true,
+        cli_theme: Some("oled"),
+        env_srx_theme: Some("twilight"),
+        user_global: Some("light"),
+        explicit_cvd_safe: Some(false),
+        os_prefers_dark: Some(true),
+        ..ResolveInput::default()
+    });
+    assert_eq!(mdm.source, ThemeSource::OrgMdm);
+    assert_eq!(mdm.selection.id, ThemeId::PatraLight);
+    assert!(shell.is_cvd_safe());
+    assert_eq!(shell.active_theme(), spec_for(ThemeId::PatraLight, true));
+
+    // CLI wins over env and user global.
+    let cli = shell.apply_resolved_theme(ResolveInput {
+        cli_theme: Some("twilight"),
+        env_srx_theme: Some("light"),
+        user_global: Some("parchment"),
+        os_prefers_dark: Some(true),
+        ..ResolveInput::default()
+    });
+    assert_eq!(cli.source, ThemeSource::CliFlag);
+    assert_eq!(cli.selection.id, ThemeId::SandhyaDark);
+    assert!(!shell.is_cvd_safe());
+
+    // Env wins over user global.
+    let env = shell.apply_resolved_theme(ResolveInput {
+        env_srx_theme: Some("light"),
+        user_global: Some("parchment"),
+        os_prefers_dark: Some(true),
+        ..ResolveInput::default()
+    });
+    assert_eq!(env.source, ThemeSource::EnvVar);
+    assert_eq!(env.selection.id, ThemeId::SharbhLight);
+
+    // OS high contrast resolves HcDark when auto_hc is enabled.
+    let hc = shell.apply_resolved_theme(ResolveInput {
+        os_high_contrast: true,
+        auto_hc: true,
+        user_global: Some("oled"),
+        os_prefers_dark: Some(true),
+        ..ResolveInput::default()
+    });
+    assert_eq!(hc.source, ThemeSource::OsHighContrast);
+    assert_eq!(hc.selection.id, ThemeId::HcDark);
+}
+
+#[test]
 fn desktop_shell_swarm_slash_dispatch_and_proposal_review() {
     use srx_proto::{
         ContentDigest, PlanItemId, PlanKind, PlanOp, PlanProposalBatch, PlanProposalEntry,

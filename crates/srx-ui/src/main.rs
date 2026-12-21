@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-use srx_icons::theme::ThemeId;
+use srx_icons::theme::{ResolveInput, ThemeId};
 use srx_ui::{
     DesktopShell, HeadlessDesktopBackend, UiDaemonBridge, load_or_rotate_ui_state_file,
     parse_theme_slug, save_ui_state_file,
@@ -14,7 +14,7 @@ fn print_help() {
     println!("srx-ui - Sharbh desktop and TV kiosk shell");
     println!("Usage:");
     println!(
-        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
+        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--cvd-safe] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
     );
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
     println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
@@ -31,6 +31,8 @@ fn run() -> Result<(), String> {
     let mut kiosk_tv = false;
     let mut frames: u64 = 1000;
     let mut theme_id = ThemeId::SharbhDark;
+    let mut cli_theme: Option<String> = None;
+    let mut cvd_safe = false;
     let mut ui_state_path: Option<PathBuf> = None;
     let mut srxcap_dir: Option<PathBuf> = None;
 
@@ -75,8 +77,10 @@ fn run() -> Result<(), String> {
                 };
                 theme_id = parse_theme_slug(slug)
                     .ok_or_else(|| format!("unknown --theme slug: {slug}"))?;
+                cli_theme = Some(slug.clone());
                 i += 1;
             }
+            "--cvd-safe" => cvd_safe = true,
             "--ui-state" => {
                 let Some(path) = args.get(i + 1) else {
                     return Err("missing value for --ui-state".to_owned());
@@ -100,6 +104,15 @@ fn run() -> Result<(), String> {
 
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
+    let env_theme = std::env::var("SRX_THEME").ok();
+    let resolved = shell.apply_resolved_theme(ResolveInput {
+        cli_theme: cli_theme.as_deref(),
+        env_srx_theme: env_theme.as_deref(),
+        explicit_cvd_safe: cvd_safe.then_some(true),
+        os_prefers_dark: Some(true),
+        ..ResolveInput::default()
+    });
+    theme_id = resolved.selection.id;
 
     if live_status {
         let Some(dir) = state_dir else {
@@ -189,6 +202,9 @@ fn run() -> Result<(), String> {
                 "srx-ui srxcap: bytes={} pruned={}",
                 report.bytes_written, report.pruned_files
             );
+        }
+        if shell.is_cvd_safe() {
+            println!("srx-ui theme: slug={} cvd_safe=true", summary.theme_slug);
         }
         return Ok(());
     }
