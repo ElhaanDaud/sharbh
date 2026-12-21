@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 pub const OVERFLOW_RETRY_FACTORS: [f64; 4] = [0.85, 0.70, 0.50, 0.35];
 /// Default maximum rounds for `/goal` in `v0.1.0` (`V-AGT-22`).
 pub const V01_GOAL_MAX_ROUNDS: u32 = 10;
+/// Maximum generations for unified `/loop` in `v0.2.0` (`FF-023`, `FF-135`).
+pub const V02_LOOP_MAX_GENERATIONS: u32 = srx_kernel::MAX_LOOP_GENERATIONS;
 /// Default maximum consecutive stalls for `/goal` in `v0.1.0` (`V-AGT-22`).
 pub const V01_GOAL_MAX_STALLS: u32 = 3;
 /// Identical error threshold before [`LoopThrashGuard`] halts (`V-AGT-25`).
@@ -268,8 +270,13 @@ impl GoalLoopGuard {
     }
 
     /// Restores a durable [`GoalLoopGuard`] snapshot for `/goal` clamped to `v0.1.0` caps.
-    pub fn from_snapshot(mut snap: Self) -> Self {
-        snap.max_rounds = snap.max_rounds.clamp(1, V01_GOAL_MAX_ROUNDS);
+    pub fn from_snapshot(snap: Self) -> Self {
+        Self::from_snapshot_with_cap(snap, V01_GOAL_MAX_ROUNDS)
+    }
+
+    /// Restores a durable [`GoalLoopGuard`] snapshot clamped to `1..=max_rounds_cap`.
+    pub fn from_snapshot_with_cap(mut snap: Self, max_rounds_cap: u32) -> Self {
+        snap.max_rounds = snap.max_rounds.clamp(1, max_rounds_cap.max(1));
         snap.max_stalls = snap.max_stalls.clamp(1, V01_GOAL_MAX_STALLS);
         snap
     }
@@ -1091,7 +1098,7 @@ impl UnifiedLoopDriver {
             .clamp(1, srx_kernel::WORK_ATTEMPT_CAP);
         config.max_stalls = config.max_stalls.clamp(1, V01_GOAL_MAX_STALLS);
         let goal_guard = GoalLoopGuard {
-            max_rounds: config.max_generations.min(V01_GOAL_MAX_ROUNDS),
+            max_rounds: config.max_generations,
             max_stalls: config.max_stalls,
             rounds: 0,
             consecutive_stalls: 0,
@@ -1140,7 +1147,8 @@ impl UnifiedLoopDriver {
             .max_attempts_per_generation
             .clamp(1, srx_kernel::WORK_ATTEMPT_CAP);
         snap.config.max_stalls = snap.config.max_stalls.clamp(1, V01_GOAL_MAX_STALLS);
-        let mut goal_guard = GoalLoopGuard::from_snapshot(snap.goal_guard);
+        let mut goal_guard =
+            GoalLoopGuard::from_snapshot_with_cap(snap.goal_guard, snap.config.max_generations);
         goal_guard.max_stalls = snap.config.max_stalls;
         Ok(Self {
             task_key: snap.task_key,

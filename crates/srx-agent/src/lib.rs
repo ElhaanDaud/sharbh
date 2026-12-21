@@ -13,6 +13,7 @@ pub mod loop_exec;
 pub mod prompt;
 pub mod runtime;
 pub mod types;
+pub mod usage;
 
 pub use cas::{
     CheckpointLedger, DEFAULT_MAX_CAS_BYTES, FileTurnCheckpoint, MemoryCasStore, sha256_blob,
@@ -51,7 +52,8 @@ pub use runtime::{
     ObserverInspectionGuard, ObserverInspectionRequest, ReportDraftGuard, ReportRoute,
     ScoutArtifact, SessionInbox, Stage2AuditInput, ToolExecJournal, UnifiedLoopDriver,
     UnifiedLoopSnapshot, UnifiedLoopStepOutcome, V01_GOAL_MAX_ROUNDS, V01_GOAL_MAX_STALLS,
-    execute_hyperplan_worker, execute_loop_tick_worker, execute_work_wave_worker,
+    V02_LOOP_MAX_GENERATIONS, execute_hyperplan_worker, execute_loop_tick_worker,
+    execute_work_wave_worker,
 };
 pub use types::{
     AccountHandle, AccountProfileStore, AccountProvider, AcpClient, AcpEvent, AgentError,
@@ -64,4 +66,9 @@ pub use types::{
     PromptBudget, PullRequestSummary, QuotaTracker, QuotaWindow, RedactedSessionId, RepoInspector,
     RuleApplyMode, StreamChunk, SwarmRoleDescriptor, SwarmRoleId, SwarmRoleRegistry,
     ToolExecRecord, ToolExecState, ToolProvider, ToolResult, ToolStub, WireProtocol,
+};
+pub use usage::{
+    MAX_USAGE_LINE_BYTES, MAX_USAGE_LINES, MAX_USAGE_LOG_BYTES, MAX_USAGE_SUMMARY_BYTES,
+    ParsedUsageEvent, UsageParseReport, UsageSourceTool, UsageTotals, parse_usage_log_file,
+    parse_usage_log_str,
 };

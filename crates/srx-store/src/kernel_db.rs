@@ -17,13 +17,120 @@ use srx_kernel::{
     apply_worker_crash, has_cycle, to_jcs, validate_workspace_env_ref,
 };
 use srx_proto::{PlanItemId, PlanOverlayMismatch};
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 const AGED_BATCH_PROMOTE_NS: i64 = 30_000_000_000;
+/// Minimum hold duration (`10 s`) before a migration `VACUUM INTO` backup may be deleted.
+pub const MIGRATION_BACKUP_HOLD_NS: i64 = 10_000_000_000;
+const MIGRATION_BACKUP_PATH_KEY: &str = "migration_backup_path";
+const MIGRATION_COMPLETED_NS_KEY: &str = "migration_completed_ns";
+const MAX_AUTOMATION_PROMPT_BYTES: usize = 16 * 1024;
+const MAX_LOOP_SNAPSHOT_BYTES: usize = 256 * 1024;
+const MAX_USAGE_SUMMARY_DB_BYTES: usize = 4 * 1024;
+
+/// Advisory TTL-leased edit intent row (`file_edit_intents`, `user_version = 2`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileEditIntentRecord {
+    pub intent_id: Uuid,
+    pub worktree_id: [u8; 16],
+    pub rel_path: String,
+    pub holder_session_id: [u8; 16],
+    pub intent_kind: String,
+    pub expires_ns: i64,
+    pub created_ns: i64,
+}
+
+/// Persisted local automation row (`local_automations`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalAutomationRecord {
+    pub automation_id: [u8; 16],
+    pub repo_root: String,
+    pub cron_expr: String,
+    pub prompt_text: String,
+    pub autonomy_mode: i64,
+    pub egress_tier: i64,
+    pub enabled: bool,
+    pub last_run_ns: Option<i64>,
+    pub created_ns: i64,
+}
+
+/// Persisted unified `/loop` driver snapshot row (`unified_loop_runs`, `user_version = 2`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnifiedLoopRunRecord {
+    pub task_key: String,
+    pub snapshot_json: String,
+    pub generation: u32,
+    pub terminal: bool,
+    pub updated_ns: i64,
+}
+
+/// Redacted local usage event row (`local_usage_events`, `user_version = 2`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalUsageEventRecord {
+    pub event_id: Uuid,
+    pub source_tool: String,
+    pub session_key: String,
+    pub model_id: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub estimated_usd_micros: u64,
+    pub redacted_summary: String,
+    pub recorded_ns: i64,
+}
+
+/// Aggregated usage totals per `(source_tool, model_id)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalUsageTotals {
+    pub source_tool: String,
+    pub model_id: String,
+    pub event_count: u64,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cache_read_tokens: u64,
+    pub estimated_usd_micros: u64,
+}
+
+/// Computes the canonical `VACUUM INTO` backup path for `db_path` before `v1 -> v2` migration.
+pub fn migration_backup_path(db_path: &Path) -> PathBuf {
+    let mut os: OsString = db_path.as_os_str().to_owned();
+    os.push(".pre-v2.bak");
+    PathBuf::from(os)
+}
+
+fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
+    let mut os: OsString = base.as_os_str().to_owned();
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+fn validate_rel_intent_path(rel_path: &str) -> Result<(), KernelError> {
+    if rel_path.trim().is_empty() || rel_path.chars().any(char::is_control) {
+        return Err(KernelError::Storage(
+            "file_edit_intents rel_path must be non-empty and free of control chars".to_owned(),
+        ));
+    }
+    if rel_path.starts_with('/') || rel_path.starts_with('\\') {
+        return Err(KernelError::Storage(
+            "file_edit_intents rel_path must be relative".to_owned(),
+        ));
+    }
+    if rel_path
+        .replace('\\', "/")
+        .split('/')
+        .any(|seg| seg == "..")
+    {
+        return Err(KernelError::Storage(
+            "file_edit_intents rel_path must not contain '..'".to_owned(),
+        ));
+    }
+    Ok(())
+}
 
 /// Retention TTL (`7 d`) for `cas_pins` owned by `'hyperplan_run'`.
 pub const HYPERPLAN_CAS_PIN_TTL_NS: i64 = 7 * 24 * 60 * 60 * 1_000_000_000;
@@ -78,14 +185,14 @@ impl KernelStore {
     pub fn open_at(path: &Path, now_ns: i64) -> Result<Self, KernelError> {
         let conn = open_db_nofollow(path)
             .map_err(|e| KernelError::Storage(format!("open kernel db failed: {e}")))?;
-        Self::init(conn, false, now_ns)
+        Self::init(conn, false, Some(path), now_ns)
     }
 
     /// Opens an in-memory `srx-kernel.db` instance for unit and integration tests.
     pub fn open_in_memory() -> Result<Self, KernelError> {
         let conn = Connection::open_in_memory()
             .map_err(|e| KernelError::Storage(format!("open memory kernel db failed: {e}")))?;
-        Self::init(conn, true, system_now_ns())
+        Self::init(conn, true, None, system_now_ns())
     }
 
     /// Updates the usable host memory budget enforced by [`ResourceLeaseBroker::request_slot`].
@@ -94,7 +201,12 @@ impl KernelStore {
             .store(usable_bytes, Ordering::Release);
     }
 
-    fn init(conn: Connection, is_memory: bool, now_ns: i64) -> Result<Self, KernelError> {
+    fn init(
+        conn: Connection,
+        is_memory: bool,
+        db_path: Option<&Path>,
+        now_ns: i64,
+    ) -> Result<Self, KernelError> {
         apply_pragmas(&conn, 6144, is_memory)?;
         let current_ver: u32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
@@ -105,6 +217,60 @@ impl KernelStore {
             )));
         }
         if current_ver < KERNEL_SCHEMA_VERSION {
+            let mut backup_path_created: Option<PathBuf> = None;
+            if current_ver == KERNEL_V1_USER_VERSION
+                && let Some(path) = db_path
+            {
+                let raw_backup = migration_backup_path(path);
+                // Canonicalize parent directory so SQLite SQLITE_OPEN_NOFOLLOW succeeds on macOS `/var -> /private/var`.
+                let backup_path = match (raw_backup.parent(), raw_backup.file_name()) {
+                    (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+                        if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                            canon_parent.join(name)
+                        } else {
+                            raw_backup
+                        }
+                    }
+                    _ => raw_backup,
+                };
+                if let Ok(meta) = std::fs::symlink_metadata(&backup_path) {
+                    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                        return Err(KernelError::Storage(format!(
+                            "migration backup path is symlink or non-file: {}",
+                            backup_path.display()
+                        )));
+                    }
+                    std::fs::remove_file(&backup_path).map_err(|e| {
+                        KernelError::Storage(format!(
+                            "remove stale migration backup {} failed: {e}",
+                            backup_path.display()
+                        ))
+                    })?;
+                }
+                let backup_str = backup_path.to_str().ok_or_else(|| {
+                    KernelError::Storage("migration backup path must be valid UTF-8".to_owned())
+                })?;
+                conn.execute("VACUUM INTO ?1", params![backup_str])
+                    .map_err(|e| {
+                        KernelError::Storage(format!(
+                            "VACUUM INTO backup {} failed: {e}",
+                            backup_path.display()
+                        ))
+                    })?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    std::fs::set_permissions(&backup_path, std::fs::Permissions::from_mode(0o600))
+                        .map_err(|e| {
+                            KernelError::Storage(format!(
+                                "set_permissions 0600 on backup {} failed: {e}",
+                                backup_path.display()
+                            ))
+                        })?;
+                }
+                backup_path_created = Some(backup_path);
+            }
+
             conn.execute_batch("BEGIN IMMEDIATE;")
                 .map_err(|e| KernelError::Storage(format!("kernel init begin failed: {e}")))?;
             let result = (|| -> Result<(), KernelError> {
@@ -173,6 +339,23 @@ impl KernelStore {
                     .map_err(|e| {
                         KernelError::Storage(format!("kernel v1->v2 index failed: {e}"))
                     })?;
+                    if let Some(ref bpath) = backup_path_created {
+                        let bstr = bpath.to_string_lossy().into_owned();
+                        conn.execute(
+                            "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                            params![MIGRATION_BACKUP_PATH_KEY, bstr],
+                        )
+                        .map_err(|e| {
+                            KernelError::Storage(format!("store migration backup path: {e}"))
+                        })?;
+                        conn.execute(
+                            "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                            params![MIGRATION_COMPLETED_NS_KEY, now_ns.to_string()],
+                        )
+                        .map_err(|e| {
+                            KernelError::Storage(format!("store migration completed_ns: {e}"))
+                        })?;
+                    }
                 }
                 Ok(())
             })();
@@ -182,6 +365,18 @@ impl KernelStore {
                     .map_err(|e| KernelError::Storage(format!("kernel init commit failed: {e}")))?,
                 Err(e) => {
                     let _ = conn.execute_batch("ROLLBACK;");
+                    drop(conn);
+                    if let (Some(path), Some(backup_path)) = (db_path, backup_path_created)
+                        && backup_path.is_file()
+                    {
+                        let _ = std::fs::remove_file(sidecar_path(path, "-wal"));
+                        let _ = std::fs::remove_file(sidecar_path(path, "-shm"));
+                        std::fs::rename(&backup_path, path).map_err(|re| {
+                            KernelError::Storage(format!(
+                                "migration failed ({e}) and backup restore failed: {re}"
+                            ))
+                        })?;
+                    }
                     return Err(e);
                 }
             }
@@ -2247,6 +2442,501 @@ impl ResourceLeaseBroker for KernelStore {
                 granted_ns,
                 pid: pid.and_then(|p| u32::try_from(p).ok()),
                 state: parse_lease_state(&state_s)?,
+            });
+        }
+        Ok(out)
+    }
+}
+
+impl KernelStore {
+    /// Returns `(backup_path, completed_ns)` if a `VACUUM INTO` backup awaits the `10 s` boot gate.
+    pub fn pending_migration_backup(&self) -> Result<Option<(String, i64)>, KernelError> {
+        let conn = self.lock()?;
+        let path: Option<String> = conn
+            .query_row(
+                "SELECT value FROM schema_meta WHERE key = ?1",
+                params![MIGRATION_BACKUP_PATH_KEY],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("read migration_backup_path: {e}")))?;
+        let ts_raw: Option<String> = conn
+            .query_row(
+                "SELECT value FROM schema_meta WHERE key = ?1",
+                params![MIGRATION_COMPLETED_NS_KEY],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("read migration_completed_ns: {e}")))?;
+        match (path, ts_raw) {
+            (Some(p), Some(t)) => {
+                let completed_ns = t.parse::<i64>().map_err(|e| {
+                    KernelError::Storage(format!("invalid migration_completed_ns '{t}': {e}"))
+                })?;
+                Ok(Some((p, completed_ns)))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Removes the migration `VACUUM INTO` backup once `10 s` have elapsed after migration.
+    pub fn finalize_migration_backup(&self, now_ns: i64) -> Result<bool, KernelError> {
+        let Some((backup_str, completed_ns)) = self.pending_migration_backup()? else {
+            return Ok(false);
+        };
+        if now_ns < completed_ns.saturating_add(MIGRATION_BACKUP_HOLD_NS) {
+            return Ok(false);
+        }
+        let backup_path = Path::new(&backup_str);
+        match std::fs::symlink_metadata(backup_path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(KernelError::Storage(format!(
+                        "refusing to delete symlink or non-file backup {}",
+                        backup_path.display()
+                    )));
+                }
+                std::fs::remove_file(backup_path).map_err(|e| {
+                    KernelError::Storage(format!(
+                        "remove migration backup {} failed: {e}",
+                        backup_path.display()
+                    ))
+                })?;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(KernelError::Storage(format!(
+                    "inspect migration backup {} failed: {e}",
+                    backup_path.display()
+                )));
+            }
+        }
+        let conn = self.lock()?;
+        conn.execute(
+            "DELETE FROM schema_meta WHERE key IN (?1, ?2)",
+            params![MIGRATION_BACKUP_PATH_KEY, MIGRATION_COMPLETED_NS_KEY],
+        )
+        .map_err(|e| KernelError::Storage(format!("clear migration backup meta: {e}")))?;
+        Ok(true)
+    }
+
+    /// Inserts or updates one advisory TTL-leased [`FileEditIntentRecord`].
+    pub fn upsert_file_edit_intent(&self, rec: &FileEditIntentRecord) -> Result<(), KernelError> {
+        validate_rel_intent_path(&rec.rel_path)?;
+        if !matches!(rec.intent_kind.as_str(), "Read" | "Edit" | "Refactor") {
+            return Err(KernelError::Storage(format!(
+                "invalid intent_kind '{}'",
+                rec.intent_kind
+            )));
+        }
+        if rec.expires_ns <= rec.created_ns {
+            return Err(KernelError::Storage(
+                "file_edit_intents expires_ns must exceed created_ns".to_owned(),
+            ));
+        }
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO file_edit_intents (
+                intent_id, worktree_id, rel_path, holder_session_id, intent_kind, expires_ns, created_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(intent_id) DO UPDATE SET
+                rel_path = excluded.rel_path,
+                intent_kind = excluded.intent_kind,
+                expires_ns = excluded.expires_ns",
+            params![
+                rec.intent_id.as_bytes().as_slice(),
+                rec.worktree_id.as_slice(),
+                rec.rel_path,
+                rec.holder_session_id.as_slice(),
+                rec.intent_kind,
+                rec.expires_ns,
+                rec.created_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_file_edit_intent failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists unexpired advisory edit intents for `worktree_id` at `now_ns`.
+    pub fn list_active_file_edit_intents(
+        &self,
+        worktree_id: [u8; 16],
+        now_ns: i64,
+    ) -> Result<Vec<FileEditIntentRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT intent_id, worktree_id, rel_path, holder_session_id, intent_kind, expires_ns, created_ns
+                 FROM file_edit_intents
+                 WHERE worktree_id = ?1 AND expires_ns > ?2
+                 ORDER BY created_ns ASC, intent_id ASC",
+            )
+            .map_err(|e| {
+                KernelError::Storage(format!("prepare list_active_file_edit_intents: {e}"))
+            })?;
+        let rows = stmt
+            .query_map(params![worktree_id.as_slice(), now_ns], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, Vec<u8>>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(|e| {
+                KernelError::Storage(format!("query list_active_file_edit_intents: {e}"))
+            })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (iid, wt, rel_path, sess, intent_kind, expires_ns, created_ns) =
+                row.map_err(|e| KernelError::Storage(format!("row file_edit_intent: {e}")))?;
+            out.push(FileEditIntentRecord {
+                intent_id: bytes_to_uuid(&iid)?,
+                worktree_id: *bytes_to_uuid(&wt)?.as_bytes(),
+                rel_path,
+                holder_session_id: *bytes_to_uuid(&sess)?.as_bytes(),
+                intent_kind,
+                expires_ns,
+                created_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Releases one advisory edit intent by ID.
+    pub fn release_file_edit_intent(&self, intent_id: Uuid) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "DELETE FROM file_edit_intents WHERE intent_id = ?1",
+            params![intent_id.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("release_file_edit_intent failed: {e}")))
+    }
+
+    /// Prunes expired advisory edit intents at `now_ns`.
+    pub fn prune_expired_file_edit_intents(&self, now_ns: i64) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "DELETE FROM file_edit_intents WHERE expires_ns <= ?1",
+            params![now_ns],
+        )
+        .map_err(|e| KernelError::Storage(format!("prune_expired_file_edit_intents failed: {e}")))
+    }
+
+    /// Inserts or updates one [`LocalAutomationRecord`].
+    pub fn upsert_local_automation(&self, rec: &LocalAutomationRecord) -> Result<(), KernelError> {
+        if rec.repo_root.trim().is_empty()
+            || rec.cron_expr.trim().is_empty()
+            || rec.prompt_text.trim().is_empty()
+        {
+            return Err(KernelError::Storage(
+                "local_automations repo_root, cron_expr, and prompt_text must be non-empty"
+                    .to_owned(),
+            ));
+        }
+        if rec.prompt_text.len() > MAX_AUTOMATION_PROMPT_BYTES {
+            return Err(KernelError::Storage(
+                "local_automations prompt_text exceeds 16 KiB".to_owned(),
+            ));
+        }
+        if !(0..=3).contains(&rec.autonomy_mode) || !(0..=2).contains(&rec.egress_tier) {
+            return Err(KernelError::Storage(
+                "local_automations autonomy_mode or egress_tier out of range".to_owned(),
+            ));
+        }
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO local_automations (
+                automation_id, repo_root, cron_expr, prompt_text, autonomy_mode, egress_tier,
+                enabled, last_run_ns, created_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(automation_id) DO UPDATE SET
+                repo_root = excluded.repo_root,
+                cron_expr = excluded.cron_expr,
+                prompt_text = excluded.prompt_text,
+                autonomy_mode = excluded.autonomy_mode,
+                egress_tier = excluded.egress_tier,
+                enabled = excluded.enabled,
+                last_run_ns = excluded.last_run_ns",
+            params![
+                rec.automation_id.as_slice(),
+                rec.repo_root,
+                rec.cron_expr,
+                rec.prompt_text,
+                rec.autonomy_mode,
+                rec.egress_tier,
+                i64::from(rec.enabled),
+                rec.last_run_ns,
+                rec.created_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_local_automation failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists all [`LocalAutomationRecord`] rows ordered by creation time.
+    pub fn list_local_automations(&self) -> Result<Vec<LocalAutomationRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT automation_id, repo_root, cron_expr, prompt_text, autonomy_mode,
+                        egress_tier, enabled, last_run_ns, created_ns
+                 FROM local_automations
+                 ORDER BY created_ns ASC, automation_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_local_automations: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                    r.get::<_, Option<i64>>(7)?,
+                    r.get::<_, i64>(8)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_local_automations: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (
+                aid,
+                repo_root,
+                cron_expr,
+                prompt_text,
+                autonomy_mode,
+                egress_tier,
+                enabled,
+                last_run_ns,
+                created_ns,
+            ) = row.map_err(|e| KernelError::Storage(format!("row local_automations: {e}")))?;
+            out.push(LocalAutomationRecord {
+                automation_id: *bytes_to_uuid(&aid)?.as_bytes(),
+                repo_root,
+                cron_expr,
+                prompt_text,
+                autonomy_mode,
+                egress_tier,
+                enabled: enabled != 0,
+                last_run_ns,
+                created_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Updates `last_run_ns` for one local automation entry.
+    pub fn mark_local_automation_run(
+        &self,
+        automation_id: [u8; 16],
+        run_ns: i64,
+    ) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE local_automations SET last_run_ns = ?1 WHERE automation_id = ?2",
+            params![run_ns, automation_id.as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("mark_local_automation_run failed: {e}")))
+    }
+
+    /// Saves a [`UnifiedLoopRunRecord`] with generation capped to `1..=50`.
+    pub fn save_unified_loop_run(&self, rec: &UnifiedLoopRunRecord) -> Result<(), KernelError> {
+        if rec.task_key.trim().is_empty() || rec.task_key.chars().any(char::is_control) {
+            return Err(KernelError::Storage(
+                "unified_loop_runs task_key must be non-empty and free of control chars".to_owned(),
+            ));
+        }
+        if !(1..=srx_kernel::MAX_LOOP_GENERATIONS).contains(&rec.generation) {
+            return Err(KernelError::Storage(format!(
+                "unified_loop_runs generation {} exceeds 1..={}",
+                rec.generation,
+                srx_kernel::MAX_LOOP_GENERATIONS
+            )));
+        }
+        if rec.snapshot_json.len() > MAX_LOOP_SNAPSHOT_BYTES {
+            return Err(KernelError::Storage(
+                "unified_loop_runs snapshot_json exceeds 256 KiB".to_owned(),
+            ));
+        }
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO unified_loop_runs (task_key, snapshot_json, generation, terminal, updated_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(task_key) DO UPDATE SET
+                snapshot_json = excluded.snapshot_json,
+                generation = excluded.generation,
+                terminal = excluded.terminal,
+                updated_ns = excluded.updated_ns",
+            params![
+                rec.task_key,
+                rec.snapshot_json,
+                i64::from(rec.generation),
+                i64::from(rec.terminal),
+                rec.updated_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("save_unified_loop_run failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Loads one persisted [`UnifiedLoopRunRecord`] by `task_key`.
+    pub fn load_unified_loop_run(
+        &self,
+        task_key: &str,
+    ) -> Result<Option<UnifiedLoopRunRecord>, KernelError> {
+        let conn = self.lock()?;
+        let row: Option<(String, String, i64, i64, i64)> = conn
+            .query_row(
+                "SELECT task_key, snapshot_json, generation, terminal, updated_ns
+                 FROM unified_loop_runs WHERE task_key = ?1",
+                params![task_key],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("load_unified_loop_run failed: {e}")))?;
+        Ok(row.map(
+            |(tk, snapshot_json, generation, term, updated_ns)| UnifiedLoopRunRecord {
+                task_key: tk,
+                snapshot_json,
+                generation: u32::try_from(generation).unwrap_or(1),
+                terminal: term != 0,
+                updated_ns,
+            },
+        ))
+    }
+
+    /// Lists all persisted [`UnifiedLoopRunRecord`] rows ordered by `updated_ns DESC`.
+    pub fn list_unified_loop_runs(&self) -> Result<Vec<UnifiedLoopRunRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT task_key, snapshot_json, generation, terminal, updated_ns
+                 FROM unified_loop_runs
+                 ORDER BY updated_ns DESC, task_key ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_unified_loop_runs: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_unified_loop_runs: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (task_key, snapshot_json, generation, term, updated_ns) =
+                row.map_err(|e| KernelError::Storage(format!("row unified_loop_runs: {e}")))?;
+            out.push(UnifiedLoopRunRecord {
+                task_key,
+                snapshot_json,
+                generation: u32::try_from(generation).unwrap_or(1),
+                terminal: term != 0,
+                updated_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Inserts one idempotent redacted [`LocalUsageEventRecord`].
+    ///
+    /// Returns `Ok(true)` when inserted, `Ok(false)` when deduplicated on `(source_tool, session_key, recorded_ns)`.
+    pub fn record_local_usage_event(
+        &self,
+        rec: &LocalUsageEventRecord,
+    ) -> Result<bool, KernelError> {
+        if !matches!(
+            rec.source_tool.as_str(),
+            "claude" | "codex" | "opencode" | "muse"
+        ) {
+            return Err(KernelError::Storage(format!(
+                "invalid local_usage_events source_tool '{}'",
+                rec.source_tool
+            )));
+        }
+        if rec.redacted_summary.len() > MAX_USAGE_SUMMARY_DB_BYTES {
+            return Err(KernelError::Storage(
+                "local_usage_events redacted_summary exceeds 4 KiB".to_owned(),
+            ));
+        }
+        let in_tok = i64::try_from(rec.input_tokens)
+            .map_err(|_| KernelError::Storage("input_tokens exceeds i64".to_owned()))?;
+        let out_tok = i64::try_from(rec.output_tokens)
+            .map_err(|_| KernelError::Storage("output_tokens exceeds i64".to_owned()))?;
+        let cache_tok = i64::try_from(rec.cache_read_tokens)
+            .map_err(|_| KernelError::Storage("cache_read_tokens exceeds i64".to_owned()))?;
+        let usd = i64::try_from(rec.estimated_usd_micros)
+            .map_err(|_| KernelError::Storage("estimated_usd_micros exceeds i64".to_owned()))?;
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "INSERT OR IGNORE INTO local_usage_events (
+                    event_id, source_tool, session_key, model_id, input_tokens, output_tokens,
+                    cache_read_tokens, estimated_usd_micros, redacted_summary, recorded_ns
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                params![
+                    rec.event_id.as_bytes().as_slice(),
+                    rec.source_tool,
+                    rec.session_key,
+                    rec.model_id,
+                    in_tok,
+                    out_tok,
+                    cache_tok,
+                    usd,
+                    rec.redacted_summary,
+                    rec.recorded_ns,
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("record_local_usage_event failed: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Queries aggregated local usage totals grouped by `(source_tool, model_id)`.
+    pub fn query_local_usage_totals(&self) -> Result<Vec<LocalUsageTotals>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT source_tool, model_id, COUNT(*), SUM(input_tokens), SUM(output_tokens),
+                        SUM(cache_read_tokens), SUM(estimated_usd_micros)
+                 FROM local_usage_events
+                 GROUP BY source_tool, model_id
+                 ORDER BY source_tool ASC, model_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare query_local_usage_totals: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query query_local_usage_totals: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (source_tool, model_id, cnt, in_tok, out_tok, cache_tok, usd) =
+                row.map_err(|e| KernelError::Storage(format!("row local_usage_totals: {e}")))?;
+            out.push(LocalUsageTotals {
+                source_tool,
+                model_id,
+                event_count: u64::try_from(cnt).unwrap_or(0),
+                input_tokens: u64::try_from(in_tok).unwrap_or(0),
+                output_tokens: u64::try_from(out_tok).unwrap_or(0),
+                cache_read_tokens: u64::try_from(cache_tok).unwrap_or(0),
+                estimated_usd_micros: u64::try_from(usd).unwrap_or(0),
             });
         }
         Ok(out)

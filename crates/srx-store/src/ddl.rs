@@ -48,7 +48,10 @@ pub const KERNEL_V1_USER_VERSION: u32 = 1;
 /// Active `srx-kernel.db` schema version with local-first LLM lease and account columns.
 pub const KERNEL_SCHEMA_VERSION: u32 = 2;
 
-/// `v1 -> v2` `ALTER TABLE` statements adding lease lifecycle and LLM account fault columns.
+/// Expected total user table count in `srx-kernel.db` at `user_version = 2` (`46 + 6`).
+pub const KERNEL_V2_TABLE_COUNT: usize = 52;
+
+/// `v1 -> v2` `ALTER TABLE` statements and additive `v0.2.0` `STRICT` tables.
 pub const KERNEL_V2_DDL: &str = r#"
 ALTER TABLE resource_grants ADD COLUMN granted_ns INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE resource_grants ADD COLUMN pid INTEGER NULL CHECK (pid IS NULL OR pid > 0);
@@ -58,6 +61,68 @@ ALTER TABLE llm_accounts ADD COLUMN reason_code TEXT NULL;
 ALTER TABLE llm_accounts ADD COLUMN consecutive_faults INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_faults >= 0);
 ALTER TABLE llm_accounts ADD COLUMN retry_wall_ms INTEGER NOT NULL DEFAULT 0 CHECK (retry_wall_ms >= 0);
 ALTER TABLE llm_accounts ADD COLUMN weight INTEGER NOT NULL DEFAULT 1 CHECK (weight >= 1);
+
+CREATE TABLE IF NOT EXISTS taste_diff_events (
+    event_id BLOB PRIMARY KEY CHECK (length(event_id) = 16),
+    workspace_id BLOB NOT NULL CHECK (length(workspace_id) = 16),
+    diff_digest BLOB NOT NULL CHECK (length(diff_digest) = 32),
+    outcome TEXT NOT NULL CHECK (outcome IN ('Accepted','Edited','Rejected')),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS bot_triggers (
+    trigger_id BLOB PRIMARY KEY CHECK (length(trigger_id) = 16),
+    bot_id TEXT NOT NULL,
+    source_kind TEXT NOT NULL CHECK (source_kind IN ('webhook','schedule','slack','linear','github')),
+    filter_expr TEXT NOT NULL,
+    autonomy_mode INTEGER NOT NULL DEFAULT 1,
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS bot_memory_index (
+    entry_id BLOB PRIMARY KEY CHECK (length(entry_id) = 16),
+    bot_id TEXT NOT NULL,
+    file_path TEXT NOT NULL,
+    trust_rank INTEGER NOT NULL CHECK (trust_rank BETWEEN 0 AND 4),
+    content_sha256 BLOB NOT NULL CHECK (length(content_sha256) = 32),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS file_edit_intents (
+    intent_id BLOB PRIMARY KEY CHECK (length(intent_id) = 16),
+    worktree_id BLOB NOT NULL CHECK (length(worktree_id) = 16),
+    rel_path TEXT NOT NULL,
+    holder_session_id BLOB NOT NULL CHECK (length(holder_session_id) = 16),
+    intent_kind TEXT NOT NULL CHECK (intent_kind IN ('Read','Edit','Refactor')),
+    expires_ns INTEGER NOT NULL,
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS idx_file_edit_intents_wt_exp
+ON file_edit_intents (worktree_id, expires_ns);
+
+CREATE TABLE IF NOT EXISTS unified_loop_runs (
+    task_key TEXT PRIMARY KEY,
+    snapshot_json TEXT NOT NULL,
+    generation INTEGER NOT NULL CHECK (generation BETWEEN 1 AND 50),
+    terminal INTEGER NOT NULL DEFAULT 0 CHECK (terminal IN (0, 1)),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS local_usage_events (
+    event_id BLOB PRIMARY KEY CHECK (length(event_id) = 16),
+    source_tool TEXT NOT NULL CHECK (source_tool IN ('claude','codex','opencode','muse')),
+    session_key TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL CHECK (input_tokens >= 0),
+    output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),
+    cache_read_tokens INTEGER NOT NULL CHECK (cache_read_tokens >= 0),
+    estimated_usd_micros INTEGER NOT NULL CHECK (estimated_usd_micros >= 0),
+    redacted_summary TEXT NOT NULL,
+    recorded_ns INTEGER NOT NULL,
+    UNIQUE (source_tool, session_key, recorded_ns)
+) STRICT;
 "#;
 
 /// Partial unique index enforcing at most one heavy GPU lease (`> 512 MiB`) on capped hosts.
