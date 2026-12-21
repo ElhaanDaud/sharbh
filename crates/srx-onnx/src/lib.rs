@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_sys::{ConfinedDir, NativeFs, OsFs};
+use std::ffi::OsStr;
 use std::path::Path;
 use thiserror::Error;
 
@@ -15,6 +16,10 @@ pub const MAX_ONNX_ARTIFACT_BYTES: u64 = 256 * 1024 * 1024;
 pub const REQUIRED_MODEL_DIR_MODE: u32 = 0o700;
 /// Dimension of `BAAI/bge-small-en-v1.5` embeddings.
 pub const BGE_SMALL_DIM: usize = 384;
+/// Maximum allowed `intra_op_threads` count for ONNX session options.
+pub const MAX_INTRA_OP_THREADS: u16 = 64;
+/// Maximum UTF-8 byte size accepted by [`OfflineEmbedder::embed_text`].
+pub const MAX_EMBED_INPUT_BYTES: usize = 256 * 1024;
 
 /// Supported direct ONNX model slots shared across `srx-index` and `srx-voice`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -66,13 +71,14 @@ impl OnnxModelKind {
 
 /// Safe session options enforcing `enable_cpu_mem_arena = false` (`<= 120 MB` BGE budget).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OnnxSessionOptions {
     pub enable_cpu_mem_arena: bool,
     pub intra_op_threads: u16,
 }
 
 impl OnnxSessionOptions {
-    /// Validates safe ONNX session options enforcing disabled CPU memory arena and >= 1 thread.
+    /// Validates safe ONNX session options enforcing disabled CPU memory arena and bounded threads.
     pub fn validate(&self) -> Result<(), OnnxError> {
         if self.enable_cpu_mem_arena {
             return Err(OnnxError::InvalidSessionOptions(
@@ -83,6 +89,11 @@ impl OnnxSessionOptions {
             return Err(OnnxError::InvalidSessionOptions(
                 "intra_op_threads must be at least 1".to_owned(),
             ));
+        }
+        if self.intra_op_threads > MAX_INTRA_OP_THREADS {
+            return Err(OnnxError::InvalidSessionOptions(format!(
+                "intra_op_threads must be at most {MAX_INTRA_OP_THREADS}"
+            )));
         }
         Ok(())
     }
@@ -106,6 +117,10 @@ pub enum OnnxError {
     InsecureCacheDir(u32),
     #[error("artifact SHA-256 mismatch for {rel_path}")]
     DigestMismatch { rel_path: String },
+    #[error("artifact {rel_path} exceeds maximum size of {max_bytes} bytes")]
+    ArtifactTooLarge { rel_path: String, max_bytes: u64 },
+    #[error("embedding input size {bytes} exceeds maximum of {max_bytes} bytes")]
+    InputTooLarge { bytes: usize, max_bytes: usize },
     #[error("model weights are absent for {model_id}")]
     WeightsMissing { model_id: &'static str },
     #[error("confined model IO failed: {0}")]
@@ -130,6 +145,23 @@ impl OnnxRuntimeGuard {
             return Err(OnnxError::UntrustedEnvOverride);
         }
         Ok(())
+    }
+
+    /// Rejects any caller-supplied untrusted `ORT_DYLIB_PATH` OS string (including non-UTF-8).
+    pub fn validate_no_os_env_override(
+        &self,
+        ort_dylib_path: Option<&OsStr>,
+    ) -> Result<(), OnnxError> {
+        if ort_dylib_path.is_some_and(|v| !v.is_empty()) {
+            return Err(OnnxError::UntrustedEnvOverride);
+        }
+        Ok(())
+    }
+
+    /// Rejects a non-empty `ORT_DYLIB_PATH` variable in the current process environment.
+    pub fn validate_process_env(&self) -> Result<(), OnnxError> {
+        let val = std::env::var_os("ORT_DYLIB_PATH");
+        self.validate_no_os_env_override(val.as_deref())
     }
 
     /// Verifies that a Unix model cache directory uses strict `0o700` permissions (no special bits).
@@ -165,6 +197,27 @@ impl OnnxRuntimeGuard {
         rel_path: &str,
         expected_sha256: &[u8; 32],
     ) -> Result<[u8; 32], OnnxError> {
+        self.verify_artifact_sha256_bounded(
+            cache_root,
+            rel_path,
+            expected_sha256,
+            MAX_ONNX_ARTIFACT_BYTES,
+        )
+    }
+
+    /// Reads an artifact up to `max_bytes` (failing closed on larger files) and verifies SHA-256.
+    pub fn verify_artifact_sha256_bounded(
+        &self,
+        cache_root: &Path,
+        rel_path: &str,
+        expected_sha256: &[u8; 32],
+        max_bytes: u64,
+    ) -> Result<[u8; 32], OnnxError> {
+        if max_bytes == 0 || max_bytes > MAX_ONNX_ARTIFACT_BYTES {
+            return Err(OnnxError::ConfinedIo(format!(
+                "max_bytes must be between 1 and {MAX_ONNX_ARTIFACT_BYTES}"
+            )));
+        }
         if rel_path.trim().is_empty() || rel_path.chars().any(char::is_control) {
             return Err(OnnxError::ConfinedIo(
                 "rel_path must be non-empty and free of control characters".to_owned(),
@@ -174,8 +227,14 @@ impl OnnxRuntimeGuard {
             ConfinedDir::open(cache_root).map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
         let fs = NativeFs;
         let bytes = fs
-            .read_capped_under(&root, rel_path, MAX_ONNX_ARTIFACT_BYTES)
+            .read_capped_under(&root, rel_path, max_bytes.saturating_add(1))
             .map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
+        if bytes.len() as u64 > max_bytes {
+            return Err(OnnxError::ArtifactTooLarge {
+                rel_path: rel_path.to_owned(),
+                max_bytes,
+            });
+        }
         let actual = compute_sha256(&bytes);
         let diff = actual
             .iter()
@@ -187,6 +246,21 @@ impl OnnxRuntimeGuard {
             });
         }
         Ok(actual)
+    }
+
+    /// Runs env override, session options, cache directory mode, and SHA-256 artifact gates.
+    pub fn verify_pinned_model(
+        &self,
+        cache_root: &Path,
+        rel_path: &str,
+        expected_sha256: &[u8; 32],
+        options: &OnnxSessionOptions,
+        ort_dylib_path: Option<&str>,
+    ) -> Result<[u8; 32], OnnxError> {
+        self.validate_no_env_override(ort_dylib_path)?;
+        options.validate()?;
+        self.verify_cache_dir(cache_root)?;
+        self.verify_artifact_sha256(cache_root, rel_path, expected_sha256)
     }
 }
 
@@ -248,7 +322,15 @@ impl EmbeddingProvider for OfflineEmbedder {
             OfflineEmbedderMode::Unavailable => Err(OnnxError::WeightsMissing {
                 model_id: self.model_kind().model_id(),
             }),
-            OfflineEmbedderMode::DeterministicHash384 => Ok(hash_embed_384(text)),
+            OfflineEmbedderMode::DeterministicHash384 => {
+                if text.len() > MAX_EMBED_INPUT_BYTES {
+                    return Err(OnnxError::InputTooLarge {
+                        bytes: text.len(),
+                        max_bytes: MAX_EMBED_INPUT_BYTES,
+                    });
+                }
+                Ok(hash_embed_384(text))
+            }
         }
     }
 }
