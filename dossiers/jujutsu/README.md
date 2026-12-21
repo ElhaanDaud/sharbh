@@ -41,6 +41,10 @@
 * **Immutable operation log (`op-log`) & `jj undo`:** Versions every repository metadata transition (`view`). `jj op log` shows history-of-history; `jj undo` reverses *any* rebase, abandon, or botched edit safely.
 * **Revset query language:** Selects arbitrary commit subgraphs concisely (for example `@`, `::`, `mutable()`, `mine()`) using composable functional expressions.
 * **Storage-agnostic Git compatibility:** Uses standard Git object storage natively so teams adopt `jj` locally with zero remote forge migration.
+* **Colocated `.jj/` and `.git/` sync:** Keeps `git.colocate = true` by default so Git hooks, CI tools, and IDEs keep reading `.git/` across multiple worktrees seamlessly.
+* **Snapshot size guard (`snapshot.max-new-file-size`):** Caps untracked file ingestion (for example `"10MiB"`) so large build artifacts do not bloat working-copy snapshots.
+* **Immutable commit safety checks (`v0.48.0`):** Blocks accidental history rewrites of shared commits during `jj git push` while adding graph-line coloring across `jj log`, `jj op log`, and `jj evolog`.
+* **Virtual filesystem experiments (`jj-vfs-poc`):** Explores FUSE-backed virtual checkouts and commit clouds (shown at JJ Con 2026) for multi-machine monorepo sync.
 
 ```mermaid
 flowchart LR
@@ -107,6 +111,71 @@ flowchart LR
 * **Pre-1.0 crate churn:** At `v0.48.0`, `jj-lib` public Rust APIs continue evolving between minor releases, requiring version pinning or clean trait isolation.
 * **Auto-snapshot sensitivity:** Needs explicit untracked-size limits and ignore guards on agent-generated build artifacts.
 * **External PR stack tooling:** Leaves sequential merge queues and forge PR creation to host orchestrators.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Stable `ChangeId`, first-class conflicts, and immutable `op-log` (`jj undo`) solve parallel-agent VCS friction cleanly. | Pre-1.0 `jj-lib` Rust APIs (`v0.48.0`) change between minor releases and need strict version pinning or trait walls. |
+| Permissive `Apache-2.0` Rust (`32,960` stars) validated at Google internal GA (JJ Con 2026, Lisbon). | Auto-snapshotting can ingest huge untracked build outputs unless `snapshot.max-new-file-size` and ignores stay tuned. |
+| Colocated `.jj/` + `.git/` keeps existing Git hooks, IDEs, and CI tools working without forge migration. | Teams mixing raw `git` and `jj` commands hit detached-HEAD surprises and index-assumption edge cases. |
+| Expressive revsets (`[revset-aliases]`), `jj evolog`, and `v0.48.0` immutable push guards protect shared history. | No built-in agent sandbox, `Cedar` policy gate, stacked forge PR automation, or blind oracle. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Model Sharbh's `srx-vcs` stacked diffs, provenance, and `HolisticCheckpoint` directly around `ChangeId` and op-logs. | Upstream `jj-lib` breaking changes could stall upgrades if callers leak internal structs outside a trait boundary. |
+| Pair `ChangeId` semantics with instant `APFS clonefile` / `FICLONE` CoW worktrees and `Refinery` merge queues. | Companion PR tools stay fragmented compared to unified GitHub/GitLab stacked-PR desktop apps. |
+| Enforce strict untracked snapshot caps automatically so agent build directories never bloat VCS metadata. | Competing GUIs (`gitbutler`) offer polished visual hunk dragging even under `FSL-1.1-MIT`. |
+| Adopt future virtual checkout and commit-cloud ideas (`jj-vfs-poc`) inside large-monorepo `srx-vcs`. | Raw Git CLI dominance slows onboarding where CI hooks assume a classic staging index. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Build `srx-vcs` around `jj`'s `ChangeId`, first-class conflict, and `op-log` invariants with optional colocated `jj` `Interop`.
+* **WO (Weaknesses + Opportunities):** Isolate any `jj-lib` usage behind a strict first-party trait wall and enforce automatic untracked snapshot size caps.
+* **ST (Strengths + Threats):** Keep `Apache-2.0` / `MIT` permissive VCS foundations while adding native `gpui` stacked-diff UX and `Refinery` merge queues.
+* **WT (Weaknesses + Threats):** Never couple core ADE stability to pre-1.0 internal structs or run unsandboxed agents without lease claiming and `srx-oracle`.
+
+## Competitive Positioning and TCO
+
+| Dimension | Jujutsu (`v0.48.0`) | Direct Rivals (`gitbutler` / `git-3-0`) | Sharbh (`srx-vcs` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` open-source CLI and library; \$0 license with zero forge migration cost. | `gitbutler`: `FSL-1.1-MIT` desktop. `git-3-0`: open Git protocol evolution. | `MIT` pure-Rust core; \$0 license with zero non-compete clauses. |
+| **Idle Footprint** | Native Rust CLI; monorepo snapshot/rebase latency vs. CoW remains `Unmeasured` until Checkpoint `0B`. | `gitbutler`: `Tauri` + WebView (`Unmeasured`). | `<50 MB` idle `srxd` + instant `APFS clonefile` / `FICLONE` CoW worktrees. |
+| **Offline / Air-Gap** | 100% offline local VCS (`jj-lib` + colocated `.git/`). | Both work offline locally. | Full air-gapped local VCS + `srx-oracle` + `iroh` P2P collaboration. |
+| **Extensibility** | `jj-lib` Rust API, `[revset-aliases]`, templates, `git.colocate`, and CLI scripts. | `gitbutler`: `but` CLI + `but mcp serve`. | `ChangeId` stacks, `HolisticCheckpoint`, `MCP`, and Task DAG IR. |
+| **Governance / License** | `Apache-2.0` (`jj-vcs/jj`, `32,960` stars; Google GA at JJ Con 2026). | `gitbutler`: `FSL-1.1-MIT` (`NOASSERTION`). | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Parallel Agent Orchestrator** | Rebase and rewrite stacked agent branches without stalling on dirty conflict markers. | Must add external lease claiming, CoW worktrees, and blind verification gates separately. | Low: colocated `.git/` preserves standard Git repos with zero forge lock-in. | Native `ChangeId` + first-class conflicts inside `srx-vcs`, `Refinery`, and `srx-oracle`. |
+| **Monorepo Staff Engineer** | Track change evolution (`jj evolog`), undo bad rebases (`jj undo`), and block rewrites of shared history. | Unignored build outputs slow auto-snapshots and pre-1.0 `jj-lib` APIs churn. | Low: `~/.config/jj/config.toml` and revsets translate cleanly to TOML. | Automatic snapshot caps plus native `gpui` stacked-diff graph views. |
+| **Git-Team Individual** | Keep standard GitHub/GitLab CI and IDE Git extensions while gaining staging-free workflows. | Mixed `git` + `jj` CLI habits cause occasional detached-HEAD surprises. | Low: `git.colocate = true` lets teams revert to raw `git` anytime. | Unified `srx-vcs` UI hiding detached-HEAD quirks behind clean lane semantics. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Jujutsu | Current Mitigation (`v0.48.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged commit author or unsigned rewrite pushed to shared remote branch. | Delegates remote auth and signing to Git/SSH backends. | Enforce repo-local SSH signing (`commit.gpgsign=true`) and verified lease IDs. |
+| **Tampering** | Accidental or hostile rewrite of immutable shared history during push. | Immutable commit sets and `v0.48.0` `jj git push` safety checks. | Combine immutable checks with sequential `Refinery` verification and `srx-oracle`. |
+| **Repudiation** | Force-rewritten commits obscure which operation produced a regression. | Immutable `op-log` (`jj op log`) and predecessor evolution log (`jj evolog`). | Bind `ChangeId` + `op-log` entries into hash-chained `srx-audit` WAL with `OTLP`. |
+| **Information Disclosure** | Auto-snapshot accidentally commits untracked `.env` or secret build files. | `snapshot.max-new-file-size` cap and `.gitignore` rules. | Pre-snapshot secret scanner + `.env` quarantine + strict size caps in `srx-vcs`. |
+| **Denial of Service** | Unignored multi-GB build directory stalls working-copy auto-snapshotting. | Configurable `snapshot.max-new-file-size` (for example `"10MiB"`). | Hard automatic ignore rules + byte caps + CoW snapshot isolation. |
+| **Elevation of Privilege** | Git hooks invoked via colocated repo or external tools execute host commands. | Local VCS only; zero built-in execution sandbox. | Fail-closed repo trust gate before hooks run; isolate workers in `srx-sandbox`. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Huge build dir stalls working-copy snapshot** | Medium | High | High disk I/O, bloated metadata, and stalled agent turns. | Slow command latency or `snapshot.max-new-file-size` error. | Enforce automatic artifact ignores and untracked byte caps inside `srx-vcs`. |
+| **Secret `.env` captured by auto-snapshot** | Critical | Medium | Credentials enter local commit objects and risk remote push. | Pre-commit secret scanner or diff review warning. | Quarantine `.env` paths outside snapshots, purge commit, and rotate keys. |
+| **Mixed `git` + `jj` commands confuse repo state** | Medium | High | Detached-HEAD surprises or broken IDE index expectations. | Colocated sync notice or unexpected `git status`. | Route IDE and agent VCS operations consistently through `srx-vcs` trait. |
+| **Pre-1.0 `jj-lib` API break blocks upgrade** | Medium | High | Compile failures across downstream crates after bump. | Cargo build errors during dependency update. | Isolate `jj-lib` behind a narrow `Interop` trait wall in `srx-vcs`. |
+| **Shared immutable commit rewritten accidentally** | High | Low | Broken remote branch history for downstream teammates. | `v0.48.0` immutable check blocks `jj git push`. | Inspect `jj op log`, run `jj undo`, and protect `main` via `Refinery`. |
+| **Unresolved first-class conflict reaches target branch** | High | Low | Conflict markers or broken logic land in production code. | `Refinery` build/test failure and `srx-oracle` check. | Halt merge queue cleanly until conflict resolves and oracle passes. |
 
 ---
 

@@ -41,6 +41,10 @@
 * **Automated reasoning (`Lean` + `SMT` / `Z3`):** Translates policies and schemas into SMT-LIB formulas to prove safety properties formally (for example, proving no rule grants `SecretRead` + `NetworkWrite` without a `DeclassificationReceipt`).
 * **Type-Aware Partial Evaluation (TPE):** Evaluates static authorization slices once and emits minimized residual policies (fixing IPv4-mapped IPv6 edge cases in `v4.16`).
 * **Zero runtime external dependencies:** Pure-Rust engine compiles cleanly into `srx-policy` with zero daemon, HTTP sidecar, or garbage collector overhead.
+* **Language `4.7` and `RFC 71` schemas:** Pairs Cedar Language `4.7` with Rust SDK `v4.16.0` (`2026-12-18`), supporting trailing commas in strongly typed schemas.
+* **FFI-free typed Rust construction:** Builds entities and requests using typed Rust constructors directly, avoiding `cedar-java` JSON key-confusion (`__entity`, `__extn`) and `toCedarExpr()` string-injection flaws (`CVE-2026-55772`, `CVE-2026-55773`).
+* **Cross-target embeddability (`wasm32` + mobile):** Compiles to `wasm32` playgrounds as well as iOS and Android targets alongside the standalone `cedar` validation CLI.
+* **Static-to-runtime separation:** Runs heavy SMT/Z3 symbolic proofs (`cedar-policy-symcc`, `cedar-spec` Lean models) offline at policy-load/`srx doctor` time while keeping runtime checks microsecond-fast.
 
 ```mermaid
 flowchart LR
@@ -110,6 +114,71 @@ flowchart LR
 * **Static schema maintenance:** Strongly typed schemas require explicit versioned updates whenever new ADE tool actions or attributes land.
 * **FFI serialization hazards:** Non-Rust wrappers show how raw JSON key confusion (`__entity` / `__extn`) can bypass type guarantees if callers skip typed Rust builders (`CVE-2026-55772`).
 * **External solver dependency for proofs:** Static invariant proofs require an external SMT solver (`Z3` or `cvc5` via `Interop`) at policy-authoring/doctor time, not on the hot runtime path.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Default-deny, loop-free `forbid`-overrides-`permit` semantics match fail-closed ADE security invariants naturally. | Policy evaluator only — cannot enforce OS isolation, file descriptors, or TLS egress inspection alone. |
+| Formal `Lean` models (`cedar-spec`) and SMT/Z3 proofs (`cedar-policy-symcc`) verify invariants statically. | Strongly typed schemas require explicit versioned updates whenever new ADE actions or attributes land. |
+| Pure-Rust `Apache-2.0` CNCF Sandbox crate (`v4.16.0`, `1,967` stars) runs in-process with zero GC or sidecar. | Lacks OPA/Rego's Kubernetes admission library ecosystem and HTTP data-fetching built-ins (intentional non-goal). |
+| Zero core Rust memory-corruption CVEs; microsecond-scale evaluation on hot tool-call paths. | Type-Aware Partial Evaluation (TPE) remains experimental (IPv4-mapped IPv6 fix landed in `v4.16`). |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Wrap `cedar-policy` directly behind `PolicyEngine` in `srx-policy` using typed Rust builders only. | Non-Rust FFI wrappers (`cedar-java`) shipped 2026 type-confusion and policy-injection CVEs (`CVE-2026-55771`..`55773`). |
+| Prove ADE safety invariants (`SecretRead` + `NetworkWrite` blocked without `DeclassificationReceipt`) via `Z3`/`cvc5`. | Relying on policy strings built from untrusted text reintroduces `toCedarExpr()`-class injection flaws. |
+| Enforce uniform `AgentPolicyGate` decisions across tools, `MCP`, hooks, PTY commands, and egress proxies. | External SMT solvers (`Z3`/`cvc5`) add optional `Interop` setup friction at policy-authoring time. |
+| Compile `cedar-policy` to `wasm32` and mobile targets for client-side rule inspection across six surfaces. | Misconfigured overly permissive `permit` rules still allow unsafe actions if schemas omit risk labels. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Make `cedar-policy` (`Apache-2.0`) Sharbh's core `Foundation` `PolicyEngine` inside `srx-policy` (`ADR-0003`, `ADR-0006`).
+* **WO (Weaknesses + Opportunities):** Pair `Cedar` deterministically with `srx-sandbox` OS confinement and host egress proxies so policy decisions are unbypassable.
+* **ST (Strengths + Threats):** Construct all entities and requests through typed Rust APIs exclusively, banning string-concatenated policies and raw JSON `__entity`/`__extn` maps.
+* **WT (Weaknesses + Threats):** Keep experimental TPE off security-critical enforcement paths and run `Z3`/`cvc5` proofs strictly at authoring/`srx doctor` time.
+
+## Competitive Positioning and TCO
+
+| Dimension | Cedar Policy (`v4.16.0`) | Direct Rivals (`opa` / regex allowlists) | Sharbh (`srx-policy` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` CNCF Sandbox crate; \$0 license with zero external sidecar cost. | `opa`: `Apache-2.0` (Go runtime/sidecar). Regex lists: brittle custom code. | `MIT` pure-Rust `srx-policy` wrapping `cedar-policy` in-process. |
+| **Idle Footprint** | Zero daemon overhead; microsecond-scale in-process checks (`srx-policy` latency `Unmeasured` until `v0.1.0`). | `opa`: separate Go service or heavy WASM bundle. | Zero extra daemon; embedded directly inside `<50 MB` idle `srxd`. |
+| **Offline / Air-Gap** | 100% offline deterministic evaluator (no HTTP built-ins or external fetches). | `opa`: offline possible, external data hooks common. | 100% offline runtime; optional local `Z3`/`cvc5` for invariant proofs. |
+| **Extensibility** | `RFC 71` schemas, `cedar` CLI, `cedar-policy-symcc`, `Lean` specs, `wasm32`. | `opa`: Rego modules + K8s Gatekeeper libraries. | Uniform `AgentPolicyGate` covering tools, `MCP`, hooks, PTY, and egress. |
+| **Governance / License** | `Apache-2.0` CNCF Sandbox (`cedar-policy/cedar`, `1,967` stars). | `opa`: `Apache-2.0` CNCF Graduated. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **ADE Security Architect** | Prove mathematically that no policy allows secret exfiltration without human declassification. | Regex allowlists bypass easily; Turing-complete Rego resists complete SMT proofs. | Low: `RFC 71` schemas and `.cedar` files are open CNCF standards. | Pre-verified `Cedar` invariants (`TrustRank`, `ActionRisk`) checked with `Z3`/`cvc5`. |
+| **Rust Runtime Engineer** | Evaluate fine-grained authorization checks in-process at microsecond speed with zero sidecar. | Must maintain versioned schemas whenever new actions or context fields ship. | Low: embeds cleanly as one pure-Rust library crate inside `srx-policy`. | Zero-copy typed Rust builders across native tools, `MCP`, hooks, and egress. |
+| **Enterprise Policy Auditor** | Inspect readable `permit`/`forbid` rules and test policy changes inside CI before rollout. | Non-Rust FFI wrappers expose JSON confusion risks if untrusted maps pass directly. | Low: `cedar` CLI validates and formats policies cleanly in any CI pipeline. | Automated `srx doctor` static validation + hash-chained `srx-audit` deny logs. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Cedar Policy | Current Mitigation (`v4.16.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Untrusted metadata uses reserved `__entity` / `__extn` keys to forge entity refs (`CVE-2026-55772`). | Patched in `cedar-java`; core Rust exposes typed constructors. | Ban raw untrusted JSON entity maps; build principals via typed Rust structs only. |
+| **Tampering** | Unescaped user input concatenated into `toCedarExpr()` injects policy logic (`CVE-2026-55773`). | Patched escaping in `cedar-java`; parameterized requests recommended. | Forbid runtime policy string interpolation; hash-pin loaded policy bundles. |
+| **Repudiation** | Denied or allowed tool calls lack tamper-evident provenance linking rule IDs. | Evaluator returns structured diagnostics per decision. | Persist rule ID, entity digest, and decision in hash-chained `srx-audit` WAL. |
+| **Information Disclosure** | Overly broad `permit` rule grants `SecretRead` + `NetworkWrite` to tainted agent. | `forbid`-overrides-`permit` + `cedar-policy-symcc` SMT invariant checks. | Prove no exfiltration path exists with `Z3`/`cvc5` before loading repo rules. |
+| **Denial of Service** | Unbounded policy evaluation stalls hot tool-call path across parallel agents. | Loop-free, side-effect-free language guarantees bounded execution. | Pre-validate schemas and cap policy bundle sizes inside `srx-policy`. |
+| **Elevation of Privilege** | Untrusted repository policy weakens `UserGlobal` security invariants or skips OS jail. | `forbid` rules override `permit` rules regardless of source order. | Immutable `UserGlobal` `forbid` floor cannot be overridden by repo configs; backed by OS jail. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Reserved JSON key type confusion (`CVE-2026-55772`)** | Critical | Low | Untrusted metadata masquerades as privileged entity ref. | Strict Rust type-deserialization failure on reserved keys. | Reject untrusted JSON entity coercion; use typed Rust constructors only. |
+| **String-built policy injection (`CVE-2026-55773`)** | Critical | Low | Crafted input injects `permit` clause altering access decisions. | Static lint banning string concatenation into policy parser. | Load static signed `.cedar` files only; bind dynamic values as typed context. |
+| **Overly broad `permit` bypasses intended safety rule** | High | Medium | Agent gains excessive file or egress access inside task. | `Z3`/`cvc5` `symcc` counterexample report during `srx doctor`. | Fail-closed load abort; tighten `forbid` invariant and re-verify proof. |
+| **Experimental TPE edge case mis-evaluates IPv6** | Medium | Low | Wrong residual policy emitted for IPv4-mapped IPv6 address. | Regression test suite covering IPv6 boundary cases (`v4.16`). | Keep TPE disabled on security-critical paths; evaluate full typed rules. |
+| **Schema lag blocks newly added ADE tool action** | Low | High | Valid tool calls denied fail-closed until schema updates. | Structured validator error naming missing action type. | Update versioned `RFC 71` schema alongside new tool definitions in CI. |
+| **Policy allows check without OS sandbox backing** | Critical | Medium | Compromised child process bypasses application-level hook. | Runtime startup check verifying `srx-sandbox` active. | Enforce `Tier2OsSandbox` / `Tier1MicroVm` underneath every `AgentPolicyGate`. |
 
 ---
 

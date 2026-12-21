@@ -40,6 +40,10 @@
 * **`seccomp-bpf` syscall allowlist:** Installs strict thread-specific BPF filters immediately after initialization so any unexpected VMM syscall triggers immediate termination.
 * **REST control plane over `UDS`:** Configures vCPUs, guest memory, rootfs block drives, `tap`/`vsock` networking, and `InstanceStart` over a local Unix domain socket.
 * **Snapshot cloning:** Captures guest memory and device state to disk for sub-second ephemeral sandbox forks across parallel workers.
+* **Five minimalist `virtio-mmio` devices:** Limits default device surface to `virtio-net`, `virtio-block`, `virtio-vsock`, `virtio-balloon`, and `virtio-rng` with no BIOS, USB, or GPU emulation.
+* **Sub-125 ms boot and `<5 MiB` RSS:** Reaches guest `/sbin/init` under `125 ms` (often `<50 ms` on tuned Linux KVM hosts) with `<5 MiB` VMM overhead per microVM.
+* **Opt-in `virtio-pci` risk boundary:** Disclosed `CVE-2026-5747` (High OOB write) affected `virtio-pci` in `1.13.0–1.14.3` and `1.15.0` while default `virtio-mmio` remained unaffected.
+* **Jailer directory hardening (`CVE-2026-1386`):** Patched symlink overwrites inside pre-created `jailer` directories in `v1.13.2` / `v1.14.1+`, requiring private non-writable root directories.
 
 ```mermaid
 flowchart LR
@@ -108,6 +112,71 @@ flowchart LR
 * **Opt-in `virtio-pci` risk lesson:** Expanding device surface beyond minimal MMIO increases attack surface (`CVE-2026-5747`).
 * **Guest rootfs operations overhead:** Managing kernels, initramfs, `tap` networking, and overlay block devices adds operational complexity for solo developers.
 * **No policy engine:** Enforces *isolation* only — requires an external policy layer (`Cedar`) and egress proxy to govern *what* code/network calls an agent may perform.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Gold-standard `Tier1MicroVm` boundary: Linux KVM + Rust VMM + `jailer` + strict `seccomp-bpf` allowlists. | Strict Linux `/dev/kvm` dependency leaves macOS and Windows needing separate platform backends. |
+| `<125 ms` cold boot (often `<50 ms` tuned) and `<5 MiB` VMM overhead per microVM (`v1.19.0`, `38,623` stars). | Guest kernels, initramfs, `tap` networking, and rootfs images add operational maintenance overhead. |
+| Minimal five-device `virtio-mmio` surface avoids BIOS, UEFI, USB, audio, and GPU emulation bloat. | Enforces isolation only — requires external `Cedar` policy engine and egress proxy to govern agent actions. |
+| `Apache-2.0` Linux Foundation / AWS backing powering Lambda, Fargate, Fly.io, E2B, and Kata. | 2026 CVEs (`CVE-2026-5747` `virtio-pci`, `CVE-2026-1386` `jailer` symlink) prove patching discipline matters. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Run Firecracker out-of-process as Sharbh's optional Linux `Tier1MicroVm` `Interop` backend (`>= 1.15.1`). | Enabling opt-in `virtio-pci` expands guest-to-host attack surface (`CVE-2026-5747`). |
+| Proxy all guest requests over `virtio-vsock` through `AgentPolicyGate` so zero bearer tokens enter guests. | Shared-memory transitions during snapshot restore require strict guest-kernel patch coordination. |
+| Unify with `Tier2OsSandbox` (`Landlock`/`Seatbelt`/Job Objects) so macOS/Windows stay zero-config isolated. | Non-KVM developer laptops cannot use Firecracker directly without nested virtualization or cloud hosts. |
+| Spawn sub-second disposable microVMs per untrusted repo setup hook or blind `srx-oracle` check. | Unpatched local `jailer` directories writable by untrusted users expose symlink overwrite risk. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Invoke `firecracker` (`>= 1.15.1`, `1.19.0+`) out-of-process inside `srx-sandbox` on Linux KVM with `virtio-mmio` default.
+* **WO (Weaknesses + Opportunities):** Keep `srxd --no-default-features` free of VMM code and ship `Tier2OsSandbox` fallbacks on macOS, Windows, and non-KVM Linux.
+* **ST (Strengths + Threats):** Pair KVM hardware walls with `Cedar` + host `virtio-vsock` egress proxies so compromised guests hold zero credentials.
+* **WT (Weaknesses + Threats):** Never enable opt-in `virtio-pci` unnecessarily or run `jailer` over shared writable directories (`CVE-2026-1386`).
+
+## Competitive Positioning and TCO
+
+| Dimension | Firecracker (`v1.19.0`) | Direct Rivals (`linux-landlock` / `microsandbox`) | Sharbh (`srx-sandbox` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` open-source VMM; kernel/rootfs maintenance borne by operator. | `Landlock`: zero-cost Linux kernel primitive. `microsandbox`: wrapper runtime. | `MIT` pure-Rust `srx-sandbox` invoking `firecracker` optionally on Linux KVM. |
+| **Idle Footprint** | `<5 MiB` VMM RSS overhead per microVM; `<125 ms` cold boot target. | `Landlock`: zero VM overhead (shared kernel). | `<50 MB` idle `srxd` with lazy out-of-process `Tier1MicroVm` or `Tier2OsSandbox`. |
+| **Offline / Air-Gap** | 100% offline local KVM runtime (once guest kernel/rootfs cached). | 100% offline native OS primitives. | Full air-gapped microVM + OS sandbox ladder with zero cloud calls. |
+| **Extensibility** | `UDS` REST API, `jailer` flags, snapshots, `virtio-vsock`, `seccomp-bpf`. | `Landlock`: path/net ABI rules. | Unified `srx-sandbox` trait across `Tier1MicroVm` + 3-OS `Tier2OsSandbox`. |
+| **Governance / License** | `Apache-2.0` (`firecracker-microvm/firecracker`, `38,623` stars). | Kernel/OSS sandboxes under permissive terms. | `MIT` core repository keeping VMM strictly out-of-process `Interop`. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Linux CI / Fleet Operator** | Isolate thousands of untrusted agent tasks with hardware virtualization and `<125 ms` cold boot. | Must maintain guest kernels, rootfs images, `tap` networking, and `CVE-2026-5747` version floors. | Low: standard Linux KVM + `UDS` REST API with zero proprietary lock-in. | `srx-sandbox` wraps `firecracker` (`>= 1.15.1`), `virtio-mmio`, and `Cedar` `vsock` proxy. |
+| **Cross-OS Developer Team** | Give macOS, Windows, and Linux engineers uniform zero-config isolation around coding agents. | Firecracker provides `0` native KVM support on macOS or Windows desktops. | Low: unified sandbox policy schema decouples rules from runtime backend. | Seamless 3-OS fallback ladder (`Tier1MicroVm` on KVM, `Tier2OsSandbox` elsewhere). |
+| **Security / AppSec Lead** | Run untrusted repo hooks and `srx-oracle` evaluations with zero host-token exposure. | Firecracker isolates compute only — does not decide *which* egress hosts are allowed. | Low: guest `virtio-vsock` routes cleanly through host `AgentPolicyGate`. | Combine KVM hardware boundary with `Cedar` policy + zero-token guest env. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Firecracker | Current Mitigation (`v1.19.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue local process connects to VMM `--api-sock` or spoofs guest identity. | `UDS` socket inside private `jailer` directory with dropped UID/GID. | Per-lease private socket directory (`0700`) owned exclusively by `srx-sandbox`. |
+| **Tampering** | Privileged guest exploits `virtio-pci` OOB write (`CVE-2026-5747`) or `jailer` symlink (`CVE-2026-1386`). | Patched in `1.14.4`/`1.15.1+` and `v1.13.2`/`v1.14.1+`; MMIO unaffected. | Enforce `>= 1.15.1` version check, default `virtio-mmio`, and private non-writable dirs. |
+| **Repudiation** | Ephemeral microVM destroys logs after malicious task runs and exits. | Host supervisor owns console/block outputs; VMM keeps no audit chain. | Stream guest spans over `virtio-vsock` into host hash-chained `srx-audit` WAL. |
+| **Information Disclosure** | Guest kernel reads mounted secrets or snapshot memory leaks across tenants. | Hardware KVM memory isolation and ephemeral rootfs teardown. | Never inject bearer tokens into guest env; wipe disposable overlays after lease end. |
+| **Denial of Service** | Guest fork bomb or memory spike exhausts host CPU/RAM across concurrent VMs. | Strict `jailer` `cgroups` CPU, memory, and I/O quotas per VMM process. | `ResourceLeaseBroker` caps active microVMs, vCPUs, RAM, and wall-clock timeouts. |
+| **Elevation of Privilege** | VMM escape hits host kernel outside expected syscalls. | `chroot`, PID/net/mount/IPC namespaces, dropped UID/GID, and `seccomp-bpf`. | Keep `jailer` + strict `--seccomp-level` active and drop root immediately before boot. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unpatched `virtio-pci` OOB write (`CVE-2026-5747`)** | Critical | Low | Host VMM crash or potential escape from malicious guest root. | Version check `< 1.15.1` or `virtio-pci` config audit. | Refuse `virtio-pci` by default; enforce `virtio-mmio` and `>= 1.15.1` (`1.19.0+`). |
+| **`jailer` symlink overwrite (`CVE-2026-1386`)** | High | Low | Local user overwrites host files when `jailer` runs as root. | Directory permission/ownership check on jail root. | Create private `0700` dirs per lease and patch to `v1.14.1+` / `v1.19.0+`. |
+| **Host lacks `/dev/kvm` (macOS/Windows/VM)** | Medium | High | `Tier1MicroVm` cannot launch on developer workstation. | `/dev/kvm` availability probe during `srx doctor`. | Fall back transparently to `Tier2OsSandbox` (`Seatbelt`/`Landlock`/Job Objects). |
+| **Snapshot restore memory-discard mismatch** | High | Low | Cross-worker state corruption or kernel panic on clone boot. | Guest boot error or failed integrity hash check. | Disable shared snapshots when kernel mismatches; fall back to `<125 ms` cold boot. |
+| **Outdated guest kernel/rootfs ships unpatched bug** | High | Medium | Vulnerable guest userspace exposed to prompt-injected tool. | Rootfs manifest CVE scan and image digest pin check. | Rebuild minimal guest images on scheduled cadence with pinned SHA-256 digests. |
+| **Host egress credentials copied into guest disk** | Critical | Medium | Prompt-injected guest reads and exfiltrates API keys. | Env/overlay pre-boot secret scan failure. | Route all network calls over `virtio-vsock` through host `ByoProxyInjected`. |
 
 ---
 
