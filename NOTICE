@@ -10,8 +10,8 @@ Specification documents and externally downloaded model weights may use
 CC-BY-4.0 with attribution.
 Transitive Unicode data-table crates may use Unicode-3.0 under scoped
 [[licenses.exceptions]] rules in deny.toml with attribution below.
-zlib-rs uses the OSI-approved Zlib license under a crate-scoped
-[[licenses.exceptions]] rule in deny.toml with attribution below.
+zlib-rs, foldhash, and slotmap use the OSI-approved Zlib license under
+crate-scoped [[licenses.exceptions]] rules in deny.toml with attribution below.
 
 Selective upstream attribution (clean-room / permissive ports):
 - RSCode (https://github.com/rokartur/rscode, Apache-2.0; preserves MIT
@@ -24,11 +24,24 @@ Selective upstream attribution (clean-room / permissive ports):
   Inc.): clean-room architecture study of CoW worktrees, PTY handover,
   orchestration lifecycle, OSC 7501 status, and mobile pairing protocols.
 - Transitive Unicode-3.0 data-table crates (cedar-policy, idna, ratatui,
-  harper-core, unicode-ident, icu_properties, icu_segmenter): retain
-  upstream Unicode License v3 notices in Cargo-generated attribution files.
-- zlib-rs (https://github.com/trifectatechfoundation/zlib-rs, Zlib License):
-  transitive compression dependency pulled by gix and gix-zlib. Retained
-  under a crate-scoped deny.toml exception with OSI-approved Zlib terms.
+  harper-core, unicode-ident, icu_collections, icu_locale_core,
+  icu_locale_fallback, icu_locale_fallback_data, icu_normalizer,
+  icu_normalizer_data, icu_properties, icu_properties_data, icu_provider,
+  icu_segmenter, icu_segmenter_data, litemap, potential_utf, tinystr,
+  writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie,
+  zerovec, zerovec-derive): retain upstream Unicode License v3 notices in
+  Cargo-generated attribution files.
+- zlib-rs (https://github.com/trifectatechfoundation/zlib-rs, Zlib License),
+  foldhash (Zlib License), and slotmap (Zlib License): transitive
+  dependencies retained under crate-scoped deny.toml exceptions with
+  OSI-approved Zlib terms.
+- Vendored gpui_platform_apple 0.3.0 (https://github.com/zed-industries/gpui,
+  Apache-2.0): patched under vendor/gpui_platform_apple to replace MPL-2.0
+  cbindgen code generation with checked-in src/scene.h and compile-time
+  size_of, align_of, and offset_of! ABI assertions in src/scene_abi.rs.
+- Vendored zed-font-kit 0.3.0 (https://github.com/servo/font-kit,
+  MIT OR Apache-2.0): patched under vendor/zed-font-kit to replace dirs
+  (transitive MPL-2.0 option-ext) with pure std::env lookups.
 - Lucide Icons v0.511.0 (https://lucide.dev, ISC License; portions derived
   from Feather Icons, MIT License):
   Copyright (c) for portions of Lucide are held by Cole Bemis 2013-2022 as

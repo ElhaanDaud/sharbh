@@ -27,18 +27,35 @@ allow = [
 exceptions = [
   { crate = "ring", allow = ["MIT", "ISC", "OpenSSL"] },
   { crate = "webpki-roots@>=0.26.11", allow = ["CDLA-Permissive-2.0"] },
-  # Scoped Zlib exception for gix >= 0.72 compression (OSI-approved permissive, NOTICE attributed).
+  # Scoped Zlib exceptions (OSI-approved permissive, NOTICE attributed).
   { crate = "zlib-rs", allow = ["Zlib"] },
+  { crate = "foldhash", allow = ["Zlib"] },
+  { crate = "slotmap", allow = ["Zlib"] },
   # Transitive Unicode-3.0 data-table crates (retained with NOTICE attribution; never global allow).
   { crate = "unicode-ident", allow = ["Unicode-3.0"] },
   { crate = "icu_collections", allow = ["Unicode-3.0"] },
+  { crate = "icu_locale_core", allow = ["Unicode-3.0"] },
+  { crate = "icu_locale_fallback", allow = ["Unicode-3.0"] },
+  { crate = "icu_locale_fallback_data", allow = ["Unicode-3.0"] },
   { crate = "icu_locid_transform_data", allow = ["Unicode-3.0"] },
+  { crate = "icu_normalizer", allow = ["Unicode-3.0"] },
   { crate = "icu_normalizer_data", allow = ["Unicode-3.0"] },
   { crate = "icu_properties", allow = ["Unicode-3.0"] },
   { crate = "icu_properties_data", allow = ["Unicode-3.0"] },
   { crate = "icu_provider", allow = ["Unicode-3.0"] },
   { crate = "icu_segmenter", allow = ["Unicode-3.0"] },
   { crate = "icu_segmenter_data", allow = ["Unicode-3.0"] },
+  { crate = "litemap", allow = ["Unicode-3.0"] },
+  { crate = "potential_utf", allow = ["Unicode-3.0"] },
+  { crate = "tinystr", allow = ["Unicode-3.0"] },
+  { crate = "writeable", allow = ["Unicode-3.0"] },
+  { crate = "yoke", allow = ["Unicode-3.0"] },
+  { crate = "yoke-derive", allow = ["Unicode-3.0"] },
+  { crate = "zerofrom", allow = ["Unicode-3.0"] },
+  { crate = "zerofrom-derive", allow = ["Unicode-3.0"] },
+  { crate = "zerotrie", allow = ["Unicode-3.0"] },
+  { crate = "zerovec", allow = ["Unicode-3.0"] },
+  { crate = "zerovec-derive", allow = ["Unicode-3.0"] },
 ]
 
 [[licenses.clarify]]

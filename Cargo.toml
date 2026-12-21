@@ -45,6 +45,8 @@ exclude = [
     "opencode",
     "orca",
     "rscode",
+    "vendor/gpui_platform_apple",
+    "vendor/zed-font-kit",
 ]
 
 [workspace.package]
@@ -133,3 +135,7 @@ inherits = "release"
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+[patch.crates-io]
+gpui_platform_apple = { path = "vendor/gpui_platform_apple" }
+zed-font-kit = { path = "vendor/zed-font-kit" }
