@@ -6,11 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Headless-testable Ratatui terminal surface with 5 panes, approval modal, undo toast, and MCP App fallback."
-
-[[bin]]
-name = "srx-tui"
-path = "src/main.rs"
+description = "Headless-testable Ratatui terminal UI library linked into the unified srx binary."
 
 [lints]
 workspace = true

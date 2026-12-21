@@ -1432,3 +1432,38 @@ fn swarm_hyperplan_and_map_cli_dispatch_json_over_ipc() -> Result<(), Box<dyn st
     );
     Ok(())
 }
+
+#[test]
+fn unified_srx_smoke_render_and_non_tty_help() -> Result<(), Box<dyn std::error::Error>> {
+    let smoke = srx_cmd().args(["--smoke-render"]).output()?;
+    assert!(
+        smoke.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&smoke.stderr)
+    );
+    let smoke_out = String::from_utf8_lossy(&smoke.stdout);
+    assert!(
+        smoke_out.contains("120x40, 5 panes, mode=PairXp"),
+        "{smoke_out}"
+    );
+
+    let mini = srx_cmd().args(["--mini", "--smoke-render"]).output()?;
+    assert!(
+        mini.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&mini.stderr)
+    );
+    let mini_out = String::from_utf8_lossy(&mini.stdout);
+    assert!(mini_out.contains("layout=Mini"), "{mini_out}");
+
+    let piped = srx_cmd().stdin(std::process::Stdio::null()).output()?;
+    assert!(
+        piped.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&piped.stderr)
+    );
+    let piped_out = String::from_utf8_lossy(&piped.stdout);
+    assert!(piped_out.contains("Usage: srx"), "{piped_out}");
+    assert!(!piped_out.contains("\x1b[?1049h"));
+    Ok(())
+}

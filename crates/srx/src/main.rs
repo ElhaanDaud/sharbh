@@ -1,14 +1,14 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-//! Scriptable Sharbh CLI (`srx`).
+//! Unified Sharbh terminal binary (`srx`): interactive TUI on a TTY, scriptable CLI otherwise.
 
 mod client;
 mod orca_cli;
 mod report;
 mod workers;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use sha2::{Digest, Sha256};
 use srx_icons::theme::{
     AnsiTokens, OutputCapability, ResolveInput, ResolvedTheme, TOKENS_SCHEMA_SHA256, ThemeFamily,
@@ -36,7 +36,7 @@ use std::process::ExitCode;
 #[command(
     name = "srx",
     version,
-    about = "Scriptable CLI for Sharbh diagnostics, policy checks, config, and plans."
+    about = "Unified Sharbh terminal UI (TTY) and scriptable CLI (subcommands or piped output)."
 )]
 struct Cli {
     /// Override active built-in theme slug (e.g. sharbh-dark, patra-light, shulni, prangri, hc-dark).
@@ -48,8 +48,17 @@ struct Cli {
     /// Force ASCII-only status icons.
     #[arg(long, global = true)]
     ascii_icons: bool,
+    /// Start interactive TUI in compact single-pane mode for 80x24 SSH sessions.
+    #[arg(long)]
+    mini: bool,
+    /// Run a headless TUI smoke render and exit.
+    #[arg(long)]
+    smoke_render: bool,
+    /// Connect interactive TUI to a live srxd daemon state directory.
+    #[arg(long)]
+    state_dir: Option<PathBuf>,
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -647,7 +656,34 @@ fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
 }
 
 fn run(cli: Cli) -> Result<ExitCode, String> {
-    let repo_hint = match &cli.command {
+    let Some(command) = cli.command else {
+        if cli.smoke_render {
+            let line = if cli.mini {
+                srx_tui::smoke_render_mini_summary()
+            } else {
+                srx_tui::smoke_render_summary()
+            }
+            .map_err(|e| e.to_string())?;
+            println!("{line}");
+            return Ok(ExitCode::SUCCESS);
+        }
+        if std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+            srx_tui::run_interactive(&srx_tui::TuiRunOptions {
+                mini: cli.mini,
+                theme: cli.theme,
+                cvd_safe: cli.cvd_safe,
+                ascii_icons: cli.ascii_icons,
+                state_dir: cli.state_dir,
+            })
+            .map_err(|e| e.to_string())?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        let _ = Cli::command().print_help();
+        println!();
+        return Ok(ExitCode::SUCCESS);
+    };
+
+    let repo_hint = match &command {
         Commands::Config {
             action: ConfigAction::Show { repo, .. },
         } => repo.as_deref(),
@@ -659,7 +695,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         cli.ascii_icons,
         repo_hint,
     );
-    match cli.command {
+    match command {
         Commands::Doctor {
             json,
             sarif,

@@ -400,15 +400,6 @@ fn mini_mode_renders_cleanly_at_80x24_and_cycles_panes() {
     let summary =
         srx_tui::smoke_render_mini_summary().unwrap_or_else(|e| panic!("mini smoke: {e}"));
     assert!(summary.contains("80x24"));
-
-    // CLI binary smoke-test for --mini --smoke-render.
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_srx-tui"))
-        .args(["--mini", "--smoke-render"])
-        .output()
-        .unwrap_or_else(|e| panic!("run srx-tui --mini --smoke-render: {e}"));
-    assert!(out.status.success());
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("layout=Mini"));
 }
 
 #[test]

@@ -7014,6 +7014,7 @@ dependencies = [
  "srx-sandbox",
  "srx-store",
  "srx-sys",
+ "srx-tui",
  "srx-web",
  "toml 0.8.23",
  "uuid",
