@@ -1555,9 +1555,7 @@ fn dispatch(
                 );
                 return HttpResponse::err_html(
                     cfg.egress,
-                    &WebError::Forbidden(
-                        "Only Operator sessions can start /loop runs.".to_owned(),
-                    ),
+                    &WebError::Forbidden("Only Operator sessions can start /loop runs.".to_owned()),
                 );
             }
             let dir = form.get("dir").map(String::as_str).unwrap_or("");
@@ -3011,9 +3009,7 @@ fn dispatch(
                 .state_dir
                 .as_deref()
                 .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))
-                .and_then(|sd| {
-                    query_daemon_swarm_events(sd, &sub_req, Duration::from_millis(120))
-                });
+                .and_then(|sd| query_daemon_swarm_events(sd, &sub_req, Duration::from_millis(120)));
             match res {
                 Ok(events) => {
                     let count = events.len();

@@ -36,7 +36,9 @@ fn canonical_formatter_sorts_effects_and_round_trips() -> Result<(), String> {
 
 #[test]
 fn forbidden_keywords_rejected() {
-    for kw in ["async", "await", "unsafe", "macro", "dyn", "yield", "goto", "setjmp"] {
+    for kw in [
+        "async", "await", "unsafe", "macro", "dyn", "yield", "goto", "setjmp",
+    ] {
         let src = format!("pub fn bad() -> Unit ! {{}} {{ {kw} }}");
         let res = parse_module("bad.sn", &src);
         assert!(res.is_err(), "expected keyword '{kw}' to be rejected");
@@ -127,7 +129,11 @@ pub fn step(x: U32) -> U32 ! {Timer} {
     let artifacts = emit_c11(&module, "sample").map_err(|e| format!("{e:?}"))?;
     assert!(!artifacts.c_source.contains("setjmp"));
     assert!(!artifacts.c_source.contains("&&label"));
-    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+    assert!(
+        artifacts
+            .header_source
+            .contains("#define SRX_ABI_VERSION 1u")
+    );
     assert!(artifacts.header_source.contains("_Static_assert"));
 
     let dir = temp_dir("c11");
@@ -168,7 +174,8 @@ fn cas_sidecar_stale_rollback_eviction_and_hash_free_jsonl() -> Result<(), Strin
     let src_path = dir.join("m.sn");
     let src = "pub fn one(x: U32) -> U32 ! {} { x }\n";
     fs::write(&src_path, src).map_err(|e| e.to_string())?;
-    let module = check_source(&src_path.display().to_string(), src).map_err(|e| format!("{e:?}"))?;
+    let module =
+        check_source(&src_path.display().to_string(), src).map_err(|e| format!("{e:?}"))?;
     let sidecar = build_sidecar(&module, 3);
     let cache_dir = dir.join("cache");
     let saved = write_sidecar(&cache_dir, &sidecar, MAX_CACHE_BYTES)?;
@@ -257,10 +264,14 @@ fn phase3_probes_check_emit_c11_and_fit_sbc_loc_budget() -> Result<(), String> {
 
         let module = check_source(&sn_path.display().to_string(), &src)
             .map_err(|e| format!("{probe} check failed: {e:?}"))?;
-        let artifacts = emit_c11(&module, probe)
-            .map_err(|e| format!("{probe} emit_c11 failed: {e:?}"))?;
+        let artifacts =
+            emit_c11(&module, probe).map_err(|e| format!("{probe} emit_c11 failed: {e:?}"))?;
         assert!(!artifacts.c_source.contains("setjmp"));
-        assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+        assert!(
+            artifacts
+                .header_source
+                .contains("#define SRX_ABI_VERSION 1u")
+        );
 
         let dir = temp_dir(&format!("probe-{probe}"));
         let out_dir = dir.join("out");
@@ -282,7 +293,10 @@ fn phase3_probes_check_emit_c11_and_fit_sbc_loc_budget() -> Result<(), String> {
             .status()
             .map_err(|e| format!("failed spawning {cc}: {e}"))?;
         let _ = fs::remove_dir_all(&dir);
-        assert!(status.success(), "{cc} failed strict ISO C11 compile for probe '{probe}'");
+        assert!(
+            status.success(),
+            "{cc} failed strict ISO C11 compile for probe '{probe}'"
+        );
     }
     Ok(())
 }
@@ -381,7 +395,12 @@ pub fn step(x: U32) -> U32 ! {Timer} {
     let sym_out = Command::new("nm")
         .arg(&o_path)
         .output()
-        .or_else(|_| Command::new("llvm-objdump").args(["-t"]).arg(&o_path).output())
+        .or_else(|_| {
+            Command::new("llvm-objdump")
+                .args(["-t"])
+                .arg(&o_path)
+                .output()
+        })
         .map_err(|e| format!("failed inspecting object symbols: {e}"))?;
     let _ = fs::remove_dir_all(&dir);
     if !sym_out.status.success() {
@@ -446,7 +465,9 @@ fn compile_link_and_run_c11(
         let stderr = String::from_utf8_lossy(&compile.stderr);
         let c_dump = artifacts.c_source;
         let _ = fs::remove_dir_all(&dir);
-        return Err(format!("{cc} failed compiling {label}:\n{stderr}\n--- C ---\n{c_dump}"));
+        return Err(format!(
+            "{cc} failed compiling {label}:\n{stderr}\n--- C ---\n{c_dump}"
+        ));
     }
 
     let run = Command::new(&bin_path)
@@ -743,14 +764,21 @@ fn wave1_lint_rules_sn_checks_emits_and_matches_tracked_abi_header() -> Result<(
         .map_err(|e| format!("failed reading wave1/lint/rules.sn: {e}"))?;
     let ast = parse_module("rules.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
     let once = format_module(&ast);
-    assert_eq!(once, src, "wave1/lint/rules.sn is not canonically formatted");
+    assert_eq!(
+        once, src,
+        "wave1/lint/rules.sn is not canonically formatted"
+    );
     let ast2 = parse_module("rules.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
     assert_eq!(once, format_module(&ast2), "formatter not idempotent");
 
     let module = check_source("rules.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
     let artifacts = emit_c11(&module, "rules").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
     assert!(!artifacts.c_source.contains("setjmp"));
-    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+    assert!(
+        artifacts
+            .header_source
+            .contains("#define SRX_ABI_VERSION 1u")
+    );
 
     let tracked_h = fs::read_to_string(&tracked_h_path)
         .map_err(|e| format!("failed reading tracked rules.h: {e}"))?;
@@ -832,14 +860,21 @@ fn wave1_proto_sn_checks_emits_matches_abi_and_executes_under_ubsan() -> Result<
         .map_err(|e| format!("failed reading wave1/proto/proto.sn: {e}"))?;
     let ast = parse_module("proto.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
     let once = format_module(&ast);
-    assert_eq!(once, src, "wave1/proto/proto.sn is not canonically formatted");
+    assert_eq!(
+        once, src,
+        "wave1/proto/proto.sn is not canonically formatted"
+    );
     let ast2 = parse_module("proto.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
     assert_eq!(once, format_module(&ast2), "formatter not idempotent");
 
     let module = check_source("proto.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
     let artifacts = emit_c11(&module, "proto").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
     assert!(!artifacts.c_source.contains("setjmp"));
-    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+    assert!(
+        artifacts
+            .header_source
+            .contains("#define SRX_ABI_VERSION 1u")
+    );
 
     let tracked_h = fs::read_to_string(&tracked_h_path)
         .map_err(|e| format!("failed reading tracked proto.h: {e}"))?;
@@ -910,7 +945,11 @@ fn wave2_sbc_sn_checks_emits_matches_abi_and_executes_under_ubsan() -> Result<()
     let module = check_source("sbc.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
     let artifacts = emit_c11(&module, "sbc").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
     assert!(!artifacts.c_source.contains("setjmp"));
-    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+    assert!(
+        artifacts
+            .header_source
+            .contains("#define SRX_ABI_VERSION 1u")
+    );
 
     let tracked_h = fs::read_to_string(&tracked_h_path)
         .map_err(|e| format!("failed reading tracked sbc.h: {e}"))?;
@@ -974,16 +1013,27 @@ fn wave3_runtime_sn_checks_emits_matches_abi_and_executes_under_asan_ubsan() -> 
         .map_err(|e| format!("failed reading wave3/runtime/runtime.sn: {e}"))?;
     let ast = parse_module("runtime.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
     let once = format_module(&ast);
-    assert_eq!(once, src, "wave3/runtime/runtime.sn is not canonically formatted");
+    assert_eq!(
+        once, src,
+        "wave3/runtime/runtime.sn is not canonically formatted"
+    );
     let ast2 = parse_module("runtime.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
     assert_eq!(once, format_module(&ast2), "formatter not idempotent");
 
     let module = check_source("runtime.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
     let artifacts = emit_c11(&module, "runtime").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
-    assert!(artifacts.c_source.contains("typedef struct Frame_rt_slot_cancel_step"));
+    assert!(
+        artifacts
+            .c_source
+            .contains("typedef struct Frame_rt_slot_cancel_step")
+    );
     assert!(!artifacts.c_source.contains("setjmp"));
     assert!(!artifacts.c_source.contains("longjmp"));
-    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+    assert!(
+        artifacts
+            .header_source
+            .contains("#define SRX_ABI_VERSION 1u")
+    );
 
     let tracked_h = fs::read_to_string(&tracked_h_path)
         .map_err(|e| format!("failed reading tracked runtime.h: {e}"))?;
@@ -1175,8 +1225,7 @@ pub fn ok_add(a: U64, b: U64) -> U64 ! {} {
 }
 ";
     let module = check_source("trap_mod.sn", src).map_err(|e| format!("check failed: {e:?}"))?;
-    let artifacts =
-        emit_c11(&module, "trap_mod").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
+    let artifacts = emit_c11(&module, "trap_mod").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
 
     let entries = c11::parse_source_map_yaml(&artifacts.source_map_yaml)?;
     assert_eq!(entries.len(), 2);
@@ -1310,7 +1359,10 @@ fn wave4_stage2_bootstrap_fixed_point_and_lex_parity() -> Result<(), String> {
         .map_err(|e| format!("failed reading wave4/stage2/lexer.sn: {e}"))?;
     let ast = parse_module("lexer.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
     let once = format_module(&ast);
-    assert_eq!(once, src, "wave4/stage2/lexer.sn is not canonically formatted");
+    assert_eq!(
+        once, src,
+        "wave4/stage2/lexer.sn is not canonically formatted"
+    );
     let ast2 = parse_module("lexer.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
     assert_eq!(once, format_module(&ast2), "formatter not idempotent");
 
@@ -1318,7 +1370,11 @@ fn wave4_stage2_bootstrap_fixed_point_and_lex_parity() -> Result<(), String> {
     let artifacts = emit_c11(&module, "lexer").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
     assert!(!artifacts.c_source.contains("setjmp"));
     assert!(!artifacts.c_source.contains("longjmp"));
-    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+    assert!(
+        artifacts
+            .header_source
+            .contains("#define SRX_ABI_VERSION 1u")
+    );
 
     let tracked_h = fs::read_to_string(&tracked_h_path)
         .map_err(|e| format!("failed reading tracked lexer.h: {e}"))?;

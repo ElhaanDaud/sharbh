@@ -182,7 +182,10 @@ pub fn emit_c11(module: &ModuleIr, crate_name: &str) -> Result<C11Artifacts, Vec
     let _ = writeln!(c_src);
 
     if !module.functions.is_empty() {
-        let _ = writeln!(c_src, "#if defined(__STDC_HOSTED__) && (__STDC_HOSTED__ == 1)");
+        let _ = writeln!(
+            c_src,
+            "#if defined(__STDC_HOSTED__) && (__STDC_HOSTED__ == 1)"
+        );
         let _ = writeln!(c_src, "#include <stdlib.h>");
         let _ = writeln!(c_src, "static void sn_trap(void) {{ abort(); }}");
         let _ = writeln!(c_src, "#else");
@@ -283,7 +286,9 @@ pub fn emit_c11(module: &ModuleIr, crate_name: &str) -> Result<C11Artifacts, Vec
 
     let mut fn_spans: Vec<(&FnIr, String, u32, u32)> = Vec::with_capacity(module.functions.len());
     for f in &module.functions {
-        let c_start_line = u32::try_from(c_src.lines().count()).unwrap_or(0).saturating_add(1);
+        let c_start_line = u32::try_from(c_src.lines().count())
+            .unwrap_or(0)
+            .saturating_add(1);
         emit_fn_impl(f, &mod_ctx, &mut c_src);
         let c_end_line = u32::try_from(c_src.lines().count()).unwrap_or(c_start_line);
         fn_spans.push((f, format!("sn_{}", f.name), c_start_line, c_end_line));
@@ -461,7 +466,11 @@ fn emit_fn_impl(f: &FnIr, mod_ctx: &ModuleCtx<'_>, out: &mut String) {
         if !f.frame_layout.subframe_unions.is_empty() {
             let _ = writeln!(out, "    union {{");
             for (i, (callee, bytes)) in f.frame_layout.subframe_unions.iter().enumerate() {
-                let _ = writeln!(out, "        uint8_t sub_{i}_{callee}[{}u];", (*bytes).max(1));
+                let _ = writeln!(
+                    out,
+                    "        uint8_t sub_{i}_{callee}[{}u];",
+                    (*bytes).max(1)
+                );
             }
             let _ = writeln!(out, "    }} subframes;");
         }
@@ -519,7 +528,8 @@ fn emit_fn_impl(f: &FnIr, mod_ctx: &ModuleCtx<'_>, out: &mut String) {
             if is_scalar_ty(ret_ty, &mod_ctx.structs) && is_scalar_ty(&val_ty, &mod_ctx.structs) {
                 let coerced = coerce_value(&val_expr, &val_ty, ret_ty, &mod_ctx.structs);
                 ctx.writeln(1, &format!("return {coerced};"));
-            } else if c_type_name(ret_ty, &mod_ctx.structs) == c_type_name(&val_ty, &mod_ctx.structs)
+            } else if c_type_name(ret_ty, &mod_ctx.structs)
+                == c_type_name(&val_ty, &mod_ctx.structs)
             {
                 ctx.writeln(1, &format!("return {val_expr};"));
             } else {
@@ -695,15 +705,22 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                     name, ty, value, ..
                 } => {
                     let (val_expr, val_ty) = self.lower_expr(value, indent);
-                    let binding_ty = ty.as_ref().map(IrTy::from_surface).unwrap_or(val_ty.clone());
+                    let binding_ty = ty
+                        .as_ref()
+                        .map(IrTy::from_surface)
+                        .unwrap_or(val_ty.clone());
                     let cname = self.fresh_local(name);
                     if !matches!(binding_ty, IrTy::Unit) {
                         let cty = c_type_name(&binding_ty, &self.mod_ctx.structs);
                         if is_scalar_ty(&binding_ty, &self.mod_ctx.structs)
                             && is_scalar_ty(&val_ty, &self.mod_ctx.structs)
                         {
-                            let coerced =
-                                coerce_value(&val_expr, &val_ty, &binding_ty, &self.mod_ctx.structs);
+                            let coerced = coerce_value(
+                                &val_expr,
+                                &val_ty,
+                                &binding_ty,
+                                &self.mod_ctx.structs,
+                            );
                             self.writeln(indent, &format!("{cty} {cname} = {coerced};"));
                         } else if cty == c_type_name(&val_ty, &self.mod_ctx.structs) {
                             self.writeln(indent, &format!("{cty} {cname} = {val_expr};"));
@@ -813,7 +830,9 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                         let tmp = self.fresh_tmp();
                         self.writeln(
                             indent,
-                            &format!("{cty} {tmp} = ({cty})(({cty})({lval}) {sym} ({cty})({rval}));"),
+                            &format!(
+                                "{cty} {tmp} = ({cty})(({cty})({lval}) {sym} ({cty})({rval}));"
+                            ),
                         );
                         (tmp, out_ty)
                     } else {
@@ -849,7 +868,10 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                         format!("((uint64_t)({lval}) {sym} (uint64_t)({rval}))")
                     };
                     let tmp = self.fresh_tmp();
-                    self.writeln(indent, &format!("uint8_t {tmp} = (uint8_t)({cmp} ? 1u : 0u);"));
+                    self.writeln(
+                        indent,
+                        &format!("uint8_t {tmp} = (uint8_t)({cmp} ? 1u : 0u);"),
+                    );
                     (tmp, IrTy::Bool)
                 }
             },
@@ -860,7 +882,9 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                     let tmp = self.fresh_tmp();
                     self.writeln(
                         indent,
-                        &format!("uint8_t {tmp} = srx_sn_ct_eq((uint64_t)({a0}), (uint64_t)({a1}));"),
+                        &format!(
+                            "uint8_t {tmp} = srx_sn_ct_eq((uint64_t)({a0}), (uint64_t)({a1}));"
+                        ),
                     );
                     return (tmp, IrTy::Bool);
                 }
@@ -875,7 +899,10 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                     } else if let Some(f) = self.mod_ctx.functions.get(callee.as_str()) {
                         (
                             format!("sn_{}", f.name),
-                            f.params.iter().map(|(_, t, _)| t.clone()).collect::<Vec<_>>(),
+                            f.params
+                                .iter()
+                                .map(|(_, t, _)| t.clone())
+                                .collect::<Vec<_>>(),
                             f.ret_ty.clone(),
                         )
                     } else {
@@ -1065,7 +1092,9 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                         let tmp = self.fresh_tmp();
                         self.writeln(
                             indent,
-                            &format!("uint8_t {tmp} = (uint8_t)((uint64_t)({val}) == 0u ? 1u : 0u);"),
+                            &format!(
+                                "uint8_t {tmp} = (uint8_t)((uint64_t)({val}) == 0u ? 1u : 0u);"
+                            ),
                         );
                         (tmp, IrTy::Bool)
                     }
@@ -1079,7 +1108,9 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                             let tmp = self.fresh_tmp();
                             self.writeln(
                                 indent,
-                                &format!("uint64_t {tmp} = sn_wrap_sub_u64(0u, (uint64_t)({val}));"),
+                                &format!(
+                                    "uint64_t {tmp} = sn_wrap_sub_u64(0u, (uint64_t)({val}));"
+                                ),
                             );
                             (tmp, IrTy::U64)
                         }

@@ -125,7 +125,11 @@ fn g17_1_acvp_mlkem768_keygen_all_25_vectors() -> Result<(), String> {
     let entries = sections
         .get("mlkem768_keygen")
         .ok_or_else(|| "missing mlkem768_keygen section".to_owned())?;
-    assert_eq!(entries.len(), 25, "expected all 25 ML-KEM-768 keyGen vectors");
+    assert_eq!(
+        entries.len(),
+        25,
+        "expected all 25 ML-KEM-768 keyGen vectors"
+    );
 
     for entry in entries {
         let tc = field(entry, "tc_id", "mlkem768_keygen")?;
@@ -167,10 +171,7 @@ fn g17_1_acvp_mlkem768_encap_decap_implicit_reject_and_ek_check() -> Result<(), 
     assert_eq!(encap_entries.len(), 3);
     for entry in encap_entries {
         let tc = field(entry, "tc_id", "mlkem768_encap")?;
-        let ek = parse_hex_array::<MLKEM768_EK_BYTES>(
-            field(entry, "ek", "mlkem768_encap")?,
-            "ek",
-        )?;
+        let ek = parse_hex_array::<MLKEM768_EK_BYTES>(field(entry, "ek", "mlkem768_encap")?, "ek")?;
         let m = parse_hex_array::<MLKEM768_ENCAP_SEED_BYTES>(
             field(entry, "m", "mlkem768_encap")?,
             "m",
@@ -179,13 +180,12 @@ fn g17_1_acvp_mlkem768_encap_decap_implicit_reject_and_ek_check() -> Result<(), 
             field(entry, "ct_sha3_256", "mlkem768_encap")?,
             "ct_sha3_256",
         )?;
-        let k = parse_hex_array::<MLKEM768_SS_BYTES>(
-            field(entry, "k", "mlkem768_encap")?,
-            "k",
-        )?;
+        let k = parse_hex_array::<MLKEM768_SS_BYTES>(field(entry, "k", "mlkem768_encap")?, "k")?;
 
         let Some((ct, ss)) = mlkem768_encapsulate(&ek, m) else {
-            return Err(format!("ML-KEM-768 encap tcId={tc}: encapsulate returned None"));
+            return Err(format!(
+                "ML-KEM-768 encap tcId={tc}: encapsulate returned None"
+            ));
         };
         assert!(
             ct_eq_slices(&sha3_256(&ct), &ct_sha),
@@ -204,18 +204,9 @@ fn g17_1_acvp_mlkem768_encap_decap_implicit_reject_and_ek_check() -> Result<(), 
     for entry in decap_entries {
         let tc = field(entry, "tc_id", "mlkem768_decap")?;
         let reason = field(entry, "reason", "mlkem768_decap")?;
-        let dk = parse_hex_array::<MLKEM768_DK_BYTES>(
-            field(entry, "dk", "mlkem768_decap")?,
-            "dk",
-        )?;
-        let c = parse_hex_array::<MLKEM768_CT_BYTES>(
-            field(entry, "c", "mlkem768_decap")?,
-            "c",
-        )?;
-        let k = parse_hex_array::<MLKEM768_SS_BYTES>(
-            field(entry, "k", "mlkem768_decap")?,
-            "k",
-        )?;
+        let dk = parse_hex_array::<MLKEM768_DK_BYTES>(field(entry, "dk", "mlkem768_decap")?, "dk")?;
+        let c = parse_hex_array::<MLKEM768_CT_BYTES>(field(entry, "c", "mlkem768_decap")?, "c")?;
+        let k = parse_hex_array::<MLKEM768_SS_BYTES>(field(entry, "k", "mlkem768_decap")?, "k")?;
 
         let ss = mlkem768_decapsulate(&dk, &c);
         assert!(
@@ -235,10 +226,8 @@ fn g17_1_acvp_mlkem768_encap_decap_implicit_reject_and_ek_check() -> Result<(), 
             field(entry, "test_passed", "mlkem768_ek_check")?,
             "test_passed",
         )?;
-        let ek = parse_hex_array::<MLKEM768_EK_BYTES>(
-            field(entry, "ek", "mlkem768_ek_check")?,
-            "ek",
-        )?;
+        let ek =
+            parse_hex_array::<MLKEM768_EK_BYTES>(field(entry, "ek", "mlkem768_ek_check")?, "ek")?;
         let actual = mlkem768_encapsulate(&ek, [0x42u8; MLKEM768_ENCAP_SEED_BYTES]).is_some();
         assert_eq!(
             actual, expected,
@@ -254,7 +243,11 @@ fn g17_1_acvp_mldsa65_keygen_all_25_vectors() -> Result<(), String> {
     let entries = sections
         .get("mldsa65_keygen")
         .ok_or_else(|| "missing mldsa65_keygen section".to_owned())?;
-    assert_eq!(entries.len(), 25, "expected all 25 ML-DSA-65 keyGen vectors");
+    assert_eq!(
+        entries.len(),
+        25,
+        "expected all 25 ML-DSA-65 keyGen vectors"
+    );
 
     for entry in entries {
         let tc = field(entry, "tc_id", "mldsa65_keygen")?;
@@ -298,14 +291,8 @@ fn g17_1_acvp_mldsa65_siggen_and_sigver_vectors() -> Result<(), String> {
             field(entry, "deterministic", "mldsa65_siggen")?,
             "deterministic",
         )?;
-        let sk = parse_hex_array::<MLDSA65_SK_BYTES>(
-            field(entry, "sk", "mldsa65_siggen")?,
-            "sk",
-        )?;
-        let pk = parse_hex_array::<MLDSA65_VK_BYTES>(
-            field(entry, "pk", "mldsa65_siggen")?,
-            "pk",
-        )?;
+        let sk = parse_hex_array::<MLDSA65_SK_BYTES>(field(entry, "sk", "mldsa65_siggen")?, "sk")?;
+        let pk = parse_hex_array::<MLDSA65_VK_BYTES>(field(entry, "pk", "mldsa65_siggen")?, "pk")?;
         let msg = parse_hex_vec(field(entry, "message", "mldsa65_siggen")?)?;
         let ctx = parse_hex_vec(field(entry, "context", "mldsa65_siggen")?)?;
         let rnd = parse_hex_array::<MLDSA65_SIGN_RAND_BYTES>(
@@ -343,10 +330,7 @@ fn g17_1_acvp_mldsa65_siggen_and_sigver_vectors() -> Result<(), String> {
             field(entry, "test_passed", "mldsa65_sigver")?,
             "test_passed",
         )?;
-        let pk = parse_hex_array::<MLDSA65_VK_BYTES>(
-            field(entry, "pk", "mldsa65_sigver")?,
-            "pk",
-        )?;
+        let pk = parse_hex_array::<MLDSA65_VK_BYTES>(field(entry, "pk", "mldsa65_sigver")?, "pk")?;
         let msg = parse_hex_vec(field(entry, "message", "mldsa65_sigver")?)?;
         let ctx = parse_hex_vec(field(entry, "context", "mldsa65_sigver")?)?;
         let sig = parse_hex_array::<MLDSA65_SIG_BYTES>(
@@ -416,7 +400,9 @@ fn g17_1_xwing_combiner_1000_differential_vectors() {
 fn g17_1_release_10000_mlkem768_and_mldsa65_differential_roundtrips() -> Result<(), String> {
     let mut state = 0x1319_8a2e_0370_7344u64;
     let mut next_byte = || -> u8 {
-        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (state >> 32) as u8
     };
 

@@ -889,8 +889,8 @@ mod unix {
         while events.len() < limit {
             match client.try_recv_push() {
                 Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
-                    let mut ev: srx_proto::SwarmPushEvent =
-                        serde_json::from_slice(&env.body_bytes).map_err(|e| {
+                    let mut ev: srx_proto::SwarmPushEvent = serde_json::from_slice(&env.body_bytes)
+                        .map_err(|e| {
                             WebError::BadRequest(format!("Invalid swarm push JSON: {e}"))
                         })?;
                     super::sanitize_swarm_event(&mut ev);

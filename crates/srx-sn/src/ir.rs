@@ -134,7 +134,9 @@ impl IrTy {
             },
             Ty::Generic(n, _) if n == "Secret" => Self::SecretHandle,
             Ty::Generic(n, _) => Self::Named(n.clone()),
-            Ty::Array(inner, _) => Self::Named(format!("Arr_{}", Self::from_surface(inner).c_name())),
+            Ty::Array(inner, _) => {
+                Self::Named(format!("Arr_{}", Self::from_surface(inner).c_name()))
+            }
         }
     }
 
@@ -172,13 +174,40 @@ impl IrTy {
 /// SSA instruction (Wave 0 subset).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Instr {
-    ConstInt { dst: ValueId, val: i64 },
-    ConstBool { dst: ValueId, val: bool },
-    BinWrap { dst: ValueId, op: BinOp, lhs: ValueId, rhs: ValueId },
-    Call { dst: ValueId, callee: String, args: Vec<ValueId> },
-    CallEffect { dst: ValueId, callee: String, effect: EffectSet },
-    AllocArena { dst: ValueId, region: RegionId, bytes: usize },
-    CtEq { dst: ValueId, lhs: ValueId, rhs: ValueId },
+    ConstInt {
+        dst: ValueId,
+        val: i64,
+    },
+    ConstBool {
+        dst: ValueId,
+        val: bool,
+    },
+    BinWrap {
+        dst: ValueId,
+        op: BinOp,
+        lhs: ValueId,
+        rhs: ValueId,
+    },
+    Call {
+        dst: ValueId,
+        callee: String,
+        args: Vec<ValueId>,
+    },
+    CallEffect {
+        dst: ValueId,
+        callee: String,
+        effect: EffectSet,
+    },
+    AllocArena {
+        dst: ValueId,
+        region: RegionId,
+        bytes: usize,
+    },
+    CtEq {
+        dst: ValueId,
+        lhs: ValueId,
+        rhs: ValueId,
+    },
 }
 
 /// Block terminator.
@@ -363,7 +392,10 @@ pub fn lower_and_check(module: &Module, raw_source: &str) -> Result<ModuleIr, Ve
                     &module.file,
                     s.span,
                     &s.name,
-                    format!("Struct '{}' field '{}' stores Secret<T> plaintext directly.", s.name, f.name),
+                    format!(
+                        "Struct '{}' field '{}' stores Secret<T> plaintext directly.",
+                        s.name, f.name
+                    ),
                     FixKind::PqcUnsafe,
                 ));
             }
@@ -403,7 +435,10 @@ pub fn lower_and_check(module: &Module, raw_source: &str) -> Result<ModuleIr, Ve
                 &module.file,
                 f.span,
                 &f.name,
-                format!("Public function '{}' must declare an explicit effect row '! {{...}}'.", f.name),
+                format!(
+                    "Public function '{}' must declare an explicit effect row '! {{...}}'.",
+                    f.name
+                ),
                 FixKind::SignatureWidening,
             ));
         }
@@ -540,7 +575,10 @@ pub fn lower_and_check(module: &Module, raw_source: &str) -> Result<ModuleIr, Ve
         let sig_text = format!(
             "{}:{:?}->{:?}:{}",
             f.name,
-            params.iter().map(|(_, t, _)| t.c_name()).collect::<Vec<_>>(),
+            params
+                .iter()
+                .map(|(_, t, _)| t.c_name())
+                .collect::<Vec<_>>(),
             IrTy::from_surface(&f.ret_ty).c_name(),
             declared.0
         );
@@ -612,7 +650,10 @@ pub fn lower_and_check(module: &Module, raw_source: &str) -> Result<ModuleIr, Ve
                 &module.file,
                 span,
                 &lead,
-                format!("Effectful recursion is forbidden in SCC: {}.", scc.join(", ")),
+                format!(
+                    "Effectful recursion is forbidden in SCC: {}.",
+                    scc.join(", ")
+                ),
                 FixKind::SplitRequired,
             ));
         }

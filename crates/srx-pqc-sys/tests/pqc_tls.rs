@@ -2,12 +2,19 @@
 
 use rcgen::generate_simple_self_signed;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
-use rustls::{ClientConfig, ClientConnection, NamedGroup, ProtocolVersion, RootCertStore, ServerConfig, ServerConnection};
-use srx_pqc_sys::rustls_provider::{X25519MLKEM768, build_pqc_tls13_client_config, pqc_ring_provider};
+use rustls::{
+    ClientConfig, ClientConnection, NamedGroup, ProtocolVersion, RootCertStore, ServerConfig,
+    ServerConnection,
+};
+use srx_pqc_sys::rustls_provider::{
+    X25519MLKEM768, build_pqc_tls13_client_config, pqc_ring_provider,
+};
 use std::io::{Read, Write};
 use std::sync::Arc;
 
-fn make_cert_and_key(host: &str) -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>), String> {
+fn make_cert_and_key(
+    host: &str,
+) -> Result<(CertificateDer<'static>, PrivateKeyDer<'static>), String> {
     let ck = generate_simple_self_signed(vec![host.to_owned()]).map_err(|e| e.to_string())?;
     let cert_der = ck.cert.der().clone();
     let key_der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(ck.key_pair.serialize_der()));
@@ -23,22 +30,34 @@ fn drive_handshake(
     let mut s2c = Vec::new();
     for step in 0..32 {
         c2s.clear();
-        let _ = client.write_tls(&mut c2s).map_err(|e| format!("client write: {e}"))?;
+        let _ = client
+            .write_tls(&mut c2s)
+            .map_err(|e| format!("client write: {e}"))?;
         if step == 0 {
             first_client_flight = c2s.len();
         }
         if !c2s.is_empty() {
             let mut slice = c2s.as_slice();
-            server.read_tls(&mut slice).map_err(|e| format!("server read: {e}"))?;
-            server.process_new_packets().map_err(|e| format!("server process: {e}"))?;
+            server
+                .read_tls(&mut slice)
+                .map_err(|e| format!("server read: {e}"))?;
+            server
+                .process_new_packets()
+                .map_err(|e| format!("server process: {e}"))?;
         }
 
         s2c.clear();
-        let _ = server.write_tls(&mut s2c).map_err(|e| format!("server write: {e}"))?;
+        let _ = server
+            .write_tls(&mut s2c)
+            .map_err(|e| format!("server write: {e}"))?;
         if !s2c.is_empty() {
             let mut slice = s2c.as_slice();
-            client.read_tls(&mut slice).map_err(|e| format!("client read: {e}"))?;
-            client.process_new_packets().map_err(|e| format!("client process: {e}"))?;
+            client
+                .read_tls(&mut slice)
+                .map_err(|e| format!("client read: {e}"))?;
+            client
+                .process_new_packets()
+                .map_err(|e| format!("client process: {e}"))?;
         }
 
         if !client.is_handshaking() && !server.is_handshaking() {
@@ -53,21 +72,37 @@ fn exchange_app_data(
     server: &mut ServerConnection,
 ) -> Result<(), String> {
     let mut buf = Vec::new();
-    client.writer().write_all(b"sharbh-pqc-tls-client").map_err(|e| e.to_string())?;
+    client
+        .writer()
+        .write_all(b"sharbh-pqc-tls-client")
+        .map_err(|e| e.to_string())?;
     let _ = client.write_tls(&mut buf).map_err(|e| e.to_string())?;
-    server.read_tls(&mut buf.as_slice()).map_err(|e| e.to_string())?;
+    server
+        .read_tls(&mut buf.as_slice())
+        .map_err(|e| e.to_string())?;
     server.process_new_packets().map_err(|e| e.to_string())?;
     let mut read_srv = [0u8; 21];
-    server.reader().read_exact(&mut read_srv).map_err(|e| e.to_string())?;
+    server
+        .reader()
+        .read_exact(&mut read_srv)
+        .map_err(|e| e.to_string())?;
     assert_eq!(&read_srv, b"sharbh-pqc-tls-client");
 
     buf.clear();
-    server.writer().write_all(b"sharbh-pqc-tls-server").map_err(|e| e.to_string())?;
+    server
+        .writer()
+        .write_all(b"sharbh-pqc-tls-server")
+        .map_err(|e| e.to_string())?;
     let _ = server.write_tls(&mut buf).map_err(|e| e.to_string())?;
-    client.read_tls(&mut buf.as_slice()).map_err(|e| e.to_string())?;
+    client
+        .read_tls(&mut buf.as_slice())
+        .map_err(|e| e.to_string())?;
     client.process_new_packets().map_err(|e| e.to_string())?;
     let mut read_cli = [0u8; 21];
-    client.reader().read_exact(&mut read_cli).map_err(|e| e.to_string())?;
+    client
+        .reader()
+        .read_exact(&mut read_cli)
+        .map_err(|e| e.to_string())?;
     assert_eq!(&read_cli, b"sharbh-pqc-tls-server");
     Ok(())
 }
@@ -78,7 +113,8 @@ fn g17_1_rustls_x25519mlkem768_tls13_handshake_and_app_data() -> Result<(), Stri
     let mut roots = RootCertStore::empty();
     roots.add(cert.clone()).map_err(|e| e.to_string())?;
 
-    let client_cfg: ClientConfig = build_pqc_tls13_client_config(roots).map_err(|e| e.to_string())?;
+    let client_cfg: ClientConfig =
+        build_pqc_tls13_client_config(roots).map_err(|e| e.to_string())?;
     let server_cfg = ServerConfig::builder_with_provider(Arc::new(pqc_ring_provider()))
         .with_protocol_versions(&[&rustls::version::TLS13])
         .map_err(|e| e.to_string())?
@@ -91,7 +127,10 @@ fn g17_1_rustls_x25519mlkem768_tls13_handshake_and_app_data() -> Result<(), Stri
     let mut server = ServerConnection::new(Arc::new(server_cfg)).map_err(|e| e.to_string())?;
 
     let first_flight = drive_handshake(&mut client, &mut server)?;
-    assert!(first_flight > 1216, "expected X25519MLKEM768 ClientHello > 1216 B, got {first_flight}");
+    assert!(
+        first_flight > 1216,
+        "expected X25519MLKEM768 ClientHello > 1216 B, got {first_flight}"
+    );
     assert_eq!(client.protocol_version(), Some(ProtocolVersion::TLSv1_3));
     assert_eq!(
         client.negotiated_key_exchange_group().map(|g| g.name()),

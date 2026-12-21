@@ -51,7 +51,10 @@ fn cmd_fmt(args: &[String]) -> Result<(), (u8, String)> {
             .map_err(|e| (3, format!("Failed reading '{}': {e}", path.display())))?;
         let ast = frontend::parse_module(&path.display().to_string(), &src).map_err(|errs| {
             for d in &errs {
-                eprintln!("{}:{}:{}: [{}] {}", d.file, d.span.line, d.span.col, d.code, d.message);
+                eprintln!(
+                    "{}:{}:{}: [{}] {}",
+                    d.file, d.span.line, d.span.col, d.code, d.message
+                );
             }
             (1, "Parse failed.".to_owned())
         })?;
@@ -89,9 +92,15 @@ fn cmd_check(args: &[String]) -> Result<(), (u8, String)> {
             let ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(0);
             for (i, d) in errs.iter().enumerate() {
                 if json {
-                    println!("{}", cas::format_diagnostic_jsonl(d, 0, &format!("@fn:{i}"), ms));
+                    println!(
+                        "{}",
+                        cas::format_diagnostic_jsonl(d, 0, &format!("@fn:{i}"), ms)
+                    );
                 } else {
-                    eprintln!("{}:{}:{}: [{}] {}", d.file, d.span.line, d.span.col, d.code, d.message);
+                    eprintln!(
+                        "{}:{}:{}: [{}] {}",
+                        d.file, d.span.line, d.span.col, d.code, d.message
+                    );
                 }
             }
             return Err((1, format!("Check failed with {} error(s).", errs.len())));
@@ -134,8 +143,8 @@ fn cmd_emit_c11(args: &[String]) -> Result<(), (u8, String)> {
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("module");
-        let artifacts = c11::emit_c11(&module, stem)
-            .map_err(|_| (1, "C11 emission rejected.".to_owned()))?;
+        let artifacts =
+            c11::emit_c11(&module, stem).map_err(|_| (1, "C11 emission rejected.".to_owned()))?;
         c11::write_artifacts(&artifacts, &out_dir, &abi_dir, stem).map_err(|e| (3, e))?;
     }
     Ok(())
@@ -157,7 +166,9 @@ fn cmd_cas_index(args: &[String]) -> Result<(), (u8, String)> {
             "--epoch" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
-                    epoch = v.parse::<u64>().map_err(|e| (3, format!("Bad --epoch: {e}")))?;
+                    epoch = v
+                        .parse::<u64>()
+                        .map_err(|e| (3, format!("Bad --epoch: {e}")))?;
                 }
             }
             p => paths.push(PathBuf::from(p)),
@@ -198,7 +209,9 @@ fn cmd_cas_patch(args: &[String]) -> Result<(), (u8, String)> {
             "--epoch" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
-                    epoch = v.parse::<u64>().map_err(|e| (3, format!("Bad --epoch: {e}")))?;
+                    epoch = v
+                        .parse::<u64>()
+                        .map_err(|e| (3, format!("Bad --epoch: {e}")))?;
                 }
             }
             "--cache-dir" => {
@@ -217,16 +230,24 @@ fn cmd_cas_patch(args: &[String]) -> Result<(), (u8, String)> {
     let Some(patch_file) = patch_file else {
         return Err((3, "cas-patch requires --patch-file <path>.".to_owned()));
     };
-    let src = fs::read_to_string(&target)
-        .map_err(|e| (3, format!("Failed reading target '{}': {e}", target.display())))?;
+    let src = fs::read_to_string(&target).map_err(|e| {
+        (
+            3,
+            format!("Failed reading target '{}': {e}", target.display()),
+        )
+    })?;
     let module = check_source(&target.display().to_string(), &src)
         .map_err(|_| (1, "Target check failed.".to_owned()))?;
     let sidecar = cas::build_sidecar(&module, epoch);
     let Some(lease) = sidecar.functions.iter().find(|f| f.handle == handle) else {
         return Err((2, format!("Handle '{handle}' not found.")));
     };
-    let new_content = fs::read_to_string(&patch_file)
-        .map_err(|e| (3, format!("Failed reading patch '{}': {e}", patch_file.display())))?;
+    let new_content = fs::read_to_string(&patch_file).map_err(|e| {
+        (
+            3,
+            format!("Failed reading patch '{}': {e}", patch_file.display()),
+        )
+    })?;
     let op = cas::PatchOp {
         target_file: Path::new(&target).to_path_buf(),
         handle,

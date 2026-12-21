@@ -821,17 +821,16 @@ impl<'a> Parser<'a> {
                 ));
             }
         }
-        if errs.is_empty() {
-            Ok(m)
-        } else {
-            Err(errs)
-        }
+        if errs.is_empty() { Ok(m) } else { Err(errs) }
     }
 
     fn sync_item(&mut self) {
         while !matches!(self.peek().kind, TokKind::Eof) {
             if let TokKind::Ident(ref s) = self.peek().kind
-                && matches!(s.as_str(), "pub" | "fn" | "struct" | "enum" | "const" | "extern")
+                && matches!(
+                    s.as_str(),
+                    "pub" | "fn" | "struct" | "enum" | "const" | "extern"
+                )
             {
                 break;
             }
@@ -1321,7 +1320,9 @@ impl<'a> Parser<'a> {
                                 self.file,
                                 pat_tok.span,
                                 "",
-                                &format!("Expected match pattern identifier or integer literal, found {other:?}."),
+                                &format!(
+                                    "Expected match pattern identifier or integer literal, found {other:?}."
+                                ),
                                 FixKind::Mechanical,
                             ));
                         }

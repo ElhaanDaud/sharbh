@@ -110,11 +110,7 @@ pub fn render_sidecar_yaml(sidecar: &Sidecar) -> String {
             "    inferred_effect_hash: \"{}\"",
             f.inferred_effect_hash
         );
-        let _ = writeln!(
-            out,
-            "    inferred_frame_bytes: {}",
-            f.inferred_frame_bytes
-        );
+        let _ = writeln!(out, "    inferred_frame_bytes: {}", f.inferred_frame_bytes);
     }
     out
 }
@@ -209,8 +205,12 @@ pub fn apply_batch_patch(sidecar: &Sidecar, ops: &[PatchOp]) -> Result<(), CasEr
                 op.handle, sidecar.prompt_epoch
             )));
         }
-        let prev = fs::read(&op.target_file)
-            .map_err(|e| CasError::Io(format!("Failed reading '{}': {e}", op.target_file.display())))?;
+        let prev = fs::read(&op.target_file).map_err(|e| {
+            CasError::Io(format!(
+                "Failed reading '{}': {e}",
+                op.target_file.display()
+            ))
+        })?;
         let actual_hash = sha256_hex(&prev);
         if actual_hash != op.expect_file_hash {
             return Err(CasError::StaleHandle(format!(
@@ -227,8 +227,8 @@ pub fn apply_batch_patch(sidecar: &Sidecar, ops: &[PatchOp]) -> Result<(), CasEr
         let tmp = op
             .target_file
             .with_extension(format!("sn.tmp.{}", process::id()));
-        let write_res = fs::write(&tmp, &op.new_content)
-            .and_then(|()| fs::rename(&tmp, &op.target_file));
+        let write_res =
+            fs::write(&tmp, &op.new_content).and_then(|()| fs::rename(&tmp, &op.target_file));
         if let Err(err) = write_res {
             let _ = fs::remove_file(&tmp);
             for (bpath, bdata) in written {
@@ -245,7 +245,12 @@ pub fn apply_batch_patch(sidecar: &Sidecar, ops: &[PatchOp]) -> Result<(), CasEr
 }
 
 /// Formats one diagnostic as a hash-free JSONL line (`specs/sn.md` §5).
-pub fn format_diagnostic_jsonl(diag: &Diagnostic, epoch: u64, handle: &str, check_ms: u64) -> String {
+pub fn format_diagnostic_jsonl(
+    diag: &Diagnostic,
+    epoch: u64,
+    handle: &str,
+    check_ms: u64,
+) -> String {
     format!(
         "{{\"ep\":{epoch},\"h\":\"{}\",\"op\":\"err\",\"code\":\"{}\",\"loc\":\"{}:{}:{}\",\"fn\":\"{}\",\"msg\":\"{}\",\"fix_kind\":\"{}\",\"auto_fixable\":{},\"requires_human_approval\":{},\"delta\":\"{}\",\"check_ms\":{check_ms}}}",
         json_escape(handle),

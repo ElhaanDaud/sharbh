@@ -15,8 +15,8 @@ pub use daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, decide_daemon_approval,
     dispatch_daemon_work, fetch_daemon_worktree_diff, kill_daemon_session, query_daemon_snapshot,
     query_daemon_swarm_events, read_daemon_session, run_daemon_relay_probe,
-    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session,
-    start_daemon_loop, update_daemon_run, write_daemon_session,
+    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, start_daemon_loop,
+    update_daemon_run, write_daemon_session,
 };
 
 pub use error::WebError;
