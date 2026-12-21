@@ -618,3 +618,79 @@ fn g17_4_mcu_static_vault_sram_budget_trustzone_mpu_and_rv32imac_waiver() {
     assert!(!m33.can_hold_secrets());
     assert!(m33.slots.iter().flatten().all(|&b| b == 0));
 }
+
+#[allow(unsafe_code)]
+#[test]
+fn g17_4_mcu_vault_c_abi_rejects_null_misaligned_and_corrupt_slot_len() {
+    use srx_pqc_sys::{
+        MCU_ARCH_CORTEX_M33_THUMB2, MCU_VAULT_SLOT_BYTES, McuArch, McuStaticVault, McuVaultError,
+        srx_pqc_mcu_vault_alloc, srx_pqc_mcu_vault_ct_eq, srx_pqc_mcu_vault_init,
+        srx_pqc_mcu_vault_reap_task, srx_pqc_mcu_vault_revoke_and_zeroize,
+        srx_pqc_mcu_vault_zeroize_all,
+    };
+
+    let secret = [0xA5u8; 32];
+    let mut backing = vec![0xFFu8; core::mem::size_of::<McuStaticVault>() + 16];
+    let base_addr = backing.as_mut_ptr() as usize;
+    let align = core::mem::align_of::<McuStaticVault>();
+    let aligned_addr = (base_addr + align - 1) & !(align - 1);
+    let misaligned_ptr = (aligned_addr + 1) as *mut McuStaticVault;
+    let aligned_ptr = aligned_addr as *mut McuStaticVault;
+
+    // SAFETY: Null and misaligned pointers must be rejected before dereference.
+    unsafe {
+        assert_eq!(
+            srx_pqc_mcu_vault_init(core::ptr::null_mut(), MCU_ARCH_CORTEX_M33_THUMB2, 1),
+            0
+        );
+        assert_eq!(
+            srx_pqc_mcu_vault_init(misaligned_ptr, MCU_ARCH_CORTEX_M33_THUMB2, 1),
+            0
+        );
+        assert_eq!(
+            srx_pqc_mcu_vault_alloc(misaligned_ptr, 1, secret.as_ptr(), secret.len()),
+            0
+        );
+        assert_eq!(
+            srx_pqc_mcu_vault_ct_eq(misaligned_ptr, 1, secret.as_ptr(), secret.len()),
+            0
+        );
+        assert_eq!(srx_pqc_mcu_vault_revoke_and_zeroize(misaligned_ptr, 1), 0);
+        assert_eq!(srx_pqc_mcu_vault_reap_task(misaligned_ptr, 1), 0);
+        srx_pqc_mcu_vault_zeroize_all(core::ptr::null_mut());
+        srx_pqc_mcu_vault_zeroize_all(misaligned_ptr);
+
+        // Invalid arch / unlocked hw still volatile-wipes stale bytes in `aligned_ptr`.
+        assert_eq!(srx_pqc_mcu_vault_init(aligned_ptr, 99, 1), 0);
+        let wiped = core::slice::from_raw_parts(
+            aligned_ptr.cast::<u8>(),
+            core::mem::size_of::<McuStaticVault>(),
+        );
+        assert!(wiped.iter().all(|&b| b == 0));
+
+        assert_eq!(
+            srx_pqc_mcu_vault_init(aligned_ptr, MCU_ARCH_CORTEX_M33_THUMB2, 0),
+            0
+        );
+        assert!(wiped.iter().all(|&b| b == 0));
+    }
+
+    // Corrupted slot length must return Err instead of panicking on slice bounds.
+    let mut vault = McuStaticVault::new(McuArch::CortexM33Thumb2, true)
+        .unwrap_or_else(|e| panic!("m33 init: {e:?}"));
+    let handle = vault
+        .alloc_secret(1, &secret)
+        .unwrap_or_else(|e| panic!("alloc: {e:?}"));
+    vault.meta[0].len = (MCU_VAULT_SLOT_BYTES + 1) as u16;
+    assert_eq!(
+        vault.ct_eq_secret(&handle, &secret),
+        Err(McuVaultError::InvalidSecretLength)
+    );
+    // SAFETY: `vault` is a valid aligned initialized local value.
+    unsafe {
+        assert_eq!(
+            srx_pqc_mcu_vault_ct_eq(&vault, handle.to_raw(), secret.as_ptr(), secret.len()),
+            0
+        );
+    }
+}

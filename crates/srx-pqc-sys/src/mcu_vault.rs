@@ -146,12 +146,17 @@ impl McuStaticVault {
         arch: u8,
         hw_locked: bool,
     ) -> Result<(), McuVaultError> {
-        if ptr.is_null() {
+        if ptr.is_null() || !ptr.is_aligned() {
             return Err(McuVaultError::UninitializedVault);
         }
-        // SAFETY: Caller guarantees non-null `ptr` is aligned and writable for `size_of::<Self>()`.
+        // SAFETY: Caller guarantees non-null aligned `ptr` is writable for `size_of::<Self>()`.
+        // Use volatile writes so LLVM DSE cannot elide zeroing stale SRAM on early error returns.
         unsafe {
-            ptr::write_bytes(ptr.cast::<u8>(), 0, size_of::<Self>());
+            let base = ptr.cast::<u8>();
+            for i in 0..size_of::<Self>() {
+                ptr::write_volatile(base.add(i), 0);
+            }
+            core::sync::atomic::compiler_fence(core::sync::atomic::Ordering::SeqCst);
         }
         let Some(parsed_arch) = McuArch::from_u8(arch) else {
             return Err(McuVaultError::InvalidArch);
@@ -220,6 +225,9 @@ impl McuStaticVault {
         self.check_secret_access()?;
         let idx = self.validate_live_handle(handle)?;
         let slot_len = usize::from(self.meta[idx].len);
+        if slot_len == 0 || slot_len > MCU_VAULT_SLOT_BYTES {
+            return Err(McuVaultError::InvalidSecretLength);
+        }
         if probe.len() != slot_len {
             return Ok(false);
         }
@@ -257,7 +265,11 @@ impl McuStaticVault {
             zeroize_slice(slot);
         }
         self.meta.fill(McuSlotMeta::EMPTY);
+        self.next_generation = 0;
+        self.arch = 0;
         self.active_slots = 0;
+        self.reserved = 0;
+        self.pad = 0;
         self.hw_locked = 0;
         self.magic = 0;
     }

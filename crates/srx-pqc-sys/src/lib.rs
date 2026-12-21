@@ -892,7 +892,12 @@ pub unsafe extern "C" fn srx_pqc_mcu_vault_alloc(
     secret: *const u8,
     len: usize,
 ) -> u64 {
-    if vault.is_null() || secret.is_null() || len == 0 || len > MCU_VAULT_SLOT_BYTES {
+    if vault.is_null()
+        || !vault.is_aligned()
+        || secret.is_null()
+        || len == 0
+        || len > MCU_VAULT_SLOT_BYTES
+    {
         return 0;
     }
     // SAFETY: Caller guarantees `vault` is initialized, aligned, and uniquely borrowed.
@@ -917,7 +922,12 @@ pub unsafe extern "C" fn srx_pqc_mcu_vault_ct_eq(
     probe: *const u8,
     len: usize,
 ) -> u8 {
-    if vault.is_null() || probe.is_null() || len == 0 || len > MCU_VAULT_SLOT_BYTES {
+    if vault.is_null()
+        || !vault.is_aligned()
+        || probe.is_null()
+        || len == 0
+        || len > MCU_VAULT_SLOT_BYTES
+    {
         return 0;
     }
     // SAFETY: Caller guarantees `vault` is valid and initialized for the call duration.
@@ -942,7 +952,7 @@ pub unsafe extern "C" fn srx_pqc_mcu_vault_revoke_and_zeroize(
     vault: *mut McuStaticVault,
     handle: u64,
 ) -> u8 {
-    if vault.is_null() {
+    if vault.is_null() || !vault.is_aligned() {
         return 0;
     }
     // SAFETY: Caller guarantees `vault` is initialized, aligned, and uniquely borrowed.
@@ -965,7 +975,7 @@ pub unsafe extern "C" fn srx_pqc_mcu_vault_reap_task(
     vault: *mut McuStaticVault,
     task_id: u32,
 ) -> u32 {
-    if vault.is_null() {
+    if vault.is_null() || !vault.is_aligned() {
         return 0;
     }
     // SAFETY: Caller guarantees `vault` is initialized, aligned, and uniquely borrowed.
@@ -981,7 +991,7 @@ pub unsafe extern "C" fn srx_pqc_mcu_vault_reap_task(
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_pqc_mcu_vault_zeroize_all(vault: *mut McuStaticVault) {
-    if vault.is_null() {
+    if vault.is_null() || !vault.is_aligned() {
         return;
     }
     // SAFETY: Caller guarantees `vault` is aligned, writable, and uniquely borrowed.
