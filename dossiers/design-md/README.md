@@ -40,6 +40,7 @@
 * **Visual drift prevention:** Gives coding agents exact hex values, font weights, radii, and spacing tokens so generated screens avoid shade/radius drift.
 * **Semantic rationale:** Prose constraints tell agents *when* to apply primary accents or surface elevation instead of blindly pasting token names.
 * **Vendor-neutral portability:** Plain UTF-8 Markdown works offline in every IDE, CLI agent, and CI pipeline without proprietary binaries or cloud APIs.
+* **Structured token schema:** Declares `colors`, `typography`, `rounded`, and `spacing` YAML keys inside `DESIGN.md` alongside `README.md` and `AGENTS.md`, parsed by `srx-lint` in `VerifyLane 0` with `TrustRank` guards before `srx-ui` theme emission (contrasted with full `DTCG` JSON).
 
 ```mermaid
 flowchart LR
@@ -48,6 +49,35 @@ flowchart LR
     File --> Val["Sharbh srx-lint + Contrast Validator"]
     Val --> Emit["Typed Rust Theme / CSS Vars / Tailwind"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`google-labs-code/design.md` (`~30,116` stars, `Apache-2.0`, verified `2026-12-20`):** Standardizes a single-file Markdown + YAML front-matter visual contract alongside `README.md` and `AGENTS.md`.
+* **Google Stitch native export:** Acts as the versioned token source exported and consumed by Google Stitch infinite-canvas workflows.
+* **Dual-layer format:** Pairs structured YAML tokens (`colors`, `typography`, `rounded`, `spacing`) with prose guidance on hierarchy and do/do-not rules.
+* **Validator gap:** Upstream ships format docs only, omitting schema linting, WCAG contrast checks, and typed code emitters.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| YAML front matter (`colors`, `typography`, `rounded`, `spacing`) | Repo `DESIGN.md` | Machine-readable visual token values | Parsed natively by `srx-ui` / `srx-lint` |
+| Markdown prose rules | Repo `DESIGN.md` | Explains token usage and layout constraints | Tagged lower `TrustRank` if external |
+| WCAG contrast gate | Validator | Absent upstream (`0%` automated) | `<200 ms` `VerifyLane 0` check (`srx-lint`) |
+| Typed emitters | Build step | Absent upstream | Emits Rust theme, CSS vars, Tailwind |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Repo-local design source:** Teams commit `DESIGN.md` beside `AGENTS.md` and `README.md` so visual rules stay versioned in Git.
+2. **Tier 0 token + contrast audit:** `srx-lint` parses front matter in under `200 ms` to catch invalid hex codes, WCAG contrast fails, and token drift.
+3. **Typed theme codegen:** Sharbh emits Rust `srx-ui` theme structs, CSS custom properties, and Tailwind tokens directly from validated front matter.
+4. **Trust-scoped ingestion:** External community `DESIGN.md` templates load as untrusted `TrustRank` data so prose cannot inject agent instructions.
 
 ---
 
@@ -73,6 +103,70 @@ flowchart LR
 * **Format-only scope:** Ships zero Rust parser, schema validator, linter, or codegen toolchain.
 * **Manual sync burden:** Teams must keep `DESIGN.md`, Figma variables, and production stylesheets aligned via external tooling (`design-extract`, `dembrandt`, or Sharbh).
 * **Lightweight relative to DTCG:** Simpler than full W3C Design Token Community Group JSON specs for multi-brand enterprise token aliasing.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Simple UTF-8 Git-tracked contract (`~30,116` stars, `Apache-2.0`); prevents agent hex/radius drift; vendor-neutral alongside `README.md` and `AGENTS.md`. |
+| **Weaknesses** | Format-only (zero parser, linter, contrast checker, or emitter); YAML-vs-prose drift; lighter than full W3C DTCG JSON for multi-brand aliasing. |
+| **Opportunities** | Lets Sharbh add native Rust parsing, WCAG validation, and typed theme emission inside `<200 ms` `VerifyLane 0` (`ADR-0001`, `ADR-0004`, `FF-UI-003`). |
+| **Threats** | Indirect prompt injection inside third-party template Markdown; manual sync drift against Figma variables and CSS. |
+
+### Strategic Takeaways
+
+* **SO:** Parse `DESIGN.md` YAML front matter natively in `srx-ui` + `srx-lint` (`ADR-0001`, `ADR-0004`, `FF-UI-003`) to emit typed Rust/CSS/Tailwind themes.
+* **WO:** Add `<200 ms` WCAG contrast checks and YAML-vs-prose consistency checks inside `VerifyLane 0`.
+* **ST:** Tag third-party `DESIGN.md` files as lower `TrustRank` data (`ADR-0005`–`ADR-0008`) so prose never overrides policy.
+* **WT:** Keep no dependency on proprietary cloud design tools to consume or validate project themes.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `DESIGN.md` (`Apache-2.0`) | Alternatives (Figma cloud tokens, W3C DTCG JSON, unguided prompts) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free open spec (`Apache-2.0`) | Figma seats costly; unguided prompts cause rework | Zero fee; repo-local contract |
+| **Idle Footprint** | Plain UTF-8 Markdown file (`0 MB`) | Cloud SaaS sync plugins | Zero daemon; `<200 ms` lint |
+| **Offline / Air-Gap** | `100%` offline Git file | Cloud design tools need internet | `AirgapLocal` native |
+| **Extensibility** | Human prose + YAML front matter | DTCG handles complex multi-brand aliases | Validated Rust/CSS/Tailwind emit |
+| **Governance / License** | `Apache-2.0` (Google Labs) | Proprietary cloud lock-in | `MIT` validator + `TrustRank` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Frontend / Design Engineer** | Stop agents inventing off-brand colors/radii | Spreadsheets and Figma lag code changes | Zero; plain UTF-8 Git file | Native Rust emitter + `srx-lint` |
+| **Accessibility Reviewer** | Catch low-contrast token pairs early | Upstream spec runs `0%` contrast checks | Low; automated in `VerifyLane 0` | `<200 ms` WCAG contrast gate |
+| **Security-Conscious Team** | Use external themes without prompt injection | Free-form Markdown carries hidden rules | Low; automatic `TrustRank` downgrade | Front-matter-only trusted tokens |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Community template claims official brand spec | Content provenance + `TrustRank` tagging | Human copies untrusted template |
+| **Tampering** | Prose silently contradicts YAML hex tokens | Consistency lint inside `srx-lint` | Ambiguous natural-language rules |
+| **Repudiation** | Unreviewed visual token override | Git commit history on `DESIGN.md` | Manual ad-hoc CSS edits |
+| **Information Disclosure** | External template tricks agent via prose | Lower `TrustRank` blocks policy/tool edits | Subtle styling distraction |
+| **Denial of Service** | Giant YAML anchor/alias bomb in front matter | Bounded YAML parser inside `srx-lint` | Slow parse near size cap |
+| **Elevation of Privilege** | Prompt injection inside `DESIGN.md` prose | Treated strictly as untrusted data | Model follows weak hint in UI text |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **YAML vs. prose token contradiction** | Medium | High | Off-brand UI edits | `srx-lint` consistency check | Flag drift; treat YAML as canonical |
+| **Low-contrast token pair ships** | Medium | Medium | Accessibility regression | `VerifyLane 0` WCAG gate | Reject PR; suggest compliant shade |
+| **Prompt injection in external file** | High | Low | Unintended agent text | `TrustRank` data tagging | Strip instruction weight; gate tools |
+| **No multi-brand alias support** | Low | Medium | Enterprise token reuse | Spec gap review | Map optional DTCG import later |
 
 ---
 

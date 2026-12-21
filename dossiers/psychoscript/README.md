@@ -68,6 +68,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.20.0` (verified `2026-12-20`, `828` stars):** Advances `anomalyco/psychoscript` (`MIT`) as a confined, resumable JS bytecode VM for agent `PTC` / Code Mode.
+* **Zero ambient OS globals:** Executes strict-mode JS with no built-in `fs`, `fetch`, process-spawn, or timer globals; all I/O arrives via `Host.fn` and `Host.namespace`.
+* **Stack-as-data snapshots (`toBytes`):** Serializes paused frames and locals so scripts survive async tool calls, human approvals, and daemon restarts.
+* **In-flight call safety:** Classifies suspended calls as plain, idempotent, or durable to prevent unsafe double execution on crash replay.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `Runtime.make()` + `Host.fn` / `Host.namespace` | Embedder API | Exposes explicit schema-described host tools only | Mediated by single `AgentPolicyGate` |
+| `timeoutMs` / `maxOutputBytes` | Sandbox cap | Bounds script runtime and stdout volume | Mandatory quotas per `PTC` run |
+| `toBytes` checkpoint export | Persistence | Serializes paused stack state to compact bytes | Stored in `srx-kernel.db` step rows |
+| Call safety class (`plain`/`idempotent`/`durable`) | Host tool | Guards replay safety across process restarts | Verified on `srxd` crash recovery |
+| `rune-psychoscript` binding | Rust crate | Bridges VM into Rust agent hosts | Pinned behind trait inside `srx-agent` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Multi-tool batching (`PTC`):** Agents emit one compact JS script combining loops, filters, and tool calls instead of 10–20 sequential JSON turns.
+2. **Policy-gated host calls:** Every `Host.fn` invocation crosses `Cedar` deny-wins policies and `TrustRank` taint checks inside `AgentPolicyGate`.
+3. **Approval pause and resume:** When a script hits a gated action, `toBytes` saves state in `srx-kernel.db` until the human approves or restarts `srxd`.
+4. **Heavy plugin handoff:** Compiled polyglot plugins still route to `wasmtime` `WASI 0.3` for Cranelift-verified isolation.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `828` GitHub stars, release `v0.20.0`, pushed `2026-12-20`, license `MIT`.
@@ -85,6 +115,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Permissive `MIT` VM (`v0.20.0`, `828` stars); zero ambient OS globals; stack-as-data `toBytes` resumability; `async/await`/classes/generators without V8/Node; cuts multi-turn `PTC` overhead. |
+| **Weaknesses** | Not a standalone OS security boundary; subset JS lacks npm/Node/native addons; pre-1.0 `v0.20.x` API churn; hosts must classify call idempotency accurately. |
+| **Opportunities** | Lets `srx-agent` pause, approve, and resume batched `PTC` scripts cleanly across `srxd` restarts (`ADR-0002`). |
+| **Threats** | Treating the VM as equivalent to Tier 1 microVM / Tier 2 OS sandboxes; parser DoS or heap exhaustion on hostile LLM scripts. |
+
+### Strategic Takeaways
+
+* **SO:** Embed `psychoscript` inside disposable `srx-agent` workers (`ADR-0002`) with `toBytes` checkpoints stored in `srx-kernel.db`.
+* **WO:** Reserve `wasmtime` `WASI 0.3` for compiled polyglot plugins while `psychoscript` handles compact agent `PTC` scripts.
+* **ST:** Mediate every `Host.fn` through `AgentPolicyGate` (`Cedar` + `TrustRank`) inside an outer `srx-sandbox` process.
+* **WT:** Pin pre-1.0 revisions behind a first-party trait and enforce strict `timeoutMs`, heap, step, and `maxOutputBytes` quotas.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `psychoscript` (`v0.20.0`) | Alternatives (`V8`/Node, `wasmtime` `WASI 0.3`, JSON turns) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT`); slashes multi-turn LLM tokens | Multi-turn JSON burns extra input tokens | Lower `PTC` token spend |
+| **Idle Footprint** | Lean bytecode VM (no V8/Node runtime) | Node/V8 heavy baseline RSS | Disposable worker inside `srx-agent` |
+| **Offline / Air-Gap** | `100%` offline zero-egress VM | Same for `WASI 0.3` | `AirgapLocal` default |
+| **Extensibility** | JS subset (`async/await`, `toBytes` resume) | `WASI 0.3` polyglot compiled guests | `psychoscript` `PTC` + `WASI 0.3` |
+| **Governance / License** | `MIT` (`anomalyco/psychoscript`) | `Apache-2.0 WITH LLVM-exception` (`wasmtime`) | `MIT` core + outer OS sandbox |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Agent Harness Engineer** | Batch loops and tool chains in one turn | 10–20 JSON turns burn latency and tokens | Low behind trait + `Host.fn` schema | Resumable `PTC` bytecode VM |
+| **Daemon Reliability Dev** | Survive restarts during human approvals | In-memory loops lose local variables | Low via `toBytes` checkpoints | Transactional `srx-kernel.db` state |
+| **Security Architect** | Run LLM-generated scripts least-privilege | Node/Python sandboxes expose ambient OS | Zero ambient `fs`/`fetch` globals | `srx-sandbox` + `AgentPolicyGate` |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Script mimics privileged host namespace | Only explicitly bound `Host.fn` exposed | Over-broad host function binding |
+| **Tampering** | Altered `toBytes` snapshot replays forged state | Transactional SQLite + integrity hash | Local DB tampering by host user |
+| **Repudiation** | Resumed script double-executes side effect | Plain/idempotent/durable call tracking | Misclassified custom host tool |
+| **Information Disclosure** | Script reads env vars or files directly | Zero ambient OS globals (`fs`, `fetch`) | Authorized `Host.fn` returns secrets |
+| **Denial of Service** | Infinite LLM loop or giant output buffer | `timeoutMs`, step budget, `maxOutputBytes` | Parser/GC edge-case spike |
+| **Elevation of Privilege** | VM bug escapes bytecode sandbox | Disposable outer `srx-sandbox` worker | OS sandbox escape zero-day |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Double execution on crash replay** | High | Medium | Mutated repo/API state | Call safety class check | Require `idempotent`/`durable` tags |
+| **Infinite loop in generated JS** | Medium | High | Active `PTC` turn | `timeoutMs` + step cap | Kill script; return structured error |
+| **Pre-1.0 API break (`v0.21+`)** | Medium | High | `srx-agent` compile | Pinned revision + wrapper trait | Update adapter crate once |
+| **LLM writes unsupported npm import** | Low | High | One `PTC` script | Bytecode compile error | Return clear allowed-API hint |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -93,7 +187,7 @@ flowchart LR
 * Permissive `MIT` license and zero ambient OS globals align with least-privilege execution.
 
 ### How Sharbh Outperforms or Uses It
-* **Candidate `PTC` runtime inside `srx-agent` (`Foundation`):** Runs inside a disposable worker process with explicit instruction-step budgets, heap quotas, and wall-clock timeouts—never as the sole defense-in-depth boundary.
+* **Candidate `PTC` runtime inside `srx-agent` (`Foundation`, `ADR-0002`):** Runs inside a disposable worker process with explicit instruction-step budgets, heap quotas, and wall-clock timeouts—never as the sole defense-in-depth boundary.
 * **Single `AgentPolicyGate` mediation:** Routes every bound `Host.fn` call through `Cedar` deny-wins policies and `TrustRank` taint checks before touching files, VCS, or egress proxies.
 * **Durable SQLite checkpoints:** Stores `toBytes` VM snapshots inside transactional `srx-kernel.db` step rows so paused scripts survive `srxd` restarts and human approvals.
 * **Paired with `WASI 0.3` (`wasmtime`):** Reserves `WASI 0.3` for typed, compiled polyglot plugins requiring Cranelift-verified isolation.

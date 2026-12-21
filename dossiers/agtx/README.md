@@ -63,6 +63,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.0.7` (verified `2026-12-19`, `1,770` stars):** Ships a ~94% Rust `Apache-2.0` five-stage Kanban blackboard orchestrator (`Backlog`, `Planning`, `Running`, `Review`, `Done`).
+* **Built-in MCP server (`agtx mcp-serve`):** Exposes board reads, task creation, phase transitions, and `/agtx:sweep` / `/agtx:oneshot` skills over `stdio` JSON-RPC.
+* **Isolated `tmux` server (`agtx server tmux`):** Avoids colliding with personal default `tmux` sockets while running each task in `.agtx/worktrees/`.
+* **QR-paired mobile web monitor:** Adds optional LAN/Tailscale board status viewing without SSH access.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `~/.config/agtx/` SQLite DB | User state | Stores 5-stage Kanban tasks and dependency edges | Adapted into `srx-kernel` Task DAG IR |
+| `.agtx/worktrees/` | Workspace | One Git worktree per active task | Upgraded to `APFS clonefile` / `FICLONE` CoW |
+| `agtx server tmux` | Runtime | Dedicated isolated `tmux` socket | Replaced by pure-Rust `srx-pty` (`<15 MB`) |
+| `agtx mcp-serve` | MCP server | `stdio` JSON-RPC task/board control | Mediated by single `AgentPolicyGate` |
+| `/agtx:sweep`, `/agtx:oneshot` | Skill triggers | Decomposes tasks or runs end-to-end loops | Mapped to `srx-flow` Task DAG phases |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Five-stage handovers:** Different CLI agents own *Planning*, *Running*, and *Review* while passing structured state through SQLite instead of scrollback.
+2. **Parallel worktree dispatch:** Each task gets an isolated checkout so concurrent edits never collide on `main`.
+3. **Live inspection:** Operators attach directly to agent panes or check progress via the optional QR-paired LAN/Tailscale web view.
+4. **Sharbh upgrade path:** Replaces external `tmux` and flat boards with `srx-pty`, CoW clones, `idempotency_key` fencing, and sequential `Refinery` merges.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `1,770` GitHub stars, release `v1.0.7`, pushed `2026-12-19`, SPDX license `Apache-2.0` (`fynnfluegge/agtx`).
@@ -81,6 +111,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | ~94% pure-Rust `Apache-2.0` (`v1.0.7`, `1,770` stars); clean 5-stage SQLite blackboard; per-phase model handovers; built-in `agtx mcp-serve`; QR mobile web monitor. |
+| **Weaknesses** | Hard external `tmux` dependency; `GLIBC`-sensitive Linux binaries; duplicated `target/`/`node_modules/` per worktree; cold per-worktree LSP; lacks single-lease fencing. |
+| **Opportunities** | Provides a proven permissive schema pattern adapted directly into `srx-kernel`'s Task DAG IR (`ADR-0002`). |
+| **Threats** | Nested `tmux` prefix clashes; unseeded `.env` friction; unsandboxed CLI workers bypassing egress proxies or rollback checkpoints. |
+
+### Strategic Takeaways
+
+* **SO:** Adapt `agtx`'s 5-stage blackboard and handover model into `srx-kernel` (`ADR-0002`) with `idempotency_key` and single-lease SQLite fencing.
+* **WO:** Replace plain `git worktree` duplication and cold LSPs with `APFS clonefile`/`FICLONE`, shared `sccache`/`CAS`, and `srx-index` LRU LSP cache.
+* **ST:** Drop the hard `tmux` dependency in favor of pure-Rust `srx-pty` (`<15 MB` RSS, `OSC 133`/`7501`/`7577`).
+* **WT:** Wrap every worker inside `srx-sandbox`, `HolisticCheckpoint`, and sequential `Refinery` verification queues.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `agtx` (`v1.0.7`) | Alternatives (`Gas Town`, `Vibe Kanban`, `srxd`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`Apache-2.0`); local CLI agents | SaaS boards bill per seat | Zero license fee; single Rust stack |
+| **Idle Footprint** | Lean Rust TUI + external `tmux` server | Electron boards eat hundreds of MiB | `<50 MB` `srxd` + `<15 MB` `srx-pty` |
+| **Offline / Air-Gap** | Local SQLite + optional LAN/Tailscale | Cloud boards require internet | `AirgapLocal` default |
+| **Extensibility** | `agtx mcp-serve` + `/agtx:*` skills | Varied webhook/script APIs | Task DAG IR + `Refinery` queue |
+| **Governance / License** | `Apache-2.0` (~94% Rust) | Mixed OSS / proprietary | `MIT` core + single-lease fencing |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Terminal Orchestrator User** | Run multiple CLI agents on one board | Scrollback handovers lose task context | Low; SQLite blackboard model | Task DAG IR + `srx-pty` |
+| **Multi-Model Operator** | Hand off planning, coding, and review | One model stuck doing every stage | Low; per-phase agent assignment | `Refinery` + `srx-oracle` gates |
+| **Cross-OS Developer** | Avoid `tmux` and `GLIBC` breakage | Nested prefixes and Linux binary drift | Zero; no `tmux` inside Sharbh | Pure-Rust `srx-pty` + CoW clones |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Unauthorized LAN client opens mobile web UI | Optional pairing QR over LAN/Tailscale | Shared local Wi-Fi eavesdropping |
+| **Tampering** | Concurrent agents overwrite shared task row | Single-lease SQLite fencing in `srx-kernel` | Unfenced flat board in raw `agtx` |
+| **Repudiation** | Unlogged phase transitions or `/agtx:oneshot` runs | `srx-audit.db` transition log in Sharbh | Raw `tmux` scrollback purged |
+| **Information Disclosure** | `.env` copied into task worktrees | Zero `.env` copy on CoW clone default | User custom setup script leak |
+| **Denial of Service** | Duplicate `target/`/`node_modules/` fills disk | Shared `sccache` / `CAS` / CoW clones | Heavy concurrent `cargo` builds |
+| **Elevation of Privilege** | Unsandboxed CLI agent runs host commands | Wrap workers inside `srx-sandbox` | Raw `agtx` inherits user privileges |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Double-claim on flat Kanban board** | High | Medium | Duplicate edits | `UNIQUE WHERE released_at IS NULL` | Enforce single-lease fencing in `srx-kernel` |
+| **`tmux` missing or version clash** | Medium | Medium | Broken pane launch | Startup probe | Replace with built-in `srx-pty` |
+| **Disk exhaustion from worktree builds** | High | High | Host disk space | CoW clone + disk check | Share `sccache`/`CAS` across worktrees |
+| **Old Linux `GLIBC` launch crash** | Medium | Low | Prebuilt binary | CI musl/baseline build | Ship portable Rust binary |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -88,7 +182,7 @@ flowchart LR
 * Built-in `agtx mcp-serve` makes multi-agent board coordination scriptable from external CLIs.
 
 ### How Sharbh Outperforms or Uses It
-* **`Foundation` schema wrapped inside `srx-kernel`:** Adapts the Kanban state model and handover logic into Sharbh's **Task DAG IR**, adding dependency edges, `idempotency_key` + `request_sha256` deduplication, and `UNIQUE WHERE released_at IS NULL` single-lease claiming.
+* **`Foundation` schema wrapped inside `srx-kernel` (`ADR-0002`):** Adapts the Kanban state model and handover logic into Sharbh's **Task DAG IR**, adding dependency edges, `idempotency_key` + `request_sha256` deduplication, and `UNIQUE WHERE released_at IS NULL` single-lease claiming.
 * **Replaces `tmux` with `srx-pty`:** Uses crash-isolated pure-Rust `srx-pty` (`<15 MB` base RSS, `alacritty_terminal`, `prepareHandover`, `OSC 133`/`7501`/`7577`) — zero external `tmux` binary.
 * **CoW worktrees and Refinery merges:** Combines `APFS clonefile` / `FICLONE`, shared `sccache`/`CAS`, LRU LSP caching (`srx-index`), and sequential **Refinery** verify-before-merge gated by `srx-oracle`.
 

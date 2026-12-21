@@ -67,6 +67,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v9.1.0` (verified `2026-11-03`, `2,080` stars):** Upgrades `ikatson/rqbit` to Rust `Edition 2024` across modular crates (`librqbit`, `librqbit-core`, `librqbit-dht`).
+* **`uTP` transport toggle (`v9.x`):** Adds optional Micro Transport Protocol (`uTP`) support alongside TCP peer connections.
+* **Selective and sequential fetching:** Supports regex file filters, sequential streaming piece reads, `LSD`, UPnP (`--upnp-port-forward`), and mDNS HTTP API advertising.
+* **`mtorrent` scope correction:** Clarifies `mtorrent` targets BitTorrent v1 only (`BEP 52` v2 remains unimplemented), so Sharbh drops `mtorrent` in favor of `iroh-blobs` + `librqbit`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `BEP 27` `private=1` | Manifest flag | Blocks public `DHT`, `PEX`, and `LSD` broadcasts | Mandatory on all internal team swarms |
+| Feature `rust-tls` | Cargo build | Selects pure-Rust TLS instead of `openssl-sys` | Enforced in `srx-collab` (`cargo tree` gate) |
+| Disable `DHT`/`PEX`/`LSD`/UPnP/`WebSeeds` | Egress policy | Prevents info-hash leaks on private repos | Hard-locked under `AirgapLocal` / `LanVpnMesh` |
+| `--upnp-port-forward` | CLI flag | Requests NAT port mapping automatically | Disabled inside private/air-gapped profiles |
+| `BlobSwarm` trait | Sharbh wrapper | Unifies `iroh-blobs` and `librqbit` v9.1 | Replaces paid Git LFS and S3 egress |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-LFS artifact fetch:** Teams pull large model weights, videos, or datasets over LAN peers through `BlobSwarm` without Git LFS quotas.
+2. **Cryptographic piece check:** `librqbit` hashes every piece before committing blobs into Sharbh's local content-addressed store (`CAS`).
+3. **Privacy-locked internal swarms:** Internal manifests enforce `private=1` (`BEP 27`) and route over `iroh-blobs` or WireGuard meshes (`LanVpnMesh`).
+4. **Headless library use:** Sharbh links only `librqbit` (skipping the standalone Tauri desktop app and embedded Web UI).
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `2,080` GitHub stars, release `v9.1.0`, pushed `2026-11-03`, SPDX `NOASSERTION` on GitHub API (`ikatson/rqbit`).
@@ -85,6 +115,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Pure-Rust `Edition 2024` `librqbit` (`v9.1.0`, `2,080` stars); eliminates Git LFS/S3 egress fees; selective/sequential downloads; `rust-tls` support; zero C++ `libtorrent` FFI. |
+| **Weaknesses** | GitHub API reports `NOASSERTION` SPDX (needs manual `LICENSE` check); corporate firewalls block raw TCP/`uTP`; `mtorrent` lacks `BEP 52` v2. |
+| **Opportunities** | Offloads large shared datasets and model weights onto LAN peers behind `BlobSwarm` paired with `iroh-blobs`. |
+| **Threats** | Default public `DHT` (`BEP 5`) leaking private info-hashes if `BEP 27` guards fail; unverified `BEP 52` pointer assumptions. |
+
+### Strategic Takeaways
+
+* **SO:** Wrap `librqbit` `v9.1` (`rust-tls`) and `iroh-blobs` behind `BlobSwarm` (`ADR-0005`) inside `srx-collab` and drop `mtorrent`.
+* **WO:** Pair with a clean-room `BEP 52` v2 pointer validator and verify `Apache-2.0` `LICENSE` text inside `cargo-deny`.
+* **ST:** Enforce `private=1` (`BEP 27`) and disable `DHT`, `PEX`, `LSD`, UPnP, and `WebSeeds` on every internal manifest.
+* **WT:** Lock `BlobSwarm` to loopback under `AirgapLocal` and authenticated `iroh-blobs` / WireGuard under `LanVpnMesh`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `librqbit` (`v9.1.0`) | Alternatives (`Git LFS`, S3/Cloud, C++ `libtorrent`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`Apache-2.0` crate); LAN P2P | Git LFS and S3 bill per GB egress | Zero LFS/S3 fees on team LANs |
+| **Idle Footprint** | Headless crate inside `srx-collab` (`0 MB` solo) | `libtorrent` C++ FFI heavy | Lazy spawn on artifact sync |
+| **Offline / Air-Gap** | Loopback/LAN only (`BEP 14` off in air-gap) | Cloud LFS/S3 require internet | `AirgapLocal` + `LanVpnMesh` |
+| **Extensibility** | Selective regex fetch + streaming reads | LFS monolithic object fetch | `BlobSwarm` (`iroh` + `librqbit`) |
+| **Governance / License** | `Apache-2.0` (verify root `NOASSERTION`) | Proprietary LFS quota tiers | `MIT` core + `rust-tls` CI gate |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **ML / Asset Team Lead** | Share multi-GB weights without LFS bills | S3 egress and LFS quotas scale painfully | Low behind `BlobSwarm` trait | Verified LAN peer swarming |
+| **Privacy / SecOps Owner** | Keep internal hashes off public DHT | Default BitTorrent leaks to `BEP 5` | Low; enforced by `BEP 27` gate | `private=1` + `iroh-blobs` |
+| **Build Engineer** | Avoid C++ `libtorrent` cross-builds | Complex FFI/Boost build toolchains | Zero; pure-Rust `Edition 2024` | Clean Cargo `rust-tls` build |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue peer injects fake swarm metadata | Authenticated `iroh-blobs` + piece hashes | Public torrent without signature |
+| **Tampering** | Corrupted piece modifies downloaded weight | Cryptographic piece hash before `CAS` write | SHA-1 collision risk on v1 only |
+| **Repudiation** | Unrecorded artifact download source | Log manifest hash and tier in `srx-audit.db` | External manual CLI pulls |
+| **Information Disclosure** | Info-hash broadcast to public `DHT`/`PEX`/`LSD` | `BEP 27` `private=1` + hard-disabled flags | Misconfigured standalone `rqbit` |
+| **Denial of Service** | Flooded peer connections saturate disk/NIC | Bounded peer/bandwidth caps + `EgressTier` | LAN link saturation on big pull |
+| **Elevation of Privilege** | Path traversal inside torrent file names | Canonicalized path checks before disk write | Kernel symlink race if unsandboxed |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Public `DHT` leak of private manifest** | Critical | Low | Repo metadata exposure | `BEP 27` manifest validator | Block swarm start; require `private=1` |
+| **Corporate firewall blocks TCP/`uTP`** | Medium | High | Transfer stalled | Peer connection timeout | Fall back to `iroh` QUIC relay |
+| **Unimplemented `BEP 52` in `mtorrent`** | Medium | Medium | Broken v2 pointers | Dropped `mtorrent` dep | Use clean-room `BEP 52` validator |
+| **SPDX `NOASSERTION` blocks `cargo-deny`** | Low | Medium | CI license gate | Automated audit alert | Verify `Apache-2.0` crate header |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -93,7 +187,7 @@ flowchart LR
 * Eliminates C++ `libtorrent` FFI maintenance and cross-compilation pain.
 
 ### How Sharbh Outperforms or Uses It
-* **`BlobSwarm` trait wrapper in `srx-collab` (`Foundation`):** Pairs `iroh-blobs` (private teams) with `librqbit` `v9.1` (`rust-tls`, zero `openssl-sys`) and a clean-room `BEP 52` v2 pointer validator. Drops `mtorrent`.
+* **`BlobSwarm` trait wrapper in `srx-collab` (`Foundation`, `ADR-0005`):** Pairs `iroh-blobs` (private teams) with `librqbit` `v9.1` (`rust-tls`, zero `openssl-sys`) and a clean-room `BEP 52` v2 pointer validator. Drops `mtorrent`.
 * **Mandatory `BEP 27` privacy gate:** Internal manifests always enforce `private=1`, hard-disabling public `DHT` (`BEP 5`), `PEX` (`BEP 11`), `LSD` (`BEP 14`), UPnP, and `WebSeeds` (`BEP 19`).
 * **`Egress Tier` alignment:** Restricts `BlobSwarm` to loopback under `Airgap-Local` (`BEP 14` hard-disabled) and authenticated `iroh-blobs` or WireGuard meshes under `LanVpnMesh`.
 

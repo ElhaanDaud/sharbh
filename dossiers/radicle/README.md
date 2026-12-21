@@ -50,6 +50,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Self-hosted `radicle-cob` (`MIT OR Apache-2.0`, verified `2026-12-20`):** Develops canonically on `seed.radicle.xyz`, decoupling Git-backed CRDT Collaborative Objects from `radicle-node`.
+* **Cryptographic `did:key` authoring:** Signs every `issue`, `patch`, and `review` operation with Ed25519 keys instead of mutable forge usernames.
+* **Offline-first Git storage (`refs/cobs/...`):** Embeds issue and review DAGs straight inside Git object databases to survive forge outages and account bans.
+* **Gossip + `reftable` note:** Active large repos create many `refs/cobs/` refs, making `Git 3.0` `reftable` and compaction caps essential.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `refs/cobs/*` | Git store | Stores signed CRDT issue/patch/review DAGs | Paired with `Git 3.0` `reftable` & compaction |
+| `did:key` (Ed25519) | Identity | Cryptographically signs every COB operation | Aligns with `Srx::Peer` signing identities |
+| `RID` + quorum rules | Repo policy | Replicates signed repository identity docs | Bridged over `iroh` + `MLS` in `srx-collab` |
+| Op-count / object-size caps | Sync guard | Prevents public history-bloat DoS | Mandatory limit on synced peer repos |
+| `rad` CLI / `radicle-httpd` | External tool | Companion P2P node and web browser | Replaced by single `srx-relay`/`iroh` daemon |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Offline-first issue & review:** Developers and agents read, create, and comment on issues and patches completely offline inside Git objects.
+2. **Signed hunk-anchored review:** Comments bind cryptographically to exact Git commit/hunk revisions and Ed25519 author keys.
+3. **P2P sync without SaaS:** On reconnect, peers exchange signed COB DAGs over `iroh` (`v1.7.0` PQ QUIC) + `MLS` with zero central forge account.
+4. **Ref compaction hygiene:** `Git 3.0` `reftable` and shallow compaction caps keep `refs/cobs/` fast on large active repos.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Runtime footprint:** Lightweight pure-Rust library and node daemon; exact COB replay latency on repositories with `10,000+` issues/reviews remains `Unmeasured` inside Sharbh's benchmark suite.
@@ -72,6 +102,70 @@ flowchart LR
 * **Not a GitHub Actions replacement:** Lacks built-in distributed CI/CD runners or `Refinery` merge queues.
 * **Ref/object bloat on large repos:** Unbounded COB histories require compaction/shallow-snapshot rules and `reftable` storage.
 * **Separate network stack:** `radicle-node` uses its own P2P gossip/seed layer rather than Sharbh's `iroh` (`v1.7.0` PQ QUIC) + `MLS` stack.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Permissive `MIT OR Apache-2.0` pure-Rust `radicle-cob`; Git-native durable issues/patches/reviews; Ed25519 `did:key` signatures; offline-first P2P resilience; zero SaaS lock-in. |
+| **Weaknesses** | Heavy `refs/cobs/` proliferation on naive `packed-refs`; lacks CI/CD or `Refinery` merge queues; separate `radicle-node` daemon overlaps `iroh`; higher onboarding friction than GitHub. |
+| **Opportunities** | Extends Git-native signed CRDT patterns directly to Sharbh's plans (`features/plan.md`), `HashAnchoredAnnotation` reviews, and `srx-oracle` receipts (`ADR-0005`, `FF-040`). |
+| **Threats** | History-bloat DoS on public synced repos; hook/CI execution risks from untrusted peers; user fatigue operating two P2P daemons. |
+
+### Strategic Takeaways
+
+* **SO:** Reuse `radicle-cob` semantics alongside `Loro` CRDTs and `Git 3.0` `reftable` inside `srx-vcs` / `srx-collab` (`ADR-0005`, `FF-040`).
+* **WO:** Run replication solely over `iroh` (`v1.7.0` PQ QUIC) + `MLS` instead of spawning a second `radicle-node` daemon.
+* **ST:** Cap op counts and object sizes during peer sync and never execute fetched hooks/CI outside `srx-sandbox`.
+* **WT:** Add `Refinery` queues and blind `srx-oracle` receipts on top of Git-native reviews for complete agent control-plane parity.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `radicle-cob` (`MIT OR Apache-2.0`) | Alternatives (GitHub Issues/PRs, `git-bug`, `Loro`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS; self-hosted P2P | Forge SaaS locks history behind accounts | Zero SaaS fee; Git-durable |
+| **Idle Footprint** | Standalone crate (`0 MB` extra daemon in Sharbh) | `radicle-node` adds second daemon | Single `srx-relay`/`iroh` path |
+| **Offline / Air-Gap** | `100%` offline Git objects | SaaS forges fail offline | `AirgapLocal` + P2P sync |
+| **Extensibility** | Signed `issue`/`patch`/`review` DAGs | `Loro` general CRDTs | `radicle-cob` + `Loro` + `plan.md` |
+| **Governance / License** | `MIT OR Apache-2.0` (`radicle.xyz`) | Proprietary forge databases | `MIT` core + `reftable` caps |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Resilience-Focused Team** | Keep issues and reviews inside Git | Forge outages/bans wipe PR history | Low; stored in `refs/cobs/*` | Survives forge migration cleanly |
+| **Cryptographic Auditor** | Prove who authored every review comment | Mutable forge usernames lack signatures | Low; Ed25519 `did:key` native | Signed `HashAnchoredAnnotation` |
+| **Solo Offline Developer** | Triage plans and comments without internet | Cloud PR web apps fail offline | Zero; local Git + `iroh` sync | Git-native `plan.md` + `Refinery` |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Impersonated author posts fake review op | Ed25519 `did:key` verification on every op | Compromised device signing key |
+| **Tampering** | Altered comment or hunk anchor in transit | Signed causal CRDT DAG inside Git | Equivocation by compromised peer |
+| **Repudiation** | Author denies signing review approval | Immutable signed COB commit history | Lost key rotation provenance |
+| **Information Disclosure** | Private COB synced to public seed node | `MLS` encryption + `iroh` allowlists | Public seed opt-in mistake |
+| **Denial of Service** | Ref/history bloat floods `refs/cobs/` | Op-count/size caps + `Git 3.0` `reftable` | Slow initial clone on huge repo |
+| **Elevation of Privilege** | Untrusted peer repo ships hostile CI hook | Never auto-exec hooks outside `srx-sandbox` | User approves unsafe hook |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`refs/cobs/` slows `packed-refs`** | Medium | High | Git CLI latency | Ref-count threshold alert | Migrate repo to `Git 3.0` `reftable` |
+| **History-bloat DoS from public peer** | High | Low | Local disk / replay time | Op-count and byte caps | Reject oversized sync batch |
+| **Second P2P daemon wastes RAM** | Medium | Medium | Background resource cost | Architecture boundary | Use `iroh` only (no `radicle-node`) |
+| **Untrusted fetched hook executes** | Critical | Low | Host user account | Pre-trust gate + `srx-sandbox` | Block exec until signed trust grant |
 
 ---
 

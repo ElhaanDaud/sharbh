@@ -49,6 +49,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **GitHub archival (`2025-07-30`, `941` stars, `Unlicense`):** `tazz4843/whisper-rs` archived its GitHub mirror and migrated upstream maintenance to Codeberg.
+* **Active 2026 Rust successors:** `sherpa-onnx` (`v2.0.4`, `Apache-2.0`) and `transcribe-rs` replace archived single-maintainer Whisper FFI paths.
+* **Hardware backend gates:** Exposes `metal`, `cuda`, `vulkan`, `coreml`, and `openblas` Cargo features wrapping `whisper.cpp` CMake flags.
+* **Context/State split:** Separates read-only `WhisperContext` weights from mutable `WhisperState` buffers to avoid duplicating RAM across streams.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Cargo features `metal\|cuda\|vulkan\|coreml\|openblas` | Build config | Wraps `whisper.cpp` CMake GPU options | Isolated inside optional `srx-voice` build |
+| `WhisperContext` / `WhisperState` | Rust API | Shares weights across concurrent audio streams | Wrapped behind `SttEngine` trait |
+| Quantized weights (`q5_0`, `q8_0`, `f16`) | Model cache | Balances WER against RAM/VRAM size | External user cache with SHA-256 check |
+| `Silero VAD` pre-gate | Pipeline | Drops silence before 30s Whisper window | Stops phantom silence hallucinations |
+| Primary successor (`sherpa-onnx` / `Parakeet-TDT`) | Default | Active maintained non-archived STT path | Default inside `srx-voice` (`FF-028`) |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Trait-level decoupling:** `srx-voice` targets `SttEngine`, so archived `tazz4843/whisper-rs` never blocks builds or upgrades.
+2. **VAD-gated decoding:** `Silero VAD` trims quiet segments before `whisper.cpp` runs, preventing silence hallucinations and wasted CPU.
+3. **Out-of-process isolation:** C/C++ `ggml` inference stays inside a lazy `srx-voice` worker with zero native code linked into `srxd`.
+4. **Successor migration:** New installations default to `sherpa-onnx` (`Parakeet-TDT 0.6B`, `Moonshine`, or `Zipformer`) for faster streaming throughput.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **GitHub mirror state:** `941` stars (`tazz4843/whisper-rs`, **ARCHIVED** `2025-07-30`, `Unlicense`).
@@ -71,6 +101,70 @@ flowchart LR
 * **Archived GitHub mirror:** Pinning `tazz4843/whisper-rs` risks missing `whisper.cpp` fixes and Rust/LLVM updates unless tracking the Codeberg fork or migrating to active crates.
 * **C/C++ build weight:** Adds `cmake` + `bindgen` + `ggml` outside pure-Cargo `cargo-deny` inspection.
 * **Non-streaming architecture:** Native 30-second windowing trails streaming `Zipformer` / `Parakeet` / `Moonshine` models for snappy partial transcripts.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Permissive `Unlicense` / `MIT` stack; proved local quantized Whisper runs offline on Metal/CPU; clean `WhisperContext`/`WhisperState` memory sharing. |
+| **Weaknesses** | GitHub mirror **ARCHIVED** (`2025-07-30`); heavy `cmake`/`bindgen`/`libclang`/`ggml` build outside `cargo-deny`; non-streaming 30s windows; silence hallucinations without VAD. |
+| **Opportunities** | Preserved as an optional compatibility backend behind `SttEngine` (`ADR-0002`, `FF-028`) while `sherpa-onnx` leads default UX. |
+| **Threats** | Supply-chain staleness if pinned blindly to archived mirror; C/C++ `ggml` parsing bugs; slower `RTFx` than `Parakeet-TDT 0.6B`. |
+
+### Strategic Takeaways
+
+* **SO:** Keep `WhisperContext` concepts behind `SttEngine` (`ADR-0002`, `FF-028`) while routing default dictation to active `sherpa-onnx` (`v2.0.4`).
+* **WO:** Gate every Whisper run behind `Silero VAD` to eliminate 30-second window silence hallucinations.
+* **ST:** Isolate `ggml`/`whisper.cpp` strictly inside lazy `srx-voice` worker processes and non-Cargo SBOM checks.
+* **WT:** Never hard-depend on an archived single-maintainer GitHub FFI mirror in default workspace builds.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `whisper-rs` (`ARCHIVED`) | Alternatives (`sherpa-onnx`, `Parakeet-TDT`, Cloud STT) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free (`Unlicense`/`MIT`); high build upkeep | `sherpa-onnx` active `Apache-2.0`; cloud bills/min | Zero fee; `sherpa-onnx` default |
+| **Idle Footprint** | `0 MB` in `srxd` (lazy `srx-voice` worker) | `Parakeet` INT8 `~1.5–2.0 GB` active | Lazy worker + TTL eviction |
+| **Offline / Air-Gap** | `100%` offline after weight download | Same for `sherpa-onnx`; cloud fails offline | `AirgapLocal` default |
+| **Extensibility** | Batch 30s window only | `Zipformer`/`Moonshine` true streaming | `SttEngine` multi-backend trait |
+| **Governance / License** | `ARCHIVED` GitHub mirror (`Unlicense`) | Active `k2-fsa/sherpa-onnx` (`Apache-2.0`) | Optional legacy backend only |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Offline Dictation User** | Transcribe speech locally on Metal/CPU | Archived FFI breaks on LLVM/Rust bumps | Low behind `SttEngine` trait | Seamless move to `sherpa-onnx` |
+| **Maintainer / Packager** | Avoid `cmake`/`bindgen`/`libclang` breakages | Heavy native C++ toolchain on 3 OSes | Low; disabled in default build | Optional lazy worker feature |
+| **Security Auditor** | Eliminate unmaintained C++ FFI dependencies | `2025-07-30` archival leaves CVEs stale | Low; swap via `SttEngine` | Non-Cargo SBOM + active default |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Altered model weights impersonate Whisper | SHA-256 digest pin on cache load | Host filesystem tampering |
+| **Tampering** | Crafted audio triggers `ggml` memory bug | Isolated lazy `srx-voice` worker | Sandbox escape if OS flaw |
+| **Repudiation** | Unrecorded backend switch hides stale mirror | Log `SttEngine` backend in `srx-audit.db` | External standalone CLI runs |
+| **Information Disclosure** | Audio sent to cloud APIs accidentally | Strictly local inference; zero egress | Local PCM temp buffer spill |
+| **Denial of Service** | Continuous noise loops 30s Whisper passes | `Silero VAD` silence gate + timeout | Heavy speech load on CPU |
+| **Elevation of Privilege** | Unpatched C++ bug in archived FFI wrapper | Default to active `sherpa-onnx`; isolate | Opt-in user enables old build |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Archived crate fails new Rust/LLVM** | High | High | Optional voice build | CI compile check | Use `sherpa-onnx` / `transcribe-rs` |
+| **Phantom text on silence** | Low | High | Noisy prompt input | `Silero VAD` gate | Drop silence chunks before ASR |
+| **C++ `ggml` crash during decode** | Medium | Low | `srx-voice` worker only | Worker exit monitor | Restart worker; `srxd` unaffected |
+| **Missing `cmake`/`libclang` on build** | Medium | High | Local opt-in build | `srx doctor` check | Default to prebuilt/active backend |
 
 ---
 
