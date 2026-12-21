@@ -5,10 +5,12 @@
 
 use srx_lint::{
     DefaultSteLinter, DictSourceOrigin, ExternalDictPolicy, LintSeverity, MAX_DOCUMENT_BYTES,
-    SteGlossary, decode_hex_32, load_external_dict, load_glossary_file, read_bounded_regular_file,
-    run_two_halves_self_test, to_sarif_json_with_sources,
+    MAX_LINT_DIR_FILES, SteGlossary, decode_hex_32, discover_markdown_files, load_external_dict,
+    load_glossary_file, read_bounded_regular_file, run_two_halves_self_test,
+    to_sarif_json_with_sources,
 };
 use std::collections::BTreeMap;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -19,9 +21,12 @@ struct ParsedArgs {
     sarif: bool,
     errors_only: bool,
     self_test: bool,
+    stdin: bool,
+    stdin_name: Option<String>,
     glossary: Option<PathBuf>,
     dict_path: Option<PathBuf>,
     dict_sha256: Option<[u8; 32]>,
+    dirs: Vec<PathBuf>,
     files: Vec<String>,
 }
 
@@ -30,7 +35,10 @@ fn print_help() {
     println!();
     println!("USAGE:");
     println!(
-        "  srx-lint [--json | --sarif] [--errors-only] [--glossary <path>] [--asd-dict-path <path>] [--asd-dict-sha256 <hex>] [--] <file>..."
+        "  srx-lint [--json | --sarif] [--errors-only] [--glossary <path>] [--asd-dict-path <path>] [--asd-dict-sha256 <hex>] [--dir <dir>]... [--] [<file>...]"
+    );
+    println!(
+        "  srx-lint [--json | --sarif] [--errors-only] [--glossary <path>] [--asd-dict-path <path>] [--asd-dict-sha256 <hex>] --stdin [--stdin-name <name>]"
     );
     println!("  srx-lint --self-test [--json]");
     println!("  srx-lint --help");
@@ -45,9 +53,12 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
         sarif: false,
         errors_only: false,
         self_test: false,
+        stdin: false,
+        stdin_name: None,
         glossary: None,
         dict_path: None,
         dict_sha256: None,
+        dirs: Vec::new(),
         files: Vec::new(),
     };
     let mut end_of_flags = false;
@@ -67,6 +78,21 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
             "--sarif" => parsed.sarif = true,
             "--errors-only" => parsed.errors_only = true,
             "--self-test" => parsed.self_test = true,
+            "--stdin" => parsed.stdin = true,
+            "--stdin-name" => {
+                if parsed.stdin_name.is_some() {
+                    return Err("duplicate flag: --stdin-name".to_owned());
+                }
+                let val = take_next_value(raw, &mut i, "--stdin-name")?;
+                if val.chars().any(char::is_control) {
+                    return Err("--stdin-name must not contain control characters".to_owned());
+                }
+                parsed.stdin_name = Some(val.to_owned());
+            }
+            "--dir" => {
+                let val = take_next_value(raw, &mut i, "--dir")?;
+                parsed.dirs.push(PathBuf::from(val));
+            }
             "--glossary" => {
                 if parsed.glossary.is_some() {
                     return Err("duplicate flag: --glossary".to_owned());
@@ -92,7 +118,23 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
                 );
             }
             other => {
-                if let Some(val) = other.strip_prefix("--glossary=") {
+                if let Some(val) = other.strip_prefix("--dir=") {
+                    if val.is_empty() {
+                        return Err("missing value for --dir".to_owned());
+                    }
+                    parsed.dirs.push(PathBuf::from(val));
+                } else if let Some(val) = other.strip_prefix("--stdin-name=") {
+                    if parsed.stdin_name.is_some() {
+                        return Err("duplicate flag: --stdin-name".to_owned());
+                    }
+                    if val.is_empty() {
+                        return Err("missing value for --stdin-name".to_owned());
+                    }
+                    if val.chars().any(char::is_control) {
+                        return Err("--stdin-name must not contain control characters".to_owned());
+                    }
+                    parsed.stdin_name = Some(val.to_owned());
+                } else if let Some(val) = other.strip_prefix("--glossary=") {
                     if parsed.glossary.is_some() {
                         return Err("duplicate flag: --glossary".to_owned());
                     }
@@ -138,6 +180,9 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
         }
         if parsed.self_test
             && (!parsed.files.is_empty()
+                || !parsed.dirs.is_empty()
+                || parsed.stdin
+                || parsed.stdin_name.is_some()
                 || parsed.errors_only
                 || parsed.glossary.is_some()
                 || parsed.dict_path.is_some()
@@ -145,11 +190,19 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
         {
             return Err("--self-test accepts only --json.".to_owned());
         }
+        if parsed.stdin_name.is_some() && !parsed.stdin {
+            return Err("--stdin-name requires --stdin".to_owned());
+        }
+        if parsed.stdin && (!parsed.files.is_empty() || !parsed.dirs.is_empty()) {
+            return Err("Do not combine --stdin with input files or --dir.".to_owned());
+        }
         if parsed.dict_sha256.is_some() && parsed.dict_path.is_none() {
             return Err("--asd-dict-sha256 requires --asd-dict-path".to_owned());
         }
-        if !parsed.self_test && parsed.files.is_empty() {
-            return Err("provide at least one input file or --self-test".to_owned());
+        if !parsed.self_test && !parsed.stdin && parsed.dirs.is_empty() && parsed.files.is_empty() {
+            return Err(
+                "provide at least one input file, --dir, --stdin, or --self-test".to_owned(),
+            );
         }
     }
 
@@ -165,6 +218,18 @@ fn take_next_value<'a>(raw: &'a [String], idx: &mut usize, flag: &str) -> Result
     }
     *idx += 1;
     Ok(val.as_str())
+}
+
+fn read_bounded_stdin(max_bytes: u64) -> Result<String, String> {
+    let mut buf = Vec::new();
+    io::stdin()
+        .take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("failed to read stdin: {e}"))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!("stdin exceeds {max_bytes} byte limit"));
+    }
+    String::from_utf8(buf).map_err(|_| "stdin is not valid UTF-8".to_owned())
 }
 
 fn main() -> ExitCode {
@@ -269,27 +334,21 @@ fn main() -> ExitCode {
 
     let mut all_diags = Vec::new();
     let mut source_bufs: Vec<(String, String)> = Vec::new();
-    let mut seen_files = std::collections::BTreeSet::new();
-    for file in &args.files {
-        if !seen_files.insert(file.as_str()) {
-            continue;
-        }
-        let bytes = match read_bounded_regular_file(Path::new(file), MAX_DOCUMENT_BYTES) {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!("ERROR: failed to read {file}: {e}");
-                return ExitCode::from(2);
-            }
-        };
-        let content = match String::from_utf8(bytes) {
+    if args.stdin {
+        let content = match read_bounded_stdin(MAX_DOCUMENT_BYTES) {
             Ok(s) => s,
-            Err(_) => {
-                eprintln!("ERROR: failed to read {file}: file is not valid UTF-8");
+            Err(e) => {
+                eprintln!("ERROR: {e}");
                 return ExitCode::from(2);
             }
         };
-        match linter.lint_document_with_loaded_dict(file, &content, &glossary, loaded_dict.as_ref())
-        {
+        let label = args.stdin_name.as_deref().unwrap_or("<stdin>");
+        match linter.lint_document_with_loaded_dict(
+            label,
+            &content,
+            &glossary,
+            loaded_dict.as_ref(),
+        ) {
             Ok(mut diags) => all_diags.append(&mut diags),
             Err(e) => {
                 eprintln!("ERROR: {e}");
@@ -297,7 +356,64 @@ fn main() -> ExitCode {
             }
         }
         if args.sarif {
-            source_bufs.push((file.clone(), content));
+            source_bufs.push((label.to_owned(), content));
+        }
+    } else {
+        let mut target_files = args.files;
+        for dir in &args.dirs {
+            let found = match discover_markdown_files(dir) {
+                Ok(list) => list,
+                Err(e) => {
+                    eprintln!("ERROR: failed to scan {}: {e}", dir.display());
+                    return ExitCode::from(2);
+                }
+            };
+            for path in found {
+                let Some(s) = path.to_str() else {
+                    eprintln!("ERROR: discovered path is not valid UTF-8");
+                    return ExitCode::from(2);
+                };
+                target_files.push(s.to_owned());
+            }
+        }
+        let mut seen_files = std::collections::BTreeSet::new();
+        for file in &target_files {
+            if !seen_files.insert(file.as_str()) {
+                continue;
+            }
+            if seen_files.len() > MAX_LINT_DIR_FILES {
+                eprintln!("ERROR: input file count exceeds {MAX_LINT_DIR_FILES}");
+                return ExitCode::from(2);
+            }
+            let bytes = match read_bounded_regular_file(Path::new(file), MAX_DOCUMENT_BYTES) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("ERROR: failed to read {file}: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            let content = match String::from_utf8(bytes) {
+                Ok(s) => s,
+                Err(_) => {
+                    eprintln!("ERROR: failed to read {file}: file is not valid UTF-8");
+                    return ExitCode::from(2);
+                }
+            };
+            match linter.lint_document_with_loaded_dict(
+                file,
+                &content,
+                &glossary,
+                loaded_dict.as_ref(),
+            ) {
+                Ok(mut diags) => all_diags.append(&mut diags),
+                Err(e) => {
+                    eprintln!("ERROR: {e}");
+                    return ExitCode::from(2);
+                }
+            }
+            if args.sarif {
+                source_bufs.push((file.clone(), content));
+            }
         }
     }
 

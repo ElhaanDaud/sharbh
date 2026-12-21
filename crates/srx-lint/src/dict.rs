@@ -21,6 +21,10 @@ pub const MAX_GLOSSARY_ENTRIES: usize = 16_384;
 pub const MAX_TERM_BYTES: usize = 256;
 /// Maximum token count for one multi-word phrase in a glossary or dictionary.
 pub const MAX_PHRASE_TOKENS: usize = 8;
+/// Maximum directory recursion depth permitted during markdown discovery.
+pub const MAX_LINT_DIR_DEPTH: usize = 32;
+/// Maximum number of markdown files permitted during a single directory lint run.
+pub const MAX_LINT_DIR_FILES: usize = 4_096;
 
 /// Parsed runtime external dictionary after SHA-256 and custody checks.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,6 +127,84 @@ pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
         )));
     }
     Ok(bytes)
+}
+
+/// Discovers regular `.md`/`.markdown` files beneath a non-symlink directory root.
+///
+/// Skips symlinks and VCS/build directories (`.git`, `target`, `node_modules`, `.srx`).
+pub fn discover_markdown_files(root: &Path) -> Result<Vec<PathBuf>, LintError> {
+    if root.as_os_str().is_empty() {
+        return Err(LintError::UntrustedDictPath(
+            "directory path must not be empty".to_owned(),
+        ));
+    }
+    if root.to_string_lossy().contains('\0') {
+        return Err(LintError::UntrustedDictPath(
+            "directory path contains a null byte".to_owned(),
+        ));
+    }
+    let confined = ConfinedDir::open(root)
+        .map_err(|e| LintError::UntrustedDictPath(format!("confined dir open failed: {e}")))?;
+    let mut out = Vec::new();
+    walk_markdown_dir(root, confined.as_path(), confined.as_path(), 0, &mut out)?;
+    out.sort();
+    Ok(out)
+}
+
+fn walk_markdown_dir(
+    display_root: &Path,
+    canon_root: &Path,
+    dir: &Path,
+    depth: usize,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), LintError> {
+    if depth > MAX_LINT_DIR_DEPTH {
+        return Err(LintError::UntrustedDictPath(format!(
+            "directory depth exceeds {MAX_LINT_DIR_DEPTH}"
+        )));
+    }
+    let rd = std::fs::read_dir(dir)
+        .map_err(|e| LintError::UntrustedDictPath(format!("read_dir failed: {e}")))?;
+    let mut children = Vec::new();
+    for entry in rd {
+        let entry =
+            entry.map_err(|e| LintError::UntrustedDictPath(format!("dir entry failed: {e}")))?;
+        children.push(entry.path());
+    }
+    children.sort();
+
+    for path in children {
+        let meta = std::fs::symlink_metadata(&path)
+            .map_err(|e| LintError::UntrustedDictPath(format!("stat failed: {e}")))?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.file_type().is_dir() {
+            if let Some(name) = path.file_name().and_then(|n| n.to_str())
+                && matches!(name, ".git" | "target" | "node_modules" | ".srx")
+            {
+                continue;
+            }
+            walk_markdown_dir(display_root, canon_root, &path, depth + 1, out)?;
+        } else if meta.file_type().is_file() {
+            let is_md = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown")
+            });
+            if !is_md {
+                continue;
+            }
+            if out.len() >= MAX_LINT_DIR_FILES {
+                return Err(LintError::UntrustedDictPath(format!(
+                    "discovered markdown file count exceeds {MAX_LINT_DIR_FILES}"
+                )));
+            }
+            let rel = path.strip_prefix(canon_root).map_err(|_| {
+                LintError::UntrustedDictPath("discovered path escaped root".to_owned())
+            })?;
+            out.push(display_root.join(rel));
+        }
+    }
+    Ok(())
 }
 
 /// Parses a `.srx/ste-glossary.toml` string into a validated [`SteGlossary`].
