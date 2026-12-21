@@ -27,6 +27,12 @@ fn print_help() {
     println!(
         "  srx-index map --workspace <dir> [--db <path>] [--query <q>] [--max-depth <u8>] [--json]"
     );
+    println!(
+        "  srx-index vault-import --db <path> --tool <cli> --session <key> --file <path> [--json]"
+    );
+    println!(
+        "  srx-index vault-search --db <path> --query <q> [--tool <cli>] [--limit <n>] [--json]"
+    );
     println!("  srx-index --version | --help");
 }
 
@@ -417,6 +423,66 @@ fn run_smoke() -> Result<(), String> {
     Ok(())
 }
 
+fn run_vault_import(args: &[String]) -> Result<(), String> {
+    let db = parse_flag(args, "--db")?.ok_or_else(|| "missing --db <path>".to_owned())?;
+    let tool = parse_flag(args, "--tool")?.ok_or_else(|| "missing --tool <cli>".to_owned())?;
+    let session =
+        parse_flag(args, "--session")?.ok_or_else(|| "missing --session <key>".to_owned())?;
+    let file = parse_flag(args, "--file")?.ok_or_else(|| "missing --file <path>".to_owned())?;
+    let as_json = args.iter().any(|a| a == "--json");
+
+    let idx = SqliteSearchIndex::open(Path::new(db), Arc::new(OfflineEmbedder::unavailable()))
+        .map_err(|e| e.to_string())?;
+    let result = idx
+        .import_external_conversation_file(tool, session, Path::new(file), now_ns())
+        .map_err(|e| e.to_string())?;
+    if as_json {
+        let out = serde_json::to_string(&result).map_err(|e| e.to_string())?;
+        println!("{out}");
+    } else {
+        println!(
+            "srx-index vault-import: tool={} session={} turns={} redactions={} trust=UntrustedExternal",
+            result.source_tool, result.session_key, result.turns_imported, result.secret_redactions
+        );
+    }
+    Ok(())
+}
+
+fn run_vault_search(args: &[String]) -> Result<(), String> {
+    let db = parse_flag(args, "--db")?.ok_or_else(|| "missing --db <path>".to_owned())?;
+    let query = parse_flag(args, "--query")?.ok_or_else(|| "missing --query <q>".to_owned())?;
+    let tool = parse_flag(args, "--tool")?;
+    let limit = match parse_flag(args, "--limit")? {
+        Some(raw) => raw
+            .parse::<usize>()
+            .map_err(|_| "invalid --limit integer".to_owned())?,
+        None => 20,
+    };
+    let as_json = args.iter().any(|a| a == "--json");
+
+    let idx = SqliteSearchIndex::open(Path::new(db), Arc::new(OfflineEmbedder::unavailable()))
+        .map_err(|e| e.to_string())?;
+    let hits = idx
+        .search_ai_vault(query, tool, limit)
+        .map_err(|e| e.to_string())?;
+    if as_json {
+        let out = serde_json::to_string(&hits).map_err(|e| e.to_string())?;
+        println!("{out}");
+    } else {
+        println!("srx-index vault-search: hits={}", hits.len());
+        for hit in &hits {
+            println!(
+                "  [{}#{} t={}] {}",
+                hit.source_tool,
+                hit.session_key,
+                hit.turn_index,
+                hit.snippet.replace('\n', " ")
+            );
+        }
+    }
+    Ok(())
+}
+
 fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -431,6 +497,8 @@ fn run() -> Result<(), String> {
         }
         ["smoke"] => run_smoke(),
         ["map", ..] => run_map(&args[1..]),
+        ["vault-import", ..] => run_vault_import(&args[1..]),
+        ["vault-search", ..] => run_vault_search(&args[1..]),
         ["status", "--db", db_path] => {
             if db_path.trim().is_empty() {
                 return Err("missing non-empty --db <path>".to_owned());

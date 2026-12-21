@@ -1,10 +1,18 @@
 //! Single-writer SQLite FTS5 + vector RRF store (`srx-index.db`, `specs/agent.md` §3.1).
 
+use crate::scip::{
+    ScipDocument, ScipGraphSummary, resolve_cross_file_edges, scan_workspace_scip_documents,
+};
 use crate::types::{
     CODE_GRAPH_MAX_INLINE_TOKENS, CanonicalFact, CasSpanStore, CodeGraphQueryKind,
     CodeGraphRequest, CodeGraphResponse, CodemapNode, DEFAULT_MIN_VECTOR_COSINE, GraphCompleteness,
     INDEX_SCHEMA_VERSION, IndexError, MAX_CAS_BLOB_BYTES, MAX_GRAPH_TRAVERSAL_NODES,
     MAX_INDEX_BLOB_BYTES, MAX_SEARCH_LIMIT, RRF_K, SearchHit, SearchIndex, TranscriptImportRecord,
+};
+use crate::vault::{
+    AiVaultSearchHit, MAX_VAULT_SNIPPET_BYTES, VaultImportResult,
+    parse_external_conversation_bytes, read_safe_external_conversation_file,
+    truncate_vault_snippet,
 };
 use async_trait::async_trait;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -87,6 +95,14 @@ CREATE TABLE IF NOT EXISTS scip_edges (
     edge_kind   TEXT NOT NULL,
     weight      REAL NOT NULL,
     PRIMARY KEY (from_symbol, to_symbol, edge_kind)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS scip_symbols (
+    symbol_id TEXT PRIMARY KEY,
+    kind      TEXT NOT NULL,
+    file_id   TEXT NOT NULL,
+    line      INTEGER NOT NULL CHECK (line >= 1),
+    signature TEXT NOT NULL
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS transcript_imports (
@@ -648,6 +664,223 @@ impl SqliteSearchIndex {
         Ok(())
     }
 
+    /// Atomically replaces `scip_symbols` and `scip_edges` from extracted `SCIP` documents (`FF-017`).
+    pub fn ingest_scip_documents(
+        &self,
+        tree_oid: Oid,
+        docs: &[ScipDocument],
+        truncated: bool,
+    ) -> Result<ScipGraphSummary, IndexError> {
+        let (symbols, edges) = resolve_cross_file_edges(docs);
+        let mut conn = self.conn.lock().map_err(|_| lock_err())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage_err)?;
+        tx.execute_batch("DELETE FROM scip_symbols; DELETE FROM scip_edges;")
+            .map_err(storage_err)?;
+        for sym in &symbols {
+            tx.execute(
+                "INSERT OR REPLACE INTO scip_symbols (symbol_id, kind, file_id, line, signature)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    sym.symbol_id,
+                    sym.kind.as_str(),
+                    sym.file_id,
+                    i64::from(sym.line.max(1)),
+                    sym.signature,
+                ],
+            )
+            .map_err(storage_err)?;
+        }
+        for edge in &edges {
+            if !edge.weight.is_finite() || edge.weight < 0.0 {
+                continue;
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO scip_edges (from_symbol, to_symbol, edge_kind, weight)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    edge.from_symbol,
+                    edge.to_symbol,
+                    edge.edge_kind,
+                    f64::from(edge.weight),
+                ],
+            )
+            .map_err(storage_err)?;
+        }
+        tx.commit().map_err(storage_err)?;
+        drop(conn);
+
+        let completeness = if truncated {
+            GraphCompleteness::Partial
+        } else {
+            GraphCompleteness::Complete
+        };
+        self.set_graph_stamp(tree_oid, completeness)?;
+        Ok(ScipGraphSummary {
+            files_indexed: docs.len(),
+            symbols_indexed: symbols.len(),
+            edges_indexed: edges.len(),
+            completeness,
+        })
+    }
+
+    /// Scans a confined workspace root and ingests a full `SCIP` semantic call graph (`FF-017`).
+    pub fn index_workspace_scip(
+        &self,
+        root: &Path,
+        tree_oid: Oid,
+    ) -> Result<ScipGraphSummary, IndexError> {
+        let (docs, truncated) = scan_workspace_scip_documents(root)?;
+        self.ingest_scip_documents(tree_oid, &docs, truncated)
+    }
+
+    fn load_symbol_map(&self) -> Result<BTreeMap<String, (String, String, u32)>, IndexError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare("SELECT symbol_id, kind, file_id, line FROM scip_symbols")
+            .map_err(storage_err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                let id: String = r.get(0)?;
+                let kind: String = r.get(1)?;
+                let file_id: String = r.get(2)?;
+                let line: i64 = r.get(3)?;
+                Ok((id, kind, file_id, u32::try_from(line.max(1)).unwrap_or(1)))
+            })
+            .map_err(storage_err)?;
+        let mut out = BTreeMap::new();
+        for row in rows {
+            let (id, kind, file_id, line) = row.map_err(storage_err)?;
+            out.insert(id, (kind, file_id, line));
+        }
+        Ok(out)
+    }
+
+    /// Imports a user-selected external conversation file safely with secret scrubbing (`FF-005`, `FF-119`).
+    pub fn import_external_conversation_file(
+        &self,
+        source_tool: &str,
+        session_key: &str,
+        path: &Path,
+        imported_ns: i64,
+    ) -> Result<VaultImportResult, IndexError> {
+        let raw_bytes = read_safe_external_conversation_file(path)?;
+        let (records, secret_redactions) =
+            parse_external_conversation_bytes(source_tool, session_key, &raw_bytes, imported_ns)?;
+        let bundle_bytes = serde_json::to_vec(&records).map_err(|e| IndexError::Storage {
+            detail: format!("serialize scrubbed conversation bundle: {e}"),
+        })?;
+        if bundle_bytes.len() > MAX_CAS_BLOB_BYTES {
+            return Err(IndexError::InvalidInput(format!(
+                "scrubbed conversation bundle exceeds {MAX_CAS_BLOB_BYTES} bytes"
+            )));
+        }
+        let cas_digest = self.put_cas_blob_sync(&bundle_bytes)?;
+        for rec in &records {
+            self.import_transcript(rec)?;
+        }
+        let mut hasher = Sha256::new();
+        hasher.update(b"srx.vault.manifest.v1");
+        hasher.update(source_tool.trim().as_bytes());
+        hasher.update([0]);
+        hasher.update(session_key.trim().as_bytes());
+        hasher.update([0]);
+        hasher.update(cas_digest.0);
+        let digest = hasher.finalize();
+        let mut manifest_id = [0u8; 16];
+        manifest_id.copy_from_slice(&digest[..16]);
+
+        let effective_tool = records
+            .first()
+            .map(|r| r.source_tool.clone())
+            .unwrap_or_else(|| source_tool.trim().to_owned());
+        let effective_session = records
+            .first()
+            .map(|r| r.session_key.clone())
+            .unwrap_or_else(|| session_key.trim().to_owned());
+        Ok(VaultImportResult {
+            manifest_id,
+            source_tool: effective_tool,
+            session_key: effective_session,
+            cas_digest,
+            turns_imported: records.len(),
+            secret_redactions,
+            trust_rank: TrustRank::UntrustedExternal,
+        })
+    }
+
+    /// Searches multi-CLI `ai-vault` transcripts via FTS5, always tagged `TrustRank::UntrustedExternal` (`FF-005`).
+    pub fn search_ai_vault(
+        &self,
+        query: &str,
+        source_tool_filter: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<AiVaultSearchHit>, IndexError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let capped_limit =
+            i64::try_from(limit.min(MAX_SEARCH_LIMIT)).unwrap_or(MAX_SEARCH_LIMIT as i64);
+        let fts_query = sanitize_fts_query(query);
+        if fts_query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut hits = Vec::new();
+        let map_row =
+            |r: &rusqlite::Row<'_>| -> rusqlite::Result<(String, String, i64, String, i64)> {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            };
+        let collected: Vec<(String, String, i64, String, i64)> = match source_tool_filter {
+            Some(tool) => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT t.source_tool, t.session_key, t.turn_index, t.body, t.imported_ns
+                         FROM transcript_fts f
+                         JOIN transcript_imports t ON t.import_id = f.rowid
+                         WHERE transcript_fts MATCH ?1 AND t.source_tool = ?2
+                         ORDER BY bm25(transcript_fts), t.imported_ns DESC
+                         LIMIT ?3",
+                    )
+                    .map_err(storage_err)?;
+                let rows = stmt
+                    .query_map(params![fts_query, tool, capped_limit], map_row)
+                    .map_err(storage_err)?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(storage_err)?
+            }
+            None => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT t.source_tool, t.session_key, t.turn_index, t.body, t.imported_ns
+                         FROM transcript_fts f
+                         JOIN transcript_imports t ON t.import_id = f.rowid
+                         WHERE transcript_fts MATCH ?1
+                         ORDER BY bm25(transcript_fts), t.imported_ns DESC
+                         LIMIT ?2",
+                    )
+                    .map_err(storage_err)?;
+                let rows = stmt
+                    .query_map(params![fts_query, capped_limit], map_row)
+                    .map_err(storage_err)?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(storage_err)?
+            }
+        };
+        for (source_tool, session_key, turn_idx, body, imported_ns) in collected {
+            hits.push(AiVaultSearchHit {
+                source_tool,
+                session_key,
+                turn_index: u32::try_from(turn_idx.max(0)).unwrap_or(0),
+                snippet: truncate_vault_snippet(&body, MAX_VAULT_SNIPPET_BYTES),
+                trust_rank: TrustRank::UntrustedExternal,
+                imported_ns,
+            });
+        }
+        Ok(hits)
+    }
+
     /// Searches imported local transcripts via `transcript_fts`.
     pub fn search_transcripts(&self, query: &str, limit: usize) -> Result<Vec<String>, IndexError> {
         if limit == 0 {
@@ -884,11 +1117,35 @@ impl SearchIndex for SqliteSearchIndex {
         };
 
         let all_edges = self.load_edges()?;
+        let symbol_map = self.load_symbol_map()?;
         let mut known_symbols = BTreeSet::new();
+        for sym in symbol_map.keys() {
+            known_symbols.insert(sym.as_str());
+        }
         for (from, to, _) in &all_edges {
             known_symbols.insert(from.as_str());
             known_symbols.insert(to.as_str());
         }
+
+        let make_node = |sym: &str| -> CodemapNode {
+            if let Some((kind, file_id, line)) = symbol_map.get(sym) {
+                CodemapNode {
+                    symbol_id: sym.to_owned(),
+                    kind: kind.clone(),
+                    file_id: file_id.clone(),
+                    line: *line,
+                    pagerank: 1.0,
+                }
+            } else {
+                CodemapNode {
+                    symbol_id: sym.to_owned(),
+                    kind: "symbol".to_owned(),
+                    file_id: sym.to_owned(),
+                    line: 1,
+                    pagerank: 1.0,
+                }
+            }
+        };
 
         let mut reachability_unknown = false;
         let mut nodes = Vec::new();
@@ -900,13 +1157,7 @@ impl SearchIndex for SqliteSearchIndex {
             }
             CodeGraphQueryKind::GraphSymbol => match req.symbol.as_deref() {
                 Some(sym) if !sym.is_empty() && known_symbols.contains(sym) => {
-                    nodes.push(CodemapNode {
-                        symbol_id: sym.to_owned(),
-                        kind: "symbol".to_owned(),
-                        file_id: sym.to_owned(),
-                        line: 1,
-                        pagerank: 1.0,
-                    });
+                    nodes.push(make_node(sym));
                 }
                 _ => {
                     reachability_unknown = true;
@@ -914,9 +1165,21 @@ impl SearchIndex for SqliteSearchIndex {
             },
             CodeGraphQueryKind::GraphNeighbors => match req.symbol.as_deref() {
                 Some(sym) if !sym.is_empty() && known_symbols.contains(sym) => {
+                    let mut seen_nodes = BTreeSet::new();
+                    if symbol_map.contains_key(sym) && seen_nodes.insert(sym.to_owned()) {
+                        nodes.push(make_node(sym));
+                    }
                     for edge in &all_edges {
                         if edge.0 == sym || edge.1 == sym {
                             edges.push(edge.clone());
+                            for end in [&edge.0, &edge.1] {
+                                if nodes.len() < MAX_GRAPH_TRAVERSAL_NODES
+                                    && symbol_map.contains_key(end.as_str())
+                                    && seen_nodes.insert(end.clone())
+                                {
+                                    nodes.push(make_node(end));
+                                }
+                            }
                         }
                     }
                 }
@@ -932,6 +1195,17 @@ impl SearchIndex for SqliteSearchIndex {
                     reachability_unknown = true;
                 } else {
                     edges = bfs_path(&all_edges, src, dst, req.max_depth);
+                    let mut seen_nodes = BTreeSet::new();
+                    for edge in &edges {
+                        for end in [&edge.0, &edge.1] {
+                            if nodes.len() < MAX_GRAPH_TRAVERSAL_NODES
+                                && symbol_map.contains_key(end.as_str())
+                                && seen_nodes.insert(end.clone())
+                            {
+                                nodes.push(make_node(end));
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1005,6 +1279,7 @@ impl SearchIndex for SqliteSearchIndex {
             "DELETE FROM doc_vec_store;
              DELETE FROM doc_chunks;
              INSERT INTO doc_fts(doc_fts) VALUES ('delete-all');
+             DELETE FROM scip_symbols;
              DELETE FROM scip_edges;
              DELETE FROM transcript_imports;
              INSERT INTO transcript_fts(transcript_fts) VALUES ('delete-all');

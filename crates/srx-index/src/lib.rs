@@ -5,14 +5,21 @@
 
 pub mod lsp;
 pub mod overlay;
+pub mod scip;
 pub mod store;
 pub mod types;
+pub mod vault;
 
 pub use lsp::DefaultLspPool;
 pub use overlay::{
     GitignoreMatcher, MAX_ACTIVE_WORKTREES, MAX_GITIGNORE_BYTES, MAX_GITIGNORE_RULES,
     MAX_OVERLAY_FILES_PER_WORKTREE, WorktreeOverlayManager, is_excluded_index_path,
     read_file_skeleton_first,
+};
+pub use scip::{
+    MAX_SCIP_EDGES_PER_FILE, MAX_SCIP_FILE_BYTES, MAX_SCIP_FILES_PER_WORKSPACE,
+    MAX_SCIP_SYMBOLS_PER_FILE, ScipCallEdge, ScipDocument, ScipGraphSummary, ScipSymbolDef,
+    ScipSymbolKind, extract_scip_document, resolve_cross_file_edges, scan_workspace_scip_documents,
 };
 pub use store::SqliteSearchIndex;
 pub use types::{
@@ -22,4 +29,9 @@ pub use types::{
     MAX_CAS_BLOB_BYTES, MAX_GRAPH_TRAVERSAL_NODES, MAX_INDEX_BLOB_BYTES, MAX_LSP_BUDGET_BYTES,
     MAX_LSP_ENTRIES, MAX_SEARCH_LIMIT, RRF_K, SKELETON_LINE_THRESHOLD, SearchHit, SearchIndex,
     SkeletonReadResult, TranscriptImportRecord,
+};
+pub use vault::{
+    AiVaultSearchHit, MAX_VAULT_SNIPPET_BYTES, MAX_VAULT_TURNS_PER_FILE, SUPPORTED_AI_VAULT_CLIS,
+    VaultImportResult, parse_external_conversation_bytes, read_safe_external_conversation_file,
+    scrub_vault_text, truncate_vault_snippet, validate_external_import_path,
 };

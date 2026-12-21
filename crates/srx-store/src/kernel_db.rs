@@ -16,7 +16,8 @@ use srx_kernel::{
     TaskSubmission, WorkerHealth, WorkerId, WorkerState, advance_loop_generation,
     apply_worker_crash, has_cycle, to_jcs, validate_workspace_env_ref,
 };
-use srx_proto::{PlanItemId, PlanOverlayMismatch};
+use srx_kernel::{LinearSecretMatcher, SecretMatcher};
+use srx_proto::{PlanItemId, PlanOverlayMismatch, TrustRank};
 use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
@@ -105,6 +106,16 @@ pub struct LocalUsageEventRecord {
     pub estimated_usd_micros: u64,
     pub redacted_summary: String,
     pub recorded_ns: i64,
+}
+
+/// Durable manifest linking an imported multi-CLI transcript CAS blob (`FF-005`, `trust_rank = 0`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedTranscriptManifestRecord {
+    pub manifest_id: Uuid,
+    pub source_tool: String,
+    pub cas_digest: ContentDigest,
+    pub trust_rank: TrustRank,
+    pub imported_ns: i64,
 }
 
 /// Aggregated usage totals per `(source_tool, model_id)`.
@@ -3247,6 +3258,127 @@ impl KernelStore {
                 trust_rank,
                 content_sha256,
                 updated_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Inserts an idempotent `imported_transcript_manifests` row strictly stamped `TrustRank::UntrustedExternal` (`0`).
+    pub fn insert_imported_transcript_manifest(
+        &self,
+        rec: &ImportedTranscriptManifestRecord,
+    ) -> Result<bool, KernelError> {
+        if rec.trust_rank != TrustRank::UntrustedExternal {
+            return Err(KernelError::Storage(
+                "imported_transcript_manifests requires trust_rank = UntrustedExternal (0)"
+                    .to_owned(),
+            ));
+        }
+        if rec.source_tool.trim().is_empty()
+            || rec.source_tool.len() > 64
+            || rec.source_tool.chars().any(char::is_control)
+        {
+            return Err(KernelError::Storage(
+                "imported_transcript_manifests source_tool must be 1..=64 printable bytes"
+                    .to_owned(),
+            ));
+        }
+        let matcher = LinearSecretMatcher::new();
+        let (_, secret_hits) = matcher.redact(&rec.source_tool);
+        if secret_hits > 0 {
+            return Err(KernelError::Storage(
+                "imported_transcript_manifests source_tool rejected by secret matcher".to_owned(),
+            ));
+        }
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "INSERT OR IGNORE INTO imported_transcript_manifests
+                 (manifest_id, source_tool, cas_digest, trust_rank, imported_ns)
+                 VALUES (?1, ?2, ?3, 0, ?4)",
+                params![
+                    rec.manifest_id.as_bytes().as_slice(),
+                    rec.source_tool,
+                    rec.cas_digest.0.as_slice(),
+                    rec.imported_ns,
+                ],
+            )
+            .map_err(|e| {
+                KernelError::Storage(format!("insert imported_transcript_manifest: {e}"))
+            })?;
+        Ok(changed > 0)
+    }
+
+    /// Lists imported transcript manifests ordered newest-first, capped at `1_000` rows.
+    pub fn list_imported_transcript_manifests(
+        &self,
+        source_tool: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<ImportedTranscriptManifestRecord>, KernelError> {
+        let cap = i64::try_from(limit.min(1_000)).unwrap_or(1_000);
+        if cap == 0 {
+            return Ok(Vec::new());
+        }
+        let conn = self.lock()?;
+        let mut out = Vec::new();
+        let map_row = |r: &rusqlite::Row<'_>| -> rusqlite::Result<(Vec<u8>, String, Vec<u8>, i64)> {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        };
+        let collected: Vec<(Vec<u8>, String, Vec<u8>, i64)> = match source_tool {
+            Some(tool) => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT manifest_id, source_tool, cas_digest, imported_ns
+                         FROM imported_transcript_manifests
+                         WHERE source_tool = ?1
+                         ORDER BY imported_ns DESC, manifest_id DESC
+                         LIMIT ?2",
+                    )
+                    .map_err(|e| {
+                        KernelError::Storage(format!(
+                            "prepare list_imported_transcript_manifests: {e}"
+                        ))
+                    })?;
+                let rows = stmt.query_map(params![tool, cap], map_row).map_err(|e| {
+                    KernelError::Storage(format!("query list_imported_transcript_manifests: {e}"))
+                })?;
+                rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| {
+                    KernelError::Storage(format!("row list_imported_transcript_manifests: {e}"))
+                })?
+            }
+            None => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT manifest_id, source_tool, cas_digest, imported_ns
+                         FROM imported_transcript_manifests
+                         ORDER BY imported_ns DESC, manifest_id DESC
+                         LIMIT ?1",
+                    )
+                    .map_err(|e| {
+                        KernelError::Storage(format!(
+                            "prepare list_imported_transcript_manifests: {e}"
+                        ))
+                    })?;
+                let rows = stmt.query_map(params![cap], map_row).map_err(|e| {
+                    KernelError::Storage(format!("query list_imported_transcript_manifests: {e}"))
+                })?;
+                rows.collect::<rusqlite::Result<Vec<_>>>().map_err(|e| {
+                    KernelError::Storage(format!("row list_imported_transcript_manifests: {e}"))
+                })?
+            }
+        };
+        for (id_bytes, tool, digest_bytes, imported_ns) in collected {
+            let manifest_id = Uuid::from_slice(&id_bytes)
+                .map_err(|e| KernelError::Storage(format!("invalid manifest_id blob: {e}")))?;
+            let digest_arr: [u8; 32] = digest_bytes
+                .try_into()
+                .map_err(|_| KernelError::Storage("invalid cas_digest blob length".to_owned()))?;
+            out.push(ImportedTranscriptManifestRecord {
+                manifest_id,
+                source_tool: tool,
+                cas_digest: ContentDigest(digest_arr),
+                trust_rank: TrustRank::UntrustedExternal,
+                imported_ns,
             });
         }
         Ok(out)
