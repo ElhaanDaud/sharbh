@@ -8,22 +8,34 @@ use crate::backend::HeadlessDesktopBackend;
 use crate::daemon::{DesktopLiveAction, DesktopLiveResult};
 use crate::shell::DesktopShell;
 use gpui::{
-    App, Bounds, Context, Rgba, SharedString, Window, WindowBounds, WindowOptions, div, prelude::*,
-    px, size,
+    App, AsyncApp, Bounds, Context, Rgba, SharedString, WeakEntity, Window, WindowBounds,
+    WindowOptions, div, prelude::*, px, size,
 };
+use sha2::{Digest, Sha256};
 use srx_icons::theme::{Rgba8, ThemeId};
-use srx_kit::{SurfaceError, WorkspaceMode};
+use srx_kit::{DiffReviewController, DiffScopeMode, ReviewHunkEntry, SurfaceError, WorkspaceMode};
 use srx_proto::{
-    ApprovalDecideReq, PairCreateReq, PairRevokeReq, SessionReadReq, SessionSpawnReq,
-    WorktreeCardState, WorktreeCreateReq,
+    ApprovalDecideReq, ChangeId, PairCreateReq, PairRevokeReq, SessionKillReq, SessionReadReq,
+    SessionSpawnReq, SessionWriteReq, WorktreeCardState, WorktreeCreateReq,
 };
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::Duration;
+
+/// Maximum buffered UTF-8 scrollback per PTY session (128 KiB).
+pub const MAX_TERMINAL_SCROLLBACK_BYTES: usize = 128 * 1024;
+/// Maximum raw unified diff bytes loaded from a worktree (256 KiB).
+pub const MAX_WORKTREE_DIFF_BYTES: usize = 256 * 1024;
+/// Maximum hunks parsed from a single unified diff payload.
+pub const MAX_PARSED_HUNKS: usize = 512;
 
 /// Active center workspace tab inside [`SharbhDesktopView`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopTab {
     Board,
     Sessions,
+    Diff,
     Approvals,
     Pairing,
 }
@@ -34,10 +46,107 @@ impl DesktopTab {
         match self {
             Self::Board => "Board",
             Self::Sessions => "Sessions",
+            Self::Diff => "Diff",
             Self::Approvals => "Approvals",
             Self::Pairing => "Pairing",
         }
     }
+}
+
+/// Appends UTF-8 text and trims from the front on a char boundary to stay within `max_bytes`.
+pub fn append_bounded_utf8(buf: &mut String, chunk: &str, max_bytes: usize) {
+    if max_bytes == 0 {
+        buf.clear();
+        return;
+    }
+    buf.push_str(chunk);
+    if buf.len() <= max_bytes {
+        return;
+    }
+    let mut drop_idx = buf.len() - max_bytes;
+    while drop_idx < buf.len() && !buf.is_char_boundary(drop_idx) {
+        drop_idx += 1;
+    }
+    buf.drain(..drop_idx);
+}
+
+fn truncate_utf8_bytes(text: &str, max_bytes: usize) -> &str {
+    if text.len() <= max_bytes {
+        return text;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
+}
+
+fn compute_hunk_change_id(path: &str, hunk_index: usize, text: &str) -> ChangeId {
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.ui.hunk.v1");
+    hasher.update((path.len() as u64).to_le_bytes());
+    hasher.update(path.as_bytes());
+    hasher.update((hunk_index as u64).to_le_bytes());
+    hasher.update(text.as_bytes());
+    let digest = hasher.finalize();
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&digest[..16]);
+    ChangeId(id)
+}
+
+/// Parses unified diff text into bounded [`ReviewHunkEntry`] items.
+pub fn parse_unified_diff_hunks(diff_text: &str) -> Vec<ReviewHunkEntry> {
+    let mut hunks = Vec::new();
+    let mut current_path = "unknown".to_owned();
+    let mut current_lines: Vec<&str> = Vec::new();
+
+    let flush = |path: &str, lines: &mut Vec<&str>, out: &mut Vec<ReviewHunkEntry>| {
+        if lines.is_empty() || out.len() >= MAX_PARSED_HUNKS {
+            lines.clear();
+            return;
+        }
+        let text = lines.join("\n");
+        let change_id = compute_hunk_change_id(path, out.len(), &text);
+        out.push(ReviewHunkEntry {
+            path: path.to_owned(),
+            text,
+            is_human_edit: false,
+            change_id,
+        });
+        lines.clear();
+    };
+
+    for line in diff_text.lines() {
+        if let Some(rest) = line.strip_prefix("diff --git ") {
+            flush(&current_path, &mut current_lines, &mut hunks);
+            if hunks.len() >= MAX_PARSED_HUNKS {
+                break;
+            }
+            if let Some(b_part) = rest.split_whitespace().nth(1) {
+                current_path = b_part.strip_prefix("b/").unwrap_or(b_part).to_owned();
+            }
+        } else if let Some(rest) = line.strip_prefix("+++ ") {
+            let trimmed = rest.trim();
+            if trimmed != "/dev/null" {
+                current_path = trimmed.strip_prefix("b/").unwrap_or(trimmed).to_owned();
+            }
+        } else if line.starts_with("@@ ") {
+            flush(&current_path, &mut current_lines, &mut hunks);
+            if hunks.len() >= MAX_PARSED_HUNKS {
+                break;
+            }
+            current_lines.push(line);
+        } else if !current_lines.is_empty()
+            && (line.starts_with('+')
+                || line.starts_with('-')
+                || line.starts_with(' ')
+                || line.starts_with('\\'))
+        {
+            current_lines.push(line);
+        }
+    }
+    flush(&current_path, &mut current_lines, &mut hunks);
+    hunks
 }
 
 /// Converts a compiled `srx-icons` RGBA8 token into a normalized GPUI [`Rgba`] color.
@@ -69,6 +178,11 @@ pub struct SharbhDesktopView {
     pub selected_worktree: Option<String>,
     pub selected_session: Option<String>,
     pub session_output: String,
+    pub session_cursors: BTreeMap<String, u64>,
+    pub session_scrollbacks: BTreeMap<String, String>,
+    pub streaming_enabled: bool,
+    pub stream_poll_count: u64,
+    pub selected_hunk_index: usize,
     pub status_message: String,
     worktree_counter: u32,
 }
@@ -88,6 +202,7 @@ impl SharbhDesktopView {
             .iter()
             .position(|id| *id == theme_id)
             .unwrap_or(0);
+        let has_state_dir = state_dir.is_some();
         let status_message = if let Some(dir) = state_dir {
             shell.attach_daemon(dir);
             match shell.sync_daemon() {
@@ -116,6 +231,11 @@ impl SharbhDesktopView {
             selected_worktree,
             selected_session,
             session_output: String::new(),
+            session_cursors: BTreeMap::new(),
+            session_scrollbacks: BTreeMap::new(),
+            streaming_enabled: has_state_dir,
+            stream_poll_count: 0,
+            selected_hunk_index: 0,
             status_message,
             worktree_counter: 1,
         }
@@ -230,23 +350,281 @@ impl SharbhDesktopView {
         Ok(())
     }
 
+    /// Reads incremental output from the selected PTY session starting at its saved cursor.
+    pub fn poll_selected_session_incremental(&mut self) -> Result<bool, SurfaceError> {
+        let Some(session_id) = self.selected_session.clone() else {
+            return Ok(false);
+        };
+        let after_seq = *self.session_cursors.get(&session_id).unwrap_or(&0);
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::ReadSession(SessionReadReq {
+                session_id: session_id.clone(),
+                after_seq,
+                max_bytes: Some(16_384),
+            }))?;
+        let DesktopLiveResult::SessionOutput(resp) = result else {
+            return Ok(false);
+        };
+        self.session_cursors
+            .insert(session_id.clone(), resp.next_seq);
+        let mut changed = false;
+        if !resp.data_utf8.is_empty() {
+            let entry = self
+                .session_scrollbacks
+                .entry(session_id.clone())
+                .or_default();
+            append_bounded_utf8(entry, &resp.data_utf8, MAX_TERMINAL_SCROLLBACK_BYTES);
+            self.session_output = entry.clone();
+            self.stream_poll_count = self.stream_poll_count.saturating_add(1);
+            changed = true;
+        }
+        if resp.next_seq != after_seq || !resp.alive {
+            let state = if resp.alive { "alive" } else { "exited" };
+            self.status_message = format!("Session {session_id}: seq={} ({state}).", resp.next_seq);
+            changed = true;
+        }
+        Ok(changed)
+    }
+
     /// Reads incremental output from the selected PTY session.
     pub fn read_selected_session(&mut self) -> Result<(), SurfaceError> {
+        if self.selected_session.is_none() {
+            self.status_message = "Select a session first.".to_owned();
+            return Ok(());
+        }
+        let changed = self.poll_selected_session_incremental()?;
+        if !changed && let Some(sid) = &self.selected_session {
+            let seq = *self.session_cursors.get(sid).unwrap_or(&0);
+            self.status_message = format!("No new output past seq {seq}.");
+        }
+        Ok(())
+    }
+
+    /// Sends UTF-8 input to the selected PTY session (blocked in TV kiosk mode).
+    pub fn send_session_input(&mut self, data_utf8: String) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
         let Some(session_id) = self.selected_session.clone() else {
             self.status_message = "Select a session first.".to_owned();
             return Ok(());
         };
-        let result = self
+        let _ = self
             .shell
-            .dispatch_live_action(DesktopLiveAction::ReadSession(SessionReadReq {
+            .dispatch_live_action(DesktopLiveAction::WriteSession(SessionWriteReq {
                 session_id,
-                after_seq: 0,
-                max_bytes: Some(16_384),
+                data_utf8,
             }))?;
-        if let DesktopLiveResult::SessionOutput(resp) = result {
-            self.session_output = resp.data_utf8;
-            self.status_message = format!("Read output through seq {}.", resp.next_seq);
+        let _ = self.poll_selected_session_incremental();
+        Ok(())
+    }
+
+    /// Terminates the selected PTY session (blocked in TV kiosk mode).
+    pub fn kill_selected_session(&mut self) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
         }
+        let Some(session_id) = self.selected_session.clone() else {
+            self.status_message = "Select a session first.".to_owned();
+            return Ok(());
+        };
+        let _ = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::KillSession(SessionKillReq {
+                session_id: session_id.clone(),
+            }))?;
+        self.status_message = format!("Killed session {session_id}.");
+        self.refresh_daemon();
+        Ok(())
+    }
+
+    /// Clears the visible scrollback buffer without rewinding the incremental sequence cursor.
+    pub fn clear_selected_session_output(&mut self) {
+        if let Some(sid) = &self.selected_session {
+            self.session_scrollbacks.remove(sid);
+        }
+        self.session_output.clear();
+        self.status_message = "Cleared session output.".to_owned();
+    }
+
+    /// Toggles automatic background PTY streaming on or off.
+    pub fn toggle_streaming(&mut self) -> bool {
+        self.streaming_enabled = !self.streaming_enabled;
+        self.status_message = if self.streaming_enabled {
+            "Streaming enabled.".to_owned()
+        } else {
+            "Streaming paused.".to_owned()
+        };
+        self.streaming_enabled
+    }
+
+    /// Returns the active polling interval in milliseconds for live PTY streaming.
+    pub fn stream_interval_ms(&self) -> Option<u64> {
+        if !self.streaming_enabled || !self.shell.live_state().connected {
+            return None;
+        }
+        if self.active_tab == DesktopTab::Sessions && self.selected_session.is_some() {
+            Some(50)
+        } else {
+            Some(500)
+        }
+    }
+
+    /// Spawns a background timer loop that polls incremental PTY output.
+    pub fn start_live_stream_loop(&self, cx: &mut Context<'_, Self>) {
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            loop {
+                let Ok(interval) = this.read_with(cx, |view, _| view.stream_interval_ms()) else {
+                    break;
+                };
+                cx.background_executor()
+                    .timer(Duration::from_millis(interval.unwrap_or(500)))
+                    .await;
+                let updated = this.update(cx, |view, cx| {
+                    if view.streaming_enabled
+                        && view.shell.live_state().connected
+                        && view.selected_session.is_some()
+                        && matches!(view.poll_selected_session_incremental(), Ok(true))
+                    {
+                        cx.notify();
+                    }
+                });
+                if updated.is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Loads unified diff text into `shell.diff_review` and returns the hunk count.
+    pub fn load_unified_diff(&mut self, diff_text: &str) -> usize {
+        let bounded = truncate_utf8_bytes(diff_text, MAX_WORKTREE_DIFF_BYTES);
+        let hunks = parse_unified_diff_hunks(bounded);
+        let count = hunks.len();
+        self.shell.diff_review.hunks = hunks;
+        self.selected_hunk_index = 0;
+        self.status_message = format!("Loaded {count} diff hunks.");
+        count
+    }
+
+    /// Loads `git diff` from the selected worktree path (read-only, hardened config).
+    pub fn load_selected_worktree_diff(&mut self) -> Result<usize, SurfaceError> {
+        let wt = self
+            .selected_worktree
+            .as_deref()
+            .and_then(|id| {
+                self.shell
+                    .live_state()
+                    .worktrees
+                    .iter()
+                    .find(|w| w.id == id)
+            })
+            .or_else(|| self.shell.live_state().worktrees.first())
+            .ok_or_else(|| SurfaceError::Platform("no worktree available for diff".to_owned()))?;
+        let wt_path = Path::new(&wt.path);
+        if !wt_path.is_dir() {
+            return Err(SurfaceError::Platform(format!(
+                "worktree path missing: {}",
+                wt.path
+            )));
+        }
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(wt_path)
+            .args([
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "diff",
+                "--no-color",
+                "--unified=3",
+            ])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .map_err(|e| SurfaceError::Platform(format!("git diff failed: {e}")))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(SurfaceError::Platform(format!(
+                "git diff exited with error: {}",
+                stderr.trim()
+            )));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        Ok(self.load_unified_diff(&text))
+    }
+
+    /// Toggles diff scope between `LastTurnOnly` and `CumulativeUnreviewed`.
+    pub fn toggle_diff_scope(&mut self) -> DiffScopeMode {
+        let next = match self.shell.diff_review.scope {
+            DiffScopeMode::LastTurnOnly => DiffScopeMode::CumulativeUnreviewed,
+            DiffScopeMode::CumulativeUnreviewed => DiffScopeMode::LastTurnOnly,
+        };
+        self.shell.diff_review.set_scope(next);
+        self.status_message = match next {
+            DiffScopeMode::LastTurnOnly => "Diff scope: Last Turn.".to_owned(),
+            DiffScopeMode::CumulativeUnreviewed => "Diff scope: All Unreviewed.".to_owned(),
+        };
+        next
+    }
+
+    /// Moves diff hunk selection to the previous entry.
+    pub fn select_prev_hunk(&mut self) {
+        self.selected_hunk_index = self.selected_hunk_index.saturating_sub(1);
+    }
+
+    /// Moves diff hunk selection to the next entry.
+    pub fn select_next_hunk(&mut self) {
+        if self.selected_hunk_index + 1 < self.shell.diff_review.hunks.len() {
+            self.selected_hunk_index += 1;
+        }
+    }
+
+    /// Accepts and removes the selected diff hunk (blocked in TV kiosk mode).
+    pub fn accept_selected_hunk(&mut self) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        if self.selected_hunk_index >= self.shell.diff_review.hunks.len() {
+            return Ok(());
+        }
+        let removed = self
+            .shell
+            .diff_review
+            .hunks
+            .remove(self.selected_hunk_index);
+        if self.selected_hunk_index >= self.shell.diff_review.hunks.len()
+            && self.selected_hunk_index > 0
+        {
+            self.selected_hunk_index -= 1;
+        }
+        self.status_message = format!("Accepted hunk in {}.", removed.path);
+        Ok(())
+    }
+
+    /// Rejects all agent hunks while preserving human edits (`INV-SURF-17`, blocked in TV kiosk).
+    pub fn reject_all_agent_hunks(&mut self) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let _toast = self.shell.diff_review.reject_all()?;
+        self.selected_hunk_index = 0;
+        self.status_message = "Rejected agent hunks. Human edits preserved.".to_owned();
+        Ok(())
+    }
+
+    /// Restores the last rejected batch of agent hunks from the active undo toast.
+    pub fn undo_reject_all(&mut self) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(toast) = self.shell.diff_review.active_toast.clone() else {
+            return Ok(());
+        };
+        self.shell.diff_review.restore_toast(toast.toast_id)?;
+        self.status_message = "Restored rejected agent hunks.".to_owned();
         Ok(())
     }
 
@@ -710,10 +1088,28 @@ impl SharbhDesktopView {
             }
         }
 
-        let output_text = if self.session_output.is_empty() {
-            "Select a session and click Read Output.".to_owned()
+        let output_lines: Vec<&str> = self.session_output.lines().collect();
+        let tail_start = output_lines.len().saturating_sub(40);
+        let display_output = if self.session_output.is_empty() {
+            "Select a session and click Read Output or wait for stream.".to_owned()
         } else {
-            self.session_output.clone()
+            output_lines[tail_start..].join("\n")
+        };
+        let active_seq = self
+            .selected_session
+            .as_deref()
+            .and_then(|sid| self.session_cursors.get(sid))
+            .copied()
+            .unwrap_or(0);
+        let stream_btn_label = if self.streaming_enabled {
+            "Pause Stream"
+        } else {
+            "Resume Stream"
+        };
+        let stream_badge = if self.streaming_enabled {
+            format!("seq={active_seq} | stream=on")
+        } else {
+            format!("seq={active_seq} | stream=off")
         };
 
         div()
@@ -725,6 +1121,7 @@ impl SharbhDesktopView {
                 div()
                     .flex()
                     .flex_row()
+                    .items_center()
                     .gap_2()
                     .when(!kiosk, |el| {
                         el.child(
@@ -747,6 +1144,24 @@ impl SharbhDesktopView {
                     })
                     .child(
                         div()
+                            .id("btn-toggle-stream")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_streaming();
+                                cx.notify();
+                            }))
+                            .child(stream_btn_label),
+                    )
+                    .child(
+                        div()
                             .id("btn-read-session")
                             .px_3()
                             .py_1()
@@ -763,8 +1178,116 @@ impl SharbhDesktopView {
                                 cx.notify();
                             }))
                             .child("Read Output"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-clear-session")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.clear_selected_session_output();
+                                cx.notify();
+                            }))
+                            .child("Clear"),
+                    )
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .id("btn-kill-session")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.status_fail))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.kill_selected_session();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Kill Session"),
+                        )
+                    })
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(stream_badge),
                     ),
             )
+            .when(!kiosk, |el| {
+                el.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("btn-send-pwd")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.send_session_input("pwd\n".to_owned());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("pwd"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-send-status")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.send_session_input("git status\n".to_owned());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("git status"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-send-sigint")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.status_warn))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.send_session_input("\x03".to_owned());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Ctrl+C"),
+                        ),
+                )
+            })
             .child(list)
             .child(
                 div()
@@ -775,8 +1298,269 @@ impl SharbhDesktopView {
                     .border_1()
                     .border_color(rgba8_to_gpui(chrome.border_subtle))
                     .text_xs()
-                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
-                    .child(output_text),
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .child(display_output),
+            )
+    }
+
+    fn render_diff_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let chrome = self.shell.active_theme().chrome();
+        let diff_tokens = self.shell.active_theme().diff();
+        let kiosk = self.shell.is_kiosk_tv();
+        let hunks = &self.shell.diff_review.hunks;
+        let selected_idx = self.selected_hunk_index;
+        let scope_label = match self.shell.diff_review.scope {
+            DiffScopeMode::LastTurnOnly => "Scope: Last Turn",
+            DiffScopeMode::CumulativeUnreviewed => "Scope: All Unreviewed",
+        };
+        let has_toast = self.shell.diff_review.active_toast.is_some();
+
+        let mut hunk_list = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .w(px(240.0))
+            .p_2()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle));
+        if hunks.is_empty() {
+            hunk_list = hunk_list.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No diff hunks loaded."),
+            );
+        } else {
+            for (idx, hunk) in hunks.iter().enumerate() {
+                let is_sel = idx == selected_idx;
+                let bg = if is_sel {
+                    rgba8_to_gpui(chrome.bg_selection)
+                } else {
+                    rgba8_to_gpui(chrome.bg_elevated)
+                };
+                let badge = if hunk.is_human_edit {
+                    "[human]"
+                } else {
+                    "[agent]"
+                };
+                hunk_list = hunk_list.child(
+                    div()
+                        .id(SharedString::from(format!("hunk-{idx}")))
+                        .p_2()
+                        .rounded_sm()
+                        .bg(bg)
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.selected_hunk_index = idx;
+                            cx.notify();
+                        }))
+                        .child(format!("{badge} {}", hunk.path)),
+                );
+            }
+        }
+
+        let mut viewer = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle));
+        if let Some(hunk) = hunks.get(selected_idx) {
+            for line in hunk.text.lines() {
+                let (bg, fg) = if line.starts_with("@@") {
+                    (
+                        rgba8_to_gpui(diff_tokens.hunk_bg),
+                        rgba8_to_gpui(diff_tokens.hunk_fg),
+                    )
+                } else if line.starts_with('+') {
+                    (
+                        rgba8_to_gpui(diff_tokens.add_bg),
+                        rgba8_to_gpui(diff_tokens.add_fg),
+                    )
+                } else if line.starts_with('-') {
+                    (
+                        rgba8_to_gpui(diff_tokens.del_bg),
+                        rgba8_to_gpui(diff_tokens.del_fg),
+                    )
+                } else {
+                    (
+                        rgba8_to_gpui(chrome.bg_recessed),
+                        rgba8_to_gpui(chrome.fg_secondary),
+                    )
+                };
+                viewer = viewer.child(
+                    div()
+                        .px_2()
+                        .bg(bg)
+                        .text_xs()
+                        .text_color(fg)
+                        .child(line.to_owned()),
+                );
+            }
+        } else {
+            viewer = viewer.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("Load a worktree diff to inspect changes."),
+            );
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("btn-load-diff")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.load_selected_worktree_diff().map(|_| ());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Load Worktree Diff"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-diff-scope")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_diff_scope();
+                                cx.notify();
+                            }))
+                            .child(scope_label),
+                    )
+                    .child(
+                        div()
+                            .id("btn-prev-hunk")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.select_prev_hunk();
+                                cx.notify();
+                            }))
+                            .child("Prev"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-next-hunk")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.select_next_hunk();
+                                cx.notify();
+                            }))
+                            .child("Next"),
+                    )
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .id("btn-accept-hunk")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.status_pass))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.accept_selected_hunk();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Accept Hunk"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-reject-all")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.status_fail))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.reject_all_agent_hunks();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Reject All Agent"),
+                        )
+                    })
+                    .when(!kiosk && has_toast, |el| {
+                        el.child(
+                            div()
+                                .id("btn-undo-reject")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.status_warn))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.undo_reject_all();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Undo Reject All"),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .flex_1()
+                    .gap_3()
+                    .child(hunk_list)
+                    .child(viewer),
             )
     }
 
@@ -1007,6 +1791,7 @@ impl Render for SharbhDesktopView {
         let tabs = [
             DesktopTab::Board,
             DesktopTab::Sessions,
+            DesktopTab::Diff,
             DesktopTab::Approvals,
             DesktopTab::Pairing,
         ];
@@ -1047,6 +1832,7 @@ impl Render for SharbhDesktopView {
         let body = match self.active_tab {
             DesktopTab::Board => self.render_board_tab().into_any_element(),
             DesktopTab::Sessions => self.render_sessions_tab(cx).into_any_element(),
+            DesktopTab::Diff => self.render_diff_tab(cx).into_any_element(),
             DesktopTab::Approvals => self.render_approvals_tab(cx).into_any_element(),
             DesktopTab::Pairing => self.render_pairing_tab(cx).into_any_element(),
         };
@@ -1096,7 +1882,13 @@ pub fn run_native_window(
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
-                move |_, cx| cx.new(|_| SharbhDesktopView::new(dir, kiosk_tv, theme_id, cvd_safe)),
+                move |_, cx| {
+                    cx.new(|cx| {
+                        let view = SharbhDesktopView::new(dir, kiosk_tv, theme_id, cvd_safe);
+                        view.start_live_stream_loop(cx);
+                        view
+                    })
+                },
             );
             cx.spawn(async move |cx| {
                 if let Err(err) = opening.await {
@@ -1178,5 +1970,104 @@ mod tests {
             view.revoke_pair("dev-1".to_owned()),
             Err(SurfaceError::TvKioskReadOnly)
         );
+        assert_eq!(
+            view.send_session_input("ls\n".to_owned()),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            view.kill_selected_session(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+    }
+
+    #[test]
+    fn bounded_utf8_scrollback_trims_cleanly_on_char_boundary() {
+        let mut buf = String::new();
+        append_bounded_utf8(&mut buf, "abc你好世界🚀end", 12);
+        assert!(buf.len() <= 12);
+        assert!(buf.ends_with("end"));
+        // Zero cap clears buffer cleanly.
+        append_bounded_utf8(&mut buf, "more", 0);
+        assert!(buf.is_empty());
+    }
+
+    #[test]
+    fn unified_diff_parser_and_diff_review_preserve_human_edits_and_undo() {
+        let sample = "\
+diff --git a/src/lib.rs b/src/lib.rs
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1,2 +1,3 @@
+ fn a() {}
++fn b() {}
+diff --git a/src/main.rs b/src/main.rs
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,2 +1,2 @@
+-println!(\"old\");
++println!(\"new\");
+";
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        let parsed = view.load_unified_diff(sample);
+        assert_eq!(parsed, 2);
+        assert_eq!(view.shell.diff_review.hunks[0].path, "src/lib.rs");
+        assert_eq!(view.shell.diff_review.hunks[1].path, "src/main.rs");
+
+        // Mark a manual human edit hunk that Reject All must protect (INV-SURF-17).
+        view.shell.diff_review.hunks.push(ReviewHunkEntry {
+            path: "src/human.rs".to_owned(),
+            text: "@@ -1 +1 @@\n+let keep = true;".to_owned(),
+            is_human_edit: true,
+            change_id: ChangeId([7u8; 16]),
+        });
+        assert_eq!(
+            view.toggle_diff_scope(),
+            DiffScopeMode::CumulativeUnreviewed
+        );
+        assert!(view.reject_all_agent_hunks().is_ok());
+        assert_eq!(view.shell.diff_review.hunks.len(), 1);
+        assert_eq!(view.shell.diff_review.hunks[0].path, "src/human.rs");
+        assert!(view.shell.diff_review.active_toast.is_some());
+
+        assert!(view.undo_reject_all().is_ok());
+        assert_eq!(view.shell.diff_review.hunks.len(), 3);
+        assert!(view.accept_selected_hunk().is_ok());
+        assert_eq!(view.shell.diff_review.hunks.len(), 2);
+
+        // TV kiosk mode rejects accept, reject-all, and undo mutations.
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        kiosk.load_unified_diff(sample);
+        assert_eq!(
+            kiosk.accept_selected_hunk(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.reject_all_agent_hunks(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(kiosk.undo_reject_all(), Err(SurfaceError::TvKioskReadOnly));
+    }
+
+    #[test]
+    fn diff_tokens_convert_across_all_22_themes() {
+        for theme_id in ThemeId::ALL {
+            for cvd_safe in [false, true] {
+                let diff = spec_for(theme_id, cvd_safe).diff();
+                for token in [
+                    diff.add_bg,
+                    diff.add_fg,
+                    diff.del_bg,
+                    diff.del_fg,
+                    diff.hunk_bg,
+                    diff.hunk_fg,
+                ] {
+                    let color = rgba8_to_gpui(token);
+                    assert!((0.0..=1.0).contains(&color.r));
+                    assert!((0.0..=1.0).contains(&color.g));
+                    assert!((0.0..=1.0).contains(&color.b));
+                    assert!((0.0..=1.0).contains(&color.a));
+                }
+            }
+        }
     }
 }

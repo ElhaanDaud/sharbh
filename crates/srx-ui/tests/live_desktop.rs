@@ -4,27 +4,39 @@ mod unix_desktop_tests {
     use srx_kit::SurfaceError;
     use srx_proto::{
         ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-        CMD_PING, CMD_RUN_LIST, CMD_SESSION_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST,
-        ContentDigest, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, MapRpcNode, MapRpcRequest,
-        MapRpcResponse, PairCreateReq, PairedDeviceRecord, PendingApprovalRecord, PlanItemId,
-        PlanKind, PlanOp, PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry,
-        PlanProposeRequest, PlanProposeResponse, ProtoVersion, RpcEnvelope, ServerHello,
-        SessionSpawnReq, SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeCreateReq,
-        WorktreeRecord, read_wire_frame, rpc_kind, write_wire_frame,
+        CMD_PING, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
+        CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST,
+        ContentDigest, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, LiveSessionInfo,
+        MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq, PairedDeviceRecord,
+        PendingApprovalRecord, PlanItemId, PlanKind, PlanOp, PlanProposalApplyResponse,
+        PlanProposalBatch, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse,
+        ProtoVersion, RpcEnvelope, ServerHello, SessionKillReq, SessionReadReq, SessionReadResp,
+        SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker, WorktreeCardState,
+        WorktreeCreateReq, WorktreeRecord, read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
+    use std::sync::{Arc, Mutex};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn temp_dir(tag: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        let dir = std::env::temp_dir().join(format!("srx-ui-live-{tag}-{nanos}"));
+            .unwrap_or(0)
+            % 1_000_000_000;
+        let dir = std::env::temp_dir().join(format!("srx-{tag}-{nanos}"));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
         dir
+    }
+
+    #[derive(Default)]
+    struct MockSessionState {
+        alive: bool,
+        spawned: bool,
+        chunks: Vec<(u64, String)>,
+        next_seq: u64,
     }
 
     fn spawn_mock_daemon(state_dir: PathBuf) {
@@ -32,8 +44,10 @@ mod unix_desktop_tests {
         let _ = std::fs::remove_file(&sock_path);
         let listener = std::os::unix::net::UnixListener::bind(&sock_path)
             .unwrap_or_else(|e| panic!("bind: {e}"));
+        let session_state = Arc::new(Mutex::new(MockSessionState::default()));
         std::thread::spawn(move || {
             for conn in listener.incoming().flatten() {
+                let session_state = Arc::clone(&session_state);
                 std::thread::spawn(move || {
                     let mut stream = conn;
                     let mut recv_seq = StreamSeqTracker::new();
@@ -113,7 +127,106 @@ mod unix_desktop_tests {
                                 };
                                 serde_json::to_vec(&wt).unwrap_or_default()
                             }
-                            CMD_RUN_LIST | CMD_SESSION_LIST | CMD_PAIR_LIST => b"[]".to_vec(),
+                            CMD_RUN_LIST | CMD_PAIR_LIST => b"[]".to_vec(),
+                            CMD_SESSION_LIST => {
+                                let guard = session_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                if guard.spawned {
+                                    let info = LiveSessionInfo {
+                                        session_id: "sess-1".to_owned(),
+                                        worktree_id: Some("wt-1".to_owned()),
+                                        cwd: "/tmp".to_owned(),
+                                        program: "/bin/sh".to_owned(),
+                                        pid: 4242,
+                                        cols: 120,
+                                        rows: 36,
+                                        last_seq: guard.next_seq,
+                                        alive: guard.alive,
+                                        exit_code: if guard.alive { None } else { Some(0) },
+                                        created_ns: 1,
+                                    };
+                                    serde_json::to_vec(&vec![info]).unwrap_or_default()
+                                } else {
+                                    b"[]".to_vec()
+                                }
+                            }
+                            CMD_SESSION_SPAWN => {
+                                let mut guard = session_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                guard.spawned = true;
+                                guard.alive = true;
+                                let info = LiveSessionInfo {
+                                    session_id: "sess-1".to_owned(),
+                                    worktree_id: Some("wt-1".to_owned()),
+                                    cwd: "/tmp".to_owned(),
+                                    program: "/bin/sh".to_owned(),
+                                    pid: 4242,
+                                    cols: 120,
+                                    rows: 36,
+                                    last_seq: guard.next_seq,
+                                    alive: true,
+                                    exit_code: None,
+                                    created_ns: 1,
+                                };
+                                serde_json::to_vec(&info).unwrap_or_default()
+                            }
+                            CMD_SESSION_WRITE => {
+                                let req: SessionWriteReq = serde_json::from_slice(&env.body_bytes)
+                                    .unwrap_or(SessionWriteReq {
+                                        session_id: "sess-1".to_owned(),
+                                        data_utf8: String::new(),
+                                    });
+                                let mut guard = session_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                guard.next_seq = guard.next_seq.saturating_add(1);
+                                let seq = guard.next_seq;
+                                let echoed = if req.data_utf8.contains("SHARBH_STREAM_OK") {
+                                    "SHARBH_STREAM_OK\n".to_owned()
+                                } else {
+                                    req.data_utf8
+                                };
+                                guard.chunks.push((seq, echoed));
+                                b"{}".to_vec()
+                            }
+                            CMD_SESSION_READ => {
+                                let req: SessionReadReq = serde_json::from_slice(&env.body_bytes)
+                                    .unwrap_or(SessionReadReq {
+                                        session_id: "sess-1".to_owned(),
+                                        after_seq: 0,
+                                        max_bytes: None,
+                                    });
+                                let guard = session_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                let mut out = String::new();
+                                for (seq, text) in &guard.chunks {
+                                    if *seq > req.after_seq {
+                                        out.push_str(text);
+                                    }
+                                }
+                                let resp = SessionReadResp {
+                                    session_id: req.session_id,
+                                    next_seq: guard.next_seq,
+                                    data_utf8: out,
+                                    alive: guard.alive,
+                                    exit_code: if guard.alive { None } else { Some(0) },
+                                };
+                                serde_json::to_vec(&resp).unwrap_or_default()
+                            }
+                            CMD_SESSION_KILL => {
+                                let _req: SessionKillReq = serde_json::from_slice(&env.body_bytes)
+                                    .unwrap_or(SessionKillReq {
+                                        session_id: "sess-1".to_owned(),
+                                    });
+                                let mut guard = session_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                guard.alive = false;
+                                b"{}".to_vec()
+                            }
                             CMD_APPROVAL_LIST => {
                                 let ap = PendingApprovalRecord {
                                     id: "ap-1".to_owned(),
@@ -448,6 +561,52 @@ mod unix_desktop_tests {
             Err(SurfaceError::TvKioskReadOnly)
         ));
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_streams_incremental_pty_output_and_clears_without_replay() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gs");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Sessions);
+        assert!(view.spawn_shell_session().is_ok());
+        assert_eq!(view.selected_session.as_deref(), Some("sess-1"));
+        assert_eq!(view.stream_interval_ms(), Some(50));
+
+        assert!(
+            view.send_session_input("echo SHARBH_STREAM_OK\n".to_owned())
+                .is_ok()
+        );
+        assert!(view.session_output.contains("SHARBH_STREAM_OK"));
+        let cursor_after_first = *view.session_cursors.get("sess-1").unwrap_or(&0);
+        assert!(cursor_after_first >= 1);
+
+        // No new output past cursor -> poll returns Ok(false).
+        assert_eq!(view.poll_selected_session_incremental(), Ok(false));
+
+        // Clear scrollback without rewinding cursor -> cleared lines must not replay.
+        view.clear_selected_session_output();
+        assert!(view.session_output.is_empty());
+        assert_eq!(view.poll_selected_session_incremental(), Ok(false));
+        assert!(view.session_output.is_empty());
+
+        // Subsequent write advances cursor strictly and appends only new output.
+        assert!(view.send_session_input("SECOND_LINE\n".to_owned()).is_ok());
+        let cursor_after_second = *view.session_cursors.get("sess-1").unwrap_or(&0);
+        assert!(cursor_after_second > cursor_after_first);
+        assert!(!view.session_output.contains("SHARBH_STREAM_OK"));
+        assert!(view.session_output.contains("SECOND_LINE"));
+
+        // Pause streaming drops interval to None.
+        assert!(!view.toggle_streaming());
+        assert_eq!(view.stream_interval_ms(), None);
+
+        assert!(view.kill_selected_session().is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
