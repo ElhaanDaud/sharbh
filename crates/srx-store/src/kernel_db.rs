@@ -18,7 +18,7 @@ use srx_kernel::{
 };
 use srx_proto::{PlanItemId, PlanOverlayMismatch};
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -109,10 +109,76 @@ fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
-fn validate_rel_intent_path(rel_path: &str) -> Result<(), KernelError> {
-    if rel_path.trim().is_empty() || rel_path.chars().any(char::is_control) {
+fn canonical_backup_path(db_path: &Path) -> PathBuf {
+    let raw_backup = migration_backup_path(db_path);
+    match (raw_backup.parent(), raw_backup.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                raw_backup
+            }
+        }
+        _ => raw_backup,
+    }
+}
+
+fn validate_migration_backup_path(
+    path: &Path,
+    expected_db_path: Option<&Path>,
+) -> Result<(), KernelError> {
+    if path.as_os_str().is_empty()
+        || path.to_string_lossy().chars().any(char::is_control)
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
         return Err(KernelError::Storage(
-            "file_edit_intents rel_path must be non-empty and free of control chars".to_owned(),
+            "migration backup path is empty, contains control chars, or traverses '..'".to_owned(),
+        ));
+    }
+    let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+        return Err(KernelError::Storage(
+            "migration backup path has invalid filename".to_owned(),
+        ));
+    };
+    if !file_name.ends_with(".pre-v2.bak") {
+        return Err(KernelError::Storage(
+            "migration backup filename must end with '.pre-v2.bak'".to_owned(),
+        ));
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+        && let Ok(parent_meta) = std::fs::symlink_metadata(parent)
+        && (parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir())
+    {
+        // Allow OS root symlinked temp directories (e.g., macOS `/var -> /private/var`)
+        // only when canonicalizing matches the expected backup path below.
+        if expected_db_path.is_none() {
+            return Err(KernelError::Storage(
+                "migration backup parent must be a real directory".to_owned(),
+            ));
+        }
+    }
+    if let Some(db) = expected_db_path {
+        let raw_expected = migration_backup_path(db);
+        let canon_expected = canonical_backup_path(db);
+        if path != raw_expected && path != canon_expected {
+            return Err(KernelError::Storage(format!(
+                "refusing unexpected migration backup path '{}'",
+                path.display()
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_rel_intent_path(rel_path: &str) -> Result<(), KernelError> {
+    if rel_path.trim().is_empty()
+        || rel_path.len() > 1_024
+        || rel_path.contains(':')
+        || rel_path.chars().any(char::is_control)
+    {
+        return Err(KernelError::Storage(
+            "file_edit_intents rel_path must be non-empty, <= 1024 bytes, and free of ':' or control chars".to_owned(),
         ));
     }
     if rel_path.starts_with('/') || rel_path.starts_with('\\') {
@@ -164,6 +230,7 @@ pub struct PlanExecLinkRecord {
 /// Single-writer SQLite adapter for `srx-kernel.db`.
 pub struct KernelStore {
     conn: Mutex<Connection>,
+    db_path: Option<PathBuf>,
     /// Usable host memory budget in bytes (`0` = fail-closed default until probed).
     host_budget_bytes: AtomicU64,
 }
@@ -221,18 +288,7 @@ impl KernelStore {
             if current_ver == KERNEL_V1_USER_VERSION
                 && let Some(path) = db_path
             {
-                let raw_backup = migration_backup_path(path);
-                // Canonicalize parent directory so SQLite SQLITE_OPEN_NOFOLLOW succeeds on macOS `/var -> /private/var`.
-                let backup_path = match (raw_backup.parent(), raw_backup.file_name()) {
-                    (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
-                        if let Ok(canon_parent) = std::fs::canonicalize(parent) {
-                            canon_parent.join(name)
-                        } else {
-                            raw_backup
-                        }
-                    }
-                    _ => raw_backup,
-                };
+                let backup_path = canonical_backup_path(path);
                 if let Ok(meta) = std::fs::symlink_metadata(&backup_path) {
                     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
                         return Err(KernelError::Storage(format!(
@@ -367,7 +423,8 @@ impl KernelStore {
                     let _ = conn.execute_batch("ROLLBACK;");
                     drop(conn);
                     if let (Some(path), Some(backup_path)) = (db_path, backup_path_created)
-                        && backup_path.is_file()
+                        && std::fs::symlink_metadata(&backup_path)
+                            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
                     {
                         let _ = std::fs::remove_file(sidecar_path(path, "-wal"));
                         let _ = std::fs::remove_file(sidecar_path(path, "-shm"));
@@ -383,6 +440,7 @@ impl KernelStore {
         }
         Ok(Self {
             conn: Mutex::new(conn),
+            db_path: db_path.map(Path::to_path_buf),
             host_budget_bytes: AtomicU64::new(0),
         })
     }
@@ -2488,6 +2546,7 @@ impl KernelStore {
             return Ok(false);
         }
         let backup_path = Path::new(&backup_str);
+        validate_migration_backup_path(backup_path, self.db_path.as_deref())?;
         match std::fs::symlink_metadata(backup_path) {
             Ok(meta) => {
                 if meta.file_type().is_symlink() || !meta.file_type().is_file() {

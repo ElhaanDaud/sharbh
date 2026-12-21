@@ -36,6 +36,11 @@ impl AuditStore {
     ///
     /// Rejects missing files, symlinks, non-regular files, and uninitialized or future schemas.
     pub fn open_read_only(path: &Path) -> Result<Self, KernelError> {
+        if path.to_string_lossy().chars().any(char::is_control) {
+            return Err(KernelError::Storage(
+                "audit db path contains control characters".to_owned(),
+            ));
+        }
         let meta = std::fs::symlink_metadata(path)
             .map_err(|e| KernelError::Storage(format!("stat audit db failed: {e}")))?;
         if meta.file_type().is_symlink() || !meta.file_type().is_file() {

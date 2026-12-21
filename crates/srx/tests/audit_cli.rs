@@ -174,3 +174,70 @@ fn audit_cli_verify_tail_scrub_symlink_and_tamper_detection() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn srx_audit_cli_sanitizes_terminal_escapes_and_rejects_bad_ranges_and_traversal() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("sx-ac-san-{nanos}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let db_path = dir.join("srx-audit.db");
+
+    {
+        let store = AuditStore::open(&db_path, BreakerConfig::default())
+            .unwrap_or_else(|e| panic!("open: {e}"));
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::WorkerHealth,
+            actor: "act\x1b[31m\u{202E}or".to_owned(),
+            payload_jcs: "{\"msg\":\"ok\\u001b]52;c;abcd\\u0007\"}".to_owned(),
+            created_ns: 100,
+        };
+        let _ = store
+            .append_idempotent(&entry)
+            .unwrap_or_else(|e| panic!("append: {e}"));
+        // Append a raw ESC OSC sequence directly inside payload_jcs.
+        let osc_entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(2),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::WorkerHealth,
+            actor: "osc".to_owned(),
+            payload_jcs: "hi\x1b]52;c;payload\x07end".to_owned(),
+            created_ns: 101,
+        };
+        let _ = store
+            .append_idempotent(&osc_entry)
+            .unwrap_or_else(|e| panic!("append osc: {e}"));
+    }
+
+    let tail_out = Command::new(srx_bin())
+        .args(["audit", "tail", "--state-dir"])
+        .arg(&dir)
+        .output()
+        .unwrap_or_else(|e| panic!("tail: {e}"));
+    assert!(tail_out.status.success());
+    let text = String::from_utf8_lossy(&tail_out.stdout);
+    assert!(!text.contains('\x1b'), "ESC leaked: {text:?}");
+    assert!(!text.contains('\x07'), "BEL leaked: {text:?}");
+    assert!(!text.contains('\u{202E}'), "BiDi RLO leaked: {text:?}");
+
+    let bad_range = Command::new(srx_bin())
+        .args(["audit", "verify", "--state-dir"])
+        .arg(&dir)
+        .args(["--from-seq", "5", "--to-seq", "2"])
+        .output()
+        .unwrap_or_else(|e| panic!("bad range: {e}"));
+    assert!(!bad_range.status.success());
+
+    let bad_dir = Command::new(srx_bin())
+        .args(["audit", "verify", "--state-dir", "/tmp/../etc"])
+        .output()
+        .unwrap_or_else(|e| panic!("bad dir: {e}"));
+    assert!(!bad_dir.status.success());
+
+    let _ = fs::remove_dir_all(&dir);
+}

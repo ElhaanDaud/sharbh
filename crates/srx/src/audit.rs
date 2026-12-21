@@ -7,7 +7,7 @@ use srx_kernel::{AuditCategory, AuditLedger};
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_store::AuditStore;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Component, PathBuf};
 
 const EXPECTED_AUDIT_TABLES: usize = 7;
 const EXPECTED_AUDIT_TRIGGERS: usize = 14;
@@ -41,6 +41,15 @@ pub enum AuditAction {
 
 fn resolve_audit_db(state_dir: Option<PathBuf>) -> Result<PathBuf, String> {
     let dir = state_dir.unwrap_or_else(default_state_dir);
+    if dir.as_os_str().is_empty()
+        || dir.to_string_lossy().chars().any(char::is_control)
+        || dir.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(format!(
+            "state directory '{}' is empty, contains control characters, or traverses '..'",
+            dir.display()
+        ));
+    }
     let dir_meta = fs::symlink_metadata(&dir)
         .map_err(|e| format!("state directory unavailable ({}): {e}", dir.display()))?;
     if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
@@ -89,6 +98,57 @@ fn hex_lower(bytes: &[u8]) -> String {
     out
 }
 
+fn sanitize_terminal_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                // CSI: ESC [ ... final byte 0x40..=0x7E
+                Some('[') => {
+                    let _ = chars.next();
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                // OSC: ESC ] ... BEL or ST (ESC \)
+                Some(']') => {
+                    let _ = chars.next();
+                    let mut prev_esc = false;
+                    for c in chars.by_ref() {
+                        if c == '\x07' || (prev_esc && c == '\\') {
+                            break;
+                        }
+                        prev_esc = c == '\x1b';
+                    }
+                }
+                _ => {
+                    let _ = chars.next();
+                }
+            }
+            continue;
+        }
+        if matches!(
+            ch,
+            '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{200E}'
+                | '\u{200F}'
+                | '\u{061C}'
+        ) {
+            continue;
+        }
+        match ch {
+            '\r' | '\n' | '\t' => out.push(' '),
+            c if c.is_control() => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
 /// Executes `srx audit <verify|tail>` strictly read-only.
 pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
     match action {
@@ -98,6 +158,16 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             to_seq,
             json,
         } => {
+            if from_seq == 0 {
+                return Err("--from-seq must be >= 1".to_owned());
+            }
+            if let Some(to) = to_seq
+                && to < from_seq
+            {
+                return Err(format!(
+                    "--to-seq ({to}) must be >= --from-seq ({from_seq})"
+                ));
+            }
             let db_path = resolve_audit_db(state_dir)?;
             let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
             let tables = store.table_count().map_err(|e| e.to_string())?;
@@ -148,7 +218,12 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 let actor = matcher.redact(&ev.actor).0;
                 let payload_jcs = matcher.redact(&ev.payload_jcs).0;
                 let cat_label = format!("{:?}", ev.category);
-                lines.push(format!("#{} [{cat_label}] {actor} {payload_jcs}", ev.seq));
+                lines.push(format!(
+                    "#{} [{cat_label}] {} {}",
+                    ev.seq,
+                    sanitize_terminal_text(&actor),
+                    sanitize_terminal_text(&payload_jcs)
+                ));
                 rows.push(json!({
                     "seq": ev.seq,
                     "event_id": ev.event_id.to_string(),

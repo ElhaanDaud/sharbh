@@ -1012,3 +1012,72 @@ fn audit_store_read_only_open_recent_events_and_symlink_rejection() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn store_hardening_binds_migration_backup_path_and_rejects_bad_intent_or_audit_paths() {
+    use rusqlite::params;
+    use srx_store::{FileEditIntentRecord, KernelStore};
+    use std::path::Path;
+
+    // AuditStore::open_read_only rejects control characters.
+    assert!(AuditStore::open_read_only(Path::new("/tmp/bad\naudio.db")).is_err());
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("sx-st-bak-{nanos}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let db_path = dir.join("srx-kernel.db");
+    let victim = dir.join("victim.txt");
+    let victim_bak = dir.join("other.pre-v2.bak");
+    std::fs::write(&victim, b"keep-me").unwrap_or_else(|e| panic!("write victim: {e}"));
+    std::fs::write(&victim_bak, b"keep-bak").unwrap_or_else(|e| panic!("write victim_bak: {e}"));
+
+    let store = KernelStore::open_at(&db_path, 1_000).unwrap_or_else(|e| panic!("open: {e}"));
+
+    // Tampered migration_backup_path pointing outside this DB's own backup must fail closed.
+    let raw_conn = rusqlite::Connection::open(&db_path).unwrap_or_else(|e| panic!("raw open: {e}"));
+    for target in [&victim, &victim_bak] {
+        let t_str = target.to_string_lossy().into_owned();
+        raw_conn
+            .execute(
+                "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('migration_backup_path', ?1)",
+                params![t_str],
+            )
+            .unwrap_or_else(|e| panic!("inject path: {e}"));
+        raw_conn
+            .execute(
+                "INSERT OR REPLACE INTO schema_meta (key, value) VALUES ('migration_completed_ns', '1000')",
+                [],
+            )
+            .unwrap_or_else(|e| panic!("inject ts: {e}"));
+        assert!(store.finalize_migration_backup(20_000_000_000).is_err());
+        assert!(
+            target.exists(),
+            "tampered target deleted: {}",
+            target.display()
+        );
+    }
+    drop(raw_conn);
+
+    // file_edit_intents rejects Windows drive prefix and > 1024-byte rel_path.
+    for bad_rel in ["C:src/lib.rs".to_owned(), "a".repeat(1_025)] {
+        assert!(
+            store
+                .upsert_file_edit_intent(&FileEditIntentRecord {
+                    intent_id: Uuid::now_v7(),
+                    worktree_id: [1u8; 16],
+                    rel_path: bad_rel,
+                    holder_session_id: [2u8; 16],
+                    intent_kind: "Edit".to_owned(),
+                    expires_ns: 200,
+                    created_ns: 100,
+                })
+                .is_err()
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
