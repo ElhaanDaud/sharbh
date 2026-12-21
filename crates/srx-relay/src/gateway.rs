@@ -1,7 +1,7 @@
 //! Authenticated HTTP/1.1, SSE, and RFC 6455 WebSocket gateway bridging `srxd` for Flutter clients.
 
 use crate::RelayError;
-use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, digest};
+use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
     CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
@@ -22,11 +22,16 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Notify;
+use tokio::sync::{Notify, Semaphore};
 
 const MAX_HTTP_HEADER_BYTES: usize = 32 * 1024;
 const MAX_HTTP_BODY_BYTES: usize = 1024 * 1024;
 const MAX_WS_FRAME_BYTES: usize = 256 * 1024;
+const MAX_WS_CONTROL_PAYLOAD: usize = 125;
+const MAX_WS_READ_BUF_BYTES: usize = MAX_WS_FRAME_BYTES + 14;
+const MAX_CONCURRENT_GATEWAY_CONNS: usize = 128;
+const HTTP_READ_TIMEOUT: Duration = Duration::from_secs(10);
+const WS_REAUTH_TICKS: u64 = 375;
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 /// Configuration for the Flutter client HTTP/SSE/WebSocket gateway.
@@ -51,7 +56,7 @@ impl GatewayConfig {
         }
     }
 
-    /// Validates that non-loopback binds require `allow_lan = true`.
+    /// Validates bind address, token non-emptiness, and configured CORS origin syntax.
     pub fn validate(&self) -> Result<(), RelayError> {
         let addr: SocketAddr = self
             .listen_addr
@@ -62,6 +67,20 @@ impl GatewayConfig {
         if !addr.ip().is_loopback() && !self.allow_lan {
             return Err(RelayError::ConfigInvalid {
                 detail: "non-loopback gateway bind requires --allow-lan".to_owned(),
+            });
+        }
+        if let Some(ref tok) = self.bearer_token
+            && tok.trim().is_empty()
+        {
+            return Err(RelayError::ConfigInvalid {
+                detail: "bearer_token must not be empty or whitespace".to_owned(),
+            });
+        }
+        if let Some(ref origin) = self.allowed_origin
+            && !is_valid_configured_origin(origin)
+        {
+            return Err(RelayError::ConfigInvalid {
+                detail: format!("invalid allowed_origin '{origin}'"),
             });
         }
         Ok(())
@@ -76,15 +95,22 @@ pub async fn serve_gateway(
 ) -> Result<(), RelayError> {
     config.validate()?;
     let shared = Arc::new(config);
+    let permits = Arc::new(Semaphore::new(MAX_CONCURRENT_GATEWAY_CONNS));
     loop {
         tokio::select! {
             _ = shutdown.notified() => break,
             res = listener.accept() => {
                 match res {
-                    Ok((stream, _peer)) => {
+                    Ok((mut stream, _peer)) => {
+                        let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
+                            let body = serde_json::json!({ "error": "too many concurrent connections" });
+                            let _ = write_json(&mut stream, 503, "Service Unavailable", &body, None).await;
+                            continue;
+                        };
                         let cfg = Arc::clone(&shared);
                         let stop = Arc::clone(&shutdown);
                         tokio::spawn(async move {
+                            let _permit = permit;
                             let _ = handle_client(stream, cfg, stop).await;
                         });
                     }
@@ -96,6 +122,12 @@ pub async fn serve_gateway(
     Ok(())
 }
 
+enum HttpReadError {
+    TooLarge(String),
+    BadRequest(String),
+    Io(String),
+}
+
 struct HttpRequest {
     method: String,
     path: String,
@@ -104,37 +136,61 @@ struct HttpRequest {
     body: Vec<u8>,
 }
 
-async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, RelayError> {
+async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpReadError> {
     let mut buf = Vec::new();
     let mut tmp = [0u8; 4096];
     let header_end = loop {
         if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            if pos > MAX_HTTP_HEADER_BYTES {
+                return Err(HttpReadError::TooLarge(
+                    "HTTP headers exceed 32 KiB limit".to_owned(),
+                ));
+            }
             break pos;
         }
         if buf.len() > MAX_HTTP_HEADER_BYTES {
-            return Err(RelayError::ConfigInvalid {
-                detail: "HTTP headers exceed 32 KiB limit".to_owned(),
-            });
+            return Err(HttpReadError::TooLarge(
+                "HTTP headers exceed 32 KiB limit".to_owned(),
+            ));
         }
         let n = stream
             .read(&mut tmp)
             .await
-            .map_err(|e| RelayError::Io(e.to_string()))?;
+            .map_err(|e| HttpReadError::Io(e.to_string()))?;
         if n == 0 {
-            return Err(RelayError::Io("client closed before headers".to_owned()));
+            return Err(HttpReadError::Io("client closed before headers".to_owned()));
         }
         buf.extend_from_slice(&tmp[..n]);
     };
 
-    let header_str =
-        std::str::from_utf8(&buf[..header_end]).map_err(|_| RelayError::ConfigInvalid {
-            detail: "HTTP headers are not valid UTF-8".to_owned(),
-        })?;
+    let header_str = std::str::from_utf8(&buf[..header_end])
+        .map_err(|_| HttpReadError::BadRequest("HTTP headers are not valid UTF-8".to_owned()))?;
     let mut lines = header_str.split("\r\n");
-    let req_line = lines.next().unwrap_or_default();
-    let mut parts = req_line.split_whitespace();
-    let method = parts.next().unwrap_or_default().to_ascii_uppercase();
-    let raw_target = parts.next().unwrap_or("/");
+    let req_line = lines
+        .next()
+        .ok_or_else(|| HttpReadError::BadRequest("missing HTTP request line".to_owned()))?;
+    if req_line.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0) {
+        return Err(HttpReadError::BadRequest(
+            "control byte in HTTP request line".to_owned(),
+        ));
+    }
+    let mut parts = req_line.split(' ');
+    let (Some(method_raw), Some(raw_target), Some(version), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(HttpReadError::BadRequest(
+            "malformed HTTP request line".to_owned(),
+        ));
+    };
+    if method_raw.is_empty()
+        || !raw_target.starts_with('/')
+        || (version != "HTTP/1.1" && version != "HTTP/1.0")
+    {
+        return Err(HttpReadError::BadRequest(
+            "invalid HTTP method, target, or version".to_owned(),
+        ));
+    }
+    let method = method_raw.to_ascii_uppercase();
     let (path, query_str) = match raw_target.split_once('?') {
         Some((p, q)) => (p.to_owned(), Some(q)),
         None => (raw_target.to_owned(), None),
@@ -150,24 +206,50 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, RelayE
 
     let mut headers = BTreeMap::new();
     let mut content_len = 0usize;
+    let mut seen_content_length = false;
     for line in lines {
-        if let Some((k, v)) = line.split_once(':') {
-            let key = k.trim().to_ascii_lowercase();
-            let val = v.trim().to_owned();
-            if key == "content-length" {
-                content_len = val
-                    .parse::<usize>()
-                    .map_err(|_| RelayError::ConfigInvalid {
-                        detail: "invalid Content-Length".to_owned(),
-                    })?;
-                if content_len > MAX_HTTP_BODY_BYTES {
-                    return Err(RelayError::ConfigInvalid {
-                        detail: "HTTP body exceeds 1 MiB limit".to_owned(),
-                    });
-                }
-            }
-            headers.insert(key, val);
+        let Some((k, v)) = line.split_once(':') else {
+            return Err(HttpReadError::BadRequest(
+                "malformed HTTP header line".to_owned(),
+            ));
+        };
+        let key = k.trim().to_ascii_lowercase();
+        let val = v.trim();
+        if key.is_empty()
+            || key.bytes().any(|b| b <= 0x20 || b == 0x7F)
+            || val.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7F)
+        {
+            return Err(HttpReadError::BadRequest(
+                "invalid HTTP header name or value".to_owned(),
+            ));
         }
+        if key == "transfer-encoding" {
+            return Err(HttpReadError::BadRequest(
+                "Transfer-Encoding is not supported".to_owned(),
+            ));
+        }
+        if key == "content-length" {
+            if seen_content_length {
+                return Err(HttpReadError::BadRequest(
+                    "duplicate Content-Length header".to_owned(),
+                ));
+            }
+            seen_content_length = true;
+            if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(HttpReadError::BadRequest(
+                    "invalid Content-Length".to_owned(),
+                ));
+            }
+            content_len = val
+                .parse::<usize>()
+                .map_err(|_| HttpReadError::BadRequest("invalid Content-Length".to_owned()))?;
+            if content_len > MAX_HTTP_BODY_BYTES {
+                return Err(HttpReadError::TooLarge(
+                    "HTTP body exceeds 1 MiB limit".to_owned(),
+                ));
+            }
+        }
+        headers.insert(key, val.to_owned());
     }
 
     let mut body = buf[header_end + 4..].to_vec();
@@ -175,15 +257,17 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, RelayE
         let n = stream
             .read(&mut tmp)
             .await
-            .map_err(|e| RelayError::Io(e.to_string()))?;
+            .map_err(|e| HttpReadError::Io(e.to_string()))?;
         if n == 0 {
-            break;
+            return Err(HttpReadError::BadRequest(
+                "truncated HTTP request body".to_owned(),
+            ));
         }
         body.extend_from_slice(&tmp[..n]);
         if body.len() > MAX_HTTP_BODY_BYTES {
-            return Err(RelayError::ConfigInvalid {
-                detail: "HTTP body exceeds 1 MiB limit".to_owned(),
-            });
+            return Err(HttpReadError::TooLarge(
+                "HTTP body exceeds 1 MiB limit".to_owned(),
+            ));
         }
     }
     body.truncate(content_len);
@@ -202,7 +286,27 @@ async fn handle_client(
     config: Arc<GatewayConfig>,
     shutdown: Arc<Notify>,
 ) -> Result<(), RelayError> {
-    let req = read_http_request(&mut stream).await?;
+    let req = match tokio::time::timeout(HTTP_READ_TIMEOUT, read_http_request(&mut stream)).await {
+        Ok(Ok(req)) => req,
+        Ok(Err(HttpReadError::TooLarge(detail))) => {
+            let err = serde_json::json!({ "error": detail });
+            let _ = write_json(&mut stream, 413, "Payload Too Large", &err, None).await;
+            return Err(RelayError::ConfigInvalid { detail });
+        }
+        Ok(Err(HttpReadError::BadRequest(detail))) => {
+            let err = serde_json::json!({ "error": detail });
+            let _ = write_json(&mut stream, 400, "Bad Request", &err, None).await;
+            return Err(RelayError::ConfigInvalid { detail });
+        }
+        Ok(Err(HttpReadError::Io(detail))) => {
+            return Err(RelayError::Io(detail));
+        }
+        Err(_) => {
+            let err = serde_json::json!({ "error": "request timeout" });
+            let _ = write_json(&mut stream, 408, "Request Timeout", &err, None).await;
+            return Err(RelayError::Io("HTTP read timed out".to_owned()));
+        }
+    };
     let origin = cors_origin(&config, req.headers.get("origin").map(String::as_str));
 
     if req.method == "OPTIONS" {
@@ -230,19 +334,39 @@ async fn handle_client(
     }
 
     if req.method == "GET" && req.path == "/api/v1/events/sse" {
-        return handle_sse(stream, config, shutdown, origin.as_deref()).await;
+        return handle_sse(stream, config, shutdown, origin.as_deref(), token).await;
     }
 
     if req.method == "GET" && req.path == "/api/v1/sessions/ws" {
+        if req.headers.contains_key("origin") && origin.is_none() {
+            let err = serde_json::json!({ "error": "untrusted WebSocket origin" });
+            return write_json(&mut stream, 403, "Forbidden", &err, None).await;
+        }
+        let upgrade_ok = req
+            .headers
+            .get("upgrade")
+            .is_some_and(|v| v.eq_ignore_ascii_case("websocket"));
+        let conn_ok = req.headers.get("connection").is_some_and(|v| {
+            v.split(',')
+                .any(|tok| tok.trim().eq_ignore_ascii_case("upgrade"))
+        });
+        let version_ok = req
+            .headers
+            .get("sec-websocket-version")
+            .is_some_and(|v| v.trim() == "13");
         let Some(ws_key) = req.headers.get("sec-websocket-key").cloned() else {
             let err = serde_json::json!({ "error": "missing Sec-WebSocket-Key" });
             return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
         };
+        if !upgrade_ok || !conn_ok || !version_ok || !is_valid_ws_key(&ws_key) {
+            let err = serde_json::json!({ "error": "invalid WebSocket upgrade headers" });
+            return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
+        }
         let Some(session_id) = req.query.get("id").cloned().filter(|s| !s.is_empty()) else {
             let err = serde_json::json!({ "error": "missing session id query parameter" });
             return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
         };
-        return handle_ws(stream, config, shutdown, &ws_key, session_id).await;
+        return handle_ws(stream, config, shutdown, &ws_key, session_id, token).await;
     }
 
     let (cmd, payload) = match route_rest(&req) {
@@ -338,16 +462,19 @@ async fn is_token_authorized(config: &GatewayConfig, presented: &str) -> bool {
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
         .unwrap_or(0);
-    pairs.iter().any(|p| {
-        !p.revoked && p.expires_ns >= now_ns && constant_time_str_eq(presented, &p.ticket_code)
-    })
+    let mut matched = false;
+    for p in &pairs {
+        let eq = constant_time_str_eq(presented, &p.ticket_code);
+        let active = !p.revoked && p.expires_ns >= now_ns;
+        matched |= active && eq;
+    }
+    matched
 }
 
 fn constant_time_str_eq(a: &str, b: &str) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    bool::from(a.as_bytes().ct_eq(b.as_bytes()))
+    let da = digest(&SHA256, a.as_bytes());
+    let db = digest(&SHA256, b.as_bytes());
+    bool::from(da.as_ref().ct_eq(db.as_ref()))
 }
 
 async fn handle_sse(
@@ -355,12 +482,13 @@ async fn handle_sse(
     config: Arc<GatewayConfig>,
     shutdown: Arc<Notify>,
     origin: Option<&str>,
+    token: String,
 ) -> Result<(), RelayError> {
     let cors_hdr = origin
-        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\n"))
+        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\nVary: Origin\r\n"))
         .unwrap_or_default();
     let headers = format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: keep-alive\r\n{cors_hdr}\r\n"
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nConnection: keep-alive\r\n{cors_hdr}\r\n"
     );
     stream
         .write_all(headers.as_bytes())
@@ -382,6 +510,9 @@ async fn handle_sse(
             _ = shutdown.notified() => break,
             _ = interval.tick() => {
                 tick_count = tick_count.saturating_add(1);
+                if tick_count.is_multiple_of(15) && !is_token_authorized(&config, &token).await {
+                    break;
+                }
                 let snap = build_snapshot(&config.state_dir).await;
                 if snap != last_snapshot {
                     let frame = format!("event: snapshot\ndata: {snap}\n\n");
@@ -433,12 +564,22 @@ pub fn compute_websocket_accept(client_key: &str) -> String {
     base64_encode(sum.as_ref())
 }
 
+fn is_valid_ws_key(key: &str) -> bool {
+    let bytes = key.as_bytes();
+    bytes.len() == 24
+        && bytes.ends_with(b"==")
+        && bytes[..22]
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || *b == b'+' || *b == b'/')
+}
+
 async fn handle_ws(
     mut stream: TcpStream,
     config: Arc<GatewayConfig>,
     shutdown: Arc<Notify>,
     ws_key: &str,
     session_id: String,
+    token: String,
 ) -> Result<(), RelayError> {
     let accept = compute_websocket_accept(ws_key);
     let handshake = format!(
@@ -450,6 +591,7 @@ async fn handle_ws(
         .map_err(|e| RelayError::Io(e.to_string()))?;
 
     let mut after_seq = 0u64;
+    let mut ws_ticks = 0u64;
     let mut poll = tokio::time::interval(Duration::from_millis(40));
     let mut read_buf = Vec::new();
     let mut tmp = [0u8; 4096];
@@ -461,6 +603,13 @@ async fn handle_ws(
                 break;
             }
             _ = poll.tick() => {
+                ws_ticks = ws_ticks.saturating_add(1);
+                if ws_ticks.is_multiple_of(WS_REAUTH_TICKS)
+                    && !is_token_authorized(&config, &token).await
+                {
+                    let _ = write_ws_frame(&mut stream, 0x8, &1008u16.to_be_bytes()).await;
+                    break;
+                }
                 let req_bytes = match serde_json::to_vec(&SessionReadReq {
                     session_id: session_id.clone(),
                     after_seq,
@@ -485,8 +634,22 @@ async fn handle_ws(
                 if n == 0 {
                     break;
                 }
+                if read_buf.len().saturating_add(n) > MAX_WS_READ_BUF_BYTES {
+                    let _ = write_ws_frame(&mut stream, 0x8, &1009u16.to_be_bytes()).await;
+                    break;
+                }
                 read_buf.extend_from_slice(&tmp[..n]);
-                while let Some((opcode, payload, consumed)) = parse_ws_frame(&read_buf)? {
+                loop {
+                    let parsed = match parse_ws_frame(&read_buf) {
+                        Ok(opt) => opt,
+                        Err(_) => {
+                            let _ = write_ws_frame(&mut stream, 0x8, &1002u16.to_be_bytes()).await;
+                            return Ok(());
+                        }
+                    };
+                    let Some((opcode, payload, consumed)) = parsed else {
+                        break;
+                    };
                     read_buf.drain(..consumed);
                     match opcode {
                         0x1 => {
@@ -560,8 +723,24 @@ fn parse_ws_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, RelayError
     if buf.len() < 2 {
         return Ok(None);
     }
+    let fin = (buf[0] & 0x80) != 0;
+    if (buf[0] & 0x70) != 0 {
+        return Err(RelayError::ConfigInvalid {
+            detail: "WebSocket reserved bits must be zero".to_owned(),
+        });
+    }
     let opcode = buf[0] & 0x0f;
+    if !matches!(opcode, 0x0 | 0x1 | 0x2 | 0x8 | 0x9 | 0xA) {
+        return Err(RelayError::ConfigInvalid {
+            detail: format!("unsupported WebSocket opcode {opcode:#x}"),
+        });
+    }
     let masked = (buf[1] & 0x80) != 0;
+    if !masked {
+        return Err(RelayError::ConfigInvalid {
+            detail: "client WebSocket frames must be masked".to_owned(),
+        });
+    }
     let len_code = (buf[1] & 0x7f) as usize;
     let mut offset = 2usize;
     let payload_len = if len_code <= 125 {
@@ -576,6 +755,11 @@ fn parse_ws_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, RelayError
         if buf.len() < 10 {
             return Ok(None);
         }
+        if (buf[2] & 0x80) != 0 {
+            return Err(RelayError::ConfigInvalid {
+                detail: "WebSocket 64-bit length MSB must be zero".to_owned(),
+            });
+        }
         offset = 10;
         let len_u64 = u64::from_be_bytes([
             buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], buf[8], buf[9],
@@ -584,24 +768,24 @@ fn parse_ws_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, RelayError
             detail: "WebSocket frame length overflow".to_owned(),
         })?
     };
+    if opcode >= 0x8 && (!fin || payload_len > MAX_WS_CONTROL_PAYLOAD) {
+        return Err(RelayError::ConfigInvalid {
+            detail: "invalid WebSocket control frame".to_owned(),
+        });
+    }
     if payload_len > MAX_WS_FRAME_BYTES {
         return Err(RelayError::ConfigInvalid {
             detail: "WebSocket frame exceeds 256 KiB limit".to_owned(),
         });
     }
-    let mask_bytes = if masked { 4 } else { 0 };
-    let total = offset
-        .saturating_add(mask_bytes)
-        .saturating_add(payload_len);
+    let total = offset.saturating_add(4).saturating_add(payload_len);
     if buf.len() < total {
         return Ok(None);
     }
-    let mut payload = buf[offset + mask_bytes..total].to_vec();
-    if masked {
-        let mask = &buf[offset..offset + 4];
-        for (i, b) in payload.iter_mut().enumerate() {
-            *b ^= mask[i % 4];
-        }
+    let mut payload = buf[offset + 4..total].to_vec();
+    let mask = &buf[offset..offset + 4];
+    for (i, b) in payload.iter_mut().enumerate() {
+        *b ^= mask[i % 4];
     }
     Ok(Some((opcode, payload, total)))
 }
@@ -631,16 +815,58 @@ async fn daemon_rpc(
     ))
 }
 
+fn is_valid_configured_origin(origin: &str) -> bool {
+    if origin.is_empty() || origin == "*" || origin.bytes().any(|b| b <= 0x20 || b == 0x7F) {
+        return false;
+    }
+    let Some(rest) = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    !rest.is_empty() && !rest.bytes().any(|b| matches!(b, b'/' | b'?' | b'#' | b'@'))
+}
+
+fn is_strict_loopback_origin(origin: &str) -> bool {
+    if origin.bytes().any(|b| b <= 0x20 || b == 0x7F) {
+        return false;
+    }
+    let Some(rest) = origin
+        .strip_prefix("http://")
+        .or_else(|| origin.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    let tail = if let Some(t) = rest.strip_prefix("localhost") {
+        t
+    } else if let Some(t) = rest.strip_prefix("127.0.0.1") {
+        t
+    } else if let Some(t) = rest.strip_prefix("[::1]") {
+        t
+    } else {
+        return false;
+    };
+    if tail.is_empty() {
+        return true;
+    }
+    let Some(port_str) = tail.strip_prefix(':') else {
+        return false;
+    };
+    (1..=5).contains(&port_str.len())
+        && port_str.bytes().all(|b| b.is_ascii_digit())
+        && port_str.parse::<u16>().is_ok_and(|p| p >= 1)
+}
+
 fn cors_origin(config: &GatewayConfig, req_origin: Option<&str>) -> Option<String> {
     if let Some(configured) = &config.allowed_origin {
-        return Some(configured.clone());
+        if is_valid_configured_origin(configured) && req_origin == Some(configured.as_str()) {
+            return Some(configured.clone());
+        }
+        return None;
     }
     let origin = req_origin?;
-    if origin.starts_with("http://127.0.0.1")
-        || origin.starts_with("http://localhost")
-        || origin.starts_with("https://127.0.0.1")
-        || origin.starts_with("https://localhost")
-    {
+    if is_strict_loopback_origin(origin) {
         return Some(origin.to_owned());
     }
     None
@@ -651,10 +877,10 @@ async fn write_cors_preflight(
     origin: Option<&str>,
 ) -> Result<(), RelayError> {
     let origin_hdr = origin
-        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\n"))
+        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\nVary: Origin\r\n"))
         .unwrap_or_default();
     let resp = format!(
-        "HTTP/1.1 204 No Content\r\n{origin_hdr}Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 204 No Content\r\n{origin_hdr}Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     );
     stream
         .write_all(resp.as_bytes())
@@ -681,10 +907,10 @@ async fn write_raw_json(
     origin: Option<&str>,
 ) -> Result<(), RelayError> {
     let origin_hdr = origin
-        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\n"))
+        .map(|o| format!("Access-Control-Allow-Origin: {o}\r\nVary: Origin\r\n"))
         .unwrap_or_default();
     let header = format!(
-        "HTTP/1.1 {code} {reason}\r\nContent-Type: application/json\r\n{origin_hdr}Content-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {code} {reason}\r\nContent-Type: application/json\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n{origin_hdr}Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream

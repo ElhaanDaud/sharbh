@@ -18,21 +18,19 @@ fn print_help() {
     println!("  srx-relay serve [--config <path>] [--dry-run]");
     println!("  srx-relay bridge [--egress airgap|lan|relay] [--dry-run]");
     println!(
-        "  srx-relay gateway --state-dir <path> [--listen 127.0.0.1:7840] [--token <tok>] [--allow-lan] [--dry-run]"
+        "  srx-relay gateway --state-dir <path> [--listen 127.0.0.1:7840] [--token <tok>] [--allowed-origin <origin>] [--allow-lan] [--dry-run]"
     );
     println!("  srx-relay --config <path>");
     println!("  srx-relay --help");
     println!("  srx-relay --version");
 }
 
-fn parse_flag_value(args: &[String], flag: &str) -> Option<String> {
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        if arg == flag {
-            return iter.next().cloned();
-        }
-    }
-    None
+fn next_flag_value(args: &[String], idx: &mut usize, flag: &str) -> Result<String, String> {
+    let Some(val) = args.get(*idx + 1) else {
+        return Err(format!("missing value for {flag}"));
+    };
+    *idx += 1;
+    Ok(val.clone())
 }
 
 #[tokio::main]
@@ -47,11 +45,11 @@ async fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let dry_run = args.iter().any(|a| a == "--dry-run");
-    let mode = match args.first().map(String::as_str) {
-        Some("bridge") => "bridge",
-        Some("gateway") => "gateway",
-        Some("serve") | Some("--config") | None => "serve",
+    let (mode, rest) = match args.first().map(String::as_str) {
+        Some("bridge") => ("bridge", &args[1..]),
+        Some("gateway") => ("gateway", &args[1..]),
+        Some("serve") => ("serve", &args[1..]),
+        Some("--config") | Some("--dry-run") | None => ("serve", args.as_slice()),
         Some(other) => {
             eprintln!("error: unknown command '{other}'");
             print_help();
@@ -60,19 +58,58 @@ async fn main() -> ExitCode {
     };
 
     if mode == "gateway" {
-        let state_dir = parse_flag_value(&args, "--state-dir")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(".srx/daemon"));
-        let listen_addr =
-            parse_flag_value(&args, "--listen").unwrap_or_else(|| "127.0.0.1:7840".to_owned());
-        let bearer_token = parse_flag_value(&args, "--token");
-        let allow_lan = args.iter().any(|a| a == "--allow-lan");
+        let mut state_dir = PathBuf::from(".srx/daemon");
+        let mut listen_addr = "127.0.0.1:7840".to_owned();
+        let mut bearer_token = None;
+        let mut allowed_origin = None;
+        let mut allow_lan = false;
+        let mut dry_run = false;
+        let mut i = 0usize;
+        while i < rest.len() {
+            match rest[i].as_str() {
+                "--state-dir" => match next_flag_value(rest, &mut i, "--state-dir") {
+                    Ok(v) => state_dir = PathBuf::from(v),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--listen" => match next_flag_value(rest, &mut i, "--listen") {
+                    Ok(v) => listen_addr = v,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--token" => match next_flag_value(rest, &mut i, "--token") {
+                    Ok(v) => bearer_token = Some(v),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--allowed-origin" => match next_flag_value(rest, &mut i, "--allowed-origin") {
+                    Ok(v) => allowed_origin = Some(v),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--allow-lan" => allow_lan = true,
+                "--dry-run" => dry_run = true,
+                other => {
+                    eprintln!("error: unknown gateway option '{other}'");
+                    return ExitCode::FAILURE;
+                }
+            }
+            i += 1;
+        }
         let cfg = GatewayConfig {
             listen_addr: listen_addr.clone(),
             state_dir,
             bearer_token,
             allow_lan,
-            allowed_origin: None,
+            allowed_origin,
         };
         if let Err(e) = cfg.validate() {
             eprintln!("error: {e}");
@@ -100,7 +137,26 @@ async fn main() -> ExitCode {
     }
 
     if mode == "bridge" {
-        let egress = parse_flag_value(&args, "--egress").unwrap_or_else(|| "airgap".to_owned());
+        let mut egress = "airgap".to_owned();
+        let mut dry_run = false;
+        let mut i = 0usize;
+        while i < rest.len() {
+            match rest[i].as_str() {
+                "--egress" => match next_flag_value(rest, &mut i, "--egress") {
+                    Ok(v) => egress = v,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--dry-run" => dry_run = true,
+                other => {
+                    eprintln!("error: unknown bridge option '{other}'");
+                    return ExitCode::FAILURE;
+                }
+            }
+            i += 1;
+        }
         if !matches!(egress.as_str(), "airgap" | "lan" | "relay") {
             eprintln!("error: invalid --egress value '{egress}' (expected airgap, lan, or relay)");
             return ExitCode::FAILURE;
@@ -113,8 +169,28 @@ async fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
 
-    let config = match parse_flag_value(&args, "--config") {
-        Some(path) => match RelayConfig::load_file(&PathBuf::from(path)) {
+    let mut config_path = None;
+    let mut dry_run = false;
+    let mut i = 0usize;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "--config" => match next_flag_value(rest, &mut i, "--config") {
+                Ok(v) => config_path = Some(PathBuf::from(v)),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            },
+            "--dry-run" => dry_run = true,
+            other => {
+                eprintln!("error: unknown serve option '{other}'");
+                return ExitCode::FAILURE;
+            }
+        }
+        i += 1;
+    }
+    let config = match config_path {
+        Some(path) => match RelayConfig::load_file(&path) {
             Ok(c) => c,
             Err(e) => {
                 eprintln!("error: {e}");

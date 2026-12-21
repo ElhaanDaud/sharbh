@@ -336,4 +336,209 @@ mod unix_gateway_tests {
         let _ = srv.await;
         let _ = std::fs::remove_dir_all(&state_dir);
     }
+
+    #[tokio::test]
+    async fn gateway_security_hardening_cors_smuggling_ws_and_config() {
+        let state_dir = temp_dir("harden");
+
+        // Config validation rejects empty bearer tokens, wildcard origin, and CRLF origins.
+        let mut bad_tok = GatewayConfig::loopback(state_dir.clone());
+        bad_tok.bearer_token = Some("   ".to_owned());
+        assert!(bad_tok.validate().is_err());
+
+        let mut bad_star = GatewayConfig::loopback(state_dir.clone());
+        bad_star.allowed_origin = Some("*".to_owned());
+        assert!(bad_star.validate().is_err());
+
+        let mut bad_crlf = GatewayConfig::loopback(state_dir.clone());
+        bad_crlf.allowed_origin = Some("https://app.example\r\nX-Evil: 1".to_owned());
+        assert!(bad_crlf.validate().is_err());
+
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let read_sent = Arc::new(Mutex::new(false));
+        spawn_mock_srxd(state_dir.clone(), Arc::clone(&writes), read_sent);
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind http: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("addr: {e}"))
+            .port();
+        let mut cfg = GatewayConfig::loopback(state_dir.clone());
+        cfg.listen_addr = format!("127.0.0.1:{port}");
+        cfg.bearer_token = Some("secret-tok".to_owned());
+        let shutdown = Arc::new(Notify::new());
+        let srv = tokio::spawn(serve_gateway(cfg, listener, Arc::clone(&shutdown)));
+
+        // Strict CORS: allow exact loopback origin with Vary: Origin and security headers.
+        let good_cors = http_call(
+            port,
+            "GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost:3000\r\n\r\n",
+        )
+        .await;
+        assert!(good_cors.starts_with("HTTP/1.1 200 OK"), "good={good_cors}");
+        assert!(
+            good_cors.contains("Access-Control-Allow-Origin: http://localhost:3000\r\n"),
+            "good={good_cors}"
+        );
+        assert!(good_cors.contains("Vary: Origin\r\n"), "good={good_cors}");
+        assert!(
+            good_cors.contains("X-Content-Type-Options: nosniff\r\n"),
+            "good={good_cors}"
+        );
+        assert!(
+            good_cors.contains("Cache-Control: no-store\r\n"),
+            "good={good_cors}"
+        );
+
+        // Reject lookalike loopback origins.
+        for evil in [
+            "http://localhost.evil.com",
+            "http://127.0.0.1.attacker.io",
+            "http://localhost@evil.com",
+        ] {
+            let resp = http_call(
+                port,
+                &format!(
+                    "OPTIONS /api/v1/status HTTP/1.1\r\nHost: localhost\r\nOrigin: {evil}\r\n\r\n"
+                ),
+            )
+            .await;
+            assert!(
+                !resp.contains("Access-Control-Allow-Origin"),
+                "evil origin reflected ({evil}): {resp}"
+            );
+        }
+
+        // HTTP smuggling guards: Transfer-Encoding and duplicate Content-Length rejected.
+        let te_resp = http_call(
+            port,
+            "POST /api/v1/runs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n{}",
+        )
+        .await;
+        assert!(
+            te_resp.starts_with("HTTP/1.1 400 Bad Request"),
+            "te={te_resp}"
+        );
+
+        let dup_cl = http_call(
+            port,
+            "POST /api/v1/runs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}",
+        )
+        .await;
+        assert!(
+            dup_cl.starts_with("HTTP/1.1 400 Bad Request"),
+            "dup_cl={dup_cl}"
+        );
+
+        // Truncated body on EOF fails closed with 400 Bad Request.
+        let mut trunc_stream = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("trunc connect: {e}"));
+        trunc_stream
+            .write_all(
+                b"POST /api/v1/runs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\nContent-Length: 50\r\n\r\n{}",
+            )
+            .await
+            .unwrap_or_else(|e| panic!("trunc write: {e}"));
+        trunc_stream
+            .shutdown()
+            .await
+            .unwrap_or_else(|e| panic!("trunc shutdown: {e}"));
+        let mut trunc_bytes = Vec::new();
+        let _ = trunc_stream.read_to_end(&mut trunc_bytes).await;
+        let trunc = String::from_utf8_lossy(&trunc_bytes);
+        assert!(
+            trunc.starts_with("HTTP/1.1 400 Bad Request"),
+            "trunc={trunc}"
+        );
+
+        // CSWSH: untrusted WebSocket origin returns 403 Forbidden.
+        let client_key = "dGhlIHNhbXBsZSBub25jZQ==";
+        let cswsh = http_call(
+            port,
+            &format!(
+                "GET /api/v1/sessions/ws?id=sess-1&token=secret-tok HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost.evil.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {client_key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(cswsh.starts_with("HTTP/1.1 403 Forbidden"), "cswsh={cswsh}");
+
+        // Missing Upgrade: websocket or invalid Sec-WebSocket-Key returns 400.
+        let no_upg = http_call(
+            port,
+            &format!(
+                "GET /api/v1/sessions/ws?id=sess-1&token=secret-tok HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {client_key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ),
+        )
+        .await;
+        assert!(
+            no_upg.starts_with("HTTP/1.1 400 Bad Request"),
+            "no_upg={no_upg}"
+        );
+
+        let bad_key = http_call(
+            port,
+            "GET /api/v1/sessions/ws?id=sess-1&token=secret-tok HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: short\r\nSec-WebSocket-Version: 13\r\n\r\n",
+        )
+        .await;
+        assert!(
+            bad_key.starts_with("HTTP/1.1 400 Bad Request"),
+            "bad_key={bad_key}"
+        );
+
+        // Unmasked client WebSocket frame triggers protocol close (1002) and never writes to PTY.
+        let mut ws = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("ws connect: {e}"));
+        let upgrade = format!(
+            "GET /api/v1/sessions/ws?id=sess-1&token=secret-tok HTTP/1.1\r\nHost: localhost\r\nOrigin: http://localhost:3000\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {client_key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        );
+        ws.write_all(upgrade.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("ws write: {e}"));
+        let mut ws_buf = vec![0u8; 1024];
+        let mut acc = Vec::new();
+        loop {
+            let n = tokio::time::timeout(Duration::from_secs(2), ws.read(&mut ws_buf))
+                .await
+                .unwrap_or_else(|_| panic!("ws header timeout"))
+                .unwrap_or_else(|e| panic!("ws read: {e}"));
+            acc.extend_from_slice(&ws_buf[..n]);
+            if acc.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        assert!(String::from_utf8_lossy(&acc).starts_with("HTTP/1.1 101 Switching Protocols"));
+        // Send UNMASKED text frame "evil\n" (FIN=1, opcode=1, MASK=0, len=5).
+        let unmasked = b"\x81\x05evil\n";
+        ws.write_all(unmasked)
+            .await
+            .unwrap_or_else(|e| panic!("ws unmasked send: {e}"));
+        let mut saw_close = false;
+        for _ in 0..10 {
+            let n = tokio::time::timeout(Duration::from_secs(2), ws.read(&mut ws_buf))
+                .await
+                .unwrap_or_else(|_| panic!("ws close timeout"))
+                .unwrap_or_else(|e| panic!("ws close read: {e}"));
+            if n == 0 {
+                saw_close = true;
+                break;
+            }
+            if ws_buf[..n].contains(&0x88) {
+                saw_close = true;
+                break;
+            }
+        }
+        assert!(saw_close, "expected close frame on unmasked client frame");
+        assert!(
+            writes.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
+            "unmasked frame must not forward to CMD_SESSION_WRITE"
+        );
+
+        shutdown.notify_waiters();
+        let _ = srv.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+    }
 }
