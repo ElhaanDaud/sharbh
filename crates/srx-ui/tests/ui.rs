@@ -1383,3 +1383,46 @@ fn srx_media_capability_tokens_and_plan_part_view_culling() {
     assert!(start.elapsed().as_millis() < 25);
     assert!(frame.culled_nodes > 50);
 }
+
+#[test]
+fn srx_media_hardening_redacts_debug_rejects_zero_key_bad_mime_and_len_mismatch() {
+    use srx_ui::{MediaStreamError, MediaStreamRegistry};
+
+    let reg_debug = format!("{:?}", MediaStreamRegistry::new([0xAB; 32]));
+    assert!(reg_debug.contains("[REDACTED]"));
+    assert!(!reg_debug.contains("171"));
+
+    let mut zero_reg = MediaStreamRegistry::new([0u8; 32]);
+    assert!(matches!(
+        zero_reg.issue_token("assets/clip.mp4", "video/mp4", 16, 1_000),
+        Err(MediaStreamError::InvalidMac)
+    ));
+
+    let mut reg = MediaStreamRegistry::new([0x42; 32]);
+    assert!(matches!(
+        reg.issue_token("assets/clip.mp4", "video/mp4\r\nX-Inject: 1", 16, 1_000),
+        Err(MediaStreamError::InvalidMimeType)
+    ));
+    assert!(matches!(
+        reg.issue_token("assets\\clip.mp4", "video/mp4", 16, 1_000),
+        Err(MediaStreamError::UnsafePath { .. })
+    ));
+    assert!(matches!(
+        reg.issue_token("assets/./clip.mp4", "video/mp4", 16, 1_000),
+        Err(MediaStreamError::UnsafePath { .. })
+    ));
+
+    let payload = b"0123456789abcdef";
+    let tok = reg
+        .issue_token("assets/clip.mp4", "video/mp4", payload.len() as u64, 1_000)
+        .unwrap_or_else(|e| panic!("issue: {e}"));
+    let uri = format!("srx-media://{}/assets/clip.mp4", tok.token_id);
+    assert!(matches!(
+        zero_reg.serve_slice(&uri, &tok, "bytes=0-3", 500, payload),
+        Err(MediaStreamError::InvalidMac)
+    ));
+    assert!(matches!(
+        reg.serve_slice(&uri, &tok, "bytes=0-3", 500, b"short"),
+        Err(MediaStreamError::ScopeMismatch)
+    ));
+}

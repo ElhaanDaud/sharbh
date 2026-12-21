@@ -10,6 +10,8 @@ use thiserror::Error;
 pub const MAX_MEDIA_CHUNK_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum addressable file size for a `srx-media://` grant (`512 MiB`).
 pub const MAX_MEDIA_FILE_BYTES: u64 = 512 * 1024 * 1024;
+const MAX_MEDIA_PATH_BYTES: usize = 1_024;
+const MAX_MIME_TYPE_BYTES: usize = 128;
 
 /// Scoped per-file capability grant for `srx-media://<token_id>/<rel_path>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +50,8 @@ pub enum MediaStreamError {
     UnsafePath { path: String },
     #[error("invalid srx-media:// URI")]
     InvalidUri,
+    #[error("invalid media MIME type")]
+    InvalidMimeType,
     #[error("capability token scope mismatch")]
     ScopeMismatch,
     #[error("capability token MAC verification failed")]
@@ -63,10 +67,26 @@ pub enum MediaStreamError {
 }
 
 /// Issues and verifies scoped `srx-media://` capability tokens without filesystem traversal.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct MediaStreamRegistry {
     signing_key: [u8; 32],
     next_id: u64,
+}
+
+impl std::fmt::Debug for MediaStreamRegistry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MediaStreamRegistry")
+            .field("signing_key", &"[REDACTED]")
+            .field("next_id", &self.next_id)
+            .finish()
+    }
+}
+
+impl Drop for MediaStreamRegistry {
+    fn drop(&mut self) {
+        self.signing_key.fill(0);
+        std::hint::black_box(&self.signing_key);
+    }
 }
 
 impl MediaStreamRegistry {
@@ -86,12 +106,20 @@ impl MediaStreamRegistry {
         file_len: u64,
         expires_at_ns: u64,
     ) -> Result<MediaCapabilityToken, MediaStreamError> {
+        if self.signing_key == [0u8; 32] {
+            return Err(MediaStreamError::InvalidMac);
+        }
         validate_safe_rel_path(rel_path)?;
+        validate_mime_type(mime_type)?;
         if file_len > MAX_MEDIA_FILE_BYTES {
             return Err(MediaStreamError::FileTooLarge);
         }
+        let next = self
+            .next_id
+            .checked_add(1)
+            .ok_or(MediaStreamError::ScopeMismatch)?;
         let token_id = format!("m{}", self.next_id);
-        self.next_id = self.next_id.saturating_add(1);
+        self.next_id = next;
         let mac = compute_token_mac(
             &self.signing_key,
             &token_id,
@@ -119,13 +147,23 @@ impl MediaStreamRegistry {
         now_ns: u64,
         file_bytes: &[u8],
     ) -> Result<MediaRangeResponse, MediaStreamError> {
+        if self.signing_key == [0u8; 32] {
+            return Err(MediaStreamError::InvalidMac);
+        }
         let Some(rest) = uri.strip_prefix("srx-media://") else {
             return Err(MediaStreamError::InvalidUri);
         };
         let Some((uri_token_id, uri_path)) = rest.split_once('/') else {
             return Err(MediaStreamError::InvalidUri);
         };
+        if uri_token_id.is_empty() || uri_token_id.chars().any(char::is_control) {
+            return Err(MediaStreamError::InvalidUri);
+        }
         validate_safe_rel_path(uri_path)?;
+        validate_mime_type(&token.mime_type)?;
+        if token.file_len > MAX_MEDIA_FILE_BYTES {
+            return Err(MediaStreamError::FileTooLarge);
+        }
         if uri_token_id != token.token_id || uri_path != token.canonical_rel_path {
             return Err(MediaStreamError::ScopeMismatch);
         }
@@ -143,8 +181,11 @@ impl MediaStreamRegistry {
         if !ct_eq_32(&expected_mac, &token.mac) {
             return Err(MediaStreamError::InvalidMac);
         }
+        if (file_bytes.len() as u64) != token.file_len {
+            return Err(MediaStreamError::ScopeMismatch);
+        }
 
-        let total_len = token.file_len.min(file_bytes.len() as u64);
+        let total_len = token.file_len;
         let range = parse_range_header(range_header, total_len)?;
         let len = range
             .end_inclusive
@@ -153,8 +194,19 @@ impl MediaStreamRegistry {
         if len > MAX_MEDIA_CHUNK_BYTES as u64 {
             return Err(MediaStreamError::ChunkTooLarge);
         }
-        let start = range.start as usize;
-        let end = range.end_inclusive.saturating_add(1) as usize;
+        let start = usize::try_from(range.start).map_err(|_| MediaStreamError::InvalidRange {
+            header: range_header.to_owned(),
+        })?;
+        let end_u64 =
+            range
+                .end_inclusive
+                .checked_add(1)
+                .ok_or_else(|| MediaStreamError::InvalidRange {
+                    header: range_header.to_owned(),
+                })?;
+        let end = usize::try_from(end_u64).map_err(|_| MediaStreamError::InvalidRange {
+            header: range_header.to_owned(),
+        })?;
         let bytes = file_bytes
             .get(start..end)
             .ok_or_else(|| MediaStreamError::InvalidRange {
@@ -238,15 +290,39 @@ pub fn parse_range_header(header: &str, file_len: u64) -> Result<MediaByteRange,
     })
 }
 
+fn validate_mime_type(mime: &str) -> Result<(), MediaStreamError> {
+    if mime.is_empty()
+        || mime.len() > MAX_MIME_TYPE_BYTES
+        || !mime.is_ascii()
+        || mime.contains(';')
+        || mime.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(MediaStreamError::InvalidMimeType);
+    }
+    let Some((kind, sub)) = mime.split_once('/') else {
+        return Err(MediaStreamError::InvalidMimeType);
+    };
+    if kind.is_empty() || sub.is_empty() || sub.contains('/') {
+        return Err(MediaStreamError::InvalidMimeType);
+    }
+    let valid_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.');
+    if !kind.chars().all(valid_char) || !sub.chars().all(valid_char) {
+        return Err(MediaStreamError::InvalidMimeType);
+    }
+    Ok(())
+}
+
 fn validate_safe_rel_path(path: &str) -> Result<(), MediaStreamError> {
     if path.is_empty()
+        || path.len() > MAX_MEDIA_PATH_BYTES
         || path.starts_with('/')
-        || path.starts_with('\\')
+        || path.contains('\\')
         || path.contains('\0')
         || path.contains(':')
+        || path.chars().any(char::is_control)
         || path
-            .split(['/', '\\'])
-            .any(|seg| seg.is_empty() || seg == "..")
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
     {
         return Err(MediaStreamError::UnsafePath {
             path: path.to_owned(),
@@ -272,6 +348,7 @@ fn compute_token_mac(
     }
     let mut inner = Sha256::new();
     inner.update(ipad);
+    inner.update(b"srx.media.cap.v1\0");
     for field in [token_id, rel_path, mime_type] {
         inner.update((field.len() as u64).to_le_bytes());
         inner.update(field.as_bytes());
@@ -294,5 +371,5 @@ fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
     for i in 0..32 {
         diff |= a[i] ^ b[i];
     }
-    diff == 0
+    std::hint::black_box(diff) == 0
 }
