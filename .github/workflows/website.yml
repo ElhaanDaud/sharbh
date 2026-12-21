@@ -11,6 +11,7 @@ on:
       - "dossiers/**"
       - "specs/**"
       - "adr/**"
+      - "principles/**"
       - "features/**"
       - "research/**"
       - "brand/**"
