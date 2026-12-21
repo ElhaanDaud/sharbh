@@ -3066,6 +3066,60 @@
   relation: validate
   sharbh_components: srx-verify
   summary: Reports that roughly 20 percent of OSS-Fuzz projects stay stuck in build-failure states and proposes automated repair for continuous fuzzing breakages.
+- id: 2604.12232v1
+  canonical_id: arxiv:2604.12232
+  channel: arxiv
+  title: "TEMPLATEFUZZ: Fine-Grained Chat Template Fuzzing for Jailbreaking and Red Teaming LLMs"
+  authors:
+    - Qingchao Shen
+    - Zibo Xiao
+    - Lili Huang
+    - Enwei Hu
+    - Yongqiang Tian
+    - Junjie Chen
+  published: 2026-04-14
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2604.12232v1
+  pdf_url: https://arxiv.org/pdf/2604.12232v1
+  doi: null
+  domain: fuzzing
+  subdomain: template-fuzzing
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-verify, srx-llm"
+  summary: "TEMPLATEFUZZ fuzzes LLM chat templates with element-level mutations and heuristic search, achieving high jailbreak rates across twelve open-source and five commercial models."
+- id: 10.1109/sp54263.2024.00137
+  canonical_id: doi:10.1109/sp54263.2024.00137
+  channel: doi
+  title: "SoK: Prudent Evaluation Practices for Fuzzing"
+  authors:
+    - Moritz Schloegel
+    - Nils Bars
+    - Nico Schiller
+    - Lukas Bernhard
+    - Tobias Scharnowski
+    - Addison Crump
+    - Arash Ale Ebrahim
+    - Nicolai Bissantz
+    - Marius Muench
+    - Thorsten Holz
+  published: 2024-05-19
+  venue: IEEE S&P 2024
+  peer_reviewed: true
+  primary_category: openalex
+  abs_url: https://doi.org/10.1109/sp54263.2024.00137
+  pdf_url: https://arxiv.org/pdf/2405.10220
+  doi: 10.1109/sp54263.2024.00137
+  domain: fuzzing
+  subdomain: evaluation-threats
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: srx-verify
+  summary: "IEEE S&P 2024 SoK systematizing statistical, benchmark, and configuration pitfalls that distort reported fuzzing gains across security evaluations."
 - id: 2308.04748v3
   canonical_id: arxiv:2308.04748
   channel: arxiv

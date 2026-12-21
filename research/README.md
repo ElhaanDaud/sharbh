@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 <!-- srx:sync:start:research_index_summary -->
-* **Version:** `0.0.1` | **Verified Papers:** 183 | **Domain Briefs:** 12
+* **Version:** `0.0.1` | **Verified Papers:** 185 | **Domain Briefs:** 12
 <!-- srx:sync:end:research_index_summary -->
 
 This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.yaml](./catalog.yaml).
@@ -44,7 +44,7 @@ flowchart LR
 | [memory.md](./memory.md) | Agent Memory and Code Indexing | [`specs/agent.md`](../specs/agent.md), [`specs/kernel.md`](../specs/kernel.md), [`adr/0003-search.md`](../adr/0003-search.md) | 15 |
 | [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Routing | [`specs/agent.md`](../specs/agent.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 14 |
 | [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | [`specs/collab.md`](../specs/collab.md), [`adr/0002-crdt.md`](../adr/0002-crdt.md) | 14 |
-| [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 13 |
+| [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 15 |
 | [editor.md](./editor.md) | Text Buffers, Incremental Parsing, and Code Editing | [`specs/surfaces.md`](../specs/surfaces.md), [`adr/0004-buffer.md`](../adr/0004-buffer.md), [`adr/0001-ui.md`](../adr/0001-ui.md) | 12 |
 | [terminal.md](./terminal.md) | Terminal Emulation, Escape Security, and CLI Agents | [`specs/pty.md`](../specs/pty.md), [`adr/0005-vt.md`](../adr/0005-vt.md) | 13 |
 | [transport.md](./transport.md) | QUIC, NAT Traversal, HTTP/3, and End-to-End Messaging | [`specs/collab.md`](../specs/collab.md), [`specs/proto.md`](../specs/proto.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 15 |
@@ -55,10 +55,10 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (183 admitted, 204 claims, 20 cached PDFs, 26 rejected, 8 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (185 admitted, 206 claims, 20 cached PDFs, 26 rejected, 9 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
-| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (183 entries) |
-| [references.bib](./references.bib) | Deterministic BibTeX bibliography (183 entries) |
+| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (185 entries) |
+| [references.bib](./references.bib) | Deterministic BibTeX bibliography (185 entries) |
 
 ## Window Coverage Ledger
 
@@ -72,8 +72,9 @@ flowchart LR
 | `1966-03-01..2026-12-20` | `2026-12-20` | `targeted` | security, orchestration, transport, editor, verification, agents, memory, decoding | 24 | 20 | 0 | Targeted foundational classics and counter-evidence sweep backing principles P-01 to P-15. |
 | `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | terminal, voice, fuzzing, transport, editor | 171 | 27 | 5 | Deepened five thinnest domains (terminal, voice, fuzzing, transport, editor) to >=12 papers each and closed threat, foundational, and recent coverage axes. |
 | `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | crdt, memory, orchestration | 64 | 12 | 5 | Deepened final three domains below 12 papers (crdt, memory, orchestration) so all 12 research domains hold >=12 verified papers with full foundational, recent, and threat axis coverage. |
+| `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | fuzzing | 17 | 2 | 0 | Closed fuzzing threat-axis coverage so all 12 research domains hold >=12 papers and >=1 threat paper. |
 
-## Master Paper Catalog (183 Verified Papers)
+## Master Paper Catalog (185 Verified Papers)
 
 | ID | Published | Domain | Tier / GRADE | Relation | Venue | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -201,6 +202,8 @@ flowchart LR
 | [`2612.03700v1`](https://arxiv.org/abs/2612.03700v1) | 2026-12-02 | [fuzzing](./fuzzing.md) | `T1` / `moderate` | `validate` | arXiv | Secure-Miner: Improving Secure Code Generation for LLMs by Mining Secure Coding Practices |
 | [`10.1145/3830454.3832663`](https://doi.org/10.1145/3830454.3832663) | 2026-11-15 | [fuzzing](./fuzzing.md) | `T1` / `high` | `adopt` | Proceedings of the 2026 ACM SIGSAC Conference on Computer and Communications Security | PBFuzz: Agentic Directed Fuzzing for PoV Generation |
 | [`2611.06358v2`](https://arxiv.org/abs/2611.06358v2) | 2026-11-04 | [fuzzing](./fuzzing.md) | `T1` / `moderate` | `validate` | arXiv | Keeping Fuzzers on Duty: Repairing Fuzzing Build Breakages in Continuous Open-Source Fuzzing |
+| [`2604.12232v1`](https://arxiv.org/abs/2604.12232v1) | 2026-04-14 | [fuzzing](./fuzzing.md) | `T1` / `moderate` | `threat` | arXiv | TEMPLATEFUZZ: Fine-Grained Chat Template Fuzzing for Jailbreaking and Red Teaming LLMs |
+| [`10.1109/sp54263.2024.00137`](https://doi.org/10.1109/sp54263.2024.00137) | 2024-05-19 | [fuzzing](./fuzzing.md) | `T1` / `high` | `threat` | IEEE S&P 2024 | SoK: Prudent Evaluation Practices for Fuzzing |
 | [`2308.04748v3`](https://arxiv.org/abs/2308.04748v3) | 2023-08-09 | [fuzzing](./fuzzing.md) | `T1` / `high` | `baseline` | ICSE 2024 | Fuzz4All: Universal Fuzzing with Large Language Models |
 | [`10.1145/3548606.3560602`](https://doi.org/10.1145/3548606.3560602) | 2022-11-07 | [fuzzing](./fuzzing.md) | `T1` / `high` | `adopt` | ACM CCS 2022 | LibAFL |
 | [`10.1145/3360607`](https://doi.org/10.1145/3360607) | 2019-10-10 | [fuzzing](./fuzzing.md) | `T1` / `high` | `adopt` | PACMPL (OOPSLA 2019) | Coverage guided, property based testing |

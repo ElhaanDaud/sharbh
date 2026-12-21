@@ -319,6 +319,16 @@ swept:
     admitted: 12
     rejected: 5
     notes: "Deepened final three domains below 12 papers (crdt, memory, orchestration) so all 12 research domains hold >=12 verified papers with full foundational, recent, and threat axis coverage."
+  - from: 2026-12-20
+    to: 2026-12-21
+    run: 2026-12-21
+    battery: targeted
+    domains:
+      - fuzzing
+    hits_evaluated: 17
+    admitted: 2
+    rejected: 0
+    notes: Closed fuzzing threat-axis coverage so all 12 research domains hold >=12 papers and >=1 threat paper.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -8612,6 +8622,99 @@ papers:
         sharbh_implication: Rank and suppress low-signal `EGM` findings before surfacing inline review annotations to developers.
         target_artifact: specs/kernel.md
     limitations: Actionability relies on semantic linkage labels rather than controlled developer-time studies.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2604.12232
+    pinned_id: 2604.12232v1
+    channel: arxiv
+    title: "TEMPLATEFUZZ: Fine-Grained Chat Template Fuzzing for Jailbreaking and Red Teaming LLMs"
+    authors:
+      - Qingchao Shen
+      - Zibo Xiao
+      - Lili Huang
+      - Enwei Hu
+      - Yongqiang Tian
+      - Junjie Chen
+    published: 2026-04-14
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2604.12232v1
+    pdf_url: https://arxiv.org/pdf/2604.12232v1
+    doi: null
+    code_url: null
+    domain: fuzzing
+    subdomain: template-fuzzing
+    sharbh_components:
+      - srx-verify
+      - srx-llm
+    target_artifacts:
+      - specs/verify.md
+      - adr/0007-sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "TEMPLATEFUZZ fuzzes LLM chat templates with element-level mutations and heuristic search, achieving high jailbreak rates across twelve open-source and five commercial models."
+    claims:
+      - id: C1
+        claim: Chat template serialization boundaries act as a high-success jailbreak and prompt-injection attack surface.
+        evidence: Evaluated across twelve open-source LLMs (98.2% average ASR) and five commercial LLMs (90% ASR via template injection).
+        sharbh_implication: Fuzz chat-template renderers and enforce strict role delimiters inside `srx-llm` and `srx-verify`.
+        target_artifact: specs/verify.md
+    limitations: Measures general jailbreak ASR rather than OS-sandboxed coding-agent policy gates.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: doi:10.1109/sp54263.2024.00137
+    pinned_id: 10.1109/sp54263.2024.00137
+    channel: doi
+    title: "SoK: Prudent Evaluation Practices for Fuzzing"
+    authors:
+      - Moritz Schloegel
+      - Nils Bars
+      - Nico Schiller
+      - Lukas Bernhard
+      - Tobias Scharnowski
+      - Addison Crump
+      - Arash Ale Ebrahim
+      - Nicolai Bissantz
+      - Marius Muench
+      - Thorsten Holz
+    published: 2024-05-19
+    venue: IEEE S&P 2024
+    peer_reviewed: true
+    primary_category: openalex
+    abs_url: https://doi.org/10.1109/sp54263.2024.00137
+    pdf_url: https://arxiv.org/pdf/2405.10220
+    doi: 10.1109/sp54263.2024.00137
+    code_url: null
+    domain: fuzzing
+    subdomain: evaluation-threats
+    sharbh_components:
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+    relation: threat
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "IEEE S&P 2024 SoK systematizing statistical, benchmark, and configuration pitfalls that distort reported fuzzing gains across security evaluations."
+    claims:
+      - id: C1
+        claim: "Weak baselines, missing variance checks, and inconsistent targets invalidate fuzzing speedup claims."
+        evidence: Peer-reviewed IEEE S&P 2024 systematization synthesizing prudent statistical and experimental fuzzing rules.
+        sharbh_implication: "Enforce repeated trials, fixed corpora, and statistical checks inside `srx-verify` fuzz benchmarks."
+        target_artifact: specs/verify.md
+    limitations: Focuses on classical binary fuzzing studies rather than LLM-driven property testing.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-21
