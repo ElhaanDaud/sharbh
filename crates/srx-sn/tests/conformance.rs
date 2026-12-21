@@ -964,6 +964,84 @@ fn wave2_sbc_sn_checks_emits_matches_abi_and_executes_under_ubsan() -> Result<()
 }
 
 #[test]
+fn wave3_runtime_sn_checks_emits_matches_abi_and_executes_under_asan_ubsan() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let rt_path = manifest_dir.join("wave3/runtime/runtime.sn");
+    let tracked_h_path = manifest_dir.join("wave3/runtime/abi/runtime.h");
+    let harness_c_path = manifest_dir.join("wave3/runtime/runtime_harness.c");
+
+    let src = fs::read_to_string(&rt_path)
+        .map_err(|e| format!("failed reading wave3/runtime/runtime.sn: {e}"))?;
+    let ast = parse_module("runtime.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
+    let once = format_module(&ast);
+    assert_eq!(once, src, "wave3/runtime/runtime.sn is not canonically formatted");
+    let ast2 = parse_module("runtime.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
+    assert_eq!(once, format_module(&ast2), "formatter not idempotent");
+
+    let module = check_source("runtime.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
+    let artifacts = emit_c11(&module, "runtime").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
+    assert!(artifacts.c_source.contains("typedef struct Frame_rt_slot_cancel_step"));
+    assert!(!artifacts.c_source.contains("setjmp"));
+    assert!(!artifacts.c_source.contains("longjmp"));
+    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+
+    let tracked_h = fs::read_to_string(&tracked_h_path)
+        .map_err(|e| format!("failed reading tracked runtime.h: {e}"))?;
+    assert_eq!(
+        artifacts.header_source, tracked_h,
+        "tracked wave3/runtime/abi/runtime.h drifted from emit_c11 output"
+    );
+
+    let dir = temp_dir("wave3-runtime");
+    let out_dir = dir.join("out");
+    let abi_dir = dir.join("abi");
+    write_artifacts(&artifacts, &out_dir, &abi_dir, "runtime")?;
+
+    let bin_path = out_dir.join("runtime_parity");
+    let cc = host_cc();
+    let compile = Command::new(cc)
+        .args([
+            "-std=c11",
+            "-pedantic-errors",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-ffp-contract=off",
+            "-fsanitize=address,undefined",
+            "-I",
+        ])
+        .arg(&abi_dir)
+        .arg(out_dir.join("runtime.c"))
+        .arg(&harness_c_path)
+        .arg("-o")
+        .arg(&bin_path)
+        .output()
+        .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+    if !compile.status.success() {
+        let stderr = String::from_utf8_lossy(&compile.stderr);
+        let _ = fs::remove_dir_all(&dir);
+        return Err(format!("{cc} failed compiling runtime_parity:\n{stderr}"));
+    }
+
+    let run = Command::new(&bin_path)
+        .output()
+        .map_err(|e| format!("failed running runtime_parity: {e}"))?;
+    let _ = fs::remove_dir_all(&dir);
+    let stdout = String::from_utf8_lossy(&run.stdout);
+    assert!(
+        run.status.success(),
+        "runtime_parity failed ({:?}): {}",
+        run.status.code(),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    assert!(
+        stdout.contains("cancels=10000"),
+        "unexpected runtime_parity output: {stdout}"
+    );
+    Ok(())
+}
+
+#[test]
 fn formatter_preserves_precedence_struct_lit_in_if_and_executes_unary_rem_under_ubsan()
 -> Result<(), String> {
     let raw_src = "\
