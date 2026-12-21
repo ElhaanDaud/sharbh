@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Precedence:** Rank 1 — Hard Boundary
 * **Scope:** Single-hop `Cedar` gate, zero ambient secrets, scoped proxy, SSRF guard, tighten-only `ConfigLayer`, and honest OS disclosure.
-* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [Sandbox Spec](../specs/sandbox.md) | [Security Feature Spec](../features/security.md)
+* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [Sandbox Spec](../specs/sandbox.md) | [ADR-0010 Track A PQC](../adr/0010-pqc.md) | [Security Feature Spec](../features/security.md)
 
 ---
 
@@ -26,7 +26,7 @@ Every untrusted program, tool call, or agent action starts with zero ambient aut
 
 * **Owned crates (`>= 2`):** `srx-policy`, `srx-sandbox`, `srx-sandbox-sys`, `srxd`, `srx-mcp`, and `srx-proto`.
 * **IPC and peer creds:** Separate `client` and `admin` sockets from anonymous `socketpair` worker planes. Deliver capability tokens via inherited FDs only. Combine OS peer credentials with ephemeral tokens and daemon-to-shim `HMAC-SHA256` reconnect secrets.
-* **Current bindings:** `Cedar` (`cedar-policy`) in `srx-policy` with zero `OPA` or in-process `Z3` ([ADR-0007](../adr/0007-sandbox.md)); optional Windows WHP and Linux KVM `Tier1MicroVm` via out-of-process `microsoft/nvx` `Interop` ([ADR-0008](../adr/0008-microvm.md)).
+* **Current bindings:** `Cedar` (`cedar-policy`) in `srx-policy` with zero `OPA` or in-process `Z3` ([ADR-0007](../adr/0007-sandbox.md)); optional Windows WHP and Linux KVM `Tier1MicroVm` via out-of-process `microsoft/nvx` `Interop` ([ADR-0008](../adr/0008-microvm.md)); custom `rustls::crypto::CryptoProvider` (`ring` + `libcrux-ml-kem` `X25519MLKEM768`, `tls12` disabled on PQC-enforcing `srx-proxy`, `V1 -> V2` `TOFU` anti-downgrade, `PqcKem`/`PqcSign`/`Entropy` `Cedar` actions, and `SN-INV-01` typed-secret opacity per [ADR-0010](../adr/0010-pqc.md)).
 * **Normative anchors:** [specs/sandbox.md](../specs/sandbox.md), [specs/proto.md](../specs/proto.md), `K-INV-12` shared `SecretMatcher`, and `features/security.md`.
 
 ## 3. Enforcement Gates
@@ -37,6 +37,7 @@ Every untrusted program, tool call, or agent action starts with zero ambient aut
 | `Cedar` policy invariants and taint tests | Live | `crates/srx-policy/` unit tests and `crates/srx-kernel/tests/kernel.rs` |
 | Formal `Cedar` `cvc5` policy proofs | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` (`srx-verify` landed; `cvc5` runner pending) |
 | `OrgMdm` root-owned `O_NOFOLLOW` loader | Planned (`v0.4.0`) | `srx-policy` and `srx-kernel` (`FF-011`) |
+| Hybrid PQC KATs, non-LTO `objdump`, and `TOFU` downgrade (`G17.1`–`G17.7`) | Planned (`v0.2.0+`) | `srx-pqc-sys`, `srx-relay`, `srx-sandbox` ([adr/0010-pqc.md](../adr/0010-pqc.md)) |
 
 ## 4. Refused Anti-Patterns
 
@@ -73,4 +74,4 @@ Every untrusted program, tool call, or agent action starts with zero ambient aut
 
 ## 7. Cross-References
 
-* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [specs/sandbox.md](../specs/sandbox.md) · [adr/0007-sandbox.md](../adr/0007-sandbox.md) · [adr/0008-microvm.md](../adr/0008-microvm.md) · [features/security.md](../features/security.md)
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [specs/sandbox.md](../specs/sandbox.md) · [adr/0007-sandbox.md](../adr/0007-sandbox.md) · [adr/0008-microvm.md](../adr/0008-microvm.md) · [adr/0010-pqc.md](../adr/0010-pqc.md) · [features/security.md](../features/security.md)

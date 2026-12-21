@@ -25,7 +25,7 @@ Humans retain final authority over irreversible, privileged, and egress-expandin
 * **Owned crates (`>= 2`):** `srx-proto`, `srx-policy`, `srxd`, `srx-relay`, `srx-mobile`, plus planned `srx-voice` (`v0.4.0`).
 * **Kernel storage:** Track `paired_devices`, `pairing_nonces`, `approval_nonces`, and `decision_gates` inside `srx-kernel.db`.
 * **Current bindings:** `Cedar` invariants 1, 2, 3, 4, and 5 enforce human-only gates and `@advice("require_approval")` dominance via `diagnostics.reason()` ([specs/sandbox.md](../specs/sandbox.md)).
-* **Normative anchors:** `U-08` and `U-11` in [design/architecture.md](../design/architecture.md), `INV-SURF-07` through `INV-SURF-10` in [specs/surfaces.md](../specs/surfaces.md), and `FF-090`/`FF-091` in [features/freeze.md](../features/freeze.md).
+* **Normative anchors:** `U-08` and `U-11` in [design/architecture.md](../design/architecture.md), `INV-SURF-07` through `INV-SURF-10` in [specs/surfaces.md](../specs/surfaces.md), `FF-090`/`FF-091` in [features/freeze.md](../features/freeze.md), and [ADR-0010](../adr/0010-pqc.md) (preserving `2,600 B` push box, QR v40 `SHA-384`/`BLAKE3` commitment, and frozen `SRX_MOBILE_ABI_VERSION = 1` under hybrid PQC).
 
 ## 3. Enforcement Gates
 
@@ -67,4 +67,4 @@ Humans retain final authority over irreversible, privileged, and egress-expandin
 
 ## 7. Cross-References
 
-* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [specs/sandbox.md](../specs/sandbox.md) · [specs/surfaces.md](../specs/surfaces.md) · [features/voice.md](../features/voice.md) · [features/wishlist.md](../features/wishlist.md)
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [specs/sandbox.md](../specs/sandbox.md) · [specs/surfaces.md](../specs/surfaces.md) · [adr/0010-pqc.md](../adr/0010-pqc.md) · [features/voice.md](../features/voice.md) · [features/wishlist.md](../features/wishlist.md)

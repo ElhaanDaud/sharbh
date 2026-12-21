@@ -25,7 +25,7 @@ Sharbh ships core software under a single permissive license (`MIT`) and builds 
 * **Owned crates (`>= 2`):** All 30 runtime workspace crates (including `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store`, `srx-sandbox`, `srx-pty`, `srx-vcs`, `srx-agent`, `srx-llm`, `srx-mcp`, `srx-lint`, `srx-editor`, `srx-relay`, `srx-mobile`, `srx-kit`, `srx-ui`, `srx-drive`, `srx-verify`, `srx-oracle`, `srx-index`, `srx-onnx`) plus `-sys` FFI leaves (`srx-proto-sys`, `srx-sandbox-sys`, `srx-pty-sys`, `srx-index-sys`).
 * **Verdict taxonomy:** Classify every external tool as `Supersede`, `Foundation`, `Interop`, or `Disqualified` per [AGENTS.md](../AGENTS.md).
 * **Normative anchors:** [specs/README.md](../specs/README.md), [adr/README.md](../adr/README.md), `deny.toml`, and `NOTICE`.
-* **License audit scope:** Block `MPL-2.0` (`UniFFI`, `cbindgen`), `openssl-sys`, `onig`/`onig_sys`, and `option-ext`. Scope `zlib-rs` strictly to `Zlib` via `deny.toml` with `NOTICE` attribution.
+* **License audit scope:** Block `MPL-2.0` (`UniFFI`, `cbindgen`), `openssl-sys`, `onig`/`onig_sys`, and `option-ext`. Scope `zlib-rs` strictly to `Zlib` via `deny.toml` with `NOTICE` attribution. Excluded `crates/srx-sn` keeps `MIT`, `unsafe_code = "forbid"`, and zero external crates ([ADR-0009](../adr/0009-shulini.md)). Planned external `-fno-lto` `srx-pqc-sys` archives wrap `libcrux`, `mldsa-native`, or `mlkem-native` audited against `deny.toml` while keeping `aws-lc-rs` banned ([ADR-0010](../adr/0010-pqc.md)).
 
 ## 3. Enforcement Gates
 
@@ -67,4 +67,4 @@ Sharbh ships core software under a single permissive license (`MIT`) and builds 
 
 ## 7. Cross-References
 
-* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [AGENTS.md](../AGENTS.md) · [adr/README.md](../adr/README.md) · [specs/README.md](../specs/README.md) · [features/freeze.md](../features/freeze.md)
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [AGENTS.md](../AGENTS.md) · [adr/README.md](../adr/README.md) · [adr/0009-shulini.md](../adr/0009-shulini.md) · [adr/0010-pqc.md](../adr/0010-pqc.md) · [specs/README.md](../specs/README.md) · [features/freeze.md](../features/freeze.md)

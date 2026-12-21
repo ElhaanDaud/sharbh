@@ -6,8 +6,8 @@
 * **Status:** Normative
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Precedence:** Rank 3 — Runtime Architecture
-* **Scope:** Single stable host toolchain, out-of-process polyglot verified language `Interop`, proof caching, and post-`v1.0.0` guest-only language gate.
-* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [Rattle Dossier](../dossiers/rattle/README.md) | [Landscape Section 8D](../design/landscape.md)
+* **Scope:** Single stable host toolchain, out-of-process polyglot verified language `Interop`, proof caching, and excluded Track B language gate (`ADR-0009`).
+* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [ADR-0009 Two-Track Architecture](../adr/0009-shulini.md) | [Shulini Spec](../specs/sn.md) | [Rattle Dossier](../dossiers/rattle/README.md) | [Landscape Section 8D](../design/landscape.md)
 
 ---
 
@@ -19,11 +19,11 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 * **Out-of-process verified `Interop`:** Invoke external verified or agent-native languages strictly through CLI, LSP, or sandboxed `WASI` boundaries behind one language-neutral `VerificationEnvelope`. Report `Unsupported` or `Unknown` honestly when a platform or external verifier is absent.
 * **Incremental proof cache:** Cache verification obligations in `srx-oracle.db` by `(ast_hash, spec_hash, solver_version, flags)` so edit-verify loops re-check only dirty slices while interactive typing stays under `16 ms`.
 * **License quarantine:** Never bundle external compilers or provers with un-audited folder-specific license exceptions or source-available compiler components inside Sharbh release archives.
-* **Guest-only horizon gate:** Do not start a first-party clean-room language (`srx-lang`) before `v1.0.0` GA freeze. Any future proposal requires an ADR proving existing host toolchains plus verified `Interop` cannot meet sub-`100 ms` incremental proofs or cross-arch portability, scoping `srx-lang` strictly to `WASI` guest or DSL targets, and addressing low-resource LLM code-generation accuracy loss.
+* **Excluded Track B language gate (`ADR-0009`):** Keep the Track A host runtime (`44`-crate roadmap) strictly in stable Rust with zero Track B build or runtime dependency. Authorize excluded Track B (`crates/srx-sn`, `Shulini` `.sn`) strictly under `[workspace].exclude` per [ADR-0009](../adr/0009-shulini.md) and [specs/sn.md](../specs/sn.md) for `512 MiB` SBC and `RP2350` MCU targets, gated by `G0`–`G17` and hard stop-loss triggers (`G0` `Blood` probe, `G2` 3-arm `7B`/`14B` benchmark against harness-matched constrained Rust, and `G14` Pi Zero 2 W probe). Prohibit Stage 1 ISO C11 from compiling cryptographic, `subtle`, `zeroize`, `HostOsSlab`, or `McuStaticVault` code (`SN-INV-01`, [ADR-0010](../adr/0010-pqc.md)).
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-proto` (`VerificationEnvelope`), `srx-agent` (LSP/CLI dispatch), `srx-verify`, `srx-oracle`, plus planned `srx-wasm` (`v0.4.0`).
+* **Owned crates (`>= 2`):** Track A owns `srx-proto` (`VerificationEnvelope`), `srx-agent` (LSP/CLI dispatch), `srx-verify`, `srx-oracle`, plus planned `srx-wasm` (`v0.4.0`). Excluded Track B owns `crates/srx-sn` (Wave 0, pure Rust `std`, `unsafe_code = "forbid"`, zero Track A dependency).
 * **Non-normative 2026 watchlist (`Interop`):** `Rattle`/`AnTT` (Dec 2026 `x86_64` Linux preview; folder-specific license exceptions quarantined), `Blood` (`MIT`; content-addressed AST concept informs cache keys), and `MoonBit` (source-available compiler strictly excluded from linking; external WASI guest only).
 * **Current host toolchain:** Rust Edition `2024`, rolling MSRV declared in [AGENTS.md](../AGENTS.md) Section 1 (`#![forbid(unsafe_code)]` cores plus `#![deny(unsafe_code)]` `-sys` leaves).
 * **Out-of-scope / owned elsewhere:** SPDX rules live in `P-01`; sandbox confinement lives in `P-02`; formal `Bucket D` precedence lives in `P-04`.
@@ -37,6 +37,7 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 | Bounded verification cache and anti-spoofing | Live | `crates/srx-verify/tests/verify.rs` and `crates/srx-oracle/tests/oracle.rs` |
 | Formal `cvc5` proof cache entries | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` |
 | `WASI` guest sandbox execution | Planned (`v0.4.0`) | `srx-wasm` and `srx-wit` ([adr/0007-sandbox.md](../adr/0007-sandbox.md)) |
+| Track B isolation and `G0`–`G17` stop-loss gates | Planned (`Wave 0–4`) | `crates/srx-sn` ([adr/0009-shulini.md](../adr/0009-shulini.md), [specs/sn.md](../specs/sn.md)) |
 
 ## 4. Refused Anti-Patterns
 
@@ -48,7 +49,7 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 ## 5. Trade-Offs and Conflict Precedence
 
 * **Accepted costs:** Out-of-process `Interop` incurs IPC serialization and external version-tracking overhead compared to an in-process compiler query engine. Coarse AST cache keys can miss transitive dependency invalidations until full merge checks run.
-* **Conflict precedence:** Under `M-01` in [principles/README.md](./README.md), `P-11` sits in Rank 3. `P-01` (clean-room `MIT` Rust) and `P-06` (evidence-gated restraint) govern any future `srx-lang` proposal. Fast `VerifyLane 0` feedback pairs cleanly with local repair loops in `P-13`.
+* **Conflict precedence:** Under `M-01` in [principles/README.md](./README.md), `P-11` sits in Rank 3. `P-01` (clean-room `MIT` Rust) and `P-06` (evidence-gated restraint) govern excluded Track B (`srx-sn`) advancement under [ADR-0009](../adr/0009-shulini.md). Fast `VerifyLane 0` feedback pairs cleanly with local repair loops in `P-13`.
 
 ## 6. Evidence Base
 
@@ -69,4 +70,4 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 
 ## 7. Cross-References
 
-* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [dossiers/rattle/README.md](../dossiers/rattle/README.md) · [dossiers/blood/README.md](../dossiers/blood/README.md) · [adr/0007-sandbox.md](../adr/0007-sandbox.md) · [specs/verify.md](../specs/verify.md)
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [dossiers/rattle/README.md](../dossiers/rattle/README.md) · [dossiers/blood/README.md](../dossiers/blood/README.md) · [adr/0007-sandbox.md](../adr/0007-sandbox.md) · [adr/0009-shulini.md](../adr/0009-shulini.md) · [adr/0010-pqc.md](../adr/0010-pqc.md) · [specs/sn.md](../specs/sn.md) · [specs/verify.md](../specs/verify.md)

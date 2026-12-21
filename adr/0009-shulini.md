@@ -72,6 +72,9 @@ Archive Track B and revert excluded `crates/srx-sn` if `G2` and `G14` fail their
 ## Cross-References
 
 * [ADR Index](./README.md)
+* [Core Principles](../principles/README.md)
+* [P-11: Stable Host Toolchain and Verified Language Interop](../principles/language.md)
+* [P-12: Headless Semantic Seam and Benchmark-Gated Rendering](../principles/toolkit.md)
 * [ADR-0001: GPU UI Framework](./0001-ui.md)
 * [ADR-0004: Text Buffer Line](./0004-buffer.md)
 * [ADR-0006: Agent Runtime and LLM Transport](./0006-transport.md)

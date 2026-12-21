@@ -26,7 +26,7 @@ Local workspace edits must rewind atomically without losing concurrent human wor
 * **Owned crates (`>= 2`):** `srx-store`, `srx-kernel`, `srx-vcs`, `srxd`, `srx-oracle`, plus planned `srx-collab` (`v0.3.0`).
 * **Hash chain:** `srx-audit.db` enforces `BEFORE UPDATE`/`BEFORE DELETE` abort triggers across all 7 append-only tables plus `SHA-256(prev_row_hash || JCS(row))`. Corrections append superseding `tombstones` rows.
 * **Four-layer undo:** `Keystroke Undo -> File/Turn Snapshot -> HolisticCheckpoint -> VCS Commit / Op-Log`.
-* **Normative anchors:** [specs/kernel.md](../specs/kernel.md), [design/architecture.md](../design/architecture.md) Section 4, `K-INV-12`, and `FF-004`/`FF-016`.
+* **Normative anchors:** [specs/kernel.md](../specs/kernel.md), [design/architecture.md](../design/architecture.md) Section 4, `K-INV-12`, `FF-004`/`FF-016`, and [ADR-0010](../adr/0010-pqc.md) (detached `ML-DSA-65`/`SLH-DSA` manifests and `G17.3` pre-strip `objdump` executable-section verification).
 
 ## 3. Enforcement Gates
 
@@ -70,4 +70,4 @@ Local workspace edits must rewind atomically without losing concurrent human wor
 
 ## 7. Cross-References
 
-* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [specs/kernel.md](../specs/kernel.md) · [adr/0002-crdt.md](../adr/0002-crdt.md) · [design/architecture.md](../design/architecture.md) · [DEFERRED.md](../DEFERRED.md)
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [specs/kernel.md](../specs/kernel.md) · [adr/0002-crdt.md](../adr/0002-crdt.md) · [adr/0010-pqc.md](../adr/0010-pqc.md) · [design/architecture.md](../design/architecture.md) · [DEFERRED.md](../DEFERRED.md)
