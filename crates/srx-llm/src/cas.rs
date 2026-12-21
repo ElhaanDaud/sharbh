@@ -13,6 +13,7 @@ use std::time::UNIX_EPOCH;
 const GGUF_MAGIC: &[u8; 4] = b"GGUF";
 const HASH_BUF_BYTES: usize = 64 * 1024;
 const MAX_SIDECAR_BYTES: u64 = 64 * 1024;
+#[cfg(unix)]
 const DISK_RESERVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const DEFAULT_CTX_TOKENS: u32 = 8_192;
 static TMP_SEQ: AtomicU64 = AtomicU64::new(0);

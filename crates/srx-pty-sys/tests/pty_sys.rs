@@ -1,4 +1,6 @@
-use srx_pty_sys::{format_socket_path, validate_windows_batch_args};
+#[cfg(unix)]
+use srx_pty_sys::format_socket_path;
+use srx_pty_sys::validate_windows_batch_args;
 
 #[test]
 fn cve_2024_24576_blocks_unsafe_batch_args() {

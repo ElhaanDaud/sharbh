@@ -1,10 +1,9 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-use srx_sys::{
-    AdvisoryFileLock, CowClone, DeterministicTarArchive, FileLock, NativeCowClone, SysError,
-    TarArchive,
-};
+#[cfg(unix)]
+use srx_sys::{AdvisoryFileLock, FileLock};
+use srx_sys::{CowClone, DeterministicTarArchive, NativeCowClone, SysError, TarArchive};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};

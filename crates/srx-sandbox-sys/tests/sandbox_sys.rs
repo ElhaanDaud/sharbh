@@ -1,8 +1,11 @@
+#[cfg(unix)]
+use srx_sandbox_sys::{JailPlan, spawn_confined_process, terminate_process_group};
 use srx_sandbox_sys::{
-    JailPlan, SbplConfig, generate_sbpl_profile, probe_host_sandbox, scrub_child_env,
-    spawn_confined_process, terminate_process_group, validate_windows_batch_args,
+    SbplConfig, generate_sbpl_profile, probe_host_sandbox, scrub_child_env,
+    validate_windows_batch_args,
 };
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::time::Duration;
 
 #[test]
