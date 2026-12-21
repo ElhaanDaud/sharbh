@@ -479,6 +479,7 @@ async fn http_sse_unload_and_vram_errors() {
 
 #[test]
 fn cas_hardening_symlink_root_sidecar_sha_cap_and_reimport() {
+    #[cfg(unix)]
     use srx_llm::WeightCasStore;
 
     let dir = short_tmp("cas-hard");
