@@ -29,16 +29,25 @@
 
 * **Microsoft Agent Framework (`microsoft/agent-framework`):** Merges AutoGen multi-agent group conversations with Semantic Kernel DI, plugin loaders, and OpenTelemetry tracing for `.NET` and Python teams.
 * **CrewAI (`crewAIInc/crewAI`):** Combines role-playing persona "crews" with deterministic event-driven "Flows" in Python alongside proprietary CrewAI Enterprise cloud governance.
-* **Mastra (`mastra-ai/mastra`):** Full-stack Node.js/TypeScript framework bundling workflows, RAG pipelines, memory, evals, and local studio — while gating enterprise features inside `ee/` under a proprietary license.
+* **Mastra (`mastra-ai/mastra`):** Full-stack Node.js/TypeScript framework bundling workflows, RAG pipelines, memory, evals, and local studio while gating enterprise features inside `ee/` under a proprietary license.
 * **Disqualification rationale:** Non-Rust heavy enterprise runtimes (`.NET`, Python, Node.js), open-core `ee/` license boundaries, and verbose persona-role orchestration conflict directly with Sharbh's `<50 MB` pure-Rust `MIT` ADE kernel.
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Consolidated conversation + DI (`MS Agent Framework`):** Bridges chat-loop multi-agent graphs with typed enterprise dependency injection and telemetry pipelines.
-* **Role-persona crews + Flows (`CrewAI`):** Assigns natural-language backstories/goals to multiple personas wired inside Python event workflows.
-* **All-in-one TS web stack (`Mastra`):** Co-locates prompt workflows, vector RAG, evaluation suites, and a local browser playground inside one Node.js monorepo.
+This composite dossier covers three cross-language enterprise agent frameworks (`microsoft/agent-framework`, `crewAIInc/crewAI`, and `mastra-ai/mastra`) built for hosted `.NET`, `Python`, and `Node.js` applications rather than offline pure-Rust ADEs.
+
+* **Consolidated conversation + DI (`MS Agent Framework`):** Bridges `AutoGen` chat-loop multi-agent graphs with typed `Semantic Kernel` dependency injection and `OpenTelemetry` tracing.
+* **Plugin loaders (`.NET` / `Python`):** Exposes enterprise service adapters and tool wrappers behind cross-language framework abstractions.
+* **Role-persona crews (`CrewAI`):** Assigns natural-language backstories and goals to multiple `Python` agent personas collaborating via prompt loops.
+* **Deterministic event-driven `Flows` (`CrewAI`):** Separates structured state transitions from open-ended LLM calls inside `crewai run` workflows.
+* **All-in-one TS web stack (`Mastra`):** Co-locates workflows, vector `RAG`, memory, evals, and `Mastra Studio` browser playground inside one `Node.js` monorepo (`mastra dev`).
+* **Open-core `ee/` license split:** `Mastra` keeps enterprise modules inside `ee/` under a proprietary license; `CrewAI` gates cloud governance behind proprietary SaaS.
+* **Large cross-ecosystem dependency trees:** Pulls heavy `NuGet`, `PyPI`, and `npm` graphs outside Sharbh's strict Cargo allowlist.
+* **Externalized sandboxing assumptions:** Shell, filesystem, and `HTTP` plugins rely on external containers rather than native `Landlock`/`seccomp` or `Seatbelt`.
+* **Missing ADE/VCS primitives:** Ships no `CoW` worktrees, `ChangeId` provenance, `ropey` buffers, `tree-sitter`/`SCIP` indexes, or `Refinery` merge queues.
+* **Target mismatch:** Built for cloud microservices and web backends instead of single-binary `<50 MB` local-first developer tooling (`srxd`).
 
 ```mermaid
 flowchart LR
@@ -53,28 +62,115 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`MS Agent Framework` consolidation:** Merged `AutoGen` multi-agent group conversations with `Semantic Kernel` DI and `OpenTelemetry` pipelines.
+* **`CrewAI` Flows + Enterprise:** Added event-driven `Flows` alongside proprietary cloud governance tiers.
+* **`Mastra` open-core split (verified `2026-12-20`):** Shipped workflows, `RAG`, evals, and `Mastra Studio` while gating enterprise features inside proprietary `ee/`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Runner | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `crewai run` | CLI | Launches Python crews and event Flows | Pure-Rust `srx-kernel` Task DAG runner |
+| `mastra dev` | CLI / Web | Starts Node.js dev server + Studio UI | Native `srx-ui` + `<50 MB` `srxd` |
+| `ee/` directory | Mastra | Proprietary enterprise license boundary | All RBAC/audit shipped inside `MIT` core |
+| `OpenTelemetry` hooks | MS Framework | Enterprise cloud trace export | Local sanitized `AdeSpanEvent` (`OTLP`) |
+| `NuGet` / `PyPI` / `npm` | Runtime | Non-Rust heavy dependency ecosystems | Pure-Rust `Cargo` allowlist (`MIT`) |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Choose ecosystem:** Team selects `.NET`/`Python` (`MS Agent Framework`), `Python` (`CrewAI`), or `Node.js`/`TypeScript` (`Mastra`).
+2. **Author graph/crew:** Developer defines personas, plugins, `Flows`, or `RAG` steps and starts `crewai run` or `mastra dev`.
+3. **Add enterprise governance:** Teams hit open-core `ee/` or SaaS paywalls for RBAC, cloud audit, and fleet controls.
+4. **Sharbh approach:** Ships deterministic Task DAG IR (`srx-kernel`), single-lease dispatch, `rmcp` tools, `Cedar` RBAC, `srx-sandbox`, and hash-chained `srx-audit.db` directly in `MIT` Rust.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Runtime idle RSS vs. `srxd`:** `.NET` CLR, Python interpreter, and Node.js/Mastra runtimes carry substantially higher baseline memory than Sharbh's `<50 MB` pure-Rust target (`Unmeasured` head-to-head in Sharbh CI).
+* **Runtime idle RSS vs. `srxd`:** `.NET` `CLR`, `Python` interpreter, and `Node.js`/`Mastra` runtimes carry substantially higher baseline memory than Sharbh's `<50 MB` pure-Rust target (`Unmeasured` head-to-head in Sharbh CI).
 * **Persona-prompt token overhead:** Multi-agent role backstories and inter-persona chatter add token overhead versus deterministic single-turn Rust Task DAG nodes (`Unmeasured`).
-* **Cold-start latency:** Exact startup timings across CLR, Python virtualenvs, and Node.js bundles remain `Unmeasured`.
+* **Cold-start latency:** Exact startup timings across `CLR`, `Python` virtualenvs, and `Node.js` bundles remain `Unmeasured`.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
 * **Open-core `ee/` license traps:** Mixing permissive core packages with proprietary `ee/` enterprise modules creates clean-room license boundary risk.
-* **Persona-loop fragility:** Verbose role-playing crews stall, loop, or drift during deterministic repository refactoring and compiler-error repair.
-* **Heavy supply-chain footprint:** Large npm, PyPI, and NuGet dependency graphs enlarge audit scope outside Sharbh's strict Cargo allowlist.
-* **No OS sandboxing built in:** Shell, filesystem, and HTTP plugins assume external containerization rather than native `Landlock`/`seccomp` or Seatbelt enforcement.
+* **Persona-loop fragility (pain point):** Verbose role-playing crews stall, loop, or drift during deterministic repository refactoring and compiler-error repair.
+* **Heavy supply-chain footprint (pain point):** Large `npm`, `PyPI`, and `NuGet` dependency graphs enlarge audit scope outside Sharbh's strict Cargo allowlist.
+* **No OS sandboxing built in:** Shell, filesystem, and `HTTP` plugins assume external containerization rather than native `Landlock`/`seccomp` or `Seatbelt` enforcement.
+* **CVEs and advisories:** Composite multi-repo entry; specific package CVE counts across `NuGet`/`PyPI`/`npm` remain `Unmeasured` without per-lockfile auditing.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Wrong deployment target:** Built for hosted backend microservices and web apps, not offline single-binary developer ADEs.
-* **Zero ADE primitives:** Missing CoW worktrees, `ChangeId` provenance, `ropey` buffers, `Tree-sitter`/`SCIP` indexes, and Refinery merge queues.
-* **Cloud governance upsell:** Enterprise audit/RBAC features sit behind closed SaaS paywalls.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Strong enterprise adoption scaffolding for `.NET`, `Python`, and `TS` web backends; `CrewAI Flows` and `MS` DI separate control edges from LLM calls. |
+| **Weaknesses** | Non-Rust heavy runtimes (`CLR`/`Python`/`Node.js`); open-core proprietary `ee/` and SaaS governance splits; zero ADE/VCS primitives; persona token tax. |
+| **Opportunities** | Applying deterministic control-edge separation (`Flows` / DI) directly inside `<50 MB` pure-Rust `srx-kernel` Task DAG IR with full `MIT` governance. |
+| **Threats** | Accidental proprietary `ee/` license contamination and sprawling `npm`/`PyPI`/`NuGet` supply-chain vulnerabilities. |
+
+### Strategic Takeaways
+
+* **SO:** Implement deterministic Task DAG IR, single-lease worker dispatch, and native `rmcp` execution in `<50 MB` pure-Rust `MIT` (`FF-AGT-002`).
+* **WO:** Ship `Cedar` RBAC, `srx-sandbox`, and hash-chained `srx-audit.db` directly in `MIT` core—zero `ee/` paywalls.
+* **ST:** Exclude `.NET`, `Python`, and `Node.js` agent frameworks and proprietary `ee/` directories strictly (`ADR-0001`, `ADR-0006`).
+* **WT:** Never burn tokens on role-playing persona chatter for deterministic compiler-verified code edits.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `MS / CrewAI / Mastra` | Hosted Enterprise SaaS | `Sharbh` (`srx-kernel`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Open-core (`ee/` / cloud closed) | Per-seat / usage SaaS | `MIT` core (`$0`) | Zero `ee/` split |
+| **Idle Footprint** | `CLR` / `Python` / `Node.js` | Managed cloud cluster | `<50 MB` local `srxd` | `<50 MB` daemon |
+| **Offline / Air-Gap** | Manual local setup | `0%` cloud SaaS | Full `AirgapLocal` default | Local-first |
+| **Governance / RBAC** | Gated in `ee/` / Enterprise | Paid enterprise tier | Built-in `Cedar` + audit DB | Included in `MIT` |
+| **Sharbh Status** | **Disqualified** | Excluded SaaS | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Backend Enterprise Dev** | Wire LLM calls into web microservices. | Outside local ADE/VCS scope. | High inside existing `.NET`/`TS` stacks. | Keep backend frameworks outside Sharbh. |
+| **ADE Platform Lead** | Orchestrate deterministic code edits. | Persona chatter wastes tokens and drifts. | Low; adopt typed DAG IR. | `srx-kernel` + `rmcp` + `srx-oracle`. |
+| **Compliance Officer** | Avoid proprietary `ee/` audit traps. | Open-core split blurs OSS rights. | Zero; excluded from Cargo graph. | Full `MIT` `Cedar` + `srx-audit.db`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue plugin mimics trusted service tool. | DI/plugin registration. | `sigstore` + fail-closed `Cedar` policy. |
+| **Tampering** | Role-play loop rewrites unintended repo files. | External containers only. | CoW worktree + `srx-sandbox` jail. |
+| **Repudiation** | Missing audit trail without paid `ee/` tier. | Basic stdout / OTLP. | Built-in hash-chained `srx-audit.db`. |
+| **Information Disclosure** | Prompt sends enterprise data to SaaS trace UI. | Self-host option (partial). | `AirgapLocal` + `srx-redact` masking. |
+| **Denial of Service** | Infinite inter-persona crew debate burns budget. | Manual max-iteration flags. | `5` persistent SQLite circuit breakers. |
+| **Elevation of Privilege** | Unsandboxed `Python`/`Node` tool runs shell. | Manual Docker config. | Kernel `Landlock`/`Seatbelt` default. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Open-core `ee/` license boundary breach** | Critical | Low | Legal compliance exposure | License audit | Keep strict `MIT`-only Cargo allowlist. |
+| **Unbounded persona-crew token burn** | High | High | Cost spike with no patch | Token budget cap | Deterministic Task DAG + circuit breakers. |
+| **Supply-chain CVE in `npm`/`PyPI`/`NuGet`** | High | High | Host or backend compromise | Lockfile scan | Zero non-Rust framework deps in `srxd`. |
+| **Unsandboxed plugin shell execution** | Critical | Medium | Host file/secret loss | OS audit | Mandatory `srx-sandbox` confinement. |
+| **Enterprise RBAC locked behind SaaS tier** | Medium | High | Incomplete self-hosted audit | Feature review | Built-in `MIT` `Cedar` + `srx-audit.db`. |
 
 ---
 
