@@ -31,12 +31,15 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{UnixListener, UnixStream};
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, Semaphore, mpsc, oneshot};
 
 /// Maximum concurrent IPC connections accepted by `srxd` across all planes.
 pub const MAX_CONCURRENT_CONNS: usize = 64;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const LLM_SERVE_REGISTER_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_PENDING_RELAYS: usize = 1_024;
+const MAX_SPAWN_WAITERS: usize = 64;
+const MAX_INFLIGHT_PER_CONN: usize = 32;
 
 struct ConnSlotGuard(Arc<AtomicUsize>);
 
@@ -175,10 +178,28 @@ pub async fn serve_daemon(
     let _ = runtime.sup_handle().tx.send(SupCmd::Shutdown).await;
     runtime.pty_mgr.kill_all();
     let _ = runtime.drain_outbox();
-    let _ = std::fs::remove_file(&runtime.client_sock);
-    let _ = std::fs::remove_file(&runtime.worker_sock);
-    let _ = std::fs::remove_file(&runtime.admin_sock);
+    remove_socket_if_socket(&runtime.client_sock);
+    remove_socket_if_socket(&runtime.worker_sock);
+    remove_socket_if_socket(&runtime.admin_sock);
     Ok(())
+}
+
+#[cfg(unix)]
+fn remove_socket_if_socket(path: &Path) {
+    use std::os::unix::fs::FileTypeExt;
+    if std::fs::symlink_metadata(path)
+        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_socket())
+    {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+fn try_insert_forward(guard: &mut RelayMaps, relay_id: u64, entry: ForwardEntry) -> bool {
+    if guard.forward_map.len() >= MAX_PENDING_RELAYS {
+        return false;
+    }
+    guard.forward_map.insert(relay_id, entry);
+    true
 }
 
 #[cfg(unix)]
@@ -415,6 +436,7 @@ async fn handle_client_admin_connection(
         }
     });
 
+    let inflight = Arc::new(Semaphore::new(MAX_INFLIGHT_PER_CONN));
     while let Ok(raw) = read_len_prefixed_frame(&mut reader, MAX_FRAME_BYTES).await {
         let Ok((hdr, env)) = decode_frame(&raw, false, &mut recv_seq) else {
             break;
@@ -433,6 +455,7 @@ async fn handle_client_admin_connection(
             Arc::clone(&runtime),
             Arc::clone(&relay),
             Arc::clone(&shutdown_notify),
+            Arc::clone(&inflight),
         );
     }
 
@@ -507,6 +530,7 @@ async fn handle_worker_connection(
         }
     });
 
+    let inflight = Arc::new(Semaphore::new(MAX_INFLIGHT_PER_CONN));
     let mut recv_seq = StreamSeqTracker::new();
     let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
     loop {
@@ -524,7 +548,11 @@ async fn handle_worker_connection(
         }
         let mut frame = vec![0u8; total_len];
         frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
-        if reader.read_exact(&mut frame[FRAME_HEADER_LEN..]).await.is_err() {
+        if reader
+            .read_exact(&mut frame[FRAME_HEADER_LEN..])
+            .await
+            .is_err()
+        {
             break;
         }
         let Ok((fhdr, env)) = decode_worker_frame(&frame, &mut recv_seq) else {
@@ -541,6 +569,7 @@ async fn handle_worker_connection(
             Arc::clone(&runtime),
             Arc::clone(&relay),
             Arc::clone(&shutdown_notify),
+            Arc::clone(&inflight),
         );
     }
 
@@ -562,8 +591,28 @@ fn dispatch_inbound(
     runtime: Arc<DaemonRuntime>,
     relay: Arc<RelayState>,
     shutdown_notify: Arc<Notify>,
+    inflight: Arc<Semaphore>,
 ) {
+    let Ok(permit) = inflight.try_acquire_owned() else {
+        let req_id = extract_req_id(&env.ext_bytes);
+        let body_bytes = serde_json::to_vec(&ErrorPayload {
+            code: "overloaded".to_owned(),
+            message: "too many concurrent in-flight requests".to_owned(),
+        })
+        .unwrap_or_default();
+        let _ = out_tx.try_send(OutboundFrame {
+            flags: FrameFlags::RESPONSE | FrameFlags::ERROR,
+            env: RpcEnvelope {
+                proto_version: proto_ver,
+                kind: env.kind,
+                body_bytes,
+                ext_bytes: encode_opt_req_id(req_id),
+            },
+        });
+        return;
+    };
     tokio::spawn(async move {
+        let _permit = permit;
         // Replies coming from registered `srx-llm serve` route through forward_map.
         if plane == SocketPlane::Worker
             && flags.contains(FrameFlags::RESPONSE)
@@ -577,21 +626,63 @@ fn dispatch_inbound(
         match env.kind {
             CMD_LLM_REGISTER => {
                 if plane != SocketPlane::Worker {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_REGISTER requires Worker plane").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "CMD_LLM_REGISTER requires Worker plane",
+                    )
+                    .await;
                     return;
                 }
-                handle_llm_register(conn_id, peer_pid, proto_ver, env.kind, orig_req_id, &out_tx, &runtime, &relay).await;
+                handle_llm_register(
+                    conn_id,
+                    peer_pid,
+                    proto_ver,
+                    env.kind,
+                    orig_req_id,
+                    &out_tx,
+                    &runtime,
+                    &relay,
+                )
+                .await;
             }
             CMD_WORKER_HEADROOM => {
                 if plane != SocketPlane::Worker {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_WORKER_HEADROOM requires Worker plane").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "CMD_WORKER_HEADROOM requires Worker plane",
+                    )
+                    .await;
                 } else {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "CMD_WORKER_HEADROOM is push-only").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "bad_request",
+                        "CMD_WORKER_HEADROOM is push-only",
+                    )
+                    .await;
                 }
             }
             CMD_WORKER_INFER | CMD_WORKER_CANCEL | CMD_WORKER_LEASE_REVOKE | CMD_WORKER_LOAD => {
                 if plane != SocketPlane::Worker || !relay.is_llm_serve(conn_id) {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "only registered srx-llm serve may relay worker frames").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "only registered srx-llm serve may relay worker frames",
+                    )
+                    .await;
                     return;
                 }
                 let _ = runtime
@@ -600,46 +691,119 @@ fn dispatch_inbound(
                     .send(SupCmd::RelayWorkerFrame { flags, env })
                     .await;
             }
-            CMD_SUP_SPAWN_LLAMA | CMD_SUP_STOP_WORKER | CMD_SUP_VERIFY_PORT | CMD_SUP_SPAWN_LOCAL => {
+            CMD_SUP_SPAWN_LLAMA | CMD_SUP_STOP_WORKER | CMD_SUP_VERIFY_PORT
+            | CMD_SUP_SPAWN_LOCAL => {
                 if plane != SocketPlane::Worker || !relay.is_llm_serve(conn_id) {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "only registered srx-llm serve may call supervisor RPCs").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "only registered srx-llm serve may call supervisor RPCs",
+                    )
+                    .await;
                     return;
                 }
                 handle_sup_rpc(proto_ver, env, orig_req_id, &out_tx, &runtime).await;
             }
             CMD_BUILD_STATE => {
+                if plane == SocketPlane::Worker && !relay.is_llm_serve(conn_id) {
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "unregistered worker may not update CMD_BUILD_STATE",
+                    )
+                    .await;
+                    return;
+                }
                 #[derive(Deserialize)]
                 #[serde(deny_unknown_fields)]
                 struct BuildStateReq {
                     state: String,
                 }
                 let Ok(req) = serde_json::from_slice::<BuildStateReq>(&env.body_bytes) else {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid CMD_BUILD_STATE payload").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "bad_request",
+                        "invalid CMD_BUILD_STATE payload",
+                    )
+                    .await;
                     return;
                 };
                 let active = match req.state.as_str() {
                     "Active" => true,
                     "Idle" => false,
                     _ => {
-                        send_err(&out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "state must be Active or Idle").await;
+                        send_err(
+                            &out_tx,
+                            proto_ver,
+                            env.kind,
+                            orig_req_id,
+                            "bad_request",
+                            "state must be Active or Idle",
+                        )
+                        .await;
                         return;
                     }
                 };
                 let (rtx, rrx) = oneshot::channel();
-                let _ = runtime.sup_handle().tx.send(SupCmd::BuildState { active, reply: rtx }).await;
+                let _ = runtime
+                    .sup_handle()
+                    .tx
+                    .send(SupCmd::BuildState { active, reply: rtx })
+                    .await;
                 let poll_interval_ms = rrx.await.unwrap_or(500);
-                send_json(&out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "poll_interval_ms": poll_interval_ms })).await;
+                send_json(
+                    &out_tx,
+                    proto_ver,
+                    env.kind,
+                    orig_req_id,
+                    &serde_json::json!({ "poll_interval_ms": poll_interval_ms }),
+                )
+                .await;
             }
             CMD_LLM_INFER => {
                 if plane != SocketPlane::Worker {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_INFER requires Worker plane").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "CMD_LLM_INFER requires Worker plane",
+                    )
+                    .await;
                     return;
                 }
-                handle_llm_infer(conn_id, proto_ver, env, orig_req_id, &out_tx, &runtime, &relay).await;
+                handle_llm_infer(
+                    conn_id,
+                    proto_ver,
+                    env,
+                    orig_req_id,
+                    &out_tx,
+                    &runtime,
+                    &relay,
+                )
+                .await;
             }
             CMD_LLM_CANCEL => {
                 if plane != SocketPlane::Worker {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_CANCEL requires Worker plane").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "CMD_LLM_CANCEL requires Worker plane",
+                    )
+                    .await;
                     return;
                 }
                 handle_llm_cancel(conn_id, proto_ver, env, orig_req_id, &out_tx, &relay).await;
@@ -649,45 +813,131 @@ fn dispatch_inbound(
             }
             CMD_LLM_DOCTOR_LOCAL => {
                 if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_DOCTOR_LOCAL requires Client or Admin").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "CMD_LLM_DOCTOR_LOCAL requires Client or Admin",
+                    )
+                    .await;
                     return;
                 }
-                handle_llm_doctor_local(conn_id, proto_ver, orig_req_id, &out_tx, &runtime, &relay).await;
+                handle_llm_doctor_local(conn_id, proto_ver, orig_req_id, &out_tx, &runtime, &relay)
+                    .await;
             }
             CMD_LLM_ROUTE_EXPLAIN | CMD_LLM_MODEL_IMPORT => {
                 if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "command requires Client or Admin plane").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "command requires Client or Admin plane",
+                    )
+                    .await;
                     return;
                 }
-                handle_forward_simple(conn_id, proto_ver, env, orig_req_id, &out_tx, &runtime, &relay).await;
+                handle_forward_simple(
+                    conn_id,
+                    proto_ver,
+                    env,
+                    orig_req_id,
+                    &out_tx,
+                    &runtime,
+                    &relay,
+                )
+                .await;
             }
             CMD_LLM_RESET_QUARANTINE => {
                 if plane != SocketPlane::Admin {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_RESET_QUARANTINE requires Admin plane").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "CMD_LLM_RESET_QUARANTINE requires Admin plane",
+                    )
+                    .await;
                     return;
                 }
-                handle_reset_quarantine(conn_id, proto_ver, env, orig_req_id, &out_tx, &runtime, &relay).await;
+                handle_reset_quarantine(
+                    conn_id,
+                    proto_ver,
+                    env,
+                    orig_req_id,
+                    &out_tx,
+                    &runtime,
+                    &relay,
+                )
+                .await;
             }
             CMD_LLM_ROLLBACK => {
                 if plane != SocketPlane::Admin {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_ROLLBACK requires Admin plane").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "CMD_LLM_ROLLBACK requires Admin plane",
+                    )
+                    .await;
                     return;
                 }
                 handle_rollback(proto_ver, env, orig_req_id, &out_tx, &runtime).await;
             }
-            CMD_LEASE_REQUEST | CMD_LEASE_RELEASE | CMD_PRESSURE_UPDATE | CMD_LLM_POOL_SYNC | CMD_AUDIT_ENVELOPE => {
+            CMD_LEASE_REQUEST | CMD_LEASE_RELEASE | CMD_PRESSURE_UPDATE | CMD_LLM_POOL_SYNC
+            | CMD_AUDIT_ENVELOPE => {
                 if plane == SocketPlane::Worker && !relay.is_llm_serve(conn_id) {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "Worker plane requires registered srx-llm serve").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "Worker plane requires registered srx-llm serve",
+                    )
+                    .await;
                     return;
                 }
                 if !matches!(plane, SocketPlane::Worker | SocketPlane::Admin) {
-                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "command requires Worker or Admin plane").await;
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "command requires Worker or Admin plane",
+                    )
+                    .await;
                     return;
                 }
-                run_sync_rpc(plane, proto_ver, env, orig_req_id, &out_tx, &runtime, &shutdown_notify).await;
+                run_sync_rpc(
+                    plane,
+                    proto_ver,
+                    env,
+                    orig_req_id,
+                    &out_tx,
+                    &runtime,
+                    &shutdown_notify,
+                )
+                .await;
             }
             _ => {
-                run_sync_rpc(plane, proto_ver, env, orig_req_id, &out_tx, &runtime, &shutdown_notify).await;
+                run_sync_rpc(
+                    plane,
+                    proto_ver,
+                    env,
+                    orig_req_id,
+                    &out_tx,
+                    &runtime,
+                    &shutdown_notify,
+                )
+                .await;
             }
         }
     });
@@ -744,14 +994,29 @@ async fn handle_llm_register(
     relay: &Arc<RelayState>,
 ) {
     let spawn_state = runtime.llm_serve_spawn();
-    loop {
-        let notified = spawn_state.2.notified();
-        tokio::pin!(notified);
-        notified.as_mut().enable();
-        if !spawn_state.1.load(Ordering::Acquire) {
-            break;
+    let waited = tokio::time::timeout(LLM_SERVE_REGISTER_TIMEOUT, async {
+        loop {
+            let notified = spawn_state.2.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if !spawn_state.1.load(Ordering::Acquire) {
+                break;
+            }
+            notified.await;
         }
-        notified.await;
+    })
+    .await;
+    if waited.is_err() {
+        send_err(
+            out_tx,
+            proto_ver,
+            kind,
+            orig_req_id,
+            "rpc_error",
+            "timed out waiting for srx-llm serve spawn",
+        )
+        .await;
+        return;
     }
     let expected = spawn_state.0.load(Ordering::Acquire);
     if expected == 0 || peer_pid != Some(expected) {
@@ -799,7 +1064,14 @@ async fn handle_llm_register(
     for w in waiters {
         let _ = w.send(Ok(()));
     }
-    send_json(out_tx, proto_ver, kind, orig_req_id, &serde_json::json!({ "ok": true })).await;
+    send_json(
+        out_tx,
+        proto_ver,
+        kind,
+        orig_req_id,
+        &serde_json::json!({ "ok": true }),
+    )
+    .await;
 }
 
 async fn ensure_llm_serve_registered(
@@ -813,6 +1085,9 @@ async fn ensure_llm_serve_registered(
             .map_err(|_| "relay lock poisoned".to_owned())?;
         if let Some(tx) = &guard.llm_serve_tx {
             return Ok(tx.clone());
+        }
+        if guard.spawn_waiters.len() >= MAX_SPAWN_WAITERS {
+            return Err("too many concurrent srx-llm serve spawn waiters".to_owned());
         }
         let first = guard.spawn_waiters.is_empty();
         let (wtx, wrx) = oneshot::channel();
@@ -884,21 +1159,53 @@ async fn handle_llm_infer(
     relay: &Arc<RelayState>,
 ) {
     let Ok(mut req) = serde_json::from_slice::<LlmInferRequest>(&env.body_bytes) else {
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid LlmInferRequest").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "bad_request",
+            "invalid LlmInferRequest",
+        )
+        .await;
         return;
     };
     if orig_req_id != Some(req.req_id) {
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "EXT_TAG_REQ_ID must match LlmInferRequest.req_id").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "bad_request",
+            "EXT_TAG_REQ_ID must match LlmInferRequest.req_id",
+        )
+        .await;
         return;
     }
     if (req.egress_tier as u8) > (runtime.axes.egress as u8) {
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "airgap_blocked", "request egress_tier exceeds daemon policy").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "airgap_blocked",
+            "request egress_tier exceeds daemon policy",
+        )
+        .await;
         return;
     }
     let serve_tx = match ensure_llm_serve_registered(runtime, relay).await {
         Ok(tx) => tx,
         Err(msg) => {
-            send_err(out_tx, proto_ver, env.kind, orig_req_id, "llm_unavailable", &msg).await;
+            send_err(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                "llm_unavailable",
+                &msg,
+            )
+            .await;
             return;
         }
     };
@@ -909,7 +1216,9 @@ async fn handle_llm_infer(
         let Ok(mut guard) = relay.maps.lock() else {
             return;
         };
-        if let std::collections::hash_map::Entry::Vacant(e) =
+        if guard.forward_map.len() >= MAX_PENDING_RELAYS {
+            None
+        } else if let std::collections::hash_map::Entry::Vacant(e) =
             guard.reverse_map.entry((conn_id, orig_id))
         {
             e.insert(relay_id);
@@ -923,14 +1232,37 @@ async fn handle_llm_infer(
                     pending: PendingReply::Direct,
                 },
             );
-            true
+            Some(true)
         } else {
-            false
+            Some(false)
         }
     };
-    if !inserted {
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "duplicate in-flight req_id").await;
-        return;
+    match inserted {
+        None => {
+            send_err(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                "overloaded",
+                "too many in-flight relayed RPCs",
+            )
+            .await;
+            return;
+        }
+        Some(false) => {
+            send_err(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                "bad_request",
+                "duplicate in-flight req_id",
+            )
+            .await;
+            return;
+        }
+        Some(true) => {}
     }
 
     req.req_id = relay_id;
@@ -953,7 +1285,15 @@ async fn handle_llm_infer(
         .is_err()
     {
         evict_relay(relay, relay_id);
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "llm_unavailable", "failed to forward to srx-llm serve").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "llm_unavailable",
+            "failed to forward to srx-llm serve",
+        )
+        .await;
     }
 }
 
@@ -971,7 +1311,15 @@ async fn handle_llm_cancel(
         req_id: u64,
     }
     let Ok(req) = serde_json::from_slice::<CancelReq>(&env.body_bytes) else {
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid cancel payload").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "bad_request",
+            "invalid cancel payload",
+        )
+        .await;
         return;
     };
     let (stream_relay_id, serve_tx) = {
@@ -984,12 +1332,20 @@ async fn handle_llm_cancel(
         )
     };
     let (Some(stream_relay_id), Some(serve_tx)) = (stream_relay_id, serve_tx) else {
-        send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "cancelled": false })).await;
+        send_json(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            &serde_json::json!({ "cancelled": false }),
+        )
+        .await;
         return;
     };
     let cancel_relay_id = relay.alloc_relay_id();
-    if let Ok(mut guard) = relay.maps.lock() {
-        guard.forward_map.insert(
+    let inserted = match relay.maps.lock() {
+        Ok(mut guard) => try_insert_forward(
+            &mut guard,
             cancel_relay_id,
             ForwardEntry {
                 caller_tx: out_tx.clone(),
@@ -998,10 +1354,23 @@ async fn handle_llm_cancel(
                 kind: env.kind,
                 pending: PendingReply::Direct,
             },
-        );
+        ),
+        Err(_) => return,
+    };
+    if !inserted {
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "overloaded",
+            "too many in-flight relayed RPCs",
+        )
+        .await;
+        return;
     }
-    let body_bytes = serde_json::to_vec(&serde_json::json!({ "req_id": stream_relay_id }))
-        .unwrap_or_default();
+    let body_bytes =
+        serde_json::to_vec(&serde_json::json!({ "req_id": stream_relay_id })).unwrap_or_default();
     if serve_tx
         .send(OutboundFrame {
             flags: FrameFlags::empty(),
@@ -1016,7 +1385,14 @@ async fn handle_llm_cancel(
         .is_err()
     {
         evict_relay(relay, cancel_relay_id);
-        send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "cancelled": false })).await;
+        send_json(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            &serde_json::json!({ "cancelled": false }),
+        )
+        .await;
     }
 }
 
@@ -1030,8 +1406,9 @@ async fn handle_llm_status(
 ) {
     if let Some(serve_tx) = relay.llm_serve_tx() {
         let relay_id = relay.alloc_relay_id();
-        if let Ok(mut guard) = relay.maps.lock() {
-            guard.forward_map.insert(
+        let inserted = relay.maps.lock().ok().is_some_and(|mut guard| {
+            try_insert_forward(
+                &mut guard,
                 relay_id,
                 ForwardEntry {
                     caller_tx: out_tx.clone(),
@@ -1040,24 +1417,26 @@ async fn handle_llm_status(
                     kind: CMD_LLM_STATUS,
                     pending: PendingReply::Status,
                 },
-            );
+            )
+        });
+        if inserted {
+            if serve_tx
+                .send(OutboundFrame {
+                    flags: FrameFlags::empty(),
+                    env: RpcEnvelope {
+                        proto_version: proto_ver,
+                        kind: CMD_LLM_STATUS,
+                        body_bytes: b"{}".to_vec(),
+                        ext_bytes: encode_opt_req_id(Some(relay_id)),
+                    },
+                })
+                .await
+                .is_ok()
+            {
+                return;
+            }
+            evict_relay(relay, relay_id);
         }
-        if serve_tx
-            .send(OutboundFrame {
-                flags: FrameFlags::empty(),
-                env: RpcEnvelope {
-                    proto_version: proto_ver,
-                    kind: CMD_LLM_STATUS,
-                    body_bytes: b"{}".to_vec(),
-                    ext_bytes: encode_opt_req_id(Some(relay_id)),
-                },
-            })
-            .await
-            .is_ok()
-        {
-            return;
-        }
-        evict_relay(relay, relay_id);
     }
     let cfg = runtime.llm_config_snapshot();
     let offline = LlmStatusResponse {
@@ -1092,13 +1471,21 @@ async fn handle_llm_doctor_local(
                 discovered_engines: Vec::new(),
                 cas_model_count: 0,
             };
-            send_json(out_tx, proto_ver, CMD_LLM_DOCTOR_LOCAL, orig_req_id, &offline).await;
+            send_json(
+                out_tx,
+                proto_ver,
+                CMD_LLM_DOCTOR_LOCAL,
+                orig_req_id,
+                &offline,
+            )
+            .await;
             return;
         }
     };
     let relay_id = relay.alloc_relay_id();
-    if let Ok(mut guard) = relay.maps.lock() {
-        guard.forward_map.insert(
+    let inserted = relay.maps.lock().ok().is_some_and(|mut guard| {
+        try_insert_forward(
+            &mut guard,
             relay_id,
             ForwardEntry {
                 caller_tx: out_tx.clone(),
@@ -1107,22 +1494,28 @@ async fn handle_llm_doctor_local(
                 kind: CMD_LLM_DOCTOR_LOCAL,
                 pending: PendingReply::DoctorLocal,
             },
-        );
-    }
-    if serve_tx
-        .send(OutboundFrame {
-            flags: FrameFlags::empty(),
-            env: RpcEnvelope {
-                proto_version: proto_ver,
-                kind: CMD_LLM_DOCTOR_LOCAL,
-                body_bytes: b"{}".to_vec(),
-                ext_bytes: encode_opt_req_id(Some(relay_id)),
-            },
-        })
-        .await
-        .is_err()
+        )
+    });
+    if inserted
+        && serve_tx
+            .send(OutboundFrame {
+                flags: FrameFlags::empty(),
+                env: RpcEnvelope {
+                    proto_version: proto_ver,
+                    kind: CMD_LLM_DOCTOR_LOCAL,
+                    body_bytes: b"{}".to_vec(),
+                    ext_bytes: encode_opt_req_id(Some(relay_id)),
+                },
+            })
+            .await
+            .is_ok()
     {
+        return;
+    }
+    if inserted {
         evict_relay(relay, relay_id);
+    }
+    {
         let (total_mib, available_mib) = runtime.host_memory_mib();
         let offline = DoctorLocalResponse {
             total_mib,
@@ -1130,7 +1523,14 @@ async fn handle_llm_doctor_local(
             discovered_engines: Vec::new(),
             cas_model_count: 0,
         };
-        send_json(out_tx, proto_ver, CMD_LLM_DOCTOR_LOCAL, orig_req_id, &offline).await;
+        send_json(
+            out_tx,
+            proto_ver,
+            CMD_LLM_DOCTOR_LOCAL,
+            orig_req_id,
+            &offline,
+        )
+        .await;
     }
 }
 
@@ -1147,13 +1547,22 @@ async fn handle_forward_simple(
     let serve_tx = match ensure_llm_serve_registered(runtime, relay).await {
         Ok(tx) => tx,
         Err(msg) => {
-            send_err(out_tx, proto_ver, env.kind, orig_req_id, "llm_unavailable", &msg).await;
+            send_err(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                "llm_unavailable",
+                &msg,
+            )
+            .await;
             return;
         }
     };
     let relay_id = relay.alloc_relay_id();
-    if let Ok(mut guard) = relay.maps.lock() {
-        guard.forward_map.insert(
+    let inserted = match relay.maps.lock() {
+        Ok(mut guard) => try_insert_forward(
+            &mut guard,
             relay_id,
             ForwardEntry {
                 caller_tx: out_tx.clone(),
@@ -1162,7 +1571,20 @@ async fn handle_forward_simple(
                 kind: env.kind,
                 pending: PendingReply::Direct,
             },
-        );
+        ),
+        Err(_) => return,
+    };
+    if !inserted {
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "overloaded",
+            "too many in-flight relayed RPCs",
+        )
+        .await;
+        return;
     }
     let fwd = RpcEnvelope {
         proto_version: proto_ver,
@@ -1179,7 +1601,15 @@ async fn handle_forward_simple(
         .is_err()
     {
         evict_relay(relay, relay_id);
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "llm_unavailable", "failed to forward to srx-llm serve").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "llm_unavailable",
+            "failed to forward to srx-llm serve",
+        )
+        .await;
     }
 }
 
@@ -1194,17 +1624,41 @@ async fn handle_reset_quarantine(
     relay: &Arc<RelayState>,
 ) {
     let Ok(req) = serde_json::from_slice::<ResetQuarantineRequest>(&env.body_bytes) else {
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid ResetQuarantineRequest").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "bad_request",
+            "invalid ResetQuarantineRequest",
+        )
+        .await;
         return;
     };
     if req.worker_id.is_none() && req.account_id.is_none() {
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "worker_id or account_id required").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "bad_request",
+            "worker_id or account_id required",
+        )
+        .await;
         return;
     }
     let (worker_reset, account_reset) = match runtime.reset_quarantine_db(&req) {
         Ok(pair) => pair,
         Err(err) => {
-            send_err(out_tx, proto_ver, env.kind, orig_req_id, "rpc_error", &err.to_string()).await;
+            send_err(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                "rpc_error",
+                &err.to_string(),
+            )
+            .await;
             return;
         }
     };
@@ -1213,8 +1667,9 @@ async fn handle_reset_quarantine(
         && let Some(serve_tx) = relay.llm_serve_tx()
     {
         let relay_id = relay.alloc_relay_id();
-        if let Ok(mut guard) = relay.maps.lock() {
-            guard.forward_map.insert(
+        let inserted = relay.maps.lock().ok().is_some_and(|mut guard| {
+            try_insert_forward(
+                &mut guard,
                 relay_id,
                 ForwardEntry {
                     caller_tx: out_tx.clone(),
@@ -1223,7 +1678,19 @@ async fn handle_reset_quarantine(
                     kind: env.kind,
                     pending: PendingReply::ResetQuarantine { db_reset },
                 },
-            );
+            )
+        });
+        if !inserted {
+            send_err(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                "overloaded",
+                "too many in-flight relayed RPCs",
+            )
+            .await;
+            return;
         }
         if serve_tx
             .send(OutboundFrame {
@@ -1242,7 +1709,14 @@ async fn handle_reset_quarantine(
         }
         evict_relay(relay, relay_id);
     }
-    send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "reset": db_reset })).await;
+    send_json(
+        out_tx,
+        proto_ver,
+        env.kind,
+        orig_req_id,
+        &serde_json::json!({ "reset": db_reset }),
+    )
+    .await;
 }
 
 async fn handle_rollback(
@@ -1253,7 +1727,15 @@ async fn handle_rollback(
     runtime: &Arc<DaemonRuntime>,
 ) {
     let Ok(req) = serde_json::from_slice::<RollbackRequest>(&env.body_bytes) else {
-        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid RollbackRequest").await;
+        send_err(
+            out_tx,
+            proto_ver,
+            env.kind,
+            orig_req_id,
+            "bad_request",
+            "invalid RollbackRequest",
+        )
+        .await;
         return;
     };
     for wid in [
@@ -1286,7 +1768,15 @@ async fn handle_rollback(
             .await;
         }
         Err(err) => {
-            send_err(out_tx, proto_ver, env.kind, orig_req_id, "rpc_error", &err.to_string()).await;
+            send_err(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                "rpc_error",
+                &err.to_string(),
+            )
+            .await;
         }
     }
 }
@@ -1306,7 +1796,15 @@ async fn handle_sup_rpc(
                 model_path: String,
             }
             let Ok(req) = serde_json::from_slice::<Req>(&env.body_bytes) else {
-                send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid spawn llama req").await;
+                send_err(
+                    out_tx,
+                    proto_ver,
+                    env.kind,
+                    orig_req_id,
+                    "bad_request",
+                    "invalid spawn llama req",
+                )
+                .await;
                 return;
             };
             let (rtx, rrx) = oneshot::channel();
@@ -1320,8 +1818,28 @@ async fn handle_sup_rpc(
                 .await;
             match rrx.await {
                 Ok(Ok(resp)) => send_json(out_tx, proto_ver, env.kind, orig_req_id, &resp).await,
-                Ok(Err(msg)) => send_err(out_tx, proto_ver, env.kind, orig_req_id, "spawn_failed", &msg).await,
-                Err(_) => send_err(out_tx, proto_ver, env.kind, orig_req_id, "spawn_failed", "supervisor dropped").await,
+                Ok(Err(msg)) => {
+                    send_err(
+                        out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "spawn_failed",
+                        &msg,
+                    )
+                    .await
+                }
+                Err(_) => {
+                    send_err(
+                        out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "spawn_failed",
+                        "supervisor dropped",
+                    )
+                    .await
+                }
             }
         }
         CMD_SUP_STOP_WORKER => {
@@ -1332,7 +1850,15 @@ async fn handle_sup_rpc(
                 grace_ms: u64,
             }
             let Ok(req) = serde_json::from_slice::<Req>(&env.body_bytes) else {
-                send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid stop worker req").await;
+                send_err(
+                    out_tx,
+                    proto_ver,
+                    env.kind,
+                    orig_req_id,
+                    "bad_request",
+                    "invalid stop worker req",
+                )
+                .await;
                 return;
             };
             let (rtx, rrx) = oneshot::channel();
@@ -1346,7 +1872,14 @@ async fn handle_sup_rpc(
                 })
                 .await;
             let stopped = rrx.await.unwrap_or(false);
-            send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "stopped": stopped })).await;
+            send_json(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                &serde_json::json!({ "stopped": stopped }),
+            )
+            .await;
         }
         CMD_SUP_VERIFY_PORT => {
             #[derive(Deserialize)]
@@ -1355,7 +1888,15 @@ async fn handle_sup_rpc(
                 port: u16,
             }
             let Ok(req) = serde_json::from_slice::<Req>(&env.body_bytes) else {
-                send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid verify port req").await;
+                send_err(
+                    out_tx,
+                    proto_ver,
+                    env.kind,
+                    orig_req_id,
+                    "bad_request",
+                    "invalid verify port req",
+                )
+                .await;
                 return;
             };
             let (rtx, rrx) = oneshot::channel();
@@ -1368,7 +1909,14 @@ async fn handle_sup_rpc(
                 })
                 .await;
             let exe_path = rrx.await.ok().flatten();
-            send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "exe_path": exe_path })).await;
+            send_json(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                &serde_json::json!({ "exe_path": exe_path }),
+            )
+            .await;
         }
         CMD_SUP_SPAWN_LOCAL => {
             #[derive(Deserialize)]
@@ -1377,7 +1925,15 @@ async fn handle_sup_rpc(
                 model_path: String,
             }
             let Ok(req) = serde_json::from_slice::<Req>(&env.body_bytes) else {
-                send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid spawn local req").await;
+                send_err(
+                    out_tx,
+                    proto_ver,
+                    env.kind,
+                    orig_req_id,
+                    "bad_request",
+                    "invalid spawn local req",
+                )
+                .await;
                 return;
             };
             let (rtx, rrx) = oneshot::channel();
@@ -1390,9 +1946,30 @@ async fn handle_sup_rpc(
                 })
                 .await;
             match rrx.await {
-                Ok(Ok(())) => send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "ok": true })).await,
-                Ok(Err((code, msg))) => send_err(out_tx, proto_ver, env.kind, orig_req_id, &code, &msg).await,
-                Err(_) => send_err(out_tx, proto_ver, env.kind, orig_req_id, "spawn_failed", "supervisor dropped").await,
+                Ok(Ok(())) => {
+                    send_json(
+                        out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        &serde_json::json!({ "ok": true }),
+                    )
+                    .await
+                }
+                Ok(Err((code, msg))) => {
+                    send_err(out_tx, proto_ver, env.kind, orig_req_id, &code, &msg).await
+                }
+                Err(_) => {
+                    send_err(
+                        out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "spawn_failed",
+                        "supervisor dropped",
+                    )
+                    .await
+                }
             }
         }
         _ => {}
@@ -1457,8 +2034,7 @@ async fn handle_llm_serve_reply(
                 }
             }
             PendingReply::Status => {
-                if let Ok(mut status) =
-                    serde_json::from_slice::<LlmStatusResponse>(&env.body_bytes)
+                if let Ok(mut status) = serde_json::from_slice::<LlmStatusResponse>(&env.body_bytes)
                 {
                     status.pressure_level = runtime.current_pressure();
                     status.active_grants = runtime.active_grants_count();
@@ -1468,8 +2044,7 @@ async fn handle_llm_serve_reply(
                 }
             }
             PendingReply::DoctorLocal => {
-                if let Ok(mut doc) =
-                    serde_json::from_slice::<DoctorLocalResponse>(&env.body_bytes)
+                if let Ok(mut doc) = serde_json::from_slice::<DoctorLocalResponse>(&env.body_bytes)
                 {
                     let (total_mib, available_mib) = runtime.host_memory_mib();
                     doc.total_mib = total_mib;
@@ -1501,11 +2076,7 @@ async fn handle_llm_serve_reply(
     let _ = entry.caller_tx.send(OutboundFrame { flags, env }).await;
 }
 
-async fn on_peer_disconnect(
-    conn_id: u64,
-    runtime: &Arc<DaemonRuntime>,
-    relay: &Arc<RelayState>,
-) {
+async fn on_peer_disconnect(conn_id: u64, runtime: &Arc<DaemonRuntime>, relay: &Arc<RelayState>) {
     let (was_llm_serve, waiters_to_fail, cancel_stream_ids, serve_tx) = {
         let Ok(mut guard) = relay.maps.lock() else {
             return;
@@ -1557,9 +2128,8 @@ async fn on_peer_disconnect(
     } else if let Some(tx) = serve_tx {
         for stream_relay_id in cancel_stream_ids {
             let cancel_relay_id = relay.alloc_relay_id();
-            let body_bytes =
-                serde_json::to_vec(&serde_json::json!({ "req_id": stream_relay_id }))
-                    .unwrap_or_default();
+            let body_bytes = serde_json::to_vec(&serde_json::json!({ "req_id": stream_relay_id }))
+                .unwrap_or_default();
             let _ = tx
                 .send(OutboundFrame {
                     flags: FrameFlags::empty(),

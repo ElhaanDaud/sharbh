@@ -62,7 +62,10 @@ fn write_valid_gguf(dir: &std::path::Path) -> PathBuf {
 
 #[test]
 fn secret_matcher_blocks_escalation() {
-    assert_eq!(check_escalation_payload("normal code diff with no secrets"), Ok(()));
+    assert_eq!(
+        check_escalation_payload("normal code diff with no secrets"),
+        Ok(())
+    );
     let leaked = "export A=sk-ant-1234567890abcdef and B=ghp_1234567890abcdef";
     assert_eq!(check_escalation_payload(leaked), Err(2));
 
@@ -175,13 +178,15 @@ async fn quarantine_5_in_60s_fallback() {
     // Record 5 crashes within 60 s for WORKER_ID_LLM_LOCAL.
     {
         let kernel_arc = rt.kernel_store_arc();
-        let kernel = kernel_arc
-            .lock()
-            .unwrap_or_else(|_| panic!("kernel lock"));
+        let kernel = kernel_arc.lock().unwrap_or_else(|_| panic!("kernel lock"));
         let base_ns = 1_000_000_000_000i64;
         for i in 0..5i64 {
             let h = kernel
-                .record_worker_crash(WORKER_ID_LLM_LOCAL, "metal gpu fault", base_ns + i * 1_000_000_000)
+                .record_worker_crash(
+                    WORKER_ID_LLM_LOCAL,
+                    "metal gpu fault",
+                    base_ns + i * 1_000_000_000,
+                )
                 .unwrap_or_else(|e| panic!("record crash: {e}"));
             if i == 4 {
                 assert_eq!(h.state, srx_kernel::WorkerState::Quarantined);
@@ -200,7 +205,9 @@ async fn quarantine_5_in_60s_fallback() {
         })
         .await
         .unwrap_or_else(|e| panic!("send SpawnLlmLocal: {e}"));
-    let local_res = lrx.await.unwrap_or_else(|e| panic!("recv SpawnLlmLocal: {e}"));
+    let local_res = lrx
+        .await
+        .unwrap_or_else(|e| panic!("recv SpawnLlmLocal: {e}"));
     match local_res {
         Err((code, _)) => assert_eq!(code, "worker_quarantined"),
         Ok(()) => panic!("expected worker_quarantined"),
@@ -241,8 +248,11 @@ async fn quarantine_5_in_60s_fallback() {
 async fn build_state_refcount_and_trace_tlv() {
     let state_dir = temp_dir("build-state");
     let work_dir = temp_dir("build-ws");
-    let rt = DaemonRuntime::open(DaemonConfig::zero_config(state_dir.clone(), work_dir.clone()))
-        .unwrap_or_else(|e| panic!("open runtime: {e}"));
+    let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+        state_dir.clone(),
+        work_dir.clone(),
+    ))
+    .unwrap_or_else(|e| panic!("open runtime: {e}"));
     let sup = rt.sup_handle();
 
     let (t1, r1) = oneshot::channel();
@@ -342,8 +352,11 @@ async fn worker_sock_handshake_acl_and_offline_status() {
     let state_dir = temp_dir("wsock-state");
     let work_dir = temp_dir("wsock-ws");
     let rt = Arc::new(
-        DaemonRuntime::open(DaemonConfig::zero_config(state_dir.clone(), work_dir.clone()))
-            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        DaemonRuntime::open(DaemonConfig::zero_config(
+            state_dir.clone(),
+            work_dir.clone(),
+        ))
+        .unwrap_or_else(|e| panic!("open runtime: {e}")),
     );
     let client_sock = rt.client_sock.clone();
     let worker_sock = rt.worker_sock.clone();
@@ -362,7 +375,10 @@ async fn worker_sock_handshake_acl_and_offline_status() {
     if !worker_sock.exists() {
         shutdown.notify_waiters();
         let res = server_task.await;
-        panic!("worker_sock missing ({}); server_task={res:?}", worker_sock.display());
+        panic!(
+            "worker_sock missing ({}); server_task={res:?}",
+            worker_sock.display()
+        );
     }
 
     tokio::task::spawn_blocking(move || {
@@ -378,7 +394,8 @@ async fn worker_sock_handshake_acl_and_offline_status() {
         assert!(!status.local_infer);
 
         // 2. Worker socket 3-step handshake with ServerHandshakeReply.
-        let mut ws = UnixStream::connect(&worker_sock).unwrap_or_else(|e| panic!("connect worker: {e}"));
+        let mut ws =
+            UnixStream::connect(&worker_sock).unwrap_or_else(|e| panic!("connect worker: {e}"));
         let hello = ClientHello {
             min_ver: DAEMON_PROTO_VERSION,
             max_ver: DAEMON_PROTO_VERSION,
@@ -390,11 +407,13 @@ async fn worker_sock_handshake_acl_and_offline_status() {
         ws.write_all(&encode_handshake_msg(&hello).unwrap_or_default())
             .unwrap_or_else(|e| panic!("write hello: {e}"));
         let mut len_buf = [0u8; 4];
-        ws.read_exact(&mut len_buf).unwrap_or_else(|e| panic!("read sh len: {e}"));
+        ws.read_exact(&mut len_buf)
+            .unwrap_or_else(|e| panic!("read sh len: {e}"));
         let sh_len = u32::from_le_bytes(len_buf) as usize;
         let mut sh_buf = vec![0u8; 4 + sh_len];
         sh_buf[..4].copy_from_slice(&len_buf);
-        ws.read_exact(&mut sh_buf[4..]).unwrap_or_else(|e| panic!("read sh body: {e}"));
+        ws.read_exact(&mut sh_buf[4..])
+            .unwrap_or_else(|e| panic!("read sh body: {e}"));
         let sh_reply: ServerHandshakeReply =
             decode_handshake_msg(&sh_buf).unwrap_or_else(|e| panic!("decode sh: {e}"));
         let negotiated = match sh_reply {
@@ -419,15 +438,18 @@ async fn worker_sock_handshake_acl_and_offline_status() {
             .unwrap_or_else(|e| panic!("write lease req: {e}"));
         let mut seq_tracker = StreamSeqTracker::new();
         let mut hdr = [0u8; srx_proto::FRAME_HEADER_LEN];
-        ws.read_exact(&mut hdr).unwrap_or_else(|e| panic!("read hdr 1: {e}"));
+        ws.read_exact(&mut hdr)
+            .unwrap_or_else(|e| panic!("read hdr 1: {e}"));
         let h1 = decode_worker_frame_header(&hdr).unwrap_or_else(|e| panic!("dec hdr 1: {e}"));
         let mut f1 = vec![0u8; srx_proto::FRAME_HEADER_LEN + h1.payload_len as usize];
         f1[..srx_proto::FRAME_HEADER_LEN].copy_from_slice(&hdr);
         ws.read_exact(&mut f1[srx_proto::FRAME_HEADER_LEN..])
             .unwrap_or_else(|e| panic!("read body 1: {e}"));
-        let (fh1, env1) = decode_worker_frame(&f1, &mut seq_tracker).unwrap_or_else(|e| panic!("dec f1: {e}"));
+        let (fh1, env1) =
+            decode_worker_frame(&f1, &mut seq_tracker).unwrap_or_else(|e| panic!("dec f1: {e}"));
         assert!(fh1.flags.contains(FrameFlags::ERROR));
-        let err1: srx_proto::ErrorPayload = serde_json::from_slice(&env1.body_bytes).unwrap_or_else(|e| panic!("err1: {e}"));
+        let err1: srx_proto::ErrorPayload =
+            serde_json::from_slice(&env1.body_bytes).unwrap_or_else(|e| panic!("err1: {e}"));
         assert_eq!(err1.code, "unauthorized_plane");
 
         // 4. Inbound CMD_WORKER_HEADROOM -> bad_request.
@@ -439,15 +461,18 @@ async fn worker_sock_handshake_acl_and_offline_status() {
         };
         ws.write_all(&encode_worker_frame(FrameFlags::empty(), 1, &req2).unwrap_or_default())
             .unwrap_or_else(|e| panic!("write headroom: {e}"));
-        ws.read_exact(&mut hdr).unwrap_or_else(|e| panic!("read hdr 2: {e}"));
+        ws.read_exact(&mut hdr)
+            .unwrap_or_else(|e| panic!("read hdr 2: {e}"));
         let h2 = decode_worker_frame_header(&hdr).unwrap_or_else(|e| panic!("dec hdr 2: {e}"));
         let mut f2 = vec![0u8; srx_proto::FRAME_HEADER_LEN + h2.payload_len as usize];
         f2[..srx_proto::FRAME_HEADER_LEN].copy_from_slice(&hdr);
         ws.read_exact(&mut f2[srx_proto::FRAME_HEADER_LEN..])
             .unwrap_or_else(|e| panic!("read body 2: {e}"));
-        let (fh2, env2) = decode_worker_frame(&f2, &mut seq_tracker).unwrap_or_else(|e| panic!("dec f2: {e}"));
+        let (fh2, env2) =
+            decode_worker_frame(&f2, &mut seq_tracker).unwrap_or_else(|e| panic!("dec f2: {e}"));
         assert!(fh2.flags.contains(FrameFlags::ERROR));
-        let err2: srx_proto::ErrorPayload = serde_json::from_slice(&env2.body_bytes).unwrap_or_else(|e| panic!("err2: {e}"));
+        let err2: srx_proto::ErrorPayload =
+            serde_json::from_slice(&env2.body_bytes).unwrap_or_else(|e| panic!("err2: {e}"));
         assert_eq!(err2.code, "bad_request");
     })
     .await
@@ -457,4 +482,212 @@ async fn worker_sock_handshake_acl_and_offline_status() {
     let _ = server_task.await;
     let _ = std::fs::remove_dir_all(&state_dir);
     let _ = std::fs::remove_dir_all(&work_dir);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn sup_and_server_hardening_model_symlinks_run_dirs_approval_and_build_plane() {
+    use srx_proto::rpc_kind::CMD_BUILD_STATE;
+    use srxd::sup::MAX_APPROVAL_SESSIONS;
+    use std::io::{Read, Write};
+    use std::os::unix::fs::symlink;
+    use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
+    use tokio::sync::Notify;
+
+    // 1. ApprovalLedger rejects empty files, '..' traversal, and enforces MAX_APPROVAL_SESSIONS.
+    let ledger = ApprovalLedger::new();
+    let sid = SessionId([0x10; 16]);
+    assert!(ledger.insert_session(
+        sid,
+        ApprovalSession {
+            allowed_file_paths: vec!["src/main.rs".to_owned()],
+            max_turns: Some(5),
+            expires_ns: 10_000,
+        },
+    ));
+    assert!(!ledger.check_turn_files(sid, &[], 100));
+    assert!(!ledger.check_turn_files(sid, &["../secret.rs"], 100));
+    for i in 1..MAX_APPROVAL_SESSIONS {
+        let mut bytes = [0u8; 16];
+        bytes[..8].copy_from_slice(&(i as u64).to_le_bytes());
+        bytes[15] = 0xAA;
+        assert!(ledger.insert_session(
+            SessionId(bytes),
+            ApprovalSession {
+                allowed_file_paths: vec!["a.rs".to_owned()],
+                max_turns: None,
+                expires_ns: 10_000,
+            },
+        ));
+    }
+    assert!(!ledger.insert_session(
+        SessionId([0xFF; 16]),
+        ApprovalSession {
+            allowed_file_paths: vec!["a.rs".to_owned()],
+            max_turns: None,
+            expires_ns: 10_000,
+        },
+    ));
+
+    // 2. SpawnLlama / SpawnLlmLocal model validation and RunDirs symlink defense.
+    let state_dir = temp_dir("sup-harden-state");
+    let work_dir = temp_dir("sup-harden-ws");
+    let model = write_valid_gguf(&work_dir);
+    let sym_model = work_dir.join("sym.gguf");
+    symlink(&model, &sym_model).unwrap_or_else(|e| panic!("symlink model: {e}"));
+    let bad_magic = work_dir.join("bad.gguf");
+    std::fs::write(&bad_magic, b"NOT_GGUF_DATA").unwrap_or_else(|e| panic!("write bad: {e}"));
+
+    let rt = Arc::new(
+        DaemonRuntime::open(DaemonConfig::zero_config(
+            state_dir.clone(),
+            work_dir.clone(),
+        ))
+        .unwrap_or_else(|e| panic!("open runtime: {e}")),
+    );
+    let sup = rt.sup_handle();
+
+    for bad_path in [
+        sym_model.to_string_lossy().into_owned(),
+        format!("{}/../tiny.gguf", work_dir.display()),
+        bad_magic.to_string_lossy().into_owned(),
+    ] {
+        let (tx, rx) = oneshot::channel();
+        sup.tx
+            .send(SupCmd::SpawnLlama {
+                model_path: bad_path.clone(),
+                reply: tx,
+            })
+            .await
+            .unwrap_or_else(|e| panic!("send SpawnLlama: {e}"));
+        assert!(
+            rx.await
+                .unwrap_or_else(|e| panic!("recv SpawnLlama: {e}"))
+                .is_err(),
+            "expected SpawnLlama failure for {bad_path}"
+        );
+    }
+
+    for bad_local in [
+        work_dir.join("missing.bin").to_string_lossy().into_owned(),
+        sym_model.to_string_lossy().into_owned(),
+        format!("{}/../tiny.gguf", work_dir.display()),
+    ] {
+        let (tx, rx) = oneshot::channel();
+        sup.tx
+            .send(SupCmd::SpawnLlmLocal {
+                model_path: bad_local.clone(),
+                reply: tx,
+            })
+            .await
+            .unwrap_or_else(|e| panic!("send SpawnLlmLocal: {e}"));
+        match rx
+            .await
+            .unwrap_or_else(|e| panic!("recv SpawnLlmLocal: {e}"))
+        {
+            Err((code, _)) => assert_eq!(code, "bad_request", "path={bad_local}"),
+            Ok(()) => panic!("expected bad_request for {bad_local}"),
+        }
+    }
+
+    // Symlink placed at <state_dir>/run/keys causes SpawnLlama to fail closed.
+    let run_dir = state_dir.join("run");
+    let fake_keys = temp_dir("fake-keys");
+    std::fs::create_dir_all(&run_dir).unwrap_or_else(|e| panic!("mkdir run: {e}"));
+    symlink(&fake_keys, run_dir.join("keys")).unwrap_or_else(|e| panic!("symlink keys: {e}"));
+    let (tx, rx) = oneshot::channel();
+    sup.tx
+        .send(SupCmd::SpawnLlama {
+            model_path: model.to_string_lossy().into_owned(),
+            reply: tx,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("send SpawnLlama symlink dir: {e}"));
+    let sym_dir_res = rx.await.unwrap_or_else(|e| panic!("recv: {e}"));
+    assert!(
+        sym_dir_res.is_err_and(|m| m.contains("symlink")),
+        "expected symlink refusal"
+    );
+
+    // 3. Unregistered worker calling CMD_BUILD_STATE receives unauthorized_plane.
+    let worker_sock = rt.worker_sock.clone();
+    let shutdown = Arc::new(Notify::new());
+    let server_task = tokio::spawn(srxd::server::serve_daemon(
+        Arc::clone(&rt),
+        Arc::clone(&shutdown),
+    ));
+    for _ in 0..40 {
+        if worker_sock.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+
+    tokio::task::spawn_blocking(move || {
+        let mut ws =
+            UnixStream::connect(&worker_sock).unwrap_or_else(|e| panic!("connect worker: {e}"));
+        let hello = ClientHello {
+            min_ver: DAEMON_PROTO_VERSION,
+            max_ver: DAEMON_PROTO_VERSION,
+            plane: SocketPlane::Worker,
+            client_nonce: [9u8; 32],
+            client_caps: 0,
+            auth: HandshakeAuth::OsPeerCredOnly,
+        };
+        ws.write_all(&encode_handshake_msg(&hello).unwrap_or_default())
+            .unwrap_or_else(|e| panic!("write hello: {e}"));
+        let mut len_buf = [0u8; 4];
+        ws.read_exact(&mut len_buf)
+            .unwrap_or_else(|e| panic!("read sh len: {e}"));
+        let sh_len = u32::from_le_bytes(len_buf) as usize;
+        let mut sh_buf = vec![0u8; 4 + sh_len];
+        sh_buf[..4].copy_from_slice(&len_buf);
+        ws.read_exact(&mut sh_buf[4..])
+            .unwrap_or_else(|e| panic!("read sh body: {e}"));
+        let sh_reply: ServerHandshakeReply =
+            decode_handshake_msg(&sh_buf).unwrap_or_else(|e| panic!("decode sh: {e}"));
+        let negotiated = match sh_reply {
+            ServerHandshakeReply::Ok(sh) => sh.negotiated,
+            ServerHandshakeReply::Reject(rej) => panic!("unexpected reject: {rej:?}"),
+        };
+        let ready = Ready {
+            negotiated,
+            reconnect_mac: None,
+        };
+        ws.write_all(&encode_handshake_msg(&ready).unwrap_or_default())
+            .unwrap_or_else(|e| panic!("write ready: {e}"));
+
+        let req = RpcEnvelope {
+            proto_version: ProtoVersion::CURRENT,
+            kind: CMD_BUILD_STATE,
+            body_bytes: br#"{"state":"Active"}"#.to_vec(),
+            ext_bytes: Vec::new(),
+        };
+        ws.write_all(&encode_worker_frame(FrameFlags::empty(), 0, &req).unwrap_or_default())
+            .unwrap_or_else(|e| panic!("write build state: {e}"));
+        let mut seq_tracker = StreamSeqTracker::new();
+        let mut hdr = [0u8; srx_proto::FRAME_HEADER_LEN];
+        ws.read_exact(&mut hdr)
+            .unwrap_or_else(|e| panic!("read hdr: {e}"));
+        let h = decode_worker_frame_header(&hdr).unwrap_or_else(|e| panic!("dec hdr: {e}"));
+        let mut frame = vec![0u8; srx_proto::FRAME_HEADER_LEN + h.payload_len as usize];
+        frame[..srx_proto::FRAME_HEADER_LEN].copy_from_slice(&hdr);
+        ws.read_exact(&mut frame[srx_proto::FRAME_HEADER_LEN..])
+            .unwrap_or_else(|e| panic!("read body: {e}"));
+        let (fh, env) =
+            decode_worker_frame(&frame, &mut seq_tracker).unwrap_or_else(|e| panic!("dec f: {e}"));
+        assert!(fh.flags.contains(FrameFlags::ERROR));
+        let err: srx_proto::ErrorPayload =
+            serde_json::from_slice(&env.body_bytes).unwrap_or_else(|e| panic!("err json: {e}"));
+        assert_eq!(err.code, "unauthorized_plane");
+    })
+    .await
+    .unwrap_or_else(|e| panic!("join: {e}"));
+
+    shutdown.notify_waiters();
+    let _ = server_task.await;
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&work_dir);
+    let _ = std::fs::remove_dir_all(&fake_keys);
 }

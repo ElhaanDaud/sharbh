@@ -45,16 +45,21 @@ pub const WORKER_ID_LLM_SERVE: WorkerId =
 
 /// Default session approval TTL (`900 s`).
 pub const DEFAULT_APPROVAL_TTL_NS: i64 = 900 * 1_000_000_000;
+/// Maximum in-memory session-scoped approval grants tracked by [`ApprovalLedger`].
+pub const MAX_APPROVAL_SESSIONS: usize = 256;
 
 const IDLE_POLL_MS: u64 = 500;
 const ACTIVE_BUILD_POLL_MS: u64 = 50;
 const BUILD_SAFETY_SECS: u64 = 300;
+const MAX_BUILD_REFCOUNT: u32 = 1_024;
 const ELEVATED_COOLDOWN_SECS: u64 = 5;
 const BUDGET_16G_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 const BUDGET_16G_IDLE_BYTES: u64 = 6_979_321_856;
 const BUDGET_16G_BUILD_BYTES: u64 = 4_831_838_208;
 const BUDGET_OVER_16G_RESERVE_BYTES: u64 = 8_589_934_592;
 const LLAMA_READY_TIMEOUT: Duration = Duration::from_secs(15);
+const HELP_PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_HELP_PROBE_BYTES: u64 = 64 * 1024;
 const DEFAULT_GRACE_MS: u64 = 2000;
 
 /// One framed RPC envelope queued to a connection writer task.
@@ -134,17 +139,29 @@ impl ApprovalLedger {
         Self::default()
     }
 
-    /// Inserts or replaces an approval session grant.
+    /// Inserts or replaces an approval session grant, enforcing [`MAX_APPROVAL_SESSIONS`].
     pub fn insert_session(&self, session_id: SessionId, session: ApprovalSession) -> bool {
         let Ok(mut guard) = self.sessions.lock() else {
             return false;
         };
+        if !guard.contains_key(&session_id.0) && guard.len() >= MAX_APPROVAL_SESSIONS {
+            return false;
+        }
         guard.insert(session_id.0, session);
         true
     }
 
-    /// Validates that all `files` are approved for `session_id` before expiry and consumes one turn.
+    /// Validates that all `files` are safe and approved for `session_id` before expiry and consumes one turn.
     pub fn check_turn_files(&self, session_id: SessionId, files: &[&str], now_ns: i64) -> bool {
+        if files.is_empty()
+            || files.iter().any(|f| {
+                f.is_empty()
+                    || f.bytes().any(|b| b < 0x20 || b == 0x7F)
+                    || f.split(['/', '\\']).any(|seg| seg == "..")
+            })
+        {
+            return false;
+        }
         let Ok(mut guard) = self.sessions.lock() else {
             return false;
         };
@@ -236,14 +253,11 @@ impl RunDirs {
     }
 
     fn ensure_all(&self) -> Result<(), String> {
+        if let Some(run_root) = self.scratch.parent() {
+            ensure_private_dir(run_root)?;
+        }
         for dir in [&self.scratch, &self.sock, &self.keys, &self.metal_cache] {
-            std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-                    .map_err(|e| format!("chmod {}: {e}", dir.display()))?;
-            }
+            ensure_private_dir(dir)?;
         }
         Ok(())
     }
@@ -271,6 +285,7 @@ struct Supervisor {
     children: HashMap<WorkerId, ChildProcessHandle>,
     pipe_stdin_tx: Option<std::sync::mpsc::SyncSender<(FrameFlags, RpcEnvelope)>>,
     active_pipe_reqs: Arc<Mutex<HashMap<u64, u16>>>,
+    local_crash_recorded: Arc<AtomicBool>,
     build_refcount: u32,
     poll_interval_ms: u64,
     build_safety_deadline: Option<Instant>,
@@ -307,6 +322,7 @@ async fn run_supervisor(init: SupInit, mut rx: mpsc::Receiver<SupCmd>) {
         children: HashMap::new(),
         pipe_stdin_tx: None,
         active_pipe_reqs: Arc::new(Mutex::new(HashMap::new())),
+        local_crash_recorded: Arc::new(AtomicBool::new(false)),
         build_refcount: 0,
         poll_interval_ms: IDLE_POLL_MS,
         build_safety_deadline: None,
@@ -387,7 +403,10 @@ impl Supervisor {
 
     fn update_build_state(&mut self, active: bool) -> u64 {
         if active {
-            self.build_refcount = self.build_refcount.saturating_add(1);
+            self.build_refcount = self
+                .build_refcount
+                .saturating_add(1)
+                .min(MAX_BUILD_REFCOUNT);
             self.poll_interval_ms = ACTIVE_BUILD_POLL_MS;
             self.build_safety_deadline =
                 Some(Instant::now() + Duration::from_secs(BUILD_SAFETY_SECS));
@@ -485,6 +504,14 @@ impl Supervisor {
         }
     }
 
+    fn reap_or_kill_existing(&mut self, wid: WorkerId) {
+        if let Some(mut prev) = self.children.remove(&wid)
+            && prev.try_wait().ok().flatten().is_none()
+        {
+            let _ = terminate_process_group(&mut prev, Duration::from_millis(500));
+        }
+    }
+
     fn reap_exited_children(&mut self) {
         let mut exited: Vec<(WorkerId, i32)> = Vec::new();
         for (&wid, handle) in &mut self.children {
@@ -502,15 +529,22 @@ impl Supervisor {
                 self.fail_inflight_pipe_reqs("worker_crashed", "srx-llm-local exited");
             }
             if wid == WORKER_ID_LLAMA_SERVER {
-                let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+                let _ = remove_regular_file_if_exists(&self.run_dirs.llama_key_path());
             }
             if let Ok(kernel) = self.kernel_db.lock() {
                 let _ = kernel.release_holder_grants(wid);
                 if code != 0 && matches!(wid, WORKER_ID_LLM_LOCAL | WORKER_ID_LLAMA_SERVER) {
-                    let now_ns = SystemClock.now_ns();
-                    let reason = format!("worker exited with code {code}");
-                    let _ = kernel.record_worker_crash(wid, &reason, now_ns);
-                    self.record_crash_audit(wid, &reason, now_ns);
+                    let should_record = if wid == WORKER_ID_LLM_LOCAL {
+                        !self.local_crash_recorded.swap(true, Ordering::AcqRel)
+                    } else {
+                        true
+                    };
+                    if should_record {
+                        let now_ns = SystemClock.now_ns();
+                        let reason = format!("worker exited with code {code}");
+                        let _ = kernel.record_worker_crash(wid, &reason, now_ns);
+                        self.record_crash_audit(wid, &reason, now_ns);
+                    }
                 }
             }
         }
@@ -701,6 +735,7 @@ impl Supervisor {
         let handle = spawn_confined_process(&plan)
             .map_err(|e| format!("spawn srx-llm serve failed: {e}"))?;
         let pid = handle.pid;
+        self.reap_or_kill_existing(WORKER_ID_LLM_SERVE);
         self.children.insert(WORKER_ID_LLM_SERVE, handle);
         Ok(pid)
     }
@@ -730,6 +765,8 @@ impl Supervisor {
             }
         }
 
+        let canonical_model =
+            validate_model_file(model_path, false).map_err(|e| ("bad_request".to_owned(), e))?;
         let bin = locate_sibling_or_path("srx-llm-local").ok_or_else(|| {
             (
                 "worker_not_found".to_owned(),
@@ -739,7 +776,7 @@ impl Supervisor {
         self.run_dirs
             .ensure_all()
             .map_err(|e| ("spawn_failed".to_owned(), e))?;
-        let model_dir = Path::new(model_path)
+        let model_dir = canonical_model
             .parent()
             .map(|p| p.to_string_lossy().into_owned())
             .ok_or_else(|| ("bad_request".to_owned(), "invalid model_path".to_owned()))?;
@@ -764,7 +801,7 @@ impl Supervisor {
             vec![
                 bin.to_string_lossy().into_owned(),
                 "--model".to_owned(),
-                model_path.to_owned(),
+                canonical_model.to_string_lossy().into_owned(),
             ],
             clean_env,
             None,
@@ -773,6 +810,8 @@ impl Supervisor {
         )
         .map_err(|e| ("spawn_failed".to_owned(), e))?;
 
+        self.reap_or_kill_existing(WORKER_ID_LLM_LOCAL);
+        self.local_crash_recorded.store(false, Ordering::Release);
         let mut handle = spawn_confined_process(&plan)
             .map_err(|e| ("spawn_failed".to_owned(), e.to_string()))?;
 
@@ -814,6 +853,7 @@ impl Supervisor {
             let active_reqs = Arc::clone(&self.active_pipe_reqs);
             let kernel_db = Arc::clone(&self.kernel_db);
             let audit_db = Arc::clone(&self.audit_db);
+            let crash_recorded = Arc::clone(&self.local_crash_recorded);
             std::thread::spawn(move || {
                 let mut seq_tracker = StreamSeqTracker::new();
                 let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
@@ -891,15 +931,18 @@ impl Supervisor {
                     }
                 }
                 let now_ns = SystemClock.now_ns();
+                let record_crash = !crash_recorded.swap(true, Ordering::AcqRel);
                 if let Ok(kernel) = kernel_db.lock() {
                     let _ = kernel.release_holder_grants(WORKER_ID_LLM_LOCAL);
-                    let _ = kernel.record_worker_crash(
-                        WORKER_ID_LLM_LOCAL,
-                        "srx-llm-local pipe EOF",
-                        now_ns,
-                    );
+                    if record_crash {
+                        let _ = kernel.record_worker_crash(
+                            WORKER_ID_LLM_LOCAL,
+                            "srx-llm-local pipe EOF",
+                            now_ns,
+                        );
+                    }
                 }
-                if let Ok(audit) = audit_db.lock() {
+                if record_crash && let Ok(audit) = audit_db.lock() {
                     let payload_jcs = to_jcs(&serde_json::json!({
                         "worker_id": WORKER_ID_LLM_LOCAL.0.to_string(),
                         "reason": "srx-llm-local pipe EOF",
@@ -922,7 +965,7 @@ impl Supervisor {
     }
 
     fn spawn_llama(&mut self, model_path: &str) -> Result<SpawnLlamaResp, String> {
-        validate_gguf_file(model_path)?;
+        let canonical_model = validate_model_file(model_path, true)?;
         self.run_dirs.ensure_all()?;
 
         let configured_path = self
@@ -954,7 +997,7 @@ impl Supervisor {
         let mut args = vec![
             llama_bin.to_string_lossy().into_owned(),
             "--model".to_owned(),
-            model_path.to_owned(),
+            canonical_model.to_string_lossy().into_owned(),
         ];
 
         let mut uds_path_out: Option<String> = None;
@@ -963,7 +1006,7 @@ impl Supervisor {
         let mut allow_loopback_bind = false;
         let mut restrict_socket_umask = false;
 
-        let model_dir = Path::new(model_path)
+        let model_dir = canonical_model
             .parent()
             .map(|p| p.to_string_lossy().into_owned())
             .ok_or_else(|| "invalid model_path".to_owned())?;
@@ -974,11 +1017,7 @@ impl Supervisor {
 
         if let Some(flag_kind) = uds_mode {
             let sock_path = self.run_dirs.llama_sock_path();
-            if let Err(err) = std::fs::remove_file(&sock_path)
-                && err.kind() != std::io::ErrorKind::NotFound
-            {
-                return Err(format!("remove stale llama socket: {err}"));
-            }
+            remove_stale_socket_if_exists(&sock_path)?;
             let sock_str = sock_path.to_string_lossy().into_owned();
             match flag_kind {
                 LlamaUdsFlag::Socket => {
@@ -995,7 +1034,7 @@ impl Supervisor {
             restrict_socket_umask = true;
         } else {
             let key_path = self.run_dirs.llama_key_path();
-            let _ = std::fs::remove_file(&key_path);
+            remove_regular_file_if_exists(&key_path)?;
             let api_key = generate_hex_key_16()?;
             write_mode_0600(&key_path, api_key.as_bytes())?;
             args.push("--host".to_owned());
@@ -1035,6 +1074,7 @@ impl Supervisor {
             restrict_socket_umask,
         )?;
 
+        self.reap_or_kill_existing(WORKER_ID_LLAMA_SERVER);
         let mut handle =
             spawn_confined_process(&plan).map_err(|e| format!("spawn llama-server failed: {e}"))?;
         drop(handle.take_stdin());
@@ -1091,12 +1131,12 @@ impl Supervisor {
                     break;
                 }
                 if let Ok(Some(code)) = handle.try_wait() {
-                    let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+                    let _ = remove_regular_file_if_exists(&self.run_dirs.llama_key_path());
                     return Err(format!("llama-server exited early with code {code}"));
                 }
                 if Instant::now() >= deadline {
                     let _ = terminate_process_group(&mut handle, Duration::from_millis(500));
-                    let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+                    let _ = remove_regular_file_if_exists(&self.run_dirs.llama_key_path());
                     return Err("llama-server HTTP readiness timeout".to_owned());
                 }
                 std::thread::sleep(Duration::from_millis(25));
@@ -1116,7 +1156,7 @@ impl Supervisor {
         }
         let Some(mut handle) = self.children.remove(&worker_id) else {
             if worker_id == WORKER_ID_LLAMA_SERVER {
-                let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+                let _ = remove_regular_file_if_exists(&self.run_dirs.llama_key_path());
             }
             return false;
         };
@@ -1134,7 +1174,7 @@ impl Supervisor {
             let _ = kernel.release_holder_grants(worker_id);
         }
         if worker_id == WORKER_ID_LLAMA_SERVER {
-            let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+            let _ = remove_regular_file_if_exists(&self.run_dirs.llama_key_path());
         }
         stopped
     }
@@ -1144,7 +1184,7 @@ impl Supervisor {
         for wid in ids {
             let _ = self.stop_worker(wid, DEFAULT_GRACE_MS).await;
         }
-        let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+        let _ = remove_regular_file_if_exists(&self.run_dirs.llama_key_path());
         self.pipe_stdin_tx = None;
         self.llm_serve_tx = None;
     }
@@ -1232,31 +1272,180 @@ fn build_worker_jail_plan(
     }
 }
 
-fn validate_gguf_file(model_path: &str) -> Result<(), String> {
-    if !model_path.to_ascii_lowercase().ends_with(".gguf") {
-        return Err("model_path must end with .gguf".to_owned());
+fn ensure_private_dir(dir: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "refusing non-directory or symlink {}",
+                    dir.display()
+                ));
+            }
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+        }
+        Err(err) => {
+            return Err(format!("stat {}: {err}", dir.display()));
+        }
     }
-    let mut file =
-        std::fs::File::open(model_path).map_err(|e| format!("open model {model_path}: {e}"))?;
-    let mut magic = [0u8; 4];
-    file.read_exact(&mut magic)
-        .map_err(|e| format!("read GGUF magic: {e}"))?;
-    if &magic != b"GGUF" {
-        return Err("model file missing 4-byte GGUF magic".to_owned());
+    let meta =
+        std::fs::symlink_metadata(dir).map_err(|e| format!("stat {}: {e}", dir.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(format!(
+            "refusing non-directory or symlink {}",
+            dir.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("chmod {}: {e}", dir.display()))?;
     }
     Ok(())
 }
 
-fn probe_llama_help(bin: &Path) -> String {
-    match std::process::Command::new(bin).arg("--help").output() {
-        Ok(out) => {
-            let mut s = String::from_utf8_lossy(&out.stdout).into_owned();
-            s.push('\n');
-            s.push_str(&String::from_utf8_lossy(&out.stderr));
-            s
+fn remove_regular_file_if_exists(path: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(format!(
+                    "refusing to remove non-regular file {}",
+                    path.display()
+                ));
+            }
+            std::fs::remove_file(path).map_err(|e| format!("remove {}: {e}", path.display()))
         }
-        Err(_) => String::new(),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("stat {}: {err}", path.display())),
     }
+}
+
+fn remove_stale_socket_if_exists(path: &Path) -> Result<(), String> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err(format!("refusing to remove symlink {}", path.display()));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::FileTypeExt;
+                if !meta.file_type().is_socket() {
+                    return Err(format!(
+                        "refusing to remove non-socket path {}",
+                        path.display()
+                    ));
+                }
+            }
+            std::fs::remove_file(path).map_err(|e| format!("remove stale llama socket: {e}"))
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("stat {}: {err}", path.display())),
+    }
+}
+
+fn validate_model_file(model_path: &str, require_gguf: bool) -> Result<PathBuf, String> {
+    if model_path.is_empty()
+        || model_path.starts_with('-')
+        || model_path.bytes().any(|b| b < 0x20 || b == 0x7F)
+    {
+        return Err("invalid model_path".to_owned());
+    }
+    let path = Path::new(model_path);
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("model_path must not contain '..' segments".to_owned());
+    }
+    if require_gguf && !model_path.to_ascii_lowercase().ends_with(".gguf") {
+        return Err("model_path must end with .gguf".to_owned());
+    }
+    let meta =
+        std::fs::symlink_metadata(path).map_err(|e| format!("stat model {model_path}: {e}"))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err("model_path must be a regular non-symlink file".to_owned());
+    }
+    let canonical =
+        std::fs::canonicalize(path).map_err(|e| format!("canonicalize model {model_path}: {e}"))?;
+    if canonical.parent().is_none() || !canonical.is_file() {
+        return Err("canonical model_path must be a regular file".to_owned());
+    }
+    if require_gguf {
+        let mut file = std::fs::File::open(&canonical)
+            .map_err(|e| format!("open model {}: {e}", canonical.display()))?;
+        let mut magic = [0u8; 4];
+        file.read_exact(&mut magic)
+            .map_err(|e| format!("read GGUF magic: {e}"))?;
+        if &magic != b"GGUF" {
+            return Err("model file missing 4-byte GGUF magic".to_owned());
+        }
+    }
+    Ok(canonical)
+}
+
+fn probe_llama_help(bin: &Path) -> String {
+    use std::process::{Command, Stdio};
+
+    let mut cmd = Command::new(bin);
+    cmd.arg("--help")
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (k, v) in collect_env_keys(&["PATH", "HOME", "TMPDIR", "LANG"]) {
+        cmd.env(k, v);
+    }
+    let Ok(mut child) = cmd.spawn() else {
+        return String::new();
+    };
+    let stdout_handle = child.stdout.take().map(|stdout| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = stdout.take(MAX_HELP_PROBE_BYTES).read_to_end(&mut buf);
+            buf
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|stderr| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = stderr.take(MAX_HELP_PROBE_BYTES).read_to_end(&mut buf);
+            buf
+        })
+    });
+    let deadline = Instant::now() + HELP_PROBE_TIMEOUT;
+    let exited_ok = loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break true,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break false;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break false;
+            }
+        }
+    };
+    let out = stdout_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    let err = stderr_handle
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    if !exited_ok {
+        return String::new();
+    }
+    let mut s = String::from_utf8_lossy(&out).into_owned();
+    s.push('\n');
+    s.push_str(&String::from_utf8_lossy(&err));
+    s
 }
 
 fn parse_listening_url(line: &str) -> Option<String> {
