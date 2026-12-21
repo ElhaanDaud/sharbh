@@ -70,7 +70,7 @@ pub fn open_pty(
         ws_ypixel: rows.saturating_mul(cell_height_px),
     };
     let rc = {
-        #[allow(unsafe_code)]
+        #[allow(unsafe_code, clippy::unnecessary_mut_passed)]
         // SAFETY: `master_raw`, `slave_raw`, and `ws` are valid initialized stack values.
         unsafe {
             libc::openpty(

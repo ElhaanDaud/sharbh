@@ -157,7 +157,11 @@ pub fn create_nested_kill_on_close_job() -> Result<HANDLE, PtySysError> {
 }
 
 /// Creates a ConPTY pseudoconsole over caller-supplied anonymous pipe handles.
-pub fn create_conpty_handle(
+///
+/// # Safety
+///
+/// `input_read` and `output_write` must be valid Win32 pipe handles owned by the caller.
+pub unsafe fn create_conpty_handle(
     cols: u16,
     rows: u16,
     input_read: HANDLE,
