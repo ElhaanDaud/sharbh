@@ -102,16 +102,198 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 Err("local-16gb parity gate breached thresholds.".to_owned())
             }
         }
+        "hooks" => {
+            let mut as_json = false;
+            let mut skip_build = false;
+            for arg in &args[1..] {
+                match arg.as_str() {
+                    "--json" => as_json = true,
+                    "--skip-build" => skip_build = true,
+                    other => {
+                        return Err(format!(
+                            "Unknown flag '{other}' for bench hooks. Use --json or --skip-build."
+                        ));
+                    }
+                }
+            }
+            let report = run_bench_hooks(repo_root, skip_build)?;
+            if as_json {
+                println!("{}", format_hooks_json(&report));
+            } else {
+                println!(
+                    "bench-hooks passed={} hello_tax_tokens={}/{} cold_start_ms={} verify_self_test={} ademark={} dbt={} adebench={}",
+                    report.passed,
+                    report.hello_tax_tokens,
+                    report.hello_tax_limit,
+                    report.cold_start_ms,
+                    report.verify_self_test,
+                    report.interop_ademark,
+                    report.interop_ade_bench,
+                    report.interop_adebench,
+                );
+            }
+            if report.passed {
+                Ok(())
+            } else {
+                Err("Out-of-process benchmark hook verification failed.".to_owned())
+            }
+        }
         "-h" | "--help" | "help" => {
             println!(
-                "Usage: cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--with-cargo-check]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--with-cargo-check]\n  cargo xtask bench hooks [--json] [--skip-build]"
             );
             Ok(())
         }
         other => Err(format!(
-            "Unknown bench subcommand '{other}'. Use local-16gb."
+            "Unknown bench subcommand '{other}'. Use local-16gb or hooks."
         )),
     }
+}
+
+/// Summary of out-of-process `Bucket D` benchmark hook probes (`V-TEST-26`, `V-AGT-01`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BenchHooksReport {
+    pub hello_tax_tokens: u64,
+    pub hello_tax_limit: u64,
+    pub cold_start_ms: u64,
+    pub verify_self_test: String,
+    pub interop_ademark: &'static str,
+    pub interop_ade_bench: &'static str,
+    pub interop_adebench: &'static str,
+    pub passed: bool,
+}
+
+fn interop_status(bin: &str) -> &'static str {
+    if crate::dispatch::command_exists(bin) {
+        "detected"
+    } else {
+        "not_installed_interop"
+    }
+}
+
+fn debug_bin_path(repo_root: &Path, name: &str) -> PathBuf {
+    #[cfg(windows)]
+    let file = format!("{name}.exe");
+    #[cfg(not(windows))]
+    let file = name.to_owned();
+    repo_root.join("target/debug").join(file)
+}
+
+/// Runs out-of-process `V-AGT-01`, cold-start `srx doctor`, and `srx-verify --self-test` probes.
+pub fn run_bench_hooks(repo_root: &Path, skip_build: bool) -> Result<BenchHooksReport, String> {
+    if !skip_build {
+        let cargo = crate::dispatch::resolved_cargo_program();
+        let status = Command::new(cargo)
+            .current_dir(repo_root)
+            .args(["build", "-p", "srx", "-p", "srx-agent", "-p", "srx-verify"])
+            .status()
+            .map_err(|e| format!("Failed to invoke cargo build for bench hooks: {e}"))?;
+        if !status.success() {
+            return Err(format!("cargo build for bench hooks exited with {status}."));
+        }
+    }
+
+    let srx_bin = debug_bin_path(repo_root, "srx");
+    let agent_bin = debug_bin_path(repo_root, "srx-agent");
+    let verify_bin = debug_bin_path(repo_root, "srx-verify");
+
+    for bin in [&srx_bin, &agent_bin, &verify_bin] {
+        if !bin.is_file() {
+            return Err(format!(
+                "Missing runtime binary '{}'. Re-run without --skip-build.",
+                bin.display()
+            ));
+        }
+    }
+
+    // Probe 1: srx-agent prompt-budget --json (V-AGT-01 hello-tax < 1,000 tokens).
+    let budget_out = Command::new(&agent_bin)
+        .current_dir(repo_root)
+        .args(["prompt-budget", "--json"])
+        .output()
+        .map_err(|e| format!("Failed to run {}: {e}", agent_bin.display()))?;
+    if !budget_out.status.success() {
+        return Err(format!(
+            "srx-agent prompt-budget failed: {}",
+            String::from_utf8_lossy(&budget_out.stderr).trim()
+        ));
+    }
+    let budget_str = String::from_utf8_lossy(&budget_out.stdout);
+    let budget_json = parse_json(&budget_str)
+        .map_err(|e| format!("Invalid JSON from srx-agent prompt-budget: {e}"))?;
+    let hello_tax_tokens = json_get_f64(&budget_json, "estimated_tokens")
+        .ok_or_else(|| "srx-agent prompt-budget JSON missing 'estimated_tokens'.".to_owned())?
+        as u64;
+    let hello_tax_limit = json_get_f64(&budget_json, "limit")
+        .ok_or_else(|| "srx-agent prompt-budget JSON missing 'limit'.".to_owned())?
+        as u64;
+    let hello_ok = hello_tax_limit == 1_000 && hello_tax_tokens < hello_tax_limit;
+
+    // Probe 2: srx doctor --json cold start in isolated clean HOME.
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_home =
+        std::env::temp_dir().join(format!("srx-bench-hooks-{}-{nanos}", std::process::id()));
+    std::fs::create_dir_all(&tmp_home)
+        .map_err(|e| format!("Failed to create temp HOME {}: {e}", tmp_home.display()))?;
+    let start = Instant::now();
+    let doctor_res = Command::new(&srx_bin)
+        .current_dir(repo_root)
+        .env("HOME", &tmp_home)
+        .env("USERPROFILE", &tmp_home)
+        .args(["doctor", "--json"])
+        .output();
+    let cold_start_ms = start.elapsed().as_millis() as u64;
+    let _ = std::fs::remove_dir_all(&tmp_home);
+    let doctor_out = doctor_res.map_err(|e| format!("Failed to run {}: {e}", srx_bin.display()))?;
+    if !doctor_out.status.success() {
+        return Err(format!(
+            "srx doctor --json failed: {}",
+            String::from_utf8_lossy(&doctor_out.stderr).trim()
+        ));
+    }
+    let doctor_str = String::from_utf8_lossy(&doctor_out.stdout);
+    let _ =
+        parse_json(&doctor_str).map_err(|e| format!("Invalid JSON from srx doctor --json: {e}"))?;
+
+    // Probe 3: srx-verify --self-test (V-TEST-26 & V-TEST-10).
+    let verify_out = Command::new(&verify_bin)
+        .current_dir(repo_root)
+        .arg("--self-test")
+        .output()
+        .map_err(|e| format!("Failed to run {}: {e}", verify_bin.display()))?;
+    let verify_stdout = String::from_utf8_lossy(&verify_out.stdout);
+    let verify_ok =
+        verify_out.status.success() && verify_stdout.contains("benchmarks=pass miri=pass");
+    let verify_self_test = if verify_ok { "pass" } else { "fail" }.to_owned();
+
+    Ok(BenchHooksReport {
+        hello_tax_tokens,
+        hello_tax_limit,
+        cold_start_ms,
+        verify_self_test,
+        interop_ademark: interop_status("ademark"),
+        interop_ade_bench: interop_status("dbt"),
+        interop_adebench: interop_status("adebench"),
+        passed: hello_ok && verify_ok,
+    })
+}
+
+/// Formats a [`BenchHooksReport`] as deterministic `Bucket D` JSON.
+pub fn format_hooks_json(r: &BenchHooksReport) -> String {
+    format!(
+        "{{\"schema\":\"sharbh.bench-hooks/v1\",\"bucket\":\"Deterministic\",\"hello_tax_tokens\":{},\"hello_tax_limit\":{},\"cold_start_ms\":{},\"verify_self_test\":{},\"interop_runners\":{{\"ademark\":{},\"ade_bench\":{},\"adebench\":{}}},\"passed\":{}}}",
+        r.hello_tax_tokens,
+        r.hello_tax_limit,
+        r.cold_start_ms,
+        json_quote(&r.verify_self_test),
+        json_quote(r.interop_ademark),
+        json_quote(r.interop_ade_bench),
+        json_quote(r.interop_adebench),
+        r.passed
+    )
 }
 
 pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, String> {
@@ -671,7 +853,11 @@ fn terminate_and_reap(mut child: Child) -> (f64, Option<f64>, u64) {
             if is_sigkill(status) {
                 oom_kills = 1;
             }
-            return (start.elapsed().as_secs_f64() * 1_000.0, linux_rss, oom_kills);
+            return (
+                start.elapsed().as_secs_f64() * 1_000.0,
+                linux_rss,
+                oom_kills,
+            );
         }
         thread::sleep(Duration::from_millis(25));
     }
@@ -743,7 +929,9 @@ fn http_get(host: &str, port: u16, path: &str) -> Result<String, String> {
     let mut stream = TcpStream::connect(&addr).map_err(|e| e.to_string())?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let req = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
-    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| e.to_string())?;
     read_http_body(stream)
 }
 
@@ -759,7 +947,9 @@ fn http_post(host: &str, port: u16, path: &str, body: &str) -> Result<String, St
         "POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| e.to_string())?;
     read_http_body(stream)
 }
 
@@ -948,7 +1138,9 @@ fn check_tool_json(text: &str, required_keys: &[String]) -> bool {
 
 fn check_semantic_answer(text: &str, expected: Option<&str>) -> bool {
     match expected {
-        Some(needle) => text.to_ascii_lowercase().contains(&needle.to_ascii_lowercase()),
+        Some(needle) => text
+            .to_ascii_lowercase()
+            .contains(&needle.to_ascii_lowercase()),
         None => true,
     }
 }
@@ -979,7 +1171,8 @@ fn pct(num: usize, den: usize) -> f64 {
 }
 
 fn load_corpus(path: &Path) -> Result<Vec<CorpusItem>, String> {
-    let raw = std::fs::read_to_string(path).map_err(|e| format!("Read corpus {}: {e}", path.display()))?;
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("Read corpus {}: {e}", path.display()))?;
     let val = parse_json(&raw)?;
     let JsonVal::Arr(arr) = val else {
         return Err("Corpus root must be a JSON array.".to_owned());

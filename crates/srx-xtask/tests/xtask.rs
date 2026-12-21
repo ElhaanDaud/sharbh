@@ -1472,3 +1472,34 @@ fn release_assemble_bundle_stages_tarball_and_top_level_manifests() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn bench_hooks_json_and_cli_validation() {
+    use srx_xtask::bench::{BenchHooksReport, format_hooks_json, parse_json, run};
+
+    let report = BenchHooksReport {
+        hello_tax_tokens: 42,
+        hello_tax_limit: 1_000,
+        cold_start_ms: 18,
+        verify_self_test: "pass".to_owned(),
+        interop_ademark: "not_installed_interop",
+        interop_ade_bench: "not_installed_interop",
+        interop_adebench: "detected",
+        passed: true,
+    };
+    let json = format_hooks_json(&report);
+    assert!(parse_json(&json).is_ok(), "invalid JSON: {json}");
+    assert!(json.contains("\"schema\":\"sharbh.bench-hooks/v1\""));
+    assert!(json.contains("\"bucket\":\"Deterministic\""));
+    assert!(json.contains("\"hello_tax_tokens\":42"));
+    assert!(json.contains("\"hello_tax_limit\":1000"));
+    assert!(json.contains("\"verify_self_test\":\"pass\""));
+    assert!(json.contains("\"passed\":true"));
+
+    let dir = temp_dir("bench-hooks-cli");
+    seed_valid_repo(&dir);
+    assert!(run(&dir, &["--help".to_owned()]).is_ok());
+    assert!(run(&dir, &["unknown-sub".to_owned()]).is_err());
+    assert!(run(&dir, &["hooks".to_owned(), "--bogus".to_owned()]).is_err());
+    let _ = fs::remove_dir_all(&dir);
+}

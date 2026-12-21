@@ -31,6 +31,9 @@ fn print_usage() {
     );
     println!("  sn <check|test|deny|probe|bench>  Run excluded Track B srx-sn checks");
     println!("  bench local-16gb [flags...]  Run local 16 GiB inference soak harness");
+    println!(
+        "  bench hooks [--json] [--skip-build]  Run out-of-process benchmark hooks (V-TEST-26)"
+    );
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
     println!("  install-hooks          Set core.hooksPath=.githooks");

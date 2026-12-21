@@ -118,6 +118,10 @@ jobs:
           trap 'rm -rf "$TMP_HOME"' EXIT
           HOME="$TMP_HOME" cargo run -p srx -- doctor --json
 
+      - name: Run out-of-process benchmark hook verification (V-TEST-26, V-AGT-01)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo xtask bench hooks --json
+
       - name: Check K-INV-15 dependency wall
         shell: bash
         run: |
