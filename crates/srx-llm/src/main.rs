@@ -29,6 +29,7 @@ fn print_help() {
         "  srx-llm chat --host 127.0.0.1 --port <p> --model <m> --prompt <text> [--engine <llama-server|ollama|mlx-lm|lm-studio|vllm>] [--stream] [--json]"
     );
     println!("  srx-llm status [--worker-sock <path>] [--json]");
+    println!("  srx-llm fit <path> [--ctx <tokens>] [--budget-mib <mib>] [--json]");
     println!(
         "  srx-llm serve --worker-sock <path> --weight-cache-quota-gib <n> --engine <interop|local-infer> --standard-profile <local-only|hybrid> --egress-tier <airgap-local|lan-vpn-mesh|internet-relay>"
     );
@@ -228,12 +229,88 @@ async fn run_status(args: &[String], as_json: bool) -> ExitCode {
         resident_model_sha256: None,
         pressure_level: None,
         active_grants: 0,
+        active_device: None,
     };
     println!(
         "{}",
         serde_json::to_string(&offline).unwrap_or_else(|_| "{}".to_owned())
     );
     ExitCode::SUCCESS
+}
+
+fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
+    let mut path: Option<PathBuf> = None;
+    let mut ctx_tokens: u32 = 8_192;
+    let mut budget_mib: u32 = 4_608;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                i += 1;
+            }
+            "--ctx" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --ctx".to_owned())?;
+                ctx_tokens = raw
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --ctx '{raw}'"))?;
+                i += 2;
+            }
+            "--budget-mib" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --budget-mib".to_owned())?;
+                budget_mib = raw
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --budget-mib '{raw}'"))?;
+                i += 2;
+            }
+            other => {
+                if let Some(v) = other.strip_prefix("--ctx=") {
+                    ctx_tokens = v
+                        .parse::<u32>()
+                        .map_err(|_| format!("invalid --ctx '{v}'"))?;
+                } else if let Some(v) = other.strip_prefix("--budget-mib=") {
+                    budget_mib = v
+                        .parse::<u32>()
+                        .map_err(|_| format!("invalid --budget-mib '{v}'"))?;
+                } else if other.starts_with('-') {
+                    return Err(format!("unknown flag '{other}'"));
+                } else if path.is_none() {
+                    path = Some(PathBuf::from(other));
+                } else {
+                    return Err(format!("unexpected positional argument '{other}'"));
+                }
+                i += 1;
+            }
+        }
+    }
+    let model_path = path.ok_or_else(|| "missing required GGUF <path>".to_owned())?;
+    let est = srx_llm::fit::predict_fit(&model_path, ctx_tokens, budget_mib)
+        .map_err(|e| e.to_string())?;
+    if as_json {
+        let s = serde_json::to_string_pretty(&est).map_err(|e| e.to_string())?;
+        println!("{s}");
+    } else {
+        let rec = est
+            .recommended_max_ctx
+            .map_or_else(|| "none".to_owned(), |v| v.to_string());
+        println!(
+            "arch={} quant={} weights_mib={} kv_cache_mib={} overhead_mib={} total_mib={} budget_mib={} verdict={:?} recommended_max_ctx={rec} header_kv={}",
+            est.architecture,
+            est.quant_label,
+            est.weights_mib,
+            est.kv_cache_mib,
+            est.overhead_mib,
+            est.total_mib,
+            est.budget_mib,
+            est.verdict,
+            est.used_header_kv_formula
+        );
+    }
+    Ok(())
 }
 
 fn run_bench_pipe(args: &[String]) -> Result<(), String> {
@@ -673,6 +750,7 @@ mod serve_impl {
         active_cancels: Mutex<HashMap<u64, CancelToken>>,
         active_grants: Mutex<HashMap<[u8; 16], [u8; 16]>>,
         last_pressure: Mutex<Option<PressureLevel>>,
+        active_device: Mutex<Option<String>>,
         receipt_buf: Mutex<Vec<ComputeReceiptDto>>,
     }
 
@@ -807,6 +885,7 @@ mod serve_impl {
             active_cancels: Mutex::new(HashMap::new()),
             active_grants: Mutex::new(HashMap::new()),
             last_pressure: Mutex::new(None),
+            active_device: Mutex::new(None),
             receipt_buf: Mutex::new(Vec::new()),
         });
 
@@ -871,7 +950,12 @@ mod serve_impl {
         let req_id = extract_req_id(&frame.env.ext_bytes);
         match kind {
             CMD_WORKER_HEADROOM => {
-                // One-way worker headroom push; consume quietly.
+                if let Ok(rep) =
+                    serde_json::from_slice::<srx_proto::HeadroomReport>(&frame.env.body_bytes)
+                    && let Ok(mut g) = state.active_device.lock()
+                {
+                    *g = rep.active_device;
+                }
             }
             CMD_PRESSURE_UPDATE => {
                 handle_pressure_push(&state, &frame.env.body_bytes).await;
@@ -900,6 +984,11 @@ mod serve_impl {
                     .lock()
                     .map(|g| u32::try_from(g.len()).unwrap_or(u32::MAX))
                     .unwrap_or(0);
+                let active_device = if active_engine.is_some() {
+                    state.active_device.lock().ok().and_then(|g| g.clone())
+                } else {
+                    None
+                };
                 let resp = LlmStatusResponse {
                     mode: mode.to_owned(),
                     local_infer: state.engine_mode == LlmEngineMode::LocalInfer,
@@ -907,6 +996,7 @@ mod serve_impl {
                     resident_model_sha256: resident_sha,
                     pressure_level,
                     active_grants,
+                    active_device,
                 };
                 send_json_reply(&state.client, kind, req_id, &resp).await;
             }
@@ -1236,6 +1326,9 @@ mod serve_impl {
             let mut res_guard = state.resident.lock().await;
             if res_guard.as_ref().is_some_and(|r| r.worker_id == *wid) {
                 *res_guard = None;
+                if let Ok(mut d) = state.active_device.lock() {
+                    *d = None;
+                }
             }
         }
 
@@ -1726,6 +1819,9 @@ mod serve_impl {
                                         let mut res_guard = state.resident.lock().await;
                                         if res_guard.as_ref().is_some_and(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES) {
                                             *res_guard = None;
+                                            if let Ok(mut d) = state.active_device.lock() {
+                                                *d = None;
+                                            }
                                         }
                                         drop(res_guard);
                                         if let Ok(mut g) = state.active_grants.lock() {
@@ -1800,6 +1896,9 @@ mod serve_impl {
                                     let mut res_guard = state.resident.lock().await;
                                     if res_guard.as_ref().is_some_and(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES) {
                                         *res_guard = None;
+                                        if let Ok(mut d) = state.active_device.lock() {
+                                            *d = None;
+                                        }
                                     }
                                     drop(res_guard);
                                     if let Ok(mut g) = state.active_grants.lock() {
@@ -2296,6 +2395,13 @@ async fn main() -> ExitCode {
             }
         },
         "status" => run_status(rest, as_json).await,
+        "fit" => match run_fit(rest, as_json) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
         "bench-pipe" => match run_bench_pipe(rest) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {

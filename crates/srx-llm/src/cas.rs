@@ -264,10 +264,13 @@ pub fn import_model(
         && sc.sha256 == sha256_hex
         && sc.byte_size == total_bytes
     {
+        let estimated_mib = crate::fit::predict_fit(&model_dest, DEFAULT_CTX_TOKENS, u32::MAX)
+            .map(|e| e.total_mib)
+            .unwrap_or_else(|_| estimate_model_mib(total_bytes, DEFAULT_CTX_TOKENS));
         return Ok(ModelImportResponse {
             sha256: sha256_hex,
             bytes: total_bytes,
-            estimated_mib: estimate_model_mib(total_bytes, DEFAULT_CTX_TOKENS),
+            estimated_mib,
         });
     }
 
@@ -414,10 +417,13 @@ pub fn import_model(
         });
     }
 
+    let estimated_mib = crate::fit::predict_fit(&model_dest, DEFAULT_CTX_TOKENS, u32::MAX)
+        .map(|e| e.total_mib)
+        .unwrap_or_else(|_| estimate_model_mib(total_bytes, DEFAULT_CTX_TOKENS));
     Ok(ModelImportResponse {
         sha256: sha256_hex,
         bytes: total_bytes,
-        estimated_mib: estimate_model_mib(total_bytes, DEFAULT_CTX_TOKENS),
+        estimated_mib,
     })
 }
 

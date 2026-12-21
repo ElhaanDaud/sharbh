@@ -268,6 +268,8 @@ pub struct LlmStatusResponse {
     pub resident_model_sha256: Option<String>,
     pub pressure_level: Option<PressureLevel>,
     pub active_grants: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_device: Option<String>,
 }
 
 /// Wire DTO for `CMD_LLM_ROUTE_EXPLAIN` request.
@@ -347,11 +349,13 @@ impl fmt::Debug for SpawnLlamaResp {
 }
 
 /// Wire DTO for `CMD_WORKER_HEADROOM`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HeadroomReport {
     pub metal_recommended_mib: u32,
     pub used_mib: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_device: Option<String>,
 }
 
 /// Structured error payload carried on `FrameFlags::ERROR` frames.

@@ -387,6 +387,16 @@ enum LlmAction {
         #[arg(long)]
         json: bool,
     },
+    /// Predict memory fit from a local GGUF model header (`srx-llm fit`).
+    Fit {
+        path: PathBuf,
+        #[arg(long, default_value_t = 8_192)]
+        ctx: u32,
+        #[arg(long)]
+        budget_mib: Option<u32>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -2930,10 +2940,11 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
                 }
             } else {
                 println!(
-                    "mode={} local_infer={} active_engine={} active_grants={}",
+                    "mode={} local_infer={} active_engine={} active_device={} active_grants={}",
                     resp.mode,
                     resp.local_infer,
                     resp.active_engine.as_deref().unwrap_or("none"),
+                    resp.active_device.as_deref().unwrap_or("none"),
                     resp.active_grants
                 );
             }
@@ -3010,6 +3021,45 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             };
             let _ = print_or_json(&resp, json, "quarantine reset requested");
             ExitCode::SUCCESS
+        }
+        LlmAction::Fit {
+            path,
+            ctx,
+            budget_mib,
+            json,
+        } => {
+            let bin = std::env::current_exe()
+                .ok()
+                .and_then(|exe| {
+                    exe.parent().map(|d| {
+                        d.join(if cfg!(windows) {
+                            "srx-llm.exe"
+                        } else {
+                            "srx-llm"
+                        })
+                    })
+                })
+                .filter(|p| p.is_file())
+                .unwrap_or_else(|| PathBuf::from("srx-llm"));
+            let mut cmd = std::process::Command::new(&bin);
+            cmd.arg("fit").arg(&path).args(["--ctx", &ctx.to_string()]);
+            if let Some(b) = budget_mib {
+                cmd.args(["--budget-mib", &b.to_string()]);
+            }
+            if json {
+                cmd.arg("--json");
+            }
+            match cmd.status() {
+                Ok(status) => match status.code() {
+                    Some(0) => ExitCode::SUCCESS,
+                    Some(code) => ExitCode::from(code.clamp(1, 255) as u8),
+                    None => ExitCode::from(1),
+                },
+                Err(e) => {
+                    eprintln!("ERROR: failed to launch '{}': {e}", bin.display());
+                    ExitCode::from(1)
+                }
+            }
         }
     }
 }

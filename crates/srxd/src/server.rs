@@ -1622,6 +1622,7 @@ async fn handle_llm_status(
         resident_model_sha256: None,
         pressure_level: runtime.current_pressure(),
         active_grants: runtime.active_grants_count(),
+        active_device: None,
     };
     send_json(out_tx, proto_ver, CMD_LLM_STATUS, orig_req_id, &offline).await;
 }

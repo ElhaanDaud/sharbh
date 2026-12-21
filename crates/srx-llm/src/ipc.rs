@@ -51,6 +51,8 @@ pub enum WorkerEvent {
     HeadroomReport {
         metal_recommended_mib: u32,
         used_mib: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        active_device: Option<String>,
     },
 }
 
@@ -230,11 +232,13 @@ pub fn encode_worker_event(
         WorkerEvent::HeadroomReport {
             metal_recommended_mib,
             used_mib,
+            active_device,
         } => (
             FrameFlags::empty(),
             serde_json::to_vec(&HeadroomReport {
                 metal_recommended_mib: *metal_recommended_mib,
                 used_mib: *used_mib,
+                active_device: active_device.clone(),
             }),
         ),
     };
@@ -314,6 +318,7 @@ pub fn decode_worker_event(
             WorkerEvent::HeadroomReport {
                 metal_recommended_mib: rep.metal_recommended_mib,
                 used_mib: rep.used_mib,
+                active_device: rep.active_device,
             }
         }
         other => {
@@ -371,6 +376,7 @@ pub struct WorkerPipeClient {
     pending_streams: StreamWaiters,
     pending_oneshot: OneshotWaiters,
     last_headroom: Arc<Mutex<Option<(u32, u32)>>>,
+    last_device: Arc<Mutex<Option<String>>>,
 }
 
 impl WorkerPipeClient {
@@ -384,6 +390,7 @@ impl WorkerPipeClient {
         let pending_streams: StreamWaiters = Arc::new(Mutex::new(HashMap::new()));
         let pending_oneshot: OneshotWaiters = Arc::new(Mutex::new(HashMap::new()));
         let last_headroom: Arc<Mutex<Option<(u32, u32)>>> = Arc::new(Mutex::new(None));
+        let last_device: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
 
         tokio::spawn(async move {
             let mut send_seq = 0u64;
@@ -401,6 +408,7 @@ impl WorkerPipeClient {
         let streams_bg = Arc::clone(&pending_streams);
         let oneshot_bg = Arc::clone(&pending_oneshot);
         let headroom_bg = Arc::clone(&last_headroom);
+        let device_bg = Arc::clone(&last_device);
         tokio::spawn(async move {
             let mut recv_seq = StreamSeqTracker::new();
             while let Ok(frame) = read_raw_worker_frame(&mut reader).await {
@@ -414,10 +422,14 @@ impl WorkerPipeClient {
                         WorkerEvent::HeadroomReport {
                             metal_recommended_mib,
                             used_mib,
+                            active_device,
                         },
                     ) => {
                         if let Ok(mut g) = headroom_bg.lock() {
                             *g = Some((metal_recommended_mib, used_mib));
+                        }
+                        if let Ok(mut g) = device_bg.lock() {
+                            *g = active_device;
                         }
                     }
                     (CMD_WORKER_INFER, WorkerEvent::Chunk { chunk }) => {
@@ -472,6 +484,7 @@ impl WorkerPipeClient {
             pending_streams,
             pending_oneshot,
             last_headroom,
+            last_device,
         }
     }
 
@@ -554,6 +567,11 @@ impl WorkerPipeClient {
     /// Returns the latest `(metal_recommended_mib, used_mib)` emitted by `CMD_WORKER_HEADROOM`.
     pub fn last_headroom(&self) -> Option<(u32, u32)> {
         self.last_headroom.lock().ok().and_then(|g| *g)
+    }
+
+    /// Returns the latest active compute device (`"metal"`, `"cpu"`, or `"stub"`) emitted by `CMD_WORKER_HEADROOM`.
+    pub fn last_device(&self) -> Option<String> {
+        self.last_device.lock().ok().and_then(|g| g.clone())
     }
 
     async fn call_oneshot(&self, req: WorkerRequest) -> Result<WorkerEvent, LlmError> {

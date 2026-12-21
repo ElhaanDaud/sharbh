@@ -7,6 +7,7 @@ pub mod cas;
 pub mod catalog;
 #[cfg(unix)]
 pub mod client;
+pub mod fit;
 #[cfg(feature = "local-infer")]
 pub mod gguf_engine;
 pub mod guard;
@@ -26,6 +27,10 @@ pub use cas::{
 pub use catalog::{CatalogEntry, STATIC_PROVIDERS, StaticModelCatalog};
 #[cfg(unix)]
 pub use client::{SrxdWorkerClient, WorkerFrame, encode_req_id, extract_req_id};
+pub use fit::{
+    FitEstimate, FitVerdict, GgufHeaderSummary, parse_gguf_header, predict_fit,
+    predict_fit_from_summary,
+};
 pub use guard::{
     AirgapLlmGate, DEFAULT_SOFT_UNLOAD_MS, GrammarValidator, ModelResidencyRequest,
     SPIKE_RESERVE_MIB, TWO_TIER_HYSTERESIS_MS, UNIFIED_16GB_MB, VramLeaseGuard,

@@ -151,13 +151,14 @@ impl WorkerState {
             .await;
     }
 
-    async fn emit_headroom(&self, used_mib: u32) {
+    async fn emit_headroom(&self, used_mib: u32, active_device: Option<String>) {
         self.send(
             CMD_WORKER_HEADROOM,
             None,
             WorkerEvent::HeadroomReport {
                 metal_recommended_mib: recommended_working_set_mib(),
                 used_mib,
+                active_device,
             },
         )
         .await;
@@ -242,7 +243,7 @@ async fn main() -> ExitCode {
                             return;
                         }
                     };
-                    let used_mib = if !is_stub_gguf_path(p) {
+                    let (used_mib, active_device) = if !is_stub_gguf_path(p) {
                         match fs::symlink_metadata(p) {
                             Ok(meta)
                                 if meta.file_type().is_symlink() || !meta.file_type().is_file() =>
@@ -312,12 +313,10 @@ async fn main() -> ExitCode {
                                     return;
                                 }
                                 let mib = (model.weight_bytes / (1024 * 1024)).max(1) as u32;
+                                let dev_label = model.device_label().to_owned();
                                 eprintln!(
                                     "srx-llm-local: loaded gguf arch={} device={} vocab={} bytes={}",
-                                    model.arch,
-                                    model.device_label(),
-                                    model.vocab_size,
-                                    model.weight_bytes
+                                    model.arch, dev_label, model.vocab_size, model.weight_bytes
                                 );
                                 if let Ok(mut g) = st.mapped.lock() {
                                     *g = mapped_opt;
@@ -325,7 +324,7 @@ async fn main() -> ExitCode {
                                 if let Ok(mut g) = st.loaded_model.lock() {
                                     *g = Some(model);
                                 }
-                                mib
+                                (mib, Some(dev_label))
                             }
                             Ok(Err(err)) => {
                                 eprintln!(
@@ -439,9 +438,9 @@ async fn main() -> ExitCode {
                         if let Ok(mut g) = st.mapped.lock() {
                             *g = mapped_opt;
                         }
-                        mib
+                        (mib, Some("stub".to_owned()))
                     };
-                    st.emit_headroom(used_mib).await;
+                    st.emit_headroom(used_mib, active_device).await;
                     st.send(
                         CMD_WORKER_LOAD,
                         Some(req_id),
@@ -511,7 +510,16 @@ async fn main() -> ExitCode {
                         }
                     }
                 }
-                state.emit_headroom(0).await;
+                let dev_after_revoke = if revoke.grace_ms > 0 {
+                    None
+                } else {
+                    state
+                        .loaded_model
+                        .lock()
+                        .ok()
+                        .and_then(|g| g.as_ref().map(|m| m.device_label().to_owned()))
+                };
+                state.emit_headroom(0, dev_after_revoke).await;
                 state
                     .send(
                         CMD_WORKER_LEASE_REVOKE,

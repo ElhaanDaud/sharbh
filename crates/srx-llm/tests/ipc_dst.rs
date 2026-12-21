@@ -1067,6 +1067,20 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
         client.last_headroom().is_some_and(|h| h.1 >= 1),
         "expected headroom report >= 1 MiB for real GGUF"
     );
+    let expected_dev = if cfg!(feature = "local-infer-metal") {
+        "metal"
+    } else {
+        "cpu"
+    };
+    assert_eq!(client.last_device().as_deref(), Some(expected_dev));
+
+    let hdr = srx_llm::fit::parse_gguf_header(&gguf_path)
+        .unwrap_or_else(|e| panic!("parse_gguf_header: {e}"));
+    assert_eq!(hdr.architecture, "llama");
+    assert_eq!(hdr.block_count, Some(1));
+    assert_eq!(hdr.embedding_length, Some(32));
+    assert_eq!(hdr.head_count, Some(1));
+    assert_eq!(hdr.head_count_kv, Some(1));
 
     // Subtest A: unconstrained real quantized GGUF forward pass.
     let (_rid_a, mut rx_a) = client
@@ -1156,6 +1170,7 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
         .unwrap_or_else(|e| panic!("lease_revoke: {e}"));
     assert!(ack.released);
     assert_eq!(client.last_headroom().map(|h| h.1), Some(0));
+    assert_eq!(client.last_device(), None);
 
     drop(client);
     let _ = child.kill();
@@ -1466,6 +1481,20 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
         Some(imp_resp.sha256.as_str())
     );
     assert!(st.active_grants >= 1);
+    eprintln!(
+        "fullstack status active_engine={:?} active_device={:?}",
+        st.active_engine, st.active_device
+    );
+    let expected_fs_dev = if cfg!(all(target_os = "macos", feature = "local-infer-metal")) {
+        "metal"
+    } else {
+        "cpu"
+    };
+    assert_eq!(
+        st.active_device.as_deref(),
+        Some(expected_fs_dev),
+        "expected active_device={expected_fs_dev} in CMD_LLM_STATUS"
+    );
 
     // Step D: execute CMD_LLM_ROLLBACK to Interop on admin.sock.
     let rb_body = serde_json::to_vec(&RollbackRequest {
@@ -1487,6 +1516,7 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
     assert_eq!(st2.mode, "interop");
     assert_eq!(st2.active_engine, None);
     assert_eq!(st2.active_grants, 0);
+    assert_eq!(st2.active_device, None);
     let persisted = std::fs::read_to_string(&cfg_path).unwrap_or_default();
     assert!(
         persisted.contains("engine = \"interop\""),
