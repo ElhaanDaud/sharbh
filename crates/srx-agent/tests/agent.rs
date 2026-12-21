@@ -548,3 +548,88 @@ async fn v_swm_04_airgap_map_and_hyperplan_availability_hold() {
         Err(AgentError::LoopThrash { .. })
     ));
 }
+
+#[test]
+fn cli_hyperplan_stdin_json_airgap_and_external_taint_firewall() {
+    use srx_proto::{HyperplanWorkerRequest, HyperplanWorkerResponse, MapRpcNode, PlanOp};
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let run_worker = |req: &HyperplanWorkerRequest| -> HyperplanWorkerResponse {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_srx-agent"))
+            .args(["hyperplan", "--stdin-json"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn srx-agent hyperplan: {e}"));
+        let body = serde_json::to_vec(req).unwrap_or_else(|e| panic!("encode req: {e}"));
+        if let Some(mut stdin) = child.stdin.take() {
+            stdin
+                .write_all(&body)
+                .unwrap_or_else(|e| panic!("write stdin: {e}"));
+        }
+        let out = child
+            .wait_with_output()
+            .unwrap_or_else(|e| panic!("wait srx-agent: {e}"));
+        assert!(
+            out.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("decode resp: {e}"))
+    };
+
+    // 1. AirgapLocal skips external scout, sets availability_hold=true, avoids colliding key.
+    let airgap_resp = run_worker(&HyperplanWorkerRequest {
+        topic: "Token rotation".to_owned(),
+        epic: Some("e-auth".to_owned()),
+        egress_tier: EgressTier::AirgapLocal,
+        dry_run: false,
+        map_nodes: vec![MapRpcNode {
+            file_path: "crates/demo/src/auth.rs".to_owned(),
+            kind: "symbol".to_owned(),
+            line: 7,
+        }],
+        existing_keys: vec!["t-token-rotation".to_owned()],
+    });
+    assert!(airgap_resp.availability_hold);
+    assert!(!airgap_resp.systemic_fault_increment);
+    assert!(airgap_resp.batch.tainted_sources.is_empty());
+    assert_eq!(airgap_resp.stage1_raw_cas_digests.len(), 2);
+    assert_eq!(airgap_resp.stage1b_brief_cas_digests.len(), 2);
+    for raw in &airgap_resp.stage1_raw_cas_digests {
+        let hex: String = raw.0.iter().map(|b| format!("{b:02x}")).collect();
+        assert!(!airgap_resp.verify_receipt_ext_jcs.contains(&hex));
+    }
+    match &airgap_resp.batch.entries[0].op {
+        PlanOp::CreateTask { key, body_cas, .. } => {
+            assert_eq!(key, "t-token-rotation-2");
+            assert!(body_cas.is_some());
+        }
+        other => panic!("expected CreateTask, got {other:?}"),
+    }
+
+    // 2. InternetRelay includes external scout tainted brief and preserves blind firewall.
+    let ext_resp = run_worker(&HyperplanWorkerRequest {
+        topic: "OAuth device flow".to_owned(),
+        epic: None,
+        egress_tier: EgressTier::InternetRelay,
+        dry_run: true,
+        map_nodes: vec![MapRpcNode {
+            file_path: "crates/demo/src/oauth.rs".to_owned(),
+            kind: "file".to_owned(),
+            line: 1,
+        }],
+        existing_keys: Vec::new(),
+    });
+    assert!(!ext_resp.availability_hold);
+    assert!(!ext_resp.systemic_fault_increment);
+    assert_eq!(ext_resp.batch.tainted_sources.len(), 1);
+    assert_eq!(ext_resp.stage1_raw_cas_digests.len(), 3);
+    assert_eq!(ext_resp.stage1b_brief_cas_digests.len(), 3);
+    for raw in &ext_resp.stage1_raw_cas_digests {
+        let hex: String = raw.0.iter().map(|b| format!("{b:02x}")).collect();
+        assert!(!ext_resp.verify_receipt_ext_jcs.contains(&hex));
+    }
+}

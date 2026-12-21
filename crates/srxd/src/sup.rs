@@ -237,8 +237,7 @@ impl RunDirs {
 
     fn ensure_all(&self) -> Result<(), String> {
         for dir in [&self.scratch, &self.sock, &self.keys, &self.metal_cache] {
-            std::fs::create_dir_all(dir)
-                .map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+            std::fs::create_dir_all(dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
@@ -507,9 +506,7 @@ impl Supervisor {
             }
             if let Ok(kernel) = self.kernel_db.lock() {
                 let _ = kernel.release_holder_grants(wid);
-                if code != 0
-                    && matches!(wid, WORKER_ID_LLM_LOCAL | WORKER_ID_LLAMA_SERVER)
-                {
+                if code != 0 && matches!(wid, WORKER_ID_LLM_LOCAL | WORKER_ID_LLAMA_SERVER) {
                     let now_ns = SystemClock.now_ns();
                     let reason = format!("worker exited with code {code}");
                     let _ = kernel.record_worker_crash(wid, &reason, now_ns);
@@ -776,8 +773,8 @@ impl Supervisor {
         )
         .map_err(|e| ("spawn_failed".to_owned(), e))?;
 
-        let mut handle =
-            spawn_confined_process(&plan).map_err(|e| ("spawn_failed".to_owned(), e.to_string()))?;
+        let mut handle = spawn_confined_process(&plan)
+            .map_err(|e| ("spawn_failed".to_owned(), e.to_string()))?;
 
         let stdin = handle.take_stdin();
         let stdout = handle.take_stdout();
@@ -1277,8 +1274,8 @@ fn parse_listening_url(line: &str) -> Option<String> {
 fn generate_hex_key_16() -> Result<String, String> {
     #[cfg(unix)]
     {
-        let mut f = std::fs::File::open("/dev/urandom")
-            .map_err(|e| format!("open /dev/urandom: {e}"))?;
+        let mut f =
+            std::fs::File::open("/dev/urandom").map_err(|e| format!("open /dev/urandom: {e}"))?;
         let mut bytes = [0u8; 16];
         f.read_exact(&mut bytes)
             .map_err(|e| format!("read /dev/urandom: {e}"))?;
@@ -1329,13 +1326,33 @@ fn collect_env_keys(keys: &[&str]) -> BTreeMap<String, String> {
     map
 }
 
-fn locate_sibling_or_path(name: &str) -> Option<PathBuf> {
+pub(crate) fn locate_sibling_or_path(name: &str) -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
         let candidate = dir.join(name);
         if candidate.is_file() {
             return Some(candidate);
+        }
+        // Cargo integration test binaries live in `<target>/deps/` or
+        // `<target>/build/<pkg>/<hash>/out/` (Cargo build-dir layout).
+        if dir.file_name().is_some_and(|n| n == "deps")
+            && let Some(parent) = dir.parent()
+        {
+            let parent_candidate = parent.join(name);
+            if parent_candidate.is_file() {
+                return Some(parent_candidate);
+            }
+        }
+        if dir.file_name().is_some_and(|n| n == "out")
+            && let Some(build_dir) = dir.parent().and_then(Path::parent).and_then(Path::parent)
+            && build_dir.file_name().is_some_and(|n| n == "build")
+            && let Some(profile_dir) = build_dir.parent()
+        {
+            let profile_candidate = profile_dir.join(name);
+            if profile_candidate.is_file() {
+                return Some(profile_candidate);
+            }
         }
     }
     find_in_path(name)

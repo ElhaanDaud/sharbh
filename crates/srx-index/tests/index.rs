@@ -386,3 +386,55 @@ async fn v_swm_04_offline_code_graph_partial_completeness() {
     assert_eq!(resp.completeness, GraphCompleteness::Partial);
     assert!(resp.reachability_unknown);
 }
+
+#[test]
+fn cli_map_indexes_offline_workspace_and_reports_symbol_line() {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("srx-idx-map-{nanos}"));
+    let ws = root.join("ws");
+    let src = ws.join("crates/demo/src");
+    std::fs::create_dir_all(&src).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+    std::fs::write(
+        src.join("lib.rs"),
+        "//! Demo module\n\npub fn swarm_offline_sentinel() {}\n",
+    )
+    .unwrap_or_else(|e| panic!("write lib.rs: {e}"));
+    let db = root.join("state/srx-index.db");
+
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_srx-index"))
+        .args([
+            "map",
+            "--workspace",
+            &ws.to_string_lossy(),
+            "--db",
+            &db.to_string_lossy(),
+            "--query",
+            "swarm_offline_sentinel",
+            "--max-depth",
+            "5",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-index map: {e}"));
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(db.is_file());
+    let resp: srx_proto::MapRpcResponse =
+        serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("parse map json: {e}"));
+    assert!(resp.offline_capable);
+    assert_eq!(resp.completeness, "Partial");
+    assert!(resp.total_scanned >= 1);
+    assert!(
+        resp.nodes
+            .iter()
+            .any(|n| { n.file_path == "crates/demo/src/lib.rs" && n.line == 3 })
+    );
+
+    let _ = std::fs::remove_dir_all(&root);
+}

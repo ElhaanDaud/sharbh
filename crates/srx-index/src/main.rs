@@ -1,19 +1,375 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-use srx_index::{SearchIndex, SqliteSearchIndex};
+use srx_index::{
+    CodeGraphQueryKind, CodeGraphRequest, GraphCompleteness, SearchIndex, SqliteSearchIndex,
+};
 use srx_onnx::OfflineEmbedder;
-use srx_proto::TrustRank;
-use std::path::Path;
+use srx_proto::{MapRpcNode, MapRpcResponse, Oid, RepoHashAlgo, TrustRank};
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const MAX_MAP_SCAN: u32 = 2_048;
+const MAX_INDEX_FILES: usize = 128;
+const MAX_INDEX_FILE_BYTES: u64 = 64 * 1024;
+const MAX_MAP_NODES: usize = 64;
 
 fn print_help() {
     println!("srx-index - Sharbh hybrid FTS5 and vector RRF search index");
     println!("Usage:");
     println!("  srx-index smoke");
     println!("  srx-index status --db <path>");
+    println!(
+        "  srx-index map --workspace <dir> [--db <path>] [--query <q>] [--max-depth <u8>] [--json]"
+    );
     println!("  srx-index --version | --help");
+}
+
+fn now_ns() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+        .unwrap_or(1)
+}
+
+fn parse_flag<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>, String> {
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == flag {
+            let Some(val) = args.get(i + 1) else {
+                return Err(format!("missing value for {flag}"));
+            };
+            return Ok(Some(val.as_str()));
+        }
+        let prefix = format!("{flag}=");
+        if let Some(val) = args[i].strip_prefix(&prefix) {
+            return Ok(Some(val));
+        }
+        i += 1;
+    }
+    Ok(None)
+}
+
+fn is_indexable_text(rel: &str) -> bool {
+    const EXTS: &[&str] = &[
+        ".rs", ".md", ".toml", ".yaml", ".yml", ".json", ".ts", ".tsx", ".js", ".py", ".go",
+    ];
+    EXTS.iter().any(|ext| rel.ends_with(ext))
+}
+
+fn extract_symbol_name(line: &str, is_rust: bool, is_md: bool) -> Option<String> {
+    let trimmed = line.trim_start();
+    if is_md {
+        if let Some(heading) = trimmed.strip_prefix("# ") {
+            let cleaned = heading.trim();
+            if !cleaned.is_empty() {
+                return Some(cleaned.chars().take(80).collect());
+            }
+        }
+        return None;
+    }
+    if !is_rust {
+        return None;
+    }
+    for prefix in [
+        "pub fn ",
+        "pub async fn ",
+        "pub(crate) fn ",
+        "pub(crate) async fn ",
+        "fn ",
+        "async fn ",
+        "pub struct ",
+        "struct ",
+        "pub enum ",
+        "enum ",
+        "pub trait ",
+        "trait ",
+    ] {
+        if let Some(rest) = trimmed.strip_prefix(prefix) {
+            let ident: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if !ident.is_empty() {
+                return Some(ident);
+            }
+        }
+    }
+    None
+}
+
+#[derive(Clone)]
+struct ScannedSymbol {
+    file_path: String,
+    symbol_id: String,
+    kind: &'static str,
+    line: u32,
+}
+
+struct WalkOutput {
+    total_scanned: u32,
+    files: Vec<String>,
+    indexable: Vec<(String, PathBuf)>,
+}
+
+fn walk_workspace(workspace: &Path, max_depth: u8) -> Result<WalkOutput, String> {
+    let mut stack = vec![(workspace.to_path_buf(), 0u8)];
+    let mut files = Vec::new();
+    let mut indexable = Vec::new();
+    let mut total_scanned = 0u32;
+
+    while let Some((dir, depth)) = stack.pop() {
+        if total_scanned >= MAX_MAP_SCAN {
+            break;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut sorted: Vec<_> = entries.filter_map(Result::ok).collect();
+        sorted.sort_by_key(|e| e.file_name());
+        for entry in sorted {
+            if total_scanned >= MAX_MAP_SCAN {
+                break;
+            }
+            let path = entry.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if meta.file_type().is_dir() {
+                if matches!(name.as_str(), ".git" | "target" | "node_modules") {
+                    continue;
+                }
+                if depth.saturating_add(1) < max_depth {
+                    stack.push((path, depth.saturating_add(1)));
+                }
+            } else if meta.file_type().is_file() {
+                total_scanned = total_scanned.saturating_add(1);
+                let Ok(rel) = path.strip_prefix(workspace) else {
+                    continue;
+                };
+                let rel_str = rel.to_string_lossy().replace('\\', "/");
+                if is_indexable_text(&rel_str)
+                    && meta.len() <= MAX_INDEX_FILE_BYTES
+                    && indexable.len() < MAX_INDEX_FILES
+                {
+                    indexable.push((rel_str.clone(), path));
+                }
+                files.push(rel_str);
+            }
+        }
+    }
+    files.sort();
+    Ok(WalkOutput {
+        total_scanned,
+        files,
+        indexable,
+    })
+}
+
+fn run_map(args: &[String]) -> Result<(), String> {
+    let as_json = args.iter().any(|a| a == "--json");
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--json" {
+            i += 1;
+            continue;
+        }
+        if matches!(arg, "--workspace" | "--db" | "--query" | "--max-depth") {
+            if i + 1 >= args.len() {
+                return Err(format!("missing value for {arg}"));
+            }
+            i += 2;
+            continue;
+        }
+        if arg.starts_with("--workspace=")
+            || arg.starts_with("--db=")
+            || arg.starts_with("--query=")
+            || arg.starts_with("--max-depth=")
+        {
+            i += 1;
+            continue;
+        }
+        return Err(format!("unknown argument '{arg}'"));
+    }
+
+    let workspace_raw = parse_flag(args, "--workspace")?
+        .ok_or_else(|| "missing required --workspace <dir>".to_owned())?;
+    let workspace = PathBuf::from(workspace_raw);
+    let meta = std::fs::symlink_metadata(&workspace)
+        .map_err(|e| format!("stat workspace {}: {e}", workspace.display()))?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err("workspace must be a real non-symlink directory".to_owned());
+    }
+    let db_path = parse_flag(args, "--db")?.map(PathBuf::from);
+    let query = parse_flag(args, "--query")?.unwrap_or("").trim().to_owned();
+    let max_depth: u8 = match parse_flag(args, "--max-depth")? {
+        Some(raw) => raw
+            .parse::<u8>()
+            .map_err(|_| format!("invalid --max-depth '{raw}'"))?
+            .clamp(1, 16),
+        None => 4,
+    };
+
+    let idx = match db_path {
+        Some(path) => {
+            if let Some(parent) = path.parent()
+                && !parent.as_os_str().is_empty()
+            {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| format!("create db dir {}: {e}", parent.display()))?;
+            }
+            SqliteSearchIndex::open(&path, Arc::new(OfflineEmbedder::unavailable()))
+                .map_err(|e| e.to_string())?
+        }
+        None => SqliteSearchIndex::open_in_memory(Arc::new(OfflineEmbedder::unavailable()))
+            .map_err(|e| e.to_string())?,
+    };
+    idx.set_graph_stamp(
+        Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [0u8; 32],
+        },
+        GraphCompleteness::Partial,
+    )
+    .map_err(|e| e.to_string())?;
+
+    let WalkOutput {
+        total_scanned,
+        files,
+        indexable,
+    } = walk_workspace(&workspace, max_depth)?;
+    let ts = now_ns();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let mut symbols = Vec::new();
+    let (completeness, rrf_hits) = rt
+        .block_on(async {
+            for (rel_path, abs_path) in &indexable {
+                let Ok(content) = std::fs::read_to_string(abs_path) else {
+                    continue;
+                };
+                if content.trim().is_empty() {
+                    continue;
+                }
+                let _ = idx
+                    .index_blob(rel_path, &content, TrustRank::RepoUnverified, ts)
+                    .await;
+                let is_rust = rel_path.ends_with(".rs");
+                let is_md = rel_path.ends_with(".md");
+                for (line_idx, line_text) in content.lines().enumerate() {
+                    if let Some(name) = extract_symbol_name(line_text, is_rust, is_md) {
+                        let line_no = u32::try_from(line_idx.saturating_add(1)).unwrap_or(u32::MAX);
+                        let symbol_id = format!("{rel_path}::{name}");
+                        let _ = idx.add_scip_edge(rel_path, &symbol_id, "defines", 1.0);
+                        symbols.push(ScannedSymbol {
+                            file_path: rel_path.clone(),
+                            symbol_id: name,
+                            kind: if is_md { "heading" } else { "symbol" },
+                            line: line_no,
+                        });
+                    }
+                }
+            }
+            let status = idx
+                .query_code_graph(&CodeGraphRequest {
+                    kind: CodeGraphQueryKind::GraphStatus,
+                    symbol: None,
+                    target: None,
+                    max_depth,
+                    expected_tree_oid: None,
+                })
+                .await?;
+            let hits = if query.is_empty() {
+                Vec::new()
+            } else {
+                idx.search_rrf(&query, MAX_MAP_NODES, 0.0)
+                    .await
+                    .unwrap_or_default()
+            };
+            Ok::<_, srx_index::IndexError>((status.completeness, hits))
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut nodes: Vec<MapRpcNode> = Vec::new();
+    let mut seen: BTreeSet<(String, u32)> = BTreeSet::new();
+    let mut push_node = |file_path: String, kind: &str, line: u32| {
+        if nodes.len() >= MAX_MAP_NODES {
+            return;
+        }
+        let norm_line = line.max(1);
+        if seen.insert((file_path.clone(), norm_line)) {
+            nodes.push(MapRpcNode {
+                file_path,
+                kind: kind.to_owned(),
+                line: norm_line,
+            });
+        }
+    };
+
+    let needle = query.to_ascii_lowercase();
+    if !needle.is_empty() {
+        for sym in &symbols {
+            if sym.symbol_id.to_ascii_lowercase().contains(&needle)
+                || sym.file_path.to_ascii_lowercase().contains(&needle)
+            {
+                push_node(sym.file_path.clone(), sym.kind, sym.line);
+            }
+        }
+        for hit in rrf_hits {
+            push_node(hit.file_id, "symbol", hit.line_start.max(1));
+        }
+        for rel in files {
+            if rel.to_ascii_lowercase().contains(&needle) {
+                push_node(rel, "file", 1);
+            }
+        }
+    } else {
+        for sym in &symbols {
+            push_node(sym.file_path.clone(), sym.kind, sym.line);
+        }
+        for rel in files {
+            push_node(rel, "file", 1);
+        }
+    }
+
+    let completeness_str = match completeness {
+        GraphCompleteness::Complete => "Complete",
+        GraphCompleteness::Partial => "Partial",
+        GraphCompleteness::Stale => "Stale",
+    };
+    let resp = MapRpcResponse {
+        completeness: completeness_str.to_owned(),
+        offline_capable: true,
+        total_scanned,
+        nodes,
+    };
+
+    if as_json {
+        let json = serde_json::to_string(&resp).map_err(|e| e.to_string())?;
+        println!("{json}");
+    } else {
+        println!(
+            "srx-index map: completeness={} offline_capable={} scanned={} nodes={}",
+            resp.completeness,
+            resp.offline_capable,
+            resp.total_scanned,
+            resp.nodes.len()
+        );
+        for node in &resp.nodes {
+            println!("  {}:{} ({})", node.file_path, node.line, node.kind);
+        }
+    }
+    Ok(())
 }
 
 fn run_smoke() -> Result<(), String> {
@@ -55,6 +411,7 @@ fn run() -> Result<(), String> {
             Ok(())
         }
         ["smoke"] => run_smoke(),
+        ["map", ..] => run_map(&args[1..]),
         ["status", "--db", db_path] => {
             if db_path.trim().is_empty() {
                 return Err("missing non-empty --db <path>".to_owned());

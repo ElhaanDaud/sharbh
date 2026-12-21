@@ -39,6 +39,7 @@ pub use runtime::{
     HyperplanRuntime, InboxMessage, LoopThrashGuard, LoopThrashSnapshot, MAX_EDIT_REVERT_CYCLES,
     MAX_IDENTICAL_ERRORS, OVERFLOW_RETRY_FACTORS, ReportDraftGuard, ReportRoute, ScoutArtifact,
     SessionInbox, Stage2AuditInput, ToolExecJournal, V01_GOAL_MAX_ROUNDS, V01_GOAL_MAX_STALLS,
+    execute_hyperplan_worker,
 };
 pub use types::{
     AccountHandle, AccountProfileStore, AccountProvider, AcpClient, AcpEvent, AgentError,

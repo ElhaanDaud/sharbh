@@ -732,3 +732,224 @@ fn normalize_snippet(input: &str) -> String {
         .collect::<Vec<_>>()
         .join(" ")
 }
+
+fn derive_worker_plan_key(topic: &str, existing_keys: &[String]) -> String {
+    let mut slug = String::new();
+    let mut last_dash = false;
+    for ch in topic.chars() {
+        let lower = ch.to_ascii_lowercase();
+        if lower.is_ascii_alphanumeric() {
+            slug.push(lower);
+            last_dash = false;
+        } else if !last_dash && !slug.is_empty() {
+            slug.push('-');
+            last_dash = true;
+        }
+        if slug.len() >= 20 {
+            break;
+        }
+    }
+    let trimmed = slug.trim_matches('-');
+    let base = if trimmed.is_empty() {
+        "t-proposal".to_owned()
+    } else {
+        format!("t-{trimmed}")
+    };
+    let base_valid = if srx_kernel::is_valid_plan_key(&base) {
+        base
+    } else {
+        "t-proposal".to_owned()
+    };
+    if !existing_keys.iter().any(|k| k == &base_valid) {
+        return base_valid;
+    }
+    for suffix in 2u32..=999 {
+        let suffix_s = format!("-{suffix}");
+        let mut prefix = base_valid.clone();
+        let max_base = 32usize.saturating_sub(suffix_s.len());
+        while prefix.len() > max_base {
+            prefix.pop();
+        }
+        let candidate = format!("{}{}", prefix.trim_end_matches('-'), suffix_s);
+        if srx_kernel::is_valid_plan_key(&candidate)
+            && !existing_keys.iter().any(|k| k == &candidate)
+        {
+            return candidate;
+        }
+    }
+    base_valid
+}
+
+fn derive_uuidv7_id(topic: &str, key: &str, now_ns: i64) -> srx_proto::PlanItemId {
+    let ms = if now_ns <= 0 {
+        1u64
+    } else {
+        (now_ns as u64) / 1_000_000
+    };
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.hyperplan.uuidv7.v1");
+    hasher.update(now_ns.to_le_bytes());
+    hasher.update(key.as_bytes());
+    hasher.update(topic.as_bytes());
+    let digest = hasher.finalize();
+    let mut bytes = [0u8; 16];
+    let ts_bytes = ms.to_be_bytes();
+    bytes[..6].copy_from_slice(&ts_bytes[2..8]);
+    bytes[6..16].copy_from_slice(&digest[..10]);
+    bytes[6] = (bytes[6] & 0x0f) | 0x70; // RFC 9562 version 7
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC 9562 variant 10
+    srx_proto::PlanItemId(bytes)
+}
+
+fn truncate_utf8_bytes(raw: &str, max_bytes: usize) -> String {
+    let mut out = String::new();
+    for ch in raw.chars() {
+        if out.len() + ch.len_utf8() > max_bytes {
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Runs the two-stage blind `/hyperplan` worker pipeline and synthesizes a validated [`srx_proto::PlanProposalBatch`].
+pub fn execute_hyperplan_worker(
+    req: &srx_proto::HyperplanWorkerRequest,
+    now_ns: i64,
+) -> Result<srx_proto::HyperplanWorkerResponse, AgentError> {
+    let topic_trimmed = req.topic.trim();
+    let topic = if topic_trimmed.is_empty() {
+        "Hyperplan proposal"
+    } else {
+        topic_trimmed
+    };
+
+    let mut private_repo_snippets = Vec::new();
+    for node in req.map_nodes.iter().take(16) {
+        let path = node.file_path.trim();
+        if !path.is_empty() && path.contains('/') {
+            private_repo_snippets.push(path.to_owned());
+        }
+    }
+    private_repo_snippets.sort();
+    private_repo_snippets.dedup();
+
+    let hp_req = HyperplanRequest {
+        topic: topic.to_owned(),
+        epic: req.epic.clone(),
+        egress_tier: req.egress_tier,
+        private_repo_snippets,
+        external_query: Some(topic.to_owned()),
+        dry_run: req.dry_run,
+    };
+
+    let mut arch_raw = format!("stage1_raw_local_arch topic={topic}\n");
+    let mut arch_paths = Vec::new();
+    for node in req.map_nodes.iter().take(8) {
+        let entry = format!("{}:{}", node.file_path, node.line.max(1));
+        arch_raw.push_str("raw_node=");
+        arch_raw.push_str(&entry);
+        arch_raw.push('\n');
+        arch_paths.push(entry);
+    }
+    let arch_brief = if arch_paths.is_empty() {
+        format!("Scoped architecture brief for topic: {topic}.")
+    } else {
+        format!(
+            "Scoped architecture brief for topic: {topic}. Relevant paths: {}.",
+            arch_paths.join(", ")
+        )
+    };
+
+    let key = derive_worker_plan_key(topic, &req.existing_keys);
+    let verify_raw = format!(
+        "stage1_raw_local_verify existing_count={} candidate_key={key}\n",
+        req.existing_keys.len()
+    );
+    let verify_brief = format!(
+        "Validation brief: derived non-colliding key {key} across {} existing items.",
+        req.existing_keys.len()
+    );
+
+    let mut scouts = vec![
+        ScoutArtifact {
+            scout_id: "local-arch-scout".to_owned(),
+            external: false,
+            raw_transcript: arch_raw,
+            sanitized_brief: arch_brief,
+        },
+        ScoutArtifact {
+            scout_id: "local-verify-scout".to_owned(),
+            external: false,
+            raw_transcript: verify_raw,
+            sanitized_brief: verify_brief,
+        },
+    ];
+
+    let ext_raw = if req.egress_tier == EgressTier::AirgapLocal {
+        "stage1_raw_external_skipped_airgap".to_owned()
+    } else {
+        let ext_prompt = HyperplanRuntime::build_external_scout_prompt(&hp_req)?;
+        format!("stage1_raw_external_query={ext_prompt}")
+    };
+    scouts.push(ScoutArtifact {
+        scout_id: "external-spec-scout".to_owned(),
+        external: true,
+        raw_transcript: ext_raw,
+        sanitized_brief: format!("Public spec research summary for topic: {topic}."),
+    });
+
+    let cas = MemoryCasStore::new();
+    let outcome = HyperplanRuntime::execute(&hp_req, &cas, &scouts)?;
+    let raw_refs: Vec<&str> = scouts.iter().map(|s| s.raw_transcript.as_str()).collect();
+    HyperplanRuntime::assert_blind_firewall_intact(&outcome, &raw_refs)?;
+
+    let title = truncate_utf8_bytes(topic, srx_kernel::MAX_TITLE_BYTES);
+    let epic = req
+        .epic
+        .as_deref()
+        .filter(|ep| srx_kernel::is_valid_plan_key(ep))
+        .map(str::to_owned);
+    let id = derive_uuidv7_id(topic, &key, now_ns);
+    let entries = vec![srx_proto::PlanProposalEntry {
+        expected_blake3: None,
+        op: srx_proto::PlanOp::CreateTask {
+            id,
+            key,
+            kind: srx_proto::PlanKind::Task,
+            title,
+            priority: Some(srx_proto::PlanPriority::P2),
+            epic,
+            depends_on: Vec::new(),
+            labels: vec!["hyperplan".to_owned()],
+            body_cas: outcome.stage1b_brief_cas_digests.first().copied(),
+        },
+    }];
+    let bundle_blake3 =
+        srx_kernel::DefaultPlanEngine::compute_bundle_blake3(&entries, &outcome.tainted_sources)
+            .map_err(|e| AgentError::PolicyDenied {
+                reason: format!("compute_bundle_blake3 failed: {e}"),
+            })?;
+    let batch = srx_proto::PlanProposalBatch {
+        entries,
+        tainted_sources: outcome.tainted_sources.clone(),
+        bundle_blake3,
+    };
+    srx_kernel::DefaultPlanEngine
+        .validate_proposal_batch(&batch, &[], &BTreeMap::new())
+        .map_err(|conflicts| AgentError::PolicyDenied {
+            reason: format!(
+                "synthesized batch failed validation ({} conflicts)",
+                conflicts.len()
+            ),
+        })?;
+
+    Ok(srx_proto::HyperplanWorkerResponse {
+        batch,
+        stage1_raw_cas_digests: outcome.stage1_raw_cas_digests,
+        stage1b_brief_cas_digests: outcome.stage1b_brief_cas_digests,
+        verify_receipt_ext_jcs: outcome.verify_receipt_ext_jcs,
+        availability_hold: outcome.availability_hold,
+        systemic_fault_increment: outcome.systemic_fault_increment,
+    })
+}

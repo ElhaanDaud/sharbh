@@ -1,6 +1,6 @@
 //! Git-native `plan/` Markdown + Mermaid project management contracts.
 
-use crate::{ContentDigest, DeclassificationReceipt, Sha256Digest};
+use crate::{ContentDigest, DeclassificationReceipt, EgressTier, Sha256Digest};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
@@ -302,4 +302,34 @@ pub struct MapRpcResponse {
     pub offline_capable: bool,
     pub total_scanned: u32,
     pub nodes: Vec<MapRpcNode>,
+}
+
+/// Out-of-process worker request handed from `srxd` to `srx-agent hyperplan --stdin-json`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HyperplanWorkerRequest {
+    pub topic: String,
+    #[serde(default)]
+    pub epic: Option<String>,
+    pub egress_tier: EgressTier,
+    #[serde(default)]
+    pub dry_run: bool,
+    #[serde(default)]
+    pub map_nodes: Vec<MapRpcNode>,
+    #[serde(default)]
+    pub existing_keys: Vec<String>,
+}
+
+/// Out-of-process worker response returned by `srx-agent hyperplan --stdin-json` to `srxd`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HyperplanWorkerResponse {
+    pub batch: PlanProposalBatch,
+    #[serde(default)]
+    pub stage1_raw_cas_digests: Vec<ContentDigest>,
+    #[serde(default)]
+    pub stage1b_brief_cas_digests: Vec<ContentDigest>,
+    pub verify_receipt_ext_jcs: String,
+    pub availability_hold: bool,
+    pub systemic_fault_increment: bool,
 }

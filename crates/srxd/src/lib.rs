@@ -12,12 +12,13 @@ use orchestration::OrchestrationStore;
 use pty_mgr::LivePtyManager;
 use serde::{Deserialize, Serialize};
 use srx_kernel::{
-    AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ConfigResolver,
-    DefaultConfigResolver, DefaultPlanEngine, LlmConfig, MAX_TITLE_BYTES, MemoryPressureSample,
-    OutboxRelay, OutboxSeq, PlanEngine, PressureLevel, ResourceGrant, ResourceLeaseBroker,
-    ResourcePriority, ResourceRequest, SecurityAxes, TaskId, WorkerId, build_plan_edges,
-    canonicalize_json_str, classify_pressure, is_valid_plan_key, set_llm_engine_in_toml,
-    sync_readme_guarded_blocks, to_jcs, toml_to_jcs,
+    AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ChangeId, ConfigResolver,
+    DefaultConfigResolver, DefaultPlanEngine, IdempotencyKey, LlmConfig, MAX_TITLE_BYTES,
+    MemoryPressureSample, MicroUsd, OutboxRelay, OutboxSeq, PlanEngine, PressureLevel,
+    ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest, SecurityAxes,
+    Sha256Digest, Sha384Digest, SwarmComputeReceiptInput, SwarmVerifyReceiptInput, TaskId,
+    WorkerId, build_plan_edges, canonicalize_json_str, classify_pressure, is_valid_plan_key,
+    set_llm_engine_in_toml, sync_readme_guarded_blocks, to_jcs, toml_to_jcs,
 };
 use srx_policy::{CedarPolicyEngine, PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict};
 use srx_proto::rpc_kind::{
@@ -26,16 +27,17 @@ use srx_proto::rpc_kind::{
 };
 use srx_proto::{
     ApprovalDecideReq, AutonomyMode, ClientHello, ComputeReceiptDto, EXT_TAG_TRACE_CTX, EgressTier,
-    GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, LlmEngineMode, MailboxCheckReq,
-    MailboxSendReq, MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
-    PlanItemId, PlanItemSummary, PlanKind, PlanOp, PlanPriority, PlanProposalApplyRequest,
-    PlanProposalApplyResponse, PlanProposalBatch, PlanProposalConflict, PlanProposalEntry,
-    PlanProposeRequest, PlanProposeResponse, ProtoVersion, Ready, ResetQuarantineRequest,
-    ResourceGrantDto, ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq, SandboxTier,
-    ServerHello, SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq,
-    SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkerDoneReq,
-    WorkerHealthDto, WorkerStartReq, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq,
-    WorktreeStatusReq, decode_ext_tlv, rpc_kind,
+    GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
+    HyperplanWorkerResponse, LlmEngineMode, MailboxCheckReq, MailboxSendReq, MapRpcNode,
+    MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanItemId, PlanItemSummary,
+    PlanKind, PlanOp, PlanPriority, PlanProposalApplyRequest, PlanProposalApplyResponse,
+    PlanProposalBatch, PlanProposalConflict, PlanProposalEntry, PlanProposeRequest,
+    PlanProposeResponse, ProtoVersion, Ready, ResetQuarantineRequest, ResourceGrantDto,
+    ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq, SandboxTier, ServerHello,
+    SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
+    SocketPlane, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkerDoneReq, WorkerHealthDto,
+    WorkerStartReq, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq, WorktreeStatusReq,
+    decode_ext_tlv, rpc_kind,
 };
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
@@ -200,7 +202,8 @@ impl DaemonRuntime {
 
         // Phase 1 loads only user-global config; .srx/config.toml waits for repo-trust verification.
         let user_global_jcs = load_user_global_llm_jcs()?;
-        let (axis_cli_jcs, llm_cli_jcs) = split_cli_overrides_jcs(config.cli_overrides_jcs.as_deref());
+        let (axis_cli_jcs, llm_cli_jcs) =
+            split_cli_overrides_jcs(config.cli_overrides_jcs.as_deref());
         let resolver = DefaultConfigResolver;
         let axes = resolver
             .resolve(None, axis_cli_jcs.as_deref(), None, None, false)
@@ -745,10 +748,56 @@ impl DaemonRuntime {
         &self,
         req: &PlanProposeRequest,
     ) -> Result<PlanProposeResponse, DaemonError> {
+        let started = Instant::now();
         let existing = load_confined_plan_items(&self.config.workspace_root)?;
+        let mut worker_verify_ext_jcs: Option<String> = None;
+        let mut stage1b_brief_digests: Vec<srx_proto::ContentDigest> = Vec::new();
+        let mut worker_availability_hold = false;
+
         let batch = match &req.batch {
             Some(b) => b.clone(),
-            None => build_single_task_proposal(req)?,
+            None => {
+                let mut proposed: Option<PlanProposalBatch> = None;
+                if let Some(agent_bin) = sup::locate_sibling_or_path("srx-agent") {
+                    let map_nodes = self
+                        .handle_map_query(&MapRpcRequest {
+                            query: req.topic.clone(),
+                            max_depth: 4,
+                        })
+                        .map(|m| m.nodes.into_iter().take(32).collect())
+                        .unwrap_or_default();
+                    let existing_keys: Vec<String> =
+                        existing.iter().map(|item| item.key.clone()).collect();
+                    let worker_req = HyperplanWorkerRequest {
+                        topic: req.topic.clone(),
+                        epic: req.epic.clone(),
+                        egress_tier: self.axes.egress,
+                        dry_run: req.dry_run,
+                        map_nodes,
+                        existing_keys,
+                    };
+                    if let Ok(stdin_bytes) = serde_json::to_vec(&worker_req) {
+                        let args = vec!["hyperplan".to_owned(), "--stdin-json".to_owned()];
+                        if let Ok(stdout) = run_worker_json(
+                            &agent_bin,
+                            &args,
+                            Some(&stdin_bytes),
+                            std::time::Duration::from_secs(30),
+                        ) && let Ok(worker_resp) =
+                            serde_json::from_slice::<HyperplanWorkerResponse>(&stdout)
+                        {
+                            worker_verify_ext_jcs = Some(worker_resp.verify_receipt_ext_jcs);
+                            stage1b_brief_digests = worker_resp.stage1b_brief_cas_digests;
+                            worker_availability_hold = worker_resp.availability_hold;
+                            proposed = Some(worker_resp.batch);
+                        }
+                    }
+                }
+                match proposed {
+                    Some(b) => b,
+                    None => build_single_task_proposal(req)?,
+                }
+            }
         };
         let engine = DefaultPlanEngine;
         let (valid, conflicts) =
@@ -756,9 +805,11 @@ impl DaemonRuntime {
                 Ok(()) => (true, Vec::new()),
                 Err(list) => (false, list),
             };
-        let availability_hold = self.axes.egress == EgressTier::AirgapLocal;
+        let availability_hold =
+            worker_availability_hold || self.axes.egress == EgressTier::AirgapLocal;
         let run_id = uuid::Uuid::now_v7();
         let now_ns = SystemClock.now_ns();
+        let duration_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
         if !req.dry_run {
             let kernel = self
@@ -768,6 +819,11 @@ impl DaemonRuntime {
             kernel
                 .pin_cas_owner(batch.bundle_blake3, "hyperplan_run", run_id, now_ns)
                 .map_err(|e| DaemonError::Store(e.to_string()))?;
+            for brief_digest in &stage1b_brief_digests {
+                kernel
+                    .pin_cas_owner(*brief_digest, "hyperplan_run", run_id, now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+            }
             drop(kernel);
 
             let payload_jcs = to_jcs(&serde_json::json!({
@@ -799,6 +855,70 @@ impl DaemonRuntime {
             audit
                 .append_event_with_ext(&entry, &ext_jcs)
                 .map_err(|e| DaemonError::Store(e.to_string()))?;
+
+            if let Some(verify_ext_jcs) = worker_verify_ext_jcs {
+                let mut change_bytes = [0u8; 16];
+                change_bytes.copy_from_slice(&batch.bundle_blake3.0[..16]);
+                let change_id = ChangeId(change_bytes);
+                let run_bytes = *run_id.as_bytes();
+                let pre_sha = Sha384Digest([0u8; 48]);
+                let post_sha = Sha384Digest([0u8; 48]);
+                audit
+                    .record_verify_receipt(&SwarmVerifyReceiptInput {
+                        envelope_id: run_id,
+                        change_id,
+                        lane: "lane0".to_owned(),
+                        bucket: "B".to_owned(),
+                        evidence_tier: 1,
+                        assurance_rank: 1,
+                        disposition: u8::from(!valid),
+                        status_tag: if valid {
+                            "pass".to_owned()
+                        } else {
+                            "fail".to_owned()
+                        },
+                        verdict: if valid {
+                            "valid".to_owned()
+                        } else {
+                            "conflict".to_owned()
+                        },
+                        attribution: "srx-agent:hyperplan".to_owned(),
+                        read_only_ok: true,
+                        pre_tree_sha384: pre_sha,
+                        post_tree_sha384: post_sha,
+                        ext_jcs: verify_ext_jcs.clone(),
+                        created_ns: now_ns,
+                    })
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+
+                audit
+                    .record_compute_receipt(&SwarmComputeReceiptInput {
+                        receipt_id: uuid::Uuid::now_v7(),
+                        idempotency_key: IdempotencyKey(run_bytes),
+                        leg_id: "hyperplan_stage2".to_owned(),
+                        request_digest: Sha256Digest(batch.bundle_blake3.0),
+                        change_id,
+                        class: "plan".to_owned(),
+                        target_id: "srx-agent".to_owned(),
+                        target_kind: "local_worker".to_owned(),
+                        platform_os: std::env::consts::OS.to_owned(),
+                        platform_arch: std::env::consts::ARCH.to_owned(),
+                        input_digest: Sha256Digest(batch.bundle_blake3.0),
+                        output_digest: valid.then_some(Sha256Digest(batch.bundle_blake3.0)),
+                        exit_code: Some(0),
+                        availability_hold,
+                        duration_ms,
+                        llm_ms: 0,
+                        remote_compute_ms: 0,
+                        queue_ms: 0,
+                        human_wait_ms: 0,
+                        local_tool_ms: duration_ms,
+                        cost_micro_usd: MicroUsd(0),
+                        ext_jcs: verify_ext_jcs,
+                        created_ns: now_ns,
+                    })
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+            }
         }
 
         Ok(PlanProposeResponse {
@@ -1029,6 +1149,36 @@ impl DaemonRuntime {
         } else {
             usize::from(req.max_depth.clamp(1, 8))
         };
+
+        if let Some(index_bin) = sup::locate_sibling_or_path("srx-index") {
+            let db_path = self.config.state_dir.join("srx-index.db");
+            let args = vec![
+                "map".to_owned(),
+                "--workspace".to_owned(),
+                self.config.workspace_root.to_string_lossy().into_owned(),
+                "--db".to_owned(),
+                db_path.to_string_lossy().into_owned(),
+                "--query".to_owned(),
+                req.query.clone(),
+                "--max-depth".to_owned(),
+                max_depth.to_string(),
+                "--json".to_owned(),
+            ];
+            if let Ok(stdout) =
+                run_worker_json(&index_bin, &args, None, std::time::Duration::from_secs(10))
+                && let Ok(mut resp) = serde_json::from_slice::<MapRpcResponse>(&stdout)
+            {
+                resp.nodes.retain(|n| {
+                    !n.file_path.is_empty()
+                        && !n.file_path.starts_with('/')
+                        && !n.file_path.starts_with('\\')
+                        && !n.file_path.split('/').any(|seg| seg == "..")
+                });
+                resp.nodes.truncate(MAX_MAP_NODES);
+                return Ok(resp);
+            }
+        }
+
         let needle = req.query.trim().to_ascii_lowercase();
         let mut stack: Vec<(PathBuf, usize)> = vec![(self.config.workspace_root.clone(), 0)];
         let mut total_scanned: u32 = 0;
@@ -1497,7 +1647,12 @@ fn load_user_global_llm_jcs() -> Result<Option<String>, DaemonError> {
     let raw = match std::fs::read_to_string(&path) {
         Ok(s) => s,
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(DaemonError::Config(format!("read {}: {err}", path.display()))),
+        Err(err) => {
+            return Err(DaemonError::Config(format!(
+                "read {}: {err}",
+                path.display()
+            )));
+        }
     };
     let jcs = toml_to_jcs(&raw).map_err(|e| DaemonError::Config(e.to_string()))?;
     Ok(Some(jcs))
@@ -1732,4 +1887,118 @@ fn digest_hex(bytes: &[u8; 32]) -> String {
         out.push(HEX[(b & 0x0f) as usize] as char);
     }
     out
+}
+
+fn run_worker_json(
+    bin: &Path,
+    args: &[String],
+    stdin_bytes: Option<&[u8]>,
+    timeout: std::time::Duration,
+) -> Result<Vec<u8>, DaemonError> {
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+
+    const MAX_WORKER_STDOUT: u64 = 1024 * 1024;
+    const MAX_WORKER_STDERR: u64 = 64 * 1024;
+
+    let mut cmd = Command::new(bin);
+    cmd.args(args)
+        .env_clear()
+        .stdin(if stdin_bytes.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for key in [
+        "PATH",
+        "HOME",
+        "TMPDIR",
+        "XDG_CONFIG_HOME",
+        "XDG_DATA_HOME",
+        "XDG_STATE_HOME",
+        "LANG",
+    ] {
+        if let Some(val) = std::env::var_os(key) {
+            cmd.env(key, val);
+        }
+    }
+
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| DaemonError::Io(format!("spawn {}: {e}", bin.display())))?;
+
+    if let Some(bytes) = stdin_bytes
+        && let Some(mut stdin) = child.stdin.take()
+    {
+        let owned = bytes.to_vec();
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(&owned);
+        });
+    }
+
+    let stdout_handle = child.stdout.take().map(|stdout| {
+        std::thread::spawn(move || -> Result<Vec<u8>, String> {
+            let mut buf = Vec::new();
+            stdout
+                .take(MAX_WORKER_STDOUT + 1)
+                .read_to_end(&mut buf)
+                .map_err(|e| e.to_string())?;
+            if buf.len() as u64 > MAX_WORKER_STDOUT {
+                return Err("worker stdout exceeded 1 MiB cap".to_owned());
+            }
+            Ok(buf)
+        })
+    });
+    let stderr_handle = child.stderr.take().map(|stderr| {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = stderr.take(MAX_WORKER_STDERR).read_to_end(&mut buf);
+        })
+    });
+
+    let deadline = Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(DaemonError::Io(format!(
+                        "worker {} timed out",
+                        bin.display()
+                    )));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(DaemonError::Io(format!(
+                    "wait worker {}: {e}",
+                    bin.display()
+                )));
+            }
+        }
+    };
+
+    if let Some(h) = stderr_handle {
+        let _ = h.join();
+    }
+    let stdout = match stdout_handle {
+        Some(h) => h
+            .join()
+            .map_err(|_| DaemonError::Io("worker stdout thread panicked".to_owned()))?
+            .map_err(DaemonError::Io)?,
+        None => Vec::new(),
+    };
+    if !status.success() {
+        return Err(DaemonError::Io(format!(
+            "worker {} exited with status {status}",
+            bin.display()
+        )));
+    }
+    Ok(stdout)
 }

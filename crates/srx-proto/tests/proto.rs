@@ -967,3 +967,75 @@ fn plan_propose_and_map_rpc_dtos_roundtrip() {
         postcard::from_bytes(&map_resp_bytes).unwrap_or_else(|e| panic!("decode map resp: {e}"));
     assert_eq!(map_resp_dec, map_resp);
 }
+
+#[test]
+fn hyperplan_worker_handoff_dtos_roundtrip_and_deny_unknown() {
+    let req = HyperplanWorkerRequest {
+        topic: "Add offline map worker".into(),
+        epic: Some("e-swarm".into()),
+        egress_tier: EgressTier::AirgapLocal,
+        dry_run: false,
+        map_nodes: vec![MapRpcNode {
+            file_path: "crates/srx-index/src/main.rs".into(),
+            kind: "file".into(),
+            line: 1,
+        }],
+        existing_keys: vec!["t-existing".into()],
+    };
+    let req_pc = postcard::to_allocvec(&req).unwrap_or_else(|e| panic!("encode req pc: {e}"));
+    let req_pc_dec: HyperplanWorkerRequest =
+        postcard::from_bytes(&req_pc).unwrap_or_else(|e| panic!("decode req pc: {e}"));
+    assert_eq!(req_pc_dec, req);
+    let req_json = serde_json::to_string(&req).unwrap_or_else(|e| panic!("encode req json: {e}"));
+    let req_json_dec: HyperplanWorkerRequest =
+        serde_json::from_str(&req_json).unwrap_or_else(|e| panic!("decode req json: {e}"));
+    assert_eq!(req_json_dec, req);
+    assert!(
+        serde_json::from_str::<HyperplanWorkerRequest>(
+            r#"{"topic":"x","egress_tier":0,"unknown":1}"#
+        )
+        .is_err()
+    );
+
+    let batch = PlanProposalBatch {
+        entries: vec![PlanProposalEntry {
+            expected_blake3: None,
+            op: PlanOp::CreateTask {
+                id: PlanItemId([0x42; 16]),
+                key: "t-add-offline-map".into(),
+                kind: PlanKind::Task,
+                title: "Add offline map worker".into(),
+                priority: Some(PlanPriority::P2),
+                epic: Some("e-swarm".into()),
+                depends_on: Vec::new(),
+                labels: vec!["hyperplan".into()],
+                body_cas: Some(ContentDigest([0xAA; 32])),
+            },
+        }],
+        tainted_sources: Vec::new(),
+        bundle_blake3: ContentDigest([0xBB; 32]),
+    };
+    let resp = HyperplanWorkerResponse {
+        batch,
+        stage1_raw_cas_digests: vec![ContentDigest([0x11; 32])],
+        stage1b_brief_cas_digests: vec![ContentDigest([0xAA; 32])],
+        verify_receipt_ext_jcs: r#"{"blind_firewall":true}"#.into(),
+        availability_hold: true,
+        systemic_fault_increment: false,
+    };
+    let resp_pc = postcard::to_allocvec(&resp).unwrap_or_else(|e| panic!("encode resp pc: {e}"));
+    let resp_pc_dec: HyperplanWorkerResponse =
+        postcard::from_bytes(&resp_pc).unwrap_or_else(|e| panic!("decode resp pc: {e}"));
+    assert_eq!(resp_pc_dec, resp);
+    let resp_json =
+        serde_json::to_string(&resp).unwrap_or_else(|e| panic!("encode resp json: {e}"));
+    let resp_json_dec: HyperplanWorkerResponse =
+        serde_json::from_str(&resp_json).unwrap_or_else(|e| panic!("decode resp json: {e}"));
+    assert_eq!(resp_json_dec, resp);
+    assert!(
+        serde_json::from_str::<HyperplanWorkerResponse>(
+            r#"{"batch":{"entries":[],"tainted_sources":[],"bundle_blake3":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"verify_receipt_ext_jcs":"{}","availability_hold":true,"systemic_fault_increment":false,"extra":true}"#
+        )
+        .is_err()
+    );
+}

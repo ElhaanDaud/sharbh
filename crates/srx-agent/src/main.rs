@@ -5,18 +5,27 @@
 
 use srx_agent::{
     AgentLoopConfig, AgentLoopRunner, AgentTurnEvent, CompactionGuard, MINIMAL_HELLO_TAX_TOKENS,
-    OVERFLOW_RETRY_FACTORS, PromptAssembler, PromptBudget, READ_ONLY_TOOLS, sha256_blob,
+    OVERFLOW_RETRY_FACTORS, PromptAssembler, PromptBudget, READ_ONLY_TOOLS, cached_secret_matcher,
+    execute_hyperplan_worker, sha256_blob,
 };
-use srx_llm::{CancelToken, LoopbackProxyTransport, WireProtocol};
+use srx_llm::{
+    AccountHandle, BlobDigest, CacheRetention, CancelToken, GrammarConstraint, LlmRequest,
+    LlmTransport, LoopbackProxyTransport, ModelIntent, WireProtocol,
+};
 use srx_policy::{
     ActionRisk, AgentMode, AutonomyMode, CedarPolicyEngine, EgressTier, PolicyContext,
-    PolicyEngine, PolicyRequest, PolicyVerdict, SandboxTier, SurfaceKind, TrustRank,
+    PolicyEngine, PolicyRequest, PolicyVerdict, SandboxTier, ScrubStatus, SecretMatcher,
+    SurfaceKind, TrustRank,
 };
-use srx_proto::SessionId;
+use srx_proto::{ContentDigest, HyperplanWorkerRequest, IdempotencyKey, PlanOp, SessionId};
+use std::collections::BTreeMap;
 use std::env;
+use std::io::Read;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+const MAX_HYPERPLAN_STDIN_BYTES: u64 = 256 * 1024;
 
 fn print_help() {
     println!("srx-agent - Pure-Rust agent runtime utility");
@@ -31,6 +40,7 @@ fn print_help() {
     println!(
         "  srx-agent run --workspace <dir> --port <p> --model <m> --prompt <text> [--host 127.0.0.1] [--protocol openai|anthropic|srx] [--max-turns 8] [--json]"
     );
+    println!("  srx-agent hyperplan --stdin-json [--llm-port <p> --model <m> [--host 127.0.0.1]]");
     println!("  srx-agent acp serve --dry-run");
     println!("  srx-agent --help");
     println!("  srx-agent --version");
@@ -288,6 +298,143 @@ async fn run_agent_cli(args: &[String], as_json: bool) -> Result<(), String> {
     Ok(())
 }
 
+async fn run_hyperplan_cli(args: &[String]) -> Result<(), String> {
+    let mut stdin_json = false;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--stdin-json" {
+            stdin_json = true;
+            i += 1;
+            continue;
+        }
+        if matches!(arg, "--llm-port" | "--model" | "--host") {
+            if i + 1 >= args.len() {
+                return Err(format!("missing value for {arg}"));
+            }
+            i += 2;
+            continue;
+        }
+        if arg.starts_with("--llm-port=")
+            || arg.starts_with("--model=")
+            || arg.starts_with("--host=")
+        {
+            i += 1;
+            continue;
+        }
+        return Err(format!("unknown flag '{arg}'"));
+    }
+    if !stdin_json {
+        return Err("missing required --stdin-json".to_owned());
+    }
+
+    let llm_port: Option<u16> = match parse_flag(args, "--llm-port")? {
+        Some(raw) => Some(
+            raw.parse::<u16>()
+                .map_err(|_| format!("invalid --llm-port '{raw}'"))?,
+        ),
+        None => None,
+    };
+    let llm_model = parse_flag(args, "--model")?.map(str::to_owned);
+    let llm_host = parse_flag(args, "--host")?.unwrap_or("127.0.0.1");
+    if llm_port.is_some() != llm_model.is_some() {
+        return Err("--llm-port and --model must be supplied together".to_owned());
+    }
+
+    let mut buf = Vec::new();
+    std::io::stdin()
+        .take(MAX_HYPERPLAN_STDIN_BYTES + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("read stdin: {e}"))?;
+    if buf.len() as u64 > MAX_HYPERPLAN_STDIN_BYTES {
+        return Err("hyperplan stdin payload exceeds 256 KiB cap".to_owned());
+    }
+
+    let req: HyperplanWorkerRequest =
+        serde_json::from_slice(&buf).map_err(|e| format!("invalid hyperplan request json: {e}"))?;
+    let now_ns = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+        .unwrap_or(1);
+
+    let mut resp = execute_hyperplan_worker(&req, now_ns).map_err(|e| e.to_string())?;
+
+    if let (Some(port), Some(model)) = (llm_port, llm_model)
+        && req.egress_tier != EgressTier::AirgapLocal
+    {
+        let transport = LoopbackProxyTransport::new(llm_host, port).map_err(|e| e.to_string())?;
+        let messages_json = serde_json::json!([
+            { "role": "system", "content": "Refine the task title into one short ASD-STE100 imperative phrase. Return plain text only." },
+            { "role": "user", "content": req.topic }
+        ])
+        .to_string();
+        let digest_bytes = sha256_blob(messages_json.as_bytes()).0.0;
+        let llm_req = LlmRequest {
+            session: SessionId([0u8; 16]),
+            idempotency_key: IdempotencyKey([
+                digest_bytes[0],
+                digest_bytes[1],
+                digest_bytes[2],
+                digest_bytes[3],
+                digest_bytes[4],
+                digest_bytes[5],
+                digest_bytes[6],
+                digest_bytes[7],
+                digest_bytes[8],
+                digest_bytes[9],
+                digest_bytes[10],
+                digest_bytes[11],
+                digest_bytes[12],
+                digest_bytes[13],
+                digest_bytes[14],
+                digest_bytes[15],
+            ]),
+            prefix_hash: BlobDigest(ContentDigest(digest_bytes)),
+            model_id: model,
+            intent: ModelIntent::Quick,
+            cache_retention: CacheRetention::None,
+            grammar: GrammarConstraint::None,
+            max_output_tokens: 64,
+            messages_json,
+        };
+        let account = AccountHandle("loopback".to_owned());
+        if let Ok((text, _usage)) = transport.complete(&account, llm_req).await {
+            let trimmed = text.lines().next().unwrap_or("").trim();
+            if !trimmed.is_empty()
+                && cached_secret_matcher().scan(trimmed.as_bytes()) == ScrubStatus::Clean
+            {
+                let mut refined = String::new();
+                for ch in trimmed.chars() {
+                    if refined.len() + ch.len_utf8() > srx_kernel::MAX_TITLE_BYTES {
+                        break;
+                    }
+                    refined.push(ch);
+                }
+                if let Some(first) = resp.batch.entries.first_mut()
+                    && let PlanOp::CreateTask { title, .. } = &mut first.op
+                {
+                    *title = refined;
+                    let new_digest = srx_kernel::DefaultPlanEngine::compute_bundle_blake3(
+                        &resp.batch.entries,
+                        &resp.batch.tainted_sources,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    resp.batch.bundle_blake3 = new_digest;
+                    srx_kernel::DefaultPlanEngine
+                        .validate_proposal_batch(&resp.batch, &[], &BTreeMap::new())
+                        .map_err(|c| {
+                            format!("refined batch validation failed ({} conflicts)", c.len())
+                        })?;
+                }
+            }
+        }
+    }
+
+    let out = serde_json::to_string(&resp).map_err(|e| e.to_string())?;
+    println!("{out}");
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -351,6 +498,13 @@ async fn main() -> ExitCode {
             }
         },
         "run" => match run_agent_cli(rest, as_json).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        "hyperplan" => match run_hyperplan_cli(rest).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("error: {err}");
