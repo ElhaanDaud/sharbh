@@ -1154,3 +1154,331 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+fn find_real_srxd() -> Option<std::path::PathBuf> {
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    for rel in ["../../target/debug/srxd", "../../target/release/srxd"] {
+        let candidate = manifest.join(rel);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join("srxd");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
+    use srx_proto::rpc_kind::{
+        CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT, CMD_LLM_ROLLBACK, CMD_LLM_STATUS,
+    };
+    use srx_proto::{
+        CMD_SHUTDOWN, CacheRetention, ClientHello, EgressTier, FRAME_HEADER_LEN, FrameFlags,
+        HandshakeAuth, LlmEngineMode, LlmInferChunk, LlmInferRequest, LlmStatusResponse,
+        LocalRpcClient, MAX_FRAME_BYTES, MAX_HANDSHAKE_FRAME_BYTES, ModelImportRequest,
+        ModelImportResponse, ProtoVersion, Ready, RollbackRequest, RpcEnvelope,
+        ServerHandshakeReply, SocketPlane, decode_handshake_msg, decode_worker_frame,
+        decode_worker_frame_header, encode_handshake_msg, encode_worker_frame,
+    };
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::UnixStream;
+
+    struct UdsConn {
+        rd: tokio::net::unix::OwnedReadHalf,
+        wr: tokio::net::unix::OwnedWriteHalf,
+        send_seq: u64,
+        recv_seq: StreamSeqTracker,
+    }
+
+    impl UdsConn {
+        async fn connect(sock: &std::path::Path, plane: SocketPlane) -> Self {
+            let stream = UnixStream::connect(sock)
+                .await
+                .unwrap_or_else(|e| panic!("connect {}: {e}", sock.display()));
+            let (mut rd, mut wr) = stream.into_split();
+
+            let hello = ClientHello {
+                min_ver: ProtoVersion::CURRENT,
+                max_ver: ProtoVersion::CURRENT,
+                plane,
+                client_nonce: [0x44; 32],
+                client_caps: 0,
+                auth: HandshakeAuth::OsPeerCredOnly,
+            };
+            let hbytes = encode_handshake_msg(&hello).unwrap_or_else(|e| panic!("enc hello: {e}"));
+            wr.write_all(&hbytes)
+                .await
+                .unwrap_or_else(|e| panic!("wr hello: {e}"));
+            wr.flush().await.unwrap_or_else(|e| panic!("fl hello: {e}"));
+
+            let mut len_buf = [0u8; 4];
+            rd.read_exact(&mut len_buf)
+                .await
+                .unwrap_or_else(|e| panic!("rd sh len: {e}"));
+            let body_len = u32::from_le_bytes(len_buf) as usize;
+            assert!(body_len <= MAX_HANDSHAKE_FRAME_BYTES);
+            let mut buf = vec![0u8; 4 + body_len];
+            buf[..4].copy_from_slice(&len_buf);
+            rd.read_exact(&mut buf[4..])
+                .await
+                .unwrap_or_else(|e| panic!("rd sh body: {e}"));
+            let reply: ServerHandshakeReply =
+                decode_handshake_msg(&buf).unwrap_or_else(|e| panic!("dec sh: {e}"));
+            let negotiated = match reply {
+                ServerHandshakeReply::Ok(sh) => sh.negotiated,
+                ServerHandshakeReply::Reject(rej) => {
+                    panic!("handshake rejected ({}): {}", rej.code, rej.detail)
+                }
+            };
+            let ready = Ready {
+                negotiated,
+                reconnect_mac: None,
+            };
+            let rbytes = encode_handshake_msg(&ready).unwrap_or_else(|e| panic!("enc ready: {e}"));
+            wr.write_all(&rbytes)
+                .await
+                .unwrap_or_else(|e| panic!("wr ready: {e}"));
+            wr.flush().await.unwrap_or_else(|e| panic!("fl ready: {e}"));
+
+            Self {
+                rd,
+                wr,
+                send_seq: 0,
+                recv_seq: StreamSeqTracker::new(),
+            }
+        }
+
+        async fn send_req(&mut self, flags: FrameFlags, kind: u16, req_id: u64, body: Vec<u8>) {
+            let env = RpcEnvelope {
+                proto_version: ProtoVersion::CURRENT,
+                kind,
+                body_bytes: body,
+                ext_bytes: srx_llm::encode_req_id(req_id),
+            };
+            let frame = encode_worker_frame(flags, self.send_seq, &env)
+                .unwrap_or_else(|e| panic!("enc frame: {e}"));
+            self.send_seq = self.send_seq.saturating_add(1);
+            self.wr
+                .write_all(&frame)
+                .await
+                .unwrap_or_else(|e| panic!("wr frame: {e}"));
+            self.wr
+                .flush()
+                .await
+                .unwrap_or_else(|e| panic!("fl frame: {e}"));
+        }
+
+        async fn recv_reply(&mut self) -> (FrameFlags, RpcEnvelope) {
+            let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+            tokio::time::timeout(Duration::from_secs(15), self.rd.read_exact(&mut hdr_buf))
+                .await
+                .unwrap_or_else(|_| panic!("timeout reading frame header"))
+                .unwrap_or_else(|e| panic!("rd hdr: {e}"));
+            let hdr =
+                decode_worker_frame_header(&hdr_buf).unwrap_or_else(|e| panic!("dec hdr: {e}"));
+            let total = FRAME_HEADER_LEN + hdr.payload_len as usize;
+            assert!(total <= MAX_FRAME_BYTES);
+            let mut frame = vec![0u8; total];
+            frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+            tokio::time::timeout(
+                Duration::from_secs(15),
+                self.rd.read_exact(&mut frame[FRAME_HEADER_LEN..]),
+            )
+            .await
+            .unwrap_or_else(|_| panic!("timeout reading frame body"))
+            .unwrap_or_else(|e| panic!("rd body: {e}"));
+            let (fhdr, env) = decode_worker_frame(&frame, &mut self.recv_seq)
+                .unwrap_or_else(|e| panic!("dec frame: {e}"));
+            (fhdr.flags, env)
+        }
+    }
+
+    let Some(srxd_bin) = find_real_srxd() else {
+        eprintln!("skipping full-stack srxd E2E: target/debug/srxd not built");
+        return;
+    };
+
+    let dir = temp_test_dir("fs");
+    let state_dir = dir.join("state");
+    let ws_dir = dir.join("ws");
+    let cfg_dir = dir.join("cfg");
+    let srx_cfg_dir = cfg_dir.join("srx");
+    let data_dir = dir.join("data");
+    let home_dir = dir.join("home");
+    for d in [&state_dir, &ws_dir, &srx_cfg_dir, &data_dir, &home_dir] {
+        std::fs::create_dir_all(d).unwrap_or_else(|e| panic!("mkdir {}: {e}", d.display()));
+    }
+
+    let cfg_path = srx_cfg_dir.join("config.toml");
+    std::fs::write(&cfg_path, "[llm]\nengine = \"local_infer\"\n")
+        .unwrap_or_else(|e| panic!("write config.toml: {e}"));
+
+    let gguf_path = dir.join("tiny-llama-q8.gguf");
+    write_tiny_real_llama_gguf(&gguf_path);
+
+    let local_bin = env!("CARGO_BIN_EXE_srx-llm-local");
+    let bin_dir = std::path::Path::new(local_bin)
+        .parent()
+        .unwrap_or_else(|| panic!("missing parent dir for srx-llm-local"));
+    let orig_path = std::env::var_os("PATH").unwrap_or_default();
+    let new_path = format!("{}:{}", bin_dir.display(), orig_path.to_string_lossy());
+
+    let srxd_child = Command::new(&srxd_bin)
+        .args([
+            "--state-dir",
+            state_dir.to_string_lossy().as_ref(),
+            "--workspace",
+            ws_dir.to_string_lossy().as_ref(),
+        ])
+        .env("PATH", new_path)
+        .env("HOME", &home_dir)
+        .env("XDG_CONFIG_HOME", &cfg_dir)
+        .env("XDG_DATA_HOME", &data_dir)
+        .env("XDG_STATE_HOME", &state_dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn srxd {}: {e}", srxd_bin.display()));
+    let mut srxd_guard = ChildGuard(Some(srxd_child));
+
+    let admin_sock = state_dir.join("admin.sock");
+    let client_sock = state_dir.join("client.sock");
+    let worker_sock = state_dir.join("worker.sock");
+    for _ in 0..100 {
+        if admin_sock.exists() && client_sock.exists() && worker_sock.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(admin_sock.exists(), "srxd did not bind admin.sock");
+    assert!(client_sock.exists(), "srxd did not bind client.sock");
+    assert!(worker_sock.exists(), "srxd did not bind worker.sock");
+
+    // Step A: import real Q8_0 GGUF over admin.sock (triggers lazy srx-llm serve --engine local-infer).
+    let mut admin = LocalRpcClient::connect(&admin_sock, SocketPlane::Admin)
+        .unwrap_or_else(|e| panic!("connect admin.sock: {e}"));
+    admin
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .unwrap_or_else(|e| panic!("admin timeout: {e}"));
+    let import_body = serde_json::to_vec(&ModelImportRequest {
+        source_path: gguf_path.to_string_lossy().into_owned(),
+    })
+    .unwrap_or_default();
+    let imp_bytes = admin
+        .call_raw(CMD_LLM_MODEL_IMPORT, import_body)
+        .unwrap_or_else(|e| panic!("CMD_LLM_MODEL_IMPORT failed: {e}"));
+    let imp_resp: ModelImportResponse =
+        serde_json::from_slice(&imp_bytes).unwrap_or_else(|e| panic!("imp json: {e}"));
+    assert_eq!(imp_resp.sha256.len(), 64);
+
+    // Step B: run real JSON-Schema constrained inference over worker.sock -> srxd -> srx-llm serve -> srx-llm-local.
+    let mut worker = UdsConn::connect(&worker_sock, SocketPlane::Worker).await;
+    let schema = r#"{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}"#;
+    let infer_req = LlmInferRequest {
+        req_id: 77,
+        session: [0x66; 16],
+        intent: ModelIntent::Quick,
+        model_id: imp_resp.sha256.clone(),
+        prompt: "json".to_owned(),
+        max_tokens: 32,
+        grammar_json: Some(schema.to_owned()),
+        cache_retention: CacheRetention::Default,
+        egress_tier: EgressTier::AirgapLocal,
+        upstream_host: None,
+        upstream_scheme: None,
+        declassification_receipt_b64: None,
+    };
+    worker
+        .send_req(
+            FrameFlags::WORKER_LARGE_INLINE,
+            CMD_LLM_INFER,
+            77,
+            serde_json::to_vec(&infer_req).unwrap_or_default(),
+        )
+        .await;
+    let mut json_out = String::new();
+    loop {
+        let (fl, ev) = worker.recv_reply().await;
+        assert!(
+            !fl.contains(FrameFlags::ERROR),
+            "full-stack CMD_LLM_INFER error: {}",
+            String::from_utf8_lossy(&ev.body_bytes)
+        );
+        let msg: LlmInferChunk =
+            serde_json::from_slice(&ev.body_bytes).unwrap_or_else(|e| panic!("chunk json: {e}"));
+        assert_eq!(
+            msg.req_id, 77,
+            "srxd must rewrite relayed req_id back to 77"
+        );
+        json_out.push_str(&msg.chunk.text_delta);
+        if msg.chunk.done {
+            break;
+        }
+    }
+    let parsed: serde_json::Value = serde_json::from_str(&json_out)
+        .unwrap_or_else(|e| panic!("invalid JSON from full-stack infer ({json_out:?}): {e}"));
+    assert!(parsed.is_object());
+    assert!(parsed["ok"].is_boolean());
+
+    // Step C: query CMD_LLM_STATUS on client.sock -> must report live resident srx-llm-local.
+    let mut client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+        .unwrap_or_else(|e| panic!("connect client.sock: {e}"));
+    client
+        .set_read_timeout(Some(Duration::from_secs(15)))
+        .unwrap_or_else(|e| panic!("client timeout: {e}"));
+    let st_bytes = client
+        .call_raw(CMD_LLM_STATUS, br#"{}"#.to_vec())
+        .unwrap_or_else(|e| panic!("CMD_LLM_STATUS failed: {e}"));
+    let st: LlmStatusResponse =
+        serde_json::from_slice(&st_bytes).unwrap_or_else(|e| panic!("status json: {e}"));
+    assert_eq!(st.mode, "local_infer");
+    assert!(st.local_infer);
+    assert_eq!(st.active_engine.as_deref(), Some("srx-llm-local"));
+    assert_eq!(
+        st.resident_model_sha256.as_deref(),
+        Some(imp_resp.sha256.as_str())
+    );
+    assert!(st.active_grants >= 1);
+
+    // Step D: execute CMD_LLM_ROLLBACK to Interop on admin.sock.
+    let rb_body = serde_json::to_vec(&RollbackRequest {
+        target: LlmEngineMode::Interop,
+    })
+    .unwrap_or_default();
+    let rb_bytes = admin
+        .call_raw(CMD_LLM_ROLLBACK, rb_body)
+        .unwrap_or_else(|e| panic!("CMD_LLM_ROLLBACK failed: {e}"));
+    let rb_val: serde_json::Value = serde_json::from_slice(&rb_bytes).unwrap_or_default();
+    assert_eq!(rb_val["active_engine"], "interop");
+
+    // Step E: verify post-rollback status & persisted config.toml.
+    let st2_bytes = client
+        .call_raw(CMD_LLM_STATUS, br#"{}"#.to_vec())
+        .unwrap_or_else(|e| panic!("CMD_LLM_STATUS post-rollback failed: {e}"));
+    let st2: LlmStatusResponse =
+        serde_json::from_slice(&st2_bytes).unwrap_or_else(|e| panic!("status2 json: {e}"));
+    assert_eq!(st2.mode, "interop");
+    assert_eq!(st2.active_engine, None);
+    assert_eq!(st2.active_grants, 0);
+    let persisted = std::fs::read_to_string(&cfg_path).unwrap_or_default();
+    assert!(
+        persisted.contains("engine = \"interop\""),
+        "expected rollback persisted in config.toml, got:\n{persisted}"
+    );
+
+    // Step F: clean shutdown.
+    let _ = admin.call_raw(CMD_SHUTDOWN, br#"{}"#.to_vec());
+    if let Some(mut c) = srxd_guard.0.take() {
+        let _ = c.wait();
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

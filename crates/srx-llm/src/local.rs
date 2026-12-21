@@ -6,7 +6,9 @@
 //! All diagnostics go exclusively to `stderr`; `stdout` carries binary `srx_proto` worker frames.
 
 use llguidance::api::TopLevelGrammar;
-use srx_llm::gguf_engine::{LoadedGgufModel, compile_top_level_grammar, is_stub_gguf_path};
+use srx_llm::gguf_engine::{
+    LoadedGgufModel, compile_top_level_grammar, is_stub_gguf_path, recommended_working_set_mib,
+};
 use srx_llm::ipc::{
     WorkerEvent, WorkerRequest, decode_worker_request, encode_worker_event, read_raw_worker_frame,
 };
@@ -104,7 +106,7 @@ impl WorkerState {
             CMD_WORKER_HEADROOM,
             None,
             WorkerEvent::HeadroomReport {
-                metal_recommended_mib: 10_240,
+                metal_recommended_mib: recommended_working_set_mib(),
                 used_mib,
             },
         )
@@ -196,8 +198,11 @@ async fn main() -> ExitCode {
                             Ok(Ok(model)) => {
                                 let mib = (model.weight_bytes / (1024 * 1024)).max(1) as u32;
                                 eprintln!(
-                                    "srx-llm-local: loaded gguf arch={} vocab={} bytes={}",
-                                    model.arch, model.vocab_size, model.weight_bytes
+                                    "srx-llm-local: loaded gguf arch={} device={} vocab={} bytes={}",
+                                    model.arch,
+                                    model.device_label(),
+                                    model.vocab_size,
+                                    model.weight_bytes
                                 );
                                 if let Ok(mut g) = st.mapped.lock() {
                                     *g = mapped_opt;

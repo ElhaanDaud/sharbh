@@ -424,12 +424,33 @@ impl LoadedGgufModel {
         })
     }
 
+    /// Returns the active compute device label (`"metal"` or `"cpu"`).
+    pub fn device_label(&self) -> &'static str {
+        match self.device {
+            Device::Metal(_) => "metal",
+            _ => "cpu",
+        }
+    }
+
     fn decode_tokens(&self, tokens: &[u32]) -> String {
         self.tokenizer
             .decode(tokens, true)
             .or_else(|_| self.tokenizer.decode(tokens, false))
             .unwrap_or_default()
     }
+}
+
+/// Returns the recommended GPU/unified-memory working-set budget in MiB.
+pub fn recommended_working_set_mib() -> u32 {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(total_bytes) = srx_sandbox::total_memory_bytes() {
+            let two_thirds = total_bytes.saturating_mul(2) / 3;
+            let mib = two_thirds / (1024 * 1024);
+            return u32::try_from(mib.max(1_024)).unwrap_or(u32::MAX);
+        }
+    }
+    10_240
 }
 
 fn select_device() -> Device {

@@ -3,7 +3,7 @@
 #![cfg(unix)]
 
 use crate::AgentError;
-use srx_proto::rpc_kind::CMD_LLM_INFER;
+use srx_proto::rpc_kind::{CMD_LLM_CANCEL, CMD_LLM_INFER};
 use srx_proto::{
     ClientHello, EXT_TAG_REQ_ID, EXT_TAG_TRACE_CTX, ErrorPayload, ExtTlvEntry, FRAME_HEADER_LEN,
     FrameFlags, HandshakeAuth, LlmInferChunk, LlmInferRequest, MAX_FRAME_BYTES, MAX_GRAMMAR_BYTES,
@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 #[derive(Debug, Clone)]
 struct OutboundFrame {
@@ -41,6 +41,20 @@ pub fn default_worker_sock() -> PathBuf {
 }
 
 type PendingStreams = Arc<Mutex<HashMap<u64, mpsc::Sender<Result<LlmInferChunk, AgentError>>>>>;
+type PendingOneshots = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Vec<u8>, AgentError>>>>>;
+
+struct OneshotGuard {
+    pending: PendingOneshots,
+    req_id: u64,
+}
+
+impl Drop for OneshotGuard {
+    fn drop(&mut self) {
+        if let Ok(mut g) = self.pending.lock() {
+            g.remove(&self.req_id);
+        }
+    }
+}
 
 /// Multiplexed Unix-socket IPC client dispatching `CMD_LLM_INFER` streams to `srxd`.
 #[derive(Clone)]
@@ -48,6 +62,7 @@ pub struct AgentIpcClient {
     out_tx: mpsc::Sender<OutboundFrame>,
     next_req_id: Arc<AtomicU64>,
     pending_streams: PendingStreams,
+    pending_oneshots: PendingOneshots,
 }
 
 impl AgentIpcClient {
@@ -88,6 +103,8 @@ impl AgentIpcClient {
         let (out_tx, mut out_rx) = mpsc::channel::<OutboundFrame>(64);
         let pending_streams: PendingStreams = Arc::new(Mutex::new(HashMap::new()));
         let pending_reader = Arc::clone(&pending_streams);
+        let pending_oneshots: PendingOneshots = Arc::new(Mutex::new(HashMap::new()));
+        let pending_oneshots_reader = Arc::clone(&pending_oneshots);
 
         tokio::spawn(async move {
             let mut send_seq = 0u64;
@@ -138,6 +155,23 @@ impl AgentIpcClient {
                 let Some(req_id) = extract_req_id(&env.ext_bytes) else {
                     continue;
                 };
+                let oneshot_tx = pending_oneshots_reader
+                    .lock()
+                    .ok()
+                    .and_then(|mut g| g.remove(&req_id));
+                if let Some(tx) = oneshot_tx {
+                    if fhdr.flags.contains(FrameFlags::ERROR) {
+                        let detail = serde_json::from_slice::<ErrorPayload>(&env.body_bytes)
+                            .map(|e| format!("{}: {}", e.code, e.message))
+                            .unwrap_or_else(|_| {
+                                String::from_utf8_lossy(&env.body_bytes).into_owned()
+                            });
+                        let _ = tx.send(Err(AgentError::TransportFailed { detail }));
+                    } else {
+                        let _ = tx.send(Ok(env.body_bytes));
+                    }
+                    continue;
+                }
                 if fhdr.flags.contains(FrameFlags::ERROR) {
                     let detail = serde_json::from_slice::<ErrorPayload>(&env.body_bytes)
                         .map(|e| format!("{}: {}", e.code, e.message))
@@ -176,21 +210,40 @@ impl AgentIpcClient {
                     }));
                 }
             }
+            if let Ok(mut g) = pending_oneshots_reader.lock() {
+                for (_, tx) in g.drain() {
+                    let _ = tx.send(Err(AgentError::TransportFailed {
+                        detail: "worker socket closed".to_owned(),
+                    }));
+                }
+            }
         });
 
         Ok(Self {
             out_tx,
             next_req_id: Arc::new(AtomicU64::new(1)),
             pending_streams,
+            pending_oneshots,
         })
     }
 
     /// Sends `CMD_LLM_INFER` over `worker.sock` and returns a stream receiver for chunks.
     pub async fn infer_stream(
         &self,
-        mut req: LlmInferRequest,
+        req: LlmInferRequest,
         trace_ctx: Option<(TraceId, SpanId)>,
     ) -> Result<mpsc::Receiver<Result<LlmInferChunk, AgentError>>, AgentError> {
+        self.infer_stream_with_id(req, trace_ctx)
+            .await
+            .map(|(_, rx)| rx)
+    }
+
+    /// Sends `CMD_LLM_INFER` over `worker.sock` and returns `(req_id, rx)` so callers can cancel.
+    pub async fn infer_stream_with_id(
+        &self,
+        mut req: LlmInferRequest,
+        trace_ctx: Option<(TraceId, SpanId)>,
+    ) -> Result<(u64, mpsc::Receiver<Result<LlmInferChunk, AgentError>>), AgentError> {
         if req.prompt.len() > MAX_WORKER_PROMPT_BYTES
             || req
                 .grammar_json
@@ -255,7 +308,66 @@ impl AgentIpcClient {
                 detail: "worker socket writer closed".to_owned(),
             });
         }
-        Ok(rx)
+        Ok((req_id, rx))
+    }
+
+    /// Sends `CMD_LLM_CANCEL` for an active inference stream started by [`Self::infer_stream_with_id`].
+    pub async fn cancel_infer(&self, target_req_id: u64) -> Result<bool, AgentError> {
+        let cancel_rpc_id = self.next_req_id.fetch_add(1, Ordering::Relaxed);
+        let body_bytes = serde_json::to_vec(&serde_json::json!({ "req_id": target_req_id }))
+            .map_err(|e| AgentError::TransportFailed {
+                detail: format!("encode CMD_LLM_CANCEL: {e}"),
+            })?;
+        let ext_bytes = encode_ext_tlv(&[ExtTlvEntry {
+            tag: EXT_TAG_REQ_ID,
+            flags: 0,
+            value: cancel_rpc_id.to_le_bytes().to_vec(),
+        }])
+        .map_err(|e| AgentError::TransportFailed {
+            detail: format!("encode ext tlv: {e}"),
+        })?;
+
+        let (tx, rx) = oneshot::channel();
+        {
+            let mut g = self
+                .pending_oneshots
+                .lock()
+                .map_err(|_| AgentError::TransportFailed {
+                    detail: "pending oneshot map poisoned".to_owned(),
+                })?;
+            g.insert(cancel_rpc_id, tx);
+        }
+        let _guard = OneshotGuard {
+            pending: Arc::clone(&self.pending_oneshots),
+            req_id: cancel_rpc_id,
+        };
+
+        self.out_tx
+            .send(OutboundFrame {
+                flags: FrameFlags::empty(),
+                env: RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: CMD_LLM_CANCEL,
+                    body_bytes,
+                    ext_bytes,
+                },
+            })
+            .await
+            .map_err(|_| AgentError::TransportFailed {
+                detail: "worker socket writer closed".to_owned(),
+            })?;
+
+        let reply_bytes = rx.await.map_err(|_| AgentError::TransportFailed {
+            detail: "worker socket closed before cancel reply".to_owned(),
+        })??;
+        let val: serde_json::Value =
+            serde_json::from_slice(&reply_bytes).map_err(|e| AgentError::TransportFailed {
+                detail: format!("decode CMD_LLM_CANCEL reply: {e}"),
+            })?;
+        Ok(val
+            .get("cancelled")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false))
     }
 }
 
