@@ -749,3 +749,189 @@ fn tui_dispatches_swarm_slash_commands_and_manages_proposal_review() {
     app.discard_proposal_review();
     assert!(app.proposal_review.is_none());
 }
+
+#[cfg(unix)]
+#[test]
+fn tui_daemon_bridge_propose_taint_gate_apply_and_map_over_uds() {
+    use srx_kernel::PathRedactionContext;
+    use srx_proto::{
+        FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, MapRpcNode, MapRpcResponse, PlanItemId,
+        PlanKind, PlanOp, PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry,
+        PlanProposeResponse, ProtoVersion, RpcEnvelope, SocketPlane, StreamSeqTracker,
+        read_wire_frame, rpc_kind, write_wire_frame,
+    };
+    use srx_tui::DaemonBridge;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("srx-t-{nanos}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let sock_path = dir.join("client.sock");
+    let listener =
+        std::os::unix::net::UnixListener::bind(&sock_path).unwrap_or_else(|e| panic!("bind: {e}"));
+
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut stream = conn;
+                let mut recv_seq = StreamSeqTracker::new();
+                let Ok((_h, hello_env)) = read_wire_frame(&mut stream, true, &mut recv_seq) else {
+                    return;
+                };
+                if hello_env.kind != KIND_CLIENT_HELLO {
+                    return;
+                }
+                // Canonical postcard bytes for ServerHello { negotiated: 1.0, daemon_nonce: [9; 32],
+                // requires_reconnect_mac: false, session_caps: 0 } (keeps srx-tui free of postcard dep).
+                let mut sh_bytes = Vec::with_capacity(36);
+                sh_bytes.extend_from_slice(&[1u8, 0u8]);
+                sh_bytes.extend_from_slice(&[9u8; 32]);
+                sh_bytes.extend_from_slice(&[0u8, 0u8]);
+                let sh_env = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: KIND_SERVER_HELLO,
+                    body_bytes: sh_bytes,
+                    ext_bytes: Vec::new(),
+                };
+                if write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Client,
+                    FrameFlags::empty(),
+                    0,
+                    &sh_env,
+                    true,
+                )
+                .is_err()
+                {
+                    return;
+                }
+                if read_wire_frame(&mut stream, true, &mut recv_seq).is_err() {
+                    return;
+                }
+                let mut send_seq = 1u64;
+                while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
+                    let body = match env.kind {
+                        rpc_kind::PLAN_PROPOSE => {
+                            let batch = PlanProposalBatch {
+                                entries: vec![PlanProposalEntry {
+                                    expected_blake3: None,
+                                    op: PlanOp::CreateTask {
+                                        id: PlanItemId([1u8; 16]),
+                                        key: "t-tui".to_owned(),
+                                        kind: PlanKind::Task,
+                                        title: "Auth".to_owned(),
+                                        priority: None,
+                                        epic: Some("e-tui".to_owned()),
+                                        depends_on: vec![],
+                                        labels: vec![],
+                                        body_cas: None,
+                                    },
+                                }],
+                                tainted_sources: vec![],
+                                bundle_blake3: ContentDigest([0x55; 32]),
+                            };
+                            serde_json::to_vec(&PlanProposeResponse {
+                                run_id: [1u8; 16],
+                                dry_run: false,
+                                availability_hold: true,
+                                valid: true,
+                                conflicts: vec![],
+                                batch,
+                            })
+                            .unwrap_or_default()
+                        }
+                        rpc_kind::PLAN_PROPOSE_APPLY => {
+                            serde_json::to_vec(&PlanProposalApplyResponse::Applied {
+                                applied_count: 1,
+                                bundle_blake3: ContentDigest([0x55; 32]),
+                            })
+                            .unwrap_or_default()
+                        }
+                        rpc_kind::INDEX_RANGE_START => serde_json::to_vec(&MapRpcResponse {
+                            completeness: "Partial".to_owned(),
+                            offline_capable: true,
+                            total_scanned: 3,
+                            nodes: vec![MapRpcNode {
+                                file_path: "src/auth.rs".to_owned(),
+                                kind: "file".to_owned(),
+                                line: 1,
+                            }],
+                        })
+                        .unwrap_or_default(),
+                        _ => b"{}".to_vec(),
+                    };
+                    let resp = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: env.kind,
+                        body_bytes: body,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::RESPONSE,
+                        send_seq,
+                        &resp,
+                        false,
+                    )
+                    .is_err()
+                    {
+                        break;
+                    }
+                    send_seq = send_seq.saturating_add(1);
+                }
+            });
+        }
+    });
+
+    let bridge = DaemonBridge::new(dir.clone());
+    let mut app = TuiApp::new();
+    let ctx = PathRedactionContext::default();
+    let env = match app.handle_slash_command("/hyperplan --epic e-tui plan auth", ctx.clone()) {
+        srx_tui::SlashCommandResult::SwarmDispatch(e) => e,
+        other => panic!("expected SwarmDispatch, got {other:?}"),
+    };
+    let summary = bridge
+        .dispatch_swarm_into(&mut app, &env)
+        .unwrap_or_else(|e| panic!("dispatch_swarm_into failed: {e}"));
+    assert!(summary.contains("availability_hold=true"));
+    assert!(app.proposal_review.is_some());
+
+    // Tainted source blocks apply client-side before sending IPC.
+    if let Some(rev) = app.proposal_review.as_mut() {
+        rev.batch.tainted_sources.push(ContentDigest([0xAA; 32]));
+    }
+    assert!(bridge.apply_active_proposal(&mut app, None).is_err());
+
+    // Clearing taint allows live apply and clears proposal_review.
+    if let Some(rev) = app.proposal_review.as_mut() {
+        rev.batch.tainted_sources.clear();
+    }
+    let applied = bridge
+        .apply_active_proposal(&mut app, None)
+        .unwrap_or_else(|e| panic!("apply failed: {e}"));
+    assert_eq!(
+        applied,
+        PlanProposalApplyResponse::Applied {
+            applied_count: 1,
+            bundle_blake3: ContentDigest([0x55; 32]),
+        }
+    );
+    assert!(app.proposal_review.is_none());
+
+    // /map populates dag_lines.
+    let map_env = match app.handle_slash_command("/map auth", ctx) {
+        srx_tui::SlashCommandResult::SwarmDispatch(e) => e,
+        other => panic!("expected map SwarmDispatch, got {other:?}"),
+    };
+    let _ = bridge
+        .dispatch_swarm_into(&mut app, &map_env)
+        .unwrap_or_else(|e| panic!("map dispatch failed: {e}"));
+    assert!(app.dag_lines.iter().any(|l| l == "src/auth.rs"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

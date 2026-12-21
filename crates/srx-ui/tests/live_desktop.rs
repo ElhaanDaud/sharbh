@@ -5,10 +5,12 @@ mod unix_desktop_tests {
     use srx_proto::{
         ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PAIR_CREATE, CMD_PAIR_LIST,
         CMD_PING, CMD_RUN_LIST, CMD_SESSION_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST,
-        FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, PairCreateReq, PairedDeviceRecord,
-        PendingApprovalRecord, ProtoVersion, RpcEnvelope, ServerHello, SessionSpawnReq,
-        SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeCreateReq, WorktreeRecord,
-        read_wire_frame, write_wire_frame,
+        ContentDigest, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, MapRpcNode, MapRpcRequest,
+        MapRpcResponse, PairCreateReq, PairedDeviceRecord, PendingApprovalRecord, PlanItemId,
+        PlanKind, PlanOp, PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry,
+        PlanProposeRequest, PlanProposeResponse, ProtoVersion, RpcEnvelope, ServerHello,
+        SessionSpawnReq, SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeCreateReq,
+        WorktreeRecord, read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
@@ -161,6 +163,64 @@ mod unix_desktop_tests {
                                 };
                                 serde_json::to_vec(&pair).unwrap_or_default()
                             }
+                            rpc_kind::PLAN_PROPOSE => {
+                                let req: PlanProposeRequest = serde_json::from_slice(
+                                    &env.body_bytes,
+                                )
+                                .unwrap_or(PlanProposeRequest {
+                                    topic: "fallback".to_owned(),
+                                    epic: None,
+                                    budget_micro_usd: None,
+                                    max_rounds: None,
+                                    dry_run: false,
+                                    batch: None,
+                                });
+                                let batch = PlanProposalBatch {
+                                    entries: vec![PlanProposalEntry {
+                                        expected_blake3: None,
+                                        op: PlanOp::CreateTask {
+                                            id: PlanItemId([2u8; 16]),
+                                            key: "t-ui".to_owned(),
+                                            kind: PlanKind::Task,
+                                            title: req.topic,
+                                            priority: None,
+                                            epic: req.epic,
+                                            depends_on: vec![],
+                                            labels: vec![],
+                                            body_cas: None,
+                                        },
+                                    }],
+                                    tainted_sources: vec![],
+                                    bundle_blake3: ContentDigest([0x77; 32]),
+                                };
+                                serde_json::to_vec(&PlanProposeResponse {
+                                    run_id: [2u8; 16],
+                                    dry_run: req.dry_run,
+                                    availability_hold: true,
+                                    valid: true,
+                                    conflicts: vec![],
+                                    batch,
+                                })
+                                .unwrap_or_default()
+                            }
+                            rpc_kind::PLAN_PROPOSE_APPLY => {
+                                serde_json::to_vec(&PlanProposalApplyResponse::Applied {
+                                    applied_count: 1,
+                                    bundle_blake3: ContentDigest([0x77; 32]),
+                                })
+                                .unwrap_or_default()
+                            }
+                            rpc_kind::INDEX_RANGE_START => serde_json::to_vec(&MapRpcResponse {
+                                completeness: "Partial".to_owned(),
+                                offline_capable: true,
+                                total_scanned: 5,
+                                nodes: vec![MapRpcNode {
+                                    file_path: "src/auth.rs".to_owned(),
+                                    kind: "file".to_owned(),
+                                    line: 1,
+                                }],
+                            })
+                            .unwrap_or_default(),
                             _ => b"{}".to_vec(),
                         };
                         let resp = RpcEnvelope {
@@ -281,6 +341,110 @@ mod unix_desktop_tests {
                 surface: "tv".to_owned(),
                 ttl_secs: Some(60),
             })),
+            Err(SurfaceError::TvKioskReadOnly)
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_shell_live_swarm_propose_apply_map_and_kiosk_guard() {
+        let dir = temp_dir("sw");
+        spawn_mock_daemon(dir.clone());
+
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        shell.attach_daemon(dir.clone());
+
+        let prop = shell
+            .dispatch_live_action(DesktopLiveAction::ProposePlan(PlanProposeRequest {
+                topic: "Plan auth".to_owned(),
+                epic: Some("e-ui".to_owned()),
+                budget_micro_usd: Some(500_000),
+                max_rounds: Some(3),
+                dry_run: false,
+                batch: None,
+            }))
+            .unwrap_or_else(|e| panic!("propose failed: {e}"));
+        assert!(matches!(prop, DesktopLiveResult::PlanProposal(r) if r.valid));
+        assert!(shell.proposal_review.is_some());
+
+        // Tainted proposal fails closed before IPC.
+        if let Some(rev) = shell.proposal_review.as_mut() {
+            rev.batch.tainted_sources.push(ContentDigest([0xCC; 32]));
+        }
+        assert!(shell.apply_active_proposal(None).is_err());
+
+        // Clean proposal applies and clears proposal_review.
+        if let Some(rev) = shell.proposal_review.as_mut() {
+            rev.batch.tainted_sources.clear();
+        }
+        let applied = shell
+            .apply_active_proposal(None)
+            .unwrap_or_else(|e| panic!("apply failed: {e}"));
+        assert_eq!(
+            applied,
+            PlanProposalApplyResponse::Applied {
+                applied_count: 1,
+                bundle_blake3: ContentDigest([0x77; 32]),
+            }
+        );
+        assert!(shell.proposal_review.is_none());
+
+        let map = shell
+            .dispatch_live_action(DesktopLiveAction::QueryMap(MapRpcRequest {
+                query: "auth".to_owned(),
+                max_depth: 4,
+            }))
+            .unwrap_or_else(|e| panic!("map failed: {e}"));
+        assert!(matches!(
+            map,
+            DesktopLiveResult::Map(r) if r.completeness == "Partial" && r.offline_capable
+        ));
+
+        // TV kiosk allows read-only QueryMap and dry-run ProposePlan, denies mutations.
+        let mut kiosk = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::ShunyaDark,
+        );
+        kiosk.attach_daemon(dir.clone());
+        assert!(
+            kiosk
+                .dispatch_live_action(DesktopLiveAction::QueryMap(MapRpcRequest {
+                    query: "auth".to_owned(),
+                    max_depth: 2,
+                }))
+                .is_ok()
+        );
+        assert!(
+            kiosk
+                .dispatch_live_action(DesktopLiveAction::ProposePlan(PlanProposeRequest {
+                    topic: "Read only".to_owned(),
+                    epic: None,
+                    budget_micro_usd: None,
+                    max_rounds: None,
+                    dry_run: true,
+                    batch: None,
+                }))
+                .is_ok()
+        );
+        assert!(matches!(
+            kiosk.dispatch_live_action(DesktopLiveAction::ProposePlan(PlanProposeRequest {
+                topic: "Mutating".to_owned(),
+                epic: None,
+                budget_micro_usd: None,
+                max_rounds: None,
+                dry_run: false,
+                batch: None,
+            })),
+            Err(SurfaceError::TvKioskReadOnly)
+        ));
+        assert!(matches!(
+            kiosk.apply_active_proposal(None),
             Err(SurfaceError::TvKioskReadOnly)
         ));
 

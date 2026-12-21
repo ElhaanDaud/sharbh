@@ -21,7 +21,8 @@ use srx_kit::{
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
 use srx_proto::{
-    PlanProposalBatch, ProtoVersion, ReportDraft, ReportValidationResult, SurfaceKind,
+    PlanProposalApplyResponse, PlanProposalBatch, ProtoVersion, ReportDraft,
+    ReportValidationResult, SurfaceKind,
 };
 use std::path::{Path, PathBuf};
 
@@ -207,7 +208,42 @@ impl DesktopShell {
             self.daemon_snapshot = snapshot.to_snapshot();
             self.live_state = snapshot.clone();
         }
+        match result {
+            DesktopLiveResult::PlanProposal(ref resp) => {
+                self.open_proposal_review(resp.batch.clone(), None);
+            }
+            DesktopLiveResult::PlanProposalApplied(PlanProposalApplyResponse::Applied {
+                ..
+            }) => {
+                self.discard_proposal_review();
+            }
+            _ => {}
+        }
         Ok(result)
+    }
+
+    /// Validates and applies the active `PlanProposalReviewModel` against the attached `srxd`.
+    pub fn apply_active_proposal(
+        &mut self,
+        refreshed_batch: Option<PlanProposalBatch>,
+    ) -> Result<PlanProposalApplyResponse, SurfaceError> {
+        if self.kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let apply_req = {
+            let Some(review) = self.proposal_review.as_ref() else {
+                return Err(SurfaceError::Platform(
+                    "no active proposal review".to_owned(),
+                ));
+            };
+            review.build_apply_request(refreshed_batch)?
+        };
+        match self.dispatch_live_action(DesktopLiveAction::ApplyPlanProposal(apply_req))? {
+            DesktopLiveResult::PlanProposalApplied(resp) => Ok(resp),
+            other => Err(SurfaceError::Platform(format!(
+                "unexpected apply response: {other:?}"
+            ))),
+        }
     }
 
     /// Dispatches a typed [`UiIntent`] through the shell `StranglerSeam`.

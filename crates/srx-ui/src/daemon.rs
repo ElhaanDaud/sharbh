@@ -4,11 +4,12 @@ use crate::shell::DesktopShell;
 use serde::{Deserialize, Serialize};
 use srx_kit::SurfaceError;
 use srx_proto::{
-    ApprovalDecideReq, GateResolveReq, GateResolveResp, LiveSessionInfo, PairCreateReq,
-    PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, ProtoVersion, RunCreateReq,
-    RunRecord, SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
-    SessionWriteReq, TaskCreateReq, TaskListReq, TaskRecord, WorktreeCardUpdateReq,
-    WorktreeCreateReq, WorktreeRecord, WorktreeRemoveReq,
+    ApprovalDecideReq, GateResolveReq, GateResolveResp, LiveSessionInfo, MapRpcRequest,
+    MapRpcResponse, PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord,
+    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposeRequest, PlanProposeResponse,
+    ProtoVersion, RunCreateReq, RunRecord, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionResizeReq, SessionSpawnReq, SessionWriteReq, TaskCreateReq, TaskListReq, TaskRecord,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord, WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
@@ -16,7 +17,7 @@ use srx_proto::{
     CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST,
     CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
     CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane,
+    CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -148,15 +149,32 @@ pub enum DesktopLiveAction {
     DecideApproval(ApprovalDecideReq),
     CreatePair(PairCreateReq),
     RevokePair(PairRevokeReq),
+    ProposePlan(PlanProposeRequest),
+    ApplyPlanProposal(PlanProposalApplyRequest),
+    QueryMap(MapRpcRequest),
 }
 
 impl DesktopLiveAction {
     /// Returns `true` for actions that mutate daemon, workspace, or session state.
     pub const fn is_mutating(&self) -> bool {
-        !matches!(
-            self,
-            Self::Refresh | Self::ListTasks(_) | Self::ReadSession(_)
-        )
+        match self {
+            Self::Refresh | Self::ListTasks(_) | Self::ReadSession(_) | Self::QueryMap(_) => false,
+            Self::ProposePlan(req) => !req.dry_run,
+            Self::CreateWorktree(_)
+            | Self::UpdateWorktreeCard(_)
+            | Self::RemoveWorktree(_)
+            | Self::CreateRun(_)
+            | Self::CreateTask(_)
+            | Self::ResolveGate(_)
+            | Self::SpawnSession(_)
+            | Self::WriteSession(_)
+            | Self::ResizeSession(_)
+            | Self::KillSession(_)
+            | Self::DecideApproval(_)
+            | Self::CreatePair(_)
+            | Self::RevokePair(_)
+            | Self::ApplyPlanProposal(_) => true,
+        }
     }
 }
 
@@ -173,6 +191,9 @@ pub enum DesktopLiveResult {
     SessionOutput(SessionReadResp),
     Approval(PendingApprovalRecord),
     Pair(PairedDeviceRecord),
+    PlanProposal(PlanProposeResponse),
+    PlanProposalApplied(PlanProposalApplyResponse),
+    Map(MapRpcResponse),
     Ack,
 }
 
@@ -303,6 +324,23 @@ impl DesktopDaemonClient {
                 call_ack(&mut client, CMD_PAIR_REVOKE, &req)?;
                 Ok(DesktopLiveResult::Ack)
             }
+            DesktopLiveAction::ProposePlan(req) => Ok(DesktopLiveResult::PlanProposal(call_json(
+                &mut client,
+                rpc_kind::PLAN_PROPOSE,
+                &req,
+            )?)),
+            DesktopLiveAction::ApplyPlanProposal(req) => {
+                Ok(DesktopLiveResult::PlanProposalApplied(call_json(
+                    &mut client,
+                    rpc_kind::PLAN_PROPOSE_APPLY,
+                    &req,
+                )?))
+            }
+            DesktopLiveAction::QueryMap(req) => Ok(DesktopLiveResult::Map(call_json(
+                &mut client,
+                rpc_kind::INDEX_RANGE_START,
+                &req,
+            )?)),
         }
     }
 
