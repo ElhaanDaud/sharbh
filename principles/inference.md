@@ -24,7 +24,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-llm`, `srx-agent`, `srx-kernel`, `srx-index`, `srx-onnx`, and `srx-voice`.
+* **Owned crates (`>= 2`):** `srx-llm`, `srx-agent`, `srx-kernel`, `srx-index`, `srx-onnx`, `srx-voice`, and `srx-telemetry`.
 * **Milestone staging (non-normative, no 45th crate):**
   * `v0.1.0`: lean `< 25 MB` `srx-llm` transport (`HyperLocalClient` `hyper 1.x` over TCP/UDS per [ADR-0011](../adr/0011-inference.md)) plus loopback `Interop` probe (`llama-server`, `mlx-lm`, `Ollama`, `lm-studio`, `vllm` with operator-only `127.0.0.1` SSRF allowlist); `srx-onnx` INT8 embeddings (`0F`).
   * `v0.2.0+`: gated `srx-llm-local` (`srx-llm --features local-infer`, optional `local-infer-metal`) embeds pure-Rust `candle-core`, `candle-transformers`, `tokenizers` (`fancy-regex`), `llguidance`, and `MappedWeightFile` (excluding `mistralrs-core`, `hf-hub`, `reqwest`, `onig`/`onig_sys`, `openssl-sys`, `native-tls`, and built-in tool loops).
@@ -43,7 +43,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 | `V-LLM-12` Two-Tier Residency and VRAM unload tests | Live | `crates/srx-llm/tests/llm.rs` (`v_llm_05_and_12_vram_unload_and_16gb_residency`) |
 | Gated `srx-llm-local` Candle GGUF engine and `llguidance` masking | Live | `crates/srx-llm/tests/ipc_dst.rs` and `TREE_LOCAL_INFER` wall (`ci.yml`) |
 | `AgentIpcClient` cancel, host headroom telemetry, and full-stack GGUF E2E | Live | `crates/srx-agent/tests/contract_dispatch.rs`, `crates/srx-llm/tests/ipc_dst.rs` |
-| `DistillationRecord` scrub and `sigstore` eval gate | Planned (`v0.4.0`) | `srx-telemetry` + `srx-verify` (`design/sharbh.md`) |
+| `DistillationRecord` scrub and `sigstore` eval gate | Live | `crates/srx-telemetry/tests/distillation.rs` and `crates/srx-verify/tests/dsse.rs` (`V-INV-14`, `V-INV-21`) |
 
 ## 4. Refused Anti-Patterns
 

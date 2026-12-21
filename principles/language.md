@@ -23,7 +23,7 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** Track A owns `srx-proto` (`VerificationEnvelope`), `srx-agent` (LSP/CLI dispatch), `srx-verify`, `srx-oracle`, plus planned `srx-wasm` (`v0.4.0`). Excluded Track B owns `shulni/crates/srx-sn` (Wave 0–4, pure Rust `std`, `unsafe_code = "forbid"`, zero Track A dependency).
+* **Owned crates (`>= 2`):** Track A owns `srx-proto` (`VerificationEnvelope`), `srx-agent` (LSP/CLI dispatch), `srx-verify`, `srx-oracle`, `srx-wasm`, and `srx-wit`. Excluded Track B owns `shulni/crates/srx-sn` (Wave 0–4, pure Rust `std`, `unsafe_code = "forbid"`, zero Track A dependency).
 * **Non-normative 2026 watchlist (`Interop`):** `Rattle`/`AnTT` (Dec 2026 `x86_64` Linux preview; folder-specific license exceptions quarantined), `Blood` (`MIT`; content-addressed AST concept informs cache keys), and `MoonBit` (source-available compiler strictly excluded from linking; external WASI guest only).
 * **Current host toolchain:** Rust Edition `2024`, rolling MSRV declared in [AGENTS.md](../AGENTS.md) Section 1 (`#![forbid(unsafe_code)]` cores plus `#![deny(unsafe_code)]` `-sys` leaves).
 * **Out-of-scope / owned elsewhere:** SPDX rules live in `P-01`; sandbox confinement lives in `P-02`; formal `Bucket D` precedence lives in `P-04`.
@@ -36,7 +36,7 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 | External toolchain non-bundling check | Live | `deny.toml` and `crates/srx-xtask` packager manifests |
 | Bounded verification cache and anti-spoofing | Live | `crates/srx-verify/tests/verify.rs` and `crates/srx-oracle/tests/oracle.rs` |
 | Formal `cvc5` proof cache entries | Live | `crates/srx-verify/tests/cedar_smt.rs` (`DEF-004` closed) |
-| `WASI` guest sandbox execution | Planned (`v0.4.0`) | `srx-wasm` and `srx-wit` ([adr/0007-sandbox.md](../adr/0007-sandbox.md)) |
+| `WASI` guest sandbox execution | Live | `crates/srx-wasm/tests/wasm_host.rs`, `srx-wasm --self-test`, and `K-INV-15` CI gate ([adr/0007-sandbox.md](../adr/0007-sandbox.md)) |
 | Track B Wave 0–2 isolation, C11 conformance, `G3` `srx-lint`, `G7` trap lookup, `G17.6` `SN-INV-01` tests, and `srx-sbc` parity | Live | `shulni/crates/srx-sn/tests/conformance.rs`, `prangri/wave2/sbc`, and `cargo xtask sn check` / `test` / `parity-sbc` ([adr/0009-shulini.md](../adr/0009-shulini.md)) |
 | Track B `G0`/`G2`/`G14` hardware probes and Wave 3–4 stop-loss gates | Planned (`Wave 3–4`) | `shulni/crates/srx-sn` and `prangri/wave2/sbc` ([adr/0009-shulini.md](../adr/0009-shulini.md), [specs/sn.md](../specs/sn.md)) |
 
