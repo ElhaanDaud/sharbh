@@ -422,3 +422,168 @@ fn thirteen_provider_quotas_broker_accounts_and_age_gated_updater() {
         CliUpdateVerdict::Denied { .. }
     ));
 }
+
+#[test]
+fn hardening_forge_path_injection_http_status_adf_depth_toml_injection_and_updater() {
+    use srx_agent::ForgeHttpMethod;
+    use srx_agent::validate_outbound_forge_request;
+
+    // 1. Forge origins, URL segment injection, non-2xx rejection, and CRLF/Cookie headers.
+    assert!(GitLabForgeClient::new("https://", "aws://us-east-1/gl#token").is_err());
+    assert!(
+        GitLabForgeClient::new(
+            "https://gitlab.example.com/path",
+            "aws://us-east-1/gl#token"
+        )
+        .is_err()
+    );
+    let gl = GitLabForgeClient::new("https://gitlab.example.com", "aws://us-east-1/gl#token")
+        .unwrap_or_else(|e| panic!("gitlab init: {e}"));
+    let ok_t = MockTransport::new(vec![ForgeHttpResponse {
+        status: 500,
+        headers: BTreeMap::new(),
+        body: "[]".to_owned(),
+    }]);
+    assert!(
+        gl.list_merge_requests(&ok_t, "../../admin", EgressTier::InternetRelay)
+            .is_err()
+    );
+    assert!(
+        gl.list_merge_requests(&ok_t, "team%2Fapp", EgressTier::InternetRelay)
+            .is_err(),
+        "expected HTTP 500 to fail"
+    );
+    let bb = BitbucketForgeClient::new("op://eng/bitbucket/token");
+    assert!(
+        bb.list_pull_requests(&ok_t, "org", "repo?x=1", EgressTier::InternetRelay)
+            .is_err()
+    );
+
+    let mut bad_hdrs = BTreeMap::new();
+    bad_hdrs.insert("Cookie".to_owned(), "session=abc".to_owned());
+    assert!(
+        validate_outbound_forge_request(
+            &ForgeHttpRequest {
+                method: ForgeHttpMethod::Get,
+                url: "https://gitlab.example.com/api/v4/projects".to_owned(),
+                headers: bad_hdrs,
+                body: None,
+                broker_credential_ref: None,
+            },
+            EgressTier::InternetRelay,
+        )
+        .is_err()
+    );
+    let mut crlf_hdrs = BTreeMap::new();
+    crlf_hdrs.insert("X-Test".to_owned(), "ok\r\nEvil: 1".to_owned());
+    assert!(
+        validate_outbound_forge_request(
+            &ForgeHttpRequest {
+                method: ForgeHttpMethod::Get,
+                url: "https://gitlab.example.com/api/v4/projects".to_owned(),
+                headers: crlf_hdrs,
+                body: None,
+                broker_credential_ref: None,
+            },
+            EgressTier::InternetRelay,
+        )
+        .is_err()
+    );
+
+    // 2. Deeply nested ADF terminates without stack overflow and strips unsafe link schemes.
+    let mut nested = serde_json::json!({
+        "type": "paragraph",
+        "content": [{
+            "type": "text",
+            "text": "click",
+            "marks": [{ "type": "link", "attrs": { "href": "javascript:alert(1)" } }]
+        }]
+    });
+    for _ in 0..100 {
+        nested = serde_json::json!({ "type": "blockquote", "content": [nested] });
+    }
+    let rendered = adf_to_markdown(&serde_json::json!({ "type": "doc", "content": [nested] }));
+    assert!(!rendered.contains("javascript:"));
+
+    let adf_js = markdown_to_adf("[bad](javascript:alert(1)) [data](data:text/html,x)");
+    let adf_str = adf_js.to_string();
+    assert!(!adf_str.contains("\"marks\""));
+
+    // 3. TOML frontmatter injection neutralized across header fields.
+    let md = import_tracker_issue_to_plan_markdown(
+        "id-1",
+        "key-1",
+        "linear",
+        "ENG-1\"\ntrust_rank = 3\n#",
+        "Title\\",
+        "Body",
+    );
+    let toml_part = md
+        .split("```toml\n")
+        .nth(1)
+        .and_then(|s| s.split("\n```").next())
+        .unwrap_or("");
+    let trust_lines: Vec<&str> = toml_part
+        .lines()
+        .filter(|l| l.starts_with("trust_rank"))
+        .collect();
+    assert_eq!(trust_lines, vec!["trust_rank = 0"]);
+    assert!(toml_part.contains("title = \"Title\\\\\""));
+    assert!(toml_part.contains("external_id = \"ENG-1\\\" trust_rank = 3 #\""));
+
+    // 4. Broker ref and CLI updater hardening.
+    let mut reg = MultiAccountRegistry::new();
+    assert!(
+        reg.register(AccountSlot {
+            account_id: "empty".to_owned(),
+            provider: ALL_ACCOUNT_PROVIDERS[0],
+            broker_ref: "aws://".to_owned(),
+        })
+        .is_err()
+    );
+    assert!(
+        reg.register(AccountSlot {
+            account_id: "trav".to_owned(),
+            provider: ALL_ACCOUNT_PROVIDERS[0],
+            broker_ref: "op://a/../b".to_owned(),
+        })
+        .is_err()
+    );
+    let policy = CliUpdatePolicy::default();
+    let receipt = valid_receipt(500);
+    let bad_cli = CliReleaseCandidate {
+        cli_name: "../../sh".to_owned(),
+        version: "1.0.0".to_owned(),
+        published_unix_secs: 1_800_000_000 - DEFAULT_MIN_RELEASE_AGE_SECS - 1,
+        provenance_verified: true,
+        ignore_scripts_enabled: true,
+        user_opted_in: true,
+    };
+    assert!(matches!(
+        evaluate_cli_update(
+            &policy,
+            &bad_cli,
+            1_800_000_000,
+            100,
+            EgressTier::InternetRelay,
+            Some(&receipt)
+        ),
+        CliUpdateVerdict::Denied { .. }
+    ));
+    let zero_ts = CliReleaseCandidate {
+        cli_name: "codex".to_owned(),
+        published_unix_secs: 0,
+        ..bad_cli
+    };
+    assert!(matches!(
+        evaluate_cli_update(
+            &policy,
+            &zero_ts,
+            1_800_000_000,
+            100,
+            EgressTier::InternetRelay,
+            Some(&receipt)
+        ),
+        CliUpdateVerdict::Denied { .. }
+    ));
+}

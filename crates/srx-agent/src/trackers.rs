@@ -6,8 +6,23 @@ use crate::prompt::cached_secret_matcher;
 use crate::types::AgentError;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use srx_policy::SecretMatcher;
+use srx_policy::{ScrubStatus, SecretMatcher};
 use srx_proto::ApprovalReceipt;
+
+const MAX_ADF_DEPTH: usize = 32;
+const MAX_ADF_OUTPUT_BYTES: usize = 256 * 1024;
+
+fn is_safe_link_href(href: &str) -> bool {
+    let trimmed = href.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > 2_048
+        || trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return false;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:")
+}
 
 /// Parsed Linear issue record from GraphQL responses (`FF-087`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,7 +88,18 @@ pub fn build_linear_update_mutation(
     now_ns: i64,
 ) -> Result<String, AgentError> {
     verify_mutation_approval(approval, now_ns)?;
+    if issue_id.trim().is_empty() || issue_id.chars().any(char::is_control) {
+        return Err(AgentError::PolicyDenied {
+            reason: "invalid Linear issue_id".to_owned(),
+        });
+    }
     let matcher = cached_secret_matcher();
+    if matches!(
+        matcher.scan(issue_id.as_bytes()),
+        ScrubStatus::SecretFound { .. }
+    ) {
+        return Err(AgentError::SecretBlocked);
+    }
     let mut input = serde_json::Map::new();
     if let Some(t) = title {
         input.insert("title".to_owned(), Value::String(matcher.redact(t).0));
@@ -104,21 +130,27 @@ pub struct JiraIssue {
 /// Converts Atlassian Document Format (`ADF`) JSON into Markdown (`FF-087`).
 pub fn adf_to_markdown(node: &Value) -> String {
     let mut out = String::new();
-    render_adf_node(node, &mut out);
+    render_adf_node(node, &mut out, 0);
     out.trim_end().to_owned()
 }
 
-fn render_adf_node(node: &Value, out: &mut String) {
+fn render_adf_node(node: &Value, out: &mut String, depth: usize) {
+    if depth >= MAX_ADF_DEPTH || out.len() >= MAX_ADF_OUTPUT_BYTES {
+        return;
+    }
     let node_type = node.get("type").and_then(Value::as_str).unwrap_or("");
     let content = node.get("content").and_then(Value::as_array);
     match node_type {
         "doc" => {
             if let Some(children) = content {
                 for (i, child) in children.iter().enumerate() {
+                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                        break;
+                    }
                     if i > 0 && !out.ends_with("\n\n") {
                         out.push('\n');
                     }
-                    render_adf_node(child, out);
+                    render_adf_node(child, out, depth + 1);
                 }
             }
         }
@@ -134,6 +166,9 @@ fn render_adf_node(node: &Value, out: &mut String) {
             out.push(' ');
             if let Some(children) = content {
                 for child in children {
+                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                        break;
+                    }
                     render_adf_inline(child, out);
                 }
             }
@@ -142,6 +177,9 @@ fn render_adf_node(node: &Value, out: &mut String) {
         "paragraph" => {
             if let Some(children) = content {
                 for child in children {
+                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                        break;
+                    }
                     render_adf_inline(child, out);
                 }
             }
@@ -150,29 +188,41 @@ fn render_adf_node(node: &Value, out: &mut String) {
         "bulletList" => {
             if let Some(children) = content {
                 for item in children {
+                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                        break;
+                    }
                     out.push_str("- ");
-                    render_adf_list_item(item, out);
+                    render_adf_list_item(item, out, depth + 1);
                 }
             }
         }
         "orderedList" => {
             if let Some(children) = content {
                 for (idx, item) in children.iter().enumerate() {
+                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                        break;
+                    }
                     out.push_str(&format!("{}. ", idx + 1));
-                    render_adf_list_item(item, out);
+                    render_adf_list_item(item, out, depth + 1);
                 }
             }
         }
         "codeBlock" => {
-            let lang = node
+            let lang: String = node
                 .pointer("/attrs/language")
                 .and_then(Value::as_str)
-                .unwrap_or("");
+                .unwrap_or("")
+                .chars()
+                .filter(|c| !c.is_control() && *c != '`' && *c != '\n' && *c != '\r')
+                .collect();
             out.push_str("```");
-            out.push_str(lang);
+            out.push_str(&lang);
             out.push('\n');
             if let Some(children) = content {
                 for child in children {
+                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                        break;
+                    }
                     if let Some(text) = child.get("text").and_then(Value::as_str) {
                         out.push_str(text);
                     }
@@ -187,18 +237,27 @@ fn render_adf_node(node: &Value, out: &mut String) {
         _ => {
             if let Some(children) = content {
                 for child in children {
-                    render_adf_node(child, out);
+                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                        break;
+                    }
+                    render_adf_node(child, out, depth + 1);
                 }
             }
         }
     }
 }
 
-fn render_adf_list_item(item: &Value, out: &mut String) {
+fn render_adf_list_item(item: &Value, out: &mut String, depth: usize) {
+    if depth >= MAX_ADF_DEPTH || out.len() >= MAX_ADF_OUTPUT_BYTES {
+        return;
+    }
     if let Some(children) = item.get("content").and_then(Value::as_array) {
         for child in children {
             if let Some(inlines) = child.get("content").and_then(Value::as_array) {
                 for inline in inlines {
+                    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+                        break;
+                    }
                     render_adf_inline(inline, out);
                 }
             }
@@ -208,6 +267,9 @@ fn render_adf_list_item(item: &Value, out: &mut String) {
 }
 
 fn render_adf_inline(node: &Value, out: &mut String) {
+    if out.len() >= MAX_ADF_OUTPUT_BYTES {
+        return;
+    }
     match node.get("type").and_then(Value::as_str).unwrap_or("") {
         "hardBreak" => out.push('\n'),
         "text" => {
@@ -224,7 +286,9 @@ fn render_adf_inline(node: &Value, out: &mut String) {
                                 .pointer("/attrs/href")
                                 .and_then(Value::as_str)
                                 .unwrap_or("");
-                            rendered = format!("[{rendered}]({href})");
+                            if is_safe_link_href(href) {
+                                rendered = format!("[{rendered}]({href})");
+                            }
                         }
                         _ => {}
                     }
@@ -413,11 +477,18 @@ fn parse_inline_adf(text: &str) -> Vec<Value> {
                 let href: String = chars[after_bracket + 1..after_bracket + 1 + close_paren]
                     .iter()
                     .collect();
-                nodes.push(json!({
-                    "type": "text",
-                    "text": label,
-                    "marks": [{ "type": "link", "attrs": { "href": href } }]
-                }));
+                if is_safe_link_href(&href) {
+                    nodes.push(json!({
+                        "type": "text",
+                        "text": label,
+                        "marks": [{ "type": "link", "attrs": { "href": href } }]
+                    }));
+                } else {
+                    nodes.push(json!({
+                        "type": "text",
+                        "text": label
+                    }));
+                }
                 i = after_bracket + 1 + close_paren + 1;
                 continue;
             }
@@ -492,6 +563,34 @@ fn sanitize_plan_text(raw: &str) -> String {
     matcher.redact(&stripped).0
 }
 
+fn escape_toml_single_line(raw: &str, max_bytes: usize) -> String {
+    let matcher = cached_secret_matcher();
+    let scrubbed = matcher.redact(raw).0;
+    let mut escaped = String::with_capacity(scrubbed.len());
+    for c in scrubbed.chars() {
+        if c.is_control() {
+            escaped.push(' ');
+            continue;
+        }
+        let next = match c {
+            '\\' => "\\\\",
+            '"' => "\\\"",
+            _ => {
+                if escaped.len() + c.len_utf8() > max_bytes {
+                    break;
+                }
+                escaped.push(c);
+                continue;
+            }
+        };
+        if escaped.len() + next.len() > max_bytes {
+            break;
+        }
+        escaped.push_str(next);
+    }
+    escaped
+}
+
 /// Renders a one-way `plan/` task Markdown document tagged `trust_rank = 0` (`FF-130`).
 pub fn import_tracker_issue_to_plan_markdown(
     plan_id: &str,
@@ -501,16 +600,22 @@ pub fn import_tracker_issue_to_plan_markdown(
     title: &str,
     body_md: &str,
 ) -> String {
-    let clean_title = sanitize_plan_text(title).replace(['"', '\n'], " ");
+    let clean_plan_id = escape_toml_single_line(plan_id, 128);
+    let clean_plan_key = escape_toml_single_line(plan_key, 128);
+    let clean_title = escape_toml_single_line(title, 256);
+    let clean_source = escape_toml_single_line(source_system, 64);
+    let clean_ext = escape_toml_single_line(external_id, 128);
+    let heading_title: String = sanitize_plan_text(title)
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let clean_body = sanitize_plan_text(body_md);
-    let clean_source = sanitize_plan_text(source_system).replace('"', "");
-    let clean_ext = sanitize_plan_text(external_id).replace('"', "");
     format!(
         "<!-- srx:plan:meta -->\n\
 ```toml\n\
 schema_version = 1\n\
-id = \"{plan_id}\"\n\
-key = \"{plan_key}\"\n\
+id = \"{clean_plan_id}\"\n\
+key = \"{clean_plan_key}\"\n\
 kind = \"task\"\n\
 title = \"{clean_title}\"\n\
 status = \"backlog\"\n\
@@ -524,7 +629,7 @@ external_id = \"{clean_ext}\"\n\
 trust_rank = 0\n\
 ```\n\
 \n\
-# {clean_title}\n\
+# {heading_title}\n\
 \n\
 {clean_body}\n"
     )

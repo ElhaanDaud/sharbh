@@ -11,6 +11,11 @@ use std::collections::BTreeMap;
 
 /// Default minimum release cooldown window (`7 days`) before CLI auto-updates (`FF-037`).
 pub const DEFAULT_MIN_RELEASE_AGE_SECS: u64 = 7 * 86_400;
+/// Maximum number of accounts permitted in [`MultiAccountRegistry`].
+pub const MAX_REGISTERED_ACCOUNTS: usize = 256;
+const MAX_ACCOUNT_ID_BYTES: usize = 128;
+const MAX_BROKER_REF_BYTES: usize = 512;
+const MAX_CLI_FIELD_BYTES: usize = 128;
 
 /// One broker-backed account entry holding only an opaque secret reference (`FF-030`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,15 +39,37 @@ impl MultiAccountRegistry {
 
     /// Registers an account slot after rejecting raw plaintext secrets and invalid schemes.
     pub fn register(&mut self, slot: AccountSlot) -> Result<(), AgentError> {
-        if slot.account_id.trim().is_empty() || slot.account_id.chars().any(char::is_control) {
+        if slot.account_id.trim().is_empty()
+            || slot.account_id.len() > MAX_ACCOUNT_ID_BYTES
+            || slot.account_id.chars().any(char::is_control)
+        {
             return Err(AgentError::PolicyDenied {
                 reason: "invalid account_id".to_owned(),
             });
         }
+        if !self.slots.contains_key(&slot.account_id) && self.slots.len() >= MAX_REGISTERED_ACCOUNTS
+        {
+            return Err(AgentError::PolicyDenied {
+                reason: "account registry cap reached".to_owned(),
+            });
+        }
         let r = slot.broker_ref.as_str();
-        let scheme_ok =
-            r.starts_with("aws://") || r.starts_with("op://") || r.starts_with("keychain://");
-        if !scheme_ok || r.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        let rest = r
+            .strip_prefix("aws://")
+            .or_else(|| r.strip_prefix("op://"))
+            .or_else(|| r.strip_prefix("keychain://"));
+        let Some(rest) = rest else {
+            return Err(AgentError::SecretBlocked);
+        };
+        if r.len() > MAX_BROKER_REF_BYTES
+            || rest.is_empty()
+            || rest.contains("..")
+            || r.chars().any(|c| {
+                c.is_whitespace()
+                    || c.is_control()
+                    || matches!(c, ';' | '|' | '&' | '$' | '`' | '<' | '>' | '\\')
+            })
+        {
             return Err(AgentError::SecretBlocked);
         }
         let matcher = cached_secret_matcher();
@@ -167,6 +194,27 @@ pub fn evaluate_cli_update(
     if egress == EgressTier::AirgapLocal {
         return CliUpdateVerdict::Denied {
             reason: "CLI updater downloads are blocked in AirgapLocal mode".to_owned(),
+        };
+    }
+    for (label, val) in [
+        ("cli_name", candidate.cli_name.as_str()),
+        ("version", candidate.version.as_str()),
+    ] {
+        if val.trim().is_empty()
+            || val.len() > MAX_CLI_FIELD_BYTES
+            || val.contains("..")
+            || val
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '/' | '\\'))
+        {
+            return CliUpdateVerdict::Denied {
+                reason: format!("invalid CLI update {label}"),
+            };
+        }
+    }
+    if candidate.published_unix_secs == 0 {
+        return CliUpdateVerdict::Denied {
+            reason: "CLI release timestamp must be non-zero".to_owned(),
         };
     }
     if policy.require_user_opt_in && !candidate.user_opted_in {

@@ -49,16 +49,47 @@ pub trait ForgeHttpTransport: Send + Sync {
     fn send(&self, req: &ForgeHttpRequest) -> Result<ForgeHttpResponse, AgentError>;
 }
 
+const MAX_BROKER_REF_BYTES: usize = 512;
+const MAX_URL_SEGMENT_BYTES: usize = 256;
+
 const RAW_AUTH_HEADERS: &[&str] = &[
     "authorization",
     "private-token",
     "proxy-authorization",
     "x-api-key",
+    "cookie",
+    "set-cookie",
+    "x-auth-token",
+    "x-gitlab-token",
+    "x-github-token",
+    "api-key",
 ];
 
 fn is_valid_broker_ref(raw: &str) -> bool {
-    (raw.starts_with("aws://") || raw.starts_with("op://") || raw.starts_with("keychain://"))
-        && !raw.chars().any(|c| c.is_whitespace() || c.is_control())
+    if raw.is_empty() || raw.len() > MAX_BROKER_REF_BYTES {
+        return false;
+    }
+    let rest = raw
+        .strip_prefix("aws://")
+        .or_else(|| raw.strip_prefix("op://"))
+        .or_else(|| raw.strip_prefix("keychain://"));
+    let Some(rest) = rest else {
+        return false;
+    };
+    if rest.is_empty()
+        || rest.contains("..")
+        || raw.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || matches!(c, ';' | '|' | '&' | '$' | '`' | '<' | '>' | '\\')
+        })
+    {
+        return false;
+    }
+    !matches!(
+        cached_secret_matcher().scan(raw.as_bytes()),
+        ScrubStatus::SecretFound { .. }
+    )
 }
 
 /// Verifies outbound forge requests obey egress mode, carry zero raw auth headers, and leak zero secrets.
@@ -71,6 +102,11 @@ pub fn validate_outbound_forge_request(
             reason: "forge HTTP request blocked under AirgapLocal".to_owned(),
         });
     }
+    if req.url.is_empty() || req.url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(AgentError::OriginMismatch {
+            target: req.url.clone(),
+        });
+    }
     if let Some(ref cred_ref) = req.broker_credential_ref
         && !is_valid_broker_ref(cred_ref)
     {
@@ -78,6 +114,12 @@ pub fn validate_outbound_forge_request(
     }
     let matcher = cached_secret_matcher();
     for (k, v) in &req.headers {
+        if k.trim().is_empty() || k.chars().any(char::is_control) || v.chars().any(char::is_control)
+        {
+            return Err(AgentError::PolicyDenied {
+                reason: "invalid control character or empty forge request header".to_owned(),
+            });
+        }
         let lower_k = k.trim().to_ascii_lowercase();
         if RAW_AUTH_HEADERS.contains(&lower_k.as_str()) {
             return Err(AgentError::SecretBlocked);
@@ -159,16 +201,102 @@ pub fn execute_pinned_request(
 
 fn require_https_origin(host_url: &str) -> Result<String, AgentError> {
     let trimmed = host_url.trim().trim_end_matches('/');
-    if !trimmed.starts_with("https://")
-        || trimmed
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || c == '@')
+    let Some(rest) = trimmed.strip_prefix("https://") else {
+        return Err(AgentError::OriginMismatch {
+            target: host_url.to_owned(),
+        });
+    };
+    if rest.is_empty()
+        || rest.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, '/' | '?' | '#' | '@' | '\\')
+        })
     {
         return Err(AgentError::OriginMismatch {
             target: host_url.to_owned(),
         });
     }
+    if let Some(bracket_rest) = rest.strip_prefix('[') {
+        let Some((ipv6, after)) = bracket_rest.split_once(']') else {
+            return Err(AgentError::OriginMismatch {
+                target: host_url.to_owned(),
+            });
+        };
+        if ipv6.is_empty() {
+            return Err(AgentError::OriginMismatch {
+                target: host_url.to_owned(),
+            });
+        }
+        if !after.is_empty() {
+            let Some(port_s) = after.strip_prefix(':') else {
+                return Err(AgentError::OriginMismatch {
+                    target: host_url.to_owned(),
+                });
+            };
+            let Ok(port) = port_s.parse::<u16>() else {
+                return Err(AgentError::OriginMismatch {
+                    target: host_url.to_owned(),
+                });
+            };
+            if port == 0 {
+                return Err(AgentError::OriginMismatch {
+                    target: host_url.to_owned(),
+                });
+            }
+        }
+    } else if let Some((host, port_s)) = rest.split_once(':') {
+        if host.is_empty() {
+            return Err(AgentError::OriginMismatch {
+                target: host_url.to_owned(),
+            });
+        }
+        let Ok(port) = port_s.parse::<u16>() else {
+            return Err(AgentError::OriginMismatch {
+                target: host_url.to_owned(),
+            });
+        };
+        if port == 0 {
+            return Err(AgentError::OriginMismatch {
+                target: host_url.to_owned(),
+            });
+        }
+    }
     Ok(trimmed.to_owned())
+}
+
+fn validate_url_segment(label: &str, seg: &str, allow_pct_slash: bool) -> Result<(), AgentError> {
+    if seg.is_empty()
+        || seg.len() > MAX_URL_SEGMENT_BYTES
+        || seg == "."
+        || seg == ".."
+        || seg.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '?' | '#' | '@')
+        })
+    {
+        return Err(AgentError::PolicyDenied {
+            reason: format!("invalid forge URL segment: {label}"),
+        });
+    }
+    let lower = seg.to_ascii_lowercase();
+    if lower.contains("%2e%2e")
+        || lower.contains("%00")
+        || lower.contains("%0a")
+        || lower.contains("%0d")
+        || (!allow_pct_slash && (lower.contains("%2f") || lower.contains("%5c")))
+    {
+        return Err(AgentError::PolicyDenied {
+            reason: format!("encoded traversal or control byte in forge URL segment: {label}"),
+        });
+    }
+    Ok(())
+}
+
+fn ensure_2xx(forge: &str, status: u16) -> Result<(), AgentError> {
+    if !(200..300).contains(&status) {
+        return Err(AgentError::TransportFailed {
+            detail: format!("{forge} returned HTTP {status}"),
+        });
+    }
+    Ok(())
 }
 
 fn parse_pr_list(
@@ -339,6 +467,7 @@ impl GitLabForgeClient {
         project_path_encoded: &str,
         egress: EgressTier,
     ) -> Result<Vec<PullRequestSummary>, AgentError> {
+        validate_url_segment("project_path_encoded", project_path_encoded, true)?;
         let req = ForgeHttpRequest {
             method: ForgeHttpMethod::Get,
             url: format!(
@@ -350,6 +479,7 @@ impl GitLabForgeClient {
             broker_credential_ref: Some(self.broker_ref.clone()),
         };
         let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+        ensure_2xx("GitLab", resp.status)?;
         parse_pr_list(&resp.body, "title", "iid")
     }
 
@@ -359,6 +489,7 @@ impl GitLabForgeClient {
         project_path_encoded: &str,
         egress: EgressTier,
     ) -> Result<Vec<IssueSummary>, AgentError> {
+        validate_url_segment("project_path_encoded", project_path_encoded, true)?;
         let req = ForgeHttpRequest {
             method: ForgeHttpMethod::Get,
             url: format!(
@@ -370,6 +501,7 @@ impl GitLabForgeClient {
             broker_credential_ref: Some(self.broker_ref.clone()),
         };
         let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+        ensure_2xx("GitLab", resp.status)?;
         parse_issue_list(&resp.body, "iid", "web_url")
     }
 
@@ -382,6 +514,7 @@ impl GitLabForgeClient {
         ctx: MutationContext<'_>,
     ) -> Result<CreatedIssue, AgentError> {
         verify_mutation_approval(ctx.approval, ctx.now_ns)?;
+        validate_url_segment("project_path_encoded", project_path_encoded, true)?;
         let body = serde_json::json!({ "title": title, "description": description }).to_string();
         let req = ForgeHttpRequest {
             method: ForgeHttpMethod::Post,
@@ -394,6 +527,7 @@ impl GitLabForgeClient {
             broker_credential_ref: Some(self.broker_ref.clone()),
         };
         let resp = execute_pinned_request(transport, &self.policy, &req, ctx.egress)?;
+        ensure_2xx("GitLab", resp.status)?;
         parse_created_issue(&resp.body, "iid", "web_url")
     }
 }
@@ -423,6 +557,8 @@ impl BitbucketForgeClient {
         repo_slug: &str,
         egress: EgressTier,
     ) -> Result<Vec<PullRequestSummary>, AgentError> {
+        validate_url_segment("workspace", workspace, false)?;
+        validate_url_segment("repo_slug", repo_slug, false)?;
         let req = ForgeHttpRequest {
             method: ForgeHttpMethod::Get,
             url: format!(
@@ -434,6 +570,7 @@ impl BitbucketForgeClient {
             broker_credential_ref: Some(self.broker_ref.clone()),
         };
         let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+        ensure_2xx("Bitbucket", resp.status)?;
         parse_pr_list(&resp.body, "title", "id")
     }
 
@@ -447,6 +584,8 @@ impl BitbucketForgeClient {
         ctx: MutationContext<'_>,
     ) -> Result<CreatedIssue, AgentError> {
         verify_mutation_approval(ctx.approval, ctx.now_ns)?;
+        validate_url_segment("workspace", workspace, false)?;
+        validate_url_segment("repo_slug", repo_slug, false)?;
         let body = serde_json::json!({
             "title": title,
             "content": { "raw": content }
@@ -463,6 +602,7 @@ impl BitbucketForgeClient {
             broker_credential_ref: Some(self.broker_ref.clone()),
         };
         let resp = execute_pinned_request(transport, &self.policy, &req, ctx.egress)?;
+        ensure_2xx("Bitbucket", resp.status)?;
         parse_created_issue(&resp.body, "id", "url")
     }
 }
@@ -494,6 +634,8 @@ impl AzureDevOpsForgeClient {
         repo_id: &str,
         egress: EgressTier,
     ) -> Result<(String, Vec<PullRequestSummary>), AgentError> {
+        validate_url_segment("project", project, false)?;
+        validate_url_segment("repo_id", repo_id, false)?;
         let mut version = self.policy.api_version.clone();
         loop {
             let req = ForgeHttpRequest {
@@ -552,6 +694,8 @@ impl GiteaForgeClient {
         repo: &str,
         egress: EgressTier,
     ) -> Result<Vec<PullRequestSummary>, AgentError> {
+        validate_url_segment("owner", owner, false)?;
+        validate_url_segment("repo", repo, false)?;
         let req = ForgeHttpRequest {
             method: ForgeHttpMethod::Get,
             url: format!(
@@ -563,6 +707,7 @@ impl GiteaForgeClient {
             broker_credential_ref: Some(self.broker_ref.clone()),
         };
         let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+        ensure_2xx("Gitea", resp.status)?;
         parse_pr_list(&resp.body, "title", "number")
     }
 }
@@ -633,6 +778,18 @@ pub fn build_github_project_v2_status_mutation(
     now_ns: i64,
 ) -> Result<String, AgentError> {
     verify_mutation_approval(approval, now_ns)?;
+    for (label, val) in [
+        ("project_id", project_id),
+        ("item_id", item_id),
+        ("field_id", field_id),
+        ("single_select_option_id", single_select_option_id),
+    ] {
+        if val.trim().is_empty() || val.chars().any(char::is_control) {
+            return Err(AgentError::PolicyDenied {
+                reason: format!("invalid GitHub Project v2 field: {label}"),
+            });
+        }
+    }
     let payload = serde_json::json!({
         "query": "mutation($projectId:ID!,$itemId:ID!,$fieldId:ID!,$optionId:String!){updateProjectV2ItemFieldValue(input:{projectId:$projectId,itemId:$itemId,fieldId:$fieldId,value:{singleSelectOptionId:$optionId}}){projectV2Item{id}}}",
         "variables": {
