@@ -3,18 +3,17 @@
 use crate::app::TuiApp;
 use srx_kit::{SlashDispatchEnvelope, SwarmSlashCommand};
 use srx_proto::{
-    ActionRisk, ApprovalDecideReq, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
-    GateStatus, IndexStatusResp, LiveSessionInfo, LoopConfigDto, LoopStartRequest,
-    LoopStartResponse, MapRpcRequest, MapRpcResponse, McpCallReq, McpCallResp, McpGrantDto,
-    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-    McpRevokeResp, McpStatusResp, PendingApprovalRecord, PlanListResponse, PlanMutationOp,
-    PlanMutationResponse, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch,
-    PlanProposeRequest, PlanProposeResponse, RelayProbeResp, RelayStatusResp, RunCreateReq,
-    RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
-    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp,
-    VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardState,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
-    WorktreeRemoveReq,
+    ActionRisk, ApprovalDecideReq, GateRecord, GateResolveReq, GateResolveResp, GateStatus,
+    IndexStatusResp, LiveSessionInfo, LoopConfigDto, LoopStartRequest, LoopStartResponse,
+    MapRpcRequest, MapRpcResponse, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq,
+    McpGrantsListReq, McpGrantsListResp, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
+    PendingApprovalRecord, PlanListResponse, PlanMutationOp, PlanMutationResponse,
+    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest,
+    PlanProposeResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
+    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
+    SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
+    WorkDispatchRequest, WorkDispatchResponse, WorktreeCardState, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
@@ -24,13 +23,15 @@ use srx_proto::{
     CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
     CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
     CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_WORKTREE_UPDATE_CARD, GateListReq, LocalRpcClient, McpProbeReq, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
+#[cfg(unix)]
 const MAX_TUI_SESSIONS: usize = 128;
 const MAX_TUI_DAG_LINES: usize = 64;
 const MAX_TUI_MCP_GRANTS: usize = 256;
+#[cfg(unix)]
 const MAX_SWARM_DRAIN_EVENTS: usize = 256;
 const MAX_DIFF_HUNKS: usize = 512;
 const MAX_HUNK_LINES: usize = 512;
@@ -51,6 +52,7 @@ fn utf8_prefix(s: &str, max_bytes: usize) -> &str {
 #[derive(Debug, Clone)]
 pub struct DaemonBridge {
     state_dir: PathBuf,
+    #[cfg(unix)]
     last_pending_approvals: Option<usize>,
 }
 
@@ -59,6 +61,7 @@ impl DaemonBridge {
     pub fn new(state_dir: PathBuf) -> Self {
         Self {
             state_dir,
+            #[cfg(unix)]
             last_pending_approvals: None,
         }
     }
