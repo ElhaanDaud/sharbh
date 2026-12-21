@@ -1380,6 +1380,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: codong
+    name: Codong (brettinhere/Codong)
+    track: Section 8D. AI-Specific & LLM-Native Programming Languages
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/codong/README.md
+    local_checkout: null
+    upstream_repo: brettinhere/Codong
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: cognee
     name: Cognee (topoteretes/cognee)
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -2049,6 +2061,18 @@ sources:
     local_checkout: null
     upstream_repo: earthly/earthly
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: edict
+    name: Edict (Sowiedu/Edict)
+    track: Section 8D. AI-Specific & LLM-Native Programming Languages
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/edict/README.md
+    local_checkout: null
+    upstream_repo: Sowiedu/Edict
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -2940,6 +2964,18 @@ sources:
     last_checked_ref: null
     last_release_tag: 0.50.0
     last_polled_at: 2026-12-20
+  - slug: ilo
+    name: ilo (ilo-lang/ilo)
+    track: Section 8D. AI-Specific & LLM-Native Programming Languages
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/ilo/README.md
+    local_checkout: null
+    upstream_repo: ilo-lang/ilo
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: impeccable
     name: Impeccable
     track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
@@ -4137,6 +4173,18 @@ sources:
     local_checkout: null
     upstream_repo: avante-corp/avante.nvim
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: nerd
+    name: NERD (Nerd-Lang/nerd-lang-core)
+    track: Section 8D. AI-Specific & LLM-Native Programming Languages
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/nerd/README.md
+    local_checkout: null
+    upstream_repo: Nerd-Lang/nerd-lang-core
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -6456,6 +6504,18 @@ sources:
     last_checked_ref: null
     last_release_tag: wren-v0.19.0
     last_polled_at: 2026-12-20
+  - slug: x07
+    name: X07 (x07lang/x07)
+    track: Section 8D. AI-Specific & LLM-Native Programming Languages
+    verdict: Interop
+    license: "Open-source, Apache-2.0 OR MIT *(dual-licensed; GitHub API reports Apache-2.0)"
+    dossier_path: dossiers/x07/README.md
+    local_checkout: null
+    upstream_repo: x07lang/x07
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: xcode-mcpbridge
     name: Xcode Intelligence / xcrun mcpbridge
     track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
@@ -6561,6 +6621,18 @@ sources:
     local_checkout: null
     upstream_repo: getzep/zep
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: zerolang
+    name: Zero (vercel-labs/zerolang)
+    track: Section 8D. AI-Specific & LLM-Native Programming Languages
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/zerolang/README.md
+    local_checkout: null
+    upstream_repo: vercel-labs/zerolang
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -44997,6 +45069,166 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 5f6557a013d3a844
+  - id: FEAT-CODONG-001
+    kind: feature
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Zero style ambiguity
+    summary: "Drops redundant loop, layout, and declaration forms to shrink LLM search space."
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L41
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5d7acd73d8a10d9f
+  - id: FEAT-CODONG-002
+    kind: feature
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Human review priority
+    summary: Keeps text source clean and predictable for human auditors.
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7849edc7bc3e412e
+  - id: FEAT-CODONG-003
+    kind: feature
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Go implementation
+    summary: "Uses Go's fast compile loop and standard library."
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L43
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69cc32896ec29c2b
+  - id: FEAT-CODONG-004
+    kind: feature
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Permissive MIT license
+    summary: Clean fit for architectural study and optional CLI Interop.
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L44
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69248845d3c5a94f
+  - id: FEAT-CODONG-005
+    kind: feature
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Direct echo in Shulni
+    summary: "Mirrors Shulni's canonical formatter (fmt --check), forbidden-keyword list, and llguidance grammar."
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L45
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f59ff8752c21a99b
+  - id: FEAT-CODONG-006
+    kind: feature
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Preserves human code-review readability and shrinks LLM style choices to one canonical ...
+    summary: Preserves human code-review readability and shrinks LLM style choices to one canonical form per construct.
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L178
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb6d634e99e07cd2
+  - id: FEAT-CODONG-007
+    kind: feature
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: "Ships under the permissive MIT license (75 stars, v0.1.3)."
+    summary: "Ships under the permissive MIT license (75 stars, v0.1.3)."
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L179
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 57b6d10f9717699a
+  - id: FEAT-CODONG-008
+    kind: feature
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: "Aligns closely with Sharbh's preference for deterministic, low-ambiguity source code."
+    summary: "Aligns closely with Sharbh's preference for deterministic, low-ambiguity source code."
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L180
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9b44057a23b11eac
   - id: FEAT-COGNEE-001
     kind: feature
     source_slug: cognee
@@ -63517,6 +63749,186 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e8975ee734abcd93
+  - id: FEAT-EDICT-001
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Parserless MCP entry
+    summary: Agents invoke MCP tools with JSON AST objects instead of text edits.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L41
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10c469788d71173c
+  - id: FEAT-EDICT-002
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Static type and effect checks
+    summary: Validates type soundness and explicit side-effect tags at compile time.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L42
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2e3a54653946d217
+  - id: FEAT-EDICT-003
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Contract verification
+    summary: Checks declared preconditions and postconditions prior to codegen.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L43
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e8c59ae5352b663f
+  - id: FEAT-EDICT-004
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: WASM output target
+    summary: Produces portable WebAssembly guests runnable inside srx-wasm.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L44
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4c797f9777480374
+  - id: FEAT-EDICT-005
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Rapid release cadence
+    summary: Reached v1.23.3 by 2026-12-17 under permissive MIT.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L45
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9b1cccc80c606b4e
+  - id: FEAT-EDICT-006
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Syntactic-camp peer
+    summary: Grouped with X07 and ilo in agentlanguages.dev.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L46
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 987e9413fe1c505b
+  - id: FEAT-EDICT-007
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: "Proves that MCP tool calls can carry typed, effect-checked, contract-checked AST payloa..."
+    summary: "Proves that MCP tool calls can carry typed, effect-checked, contract-checked AST payloads directly to a WASM compiler."
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L181
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d7855d124f0dc9b3
+  - id: FEAT-EDICT-008
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Ships under the permissive MIT license with steady v1.23.3 iteration.
+    summary: Ships under the permissive MIT license with steady v1.23.3 iteration.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L182
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a661eedc7cfbb8ce
+  - id: FEAT-EDICT-009
+    kind: feature
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Pairs naturally with capability-bounded wasmtime execution.
+    summary: Pairs naturally with capability-bounded wasmtime execution.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L183
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bab36af0dfc34ba5
   - id: FEAT-EGM-001
     kind: feature
     source_slug: egm
@@ -87997,6 +88409,186 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 960e1f32b45bc6a7
+  - id: FEAT-ILO-001
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Token Optimization
+    title: Token-cost regression mindset
+    summary: Measures token count deltas on every syntax change.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L41
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3f347c49b5e18128
+  - id: FEAT-ILO-002
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Token Optimization
+    title: Fixed short aliases
+    summary: Reduces boilerplate token output across repetitive agent code.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f0a0b0bef8daf023
+  - id: FEAT-ILO-003
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Agent-session telemetry
+    summary: Logs where agents stumble and updates language rules to remove those traps.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L43
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78ac35ea658767f9
+  - id: FEAT-ILO-004
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Pure Rust compiler
+    summary: "Aligns with Sharbh's Rust posture and avoids Python/Node overhead."
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L44
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c247c82ba7819650
+  - id: FEAT-ILO-005
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Active v2.0.0 milestone
+    summary: Pushed 2026-12-20 with permissive MIT license.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L45
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19b3c0086adb24ab
+  - id: FEAT-ILO-006
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Syntactic-camp peer
+    summary: Cataloged beside X07 and Edict on agentlanguages.dev.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L46
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3f08bb34bc9aca02
+  - id: FEAT-ILO-007
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Token Optimization
+    title: Measures every syntax decision against real BPE token budgets instead of assumptions.
+    summary: Measures every syntax decision against real BPE token budgets instead of assumptions.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L181
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f2ec4f34a055c54e
+  - id: FEAT-ILO-008
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Treats agent-session failure patterns as first-class compiler bugs.
+    summary: Treats agent-session failure patterns as first-class compiler bugs.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L182
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1c8566ceb753f164
+  - id: FEAT-ILO-009
+    kind: feature
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Ships in pure Rust under permissive MIT licensing (v2.0.0).
+    summary: Ships in pure Rust under permissive MIT licensing (v2.0.0).
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L183
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ded176db705c97fa
   - id: FEAT-IMPECCABLE-001
     kind: feature
     source_slug: impeccable
@@ -118797,6 +119389,166 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a98c95e39ed1c21f
+  - id: FEAT-NERD-001
+    kind: feature
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Machine-first syntax
+    summary: Removes implicit framework magic and ambiguous syntactic sugar.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da686a137692f8e2
+  - id: FEAT-NERD-002
+    kind: feature
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Intermediate-language focus
+    summary: Acts as a structured bridge between agent plans and executable code.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8fbc71369c755729
+  - id: FEAT-NERD-003
+    kind: feature
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: C core footprint
+    summary: Keeps compiled toolchain dependencies small without Python or Node runtimes.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L43
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 48565241a3428ebf
+  - id: FEAT-NERD-004
+    kind: feature
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: MCP-aware framing
+    summary: Aims to reduce glue code for tool calls and error recovery.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26ae70af688da1cc
+  - id: FEAT-NERD-005
+    kind: feature
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Permissive Apache-2.0 license
+    summary: Allows clean-room architectural comparison and optional CLI Interop.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L45
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3434fb9dcaf8cd36
+  - id: FEAT-NERD-006
+    kind: feature
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Recognizes that removal of hidden framework magic and VM bloat helps LLMs emit determin...
+    summary: Recognizes that removal of hidden framework magic and VM bloat helps LLMs emit deterministic systems code.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L176
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64b97542ed6d51b5
+  - id: FEAT-NERD-007
+    kind: feature
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Targets small native footprints under the permissive Apache-2.0 license (175 stars).
+    summary: Targets small native footprints under the permissive Apache-2.0 license (175 stars).
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L177
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b5a987bd93f6db29
+  - id: FEAT-NERD-008
+    kind: feature
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Surfaces native MCP integration as a first-class ergonomics question.
+    summary: Surfaces native MCP integration as a first-class ergonomics question.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L178
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d737543ee67b897c
   - id: FEAT-NIGHTMAIL-001
     kind: feature
     source_slug: nightmail
@@ -184317,6 +185069,206 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 154ed57c5b1704a9
+  - id: FEAT-X07-001
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Textless canonical AST
+    summary: Stores programs directly in deterministic JSON structure.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L41
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 56f3792c07653874
+  - id: FEAT-X07-002
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: RFC 6902 patch protocol
+    summary: Applies structured path edits instead of fragile line-based unified diffs.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1de25c59c3bbbe66
+  - id: FEAT-X07-003
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Rust compiler core
+    summary: Implements validation and C11/target lowering in memory-safe Rust.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L43
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa4173ac8f06ae02
+  - id: FEAT-X07-004
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Eliminates syntax drift
+    summary: "Prevents bracket mismatches, indentation bugs, and format churn."
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L44
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 66ef1a29be0fe197
+  - id: FEAT-X07-005
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Syntactic-camp design
+    summary: agentlanguages.dev places X07 beside Edict and ilo.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L45
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5f107504634b7f0f
+  - id: FEAT-X07-006
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Early adoption profile
+    summary: 12 stars and v0.2.17 (last pushed 2026-07-12) show research-stage maturity.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L46
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6b5bc555db4964f4
+  - id: FEAT-X07-007
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Direct comparison to edit-CAS
+    summary: "Mirrors Shulni's structural edit motivation without readable text source."
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L47
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b605f9be93694984
+  - id: FEAT-X07-008
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Attacks syntax-parse errors at the root through canonical JSON ASTs and standard RFC 69...
+    summary: Attacks syntax-parse errors at the root through canonical JSON ASTs and standard RFC 6902 patches.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L182
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4c41067175bbd308
+  - id: FEAT-X07-009
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Uses a memory-safe Rust compiler core under permissive dual Apache-2.0 OR MIT licensing.
+    summary: Uses a memory-safe Rust compiler core under permissive dual Apache-2.0 OR MIT licensing.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L183
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8f6dffaa978fbcdd
+  - id: FEAT-X07-010
+    kind: feature
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Provides a crisp reference point for comparing textless versus text-backed structural e...
+    summary: Provides a crisp reference point for comparing textless versus text-backed structural edit loops.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L184
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2fae4a27c577be8b
   - id: FEAT-XCODE-MCPBRIDGE-001
     kind: feature
     source_slug: xcode-mcpbridge
@@ -188017,6 +188969,266 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 604c7c1c2e8b72bf
+  - id: FEAT-ZEROLANG-001
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Structured compiler diagnostics
+    summary: "zero check --json returns stable error codes, line positions, and typed repair objects."
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L41
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4a63eff1a5b1dce1
+  - id: FEAT-ZEROLANG-002
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Planned automated repairs
+    summary: zero fix --plan --json previews explicit edits before code mutation.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L42
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3b3982bb15a2649f
+  - id: FEAT-ZEROLANG-003
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Static dependency graphs
+    summary: zero graph --json outputs structured module and symbol graphs for agent context budgets.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L43
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d072ed39c560574b
+  - id: FEAT-ZEROLANG-004
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Binary size telemetry
+    summary: zero size --json reports footprint metrics directly to agent loops.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 952201dffe70cecc
+  - id: FEAT-ZEROLANG-005
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Capability objects
+    summary: Programs pass explicit capability values instead of ambient global authority.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d5dea53bffcbae2d
+  - id: FEAT-ZEROLANG-006
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Effect-visible signatures
+    summary: Function signatures expose side effects so agents detect hidden I/O before review.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 03376ecfb231af57
+  - id: FEAT-ZEROLANG-007
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Verification-camp design
+    summary: agentlanguages.dev classifies Zero in the verification camp beside BAML.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L47
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4cdc5d1354a1c6b1
+  - id: FEAT-ZEROLANG-008
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Tiny-binary intent
+    summary: Targets compact machine-code outputs with deterministic CLI telemetry.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L48
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ca83ffc67acfc3c
+  - id: FEAT-ZEROLANG-009
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Active community momentum
+    summary: "Reached 5,894 GitHub stars by 2026-12-21 with rapid v0.14.2 releases."
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L49
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c92dcd33ce1e569a
+  - id: FEAT-ZEROLANG-010
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Permissive Apache-2.0 license
+    summary: Allows clean-room study and optional out-of-process Interop.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L50
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18b61828d9aa1357
+  - id: FEAT-ZEROLANG-011
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: "Popularizes structured, machine-readable compiler diagnostics (--json), typed repair pl..."
+    summary: "Popularizes structured, machine-readable compiler diagnostics (--json), typed repair plans (--plan), call graphs, and binary-size reports."
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L189
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d762975d274c9233
+  - id: FEAT-ZEROLANG-012
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Keeps capabilities and side effects visible inside function signatures for automated ag...
+    summary: Keeps capabilities and side effects visible inside function signatures for automated agents.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L190
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bedac6b9e79bea13
+  - id: FEAT-ZEROLANG-013
+    kind: feature
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: "Ships under the permissive Apache-2.0 license with strong community momentum (5,894 sta..."
+    summary: "Ships under the permissive Apache-2.0 license with strong community momentum (5,894 stars, v0.14.2)."
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L191
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d508461579b55713
   - id: FEAT-ZOEKT-001
     kind: feature
     source_slug: zoekt
@@ -213777,6 +214989,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: fa4b69d32c43c509
+  - id: PAIN-CODONG-001
+    kind: pain-point
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Canonical readability vs. systems depth
+    summary: "Solves surface ambiguity yet omits algebraic effects, edit-CAS, MCU emission, and PQC safety."
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L103
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7bcbcd14166a3c36
+  - id: PAIN-CODONG-002
+    kind: pain-point
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Go toolchain vs. Misery Floor
+    summary: Go runtime binaries carry garbage-collection and footprint overhead unsuitable for RP2350 Cortex-M33 (<= 256 KiB static SRAM).
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L104
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 53ad3de01a7dd107
+  - id: PAIN-CODONG-003
+    kind: pain-point
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No UI co-design
+    summary: Ships no Misery Floor GUI toolkit equivalent to Prangri.
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L105
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2415d46c052e0fd9
+  - id: PAIN-CODONG-004
+    kind: pain-point
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No Go garbage-collected toolchain inside embedded or low-RSS core binaries.
+    summary: No Go garbage-collected toolchain inside embedded or low-RSS core binaries.
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L189
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0c162df99ce16e8f
+  - id: PAIN-CODONG-005
+    kind: pain-point
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: "No syntax-only guarantee that omits static effect rows, memory caps, and cryptographic ..."
+    summary: "No syntax-only guarantee that omits static effect rows, memory caps, and cryptographic opacity."
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L190
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a12f9e0b885b403f
+  - id: PAIN-CODONG-006
+    kind: pain-point
+    source_slug: codong
+    source_name: Codong (brettinhere/Codong)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No dependency on an inactive v0.1.3 prototype inside core ADE paths.
+    summary: No dependency on an inactive v0.1.3 prototype inside core ADE paths.
+    origin: dossier
+    origin_ref: dossiers/codong/README.md#L191
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b5b8336fe8c9b320
   - id: PAIN-COGNEE-001
     kind: pain-point
     source_slug: cognee
@@ -225317,6 +226649,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: e4759f2d07fe42f0
+  - id: PAIN-EDICT-001
+    kind: pain-point
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Zero syntax errors vs. human auditability
+    summary: JSON tool calls stop parse errors yet complicate code review and diffs.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L106
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9095acc97ad077be
+  - id: PAIN-EDICT-002
+    kind: pain-point
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: MCP coupling vs. offline standalone CLI
+    summary: Depends on an MCP host session rather than direct C11/MCU compilation.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L107
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 80c1295e4e0ace59
+  - id: PAIN-EDICT-003
+    kind: pain-point
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: JS host vs. Misery Floor
+    summary: "Node runtime violates Sharbh's <= 32 MiB SBC idle RSS target."
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L108
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 63053107bfbb4ba6
+  - id: PAIN-EDICT-004
+    kind: pain-point
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No JavaScript/Node compiler runtime inside Sharbh core crates.
+    summary: No JavaScript/Node compiler runtime inside Sharbh core crates.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L192
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a88edf771907ef1
+  - id: PAIN-EDICT-005
+    kind: pain-point
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No parserless-only storage format that removes human Git diff review.
+    summary: No parserless-only storage format that removes human Git diff review.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L193
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 423a67d700786b44
+  - id: PAIN-EDICT-006
+    kind: pain-point
+    source_slug: edict
+    source_name: Edict (Sowiedu/Edict)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No unmetered WASM execution without fuel and linear-memory caps.
+    summary: No unmetered WASM execution without fuel and linear-memory caps.
+    origin: dossier
+    origin_ref: dossiers/edict/README.md#L194
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 29c5fc70aabdceab
   - id: PAIN-EGM-001
     kind: pain-point
     source_slug: egm
@@ -240677,6 +242129,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: c7c78389391bde75
+  - id: PAIN-ILO-001
+    kind: pain-point
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Token Optimization
+    title: Token density vs. pretrain prior
+    summary: Short aliases save output tokens yet can hurt first-shot accuracy without llguidance grammars.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L106
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 772c12a484d2d525
+  - id: PAIN-ILO-002
+    kind: pain-point
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Compactness vs. human auditability
+    summary: Cryptographic and policy code benefits from explicit names over cryptic abbreviations.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L107
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d27dc72c8f25acb3
+  - id: PAIN-ILO-003
+    kind: pain-point
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No GUI toolkit co-design
+    summary: Does not pair with a Misery Floor UI toolkit like Prangri.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L108
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52e57d3b5b1265ea
+  - id: PAIN-ILO-004
+    kind: pain-point
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No cryptic alias compression that weakens human review of cryptographic or policy code.
+    summary: No cryptic alias compression that weakens human review of cryptographic or policy code.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L192
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cf3f5879cda95e51
+  - id: PAIN-ILO-005
+    kind: pain-point
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No omission of formal grammar constraints (llguidance) or explicit effect rows.
+    summary: No omission of formal grammar constraints (llguidance) or explicit effect rows.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L193
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d97a2939197934ec
+  - id: PAIN-ILO-006
+    kind: pain-point
+    source_slug: ilo
+    source_name: ilo (ilo-lang/ilo)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No unverified replacement of mainstream Rust crates inside Track A.
+    summary: No unverified replacement of mainstream Rust crates inside Track A.
+    origin: dossier
+    origin_ref: dossiers/ilo/README.md#L194
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ef6312f574ca81de
   - id: PAIN-IMPECCABLE-001
     kind: pain-point
     source_slug: impeccable
@@ -260897,6 +262469,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 76f61996fdad0618
+  - id: PAIN-NERD-001
+    kind: pain-point
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Zero-VM C core vs. memory safety
+    summary: "Avoids Node/Python bloat yet sacrifices Rust's compile-time memory guarantees."
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L101
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cdb569c8a8e130e2
+  - id: PAIN-NERD-002
+    kind: pain-point
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Intermediate-layer indirection
+    summary: Adds another language beside host Rust and final targets.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L102
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: daeca1b4bb57fae3
+  - id: PAIN-NERD-003
+    kind: pain-point
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No UI toolkit co-design
+    summary: Offers no equivalent to Prangri (pg).
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L103
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bea1dcd9a03f2230
+  - id: PAIN-NERD-004
+    kind: pain-point
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No raw C compiler frontends inside srxd.
+    summary: No raw C compiler frontends inside srxd.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L187
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ebc7419a6e10d568
+  - id: PAIN-NERD-005
+    kind: pain-point
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No reliance on an upstream repo quiet since 2026-01-24.
+    summary: No reliance on an upstream repo quiet since 2026-01-24.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L188
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e689a0e7457c1ad
+  - id: PAIN-NERD-006
+    kind: pain-point
+    source_slug: nerd
+    source_name: NERD (Nerd-Lang/nerd-lang-core)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No coupling of MCP transport directly into a core language compiler.
+    summary: No coupling of MCP transport directly into a core language compiler.
+    origin: dossier
+    origin_ref: dossiers/nerd/README.md#L189
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a45cd8eb9360c2c2
   - id: PAIN-NIGHTMAIL-001
     kind: pain-point
     source_slug: nightmail
@@ -307137,6 +308829,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c614b9d213c4e2e9
+  - id: PAIN-X07-001
+    kind: pain-point
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Token Optimization
+    title: Zero parse errors vs. token verbosity
+    summary: JSON keys and braces can inflate prompt and output tokens relative to compact text.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L107
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4233074803192e0a
+  - id: PAIN-X07-002
+    kind: pain-point
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Machine purity vs. Git diff review
+    summary: Standard Git PR reviews expect line-oriented readable source.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L108
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f0aea44acec39717
+  - id: PAIN-X07-003
+    kind: pain-point
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No embedded UI or PQC co-design
+    summary: Solves AST patch loops only.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L109
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 16456fac6077ba6b
+  - id: PAIN-X07-004
+    kind: pain-point
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No textless source-of-truth that blocks human line-by-line security audits in Git PRs.
+    summary: No textless source-of-truth that blocks human line-by-line security audits in Git PRs.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L194
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d072a60d5732200
+  - id: PAIN-X07-005
+    kind: pain-point
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No unhashed positional array pointers vulnerable to silent drift across concurrent agen...
+    summary: No unhashed positional array pointers vulnerable to silent drift across concurrent agent turns.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L195
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 541f37dafbe725cd
+  - id: PAIN-X07-006
+    kind: pain-point
+    source_slug: x07
+    source_name: X07 (x07lang/x07)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No dependency on low-velocity external AST formats inside Sharbh core crates.
+    summary: No dependency on low-velocity external AST formats inside Sharbh core crates.
+    origin: dossier
+    origin_ref: dossiers/x07/README.md#L196
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 609b9270d4d6efc7
   - id: PAIN-XCODE-MCPBRIDGE-001
     kind: pain-point
     source_slug: xcode-mcpbridge
@@ -309517,6 +311329,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 1c5f6a9d02f3250a
+  - id: PAIN-ZEROLANG-001
+    kind: pain-point
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: Structured JSON vs. human IDE ergonomics
+    summary: "JSON repair plans serve agents well, yet editor tooling lags rust-analyzer."
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L114
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f90c0f552412a84f
+  - id: PAIN-ZEROLANG-002
+    kind: pain-point
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: External Node dependency
+    summary: "Conflicts with Sharbh's Misery Floor (<= 32 MiB idle RSS on Raspberry Pi Zero 2 W)."
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L115
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc308992d47035fe
+  - id: PAIN-ZEROLANG-003
+    kind: pain-point
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No UI co-design
+    summary: Ships no Misery Floor GUI toolkit equivalent to Prangri (pg).
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L116
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc9ed43c97651ab7
+  - id: PAIN-ZEROLANG-004
+    kind: pain-point
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: "No Node or TypeScript runtime inside srxd, srx-sn, or embedded targets."
+    summary: "No Node or TypeScript runtime inside srxd, srx-sn, or embedded targets."
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L201
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 56405893d3eac5a3
+  - id: PAIN-ZEROLANG-005
+    kind: pain-point
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No auto-apply repair plans without FixKind classification and human approval for securi...
+    summary: No auto-apply repair plans without FixKind classification and human approval for security or signature changes.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L202
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b8db378c89e0e097
+  - id: PAIN-ZEROLANG-006
+    kind: pain-point
+    source_slug: zerolang
+    source_name: Zero (vercel-labs/zerolang)
+    verdict: Interop
+    domain: Skills and Specs
+    title: No omission of first-class PQC secret opacity or MCU static-memory gates.
+    summary: No omission of first-class PQC secret opacity or MCU static-memory gates.
+    origin: dossier
+    origin_ref: dossiers/zerolang/README.md#L203
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 27740248645f4827
   - id: PAIN-ZOEKT-001
     kind: pain-point
     source_slug: zoekt

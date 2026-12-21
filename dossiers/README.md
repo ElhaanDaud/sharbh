@@ -7,8 +7,8 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 548 (7 manual source-level audits + 541 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 240 | `Foundation`: 61 | `Interop`: 183 | `Disqualified`: 64
+* **Total Tool Dossiers:** 554 (7 manual source-level audits + 547 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 240 | `Foundation`: 61 | `Interop`: 189 | `Disqualified`: 64
 * **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 13 ADRs | 20 feature docs (16 subsystem) | 188 papers
 <!-- srx:sync:end:design_index_stats -->
@@ -513,6 +513,12 @@
 | Fire | [fire](./fire/README.md) | Open-source, **MIT** | **Interop** |
 | Jac | [jac](./jac/README.md) | Open-source, **MIT** | **Interop** |
 | MoonBit | [moonbit](./moonbit/README.md) | **Apache-2.0** core libs; **Source-Available** compiler | **Interop** |
+| Zero | [zerolang](./zerolang/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| X07 | [x07](./x07/README.md) | Open-source, **Apache-2.0 OR MIT** | **Interop** |
+| Edict | [edict](./edict/README.md) | Open-source, **MIT** | **Interop** |
+| ilo | [ilo](./ilo/README.md) | Open-source, **MIT** | **Interop** |
+| NERD | [nerd](./nerd/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Codong | [codong](./codong/README.md) | Open-source, **MIT** | **Interop** |
 | LMQL | [lmql](./lmql/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | DSPy | [dspy](./dspy/README.md) | Open-source, **MIT** | **Supersede** |
 | Guidance | [guidance](./guidance/README.md) | Open-source, **MIT** | **Supersede** |
