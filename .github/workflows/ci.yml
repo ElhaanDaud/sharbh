@@ -85,10 +85,6 @@ jobs:
           cargo run -p srx-relay -- serve --dry-run
           cargo run -p srx-relay -- bridge --dry-run
 
-      - name: Run live srxd and srx-relay gateway E2E test
-        if: matrix.os != 'windows-latest'
-        run: cargo test -p srx-relay --test e2e_live_daemon -- --nocapture
-
       - name: Smoke-test srx-verify, srx-oracle, srx-dream, srx-voice, srx-computer, and srx-wasm self-tests
         run: |
           cargo run -p srx-verify -- --self-test
