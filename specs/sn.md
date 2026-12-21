@@ -19,7 +19,7 @@ This document defines the Wave 0 normative contract for `srx-sn`, the excluded T
 
 * **Manifest (`crates/srx-sn/Cargo.toml`):** Excluded packages cannot inherit `.workspace = true`. Set literal fields and lints matching `crates/srx-xtask/Cargo.toml`:
   * `name = "srx-sn"`
-  * `version = "0.1.0-alpha.2"` (matches `VERSION`; required by `srx-docgen` `check_crate_versions`)
+  * `version = "0.0.1"` (matches `VERSION`; required by `srx-docgen` `check_crate_versions`)
   * `edition = "2024"`
   * `rust-version = "1.92.0"`
   * `license = "MIT"`

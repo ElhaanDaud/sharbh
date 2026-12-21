@@ -488,7 +488,7 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 
 #### 1. `adr/0009-shulini.md` (Create)
 
-* **Title and Header:** `# ADR-0009: Two-Track Architecture (Track A Baseline and Track B Shulini)` with `Status: Accepted` (matches `crates/srx-docgen/src/render.rs:110-128`, which counts all `adr/*.md` files as `Accepted Records`), `Version: 0.1.0-alpha.2`, and `Standard: ASD-STE100 Issue 9`.
+* **Title and Header:** `# ADR-0009: Two-Track Architecture (Track A Baseline and Track B Shulini)` with `Status: Accepted` (matches `crates/srx-docgen/src/render.rs:110-128`, which counts all `adr/*.md` files as `Accepted Records`), `Version: 0.0.1`, and `Standard: ASD-STE100 Issue 9`.
 * **Changes:**
   * Separate Track A (production Rust) and Track B (excluded `Shulini` and `srx-sbc`).
   * Record `30` active runtime plus `14` planned runtime crates (`44` total) and `7` excluded host tool crates (`37` checked-in `srx-*` crates).
@@ -525,7 +525,7 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 
 #### 6. Existing Documentation-Drift Cleanup (Modify)
 
-* **`design/renderer.md`:** Replace `native-treesitter` with `native-ts` (lines `202, 237, 303, 334`). Replace `0.1.0-alpha.1` with `0.1.0-alpha.2` (line `339`). Replace `./scripts/docs.sh check` with `cargo xtask docs check` (line `32`) and `./scripts/docs.sh sync` with `cargo xtask docs sync` (line `104`). Note stale `scripts/web.sh` and `scripts/tv.sh` at lines `35` and `237`. Distinguish Wave 2 `srx-sbc` (`.sn`) from the conditional `Phase B2` Rust fallback.
+* **`design/renderer.md`:** Replace `native-treesitter` with `native-ts` (lines `202, 237, 303, 334`). Align version checks with `VERSION` (`0.0.1`). Replace `./scripts/docs.sh check` with `cargo xtask docs check` (line `32`) and `./scripts/docs.sh sync` with `cargo xtask docs sync` (line `104`). Note stale `scripts/web.sh` and `scripts/tv.sh` at lines `35` and `237`. Distinguish Wave 2 `srx-sbc` (`.sn`) from the conditional `Phase B2` Rust fallback.
 * **`design/brand.md`:** Update stale `0.1.0-alpha.1` strings at lines `36, 168, 359, 401`. Document planned Wave 2 `tokens.sn` emission (after `G0`, `G2`, and `G14` pass). *(Leave `crates/srx-icons/Cargo.toml` `default = ["svg-assets"]`, `serde.workspace = true`, `src/glyphs.rs`, and `src/palette.rs` to a separate Track A change.)*
 * **`design/architecture.md`:** Replace stale `Z3` in `VerifyLane 1` (line `291`) with `cvc5` per `deny.toml:68`.
 * **`dossiers/blood/README.md`:** Update `1.88.0` to `1.92.0+` (lines `29, 46`). Update line `43` to note `psychoscript` removal per `ADR-0007`. Link `adr/0009-shulini.md`.
@@ -548,7 +548,7 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 
 #### 8. `crates/srx-sn/` Skeleton (Create — Excluded Package)
 
-* **Manifest (`crates/srx-sn/Cargo.toml`):** Excluded packages cannot use `.workspace = true`. Set literal `version = "0.1.0-alpha.2"` (`check_crate_versions` in `crates/srx-docgen/src/check.rs:524-574` scans every `crates/*/Cargo.toml`), `edition = "2024"`, `rust-version = "1.92.0"`, `license = "MIT"`, and `[lints]` mirroring `crates/srx-xtask/Cargo.toml:13-19`.
+* **Manifest (`crates/srx-sn/Cargo.toml`):** Excluded packages cannot use `.workspace = true`. Set literal `version = "0.0.1"` (`check_crate_versions` in `crates/srx-docgen/src/check.rs` scans every `crates/*/Cargo.toml`), `edition = "2024"`, `rust-version = "1.92.0"`, `license = "MIT"`, and `[lints]` mirroring `crates/srx-xtask/Cargo.toml:13-19`.
 * **Exact files:**
   * `crates/srx-sn/src/lib.rs` and `crates/srx-sn/src/main.rs` (CLI defined in `specs/sn.md`).
   * `crates/srx-sn/src/frontend.rs` (lexer, parser, canonical `.sn` formatter).

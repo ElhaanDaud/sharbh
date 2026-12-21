@@ -516,6 +516,15 @@ fn cmd_version_sync(repo_root: &Path, args: &[String]) -> Result<(), String> {
             let rel = m.strip_prefix(repo_root).unwrap_or(m);
             println!("  - {}", rel.display());
         }
+        if repo_root.join("app/pubspec.yaml").is_file() {
+            println!("  - app/pubspec.yaml");
+        }
+        if repo_root
+            .join("crates/srx-sn/wave1/lint/runtime.c")
+            .is_file()
+        {
+            println!("  - crates/srx-sn/wave1/lint/runtime.c (SRX_LINT_VERSION)");
+        }
         println!("  - Cargo.lock files via `cargo metadata`");
         println!("  - Governed docs via `srx-docgen sync`");
         if repo_root.join("plan").is_dir() {
@@ -542,6 +551,8 @@ fn cmd_version_sync(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 .map_err(|e| format!("Cannot write {}: {e}", manifest.display()))?;
         }
     }
+
+    sync_extra_version_files(repo_root, &version)?;
 
     if root_manifest.is_file() {
         refresh_lockfile(repo_root, &root_manifest)?;
@@ -672,6 +683,34 @@ pub fn check_version_consistency(repo_root: &Path) -> Result<Vec<String>, String
         }
     }
 
+    let pubspec = repo_root.join("app/pubspec.yaml");
+    if pubspec.is_file() {
+        let text = fs::read_to_string(&pubspec)
+            .map_err(|e| format!("Cannot read app/pubspec.yaml: {e}"))?;
+        match parse_pubspec_version(&text) {
+            Some(found) if found == expected => {}
+            Some(found) => errors.push(format!(
+                "app/pubspec.yaml version '{found}' does not match VERSION '{expected}'."
+            )),
+            None => errors.push("app/pubspec.yaml missing top-level version field.".to_owned()),
+        }
+    }
+
+    let sn_lint_c = repo_root.join("crates/srx-sn/wave1/lint/runtime.c");
+    if sn_lint_c.is_file() {
+        let text = fs::read_to_string(&sn_lint_c)
+            .map_err(|e| format!("Cannot read crates/srx-sn/wave1/lint/runtime.c: {e}"))?;
+        match parse_c_version_macro(&text, "SRX_LINT_VERSION") {
+            Some(found) if found == expected => {}
+            Some(found) => errors.push(format!(
+                "crates/srx-sn/wave1/lint/runtime.c SRX_LINT_VERSION '{found}' does not match VERSION '{expected}'."
+            )),
+            None => errors.push(
+                "crates/srx-sn/wave1/lint/runtime.c missing #define SRX_LINT_VERSION.".to_owned(),
+            ),
+        }
+    }
+
     if !is_pre_ade_version(&current)
         && repo_root.join("plan").is_dir()
         && let Err(msg) = check_usable_ade_gate(repo_root, &current)
@@ -680,6 +719,119 @@ pub fn check_version_consistency(repo_root: &Path) -> Result<Vec<String>, String
     }
 
     Ok(errors)
+}
+
+fn sync_extra_version_files(repo_root: &Path, version: &str) -> Result<(), String> {
+    let pubspec = repo_root.join("app/pubspec.yaml");
+    if pubspec.is_file() {
+        let old = fs::read_to_string(&pubspec)
+            .map_err(|e| format!("Cannot read app/pubspec.yaml: {e}"))?;
+        let new = update_pubspec_yaml(&old, version)?;
+        if new != old {
+            fs::write(&pubspec, new).map_err(|e| format!("Cannot write app/pubspec.yaml: {e}"))?;
+        }
+    }
+
+    let sn_lint_c = repo_root.join("crates/srx-sn/wave1/lint/runtime.c");
+    if sn_lint_c.is_file() {
+        let old = fs::read_to_string(&sn_lint_c)
+            .map_err(|e| format!("Cannot read crates/srx-sn/wave1/lint/runtime.c: {e}"))?;
+        let new = update_c_version_macro(&old, "SRX_LINT_VERSION", version)?;
+        if new != old {
+            fs::write(&sn_lint_c, new)
+                .map_err(|e| format!("Cannot write crates/srx-sn/wave1/lint/runtime.c: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn parse_pubspec_version(text: &str) -> Option<&str> {
+    for line in text.lines() {
+        if line.starts_with(' ') || line.starts_with('\t') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("version:") {
+            let val = rest.trim().trim_matches('"').trim_matches('\'');
+            if !val.is_empty() {
+                return Some(val);
+            }
+        }
+    }
+    None
+}
+
+pub fn update_pubspec_yaml(text: &str, new_version: &str) -> Result<String, String> {
+    let mut out = Vec::new();
+    let mut updated = false;
+    for line in text.lines() {
+        if !updated
+            && !line.starts_with(' ')
+            && !line.starts_with('\t')
+            && line.starts_with("version:")
+        {
+            out.push(format!("version: {new_version}"));
+            updated = true;
+            continue;
+        }
+        out.push(line.to_owned());
+    }
+    if !updated {
+        return Err("pubspec.yaml missing top-level version field.".to_owned());
+    }
+    let mut joined = out.join("\n");
+    if text.ends_with('\n') {
+        joined.push('\n');
+    }
+    Ok(joined)
+}
+
+fn parse_c_version_macro<'a>(text: &'a str, macro_name: &str) -> Option<&'a str> {
+    let prefix = format!("#define {macro_name} \"");
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(&prefix)
+            && let Some(end) = rest.find('"')
+        {
+            return Some(&rest[..end]);
+        }
+    }
+    None
+}
+
+pub fn update_c_version_macro(
+    text: &str,
+    macro_name: &str,
+    new_version: &str,
+) -> Result<String, String> {
+    let prefix = format!("#define {macro_name} \"");
+    let mut out = Vec::new();
+    let mut updated = false;
+    for line in text.lines() {
+        if !updated
+            && let Some(idx) = line.find(&prefix)
+            && line[..idx].trim().is_empty()
+        {
+            let val_start = idx + prefix.len();
+            if let Some(end_rel) = line[val_start..].find('"') {
+                let mut replaced = String::with_capacity(line.len() + new_version.len());
+                replaced.push_str(&line[..val_start]);
+                replaced.push_str(new_version);
+                replaced.push_str(&line[val_start + end_rel..]);
+                out.push(replaced);
+                updated = true;
+                continue;
+            }
+        }
+        out.push(line.to_owned());
+    }
+    if !updated {
+        return Err(format!("Missing #define {macro_name} macro."));
+    }
+    let mut joined = out.join("\n");
+    if text.ends_with('\n') {
+        joined.push('\n');
+    }
+    Ok(joined)
 }
 
 fn check_root_cargo_toml_versions(text: &str, expected: &str, errors: &mut Vec<String>) {
@@ -1587,6 +1739,15 @@ fn cmd_prepare(repo_root: &Path, args: &[String]) -> Result<(), String> {
             let rel = m.strip_prefix(repo_root).unwrap_or(m);
             println!("  - {}", rel.display());
         }
+        if repo_root.join("app/pubspec.yaml").is_file() {
+            println!("  - app/pubspec.yaml");
+        }
+        if repo_root
+            .join("crates/srx-sn/wave1/lint/runtime.c")
+            .is_file()
+        {
+            println!("  - crates/srx-sn/wave1/lint/runtime.c (SRX_LINT_VERSION)");
+        }
         if repo_root.join("CHANGELOG.md").is_file() {
             println!("  - CHANGELOG.md (heading: ## [{target_str}] - {release_date})");
         }
@@ -1620,6 +1781,8 @@ fn cmd_prepare(repo_root: &Path, args: &[String]) -> Result<(), String> {
         fs::write(manifest, new)
             .map_err(|e| format!("Cannot write {}: {e}", manifest.display()))?;
     }
+
+    sync_extra_version_files(repo_root, &target_str)?;
 
     // 4. Fold CHANGELOG.d/ fragments (if present) and cut release section in CHANGELOG.md.
     if repo_root.join("CHANGELOG.d").is_dir()

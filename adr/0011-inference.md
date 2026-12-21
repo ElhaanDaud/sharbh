@@ -51,7 +51,7 @@ Sharbh adopts a local-first hybrid inference architecture across two gated phase
 
 ## Alternatives Rejected
 
-* **Custom Phase 3 agentic language:** Adds compiler, typechecker, LSP, and debugger cost at `v0.1.0-alpha.2`, and small local models lack data to train on for custom DSLs.
+* **Custom Phase 3 agentic language:** Adds compiler, typechecker, LSP, and debugger cost during `0.0.x` pre-ADE work, and small local models lack data to train on for custom DSLs.
 * **Dedicated 45th crate for `srx-llm-local`:** Breaks the frozen 44-crate cap without extra OS isolation beyond a separate binary.
 * **Ambient `Ollama` or `mlx-lm` under `AirgapLocal`:** Runs outside `srx-sandbox` and `ResourceLeaseBroker` and risks `:cloud` tag egress.
 * **C++ FFI linkage (`llama-cpp-2`):** Breaks `#![forbid(unsafe_code)]`, pulls C++/GPU toolchains into default Rust builds, and lets C++ faults abort `srx-llm`.

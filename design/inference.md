@@ -236,7 +236,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
 
 ### Alternative A: Custom Agentic Language (Phase 3)
 * **Pros:** Unifies prompts, schemas, routes, and workflows in one syntax.
-* **Cons:** Adds compiler, typechecker, LSP, and debugger maintenance at `v0.1.0-alpha.2`. Conflicts with [adr/0007-sandbox.md](../adr/0007-sandbox.md) (`psychoscript` cut, `WASI 0.3` deferred). Small local models lack data to train on for custom DSLs.
+* **Cons:** Adds compiler, typechecker, LSP, and debugger maintenance during `0.0.x` pre-ADE work. Conflicts with [adr/0007-sandbox.md](../adr/0007-sandbox.md) (`psychoscript` cut, `WASI 0.3` deferred). Small local models lack data to train on for custom DSLs.
 * **Disposition:** Rejected. Blanket `SrxContract`, `GrammarValidator`, engine grammars, passive config, `Cedar`, and `srx-kernel::dag` cover these needs with no compiler cost.
 
 ### Alternative B: Dedicated 45th Workspace Crate for `srx-llm-local`

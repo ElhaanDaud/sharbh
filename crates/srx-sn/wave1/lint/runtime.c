@@ -15,7 +15,7 @@
 _Static_assert(SRX_ABI_VERSION == 1u, "SRX_ABI_VERSION mismatch");
 
 #ifndef SRX_LINT_VERSION
-#define SRX_LINT_VERSION "0.1.0-alpha.2"
+#define SRX_LINT_VERSION "0.0.1"
 #endif
 
 #define MAX_EXTERNAL_DICT_BYTES (16u * 1024u * 1024u)

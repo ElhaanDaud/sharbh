@@ -1,7 +1,7 @@
 name: srx_app
 description: Unified Sharbh client for iOS, iPadOS, Android, Tablet, Web, and TV kiosk.
 publish_to: none
-version: 0.1.0-alpha.2
+version: 0.0.1
 
 environment:
   sdk: ">=3.6.0 <4.0.0"

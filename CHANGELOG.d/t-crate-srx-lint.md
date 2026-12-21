@@ -1,7 +1,7 @@
 # t-crate-srx-lint
 
 Author: Sarvex ☠ Jatasra
-Version: 0.1.0-alpha.2
+Version: 0.0.1
 Status: Done
 Standard: ASD-STE100 Issue 9
 

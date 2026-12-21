@@ -8,8 +8,8 @@ use srx_xtask::package::{self, parse_opts};
 use srx_xtask::release::{
     BumpKind, ReleasePhase, USABLE_ADE_CORE_CRATES, USABLE_ADE_CORE_TASKS,
     USABLE_ADE_GA_EXTRA_TASKS, bump_semver, check_usable_ade_gate, check_version_consistency,
-    cut_changelog_release, parse_semver, release_phase, update_root_cargo_toml,
-    update_standalone_cargo_toml,
+    cut_changelog_release, parse_semver, release_phase, update_c_version_macro,
+    update_pubspec_yaml, update_root_cargo_toml, update_standalone_cargo_toml,
 };
 use srx_xtask::sha256::sha256_hex;
 use srx_xtask::validate;
@@ -564,6 +564,16 @@ fn version_check_catches_workspace_and_lockfile_drift() {
         dir.join("plan/README.md"),
         "# Plan\n\n* **Version:** `0.1.0-alpha.1`\n",
     );
+    let _ = fs::create_dir_all(dir.join("app"));
+    let _ = fs::write(
+        dir.join("app/pubspec.yaml"),
+        "name: srx_app\nversion: 0.6.0\n",
+    );
+    let _ = fs::create_dir_all(dir.join("crates/srx-sn/wave1/lint"));
+    let _ = fs::write(
+        dir.join("crates/srx-sn/wave1/lint/runtime.c"),
+        "#ifndef SRX_LINT_VERSION\n#define SRX_LINT_VERSION \"0.7.0\"\n#endif\n",
+    );
 
     let errs = check_version_consistency(&dir).unwrap_or_else(|e| panic!("{e}"));
     let joined = errs.join("\n");
@@ -574,12 +584,28 @@ fn version_check_catches_workspace_and_lockfile_drift() {
         "crates/srx-tool/Cargo.toml version '0.4.0'",
         "crates/srx-tool/Cargo.lock package 'srx-tool' version '0.5.0'",
         "plan/README.md header Version",
+        "app/pubspec.yaml version '0.6.0'",
+        "SRX_LINT_VERSION '0.7.0'",
     ] {
         assert!(
             joined.contains(expected),
             "missing '{expected}' in:\n{joined}"
         );
     }
+
+    assert_eq!(
+        update_pubspec_yaml("name: srx_app\nversion: 0.6.0\n", "0.0.1").as_deref(),
+        Ok("name: srx_app\nversion: 0.0.1\n")
+    );
+    assert_eq!(
+        update_c_version_macro(
+            "#define SRX_LINT_VERSION \"0.7.0\"\n",
+            "SRX_LINT_VERSION",
+            "0.0.1"
+        )
+        .as_deref(),
+        Ok("#define SRX_LINT_VERSION \"0.0.1\"\n")
+    );
 
     let _ = fs::write(dir.join("VERSION"), "0.1.0-alpha.1\n");
     let errs2 = check_version_consistency(&dir).unwrap_or_else(|e| panic!("{e}"));

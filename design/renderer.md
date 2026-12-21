@@ -337,7 +337,7 @@ This plan has four phases: Phase A (Reconciliation and Kickoff), Phase B1 (manda
 ### Verification Plan (By Phase)
 
 * **Phase A (Document Verification):**
-  * Run `cargo xtask docs sync` and `cargo xtask docs check`. Both must exit `0` (`version=0.1.0-alpha.2`, `crates=44`).
+  * Run `cargo xtask docs sync` and `cargo xtask docs check`. Both must exit `0` (`version=0.0.1`, `crates=44`).
 * **Phase B1 (`0D` Baseline Gate — Candidate A):**
   * Run `cargo deny --manifest-path benches/gui/gpui/Cargo.toml check licenses bans sources`.
   * Run `cargo tree --manifest-path benches/gui/gpui/Cargo.toml -i zlib-rs` (must return empty).

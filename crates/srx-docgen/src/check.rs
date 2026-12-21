@@ -71,6 +71,7 @@ const STYLE_STRICT_DOCS: &[&str] = &[
 ];
 
 const HEADER_DIRS: &[&str] = &[
+    "app",
     "design",
     "dossiers",
     "brand",
