@@ -7,7 +7,7 @@
 <p>Local-first pure-Rust runtime for isolated code agents. One immutable kernel governs six native surfaces and eight lazy worker domains.</p>
 
 <p>
-  <a href="https://github.com/sarvex/sharbh/actions/workflows/docs.yml"><img alt="Docs Check CI" src="https://github.com/sarvex/sharbh/actions/workflows/docs.yml/badge.svg" /></a>
+  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml"><img alt="Docs Check CI" src="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml/badge.svg" /></a>
   <a href="./VERSION"><img alt="Status 0.0.1 Pre-Code" src="https://img.shields.io/badge/Status-0.0.1_Pre--Code-0369A1?style=flat-square" /></a>
   <a href="./specs/README.md"><img alt="Rust Edition 2024" src="https://img.shields.io/badge/Rust-Edition_2024-EA580C?style=flat-square&logo=rust&logoColor=white" /></a>
   <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" /></a>
@@ -54,7 +54,7 @@ Clone the repository and use the live research catalog, normative specs, and pur
 | [9 Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
 
 ```bash
-git clone https://github.com/sarvex/sharbh.git && cd sharbh
+git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
 ./scripts/docs.sh check                                    # Verify links, counts, and style rules
 cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
 ./scripts/package.sh --target all --dry-run                # Preview cross-platform package steps
@@ -294,8 +294,8 @@ The **Sharbh Trinity** pairs **Sharbh (`srx`, center)** with two private wing re
 
 </details>
 
-* **Follow `v0.1.0-alpha.1`:** Star or Watch this repository, and track [Releases](https://github.com/sarvex/sharbh/releases).
-* **Contribute and report issues:** Open an issue via [GitHub Issues](https://github.com/sarvex/sharbh/issues/new/choose). Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) before pull requests.
+* **Follow `v0.1.0-alpha.1`:** Star or Watch this repository, and track [Releases](https://github.com/SharbhDev/sharbh/releases).
+* **Contribute and report issues:** Open an issue via [GitHub Issues](https://github.com/SharbhDev/sharbh/issues/new/choose). Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) before pull requests.
 * **Security:** Report vulnerabilities privately via [SECURITY.md](./SECURITY.md) or `sarvex.jatasra@gmail.com`.
 * **License:** Clean-room `MIT` core ([LICENSE](./LICENSE), [NOTICE](./NOTICE)). See [AGENTS.md](./AGENTS.md) for the strict Cargo license allowlist.
 * **Community:** [CONDUCT.md](./CONDUCT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [SUPPORT.md](./SUPPORT.md) · [CHANGELOG.md](./CHANGELOG.md).

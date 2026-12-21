@@ -625,7 +625,7 @@ fn report_wire_roundtrip_bounds_and_digest() {
     let receipt = ReportReceipt {
         kind: ReportKind::Bug,
         confirmed_body_sha256: validation.body_sha256,
-        issue_url: Some("https://github.com/sarvex/sharbh/issues/1".into()),
+        issue_url: Some("https://github.com/SharbhDev/sharbh/issues/1".into()),
         offline_bundle_path: None,
     };
     let receipt_bytes = match postcard::to_allocvec(&receipt) {

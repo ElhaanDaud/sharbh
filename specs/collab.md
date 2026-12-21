@@ -935,7 +935,7 @@ pub trait RelayPushTransport: Send + Sync {
 
 ### 6.5 Ephemeral Web Peer Links and Relay DoS Bounds (`v0.3.0`)
 
-`srx-relay` mediates short-lived peer-link handshakes for origin-isolated `srx-web` (`app.sharbh.dev`) without reading plaintext payloads. Static sites (`sharbh.dev` and `sarvex.github.io/sharbh/`) reject `/r/` routes.
+`srx-relay` mediates short-lived peer-link handshakes for origin-isolated `srx-web` (`app.sharbh.dev`) without reading plaintext payloads. Static sites (`sharbh.dev` and `sharbhdev.github.io/sharbh/`) reject `/r/` routes.
 
 * **Opaque `/r/<slug>` contract:** Generate `>= 128`-bit `base32url` slugs with `<= 120 s` single-use TTL (`INV-SURF-07`). Exclude workspace names, hostnames, and bearer tokens from URLs, DNS, and TLS SNI. Invalidate each slug on first claim or expiry (`SRX-WEB-E02`).
 * **Inner E2EE scope:** Negotiate `Noise IK/XX` directly between `srx-web` and `srxd` with `SAS` visual confirmation inside the blind `srx-relay` tunnel. Reserve `MLS` (`mls-rs`) for multi-peer `v0.4.0` rooms.

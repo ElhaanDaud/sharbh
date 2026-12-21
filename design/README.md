@@ -20,7 +20,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [gui.md](./gui.md) | Rust GUI stack audit and benchmark specification. |
 | [renderer.md](./renderer.md) | GPU renderer architecture and `StranglerSeam` plan. |
 | [brand.md](./brand.md) | Design-token system specification backing `brand/`. |
-| [portal.md](./portal.md) | Three-surface web platform design (`sarvex.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`). |
+| [portal.md](./portal.md) | Three-surface web platform design (`sharbhdev.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`). |
 | [settings.md](./settings.md) | Cross-ADE settings, precedence, fail-closed defaults, and keybindings matrix. |
 | [journeys.md](./journeys.md) | End-to-end developer workflow and journey analysis. |
 | [workflows.md](./workflows.md) | Parallel agentic workflow brief and Refinery rules. |

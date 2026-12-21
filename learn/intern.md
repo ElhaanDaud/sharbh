@@ -24,7 +24,7 @@ One local daemon, `srxd`, owns workspace state, snapshots, and policy enforcemen
 | `TV` Kiosk | Read-only 10-foot status wall | Read-only stream |
 
 > [!NOTE]
-> Both static sites (`sharbh.dev` and `sarvex.github.io/sharbh/`) ship `0 B` JavaScript and `0 B` WebAssembly. Live browser workspaces run on a separate origin starting at `v0.3.0`.
+> Both static sites (`sharbh.dev` and `sharbhdev.github.io/sharbh/`) ship `0 B` JavaScript and `0 B` WebAssembly. Live browser workspaces run on a separate origin starting at `v0.3.0`.
 
 ## 2. Key Terms You Need First
 

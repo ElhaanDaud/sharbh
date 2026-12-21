@@ -334,7 +334,7 @@ fn page_shell(
     };
     let cross_link = match target {
         SiteTarget::GhPages => ("https://sharbh.dev/", "Forge"),
-        SiteTarget::Website => ("https://sarvex.github.io/sharbh/", "GH Pages"),
+        SiteTarget::Website => ("https://sharbhdev.github.io/sharbh/", "GH Pages"),
     };
     let pill_text = if data.release_manifest.is_some() {
         format!("v{}", data.facts.version)
@@ -362,7 +362,7 @@ fn page_shell(
         drawer_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
     drawer_links.push_str(&format!(
-        "<a href=\"{}\">{}</a><a href=\"https://github.com/sarvex/sharbh\">GitHub Source</a>",
+        "<a href=\"{}\">{}</a><a href=\"https://github.com/SharbhDev/sharbh\">GitHub Source</a>",
         cross_link.0, cross_link.1
     ));
 
@@ -521,8 +521,8 @@ fn page_shell(
 </ul></div>\
 <div class=\"footer-col\"><h4>Origins</h4><ul>\
 <li><a href=\"https://sharbh.dev/\">sharbh.dev</a></li>\
-<li><a href=\"https://sarvex.github.io/sharbh/\">sarvex.github.io/sharbh</a></li>\
-<li><a href=\"https://github.com/sarvex/sharbh\">GitHub Source</a></li>\
+<li><a href=\"https://sharbhdev.github.io/sharbh/\">sharbhdev.github.io/sharbh</a></li>\
+<li><a href=\"https://github.com/SharbhDev/sharbh\">GitHub Source</a></li>\
 </ul></div>\
 </div>\
 <div class=\"footer-bottom\"><div class=\"footer-inner\">\
@@ -573,7 +573,7 @@ fn page_shell(
 </div>\n\
 <button type=\"button\" class=\"nav-btn\" popovertarget=\"theme-drawer\" aria-label=\"Theme Studio\">{} <span class=\"nav-pill-hide\">Theme</span></button>\n\
 <a class=\"nav-ext-link nav-pill-hide\" href=\"{}\">{} {}</a>\n\
-<a class=\"nav-icon-btn\" href=\"https://github.com/sarvex/sharbh\" aria-label=\"GitHub Repository\">{}</a>\n\
+<a class=\"nav-icon-btn\" href=\"https://github.com/SharbhDev/sharbh\" aria-label=\"GitHub Repository\">{}</a>\n\
 <details class=\"nav-drawer\"><summary>Menu</summary><nav class=\"nav-drawer-panel\" aria-label=\"Mobile\">{drawer_links}</nav></details>\n\
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
 {theme_drawer}{quick_jump}\
@@ -749,7 +749,7 @@ fn emit_doc_section(
 <div class=\"doc-meta-bar\">\
 <span class=\"status-pill status-pill--accent\">{group_label}</span>\
 <span>{} min read</span>\
-<span>Source: <a href=\"https://github.com/sarvex/sharbh/blob/main/{}\"><code>{}</code></a></span>\
+<span>Source: <a href=\"https://github.com/SharbhDev/sharbh/blob/main/{}\"><code>{}</code></a></span>\
 </div>\n{}\n{pager}</article>\n{toc_html}</div>\n",
             resolver.href("/"),
             resolver.href("/docs/"),
@@ -835,7 +835,7 @@ fn render_doc_index_table(
     );
     for d in docs {
         s.push_str(&format!(
-            "<tr><td><a href=\"{}\"><strong>{}</strong></a><br><code class=\"muted\">{}</code></td><td>{}</td><td class=\"nowrap\"><a href=\"https://github.com/sarvex/sharbh/blob/main/{}\">GitHub</a></td></tr>\n",
+            "<tr><td><a href=\"{}\"><strong>{}</strong></a><br><code class=\"muted\">{}</code></td><td>{}</td><td class=\"nowrap\"><a href=\"https://github.com/SharbhDev/sharbh/blob/main/{}\">GitHub</a></td></tr>\n",
             resolver.href(&format!("{base}/{}/", d.slug)),
             html_escape(&d.title),
             html_escape(&d.slug),
@@ -1185,8 +1185,8 @@ fn build_gh_pages(
 <li><a href=\"{}\">AGENTS.md (in-site)</a> — Workspace rules and ASD-STE100 standard.</li>\n\
 <li><a href=\"{}\">Brand Design System (in-site)</a> — 7 polarity themes and CVD floors.</li>\n\
 {full_links}\
-<li><a href=\"https://github.com/sarvex/sharbh/blob/main/CONTRIBUTING.md\">CONTRIBUTING.md</a> — Signed commit policy.</li>\n\
-<li><a href=\"https://github.com/sarvex/sharbh/blob/main/SECURITY.md\">SECURITY.md</a> — Disclosure policy.</li>\n\
+<li><a href=\"https://github.com/SharbhDev/sharbh/blob/main/CONTRIBUTING.md\">CONTRIBUTING.md</a> — Signed commit policy.</li>\n\
+<li><a href=\"https://github.com/SharbhDev/sharbh/blob/main/SECURITY.md\">SECURITY.md</a> — Disclosure policy.</li>\n\
 </ul>\n",
         resolver.href("/guides/agents/"),
         resolver.href("/guides/design-system/")
@@ -1714,7 +1714,7 @@ fn build_website(
             };
             format!(
                 "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>{stage_label}:</strong> Current repository version is <code>v{}</code>. Verified multi-OS release installers activate when a signed release manifest publishes.</div>\n\
-<p class=\"prose\">Inspect the authorized SSH release signing key in <a href=\"https://github.com/sarvex/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>.</p>\n\
+<p class=\"prose\">Inspect the authorized SSH release signing key in <a href=\"https://github.com/SharbhDev/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>.</p>\n\
 <p><a class=\"btn\" href=\"{}\">View Release Roadmap {}</a></p>\n",
                 html_escape(&data.facts.version),
                 resolver.href("/roadmap/"),
@@ -1743,7 +1743,7 @@ fn build_website(
             }
             s.push_str(
                 "</div>\n<h2>Verify Signatures</h2>\n\
-<p class=\"prose\">Download <code>SHA256SUMS</code>, <code>SHA256SUMS.sig</code>, and <a href=\"https://github.com/sarvex/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>, then run:</p>\n\
+<p class=\"prose\">Download <code>SHA256SUMS</code>, <code>SHA256SUMS.sig</code>, and <a href=\"https://github.com/SharbhDev/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>, then run:</p>\n\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
 <pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">sha256sum -c SHA256SUMS</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n",
@@ -1966,7 +1966,7 @@ fn render_tools_table(
         let (href, label) = match link_mode {
             DossierLinkMode::GitHub => (
                 format!(
-                    "https://github.com/sarvex/sharbh/blob/main/{}",
+                    "https://github.com/SharbhDev/sharbh/blob/main/{}",
                     r.dossier_path
                 ),
                 "README",
@@ -1975,7 +1975,7 @@ fn render_tools_table(
                 (resolver.href(&format!("/audit/{}/", r.slug)), "Dossier")
             }
             DossierLinkMode::GhPagesAudit => (
-                format!("https://sarvex.github.io/sharbh/audit/{}/", r.slug),
+                format!("https://sharbhdev.github.io/sharbh/audit/{}/", r.slug),
                 "Dossier",
             ),
         };
@@ -2084,7 +2084,7 @@ fn emit_audit_dossiers(
 <span class=\"badge-pill\">{}</span>\
 <span class=\"badge-pill\">{}</span>\
 <span>{} min read</span>\
-<span>Source: <a href=\"https://github.com/sarvex/sharbh/blob/main/{}\"><code>{}</code></a></span>\
+<span>Source: <a href=\"https://github.com/SharbhDev/sharbh/blob/main/{}\"><code>{}</code></a></span>\
 </div>\n{}\n</article>\n",
             resolver.href("/"),
             resolver.href("/audit/"),
@@ -2171,7 +2171,7 @@ fn render_changelog_rss(changelog_md: &str, resolver: &UrlResolver, version: &st
     }
 
     let site_url = resolver.canonical("/");
-    let changelog_url = "https://github.com/sarvex/sharbh/blob/main/CHANGELOG.md";
+    let changelog_url = "https://github.com/SharbhDev/sharbh/blob/main/CHANGELOG.md";
     let mut xml = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
 <rss version=\"2.0\">\n\

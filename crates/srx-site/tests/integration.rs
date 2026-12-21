@@ -151,7 +151,7 @@ fn release_manifest_activates_downloads_page() {
     let dir = temp_dir("release");
     let manifest_path = dir.join("release.json");
     let _ = fs::create_dir_all(&dir);
-    let sample = r#"{"schema_version":1,"version":"0.1.0","tag":"v0.1.0","published_at":"2026-12-20","artifacts":[{"os":"Linux","arch":"x86_64","filename":"sharbh-linux.tar.gz","bytes":1024,"sha256":"abc123","url":"https://github.com/sarvex/sharbh/releases/download/v0.1.0/sharbh-linux.tar.gz"}]}"#;
+    let sample = r#"{"schema_version":1,"version":"0.1.0","tag":"v0.1.0","published_at":"2026-12-20","artifacts":[{"os":"Linux","arch":"x86_64","filename":"sharbh-linux.tar.gz","bytes":1024,"sha256":"abc123","url":"https://github.com/SharbhDev/sharbh/releases/download/v0.1.0/sharbh-linux.tar.gz"}]}"#;
     fs::write(&manifest_path, sample).unwrap_or_else(|e| panic!("write failed: {e}"));
 
     let out = dir.join("site");
@@ -617,7 +617,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
     // /tools/ links to canonical gh-pages /audit/<slug>/ dossiers in full mode.
     let tools_html = fs::read_to_string(web_out.join("tools/index.html"))
         .unwrap_or_else(|e| panic!("read tools/index.html failed: {e}"));
-    assert!(tools_html.contains("https://sarvex.github.io/sharbh/audit/"));
+    assert!(tools_html.contains("https://sharbhdev.github.io/sharbh/audit/"));
 
     let _ = fs::remove_dir_all(&gh_a);
     let _ = fs::remove_dir_all(&gh_b);

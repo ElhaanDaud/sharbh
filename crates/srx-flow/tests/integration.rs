@@ -1059,16 +1059,16 @@ fn report_prepare_validate_secret_scan_and_offline_file() -> TestResult {
 #[test]
 fn issue_repo_url_parsing_and_secret_scan_on_comment() -> TestResult {
     assert_eq!(
-        parse_github_remote("git@github.com:sarvex/sharbh.git")?,
-        "sarvex/sharbh"
+        parse_github_remote("git@github.com:SharbhDev/sharbh.git")?,
+        "SharbhDev/sharbh"
     );
     assert_eq!(
-        parse_github_remote("https://github.com/sarvex/sharbh.git")?,
-        "sarvex/sharbh"
+        parse_github_remote("https://github.com/SharbhDev/sharbh.git")?,
+        "SharbhDev/sharbh"
     );
     assert_eq!(
-        parse_github_remote("ssh://git@github.com/sarvex/sharbh")?,
-        "sarvex/sharbh"
+        parse_github_remote("ssh://git@github.com/SharbhDev/sharbh")?,
+        "SharbhDev/sharbh"
     );
     assert!(parse_github_remote("https://gitlab.com/group/repo.git").is_err());
 

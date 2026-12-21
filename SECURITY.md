@@ -14,7 +14,7 @@ Sharbh is at version `0.0.1`. Security reports apply to `0.0.1`, `main`, and act
 
 Do not open a public issue for a security vulnerability. Use one of these private channels:
 
-* **GitHub Security Advisories:** Submit a private report at `https://github.com/sarvex/sharbh/security/advisories/new`.
+* **GitHub Security Advisories:** Submit a private report at `https://github.com/SharbhDev/sharbh/security/advisories/new`.
 * **Maintainer email:** Send encrypted or plain-text details to `sarvex.jatasra@gmail.com` with subject `[SECURITY] Sharbh`.
 
 Include these details in your report:

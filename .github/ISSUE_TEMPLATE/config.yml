@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security Vulnerability Report (Private)
-    url: https://github.com/sarvex/sharbh/security/advisories/new
+    url: https://github.com/SharbhDev/sharbh/security/advisories/new
     about: Do not report security issues in public. Use this link or email sarvex.jatasra@gmail.com.
   - name: Support and Documentation
-    url: https://github.com/sarvex/sharbh/blob/main/SUPPORT.md
+    url: https://github.com/SharbhDev/sharbh/blob/main/SUPPORT.md
     about: Read architecture docs, feature specs, and research indices before filing an issue.
   - name: Feature Matrix
-    url: https://github.com/sarvex/sharbh/blob/main/features/matrix.md
+    url: https://github.com/SharbhDev/sharbh/blob/main/features/matrix.md
     about: Check existing capabilities across all 15 domains and five surfaces.

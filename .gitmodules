@@ -15,11 +15,11 @@
   update = merge
 [submodule "shulni"]
   path = shulni
-  url = git@github.com:sarvex/shulni.git
+  url = git@github.com:SharbhDev/shulni.git
   branch = main
   update = merge
 [submodule "prangri"]
   path = prangri
-  url = git@github.com:sarvex/prangri.git
+  url = git@github.com:SharbhDev/prangri.git
   branch = main
   update = merge

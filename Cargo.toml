@@ -55,7 +55,7 @@ version = "0.0.1"
 edition = "2024"
 rust-version = "1.92.0"
 license = "MIT"
-repository = "https://github.com/sarvex/sharbh"
+repository = "https://github.com/SharbhDev/sharbh"
 authors = ["Sarvex <sarvex.jatasra@gmail.com>"]
 
 [workspace.lints.rust]

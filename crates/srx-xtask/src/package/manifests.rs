@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-const REPO_URL: &str = "https://github.com/sarvex/sharbh";
+const REPO_URL: &str = "https://github.com/SharbhDev/sharbh";
 const PENDING: &str = "<SHA256_PENDING>";
 
 #[derive(Debug, Clone)]

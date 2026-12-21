@@ -259,7 +259,7 @@ fn resolve_doc_ref(
         }
         return url;
     }
-    format!("https://github.com/sarvex/sharbh/blob/main/{raw_ref}")
+    format!("https://github.com/SharbhDev/sharbh/blob/main/{raw_ref}")
 }
 
 fn game_meta(game: &str) -> (&'static str, &'static str, &'static str, &'static str) {
@@ -542,7 +542,7 @@ pub fn render_persona_track(
         html.push_str(&format!(
             "<div class=\"section-head\"><div><div class=\"eyebrow\">{} COMPLETE PERSONA HANDBOOK</div><h2>{}</h2></div>\
 <div class=\"game-meta\"><span class=\"status-pill status-pill--accent\">{} min read</span>\
-<a class=\"badge-pill\" href=\"https://github.com/sarvex/sharbh/blob/main/{}\">Source</a></div></div>\
+<a class=\"badge-pill\" href=\"https://github.com/SharbhDev/sharbh/blob/main/{}\">Source</a></div></div>\
 <div class=\"doc-layout handbook-layout\"><article class=\"doc-article\">{article_html}</article>\n{toc_html}</div>\n",
             icon("book-open"),
             html_escape(&doc.title),
