@@ -1040,3 +1040,84 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
     let _ = fs::remove_dir_all(&out);
     let _ = fs::remove_dir_all(&gh_out);
 }
+
+#[test]
+fn markdown_hardening_blocks_c1_bidi_backslash_and_attr_spoofing() {
+    use srx_site::markdown::{sanitize_external_url, sanitize_href};
+    use std::collections::BTreeMap;
+
+    assert_eq!(
+        sanitize_external_url("https://sharbh.dev/docs"),
+        "https://sharbh.dev/docs"
+    );
+    for bad in [
+        "https://",
+        "http://",
+        "https://\\evil.com",
+        "java\u{0085}script:alert(1)",
+        "java\u{200B}script:alert(1)",
+        "java\u{202E}script:alert(1)",
+    ] {
+        assert_eq!(
+            sanitize_external_url(bad),
+            "#",
+            "expected sanitize_external_url to reject: {bad:?}"
+        );
+    }
+
+    let routes = BTreeMap::new();
+    assert_eq!(
+        sanitize_href("https://sharbh.dev", None, "/", &routes),
+        "https://sharbh.dev"
+    );
+    for bad in [
+        "about:blank",
+        "java\u{0085}script:alert(1)",
+        "java\u{202E}script:x",
+        "\\\\evil.com/x",
+        "/\\evil.com",
+        "\\/evil.com",
+        "https://",
+    ] {
+        assert_eq!(
+            sanitize_href(bad, None, "/", &routes),
+            "#",
+            "expected sanitize_href to reject: {bad:?}"
+        );
+    }
+
+    let spoof = render_markdown(r#"<img data-src="brand/assets/mark.svg" alt="spoof">"#, "/");
+    assert!(
+        !spoof.contains("/assets/brand/mark.svg"),
+        "data-src must not match src: {spoof}"
+    );
+
+    let multi = render_markdown(
+        r#"<img src="brand/assets/mark.svg"><script>alert(1)</script>"#,
+        "/",
+    );
+    assert!(
+        !multi.to_ascii_lowercase().contains("<script>"),
+        "multi-tag raw HTML must be escaped: {multi}"
+    );
+    assert!(
+        multi.contains("&lt;script&gt;"),
+        "multi-tag raw HTML must be escaped: {multi}"
+    );
+
+    let bad_traversal = render_markdown("![bad](../../brand/assets/../../etc/passwd.png)", "/");
+    assert!(
+        !bad_traversal.contains("passwd.png"),
+        "brand asset traversal must be rejected: {bad_traversal}"
+    );
+    let bad_backslash = render_markdown("![bad](brand/assets/foo\\bar.png)", "/");
+    assert!(
+        !bad_backslash.contains("foo\\bar.png"),
+        "brand asset backslash must be rejected: {bad_backslash}"
+    );
+    let good_nested = render_markdown("![mark](../../brand/assets/mark.svg)", "/");
+    assert!(
+        good_nested.contains("/assets/brand/mark.svg"),
+        "valid nested relative brand asset must rewrite: {good_nested}"
+    );
+}

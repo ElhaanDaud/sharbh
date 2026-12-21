@@ -463,13 +463,38 @@ fn parse_gfm_alert(text: &str) -> Option<(&'static str, &'static str, &'static s
     None
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+fn is_url_ignorable(c: char) -> bool {
+    c.is_control()
+        || c.is_whitespace()
+        || is_bidi_override(c)
+        || matches!(c, '\u{200B}'..='\u{200D}' | '\u{FEFF}')
+}
+
+fn has_non_empty_http_host(url_lower: &str) -> bool {
+    let rest = url_lower
+        .strip_prefix("https://")
+        .or_else(|| url_lower.strip_prefix("http://"));
+    let Some(after_scheme) = rest else {
+        return false;
+    };
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    !authority.is_empty()
+}
+
 pub fn sanitize_external_url(raw: &str) -> String {
-    let cleaned: String = raw
-        .chars()
-        .filter(|&c| c > '\u{0020}' && c != '\u{007f}')
-        .collect();
+    let cleaned: String = raw.chars().filter(|&c| !is_url_ignorable(c)).collect();
+    if cleaned.contains('\\') {
+        return "#".to_owned();
+    }
     let lower = cleaned.to_ascii_lowercase();
-    if lower.starts_with("https://") || lower.starts_with("http://") {
+    if has_non_empty_http_host(&lower) {
         cleaned
     } else {
         "#".to_owned()
@@ -482,26 +507,28 @@ pub fn sanitize_href(
     base_path: &str,
     route_map: &BTreeMap<String, String>,
 ) -> String {
-    // Reject ASCII C0/control characters and whitespace inside URLs (prevents `java\tscript:` bypass).
-    let stripped: String = raw
-        .chars()
-        .filter(|&c| c > '\u{0020}' && c != '\u{007f}')
-        .collect();
+    // Reject ASCII/C1 control chars, whitespace, zero-width, and BiDi overrides inside URLs.
+    let stripped: String = raw.chars().filter(|&c| !is_url_ignorable(c)).collect();
     let lower = stripped.to_ascii_lowercase();
-    if lower.starts_with("javascript:")
+    if stripped.contains('\\')
+        || stripped.starts_with("//")
+        || lower.starts_with("javascript:")
         || lower.starts_with("data:")
         || lower.starts_with("vbscript:")
         || lower.starts_with("file:")
         || lower.starts_with("blob:")
-        || stripped.starts_with("//")
+        || lower.starts_with("about:")
     {
         return "#".to_owned();
     }
-    if lower.starts_with("http://")
-        || lower.starts_with("https://")
-        || lower.starts_with("mailto:")
-        || stripped.starts_with('#')
-    {
+    if lower.starts_with("http://") || lower.starts_with("https://") {
+        return if has_non_empty_http_host(&lower) {
+            stripped
+        } else {
+            "#".to_owned()
+        };
+    }
+    if lower.starts_with("mailto:") || stripped.starts_with('#') {
         return stripped;
     }
     if let Some(dir) = source_dir {
@@ -572,14 +599,25 @@ fn rewrite_brand_asset(
     base_path: &str,
     asset_versions: &BTreeMap<String, String>,
 ) -> Option<(String, String)> {
-    let clean = raw
-        .trim()
-        .trim_start_matches("./")
-        .trim_start_matches("../");
+    let mut clean = raw.trim();
+    loop {
+        if let Some(rest) = clean.strip_prefix("./") {
+            clean = rest;
+        } else if let Some(rest) = clean.strip_prefix("../") {
+            clean = rest;
+        } else {
+            break;
+        }
+    }
     let file = clean
         .strip_prefix("brand/assets/")
         .or_else(|| clean.strip_prefix("assets/"))?;
-    if file.contains("..") || file.starts_with('/') || file.is_empty() {
+    if file.is_empty()
+        || file.starts_with('/')
+        || file.contains("..")
+        || file.contains('\\')
+        || file.chars().any(|c| c.is_control() || is_bidi_override(c))
+    {
         return None;
     }
     let ext_ok = [".svg", ".png", ".jpg", ".jpeg", ".webp"]
@@ -642,7 +680,10 @@ fn sanitize_raw_html(
         | "<sub>" | "</sub>" => return lower,
         _ => {}
     }
-    if lower.starts_with("<source ") && lower.ends_with('>') {
+    let single_tag = trimmed.len() >= 2
+        && !trimmed[1..].contains('<')
+        && !trimmed[..trimmed.len() - 1].contains('>');
+    if single_tag && lower.starts_with("<source ") && lower.ends_with('>') {
         if let Some(srcset) = extract_attr(trimmed, "srcset")
             && let Some((_, local)) = rewrite_brand_asset(&srcset, base_path, asset_versions)
         {
@@ -653,7 +694,7 @@ fn sanitize_raw_html(
         }
         return String::new();
     }
-    if lower.starts_with("<img ") && lower.ends_with('>') {
+    if single_tag && lower.starts_with("<img ") && lower.ends_with('>') {
         if let Some(src) = extract_attr(trimmed, "src") {
             let alt = extract_attr(trimmed, "alt").unwrap_or_default();
             return render_image(&src, &alt, base_path, asset_versions);
@@ -666,8 +707,17 @@ fn sanitize_raw_html(
 fn extract_attr(tag: &str, attr: &str) -> Option<String> {
     let needle = format!("{attr}=\"");
     let lower = tag.to_ascii_lowercase();
-    let start = lower.find(&needle)? + needle.len();
-    let rest = &tag[start..];
-    let end = rest.find('"')?;
-    Some(rest[..end].to_owned())
+    let mut search_from = 0usize;
+    while let Some(rel) = lower[search_from..].find(&needle) {
+        let idx = search_from + rel;
+        let preceded_by_ws = idx > 0 && lower.as_bytes()[idx - 1].is_ascii_whitespace();
+        if preceded_by_ws {
+            let start = idx + needle.len();
+            let rest = &tag[start..];
+            let end = rest.find('"')?;
+            return Some(rest[..end].to_owned());
+        }
+        search_from = idx + needle.len();
+    }
+    None
 }
