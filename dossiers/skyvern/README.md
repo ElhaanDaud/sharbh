@@ -46,7 +46,7 @@
 flowchart LR
     Goal["Web Workflow Goal + Schema"] --> Plan["Skyvern Planner (Python, AGPL-3.0)"]
     Plan --> Pw["Playwright / Chromium Session"]
-    Pw --> Vis["Screenshot + DOM -> Vision LLM"]
+    Pw --> Vis["Screenshot + DOM to Vision LLM"]
     Vis --> Act["Click / Type / Download Action"]
     Act --> Pw
     Pw --> Db["Postgres + Trace Replay Videos"]

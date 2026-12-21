@@ -52,7 +52,7 @@ OpenCode Desktop implements a strict **3-lane / 4-tier progressive-disclosure ar
 flowchart LR
     Plugins["Tier 1: 22 Psychoscript Plugins"] --> HostTraits["&dyn *Host Trait Boundary"]
     Features["Tier 2: 39 Zero-Cross-Dep Features"] --> HostTraits
-    HostTraits --> Kernel["Tier 3: opencode-kernel (Ingest -> Derive -> React -> Persist)"]
+    HostTraits --> Kernel["Tier 3: opencode-kernel (Ingest / Derive / React / Persist)"]
     Kernel --> Shared["33 Shared Crates (storage, tar-zst, update-delta, otlp-lite)"]
     Shared --> Apps["Tier 4: desktop / web / desktop-thin"]
     Apps --> Server["External TypeScript / Bun opencode Server"]

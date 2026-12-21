@@ -55,7 +55,7 @@ flowchart LR
     Py --> Stream["Structured Streams (Claude Code / Pi)"]
     Py --> WT["Git Worktree or Cached Docker Container"]
     WT --> Pair["Pairing Mode (Sync to External IDE)"]
-    Sharbh["Sharbh srxd (<15 MB Rust + CoW + Seatbelt/Landlock + srx-editor)"] -.supersedes.-> Py
+    Sharbh["Sharbh srxd (under 15 MB Rust + CoW + Seatbelt/Landlock + srx-editor)"] -.supersedes.-> Py
 ```
 
 ---
