@@ -23,14 +23,14 @@ use srx_kit::{
 };
 use srx_proto::{
     ApprovalDecideReq, ChangeId, IndexStatusResp, LoopConfigDto, LoopStartRequest,
-    LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanListItem,
-    PlanMutationOp, PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, RelayProbeResp,
-    RelayStatusResp, ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult,
-    RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq,
-    SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp,
-    VerifyStatusResp, WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse,
-    WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeRemoveReq,
+    LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanGetRequest,
+    PlanGetResponse, PlanListItem, PlanMutationOp, PlanProposalApplyResponse, PlanProposeRequest,
+    ProtoVersion, RelayProbeResp, RelayStatusResp, ReportDraft, ReportKind, ReportSymptomKind,
+    ReportValidationResult, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq,
+    SessionSpawnReq, SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, SwarmPushEvent,
+    VerifySelfTestResp, VerifyStatusResp, WorkDispatchManifest, WorkDispatchRequest,
+    WorkDispatchResponse, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -323,6 +323,7 @@ pub struct SharbhDesktopView {
     pub plan_direction_lr: bool,
     pub plan_items: Vec<PlanListItem>,
     pub selected_plan_key: Option<String>,
+    pub selected_plan_detail: Option<PlanGetResponse>,
     pub last_index_status: Option<IndexStatusResp>,
     pub last_verify_status: Option<VerifyStatusResp>,
     pub last_verify_self_test: Option<VerifySelfTestResp>,
@@ -423,6 +424,7 @@ impl SharbhDesktopView {
             plan_direction_lr: false,
             plan_items: Vec::new(),
             selected_plan_key: None,
+            selected_plan_detail: None,
             last_index_status: None,
             last_verify_status: None,
             last_verify_self_test: None,
@@ -3895,9 +3897,100 @@ impl SharbhDesktopView {
         }
     }
 
-    /// Selects one plan task key in the Roadmap inspector.
+    /// Selects one plan task key in the Roadmap inspector and loads its Markdown body preview.
     pub fn select_plan_item(&mut self, key: String) {
         self.selected_plan_key = Some(key);
+        if self.shell.live_state().connected {
+            let _ = self.load_selected_plan_detail();
+        }
+    }
+
+    /// Loads the selected plan task metadata and redacted Markdown body (`rpc_kind::PLAN_GET`).
+    pub fn load_selected_plan_detail(&mut self) -> Result<PlanGetResponse, SurfaceError> {
+        let Some(key) = self.selected_plan_key.clone() else {
+            return Err(SurfaceError::Platform("no plan task selected".to_owned()));
+        };
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanGet(PlanGetRequest { key }))?;
+        match result {
+            DesktopLiveResult::PlanDetail(detail) => {
+                self.selected_plan_detail = Some(detail.clone());
+                Ok(detail)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
+    }
+
+    /// Updates a plan task title, priority, or Markdown body via `rpc_kind::PLAN_MUTATE`.
+    pub fn update_plan_task(
+        &mut self,
+        key: String,
+        title: Option<String>,
+        priority: Option<String>,
+        body_markdown: Option<String>,
+    ) -> Result<PlanListItem, SurfaceError> {
+        let expected_blake3_hex = self
+            .plan_items
+            .iter()
+            .find(|i| i.key == key)
+            .map(|i| i.content_blake3_hex.clone());
+        let op = PlanMutationOp::UpdateTask {
+            key,
+            title,
+            priority,
+            body_markdown,
+            expected_blake3_hex,
+        };
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanMutate(op))?;
+        match result {
+            DesktopLiveResult::PlanMutated(resp) => {
+                self.status_message = format!(
+                    "Updated {} ({} {}).",
+                    resp.item.key, resp.item.priority, resp.item.title
+                );
+                let _ = self.load_plan_graph();
+                let _ = self.load_selected_plan_detail();
+                Ok(resp.item)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
+    }
+
+    /// Deletes an unblocked plan task via `rpc_kind::PLAN_MUTATE` (blocked in TV kiosk mode).
+    pub fn delete_plan_task(&mut self, key: String) -> Result<PlanListItem, SurfaceError> {
+        let expected_blake3_hex = self
+            .plan_items
+            .iter()
+            .find(|i| i.key == key)
+            .map(|i| i.content_blake3_hex.clone());
+        let op = PlanMutationOp::DeleteTask {
+            key: key.clone(),
+            expected_blake3_hex,
+        };
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanMutate(op))?;
+        match result {
+            DesktopLiveResult::PlanMutated(resp) => {
+                if self.selected_plan_key.as_deref() == Some(key.as_str()) {
+                    self.selected_plan_key = None;
+                    self.selected_plan_detail = None;
+                }
+                self.status_message = format!("Deleted plan task {}.", resp.item.key);
+                let _ = self.load_plan_graph();
+                Ok(resp.item)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
     }
 
     /// Creates a new `plan/tasks/<key>.md` task via `rpc_kind::PLAN_MUTATE`.
@@ -4468,6 +4561,54 @@ impl SharbhDesktopView {
                         .child(label),
                 );
             }
+            let mut prio_row = div().flex().flex_row().flex_wrap().gap_1();
+            for prio in ["p0", "p1", "p2", "p3"] {
+                let k = sel_key.clone();
+                let p_owned = prio.to_owned();
+                prio_row = prio_row.child(
+                    div()
+                        .id(SharedString::from(format!("roadmap-prio-{sel_key}-{prio}")))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Err(err) =
+                                this.update_plan_task(k.clone(), None, Some(p_owned.clone()), None)
+                            {
+                                this.status_message = format!("Priority update failed: {err}");
+                            }
+                            cx.notify();
+                        }))
+                        .child(prio),
+                );
+            }
+            let del_key = sel_key.clone();
+            prio_row = prio_row.child(
+                div()
+                    .id(SharedString::from(format!("roadmap-delete-{sel_key}")))
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.status_fail))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.status_fail))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Err(err) = this.delete_plan_task(del_key.clone()) {
+                            this.status_message = format!("Delete failed: {err}");
+                        }
+                        cx.notify();
+                    }))
+                    .child("Delete Task"),
+            );
             inspector = inspector
                 .child(
                     div()
@@ -4476,14 +4617,64 @@ impl SharbhDesktopView {
                         .child(format!("Selected Task: {sel_key}")),
                 )
                 .child(status_row)
+                .child(prio_row)
                 .child(dep_row);
+        }
+
+        let mut preview_box = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .child("Markdown Body Preview"),
+            );
+        if let Some(detail) = &self.selected_plan_detail {
+            preview_box = preview_box
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                        .child(format!(
+                            "{} [{}] ({}) {}",
+                            detail.item.key,
+                            detail.item.status,
+                            detail.item.priority,
+                            detail.item.title
+                        )),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(if detail.body_markdown.is_empty() {
+                            "No Markdown body content.".to_owned()
+                        } else {
+                            detail.body_markdown.clone()
+                        }),
+                );
+        } else {
+            preview_box = preview_box.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("Select a task to preview Markdown body."),
+            );
         }
 
         let mut root = div().flex().flex_col().flex_1().gap_3().child(toolbar);
         if !kiosk && self.selected_plan_key.is_some() {
             root = root.child(inspector);
         }
-        root.child(graph_container)
+        root.child(preview_box)
+            .child(graph_container)
             .child(edge_box)
             .child(events_box)
             .child(mermaid_box)

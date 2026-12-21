@@ -226,6 +226,7 @@ mod unix_desktop_tests {
                                 let mut guard = orch_state
                                     .lock()
                                     .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                let mut deleted = false;
                                 let (item, ev_kind, ev_summary) = match op {
                                     PlanMutationOp::CreateTask { key, title, .. } => {
                                         let rec = PlanListItem {
@@ -297,6 +298,38 @@ mod unix_desktop_tests {
                                             format!("Removed dep {blocker_key} -> {key}"),
                                         )
                                     }
+                                    PlanMutationOp::UpdateTask {
+                                        key,
+                                        title,
+                                        priority,
+                                        ..
+                                    } => {
+                                        let rec = if let Some(it) =
+                                            guard.plan_items.iter_mut().find(|i| i.key == key)
+                                        {
+                                            if let Some(t) = title {
+                                                it.title = t;
+                                            }
+                                            if let Some(p) = priority {
+                                                it.priority = p;
+                                            }
+                                            it.clone()
+                                        } else {
+                                            guard.plan_items[0].clone()
+                                        };
+                                        (rec, "plan_task_updated", format!("Updated task {key}"))
+                                    }
+                                    PlanMutationOp::DeleteTask { key, .. } => {
+                                        let rec = if let Some(pos) =
+                                            guard.plan_items.iter().position(|i| i.key == key)
+                                        {
+                                            deleted = true;
+                                            guard.plan_items.remove(pos)
+                                        } else {
+                                            guard.plan_items[0].clone()
+                                        };
+                                        (rec, "plan_task_deleted", format!("Deleted task {key}"))
+                                    }
                                 };
                                 let next_seq = guard
                                     .swarm_events
@@ -319,6 +352,30 @@ mod unix_desktop_tests {
                                     item,
                                     diagnostics: Vec::new(),
                                     readme_synced: true,
+                                    deleted,
+                                })
+                                .unwrap_or_default()
+                            }
+                            rpc_kind::PLAN_GET => {
+                                let req: srx_proto::PlanGetRequest = serde_json::from_slice(
+                                    &env.body_bytes,
+                                )
+                                .unwrap_or(srx_proto::PlanGetRequest {
+                                    key: "t-alpha".to_owned(),
+                                });
+                                let guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                let item = guard
+                                    .plan_items
+                                    .iter()
+                                    .find(|i| i.key == req.key)
+                                    .cloned()
+                                    .unwrap_or_else(|| guard.plan_items[0].clone());
+                                serde_json::to_vec(&srx_proto::PlanGetResponse {
+                                    item,
+                                    body_markdown: format!("# {}\nMock Markdown body.", req.key),
+                                    truncated: false,
                                 })
                                 .unwrap_or_default()
                             }
@@ -1737,6 +1794,58 @@ mod unix_desktop_tests {
         );
         // Re-polling deduplicates cleanly.
         assert_eq!(kiosk.poll_swarm_events(8), Ok(0));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_previews_edits_and_deletes_plan_tasks_with_kiosk_guard() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gped");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Roadmap);
+        assert_eq!(view.load_plan_graph(), Ok(3));
+
+        view.select_plan_item("t-gamma".to_owned());
+        assert!(
+            view.selected_plan_detail
+                .as_ref()
+                .is_some_and(|d| d.body_markdown.contains("Mock Markdown body."))
+        );
+
+        let edited = view
+            .update_plan_task(
+                "t-gamma".to_owned(),
+                Some("Gamma Renamed".to_owned()),
+                Some("p0".to_owned()),
+                Some("# Edited\nNew body.".to_owned()),
+            )
+            .unwrap_or_else(|e| panic!("edit task: {e}"));
+        assert_eq!(edited.title, "Gamma Renamed");
+        assert_eq!(edited.priority, "p0");
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(kiosk.load_plan_graph(), Ok(3));
+        kiosk.select_plan_item("t-gamma".to_owned());
+        assert!(kiosk.selected_plan_detail.is_some());
+        assert_eq!(
+            kiosk.update_plan_task("t-gamma".to_owned(), Some("No".to_owned()), None, None),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.delete_plan_task("t-gamma".to_owned()),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+
+        let deleted = view
+            .delete_plan_task("t-gamma".to_owned())
+            .unwrap_or_else(|e| panic!("delete task: {e}"));
+        assert_eq!(deleted.key, "t-gamma");
+        assert!(!view.plan_items.iter().any(|i| i.key == "t-gamma"));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

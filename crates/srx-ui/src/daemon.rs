@@ -6,14 +6,15 @@ use srx_kit::SurfaceError;
 use srx_proto::{
     ApprovalDecideReq, GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo,
     LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq,
-    PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanListResponse, PlanMutationOp,
-    PlanMutationResponse, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposeRequest,
-    PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
-    RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq,
-    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq,
-    TaskListReq, TaskRecord, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
-    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+    PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest, PlanGetResponse,
+    PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanProposalApplyRequest,
+    PlanProposalApplyResponse, PlanProposeRequest, PlanProposeResponse, ProtoVersion,
+    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq,
+    SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
+    SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq, TaskRecord,
+    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
@@ -162,6 +163,7 @@ pub enum DesktopLiveAction {
     QueryMap(MapRpcRequest),
     PlanGraph,
     PlanList,
+    PlanGet(PlanGetRequest),
     PlanMutate(PlanMutationOp),
     DispatchWork(WorkDispatchRequest),
     StartLoop(LoopStartRequest),
@@ -183,6 +185,7 @@ impl DesktopLiveAction {
             | Self::QueryMap(_)
             | Self::PlanGraph
             | Self::PlanList
+            | Self::PlanGet(_)
             | Self::WorktreeDiff(_)
             | Self::SubscribeSwarmEvents(_)
             | Self::IndexStatus
@@ -232,6 +235,7 @@ pub enum DesktopLiveResult {
     Map(MapRpcResponse),
     PlanGraph(String),
     PlanList(PlanListResponse),
+    PlanDetail(PlanGetResponse),
     PlanMutated(PlanMutationResponse),
     WorkDispatched(WorkDispatchResponse),
     LoopStarted(LoopStartResponse),
@@ -396,6 +400,11 @@ impl DesktopDaemonClient {
             DesktopLiveAction::PlanList => Ok(DesktopLiveResult::PlanList(call_empty(
                 &mut client,
                 rpc_kind::PLAN_LIST,
+            )?)),
+            DesktopLiveAction::PlanGet(req) => Ok(DesktopLiveResult::PlanDetail(call_json(
+                &mut client,
+                rpc_kind::PLAN_GET,
+                &req,
             )?)),
             DesktopLiveAction::PlanMutate(op) => Ok(DesktopLiveResult::PlanMutated(call_json(
                 &mut client,
