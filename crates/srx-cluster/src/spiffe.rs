@@ -1,7 +1,7 @@
 //! Exact-match SPIFFE ID parsing and constant-time SVID digest pinning (`FF-114`, `TC-31`).
 
 use crate::types::{HoldReason, Principal, PrincipalId};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use srx_proto::ContentDigest;
 use std::collections::BTreeMap;
 use subtle::ConstantTimeEq;
@@ -12,8 +12,15 @@ pub const MAX_SPIFFE_ID_BYTES: usize = 256;
 pub const MAX_SPIFFE_PINS: usize = 1_024;
 
 /// Validated exact `spiffe://<trust-domain>/<workload-path>` identifier.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct SpiffeId(String);
+
+impl<'de> Deserialize<'de> for SpiffeId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Self::parse(&raw).map_err(serde::de::Error::custom)
+    }
+}
 
 impl SpiffeId {
     /// Parses a strict SPIFFE ID with no wildcards, traversal, query, fragment, or userinfo.
@@ -43,6 +50,7 @@ impl SpiffeId {
             )));
         };
         if trust_domain.is_empty()
+            || trust_domain.len() > 255
             || !trust_domain.split('.').all(|label| {
                 !label.is_empty()
                     && label.len() <= 63
@@ -66,6 +74,7 @@ impl SpiffeId {
             if seg.is_empty()
                 || seg == "."
                 || seg == ".."
+                || seg.bytes().all(|b| b == b'.')
                 || !seg
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')
@@ -116,6 +125,11 @@ impl SpiffePinRegistry {
         raw_id: &str,
         presented_digest: &[u8; 32],
     ) -> Result<SpiffeId, HoldReason> {
+        if bool::from(presented_digest.ct_eq(&[0u8; 32])) {
+            return Err(HoldReason::SpiffeIdentityMismatch(
+                "refusing all-zero presented SVID digest".to_owned(),
+            ));
+        }
         let id = SpiffeId::parse(raw_id)?;
         let Some(expected) = self.pins.get(&id) else {
             return Err(HoldReason::SpiffeUnpinned(id.as_str().to_owned()));

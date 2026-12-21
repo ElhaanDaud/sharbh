@@ -3,7 +3,7 @@
 
 use crate::error::WasmError;
 use srx_wit::{ExtensionLimits, WitCapability, WitCapabilitySet, WitInterfaceId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
 /// Standard WebAssembly binary header (`\0asm` + version `1`).
@@ -11,6 +11,29 @@ pub const WASM_MAGIC: [u8; 8] = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]
 
 /// WebAssembly linear memory page size (`64 KiB`).
 pub const WASM_PAGE_BYTES: u64 = 65_536;
+
+/// Hard maximum accepted `.wasm` module binary size (`4 MiB`).
+pub const MAX_WASM_MODULE_BYTES: usize = 4 * 1024 * 1024;
+/// Hard maximum type entries accepted in section 1.
+pub const MAX_WASM_TYPES: usize = 1_024;
+/// Hard maximum function imports accepted in section 2.
+pub const MAX_WASM_IMPORTS: usize = 256;
+/// Hard maximum defined functions accepted in sections 3 and 10.
+pub const MAX_WASM_FUNCS: usize = 4_096;
+/// Hard maximum exported functions accepted in section 7.
+pub const MAX_WASM_EXPORTS: usize = 1_024;
+/// Hard maximum parameters per function type.
+pub const MAX_WASM_PARAMS: usize = 64;
+/// Hard maximum results per function type.
+pub const MAX_WASM_RESULTS: usize = 16;
+/// Hard maximum total locals (params + declared locals) per function.
+pub const MAX_WASM_LOCALS: usize = 1_024;
+/// Hard maximum UTF-8 byte length for any import/export name.
+pub const MAX_WASM_STRING_BYTES: usize = 256;
+/// Hard maximum WebAssembly linear memory page count (`4 GiB` logical ceiling).
+pub const MAX_WASM_MEMORY_PAGES: u32 = 65_536;
+/// Hard maximum table descriptors accepted in section 4.
+const MAX_WASM_TABLES: usize = 16;
 
 /// Hard call-stack depth cap preventing stack exhaustion inside guest recursion.
 pub const MAX_WASM_CALL_DEPTH: usize = 64;
@@ -177,6 +200,11 @@ impl<'a> Reader<'a> {
 
     fn read_string(&mut self) -> Result<String, WasmError> {
         let len = self.read_leb_u32()? as usize;
+        if len > MAX_WASM_STRING_BYTES {
+            return Err(WasmError::InvalidModule(format!(
+                "wasm string length {len} exceeds {MAX_WASM_STRING_BYTES} bytes"
+            )));
+        }
         let bytes = self.read_bytes(len)?;
         std::str::from_utf8(bytes)
             .map(str::to_owned)
@@ -195,6 +223,13 @@ impl<'a> Reader<'a> {
                 )));
             }
         };
+        if let Some(m) = max
+            && m < min
+        {
+            return Err(WasmError::InvalidModule(
+                "limits max must be >= min".to_owned(),
+            ));
+        }
         Ok((min, max))
     }
 }
@@ -230,7 +265,15 @@ impl ParsedWasmModule {
             ));
         }
 
+        if bytes.len() > MAX_WASM_MODULE_BYTES {
+            return Err(WasmError::InvalidModule(format!(
+                "wasm module exceeds {MAX_WASM_MODULE_BYTES} byte limit"
+            )));
+        }
+
         let mut reader = Reader::new(&bytes[8..]);
+        let mut seen_sections = BTreeSet::new();
+        let mut last_section_rank = 0u8;
         let mut types = Vec::new();
         let mut imports = Vec::new();
         let mut func_type_indices = Vec::new();
@@ -242,6 +285,36 @@ impl ParsedWasmModule {
 
         while reader.remaining() > 0 {
             let section_id = reader.read_u8()?;
+            if section_id != 0 {
+                if !seen_sections.insert(section_id) {
+                    return Err(WasmError::InvalidModule(format!(
+                        "duplicate wasm section id {section_id}"
+                    )));
+                }
+                let rank = match section_id {
+                    1 => 1,
+                    2 => 2,
+                    3 => 3,
+                    4 => 4,
+                    5 => 5,
+                    6 => 6,
+                    7 => 7,
+                    8 => 8,
+                    9 => 9,
+                    12 => 10,
+                    10 => 11,
+                    11 => 12,
+                    _ => 0,
+                };
+                if rank != 0 {
+                    if rank < last_section_rank {
+                        return Err(WasmError::InvalidModule(format!(
+                            "out-of-order wasm section id {section_id}"
+                        )));
+                    }
+                    last_section_rank = rank;
+                }
+            }
             let section_len = reader.read_leb_u32()? as usize;
             let section_bytes = reader.read_bytes(section_len)?;
             let mut sr = Reader::new(section_bytes);
@@ -253,6 +326,11 @@ impl ParsedWasmModule {
                 1 => {
                     // Type section.
                     let count = sr.read_leb_u32()? as usize;
+                    if count > MAX_WASM_TYPES {
+                        return Err(WasmError::InvalidModule(format!(
+                            "type count {count} exceeds {MAX_WASM_TYPES}"
+                        )));
+                    }
                     for _ in 0..count {
                         let tag = sr.read_u8()?;
                         if tag != 0x60 {
@@ -261,8 +339,18 @@ impl ParsedWasmModule {
                             )));
                         }
                         let param_count = sr.read_leb_u32()? as usize;
+                        if param_count > MAX_WASM_PARAMS {
+                            return Err(WasmError::InvalidModule(format!(
+                                "param count {param_count} exceeds {MAX_WASM_PARAMS}"
+                            )));
+                        }
                         let _ = sr.read_bytes(param_count)?;
                         let result_count = sr.read_leb_u32()? as usize;
+                        if result_count > MAX_WASM_RESULTS {
+                            return Err(WasmError::InvalidModule(format!(
+                                "result count {result_count} exceeds {MAX_WASM_RESULTS}"
+                            )));
+                        }
                         let _ = sr.read_bytes(result_count)?;
                         types.push(FuncType {
                             param_count,
@@ -273,6 +361,11 @@ impl ParsedWasmModule {
                 2 => {
                     // Import section.
                     let count = sr.read_leb_u32()? as usize;
+                    if count > MAX_WASM_IMPORTS {
+                        return Err(WasmError::InvalidModule(format!(
+                            "import count {count} exceeds {MAX_WASM_IMPORTS}"
+                        )));
+                    }
                     for _ in 0..count {
                         let module = sr.read_string()?;
                         let name = sr.read_string()?;
@@ -295,6 +388,11 @@ impl ParsedWasmModule {
                 3 => {
                     // Function section.
                     let count = sr.read_leb_u32()? as usize;
+                    if count > MAX_WASM_FUNCS {
+                        return Err(WasmError::InvalidModule(format!(
+                            "function count {count} exceeds {MAX_WASM_FUNCS}"
+                        )));
+                    }
                     for _ in 0..count {
                         func_type_indices.push(sr.read_leb_u32()?);
                     }
@@ -302,6 +400,11 @@ impl ParsedWasmModule {
                 4 => {
                     // Table section.
                     let count = sr.read_leb_u32()? as usize;
+                    if count > MAX_WASM_TABLES {
+                        return Err(WasmError::InvalidModule(format!(
+                            "table count {count} exceeds {MAX_WASM_TABLES}"
+                        )));
+                    }
                     for _ in 0..count {
                         let _elem_type = sr.read_u8()?;
                         let (min, _max) = sr.read_limits()?;
@@ -318,6 +421,11 @@ impl ParsedWasmModule {
                     }
                     if count == 1 {
                         let (min, max) = sr.read_limits()?;
+                        if min > MAX_WASM_MEMORY_PAGES
+                            || max.is_some_and(|m| m > MAX_WASM_MEMORY_PAGES)
+                        {
+                            return Err(WasmError::MemoryLimitExceeded);
+                        }
                         initial_memory_pages = min;
                         max_memory_pages = max;
                     }
@@ -325,28 +433,52 @@ impl ParsedWasmModule {
                 7 => {
                     // Export section.
                     let count = sr.read_leb_u32()? as usize;
+                    if count > MAX_WASM_EXPORTS {
+                        return Err(WasmError::InvalidModule(format!(
+                            "export count {count} exceeds {MAX_WASM_EXPORTS}"
+                        )));
+                    }
                     for _ in 0..count {
                         let name = sr.read_string()?;
                         let desc = sr.read_u8()?;
                         let index = sr.read_leb_u32()?;
-                        if desc == 0x00 {
-                            exports.insert(name, index);
+                        if desc == 0x00 && exports.insert(name.clone(), index).is_some() {
+                            return Err(WasmError::InvalidModule(format!(
+                                "duplicate export name '{name}'"
+                            )));
                         }
                     }
                 }
                 10 => {
                     // Code section.
                     let count = sr.read_leb_u32()? as usize;
+                    if count > MAX_WASM_FUNCS {
+                        return Err(WasmError::InvalidModule(format!(
+                            "code body count {count} exceeds {MAX_WASM_FUNCS}"
+                        )));
+                    }
                     for _ in 0..count {
                         let body_len = sr.read_leb_u32()? as usize;
                         let body_bytes = sr.read_bytes(body_len)?;
                         let mut br = Reader::new(body_bytes);
                         let local_groups = br.read_leb_u32()? as usize;
+                        if local_groups > MAX_WASM_LOCALS {
+                            return Err(WasmError::InvalidModule(format!(
+                                "local group count {local_groups} exceeds {MAX_WASM_LOCALS}"
+                            )));
+                        }
                         let mut local_count = 0usize;
                         for _ in 0..local_groups {
                             let n = br.read_leb_u32()? as usize;
                             let _valtype = br.read_u8()?;
-                            local_count = local_count.saturating_add(n);
+                            local_count = local_count.checked_add(n).ok_or_else(|| {
+                                WasmError::InvalidModule("local count overflow".to_owned())
+                            })?;
+                            if local_count > MAX_WASM_LOCALS {
+                                return Err(WasmError::InvalidModule(format!(
+                                    "local count {local_count} exceeds {MAX_WASM_LOCALS}"
+                                )));
+                            }
                         }
                         let code = br.read_bytes(br.remaining())?.to_vec();
                         bodies.push(FuncBody { local_count, code });
@@ -362,6 +494,36 @@ impl ParsedWasmModule {
             return Err(WasmError::InvalidModule(
                 "function section count does not match code section count".to_owned(),
             ));
+        }
+
+        for imp in &imports {
+            if (imp.type_idx as usize) >= types.len() {
+                return Err(WasmError::InvalidModule(
+                    "import type index out of bounds".to_owned(),
+                ));
+            }
+        }
+        for (&type_idx, body) in func_type_indices.iter().zip(&bodies) {
+            let ftype = types.get(type_idx as usize).ok_or_else(|| {
+                WasmError::InvalidModule("function type index out of bounds".to_owned())
+            })?;
+            let total_locals = ftype
+                .param_count
+                .checked_add(body.local_count)
+                .ok_or_else(|| WasmError::InvalidModule("total locals overflow".to_owned()))?;
+            if total_locals > MAX_WASM_LOCALS {
+                return Err(WasmError::InvalidModule(format!(
+                    "function total locals {total_locals} exceeds {MAX_WASM_LOCALS}"
+                )));
+            }
+        }
+        let total_funcs = imports.len().saturating_add(func_type_indices.len());
+        for (name, &func_idx) in &exports {
+            if (func_idx as usize) >= total_funcs {
+                return Err(WasmError::InvalidModule(format!(
+                    "export '{name}' references out-of-bounds function index {func_idx}"
+                )));
+            }
         }
 
         Ok(Self {
@@ -410,6 +572,9 @@ impl ParsedWasmModule {
         limits: &ExtensionLimits,
         host: &mut dyn WasmHostDispatcher,
     ) -> Result<WasmExecResult, WasmError> {
+        limits
+            .validate()
+            .map_err(|e| WasmError::InvalidModule(e.to_string()))?;
         let func_idx = *self
             .exports
             .get(export_name)
@@ -487,7 +652,10 @@ impl ParsedWasmModule {
                 .imports
                 .get(func_idx as usize)
                 .ok_or_else(|| WasmError::InvalidModule("import out of bounds".to_owned()))?;
-            let start = stack.len().saturating_sub(ftype.param_count);
+            if stack.len() < ftype.param_count {
+                return Err(WasmError::GuestTrap("operand stack underflow".to_owned()));
+            }
+            let start = stack.len() - ftype.param_count;
             let call_args: Vec<i32> = stack.drain(start..).collect();
             if let Some(res) = host.call_import(import, &call_args, memory)?
                 && ftype.result_count > 0
@@ -503,9 +671,21 @@ impl ParsedWasmModule {
             .get(body_idx)
             .ok_or_else(|| WasmError::InvalidModule("body out of bounds".to_owned()))?;
 
-        let param_start = stack.len().saturating_sub(ftype.param_count);
+        if stack.len() < ftype.param_count {
+            return Err(WasmError::GuestTrap("operand stack underflow".to_owned()));
+        }
+        let param_start = stack.len() - ftype.param_count;
         let mut locals: Vec<i32> = stack.drain(param_start..).collect();
-        locals.resize(ftype.param_count.saturating_add(body.local_count), 0);
+        let total_locals = ftype
+            .param_count
+            .checked_add(body.local_count)
+            .ok_or_else(|| WasmError::InvalidModule("local count overflow".to_owned()))?;
+        if total_locals > MAX_WASM_LOCALS {
+            return Err(WasmError::InvalidModule(format!(
+                "function total locals {total_locals} exceeds {MAX_WASM_LOCALS}"
+            )));
+        }
+        locals.resize(total_locals, 0);
 
         let code = &body.code;
         let mut pc = 0usize;
@@ -560,6 +740,9 @@ impl ParsedWasmModule {
                     pc += 1;
                     let cond = pop_i32(stack)?;
                     let (else_pc, end_pc) = find_if_targets(code, pc)?;
+                    if blocks.len() >= MAX_WASM_BLOCK_DEPTH {
+                        return Err(WasmError::GuestTrap("block depth exceeded".to_owned()));
+                    }
                     blocks.push((0x04, pc, Some(end_pc)));
                     if cond == 0 {
                         if let Some(ep) = else_pc {
@@ -799,11 +982,19 @@ fn pop_i32(stack: &mut Vec<i32>) -> Result<i32, WasmError> {
 fn skip_immediates(code: &[u8], op: u8, pc: &mut usize) -> Result<(), WasmError> {
     match op {
         0x02 | 0x03 | 0x04 | 0x3f | 0x40 => {
-            *pc = pc.saturating_add(1);
+            if *pc >= code.len() {
+                return Err(WasmError::InvalidModule("truncated immediate".to_owned()));
+            }
+            *pc += 1;
         }
-        0x0c | 0x0d | 0x10 | 0x20 | 0x21 | 0x22 | 0x41 => {
+        0x0c | 0x0d | 0x10 | 0x20 | 0x21 | 0x22 => {
             let mut r = Reader::new(&code[*pc..]);
             let _ = r.read_leb_u32()?;
+            *pc += r.pos;
+        }
+        0x41 => {
+            let mut r = Reader::new(&code[*pc..]);
+            let _ = r.read_leb_i32()?;
             *pc += r.pos;
         }
         0x28 | 0x36 => {
@@ -826,6 +1017,9 @@ fn find_matching_end(code: &[u8], start_pc: usize) -> Result<usize, WasmError> {
         match op {
             0x02..=0x04 => {
                 depth += 1;
+                if depth > MAX_WASM_BLOCK_DEPTH + 1 {
+                    return Err(WasmError::GuestTrap("block depth exceeded".to_owned()));
+                }
                 skip_immediates(code, op, &mut pc)?;
             }
             0x0b => {
@@ -852,6 +1046,9 @@ fn find_if_targets(code: &[u8], start_pc: usize) -> Result<(Option<usize>, usize
         match op {
             0x02..=0x04 => {
                 depth += 1;
+                if depth > MAX_WASM_BLOCK_DEPTH + 1 {
+                    return Err(WasmError::GuestTrap("block depth exceeded".to_owned()));
+                }
                 skip_immediates(code, op, &mut pc)?;
             }
             0x05 if depth == 1 => {

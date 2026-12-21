@@ -24,9 +24,31 @@ pub const MAX_I32_ARGS: usize = 64;
 fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
     let mut diff = 0u8;
     for i in 0..32 {
-        diff |= a[i] ^ b[i];
+        diff |= core::hint::black_box(a[i] ^ b[i]);
     }
-    diff == 0
+    core::hint::black_box(diff) == 0
+}
+
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_plugin_id(id: &str) -> Result<(), WasmError> {
+    if id.is_empty()
+        || id.len() > 128
+        || id.contains('/')
+        || id.contains('\\')
+        || id.contains("..")
+        || id.chars().any(|c| c.is_control() || is_bidi_control(c))
+    {
+        return Err(WasmError::InvalidModule(format!(
+            "invalid plugin id '{id}'"
+        )));
+    }
+    Ok(())
 }
 
 /// Invocation envelope for a verified plugin (`specs/sandbox.md` §2.5).
@@ -77,6 +99,7 @@ impl SandboxedWasmHost {
 
     /// Registers a signed [`PluginManifest`] keyed by `wasm_sha256` ahead of CAS FD loading.
     pub fn register_manifest(&self, manifest: PluginManifest) -> Result<(), WasmError> {
+        validate_plugin_id(&manifest.plugin_id)?;
         manifest
             .limits
             .validate()
@@ -93,7 +116,9 @@ impl SandboxedWasmHost {
         {
             return Err(WasmError::CasDigestMismatch);
         }
-        if manifest.signature.is_empty()
+        if manifest.signature.len() != 64
+            || manifest.signature.iter().all(|&b| b == 0)
+            || ct_eq_32(&manifest.signer_public_key, &[0u8; 32])
             || !self
                 .trusted_signers
                 .iter()
@@ -157,24 +182,34 @@ impl SandboxedWasmHost {
     }
 }
 
-fn decode_i32_args(payload: &[u8]) -> Vec<i32> {
+fn decode_i32_args(payload: &[u8]) -> Result<Vec<i32>, WasmError> {
     if payload.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    if let Ok(mut vals) = serde_json::from_slice::<Vec<i32>>(payload) {
-        vals.truncate(MAX_I32_ARGS);
-        return vals;
+    if let Ok(vals) = serde_json::from_slice::<Vec<i32>>(payload) {
+        if vals.len() > MAX_I32_ARGS {
+            return Err(WasmError::InvalidModule(
+                "too many i32 arguments".to_owned(),
+            ));
+        }
+        return Ok(vals);
     }
     if payload.len().is_multiple_of(4) {
-        return payload
+        if payload.len() / 4 > MAX_I32_ARGS {
+            return Err(WasmError::InvalidModule(
+                "too many i32 arguments".to_owned(),
+            ));
+        }
+        return Ok(payload
             .as_chunks::<4>()
             .0
             .iter()
-            .take(MAX_I32_ARGS)
             .map(|c| i32::from_le_bytes(*c))
-            .collect();
+            .collect());
     }
-    Vec::new()
+    Err(WasmError::InvalidModule(
+        "invalid i32 argument payload".to_owned(),
+    ))
 }
 
 impl ExtensionRuntime for SandboxedWasmHost {
@@ -228,6 +263,7 @@ impl ExtensionRuntime for SandboxedWasmHost {
     }
 
     fn invoke(&self, call: &ExtensionCall) -> Result<Vec<u8>, WasmError> {
+        validate_plugin_id(&call.extension_id)?;
         call.limits
             .validate()
             .map_err(|e| WasmError::InvalidModule(e.to_string()))?;
@@ -236,7 +272,10 @@ impl ExtensionRuntime for SandboxedWasmHost {
             .map_err(|e| WasmError::SignatureVerificationFailed(e.to_string()))?;
         if call.export_name.is_empty()
             || call.export_name.len() > 128
-            || call.export_name.chars().any(char::is_control)
+            || call
+                .export_name
+                .chars()
+                .any(|c| c.is_control() || is_bidi_control(c))
         {
             return Err(WasmError::InvalidModule(
                 "export_name must be 1..=128 non-control bytes".to_owned(),
@@ -245,7 +284,9 @@ impl ExtensionRuntime for SandboxedWasmHost {
         if call.payload.len() > MAX_PUT_BLOB_BYTES {
             return Err(WasmError::MemoryLimitExceeded);
         }
-        if !ct_eq_32(&call.cas_digest, &call.pin.expected_sha256) {
+        if ct_eq_32(&call.cas_digest, &[0u8; 32])
+            || !ct_eq_32(&call.cas_digest, &call.pin.expected_sha256)
+        {
             return Err(WasmError::CasDigestMismatch);
         }
         let loaded = self
@@ -264,7 +305,7 @@ impl ExtensionRuntime for SandboxedWasmHost {
             ));
         }
         let effective_limits = plugin.manifest.limits.clamp(&call.limits);
-        let args = decode_i32_args(&call.payload);
+        let args = decode_i32_args(&call.payload)?;
         let mut dispatcher = NullHostDispatcher;
         let exec = plugin.module.execute_export(
             &call.export_name,

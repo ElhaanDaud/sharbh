@@ -38,6 +38,7 @@ pub struct PrincipalId(pub String);
 
 /// Fenced event envelope transmitted across [`ClusterEventBus`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BusEnvelope {
     pub idempotency_key: IdempotencyKey,
     pub fence_token: u64,

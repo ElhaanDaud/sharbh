@@ -84,6 +84,9 @@ fn validate_pinned_image(image: &str) -> Result<(), HoldReason> {
         || repo.contains('@')
         || repo.starts_with('/')
         || repo.ends_with('/')
+        || repo.starts_with(':')
+        || repo.ends_with(':')
+        || repo.contains("::")
         || repo.contains("//")
         || repo.contains("..")
         || !repo
@@ -124,6 +127,8 @@ fn validate_k8s_quantity(raw: &str, name: &str) -> Result<(), HoldReason> {
     let suffix = &raw[num_end..];
     if num.is_empty()
         || num == "."
+        || num.starts_with('.')
+        || num.ends_with('.')
         || num.bytes().filter(|b| *b == b'.').count() > 1
         || !num.bytes().any(|b| matches!(b, b'1'..=b'9'))
         || !VALID_QUANTITY_SUFFIXES.contains(&suffix)
@@ -193,6 +198,12 @@ impl K8sJobTarget {
             ));
         }
 
+        let _ = TenantId::parse(spec.tenant.as_str()).map_err(|r| (75, r))?;
+        let netpol_name = format!("{}-default-deny", spec.job_name);
+        validate_dns_label(&netpol_name, "network_policy_name").map_err(|r| (75, r))?;
+        let quota_name = format!("{}-quota", spec.tenant.as_str());
+        validate_dns_label(&quota_name, "resource_quota_name").map_err(|r| (75, r))?;
+
         let partition =
             CachePartitionKey::new(spec.tenant.clone(), spec.trust_rank, &spec.cache_key)
                 .map_err(|r| (75, r))?;
@@ -227,6 +238,9 @@ impl K8sJobTarget {
                     "spec": {
                         "restartPolicy": "Never",
                         "automountServiceAccountToken": false,
+                        "hostNetwork": false,
+                        "hostPID": false,
+                        "hostIPC": false,
                         "runtimeClassName": spec.runtime_class,
                         "securityContext": {
                             "runAsNonRoot": true,

@@ -37,13 +37,57 @@ pub trait CodemodePolicyChecker: Send + Sync {
     fn check_step(&self, session_id: SessionId, call: &CodemodeToolCall) -> PolicyVerdict;
 }
 
+/// Maximum accepted Codemode plan script JSON byte length (`1 MiB`).
+pub const MAX_CODEMODE_SCRIPT_BYTES: usize = 1024 * 1024;
+/// Maximum accepted Codemode checkpoint JSON byte length (`2 MiB`).
+pub const MAX_CODEMODE_CHECKPOINT_BYTES: usize = 2 * 1024 * 1024;
+const MAX_SUBSTITUTION_DEPTH: usize = 32;
+const MAX_SUBSTITUTION_NODES: usize = 4_096;
+const HARD_MAX_PTC_STEPS: u64 = 1_000_000;
+const HARD_MAX_PTC_HEAP_BYTES: u64 = 64 * 1024 * 1024;
+const HARD_MAX_PTC_WALL_TIMEOUT_MS: u64 = 60_000;
+const HARD_MAX_PTC_HOST_CALLS: u32 = 256;
+
+fn validate_ptc_limits(limits: &PtcLimits) -> Result<(), WasmError> {
+    if limits.max_instruction_steps == 0 || limits.max_instruction_steps > HARD_MAX_PTC_STEPS {
+        return Err(WasmError::InvalidModule(format!(
+            "max_instruction_steps must be within 1..={HARD_MAX_PTC_STEPS}"
+        )));
+    }
+    if limits.max_heap_bytes == 0 || limits.max_heap_bytes > HARD_MAX_PTC_HEAP_BYTES {
+        return Err(WasmError::InvalidModule(format!(
+            "max_heap_bytes must be within 1..={HARD_MAX_PTC_HEAP_BYTES}"
+        )));
+    }
+    if limits.wall_timeout_ms == 0 || limits.wall_timeout_ms > HARD_MAX_PTC_WALL_TIMEOUT_MS {
+        return Err(WasmError::InvalidModule(format!(
+            "wall_timeout_ms must be within 1..={HARD_MAX_PTC_WALL_TIMEOUT_MS}"
+        )));
+    }
+    if limits.max_host_calls == 0 || limits.max_host_calls > HARD_MAX_PTC_HOST_CALLS {
+        return Err(WasmError::InvalidModule(format!(
+            "max_host_calls must be within 1..={HARD_MAX_PTC_HOST_CALLS}"
+        )));
+    }
+    Ok(())
+}
+
 /// Fail-closed default gate combining `LinearSecretMatcher` with explicit approval signals.
 #[derive(Debug, Default)]
 pub struct DefaultCodemodePolicyGate;
 
 impl CodemodePolicyChecker for DefaultCodemodePolicyGate {
     fn check_step(&self, _session_id: SessionId, call: &CodemodeToolCall) -> PolicyVerdict {
-        let encoded = serde_json::to_string(&call.args_json).unwrap_or_default();
+        if call.tool_name.chars().any(char::is_control) {
+            return PolicyVerdict::Forbid {
+                rule_id: "codemode-invalid-tool-name".to_owned(),
+            };
+        }
+        let Ok(encoded) = serde_json::to_string(&call.args_json) else {
+            return PolicyVerdict::Forbid {
+                rule_id: "codemode-args-serialize-error".to_owned(),
+            };
+        };
         let (_, hits) = LinearSecretMatcher::new().redact(&encoded);
         if hits > 0 {
             return PolicyVerdict::Forbid {
@@ -55,6 +99,7 @@ impl CodemodePolicyChecker for DefaultCodemodePolicyGate {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct CodemodeCheckpoint {
     session_id: SessionId,
     plan: CodemodePlan,
@@ -99,31 +144,49 @@ impl CodemodeRunner {
         val: &Value,
         bindings: &BTreeMap<String, Value>,
         prev: Option<&Value>,
-    ) -> Value {
+        depth: usize,
+        remaining_nodes: &mut usize,
+    ) -> Result<Value, WasmError> {
+        if depth > MAX_SUBSTITUTION_DEPTH || *remaining_nodes == 0 {
+            return Err(WasmError::GuestTrap(
+                "substitution depth or node budget exceeded".to_owned(),
+            ));
+        }
+        *remaining_nodes -= 1;
         match val {
             Value::String(s) => {
                 if s == "$prev" {
-                    return prev.cloned().unwrap_or(Value::Null);
+                    return Ok(prev.cloned().unwrap_or(Value::Null));
                 }
                 if let Some(key) = s.strip_prefix("$steps.") {
-                    return bindings.get(key).cloned().unwrap_or(Value::Null);
+                    return Ok(bindings.get(key).cloned().unwrap_or(Value::Null));
                 }
-                val.clone()
+                Ok(val.clone())
             }
-            Value::Array(items) => Value::Array(
-                items
-                    .iter()
-                    .map(|i| Self::substitute_value(i, bindings, prev))
-                    .collect(),
-            ),
+            Value::Array(items) => {
+                let mut out = Vec::with_capacity(items.len());
+                for item in items {
+                    out.push(Self::substitute_value(
+                        item,
+                        bindings,
+                        prev,
+                        depth + 1,
+                        remaining_nodes,
+                    )?);
+                }
+                Ok(Value::Array(out))
+            }
             Value::Object(map) => {
                 let mut out = serde_json::Map::with_capacity(map.len());
                 for (k, v) in map {
-                    out.insert(k.clone(), Self::substitute_value(v, bindings, prev));
+                    out.insert(
+                        k.clone(),
+                        Self::substitute_value(v, bindings, prev, depth + 1, remaining_nodes)?,
+                    );
                 }
-                Value::Object(out)
+                Ok(Value::Object(out))
             }
-            other => other.clone(),
+            other => Ok(other.clone()),
         }
     }
 
@@ -159,8 +222,14 @@ impl CodemodeRunner {
             }
 
             let step: &CodemodeStep = &ckpt.plan.steps[ckpt.next_step_index];
-            let resolved_args =
-                Self::substitute_value(&step.args_json, &ckpt.bindings, ckpt.last_output.as_ref());
+            let mut remaining_nodes = MAX_SUBSTITUTION_NODES;
+            let resolved_args = Self::substitute_value(
+                &step.args_json,
+                &ckpt.bindings,
+                ckpt.last_output.as_ref(),
+                0,
+                &mut remaining_nodes,
+            )?;
             let args_bytes = serde_json::to_vec(&resolved_args)
                 .map_err(|e| WasmError::GuestTrap(format!("serialize args failed: {e}")))?;
             if args_bytes.len() as u64 > limits.max_heap_bytes {
@@ -255,6 +324,11 @@ impl PtcRuntime for CodemodeRunner {
         if !self.enabled {
             return Err(WasmError::PtcDisabled);
         }
+        validate_ptc_limits(limits)?;
+        if script.len() > MAX_CODEMODE_SCRIPT_BYTES || (script.len() as u64) > limits.max_heap_bytes
+        {
+            return Err(WasmError::MemoryLimitExceeded);
+        }
         let plan: CodemodePlan = serde_json::from_str(script)
             .map_err(|e| WasmError::InvalidModule(format!("invalid CodemodePlan JSON: {e}")))?;
         plan.validate()
@@ -283,6 +357,12 @@ impl PtcRuntime for CodemodeRunner {
         if !self.enabled {
             return Err(WasmError::PtcDisabled);
         }
+        validate_ptc_limits(limits)?;
+        if checkpoint_bytes.len() > MAX_CODEMODE_CHECKPOINT_BYTES
+            || (host_reply_json.len() as u64) > limits.max_heap_bytes
+        {
+            return Err(WasmError::MemoryLimitExceeded);
+        }
         let mut ckpt: CodemodeCheckpoint = serde_json::from_slice(checkpoint_bytes)
             .map_err(|e| WasmError::InvalidModule(format!("invalid checkpoint JSON: {e}")))?;
         if ckpt.session_id != session_id {
@@ -290,14 +370,38 @@ impl PtcRuntime for CodemodeRunner {
                 "checkpoint session_id does not match active session".to_owned(),
             ));
         }
+        ckpt.plan
+            .validate()
+            .map_err(|e| WasmError::UndeclaredCapability(e.to_string()))?;
+        if ckpt.steps_used >= limits.max_instruction_steps {
+            return Ok(PtcOutcome::BudgetExceeded {
+                kind: "instruction_steps".to_owned(),
+            });
+        }
+        if ckpt.host_calls_used >= limits.max_host_calls {
+            return Ok(PtcOutcome::BudgetExceeded {
+                kind: "host_calls".to_owned(),
+            });
+        }
         let step =
             ckpt.plan.steps.get(ckpt.next_step_index).ok_or_else(|| {
                 WasmError::GuestTrap("checkpoint step index out of range".to_owned())
             })?;
+        let expected_call_id = format!("{}:{}", ckpt.plan.plan_id, step.step_id);
+        if ckpt.pending_call_id != expected_call_id {
+            return Err(WasmError::PolicyDenied(
+                "checkpoint pending_call_id mismatch".to_owned(),
+            ));
+        }
         let raw_reply: Value = serde_json::from_slice(host_reply_json)
             .map_err(|e| WasmError::InvalidModule(format!("invalid host reply JSON: {e}")))?;
         let reply_str = serde_json::to_string(&raw_reply)
             .map_err(|e| WasmError::GuestTrap(format!("serialize reply failed: {e}")))?;
+        if (reply_str.len() as u64) > limits.max_heap_bytes {
+            return Ok(PtcOutcome::BudgetExceeded {
+                kind: "heap_bytes".to_owned(),
+            });
+        }
         let (scrubbed, hits) = LinearSecretMatcher::new().redact(&reply_str);
         let reply_val = if hits > 0 {
             serde_json::from_str::<Value>(&scrubbed).unwrap_or(Value::String(scrubbed))
