@@ -16,7 +16,7 @@ pub use actor::{
     HOOK_SILENCE_FALLBACK_NS, HibernationState, ReplayBuffer, VtActorHandle,
     build_stdin_wait_prompt, evaluate_fenced_write,
 };
-pub use images::{InlineImageStore, MAX_SINGLE_IMAGE_BYTES, StoredImage};
+pub use images::{InlineImageStore, MAX_SINGLE_IMAGE_BYTES, MAX_STORED_IMAGES, StoredImage};
 pub use osc::{BoundedOscParser, EscapeGuard, Osc8Verdict, validate_osc8_link};
 #[cfg(unix)]
 pub use server::UnixPtyServer;

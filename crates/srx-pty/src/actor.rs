@@ -1,10 +1,15 @@
 //! Dual-channel status, composer quiescence guard, hibernation, and fenced-write engine.
 
 use crate::{
-    AgentState, FencedWriteOutcome, FencedWriteRequest, FlowControlState, GridSize, PtyError,
-    SeqId, SessionId, StdinWaitPrompt, StdinWaitSource, VtBackend, VtBackendFactory,
-    WRITE_QUEUE_CAP_BYTES,
+    AgentState, FencedWriteOutcome, FencedWriteRequest, FlowControlState, GridSize,
+    MAX_HANDOVER_BLOB_BYTES, MAX_VT_ADVANCE_BYTES, PtyError, SeqId, SessionId, StdinWaitPrompt,
+    StdinWaitSource, VtBackend, VtBackendFactory, WRITE_QUEUE_CAP_BYTES,
 };
+
+const MAX_REPLAY_ENTRIES: usize = 4_096;
+const MAX_PROMPT_EXCERPT_BYTES: usize = 1_024;
+const MAX_SUGGESTED_CHOICES: usize = 16;
+const MAX_SUGGESTED_CHOICE_BYTES: usize = 128;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use std::collections::VecDeque;
 
@@ -49,6 +54,7 @@ impl DualChannelStatus {
     /// Resolves effective state (`hooks > OSC 7501` with `120 s` fallback).
     pub fn effective(&self, now_ns: i64) -> AgentState {
         if let Some((state, last_ns)) = self.hook_state
+            && now_ns >= last_ns
             && now_ns.saturating_sub(last_ns) < HOOK_SILENCE_FALLBACK_NS
         {
             return state;
@@ -70,6 +76,7 @@ impl ComposerGuard {
     pub fn can_inject(&self, now_ns: i64) -> bool {
         self.prompt_empty
             && !self.copy_mode_active
+            && now_ns >= self.last_human_keystroke_ns
             && now_ns.saturating_sub(self.last_human_keystroke_ns) >= COMPOSER_QUIESCENCE_NS
     }
 }
@@ -83,11 +90,16 @@ pub struct HibernationState {
 }
 
 impl HibernationState {
-    /// Compacts idle scrollback bytes into a hibernated state.
+    /// Compacts idle scrollback bytes into a hibernated state (bounded to `MAX_HANDOVER_BLOB_BYTES`).
     pub fn hibernate(&mut self, raw: &[u8]) {
+        let slice = if raw.len() > MAX_HANDOVER_BLOB_BYTES {
+            &raw[raw.len() - MAX_HANDOVER_BLOB_BYTES..]
+        } else {
+            raw
+        };
         self.hibernated = true;
-        self.archived_bytes = raw.len();
-        self.compressed_scrollback = raw.to_vec();
+        self.archived_bytes = slice.len();
+        self.compressed_scrollback = slice.to_vec();
     }
 
     /// Restores scrollback bytes on resume.
@@ -116,12 +128,14 @@ impl ReplayBuffer {
         }
     }
 
-    /// Appends one output chunk and evicts oldest chunks above `cap_bytes`.
+    /// Appends one output chunk and evicts oldest chunks above `cap_bytes` or `MAX_REPLAY_ENTRIES`.
     pub fn push(&mut self, seq_id: SeqId, bytes: Vec<u8>) {
-        if bytes.len() > self.cap_bytes {
+        if bytes.is_empty() || bytes.len() > self.cap_bytes {
             return;
         }
-        while self.total_bytes.saturating_add(bytes.len()) > self.cap_bytes {
+        while self.total_bytes.saturating_add(bytes.len()) > self.cap_bytes
+            || self.entries.len() >= MAX_REPLAY_ENTRIES
+        {
             if let Some((_, old)) = self.entries.pop_front() {
                 self.total_bytes = self.total_bytes.saturating_sub(old.len());
             } else {
@@ -167,6 +181,20 @@ pub fn evaluate_fenced_write(
     }
 }
 
+fn scrub_and_truncate(scrubber: &LinearSecretMatcher, raw: &str, max_bytes: usize) -> String {
+    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let bounded = if cleaned.len() <= max_bytes {
+        cleaned.as_str()
+    } else {
+        let mut end = max_bytes;
+        while !cleaned.is_char_boundary(end) {
+            end -= 1;
+        }
+        &cleaned[..end]
+    };
+    scrubber.redact(bounded).0
+}
+
 /// Builds a `StdinWaitPrompt`, redacting the excerpt whenever `!ECHO` is active.
 pub fn build_stdin_wait_prompt(
     session_id: SessionId,
@@ -181,7 +209,16 @@ pub fn build_stdin_wait_prompt(
     let prompt_excerpt = if !echo_enabled {
         "[REDACTED: password prompt active]".to_owned()
     } else {
-        scrubber.redact(raw_excerpt).0
+        scrub_and_truncate(&scrubber, raw_excerpt, MAX_PROMPT_EXCERPT_BYTES)
+    };
+    let choices = if !echo_enabled {
+        Vec::new()
+    } else {
+        suggested_choices
+            .into_iter()
+            .take(MAX_SUGGESTED_CHOICES)
+            .map(|c| scrub_and_truncate(&scrubber, &c, MAX_SUGGESTED_CHOICE_BYTES))
+            .collect()
     };
     StdinWaitPrompt {
         session_id,
@@ -189,7 +226,7 @@ pub fn build_stdin_wait_prompt(
         detected_ns,
         source,
         prompt_excerpt,
-        suggested_choices,
+        suggested_choices: choices,
     }
 }
 
@@ -264,6 +301,14 @@ impl VtActorHandle {
 
     /// Feeds bytes into the VT actor and returns the new sequence ID.
     pub fn advance(&self, bytes: Vec<u8>) -> Result<SeqId, PtyError> {
+        if bytes.len() > MAX_VT_ADVANCE_BYTES {
+            return Err(PtyError::VtFailure {
+                reason: format!(
+                    "VT advance payload {} bytes exceeds cap {MAX_VT_ADVANCE_BYTES}",
+                    bytes.len()
+                ),
+            });
+        }
         let (reply_tx, reply_rx) = std::sync::mpsc::channel();
         self.tx
             .send(ActorCommand::Advance {

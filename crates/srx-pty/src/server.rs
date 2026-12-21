@@ -3,12 +3,12 @@
 
 use crate::{
     AlacrittyBackendFactory, CMD_ATTACH, CMD_FENCED_WRITE, CMD_KILL_GROUP, CMD_LIST_MANIFESTS,
-    CMD_RESIZE, FencedWriteOutcome, FencedWriteRequest, GridSize, IdempotencyKey, ProtoVersion,
-    PtyError, ReplayBuffer, SeqId, SessionId, SessionManifest, VtActorHandle, VtBackendKind,
-    VtSnapshot, WRITE_QUEUE_CAP_BYTES, WorkspaceGroupId, evaluate_fenced_write,
+    CMD_RESIZE, FencedWriteOutcome, FencedWriteRequest, GridSize, IdempotencyKey, MAX_GRID_COLS,
+    MAX_GRID_ROWS, MAX_VT_ADVANCE_BYTES, ProtoVersion, PtyError, ReplayBuffer, SeqId, SessionId,
+    SessionManifest, VtActorHandle, VtBackendKind, VtSnapshot, WRITE_QUEUE_CAP_BYTES,
+    WorkspaceGroupId, evaluate_fenced_write,
 };
 use serde::{Deserialize, Serialize};
-#[cfg(unix)]
 use sha2::{Digest, Sha256};
 use srx_proto::{
     ClientHello, HandshakeAuth, Ready, ReconnectSecret, RpcEnvelope, ServerHello, SocketPlane,
@@ -41,8 +41,6 @@ pub const MAX_IDEMPOTENCY_KEYS: usize = 128;
 /// Default replay buffer byte cap per VT session (`64 KiB`).
 pub const DEFAULT_REPLAY_CAP_BYTES: usize = 64 * 1024;
 
-const MAX_GRID_COLS: u16 = 512;
-const MAX_GRID_ROWS: u16 = 256;
 #[cfg(unix)]
 const SOCKET_IO_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -89,7 +87,7 @@ struct ManagedVtSession {
     echo_enabled: bool,
     queued_bytes: usize,
     replay: ReplayBuffer,
-    seen_keys: VecDeque<IdempotencyKey>,
+    seen_keys: VecDeque<(IdempotencyKey, [u8; 32], usize)>,
 }
 
 /// Cross-platform workspace-group VT multiplexer state driven by `CMD_*` opcodes.
@@ -140,6 +138,11 @@ impl PtyGroupState {
         if self.shutdown_requested {
             return Err(PtyError::VtFailure {
                 reason: "workspace group is shutting down".to_owned(),
+            });
+        }
+        if req.session_id.0 == [0u8; 16] {
+            return Err(PtyError::VtFailure {
+                reason: "session_id must be non-zero".to_owned(),
             });
         }
         validate_grid(req.cols, req.rows)?;
@@ -220,13 +223,25 @@ impl PtyGroupState {
         let Some(session) = self.sessions.get_mut(&req.session_id.0) else {
             return Err(PtyError::SessionNotFound);
         };
-        if session.queued_bytes.saturating_add(req.payload.len()) > WRITE_QUEUE_CAP_BYTES {
+        if req.payload.len() > MAX_VT_ADVANCE_BYTES
+            || session.queued_bytes.saturating_add(req.payload.len()) > WRITE_QUEUE_CAP_BYTES
+        {
             return Ok(FencedWriteOutcome::BackpressureLimit);
         }
-        if session.seen_keys.contains(&req.idempotency_key) {
-            return Ok(FencedWriteOutcome::Written {
-                bytes: req.payload.len(),
-            });
+        let digest_bytes = Sha256::digest(&req.payload);
+        let mut digest = [0u8; 32];
+        digest.copy_from_slice(&digest_bytes);
+        if let Some((_, prev_digest, orig_len)) = session
+            .seen_keys
+            .iter()
+            .find(|(k, _, _)| *k == req.idempotency_key)
+        {
+            if !bool::from(prev_digest.ct_eq(&digest)) {
+                return Err(PtyError::VtFailure {
+                    reason: "idempotency key reused with different payload".to_owned(),
+                });
+            }
+            return Ok(FencedWriteOutcome::Written { bytes: *orig_len });
         }
         let outcome = evaluate_fenced_write(
             &req,
@@ -243,7 +258,9 @@ impl PtyGroupState {
             if session.seen_keys.len() >= MAX_IDEMPOTENCY_KEYS {
                 let _ = session.seen_keys.pop_front();
             }
-            session.seen_keys.push_back(req.idempotency_key);
+            session
+                .seen_keys
+                .push_back((req.idempotency_key, digest, bytes));
             return Ok(FencedWriteOutcome::Written { bytes });
         }
         Ok(outcome)
@@ -279,7 +296,14 @@ impl PtyGroupState {
     /// Dispatches one decoded `RpcEnvelope` command against this workspace group.
     pub fn dispatch_envelope(&mut self, env: &RpcEnvelope) -> Result<Vec<u8>, PtyError> {
         match env.kind {
-            CMD_LIST_MANIFESTS => encode_manifests(&self.list_manifests()),
+            CMD_LIST_MANIFESTS => {
+                if !env.body_bytes.is_empty() {
+                    return Err(PtyError::VtFailure {
+                        reason: "CMD_LIST_MANIFESTS requires an empty body".to_owned(),
+                    });
+                }
+                encode_manifests(&self.list_manifests())
+            }
             CMD_ATTACH => {
                 let req: AttachSessionRequest =
                     postcard::from_bytes(&env.body_bytes).map_err(|e| PtyError::VtFailure {
@@ -312,6 +336,11 @@ impl PtyGroupState {
                 })
             }
             CMD_KILL_GROUP => {
+                if !env.body_bytes.is_empty() {
+                    return Err(PtyError::VtFailure {
+                        reason: "CMD_KILL_GROUP requires an empty body".to_owned(),
+                    });
+                }
                 let resp = self.kill_group();
                 postcard::to_allocvec(&resp).map_err(|e| PtyError::VtFailure {
                     reason: format!("encode KillGroupResponse failed: {e}"),
@@ -439,10 +468,21 @@ impl UnixPtyServer {
         }
         let hello: ClientHello = postcard::from_bytes(&hello_env.body_bytes)
             .map_err(|_| PtyError::ReconnectAuthFailed)?;
-        if hello.client_nonce == [0u8; 32] {
+        if (hello.plane != SocketPlane::Worker && hello.plane != SocketPlane::Client)
+            || hello.auth != HandshakeAuth::ReconnectChallenge
+            || hello.client_nonce == [0u8; 32]
+            || hello.min_ver.major != hello.max_ver.major
+            || hello.min_ver.minor > hello.max_ver.minor
+        {
             return Err(PtyError::ReconnectAuthFailed);
         }
         let negotiated = negotiate_protocol_version(hello.max_ver, state.shim_version)?;
+        if negotiated.minor < hello.min_ver.minor {
+            return Err(PtyError::ProtocolSkewRejected {
+                daemon: hello.min_ver,
+                shim: state.shim_version,
+            });
+        }
         let daemon_nonce = self.derive_daemon_nonce(&hello.client_nonce);
         let sh = ServerHello {
             negotiated,
@@ -490,6 +530,12 @@ impl UnixPtyServer {
 
         let mut tx_seq = 1u64;
         while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut rx_seq) {
+            if env.proto_version != negotiated {
+                return Err(PtyError::ProtocolSkewRejected {
+                    daemon: env.proto_version,
+                    shim: negotiated,
+                });
+            }
             let resp_body = state.dispatch_envelope(&env)?;
             let resp_env = RpcEnvelope {
                 proto_version: negotiated,
@@ -559,7 +605,19 @@ pub fn verify_reconnect_handshake(
     if hello.client_nonce == [0u8; 32] || *daemon_nonce == [0u8; 32] {
         return Err(PtyError::ReconnectAuthFailed);
     }
+    if hello.min_ver.major != hello.max_ver.major || hello.min_ver.minor > hello.max_ver.minor {
+        return Err(PtyError::ReconnectAuthFailed);
+    }
     let negotiated = negotiate_protocol_version(hello.max_ver, shim_version)?;
+    if negotiated.minor < hello.min_ver.minor {
+        return Err(PtyError::ProtocolSkewRejected {
+            daemon: hello.min_ver,
+            shim: shim_version,
+        });
+    }
+    if ready.negotiated != negotiated {
+        return Err(PtyError::ReconnectAuthFailed);
+    }
     let expected_mac = secret
         .compute_challenge_mac(&hello.client_nonce, daemon_nonce)
         .map_err(|_| PtyError::ReconnectAuthFailed)?;

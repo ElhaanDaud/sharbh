@@ -199,7 +199,11 @@ fn run_soak_cycles(cycles: u32) -> Result<u64, String> {
         let tag = (cycle & 0xFF) as u8;
         let secret = ReconnectSecret::from_bytes([0x42u8 ^ tag; 32]);
         let group_id = WorkspaceGroupId([tag.wrapping_add(1); 16]);
-        let session_id = SessionId([tag.wrapping_add(2); 16]);
+        let mut sid = [tag.wrapping_add(2); 16];
+        if sid == [0u8; 16] {
+            sid[0] = 1;
+        }
+        let session_id = SessionId(sid);
         let mut state = PtyGroupState::new(group_id, "soak.sock", secret);
 
         let attach_env = RpcEnvelope {
@@ -325,65 +329,77 @@ fn run_soak_cycles(cycles: u32) -> Result<u64, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") {
-        print_help();
-        return ExitCode::SUCCESS;
-    }
-    if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("srx-pty {}", env!("CARGO_PKG_VERSION"));
-        return ExitCode::SUCCESS;
-    }
-    if args.iter().any(|a| a == "--self-test") {
-        return match run_self_test() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => {
-                eprintln!("ERROR: {err}");
-                ExitCode::FAILURE
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let group_id = match arg_refs.as_slice() {
+        ["--help"] | ["-h"] => {
+            print_help();
+            return ExitCode::SUCCESS;
+        }
+        ["--version"] | ["-V"] => {
+            println!("srx-pty {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        ["--self-test"] => {
+            return match run_self_test() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(err) => {
+                    eprintln!("ERROR: {err}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        ["--shell-init", name] => {
+            let Some(shell) = ShellKind::parse(name) else {
+                eprintln!("ERROR: unsupported shell '{name}'.");
+                return ExitCode::FAILURE;
+            };
+            print!("{}", generate_shell_init(shell));
+            return ExitCode::SUCCESS;
+        }
+        ["--soak-cycles", raw] => {
+            let Ok(cycles) = raw.parse::<u32>() else {
+                eprintln!("ERROR: invalid --soak-cycles value '{raw}'.");
+                return ExitCode::FAILURE;
+            };
+            return match run_soak_cycles(cycles) {
+                Ok(ops) => {
+                    let payload = serde_json::json!({
+                        "surface": "srx-pty",
+                        "cycles": cycles,
+                        "ops": ops,
+                        "passed": true,
+                    });
+                    println!("{payload}");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("ERROR: {err}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        [] => "0000000000000000",
+        ["--group-id", id] => {
+            if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                eprintln!("ERROR: --group-id must be 1..=64 ASCII hex digits.");
+                return ExitCode::FAILURE;
             }
-        };
-    }
-    if args.first().map(String::as_str) == Some("--shell-init") {
-        let Some(name) = args.get(1) else {
-            eprintln!("ERROR: missing shell name after --shell-init.");
+            id
+        }
+        _ => {
+            eprintln!("ERROR: invalid arguments. Run `srx-pty --help` for usage.");
             return ExitCode::FAILURE;
-        };
-        let Some(shell) = ShellKind::parse(name) else {
-            eprintln!("ERROR: unsupported shell '{name}'.");
-            return ExitCode::FAILURE;
-        };
-        print!("{}", generate_shell_init(shell));
-        return ExitCode::SUCCESS;
-    }
-    if let Some(pos) = args.iter().position(|a| a == "--soak-cycles") {
-        let Some(raw) = args.get(pos + 1) else {
-            eprintln!("ERROR: missing value for --soak-cycles.");
-            return ExitCode::FAILURE;
-        };
-        let Ok(cycles) = raw.parse::<u32>() else {
-            eprintln!("ERROR: invalid --soak-cycles value '{raw}'.");
-            return ExitCode::FAILURE;
-        };
-        return match run_soak_cycles(cycles) {
-            Ok(ops) => {
-                println!(
-                    "{{\"surface\":\"srx-pty\",\"cycles\":{cycles},\"ops\":{ops},\"passed\":true}}"
-                );
-                ExitCode::SUCCESS
-            }
-            Err(err) => {
-                eprintln!("ERROR: {err}");
-                ExitCode::FAILURE
-            }
-        };
-    }
-    let group_id = parse_flag(&args, "--group-id").unwrap_or_else(|| "0000000000000000".to_owned());
+        }
+    };
     #[cfg(unix)]
-    match srx_pty_sys::format_socket_path(&group_id) {
+    match srx_pty_sys::format_socket_path(group_id) {
         Ok(sock) => {
-            println!(
-                "{{\"status\":\"ready\",\"group_id\":\"{group_id}\",\"socket\":\"{}\"}}",
-                sock.display()
-            );
+            let payload = serde_json::json!({
+                "status": "ready",
+                "group_id": group_id,
+                "socket": sock.display().to_string(),
+            });
+            println!("{payload}");
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -392,12 +408,14 @@ fn main() -> ExitCode {
         }
     }
     #[cfg(windows)]
-    match srx_pty_sys::format_socket_path(&group_id) {
+    match srx_pty_sys::format_socket_path(group_id) {
         Ok(sock) => {
-            println!(
-                "{{\"status\":\"ready\",\"group_id\":\"{group_id}\",\"pipe\":\"{}\"}}",
-                sock.display()
-            );
+            let payload = serde_json::json!({
+                "status": "ready",
+                "group_id": group_id,
+                "pipe": sock.display().to_string(),
+            });
+            println!("{payload}");
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -405,15 +423,4 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-fn parse_flag(args: &[String], flag: &str) -> Option<String> {
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == flag {
-            return args.get(i + 1).cloned();
-        }
-        i += 1;
-    }
-    None
 }

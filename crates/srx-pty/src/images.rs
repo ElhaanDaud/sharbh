@@ -77,7 +77,7 @@ impl InlineImageStore {
             }
         }
         let id = self.next_id;
-        self.next_id = self.next_id.saturating_add(1);
+        self.next_id = self.next_id.checked_add(1).ok_or("image_id_exhausted")?;
         self.total_bytes = self.total_bytes.saturating_add(len);
         self.entries.push_back(StoredImage {
             id,

@@ -32,6 +32,15 @@ pub const WRITE_QUEUE_CAP_BYTES: usize = 16 * 1024 * 1024;
 /// Per-session `DA`/`DSR` reply buffer cap (`4 KiB`).
 pub const DA_DSR_REPLY_CAP_BYTES: usize = 4_096;
 
+/// Maximum terminal grid columns accepted by `srx-pty`.
+pub const MAX_GRID_COLS: u16 = 512;
+
+/// Maximum terminal grid rows accepted by `srx-pty`.
+pub const MAX_GRID_ROWS: u16 = 256;
+
+/// Maximum byte slice accepted per `VtActorHandle::advance` or `fenced_write` call (`64 KiB`).
+pub const MAX_VT_ADVANCE_BYTES: usize = 64 * 1024;
+
 /// Normative `srx-pty` RPC command kinds (`RpcEnvelope::kind`).
 pub const CMD_HELLO: u16 = 0x0001;
 pub const CMD_LIST_MANIFESTS: u16 = 0x0002;
@@ -93,7 +102,7 @@ pub struct ParseOutcome {
 
 /// Semantic prompt and command boundary markers (`OSC 133` / `OSC 633`).
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "mark", rename_all = "snake_case")]
+#[serde(tag = "mark", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Osc133Mark {
     PromptStart,
     CommandStart,
@@ -116,7 +125,7 @@ pub enum AgentState {
 
 /// Parsed, length-capped OSC event emitted by the VT actor.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum OscEvent {
     Prompt133 {
         seq_id: SeqId,
@@ -170,7 +179,7 @@ pub struct FencedWriteRequest {
 
 /// Outcome of a `CMD_FENCED_WRITE` operation.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "result", rename_all = "snake_case")]
+#[serde(tag = "result", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FencedWriteOutcome {
     Written {
         bytes: usize,
@@ -209,7 +218,7 @@ pub struct SshSplitContext {
 
 /// Backing store for a read-only scrollback-to-editor handoff.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ScrollbackBacking {
     SealedCas { digest: Sha384Digest },
     TempFd { mode_octal: u16 },
@@ -309,7 +318,7 @@ impl FlowControlState {
 
 /// Structured error codes returned across `srx-pty` IPC.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Error)]
-#[serde(tag = "code", rename_all = "snake_case")]
+#[serde(tag = "code", rename_all = "snake_case", deny_unknown_fields)]
 pub enum PtyError {
     #[error("protocol major mismatch: daemon={daemon:?}, shim={shim:?}")]
     ProtocolMajorMismatch {

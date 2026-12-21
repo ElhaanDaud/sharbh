@@ -1,9 +1,21 @@
 //! `VtBackend` actor-owned trait, `VtBackendFactory`, and `alacritty_terminal` backend.
 
 use crate::{
-    BoundedOscParser, ByteOffset, GridSize, MAX_HANDOVER_BLOB_BYTES, ParseOutcome, PtyError, SeqId,
-    VtBackendKind, VtSnapshot,
+    BoundedOscParser, ByteOffset, GridSize, MAX_GRID_COLS, MAX_GRID_ROWS, MAX_HANDOVER_BLOB_BYTES,
+    ParseOutcome, PtyError, SeqId, VtBackendKind, VtSnapshot,
 };
+
+fn validate_grid_size(size: GridSize) -> Result<(), PtyError> {
+    if size.cols == 0 || size.cols > MAX_GRID_COLS || size.rows == 0 || size.rows > MAX_GRID_ROWS {
+        return Err(PtyError::VtFailure {
+            reason: format!(
+                "grid size {}x{} out of bounds (1..={MAX_GRID_COLS} x 1..={MAX_GRID_ROWS})",
+                size.cols, size.rows
+            ),
+        });
+    }
+    Ok(())
+}
 use alacritty_terminal::Term;
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
@@ -74,9 +86,10 @@ impl VtBackendFactory for AlacrittyBackendFactory {
     type Backend = AlacrittyVtBackend;
 
     fn build(self, size: GridSize) -> Result<Self::Backend, PtyError> {
+        validate_grid_size(size)?;
         let dims = TermDims {
-            cols: usize::from(size.cols.max(1)),
-            lines: usize::from(size.rows.max(1)),
+            cols: usize::from(size.cols),
+            lines: usize::from(size.rows),
         };
         let term = Term::new(TermConfig::default(), &dims, NoopListener);
         Ok(AlacrittyVtBackend {
@@ -112,9 +125,10 @@ impl VtBackend for AlacrittyVtBackend {
     }
 
     fn resize(&mut self, size: GridSize) -> Result<VtSnapshot, PtyError> {
+        validate_grid_size(size)?;
         let dims = TermDims {
-            cols: usize::from(size.cols.max(1)),
-            lines: usize::from(size.rows.max(1)),
+            cols: usize::from(size.cols),
+            lines: usize::from(size.rows),
         };
         self.term.resize(dims);
         self.size = size;
@@ -171,7 +185,31 @@ impl VtBackend for AlacrittyVtBackend {
         let snap: VtSnapshot = postcard::from_bytes(blob).map_err(|e| PtyError::VtFailure {
             reason: e.to_string(),
         })?;
-        let _ = self.resize(snap.size)?;
+        validate_grid_size(snap.size)?;
+        if snap.visible_lines.len() > usize::from(snap.size.rows)
+            || snap.cursor_col > snap.size.cols
+            || snap.cursor_row > snap.size.rows
+        {
+            return Err(PtyError::VtFailure {
+                reason: "handover snapshot dimensions or cursor out of bounds".to_owned(),
+            });
+        }
+        if snap
+            .visible_lines
+            .iter()
+            .any(|line| line.chars().any(char::is_control))
+        {
+            return Err(PtyError::VtFailure {
+                reason: "handover snapshot contains forbidden control characters".to_owned(),
+            });
+        }
+        let dims = TermDims {
+            cols: usize::from(snap.size.cols),
+            lines: usize::from(snap.size.rows),
+        };
+        self.term = Term::new(TermConfig::default(), &dims, NoopListener);
+        self.processor = Processor::new();
+        self.size = snap.size;
         self.seq_id = snap.seq_id;
         for (idx, line) in snap.visible_lines.iter().enumerate() {
             if idx > 0 {

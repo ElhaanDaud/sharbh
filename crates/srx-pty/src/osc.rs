@@ -27,9 +27,14 @@ const MAX_OSC7577_RESUME_ID_BYTES: usize = 256;
 
 /// Validates an `OSC 8` hyperlink target URI and visible label.
 pub fn validate_osc8_link(uri: &str, visible_label: &str) -> Osc8Verdict {
+    if visible_label.len() > MAX_OSC_PAYLOAD_BYTES {
+        return Osc8Verdict::Blocked("uri_too_long");
+    }
     let trimmed = uri.trim();
+    if trimmed.len() > MAX_OSC8_URI_BYTES {
+        return Osc8Verdict::Blocked("uri_too_long");
+    }
     if trimmed.is_empty()
-        || trimmed.len() > MAX_OSC8_URI_BYTES
         || trimmed.contains('\\')
         || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
     {
@@ -166,21 +171,42 @@ impl EscapeGuard {
 
     /// Blocks `OSC 52;?` reads permanently and gates writes by `allow_osc52_write` (`64 KiB` cap).
     pub fn allow_osc52(&self, payload: &str) -> bool {
-        let trimmed = payload.trim();
-        if trimmed == "?"
-            || trimmed
-                .split_once(';')
-                .is_some_and(|(_, d)| d.trim() == "?")
+        if !self.allow_osc52_write || payload.len() > 65_536 {
+            return false;
+        }
+        if payload.contains('\x1b') || payload.contains('\x07') || payload.contains('\0') {
+            return false;
+        }
+        let Some((target, data)) = payload.split_once(';') else {
+            return false;
+        };
+        if !target
+            .trim()
+            .bytes()
+            .all(|b| matches!(b, b'c' | b'p' | b'q' | b's' | b'0'..=b'7'))
         {
             return false;
         }
-        self.allow_osc52_write && payload.len() <= 65_536
+        if data.split(';').any(|seg| seg.trim().starts_with('?')) {
+            return false;
+        }
+        data.trim()
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
     }
 
-    /// Rejects information-leak queries (`CSI 20/21t`, `DECRQSS`, `XTGETTCAP`, `OSC 10/11/12`).
+    /// Rejects information-leak queries (`CSI 14/16/18/19/20/21t`, `DECRQSS`, `XTGETTCAP`, `OSC 4/10..19`).
     pub fn is_blocked_query(seq: &str) -> bool {
-        if seq.contains("[20t")
+        if seq.contains("[14t")
+            || seq.contains("[16t")
+            || seq.contains("[18t")
+            || seq.contains("[19t")
+            || seq.contains("[20t")
             || seq.contains("[21t")
+            || seq.contains("\u{009B}14t")
+            || seq.contains("\u{009B}16t")
+            || seq.contains("\u{009B}18t")
+            || seq.contains("\u{009B}19t")
             || seq.contains("\u{009B}20t")
             || seq.contains("\u{009B}21t")
             || seq.contains("P$q")
@@ -195,11 +221,18 @@ impl EscapeGuard {
             .or_else(|| seq.strip_prefix('\u{009D}'))
             .or_else(|| seq.strip_prefix(']'))
             .unwrap_or(seq);
-        if let Some((code, rest)) = osc_body.split_once(';')
-            && matches!(code.trim(), "10" | "11" | "12")
-            && rest.split(';').any(|param| param.trim() == "?")
-        {
-            return true;
+        if let Some((code, rest)) = osc_body.split_once(';') {
+            let trimmed_code = code.trim();
+            if matches!(
+                trimmed_code,
+                "10" | "11" | "12" | "13" | "14" | "15" | "16" | "17" | "18" | "19"
+            ) && rest.split(';').any(|param| param.trim().starts_with('?'))
+            {
+                return true;
+            }
+            if trimmed_code == "4" && rest.split(';').any(|param| param.trim().starts_with('?')) {
+                return true;
+            }
         }
         false
     }
@@ -264,12 +297,17 @@ impl BoundedOscParser {
     }
 
     fn parse_osc7501(&mut self, body: &str, seq_id: SeqId) -> Option<OscEvent> {
+        if self.session_cookie == [0u8; 16] {
+            self.dropped_unauth_7501 = self.dropped_unauth_7501.saturating_add(1);
+            return None;
+        }
         let mut parts = body.splitn(3, ';');
         let cookie_hex = parts.next()?;
         let state_str = parts.next()?;
-        let detail = parts
-            .next()
-            .map(|d| sanitize_osc_text(&self.scrubber.redact(d).0));
+        let detail = parts.next().map(|d| {
+            let cleaned = sanitize_osc_text(d);
+            self.scrubber.redact(&truncate_utf8(&cleaned, 512)).0
+        });
 
         let cookie_bytes = decode_hex_16(cookie_hex)?;
         if !bool::from(cookie_bytes.ct_eq(&self.session_cookie)) {
@@ -294,12 +332,16 @@ impl BoundedOscParser {
     }
 
     fn parse_osc7577(&mut self, body: &str, seq_id: SeqId) -> Option<OscEvent> {
+        if self.hmac_key == [0u8; 32] {
+            self.dropped_unauth_7577 = self.dropped_unauth_7577.saturating_add(1);
+            return None;
+        }
         let (resume_id, mac_hex) = body.split_once(';')?;
         if resume_id.is_empty()
             || resume_id.len() > MAX_OSC7577_RESUME_ID_BYTES
             || resume_id
                 .chars()
-                .any(|c| c.is_control() || is_bidi_control(c))
+                .any(|c| c.is_control() || c.is_whitespace() || is_bidi_control(c))
         {
             self.dropped_unauth_7577 = self.dropped_unauth_7577.saturating_add(1);
             return None;
@@ -366,6 +408,8 @@ impl BoundedOscParser {
                     {
                         events.push(ev);
                     }
+                } else if input.len().saturating_sub(start) > MAX_OSC_PAYLOAD_BYTES {
+                    self.truncated_osc_count = self.truncated_osc_count.saturating_add(1);
                 }
                 i = next;
                 continue;
@@ -398,17 +442,37 @@ fn parse_osc133(body: &str, seq_id: SeqId, command_offset: ByteOffset) -> Option
 }
 
 fn parse_osc7(body: &str, seq_id: SeqId) -> Option<OscEvent> {
-    let clean: String = body
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(1024)
-        .collect();
-    if clean.is_empty() || contains_bidi_control(&clean) {
+    if body.is_empty()
+        || body.len() > 1024
+        || body.chars().any(char::is_control)
+        || contains_bidi_control(body)
+        || body.contains('\\')
+    {
+        return None;
+    }
+    let path_valid = if body
+        .get(..7)
+        .is_some_and(|p| p.eq_ignore_ascii_case("file://"))
+    {
+        let rest = &body[7..];
+        if let Some(slash_idx) = rest.find('/') {
+            let authority = &rest[..slash_idx];
+            let path_part = &rest[slash_idx..];
+            let path_only = path_part.split(['?', '#']).next().unwrap_or(path_part);
+            (authority.is_empty() || authority.eq_ignore_ascii_case("localhost"))
+                && !path_only.split('/').any(|s| s == "..")
+        } else {
+            false
+        }
+    } else {
+        body.starts_with('/') && !body.split('/').any(|s| s == "..")
+    };
+    if !path_valid {
         return None;
     }
     Some(OscEvent::WorkingDir7 {
         seq_id,
-        path: clean,
+        path: body.to_owned(),
     })
 }
 
