@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **A2A** (Linux Foundation)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `a2aproject/A2A` | SPDX `Apache-2.0` | release `v1.0.1` | stars `27,010` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `a2aproject/A2A` | SPDX `Apache-2.0` | release `v1.0.1` | stars `27,029` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

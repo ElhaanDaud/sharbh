@@ -6,7 +6,7 @@
 * **Language / Stack:** Pure **Rust** async SQL toolkit + compile-time checked `query!` macros + `sqlx-cli` (PostgreSQL, MySQL, SQLite)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `transact-rs/sqlx` | SPDX `Apache-2.0` | release `v0.9.1` | stars `17,884` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `transact-rs/sqlx` | SPDX `Apache-2.0` | release `v0.9.1` | stars `17,887` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

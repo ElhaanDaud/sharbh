@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede** *(clean-room deliver `<1k`-token minimal mode, branchable session trees, and cache-safe compaction in pure Rust; optional `pi-acp` escape hatch)*
 * **Source Entry:** **Pi** (`earendil-works/pi`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `earendil-works/pi` | SPDX `MIT` | release `v1.10.0` | stars `127,827` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `earendil-works/pi` | SPDX `MIT` | release `v1.10.0` | stars `127,972` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

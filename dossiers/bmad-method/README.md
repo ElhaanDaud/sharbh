@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **BMAD-Method** (`bmad-code-org/BMAD-METHOD`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `bmad-code-org/BMAD-METHOD` | SPDX `NOASSERTION` | release `v7.2.1` | stars `57,047` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `bmad-code-org/BMAD-METHOD` | SPDX `NOASSERTION` | release `v7.2.1` | stars `57,108` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

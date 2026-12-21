@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Graphiti** (`getzep/graphiti`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `getzep/graphiti` | SPDX `Apache-2.0` | release `v1.0.1` | stars `33,689` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `getzep/graphiti` | SPDX `Apache-2.0` | release `v1.0.1` | stars `33,724` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenCode Auth Rotation Plugins and Core Audit**
 <!-- srx:research:start -->
-* **Verified Snapshot:** local audit `opencode v2.6.4` (`MIT`) + ecosystem rotation plugins (`opencode-balancer`, `opencode-failover`, `opencode-antigravity-auth`) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `anomalyco/opencode` | SPDX `MIT` | release `v2.6.6` | stars `234,930` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

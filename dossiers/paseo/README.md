@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`paseo`** (`getpaseo/paseo`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `getpaseo/paseo` | SPDX `NOASSERTION` | release `v0.22.1` | stars `28,470` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `getpaseo/paseo` | SPDX `NOASSERTION` | release `v0.22.2` | stars `28,546` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

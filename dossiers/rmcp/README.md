@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`rmcp`** (`modelcontextprotocol/rust-sdk`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `modelcontextprotocol/rust-sdk` | SPDX `NOASSERTION` | release `rmcp-v3.16.0` | stars `4,259` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `modelcontextprotocol/rust-sdk` | SPDX `NOASSERTION` | release `rmcp-v3.16.0` | stars `4,264` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

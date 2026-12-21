@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`centaur`** (`paradigmxyz/centaur`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `paradigmxyz/centaur` | SPDX `NOASSERTION` | release `v2026.12.18` | stars `1,498` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `paradigmxyz/centaur` | SPDX `NOASSERTION` | release `v2026.12.18` | stars `1,501` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

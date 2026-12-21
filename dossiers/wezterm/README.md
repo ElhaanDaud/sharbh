@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`wezterm-mux-server`, `wezterm-term`, `portable-pty`, `wgpu`/OpenGL, **Lua 5.4** config, `rcgen` TLS PKI)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `wezterm/wezterm` | SPDX `NOASSERTION` | release `20240203-110809-5046fc22` | stars `29,947` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `wezterm/wezterm` | SPDX `NOASSERTION` | release `20240203-110809-5046fc22` | stars `29,973` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Context Mode (`mksglu/context-mode`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mksglu/context-mode` | SPDX `NOASSERTION` | release `v2.2.22` | stars `42,988` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mksglu/context-mode` | SPDX `NOASSERTION` | release `v2.2.23` | stars `43,508` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

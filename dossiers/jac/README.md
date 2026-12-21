@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Jac** (`jaseci-labs/jac`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `jaseci-labs/jac` | SPDX `MIT` | release `v0.40.4` | stars `950` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `jaseci-labs/jac` | SPDX `MIT` | release `v0.40.4` | stars `950` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

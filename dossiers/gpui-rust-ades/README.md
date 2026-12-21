@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source / Distribution:** [sheprd-labs/sheprd](https://github.com/sheprd-labs/sheprd) | [gentleman-programming/gentle-shell-gpui](https://github.com/gentleman-programming/gentle-shell-gpui) | [bytesbay/pi-gpui](https://github.com/bytesbay/pi-gpui) | [joordih/krad-ade](https://github.com/joordih/krad-ade)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `44` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `sheprd-labs/sheprd` | SPDX `Apache-2.0` | release `v20261220.350` | stars `2,475` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

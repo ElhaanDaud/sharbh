@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **mprocs** (`pvolok/mprocs`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `pvolok/dekit` | SPDX `MIT` | release `v0.12.0` | stars `2,857` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `pvolok/dekit` | SPDX `MIT` | release `v0.12.0` | stars `2,857` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

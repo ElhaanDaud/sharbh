@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **GitHub Spec Kit** (`github/spec-kit`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `github/spec-kit` | SPDX `MIT` | release `v1.5.1` | stars `156,316` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `github/spec-kit` | SPDX `MIT` | release `v1.5.1` | stars `156,440` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

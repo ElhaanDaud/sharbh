@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **TruffleHog** (`trufflesecurity/trufflehog`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `trufflesecurity/trufflehog` | SPDX `AGPL-3.0` | release `v3.100.2` | stars `30,232` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `trufflesecurity/trufflehog` | SPDX `AGPL-3.0` | release `v3.100.2` | stars `30,255` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

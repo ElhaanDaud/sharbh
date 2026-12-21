@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **SuperPlane** (`superplanehq/superplane`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `superplanehq/superplane` | SPDX `NOASSERTION` | release `runner/v0.7.1` | stars `10,606` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `superplanehq/superplane` | SPDX `NOASSERTION` | release `v1.2.0` | stars `10,615` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

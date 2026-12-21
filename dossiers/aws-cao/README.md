@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`aws-cao`** (`awslabs/cli-agent-orchestrator`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `awslabs/cli-agent-orchestrator` | SPDX `Apache-2.0` | release `v2.6.0` | stars `1,987` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `awslabs/cli-agent-orchestrator` | SPDX `Apache-2.0` | release `v2.6.0` | stars `2,003` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

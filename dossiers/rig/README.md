@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Rig** (`0xPlaygrounds/rig`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `0xPlaygrounds/rig` | SPDX `MIT` | release `v0.47.2` | stars `9,496` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `0xPlaygrounds/rig` | SPDX `MIT` | release `v0.47.2` | stars `9,510` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

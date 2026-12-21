@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Dependabot (`dependabot-core`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `dependabot/dependabot-core` | SPDX `MIT` | release `v0.409.0` | stars `5,911` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `dependabot/dependabot-core` | SPDX `MIT` | release `v0.409.0` | stars `5,911` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

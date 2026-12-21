@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Fire** (`justrach/firelang`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `justrach/firelang` | SPDX `MIT` | release `v0.0.3.9` | stars `113` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `justrach/firelang` | SPDX `MIT` | release `v0.0.3.12` | stars `114` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

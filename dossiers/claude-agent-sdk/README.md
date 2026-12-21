@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Claude Agent SDK** (`anthropics/claude-agent-sdk-python`, `anthropics/claude-agent-sdk-typescript`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anthropics/claude-agent-sdk-python` | SPDX `MIT` | release `v0.2.200` | stars `8,828` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anthropics/claude-agent-sdk-python` | SPDX `MIT` | release `v0.2.200` | stars `8,833` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

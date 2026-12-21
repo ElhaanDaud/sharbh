@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (fullscreen mouse-interactive TUI pager, CLI harness, ACP server, MCP client)
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `xai-org/grok-build` | SPDX `Apache-2.0` | stars `28,333` | release `v0.96.0` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `xai-org/grok-build` | SPDX `Apache-2.0` | stars `28,344` | pushed `2026-09-29` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

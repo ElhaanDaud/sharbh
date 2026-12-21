@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Doom Emacs (`doomemacs/core`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `doomemacs/core` | SPDX `MIT` | release `v2.2.4` | stars `22,871` | pushed `2026-12-12` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `doomemacs/core` | SPDX `MIT` | release `v2.2.4` | stars `22,874` | pushed `2026-12-12` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

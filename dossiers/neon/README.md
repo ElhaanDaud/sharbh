@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Neon** (`neon`, `mcp-server-neon`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `neondatabase/neon` | SPDX `Apache-2.0` | release `release-proxy-8853` | stars `23,534` | pushed `2026-08-31` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `neondatabase/neon` | SPDX `Apache-2.0` | release `release-proxy-8853` | stars `23,538` | pushed `2026-08-31` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

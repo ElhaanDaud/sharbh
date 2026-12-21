@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`raijin`** (`raijin-hq/raijin`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `raijin-hq/raijin` | stars `4` | pushed `2026-04-22` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `raijin-hq/raijin` | stars `4` | pushed `2026-04-22` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

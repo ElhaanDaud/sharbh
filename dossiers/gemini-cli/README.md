@@ -6,7 +6,7 @@
 * **Language / Stack:** **TypeScript / Node 22** + multi-stage container sandbox + `MCP` client + `ACP` stdio server
 * **Sharbh Verdict:** **Interop**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `google-gemini/gemini-cli` | SPDX `Apache-2.0` | release `v0.74.1` | stars `110,112` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `google-gemini/gemini-cli` | SPDX `Apache-2.0` | release `v0.74.1` | stars `110,149` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

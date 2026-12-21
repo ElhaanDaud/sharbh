@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** + **Tauri 2** (optional Electron Linux shell) + **React 19** / TypeScript / Zustand + **xterm.js** + **SQLite** + embedded HTTPS web server
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `vlinx-io/VelaTerm` | SPDX `MIT` | release `v0.3.10` | stars `382` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `vlinx-io/VelaTerm` | SPDX `MIT` | release `v0.3.11` | stars `381` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

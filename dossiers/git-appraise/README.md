@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`git-appraise`** (`google/git-appraise`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `google/git-appraise` | SPDX `Apache-2.0` | release `v0.7` | stars `5,332` | pushed `2023-08-12` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `google/git-appraise` | SPDX `Apache-2.0` | release `v0.7` | stars `5,332` | pushed `2023-08-12` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`kaku`** (`tw93/Kaku`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `tw93/Kaku` | SPDX `MIT` | stars `6,315` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `tw93/Kaku` | SPDX `MIT` | release `V0.33.0` | stars `6,320` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

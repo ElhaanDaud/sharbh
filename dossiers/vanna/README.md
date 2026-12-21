@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Vanna** (`vanna-ai/vanna`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `vanna-ai/vanna` | SPDX `MIT` | release `v2.0.2` | stars `23,771` | pushed `2026-02-02` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `vanna-ai/vanna` | SPDX `MIT` | release `v2.0.2` | stars `23,768` | pushed `2026-02-02` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

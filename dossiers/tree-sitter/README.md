@@ -6,7 +6,7 @@
 * **Language / Stack:** Dependency-free **C11** runtime + **Rust** CLI/bindings + Lisp-like query DSL + optional `wasmtime-c-api` dynamic grammar loader
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `tree-sitter/tree-sitter` | SPDX `MIT` | release `v0.27.3` | stars `27,809` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `tree-sitter/tree-sitter` | SPDX `MIT` | release `v0.27.3` | stars `27,823` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **agtx** (`fynnfluegge/agtx`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `fynnfluegge/agtx` | SPDX `Apache-2.0` | release `v1.0.7` | stars `1,770` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `fynnfluegge/agtx` | SPDX `Apache-2.0` | release `v1.0.7` | stars `1,770` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

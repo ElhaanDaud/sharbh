@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`genai`** (`jeremychone/rust-genai`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `jeremychone/rust-genai` | SPDX `Apache-2.0` | release `vid-0060-start` | stars `975` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `jeremychone/rust-genai` | SPDX `Apache-2.0` | release `vid-0060-start` | stars `979` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **LiveKit Agents**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `livekit/agents` | SPDX `Apache-2.0` | release `livekit-agents@1.9.6` | stars `15,834` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `livekit/agents` | SPDX `Apache-2.0` | release `livekit-agents@1.9.6` | stars `15,934` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

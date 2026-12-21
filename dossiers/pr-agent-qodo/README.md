@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **PR-Agent / Qodo** (`The-PR-Agent/pr-agent`, fka `Codium-ai/pr-agent` / `qodo-ai/pr-agent`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `The-PR-Agent/pr-agent` | SPDX `MIT` | release `v0.51.0` | stars `17,159` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `The-PR-Agent/pr-agent` | SPDX `MIT` | release `v0.51.0` | stars `17,170` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

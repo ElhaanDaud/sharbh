@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Kitty** (`kovidgoyal/kitty`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `kovidgoyal/kitty` | SPDX `GPL-3.0` | release `v0.51.1` | stars `36,151` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `kovidgoyal/kitty` | SPDX `GPL-3.0` | release `v0.51.1` | stars `36,166` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

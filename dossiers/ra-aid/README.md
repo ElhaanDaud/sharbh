@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **RA.Aid** (`ai-christianson/RA.Aid`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ai-christianson/RA.Aid` | SPDX `Apache-2.0` | release `v0.30.2` | stars `2,223` | pushed `2026-01-30` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ai-christianson/RA.Aid` | SPDX `Apache-2.0` | release `v0.30.2` | stars `2,223` | pushed `2026-01-30` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

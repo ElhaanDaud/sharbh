@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **NanoClaw** (`qwibitai/nanoclaw`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `nanocoai/nanoclaw` | SPDX `MIT` | release `v2026.11.0` | stars `31,322` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `nanocoai/nanoclaw` | SPDX `MIT` | release `v2026.11.0` | stars `31,334` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

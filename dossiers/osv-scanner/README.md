@@ -6,7 +6,7 @@
 * **Language / Stack:** **Go** (`OSV-Scanner V2` backed by **`OSV-Scalibr`** extraction engine, OSV schema, CycloneDX SBOM, `deps.dev` API)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `google/osv-scanner` | SPDX `Apache-2.0` | release `v2.8.0` | stars `11,833` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `google/osv-scanner` | SPDX `Apache-2.0` | release `v2.8.0` | stars `11,842` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

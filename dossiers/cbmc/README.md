@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **CBMC** (`diffblue/cbmc`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `diffblue/cbmc` | SPDX `NOASSERTION` | release `cbmc-6.11.0` | stars `1,211` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `diffblue/cbmc` | SPDX `NOASSERTION` | release `cbmc-6.11.0` | stars `1,214` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

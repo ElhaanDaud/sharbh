@@ -7,7 +7,7 @@
 * **Source / Distribution:** [hungnguyenthac/rem-graph](https://github.com/hungnguyenthac/rem-graph) | [amaar-mc/wit](https://github.com/amaar-mc/wit) | [clash-sh/clash](https://github.com/clash-sh/clash) | [rohansx/workz](https://github.com/rohansx/workz)
 * **Scope:** 11 repositories for worktree isolation, conflict guards, branch-scoped code graphs, and agent messaging
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `11` repositories (`MIT / Apache-2.0` + unverified harvest entries) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `HungNguyenThac/rem-graph` | SPDX `MIT` | release `v1.1.0` | stars `47` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

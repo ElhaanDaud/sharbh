@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Gitleaks** (`gitleaks/gitleaks`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `gitleaks/gitleaks` | SPDX `MIT` | release `v8.30.1` | stars `31,955` | pushed `2026-12-09` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `gitleaks/gitleaks` | SPDX `MIT` | release `v8.30.1` | stars `31,980` | pushed `2026-12-09` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

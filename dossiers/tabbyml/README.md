@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **TabbyML** (`TabbyML/tabby`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `TabbyML/tabby` | SPDX `NOASSERTION` | release `v0.32.0` | stars `33,922` | pushed `2026-06-30` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `TabbyML/tabby` | SPDX `NOASSERTION` | release `v0.32.0` | stars `33,920` | pushed `2026-06-30` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

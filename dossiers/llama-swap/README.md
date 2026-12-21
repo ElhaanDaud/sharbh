@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`llama-swap`** (`mostlygeek/llama-swap`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mostlygeek/llama-swap` | SPDX `MIT` | release `v285` | stars `6,548` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mostlygeek/llama-swap` | SPDX `MIT` | release `v285` | stars `6,564` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

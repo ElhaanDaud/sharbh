@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source / Distribution:** [kdlbs/kandev](https://github.com/kdlbs/kandev) | [RunMaestro/Maestro](https://github.com/RunMaestro/Maestro) | [simion/termic](https://github.com/simion/termic) | [cortexapps/engrams](https://github.com/cortexapps/engrams)
 <!-- srx:research:start -->
-* **Verified Snapshot:** quarantined umbrella `92` repositories (`AGPL/GPL/LGPL/MPL/FSL/BUSL/BSL/Commons Clause` + archived) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `kdlbs/kandev` | SPDX `AGPL-3.0` | release `v0.109.0` | stars `1,316` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Canario**
 <!-- srx:research:start -->
-* **Verified Snapshot:** source `Canario` (macOS Apple Silicon, Rio lineage; closed-source Aug 2026) | license `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `raphamorim/rio` | SPDX `MIT` | release `v0.5.32` | stars `7,837` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

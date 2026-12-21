@@ -6,7 +6,7 @@
 * **Language / Stack:** **C++** ONNX Runtime core + stable **C API** + official **Rust bindings** (`sherpa-rs` / `rust-api-examples`) across CPU, CoreML, CUDA, TensorRT, OpenVINO, and NNAPI
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `k2-fsa/sherpa-onnx` | SPDX `Apache-2.0` | release `v2.0.4` | stars `16,727` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `k2-fsa/sherpa-onnx` | SPDX `Apache-2.0` | release `v2.0.4` | stars `16,752` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

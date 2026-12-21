@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Zoekt**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `sourcegraph/zoekt` | SPDX `Apache-2.0` | stars `2,149` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `sourcegraph/zoekt` | SPDX `Apache-2.0` | stars `2,151` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`Axum` + `Tokio` + `SQLite` metadata + filesystem append-only logs) + **React** / TypeScript frontend (`npx vibe-kanban@latest`)
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `BloopAI/vibe-kanban` | SPDX `Apache-2.0` | release `v0.1.48.1796459290` | stars `29,060` | pushed `2026-12-05` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `BloopAI/vibe-kanban` | SPDX `Apache-2.0` | release `v0.1.48.1796459290` | stars `29,065` | pushed `2026-12-05` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

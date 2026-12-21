@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`proptest` / `cargo-fuzz`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `proptest-rs/proptest` | SPDX `Apache-2.0` | release `0.9.6` | stars `2,335` | pushed `2026-10-10` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `proptest-rs/proptest` | SPDX `Apache-2.0` | release `0.9.6` | stars `2,335` | pushed `2026-10-10` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OpenGrep** (Community SAST Engine & CLI)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `opengrep/opengrep` | SPDX `LGPL-2.1` | release `v2.2.0` | stars `3,534` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `opengrep/opengrep` | SPDX `LGPL-2.1` | release `v2.2.0` | stars `3,536` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

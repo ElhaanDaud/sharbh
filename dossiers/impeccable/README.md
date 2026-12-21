@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Impeccable** (`pbakaus/impeccable`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `pbakaus/impeccable` | SPDX `Apache-2.0` | release `loop-v0.3.2` | stars `128,647` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `pbakaus/impeccable` | SPDX `Apache-2.0` | release `loop-v0.3.2` | stars `129,051` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

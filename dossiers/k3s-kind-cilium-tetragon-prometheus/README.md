@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`k3s` / `kind` / `Cilium` / `Tetragon` / `Prometheus`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** composite `k3s / kind / Cilium / Tetragon / Prometheus` (CNCF) | SPDX `Apache-2.0` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `k3s-io/k3s` | SPDX `Apache-2.0` | release `v1.37.4+k3s1` | stars `34,758` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

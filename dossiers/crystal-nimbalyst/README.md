@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Crystal** (`stravu/crystal`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `stravu/crystal` | SPDX `MIT` | release `v0.3.5` | stars `3,134` | pushed `2026-02-26` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `stravu/crystal` | SPDX `MIT` | release `v0.3.5` | stars `3,134` | pushed `2026-02-26` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

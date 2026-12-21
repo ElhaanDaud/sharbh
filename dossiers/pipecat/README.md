@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Pipecat** (Daily)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `pipecat-ai/pipecat` | SPDX `BSD-2-Clause` | release `v1.19.0` | stars `17,945` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `pipecat-ai/pipecat` | SPDX `BSD-2-Clause` | release `v1.19.0` | stars `18,009` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Scion** (`GoogleCloudPlatform/scion`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `GoogleCloudPlatform/scion` | SPDX `Apache-2.0` | release `v0.4.0` | stars `2,237` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `GoogleCloudPlatform/scion` | SPDX `Apache-2.0` | release `v0.4.0` | stars `2,241` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Renovate**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `renovatebot/renovate` | SPDX `AGPL-3.0` | release `45.44.5` | stars `23,573` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `renovatebot/renovate` | SPDX `AGPL-3.0` | release `45.45.3` | stars `23,592` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

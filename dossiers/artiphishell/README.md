@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Shellphish Artiphishell** (`shellphish/artiphishell`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `shellphish/artiphishell` | SPDX `MIT` | release `Semi-Finals` | stars `143` | pushed `2025-08-27` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `shellphish/artiphishell` | SPDX `MIT` | release `Semi-Finals` | stars `143` | pushed `2025-08-27` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`wasmCloud`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `wasmCloud/wasmCloud` | SPDX `Apache-2.0` | release `v2.14.0` | stars `2,520` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `wasmCloud/wasmCloud` | SPDX `Apache-2.0` | release `v2.14.0` | stars `2,520` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

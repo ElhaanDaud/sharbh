@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Zhipu GLM-5 Harnesses**
 <!-- srx:research:start -->
-* **Verified Snapshot:** model `zai-org/GLM-5` (~744B/40B active MoE, `MIT` weights, 200k-1M ctx variants) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `zai-org/GLM-5` | SPDX `Apache-2.0` | stars `7,535` | pushed `2026-10-15` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

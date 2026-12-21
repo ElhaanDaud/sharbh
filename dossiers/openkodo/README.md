@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenKodo** (`OpenKodo/openkodo`, `openkodo.ai`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `OpenKodo/openkodo` | SPDX `MIT` | release `v0.1.3-openkodo` | stars `32` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `OpenKodo/openkodo` | SPDX `MIT` | release `v0.1.3-openkodo` | stars `35` | pushed `2026-12-15` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

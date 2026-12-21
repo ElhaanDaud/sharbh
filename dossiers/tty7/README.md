@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`tty7`** (`l0ng-ai/tty7`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `l0ng-ai/tty7` | SPDX `Apache-2.0` | release `v26.10.0` | stars `1,614` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `l0ng-ai/tty7` | SPDX `Apache-2.0` | release `v26.10.0` | stars `1,618` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

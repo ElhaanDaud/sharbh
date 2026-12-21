@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Blood** (`anomalyco/blood`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/blood` | SPDX `MIT` | stars `2,605` | pushed `2026-12-13` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/blood` | SPDX `MIT` | stars `2,748` | pushed `2026-12-13` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

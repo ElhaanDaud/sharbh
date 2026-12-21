@@ -7,7 +7,7 @@
 * **Source / Distribution:** [cyl-castillo/agent-console](https://github.com/cyl-castillo/agent-console) | [jangtrinh/design-os-studio](https://github.com/jangtrinh/design-os-studio) | [repowise-dev/repowise](https://github.com/repowise-dev/repowise) | [samvallad33/vestige](https://github.com/samvallad33/vestige)
 * **Scope:** 14 repositories held under strict clean-room license quarantine
 <!-- srx:research:start -->
-* **Verified Snapshot:** quarantined umbrella `14` repositories (`AGPL-3.0 / CC-BY-SA-4.0 / PolyForm Shield` + archived `MIT`) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `cyl-castillo/agent-console` | SPDX `AGPL-3.0` | release `v0.104.0` | stars `10` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

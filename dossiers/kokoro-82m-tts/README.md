@@ -6,7 +6,7 @@
 * **Language / Stack:** **82M-parameter** modified **StyleTTS 2** + **ISTFTNet** vocoder (decoder-only) + `misaki` G2P; deployable via **`sherpa-onnx`** / ONNX Runtime
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `hexgrad/kokoro` | SPDX `Apache-2.0` | stars `10,920` | pushed `2025-08-06` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `hexgrad/kokoro` | SPDX `Apache-2.0` | stars `10,945` | pushed `2025-08-06` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

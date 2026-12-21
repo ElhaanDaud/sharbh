@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Godot MCP**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Coding-Solo/godot-mcp` | SPDX `MIT` | stars `7,193` | pushed `2026-04-16` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Coding-Solo/godot-mcp` | SPDX `MIT` | stars `7,216` | pushed `2026-04-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

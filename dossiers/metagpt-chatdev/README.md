@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **MetaGPT / ChatDev** (`FoundationAgents/MetaGPT`, `OpenBMB/ChatDev`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `FoundationAgents/MetaGPT` | SPDX `MIT` | release `v0.8.1` | stars `71,813` | pushed `2026-01-21` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `FoundationAgents/MetaGPT` | SPDX `MIT` | release `v0.8.1` | stars `71,829` | pushed `2026-01-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

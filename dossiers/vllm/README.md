@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **vLLM** (`vllm-project/vllm`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `vllm-project/vllm` | SPDX `Apache-2.0` | release `v0.35.0` | stars `99,175` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `vllm-project/vllm` | SPDX `Apache-2.0` | release `v0.35.0` | stars `99,253` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

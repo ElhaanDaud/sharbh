@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Kilo Code** (`Kilo-Org/kilocode`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Kilo-Org/kilocode` | SPDX `MIT` | release `v7.10.0` | stars `28,351` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Kilo-Org/kilocode` | SPDX `MIT` | release `v7.10.0` | stars `28,370` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

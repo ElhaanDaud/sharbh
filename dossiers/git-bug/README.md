@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`git-bug`** (`git-bug/git-bug`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `git-bug/git-bug` | SPDX `GPL-3.0` | release `v0.12.0` | stars `10,921` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `git-bug/git-bug` | SPDX `GPL-3.0` | release `v0.12.0` | stars `10,922` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

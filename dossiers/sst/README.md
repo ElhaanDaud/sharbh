@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **SST** (`anomalyco/sst`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/sst` | SPDX `MIT` | release `v4.17.2` | stars `26,504` | pushed `2026-11-14` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/sst` | SPDX `MIT` | release `v4.17.2` | stars `26,503` | pushed `2026-11-14` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

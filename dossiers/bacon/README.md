@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`bacon`** (`Canop/bacon`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Canop/bacon` | SPDX `AGPL-3.0` | release `v3.27.0` | stars `3,488` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Canop/bacon` | SPDX `AGPL-3.0` | release `v3.27.0` | stars `3,489` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

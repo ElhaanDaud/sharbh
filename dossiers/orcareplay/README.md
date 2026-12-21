@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`orcareplay`** (`Continuum-AI-Corp/OrcaReplay`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Continuum-AI-Corp/OrcaReplay` | SPDX `Apache-2.0` | release `v0.5.0` | stars `1,242` | pushed `2026-10-01` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Continuum-AI-Corp/OrcaReplay` | SPDX `Apache-2.0` | release `v0.5.0` | stars `1,244` | pushed `2026-10-01` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

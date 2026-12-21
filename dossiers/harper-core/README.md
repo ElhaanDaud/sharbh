@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`harper-core`, `harper-tree-sitter`, `harper-ls` LSP, `harper-cli`, `FstDictionary`, `Weir` rule engine, `harper.js` WASM)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Automattic/harper` | SPDX `Apache-2.0` | release `v3.4.0` | stars `18,528` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Automattic/harper` | SPDX `Apache-2.0` | release `v3.4.0` | stars `18,545` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

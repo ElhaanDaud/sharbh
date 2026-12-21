@@ -7,7 +7,7 @@
 * **Source / Distribution:** [mrlesk/backlog.md](https://github.com/mrlesk/backlog.md) | [frankbria/ralph-claude-code](https://github.com/frankbria/ralph-claude-code) | [cristianoliveira/funzzy](https://github.com/cristianoliveira/funzzy) | [plasma-ai/fractal](https://github.com/plasma-ai/fractal)
 * **Scope:** 20 repositories for task ledgers, spec workflows, loop runners, and context compressors
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `20` repositories (`MIT / Apache-2.0` dominant + unverified harvest entries) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `MrLesk/Backlog.md` | SPDX `MIT` | release `v2.0.4` | stars `7,803` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

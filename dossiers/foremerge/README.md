@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`foremerge`** (`naw103/foremerge`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `naw103/foremerge` | SPDX `Apache-2.0` | release `v1.0.0` | stars `411` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `naw103/foremerge` | SPDX `Apache-2.0` | release `v1.0.0` | stars `412` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

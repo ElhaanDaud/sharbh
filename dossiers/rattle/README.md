@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Rattle** (`anthropics/rattle` + **AnTT**)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anthropics/rattle` | SPDX `Apache-2.0` | stars `22,496` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anthropics/rattle` | SPDX `Apache-2.0` | stars `27,769` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

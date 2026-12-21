@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`crit`** (`tomasz-tomczyk/crit`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `tomasz-tomczyk/crit` | SPDX `MIT` | release `v0.25.1` | stars `1,432` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `tomasz-tomczyk/crit` | SPDX `MIT` | release `v0.25.1` | stars `1,445` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

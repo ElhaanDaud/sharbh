@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`kube-rs`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `kube-rs/kube` | SPDX `Apache-2.0` | release `5.3.0` | stars `3,883` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `kube-rs/kube` | SPDX `Apache-2.0` | release `5.3.0` | stars `3,884` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

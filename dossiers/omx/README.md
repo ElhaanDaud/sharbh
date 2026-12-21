@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OMX (`oh-my-codex`)** (`Yeachan-Heo/oh-my-codex`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Yeachan-Heo/oh-my-codex` | SPDX `MIT` | release `v0.27.0` | stars `33,965` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Yeachan-Heo/oh-my-codex` | SPDX `MIT` | release `v0.27.4` | stars `33,974` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

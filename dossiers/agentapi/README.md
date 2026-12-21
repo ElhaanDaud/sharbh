@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`agentapi`** (`coder/agentapi`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `coder/agentapi` | SPDX `MIT` | release `v0.12.2` | stars `1,493` | pushed `2026-09-13` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `coder/agentapi` | SPDX `MIT` | release `v0.12.2` | stars `1,493` | pushed `2026-09-13` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

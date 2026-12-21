@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`vibetunnel`** (`amantus-ai/vibetunnel`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `amantus-ai/vibetunnel` | SPDX `MIT` | release `v1.0.0-beta.18` | stars `4,710` | pushed `2026-08-05` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `amantus-ai/vibetunnel` | SPDX `MIT` | release `v1.0.0-beta.18` | stars `4,709` | pushed `2026-08-05` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

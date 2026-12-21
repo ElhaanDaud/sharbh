@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **LiteLLM** (`BerriAI/litellm`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `BerriAI/litellm` | SPDX `NOASSERTION` | release `v1.114.2` | stars `65,357` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `BerriAI/litellm` | SPDX `NOASSERTION` | release `v1.114.2` | stars `65,434` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

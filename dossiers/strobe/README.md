@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Strobe** (`anomalyco/strobe`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/strobe` | SPDX `MIT` | release `v0.44.1` | stars `209` | pushed `2026-12-11` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/strobe` | SPDX `MIT` | release `v0.44.1` | stars `210` | pushed `2026-12-11` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

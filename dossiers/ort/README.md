@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`ort`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `pykeio/ort` | SPDX `Apache-2.0` | release `v2.0.0-rc.15` | stars `2,661` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `pykeio/ort` | SPDX `Apache-2.0` | release `v2.0.0-rc.15` | stars `2,661` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

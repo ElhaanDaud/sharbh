@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`abtop`** (`graykode/abtop`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `graykode/abtop` | SPDX `MIT` | release `v0.5.5` | stars `3,920` | pushed `2026-09-14` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `graykode/abtop` | SPDX `MIT` | release `v0.5.5` | stars `3,921` | pushed `2026-09-14` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`fletch`** (`fwdai/fletch`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `fwdai/fletch` | SPDX `AGPL-3.0` | release `v0.8.35` | stars `40` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `fwdai/fletch` | SPDX `AGPL-3.0` | release `v0.8.35` | stars `40` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

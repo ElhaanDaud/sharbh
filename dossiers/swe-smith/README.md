@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **SWE-smith** (`SWE-bench/SWE-smith`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `SWE-bench/SWE-smith` | SPDX `MIT` | release `v0.0.6` | stars `852` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `SWE-bench/SWE-smith` | SPDX `MIT` | release `v0.0.6` | stars `852` | pushed `2026-12-14` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

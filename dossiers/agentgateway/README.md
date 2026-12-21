@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`agentgateway`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `agentgateway/agentgateway` | SPDX `Apache-2.0` | release `v1.8.1` | stars `6,937` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `agentgateway/agentgateway` | SPDX `Apache-2.0` | release `v1.8.1` | stars `6,967` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

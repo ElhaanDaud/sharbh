@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** FFI wrapper over C/C++ **`whisper.cpp` (`ggml`)** with Metal, CUDA, Vulkan, and CoreML backends
 * **Sharbh Verdict:** **Foundation** *(archived GitHub mirror — evaluate `sherpa-onnx` and `transcribe-rs` as primary active STT paths)*
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `tazz4843/whisper-rs` | SPDX `Unlicense` | stars `941` | pushed `2025-07-30` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `tazz4843/whisper-rs` | SPDX `Unlicense` | stars `941` | pushed `2025-07-30` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

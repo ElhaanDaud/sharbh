@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`sccache`** (`mozilla/sccache`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mozilla/sccache` | SPDX `Apache-2.0` | release `v0.22.0` | stars `8,115` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mozilla/sccache` | SPDX `Apache-2.0` | release `v0.22.0` | stars `8,139` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Kodo IDE** (`Kodo-IDE/Kodo`, distinct from `MIT` Python `ikamensh/kodo` orchestrator and `OpenKodo/openkodo` desktop IDE)
 <!-- srx:research:start -->
-* **Verified Snapshot:** site `https://github.com/Kodo-IDE/Kodo` | docs `https://kodo-ide.github.io/` | license `GPL-3.0` | verified `2026-12-20` (`curated-web`)
+* **Verified Snapshot:** repo `Kodo-IDE/Kodo` | SPDX `GPL-3.0` | release `v2.4.3b` | stars `23` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **WrenAI** (`Canner/WrenAI`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Canner/WrenAI` | SPDX `NOASSERTION` | release `wren-v0.19.0` | stars `18,589` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Canner/WrenAI` | SPDX `NOASSERTION` | release `wren-v0.19.0` | stars `18,595` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

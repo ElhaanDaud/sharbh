@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Caveman** (`JuliusBrussee/caveman`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `JuliusBrussee/caveman` | SPDX `Apache-2.0` | release `v5.1.0` | stars `127,726` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `JuliusBrussee/caveman` | SPDX `Apache-2.0` | release `v5.1.0` | stars `127,965` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`cargo-nextest`** (`nextest-rs/nextest`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `nextest-rs/nextest` | SPDX `Apache-2.0` | release `cargo-nextest-0.9.154` | stars `3,471` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `nextest-rs/nextest` | SPDX `Apache-2.0` | release `cargo-nextest-0.9.154` | stars `3,472` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

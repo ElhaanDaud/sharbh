@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source / Distribution:** [meta-llama/purplellama](https://github.com/meta-llama/purplellama) | [andyzorigin/cybench](https://github.com/andyzorigin/cybench) | [bountybench/bountybench](https://github.com/bountybench/bountybench) | [greydgl/pentestgpt](https://github.com/greydgl/pentestgpt)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `20` benchmark / red-team repositories (`MIT` + unstated research licenses) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `meta-llama/PurpleLlama` | SPDX `NOASSERTION` | stars `4,535` | pushed `2026-12-08` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

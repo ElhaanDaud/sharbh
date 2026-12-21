@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Exo** (`exo-explore/exo`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `exo-explore/exo` | SPDX `Apache-2.0` | release `v1.0.71` | stars `48,885` | pushed `2026-11-06` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `exo-explore/exo` | SPDX `Apache-2.0` | release `v1.0.71` | stars `48,897` | pushed `2026-11-06` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

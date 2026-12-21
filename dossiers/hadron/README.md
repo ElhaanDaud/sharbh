@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`hadron`** (`s0lda/hadron`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `s0lda/hadron` | SPDX `Apache-2.0` | release `v0.34.11` | stars `35` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `s0lda/hadron` | SPDX `Apache-2.0` | release `v0.34.16` | stars `35` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

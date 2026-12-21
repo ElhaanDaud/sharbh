@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`senpi`** (`code-yeongyu/senpi`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `code-yeongyu/senpi` | SPDX `MIT` | release `v2026.12.20-3` | stars `543` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `code-yeongyu/senpi` | SPDX `MIT` | release `v2026.12.21-7` | stars `544` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

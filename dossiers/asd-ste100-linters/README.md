@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **ASD-STE100 Linters (`Vale` / `ste_checker` / `HyperSTE`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** standard `ASD-STE100 Issue 9` (published `2025-01-15`, EU Trademark `017966390`) | tools `Vale (MIT) / ste_checker (BlueOak-1.0.0) / HyperSTE (Proprietary)` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `vale-cli/vale` | SPDX `MIT` | release `v3.32.0` | stars `6,559` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

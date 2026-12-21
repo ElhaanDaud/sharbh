@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Skyvern** (`Skyvern-AI/skyvern`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Skyvern-AI/skyvern` | SPDX `AGPL-3.0` | release `v1.0.59` | stars `23,720` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Skyvern-AI/skyvern` | SPDX `AGPL-3.0` | release `v1.0.59` | stars `23,733` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

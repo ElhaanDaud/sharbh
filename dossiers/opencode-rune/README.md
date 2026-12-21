@@ -6,7 +6,7 @@
 * **Language / Stack:** Rust Edition `2024`; native Apple Metal (`objc2-metal`) + `wgpu` (Vulkan, DX12, WebGPU, GLES) + `cpu-boot` 2D CPU fallback; custom 128-byte SDF uber-quad renderer + R8 glyph atlas
 * **Sharbh Verdict:** **Foundation** (ADR-gated UI framework candidate competing with `gpui`, `iced`, and `floem` for Sharbh's GPU desktop client)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/rune` | SPDX `MIT` | stars `13,117` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/rune` | SPDX `MIT` | stars `13,482` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

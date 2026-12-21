@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Jan** (`janhq/jan`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `janhq/jan` | SPDX `NOASSERTION` | release `v0.8.8` | stars `46,763` | pushed `2026-11-23` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `janhq/jan` | SPDX `NOASSERTION` | release `v0.8.8` | stars `46,788` | pushed `2026-11-23` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

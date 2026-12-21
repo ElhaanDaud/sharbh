@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **E2B** (`e2b-dev/runtime`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `e2b-dev/runtime` | SPDX `Apache-2.0` | release `2026.30` | stars `1,966` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `e2b-dev/runtime` | SPDX `Apache-2.0` | release `2026.30` | stars `1,966` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

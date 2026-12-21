@@ -6,7 +6,7 @@
 * **Language / Stack:** JSON-RPC 2.0 over `stdio` / sockets (`Content-Length` framed); capability-negotiated client/server contracts
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `microsoft/language-server-protocol` | spec `LSP 3.18 / DAP` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `microsoft/language-server-protocol` | SPDX `CC-BY-4.0` | release `release/3.15.0` | stars `13,121` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

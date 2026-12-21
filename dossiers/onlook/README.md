@@ -6,7 +6,7 @@
 * **Language / Stack:** **Electron**, **React**, **TypeScript**, **Vite**, and **Tailwind CSS** AST pre-processor
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `onlook-dev/onlook` | SPDX `Apache-2.0` | release `v2.0.2` | stars `28,397` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `onlook-dev/onlook` | SPDX `Apache-2.0` | release `v2.0.2` | stars `28,429` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

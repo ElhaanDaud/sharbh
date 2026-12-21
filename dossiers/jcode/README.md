@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`jcode`** (`1jehuang/jcode`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `1jehuang/jcode` | SPDX `MIT` | release `v1.11.7` | stars `22,829` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `1jehuang/jcode` | SPDX `MIT` | release `v1.11.7` | stars `23,274` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

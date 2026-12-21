@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`accesskit`, `accesskit_windows`, `accesskit_macos`, `accesskit_unix`, `accesskit_android`, `accesskit_winit`) + C/Python bindings
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `AccessKit/accesskit` | SPDX `BSD-3-Clause` | release `accesskit_winit-v0.34.3` | stars `1,589` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `AccessKit/accesskit` | SPDX `BSD-3-Clause` | release `accesskit_winit-v0.34.3` | stars `1,592` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

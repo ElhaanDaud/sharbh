@@ -7,7 +7,7 @@
 * **Language / Stack:** Rust Edition `2024` (pinned toolchain `1.100.0`, 11 workspace crates, 1,023 `.rs` files), `gpui-fast` Retained Mode fork, `libghostty-vt` `1.0.2` (Zig `0.17`), `wasmtime` `48.0.12`, OS-native webviews (`WKWebView`/`WebKitGTK`/`WebView2`), external Bun `1.4.5` (or Node.js `24`) VS Code extension host.
 * **Sharbh Verdict:** **Supersede** — **IMPORTANT: RSCode is NOT an ADE** (it explicitly deleted all AI/chat/agent/MCP/remote features); Sharbh supersedes it with a native Rust GPU editor *plus* the full 16-track Agentic Development Environment (selectively studying RSCode's pure Apache-2.0 crates)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `rokartur/rscode` | SPDX `Apache-2.0` | release `v1.151.0.4` | stars `13,912` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `rokartur/rscode` | SPDX `Apache-2.0` | release `v1.151.0.5` | stars `14,340` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

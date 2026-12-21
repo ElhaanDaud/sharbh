@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Agent Duel** (`bottomless/agent-duel`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `bottomless/agent-duel` | SPDX `NOASSERTION` | release `v0.4.0-beta.33` | stars `112` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `bottomless/agent-duel` | SPDX `NOASSERTION` | release `v0.4.0-beta.33` | stars `112` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

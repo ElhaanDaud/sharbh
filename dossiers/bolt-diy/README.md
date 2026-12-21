@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Bolt.diy** (`stackblitz-labs/bolt.diy`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `stackblitz-labs/bolt.diy` | SPDX `MIT` | release `v1.0.3` | stars `20,221` | pushed `2026-12-04` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `stackblitz-labs/bolt.diy` | SPDX `MIT` | release `v1.0.3` | stars `20,230` | pushed `2026-12-04` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

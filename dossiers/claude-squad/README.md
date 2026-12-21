@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Claude Squad** (`smtg-ai/claude-squad`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `smtg-ai/claude-squad` | SPDX `AGPL-3.0` | release `v1.0.20` | stars `9,003` | pushed `2026-11-13` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `smtg-ai/claude-squad` | SPDX `AGPL-3.0` | release `v1.0.20` | stars `9,006` | pushed `2026-11-13` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

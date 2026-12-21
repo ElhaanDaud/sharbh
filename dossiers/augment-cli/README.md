@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Augment CLI**
 <!-- srx:research:start -->
-* **Verified Snapshot:** source `augmentcode.com` (`@augmentcode/auggie` CLI + SDK + Context Engine MCP + ACP) | license `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `augmentcode/auggie` | SPDX `NOASSERTION` | release `v0.28.0` | stars `299` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

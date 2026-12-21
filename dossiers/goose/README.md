@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** core harness (`oi-kit`, `tokio` actors, native `OTLP`) + `MCP` / `MCP Apps` extensions + YAML Recipes + Electron desktop wrapper
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `aaif-goose/goose` | SPDX `Apache-2.0` | release `v1.64.0` | stars `57,915` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `aaif-goose/goose` | SPDX `Apache-2.0` | release `v1.64.0` | stars `57,965` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

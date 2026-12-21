@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Bernstein** (`sipyourdrink-ltd/bernstein`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `sipyourdrink-ltd/bernstein` | SPDX `Apache-2.0` | release `v4.1.2` | stars `1,224` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `sipyourdrink-ltd/bernstein` | SPDX `Apache-2.0` | release `v4.1.2` | stars `1,224` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

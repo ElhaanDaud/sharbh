@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`nats-server`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `nats-io/nats-server` | SPDX `Apache-2.0` | release `v2.15.4` | stars `21,399` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `nats-io/nats-server` | SPDX `Apache-2.0` | release `v2.15.4` | stars `21,408` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

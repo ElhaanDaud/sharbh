@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** async client (`tokio`, `rustls`, **JetStream** streams/consumers, **KV** buckets, **Object Store**, request/reply subjects)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `nats-io/nats.rs` | SPDX `Apache-2.0` | release `async-nats/v0.53.0` | stars `1,577` | pushed `2026-12-11` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `nats-io/nats.rs` | SPDX `Apache-2.0` | release `async-nats/v0.53.0` | stars `1,577` | pushed `2026-12-11` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

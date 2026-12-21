@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Coder** (`coder/coder`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `coder/coder` | SPDX `AGPL-3.0` | release `v2.39.7` | stars `17,684` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `coder/coder` | SPDX `AGPL-3.0` | release `v2.39.7` | stars `17,692` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

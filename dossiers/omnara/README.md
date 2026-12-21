@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`omnara`** (`omnara-ai/omnara`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `omnara-ai/omnara` | SPDX `Apache-2.0` | release `cluster-v0.2.42` | stars `3,502` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `omnara-ai/omnara` | SPDX `Apache-2.0` | release `cluster-v0.2.42` | stars `3,506` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

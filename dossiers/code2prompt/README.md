@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`code2prompt`** (`mufeedvh/code2prompt`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mufeedvh/code2prompt` | SPDX `MIT` | release `v4.2.0` | stars `7,792` | pushed `2026-12-11` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mufeedvh/code2prompt` | SPDX `MIT` | release `v4.2.0` | stars `7,799` | pushed `2026-12-11` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

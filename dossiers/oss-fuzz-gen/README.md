@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OSS-Fuzz-Gen** (`google/oss-fuzz-gen`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `google/oss-fuzz-gen` | SPDX `Apache-2.0` | release `v1.0` | stars `1,455` | pushed `2026-11-10` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `google/oss-fuzz-gen` | SPDX `Apache-2.0` | release `v1.0` | stars `1,455` | pushed `2026-11-10` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

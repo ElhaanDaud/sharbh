@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OpenHands**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `OpenHands/OpenHands` | SPDX `MIT` | release `v1.57.0` | stars `95,919` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `OpenHands/OpenHands` | SPDX `MIT` | release `v1.57.0` | stars `95,989` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

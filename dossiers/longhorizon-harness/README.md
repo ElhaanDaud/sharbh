@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **LongHorizon-Harness** (`AMAP-ML/LongHorizon-Harness`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `AMAP-ML/LongHorizon-Harness` | SPDX `MIT` | release `v0.1.8` | stars `1,936` | pushed `2026-12-01` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `AMAP-ML/LongHorizon-Harness` | SPDX `MIT` | release `v0.1.8` | stars `1,936` | pushed `2026-12-01` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

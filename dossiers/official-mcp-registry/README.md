@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Official MCP Registry** (`modelcontextprotocol/registry`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `modelcontextprotocol/registry` | SPDX `NOASSERTION` | release `v1.8.41` | stars `7,585` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `modelcontextprotocol/registry` | SPDX `NOASSERTION` | release `v1.8.41` | stars `7,593` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

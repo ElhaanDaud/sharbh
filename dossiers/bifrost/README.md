@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Bifrost** (`maximhq/bifrost`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `maximhq/bifrost` | SPDX `Apache-2.0` | release `ent-v2.9.2-base` | stars `10,552` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `maximhq/bifrost` | SPDX `Apache-2.0` | release `ent-v2.9.2-base` | stars `10,576` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

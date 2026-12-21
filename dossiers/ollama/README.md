@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Ollama** (`ollama/ollama`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ollama/ollama` | SPDX `MIT` | release `v0.40.25` | stars `190,800` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ollama/ollama` | SPDX `MIT` | release `v0.40.25` | stars `190,926` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

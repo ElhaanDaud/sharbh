@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Diesel**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `diesel-rs/diesel` | SPDX `Apache-2.0` | release `v2.4.1` | stars `14,308` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `diesel-rs/diesel` | SPDX `Apache-2.0` | release `v2.4.1` | stars `14,310` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

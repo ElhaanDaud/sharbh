@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **TokenEconomizer** (`microsoft/TokenEconomizer`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `microsoft/TokenEconomizer` | SPDX `MIT` | release `v0.1.0` | stars `9,508` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `microsoft/TokenEconomizer` | SPDX `MIT` | release `v0.1.0` | stars `9,559` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

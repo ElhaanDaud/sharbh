@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Bubblewrap (`bwrap`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `containers/bubblewrap` | SPDX `NOASSERTION` | release `v0.13.1` | stars `9,952` | pushed `2026-11-25` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `containers/bubblewrap` | SPDX `NOASSERTION` | release `v0.13.1` | stars `9,971` | pushed `2026-11-25` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

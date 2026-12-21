@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`getzep/zep` CE** (`getzep/zep`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `getzep/zep` | SPDX `Apache-2.0` | release `zep-ingest-v0.4.1` | stars `5,052` | pushed `2026-12-04` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `getzep/zep` | SPDX `Apache-2.0` | release `zep-ingest-v0.4.1` | stars `5,052` | pushed `2026-12-04` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

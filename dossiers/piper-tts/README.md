@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Piper TTS (`piper1-gpl`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `rhasspy/piper` | SPDX `MIT` | release `2023.11.14-2` | stars `11,349` | pushed `2025-08-26` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `rhasspy/piper` | SPDX `MIT` | release `2023.11.14-2` | stars `11,349` | pushed `2025-08-26` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

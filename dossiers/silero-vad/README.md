@@ -6,7 +6,7 @@
 * **Language / Stack:** **ONNX** (`~2 MB` neural VAD model, `8 kHz` / `16 kHz` mono) + Rust `ort` / `silero-vad-rs` / `sherpa-onnx` integrations
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `snakers4/silero-vad` | SPDX `MIT` | release `v6.3` | stars `10,936` | pushed `2026-11-26` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `snakers4/silero-vad` | SPDX `MIT` | release `v6.3` | stars `10,944` | pushed `2026-11-26` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

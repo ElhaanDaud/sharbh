@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **ToolHive** (`stacklok/toolhive`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `stacklok/toolhive` | SPDX `Apache-2.0` | release `v0.81.0` | stars `2,401` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `stacklok/toolhive` | SPDX `Apache-2.0` | release `v0.81.0` | stars `2,401` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

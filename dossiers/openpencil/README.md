@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenPencil** (`open-pencil/open-pencil`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `open-pencil/open-pencil` | SPDX `MIT` | release `v0.18.0` | stars `10,904` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `open-pencil/open-pencil` | SPDX `MIT` | release `v0.18.0` | stars `10,944` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

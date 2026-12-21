@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`livekit-webrtc`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `livekit/rust-sdks` | SPDX `Apache-2.0` | release `livekit-session/v0.1.2` | stars `526` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `livekit/rust-sdks` | SPDX `Apache-2.0` | release `livekit-capture/v0.3.5` | stars `526` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Hex** (`anomalyco/hex`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/hex` | SPDX `MIT` | release `v3.9.1` | stars `11,228` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/hex` | SPDX `MIT` | release `v3.9.1` | stars `11,332` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

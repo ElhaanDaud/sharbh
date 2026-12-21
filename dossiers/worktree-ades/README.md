@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source / Distribution:** [penso/arbor](https://github.com/penso/arbor) | [dimillian/codexmonitor](https://github.com/dimillian/codexmonitor) | [pungme/superagent-desktop](https://github.com/pungme/superagent-desktop) | [sahithvibudhi/vibe-tree](https://github.com/sahithvibudhi/vibe-tree)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `107` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `penso/arbor` | SPDX `MIT` | release `20260316.01` | stars `842` | pushed `2026-12-11` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`worktrunk`** (`max-sixty/worktrunk`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `max-sixty/worktrunk` | SPDX `Apache-2.0` | release `v0.85.1` | stars `13,085` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `max-sixty/worktrunk` | SPDX `Apache-2.0` | release `v0.85.1` | stars `13,091` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

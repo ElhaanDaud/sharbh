@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **SWE-agent / `mini-swe-agent`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `SWE-agent/mini-swe-agent` | SPDX `MIT` | release `v3.1.0` | stars `10,702` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `SWE-agent/mini-swe-agent` | SPDX `MIT` | release `v3.1.0` | stars `10,729` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

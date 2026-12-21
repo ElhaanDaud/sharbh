@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`openworker`** (`andrewyng/openworker`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `andrewyng/openworker` | SPDX `MIT` | release `v0.3.1` | stars `23,999` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `andrewyng/openworker` | SPDX `MIT` | release `v0.3.1` | stars `24,077` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

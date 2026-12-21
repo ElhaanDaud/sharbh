@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Meta Infer** (`meta/infer`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `meta/infer` | SPDX `MIT` | release `v1.3.0` | stars `15,797` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `meta/infer` | SPDX `MIT` | release `v1.3.0` | stars `15,799` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

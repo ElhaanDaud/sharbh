@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Unsloth** (`unslothai/unsloth`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `unslothai/unsloth` | SPDX `Apache-2.0` | release `v0.1.939-beta` | stars `84,738` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `unslothai/unsloth` | SPDX `Apache-2.0` | release `v0.1.939-beta` | stars `84,850` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

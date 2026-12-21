@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`kgateway`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `kgateway-dev/kgateway` | SPDX `Apache-2.0` | release `v2.5.3` | stars `5,781` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `kgateway-dev/kgateway` | SPDX `Apache-2.0` | release `v2.5.3` | stars `5,782` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

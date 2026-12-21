@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`models.dev`** (`anomalyco/models.dev`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/models.dev` | SPDX `MIT` | release `sdk-v0.0.5` | stars `8,005` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/models.dev` | SPDX `MIT` | release `sdk-v0.0.5` | stars `8,025` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

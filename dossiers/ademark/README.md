@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **ADEMark** (`zqkra/ademark`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `zqkra/ademark` | SPDX `Apache-2.0` | release `v1.0.1` | stars `67` | pushed `2026-12-06` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `zqkra/ademark` | SPDX `Apache-2.0` | release `v1.0.1` | stars `67` | pushed `2026-12-06` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

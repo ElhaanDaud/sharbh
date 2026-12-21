@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`deja-vu`** (`vshulcz/deja-vu`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `vshulcz/deja-vu` | SPDX `MIT` | release `v0.26.1` | stars `1,955` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `vshulcz/deja-vu` | SPDX `MIT` | release `v0.26.1` | stars `1,960` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

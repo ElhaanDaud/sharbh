@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Penpot MCP**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `penpot/penpot-mcp` | SPDX `MPL-2.0` | stars `539` | pushed `2026-03-19` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `penpot/penpot-mcp` | SPDX `MPL-2.0` | stars `540` | pushed `2026-03-19` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

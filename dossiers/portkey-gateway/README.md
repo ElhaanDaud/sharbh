@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Portkey Gateway** (`Portkey-AI/gateway`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Portkey-AI/gateway` | SPDX `MIT` | release `v1.15.2` | stars `13,533` | pushed `2026-11-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Portkey-AI/gateway` | SPDX `MIT` | release `v1.15.2` | stars `13,536` | pushed `2026-11-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

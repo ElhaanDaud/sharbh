@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`sandbox-runtime`** (`anthropics/sandbox-runtime`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anthropics/sandbox-runtime` | SPDX `Apache-2.0` | release `v0.0.84` | stars `7,604` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anthropics/sandbox-runtime` | SPDX `Apache-2.0` | release `v0.0.84` | stars `7,621` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`greywall`** (`GreyhavenHQ/greywall`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `GreyhavenHQ/greywall` | SPDX `Apache-2.0` | release `v0.3.7` | stars `322` | pushed `2026-10-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `GreyhavenHQ/greywall` | SPDX `Apache-2.0` | release `v0.3.7` | stars `322` | pushed `2026-10-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Local Hybrid BM25 + Vector + RRF (`k=60`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** composite `SQLite FTS5 / tantivy 0.27.x + sqlite-vec / fastembed-rs + RRF (k=60)` | SPDX `MIT / Apache-2.0 / Public Domain` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `quickwit-oss/tantivy` | SPDX `MIT` | release `0.26.1` | stars `16,615` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

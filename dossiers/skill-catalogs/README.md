@@ -7,7 +7,7 @@
 * **Source / Distribution:** [anthropics/skills](https://github.com/anthropics/skills) | [google/agents-cli](https://github.com/google/agents-cli) | [davila7/claude-code-templates](https://github.com/davila7/claude-code-templates) | [jetbrains/go-modern-guidelines](https://github.com/jetbrains/go-modern-guidelines)
 * **Scope:** 9 external skill catalogs and language guideline repositories
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `9` external `SKILL.md` / guideline repositories (`MIT / Apache-2.0` + mixed per-skill terms) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `anthropics/skills` | stars `210,401` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

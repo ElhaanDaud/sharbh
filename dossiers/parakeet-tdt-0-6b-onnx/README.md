@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Parakeet TDT `0.6B` ONNX (`parakeet-rs`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `NVIDIA-NeMo/Speech` | SPDX `Apache-2.0` | release `v3.1.0` | stars `18,852` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `NVIDIA-NeMo/Speech` | SPDX `Apache-2.0` | release `v3.1.0` | stars `18,857` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

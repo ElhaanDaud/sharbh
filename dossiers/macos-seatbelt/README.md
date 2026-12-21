@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **macOS Seatbelt (`sandbox-exec`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** OS facility `macOS TrustedBSD MAC / sandbox-exec` (deprecated) + `apple/containerization` v1.0+ companion | license `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `apple/containerization` | SPDX `Apache-2.0` | release `0.61.0` | stars `9,067` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

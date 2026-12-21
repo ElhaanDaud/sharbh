@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Mem0** (`mem0ai/mem0`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mem0ai/mem0` | SPDX `Apache-2.0` | release `ts-v3.3.1` | stars `70,742` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mem0ai/mem0` | SPDX `Apache-2.0` | release `ts-v3.3.1` | stars `70,779` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Braintrust**
 <!-- srx:research:start -->
-* **Verified Snapshot:** source `braintrust.dev` (closed control plane + Brainstore; `autoevals` `MIT`) | license `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `braintrustdata/autoevals` | SPDX `MIT` | release `py-0.6.2` | stars `1,102` | pushed `2026-12-14` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

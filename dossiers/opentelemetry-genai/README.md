@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **OpenTelemetry GenAI (`gen_ai.*`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `open-telemetry/semantic-conventions` | SPDX `Apache-2.0` | release `v1.46.0` | stars `706` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `open-telemetry/semantic-conventions` | SPDX `Apache-2.0` | release `v1.46.0` | stars `706` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

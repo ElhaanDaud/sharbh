@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **SeaORM**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `SeaQL/sea-orm` | SPDX `Apache-2.0` | release `2.0.4` | stars `10,044` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `SeaQL/sea-orm` | SPDX `Apache-2.0` | release `2.0.4` | stars `10,045` | pushed `2026-12-15` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

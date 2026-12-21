@@ -7,7 +7,7 @@
 * **Source / Distribution:** [cyclops-team/cyclops](https://github.com/cyclops-team/cyclops) | [maciek-roboblog/claude-code-usage-monitor](https://github.com/maciek-roboblog/claude-code-usage-monitor) | [weave-os/router](https://github.com/weave-os/router) | [harnessrouter/harnessrouter](https://github.com/harnessrouter/harnessrouter)
 * **Scope:** 11 repositories for agent mailboxes, quota dashboards, model routers, and MCP gateways
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `11` repositories (`Apache-2.0` + unverified harvest entries) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `cyclops-team/cyclops` | SPDX `MIT` | release `v1.1.0` | stars `14` | pushed `2026-09-08` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`rqbit` / `mtorrent`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ikatson/rqbit` | SPDX `NOASSERTION` | release `v9.1.0` | stars `2,080` | pushed `2026-11-03` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ikatson/rqbit` | SPDX `NOASSERTION` | release `v9.1.0` | stars `2,087` | pushed `2026-11-03` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

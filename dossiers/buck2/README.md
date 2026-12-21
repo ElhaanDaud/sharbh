@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Buck2** (`meta/buck2`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `meta/buck2` | SPDX `Apache-2.0` | release `latest` | stars `4,569` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `meta/buck2` | SPDX `Apache-2.0` | release `latest` | stars `4,571` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

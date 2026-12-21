@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Browser-Use** (`browser-use/browser-use`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `browser-use/browser-use` | SPDX `MIT` | release `1.0.12` | stars `123,942` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `browser-use/browser-use` | SPDX `MIT` | release `1.0.12` | stars `124,022` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

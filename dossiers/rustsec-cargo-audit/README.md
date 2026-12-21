@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`rustsec` crate, `cargo-audit` CLI, `advisory-db` TOML/Markdown repo, `cargo-auditable` integration)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `rustsec/rustsec` | SPDX `NOASSERTION` | release `platforms/v4.4.1` | stars `2,018` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `rustsec/rustsec` | SPDX `NOASSERTION` | release `platforms/v4.4.1` | stars `2,019` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

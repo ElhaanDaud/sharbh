@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Unity AI / Unity MCP**
 <!-- srx:research:start -->
-* **Verified Snapshot:** composite `unity mcp CLI (Proprietary) + CoplayDev/unity-mcp (MIT) + IvanMurzak/Unity-MCP (Apache-2.0)` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `CoplayDev/unity-mcp` | SPDX `MIT` | release `v10.3.0` | stars `16,863` | pushed `2026-12-15` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source / Distribution:** [kenryu42/cc-safety-net](https://github.com/kenryu42/cc-safety-net) | [nizos/tdd-guard](https://github.com/nizos/tdd-guard) | [prismorsec/prismor](https://github.com/prismorsec/prismor) | [sanflow10/superagent](https://github.com/sanflow10/superagent)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `4` repositories (`MIT` + unstated licenses) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `kenryu42/cc-safety-net` | SPDX `MIT` | release `v2.10.2` | stars `2,267` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

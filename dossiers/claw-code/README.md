@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`claw` binary) plus companion Python reference workspace
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ultraworkers/claw-code` | SPDX `MIT` | stars `194,265` | release `v0.1.188` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ultraworkers/claw-code` | SPDX `MIT` | release `v0.1.206` | stars `194,222` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

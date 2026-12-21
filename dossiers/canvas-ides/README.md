@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source / Distribution:** [0-ai-ug/cate](https://github.com/0-ai-ug/cate) | [collabs-inc/collab-public](https://github.com/collabs-inc/collab-public) | [kyle-ssg/kyde](https://github.com/kyle-ssg/kyde) | [peterfei/ifai](https://github.com/peterfei/ifai)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `5` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `0-AI-UG/cate` | SPDX `MIT` | release `v2.1.3` | stars `2,289` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

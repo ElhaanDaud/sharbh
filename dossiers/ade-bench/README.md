@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`ade-bench`** (`dbt-labs/ade-bench`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `dbt-labs/ade-bench` | SPDX `Apache-2.0` | release `databases` | stars `129` | pushed `2026-09-30` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `dbt-labs/ade-bench` | SPDX `Apache-2.0` | release `databases` | stars `129` | pushed `2026-09-30` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

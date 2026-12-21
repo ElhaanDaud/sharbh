@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Chrome DevTools MCP**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ChromeDevTools/chrome-devtools-mcp` | SPDX `BSD-3-Clause` | release `chrome-devtools-mcp-v1.17.0` | stars `63,979` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ChromeDevTools/chrome-devtools-mcp` | SPDX `BSD-3-Clause` | release `chrome-devtools-mcp-v1.17.0` | stars `64,031` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **cmux** (`manaflow-ai/cmux`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `manaflow-ai/cmux` | SPDX `NOASSERTION` | release `v0.65.2.2` | stars `29,252` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `manaflow-ai/cmux` | SPDX `NOASSERTION` | release `v0.65.2.2` | stars `29,262` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

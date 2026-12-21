@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`Agent Substrate`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** composite CNCF `Agent Substrate` / `kubernetes-sigs/agent-sandbox` (`gVisor` / `Kata` `RuntimeClass`) | SPDX `Apache-2.0` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `kubernetes-sigs/agent-sandbox` | SPDX `Apache-2.0` | release `v1.0.15` | stars `4,966` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Arize Phoenix**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Arize-ai/phoenix` | SPDX `NOASSERTION` | release `arize-phoenix-v23.2.0` | stars `12,737` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Arize-ai/phoenix` | SPDX `NOASSERTION` | release `arize-phoenix-v23.2.0` | stars `12,746` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

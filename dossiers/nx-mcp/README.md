@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Nx + `nx-mcp`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `nrwl/nx` | SPDX `MIT` | release `24.1.1` | stars `29,503` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `nrwl/nx` | SPDX `MIT` | release `24.1.1` | stars `29,507` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

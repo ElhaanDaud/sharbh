@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **BAML (`baml-bridge` / `baml-macros`)** (`BoundaryML/baml`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `BoundaryML/baml` | SPDX `Apache-2.0` | release `baml-language-0.28.1-nightly.20261218.a` | stars `9,706` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `BoundaryML/baml` | SPDX `Apache-2.0` | release `baml-language-0.28.1-nightly.20261220.a` | stars `9,710` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

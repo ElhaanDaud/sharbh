@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`jj-lib` core library + `jj-cli` binary + pluggable Git/`gix` storage backend)
 * **Sharbh Verdict:** **Interop** *(clean-room concepts + optional `jj-lib` / CLI compatibility alongside Sharbh `srx-vcs`)*
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `jj-vcs/jj` | SPDX `Apache-2.0` | release `v0.48.0` | stars `32,960` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `jj-vcs/jj` | SPDX `Apache-2.0` | release `v0.48.0` | stars `32,976` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

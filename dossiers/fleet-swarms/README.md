@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source / Distribution:** [orkas-ai/orkas](https://github.com/orkas-ai/orkas) | [andymik90/aperant](https://github.com/andymik90/aperant) | [automaker-org/automaker](https://github.com/automaker-org/automaker) | [charlie85270/dorothy](https://github.com/charlie85270/dorothy)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `114` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `Orkas-AI/Orkas` | SPDX `MIT` | release `v2026.12.11` | stars `6,458` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

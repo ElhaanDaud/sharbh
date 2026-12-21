@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **oh-my-hermes (`OMH`)** (`rlaope/oh-my-hermes`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `rlaope/oh-my-hermes` | SPDX `MIT` | release `v5.0.8` | stars `6,807` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `rlaope/oh-my-hermes` | SPDX `MIT` | release `v6.0.1` | stars `6,834` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

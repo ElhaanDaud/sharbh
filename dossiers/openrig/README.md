@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`openrig`** (`mvschwarz/openrig`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mvschwarz/openrig` | SPDX `Apache-2.0` | release `v0.8.0` | stars `9,136` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mvschwarz/openrig` | SPDX `Apache-2.0` | release `v0.8.1` | stars `9,148` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

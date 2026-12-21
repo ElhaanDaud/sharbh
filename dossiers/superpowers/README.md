@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Superpowers (`obra/superpowers`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `obra/superpowers` | SPDX `MIT` | release `v7.1.0` | stars `341,021` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `obra/superpowers` | SPDX `MIT` | release `v7.1.0` | stars `341,549` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

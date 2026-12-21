@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`sculptor`** (`imbue-ai/sculptor`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `imbue-ai/sculptor` | SPDX `MIT` | release `sculptor-v0.50.0` | stars `289` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `imbue-ai/sculptor` | SPDX `MIT` | release `sculptor-v0.50.0` | stars `289` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

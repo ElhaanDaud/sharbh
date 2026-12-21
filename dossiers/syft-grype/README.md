@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`syft` / `grype` (`anchore/syft`, `anchore/grype`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anchore/syft` | SPDX `Apache-2.0` | release `v1.58.0` | stars `10,095` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anchore/syft` | SPDX `Apache-2.0` | release `v1.58.0` | stars `10,104` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

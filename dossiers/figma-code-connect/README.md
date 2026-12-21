@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Figma Code Connect** (`@figma/code-connect`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `figma/code-connect` | SPDX `MIT` | release `v2.2.0` | stars `1,628` | pushed `2026-12-09` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `figma/code-connect` | SPDX `MIT` | release `v2.2.0` | stars `1,628` | pushed `2026-12-09` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

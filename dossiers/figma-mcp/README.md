@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Figma MCP**
 <!-- srx:research:start -->
-* **Verified Snapshot:** endpoints `mcp.figma.com/mcp` (OAuth) + `127.0.0.1:3845/mcp` (desktop) | license `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `figma/mcp-server-guide` | release `v2.2.174-figquery.1` | stars `2,649` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

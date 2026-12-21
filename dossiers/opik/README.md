@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Opik** (Comet)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `comet-ml/opik` | SPDX `Apache-2.0` | release `2.5.7` | stars `23,676` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `comet-ml/opik` | SPDX `Apache-2.0` | release `2.5.9` | stars `23,686` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

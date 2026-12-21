@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Helix** (`helix-editor/helix`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `helix-editor/helix` | SPDX `MPL-2.0` | release `25.07.1` | stars `47,333` | pushed `2026-11-30` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `helix-editor/helix` | SPDX `MPL-2.0` | release `25.07.1` | stars `47,356` | pushed `2026-11-30` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

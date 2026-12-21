@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`claude-bulkhead`** (`dooly6276/claude-bulkhead`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `dooly6276/claude-bulkhead` | SPDX `MIT` | release `v0.5.4` | stars `32` | pushed `2026-12-14` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `dooly6276/claude-bulkhead` | SPDX `MIT` | release `v0.5.4` | stars `32` | pushed `2026-12-14` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source / Distribution:** [muvon/octomind](https://github.com/muvon/octomind) | [nanocodexyz/nanocode](https://github.com/nanocodexyz/nanocode) | [openinterpreter/openinterpreter](https://github.com/openinterpreter/openinterpreter) | [localixai/localix-cli](https://github.com/localixai/localix-cli)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `16` repositories (`MIT / Apache-2.0` + 1 excluded `GPL-3.0`) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `Muvon/octomind` | SPDX `Apache-2.0` | release `0.82.0` | stars `673` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

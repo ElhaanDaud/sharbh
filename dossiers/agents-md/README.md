@@ -6,7 +6,7 @@
 * **Language / Stack:** Plain **Markdown** root and nested directory instruction files (`AGENTS.md`)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `agentsmd/agents.md` | SPDX `MIT` | stars `26,131` | pushed `2026-09-10` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `agentsmd/agents.md` | SPDX `MIT` | stars `26,152` | pushed `2026-09-10` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

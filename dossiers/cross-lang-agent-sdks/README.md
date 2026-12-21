@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenAI Agents SDK / Google ADK / AWS Strands / PydanticAI / Smolagents**
 <!-- srx:research:start -->
-* **Verified Snapshot:** composite `OpenAI Agents SDK / Google ADK v2 / AWS Strands / PydanticAI / Smolagents / Claude Agent SDK` | license `MIT / Apache-2.0` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `openai/openai-agents-python` | SPDX `MIT` | release `v0.28.0` | stars `31,447` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

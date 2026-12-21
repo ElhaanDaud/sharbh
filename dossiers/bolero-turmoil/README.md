@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`bolero` / `turmoil`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `tokio-rs/turmoil` | SPDX `MIT` | release `v0.7.2` | stars `1,357` | pushed `2026-12-07` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `tokio-rs/turmoil` | SPDX `MIT` | release `v0.7.2` | stars `1,357` | pushed `2026-12-07` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

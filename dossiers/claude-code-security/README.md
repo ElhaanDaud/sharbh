@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Claude Code Security** (`anthropics/claude-code-security-review`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anthropics/claude-code-security-review` | SPDX `MIT` | stars `7,410` | pushed `2026-02-11` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anthropics/claude-code-security-review` | SPDX `MIT` | stars `7,420` | pushed `2026-02-11` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

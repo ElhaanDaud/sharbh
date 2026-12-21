@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Inspect AI** (UK AISI)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `UKGovernmentBEIS/inspect_ai` | SPDX `MIT` | release `0.3.298` | stars `3,586` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `UKGovernmentBEIS/inspect_ai` | SPDX `MIT` | release `0.3.298` | stars `3,596` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenTUI** (`anomalyco/opentui`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/opentui` | SPDX `MIT` | release `v0.9.19` | stars `14,178` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/opentui` | SPDX `MIT` | release `v0.9.19` | stars `14,186` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Ante** (`AntigmaLabs/ante`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `AntigmaLabs/ante` | SPDX `Apache-2.0` | release `v0.4.11` | stars `2,398` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `AntigmaLabs/ante` | SPDX `Apache-2.0` | release `v0.4.11` | stars `2,435` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

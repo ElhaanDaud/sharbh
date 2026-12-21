@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Archon** (`coleam00/Archon`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `coleam00/Archon` | SPDX `MIT` | release `v0.20.2` | stars `24,161` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `coleam00/Archon` | SPDX `MIT` | release `v0.20.2` | stars `24,172` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

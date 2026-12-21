@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **HolmesGPT** (`HolmesGPT/holmesgpt`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `HolmesGPT/holmesgpt` | SPDX `Apache-2.0` | release `0.50.0` | stars `4,173` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `HolmesGPT/holmesgpt` | SPDX `Apache-2.0` | release `0.50.0` | stars `4,180` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

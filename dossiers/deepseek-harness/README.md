@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **DeepSeek Harness (`dsh`)** (`deepseek-ai/deepseek-harness`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `deepseek-ai/deepseek-harness` | SPDX `MIT` | release `dsh-v0.3.0-rc.4` | stars `297,734` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `deepseek-ai/deepseek-harness` | SPDX `MIT` | release `dsh-v0.3.0-rc.4` | stars `298,162` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

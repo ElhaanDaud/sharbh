@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`tempest`** (`tempestai-dev/tempest`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `tempestai-dev/tempest` | SPDX `Apache-2.0` | release `v0.1.25` | stars `204` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `tempestai-dev/tempest` | SPDX `Apache-2.0` | release `v0.1.25` | stars `204` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

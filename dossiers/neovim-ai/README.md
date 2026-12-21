@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Neovim AI (`avante.nvim`, `codecompanion.nvim`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repos `yetone/avante.nvim` + `olimorris/codecompanion.nvim` | SPDX `Apache-2.0` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `avante-corp/avante.nvim` | SPDX `Apache-2.0` | release `v0.5.0` | stars `18,225` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

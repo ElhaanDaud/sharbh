@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **MS Agent Framework / CrewAI / Mastra**
 <!-- srx:research:start -->
-* **Verified Snapshot:** composite `microsoft/agent-framework + crewAIInc/crewAI + mastra-ai/mastra` | cores `MIT/Apache-2.0` (`ee/` + cloud `Proprietary`) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `microsoft/agent-framework` | SPDX `MIT` | release `python-1.29.0` | stars `445` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

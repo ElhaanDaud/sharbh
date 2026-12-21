@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Bevy BRP / `bevy_brp_mcp`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `bevyengine/bevy` | SPDX `Apache-2.0` | release `v0.20.1` | stars `50,631` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `bevyengine/bevy` | SPDX `Apache-2.0` | release `v0.20.1` | stars `50,664` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

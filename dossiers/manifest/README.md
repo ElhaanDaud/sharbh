@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Manifest** (`mnfst/llm-gateway`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mnfst/llm-gateway` | SPDX `MIT` | release `manifest@6.34.1` | stars `7,715` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mnfst/llm-gateway` | SPDX `MIT` | release `manifest@6.34.1` | stars `7,716` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

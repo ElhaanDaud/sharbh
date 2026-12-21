@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Continue**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `continuedev/continue` | SPDX `Apache-2.0` | release `v2.0.0-vscode` | stars `36,699` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `continuedev/continue` | SPDX `Apache-2.0` | release `v2.0.0-vscode` | stars `36,708` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

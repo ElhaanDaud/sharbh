@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`dsh-super-agent`** (`vicfei/dsh-super-agent`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `vicfei/dsh-super-agent` | SPDX `MIT` | release `v2.0.1` | stars `35` | pushed `2026-12-09` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `vicfei/dsh-super-agent` | SPDX `MIT` | release `v2.0.1` | stars `35` | pushed `2026-12-09` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

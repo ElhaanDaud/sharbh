@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Stagehand** (`browserbase/stagehand`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `browserbase/stagehand` | SPDX `MIT` | release `@browserbasehq/stagehand@4.5.0` | stars `26,376` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `browserbase/stagehand` | SPDX `MIT` | release `@browserbasehq/stagehand@4.5.0` | stars `26,385` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

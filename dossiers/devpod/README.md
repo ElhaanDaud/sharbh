@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **DevPod** (`loft-sh/devpod`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `loft-sh/devpod` | SPDX `MPL-2.0` | release `v0.6.15` | stars `15,378` | pushed `2025-11-14` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `loft-sh/devpod` | SPDX `MPL-2.0` | release `v0.6.15` | stars `15,380` | pushed `2025-11-14` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

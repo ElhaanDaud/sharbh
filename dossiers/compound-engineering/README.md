@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Compound Engineering** (`EveryInc/compound-engineering-plugin`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `EveryInc/compound-engineering-plugin` | SPDX `MIT` | release `compound-engineering-v3.41.0` | stars `26,522` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `EveryInc/compound-engineering-plugin` | SPDX `MIT` | release `compound-engineering-v3.41.0` | stars `26,536` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

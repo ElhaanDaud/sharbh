@@ -6,7 +6,7 @@
 * **Language / Stack:** **Protocol Buffers (`scip.proto`)** schema + **Go** `scip` CLI + multi-language indexers (`rust-analyzer`, `scip-typescript`, `scip-python`, `scip-java`, `scip-clang`)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `scip-code/scip` | SPDX `Apache-2.0` | release `v0.10.0` | stars `939` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `scip-code/scip` | SPDX `Apache-2.0` | release `v0.10.0` | stars `942` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

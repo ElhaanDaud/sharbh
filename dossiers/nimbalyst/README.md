@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`nimbalyst`** (`nimbalyst/nimbalyst`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `nimbalyst/nimbalyst` | SPDX `MIT` | release `v0.86.4` | stars `2,209` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `nimbalyst/nimbalyst` | SPDX `MIT` | release `v0.86.4` | stars `2,213` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

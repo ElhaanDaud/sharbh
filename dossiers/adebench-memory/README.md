@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`adebench-memory`** (`adecubed/adebench`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `adecubed/adebench` | SPDX `MIT` | stars `11` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `adecubed/adebench` | SPDX `MIT` | stars `11` | pushed `2026-12-15` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

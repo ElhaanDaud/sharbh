@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Berd** (`block/berd`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `block/berd` | SPDX `Apache-2.0` | release `v0.6.5` | stars `1,102` | pushed `2026-12-09` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `block/berd` | SPDX `Apache-2.0` | release `v0.6.5` | stars `1,102` | pushed `2026-12-09` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

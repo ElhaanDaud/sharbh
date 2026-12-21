@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Earthly**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `earthly/earthly` | SPDX `MPL-2.0` | release `v0.8.16` | stars `12,056` | pushed `2026-10-26` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `earthly/earthly` | SPDX `MPL-2.0` | release `v0.8.16` | stars `12,056` | pushed `2026-10-26` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

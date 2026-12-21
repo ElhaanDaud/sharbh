@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** constrained-decoding engine (JSON Schema, regex, Lark-like CFG) + C/Python/TS bindings (`toktrie`)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `guidance-ai/llguidance` | SPDX `MIT` | release `v1.11.0` | stars `936` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `guidance-ai/llguidance` | SPDX `MIT` | release `v1.11.0` | stars `936` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

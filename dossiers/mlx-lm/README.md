@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`mlx-lm`** (`ml-explore/mlx-lm`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ml-explore/mlx-lm` | SPDX `MIT` | release `v0.32.2` | stars `8,024` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ml-explore/mlx-lm` | SPDX `MIT` | release `v0.32.2` | stars `8,039` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

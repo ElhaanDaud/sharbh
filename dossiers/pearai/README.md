@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **PearAI**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `trypear/pearai-master` | release `v1.8.9` | stars `771` | pushed `2026-06-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `trypear/pearai-master` | release `v1.8.9` | stars `771` | pushed `2026-06-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

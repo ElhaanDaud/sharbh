@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Glama**
 <!-- srx:research:start -->
-* **Verified Snapshot:** source `glama.ai` (closed MCP registry + managed proxy) | license `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `punkpeye/awesome-mcp-servers` | SPDX `MIT` | stars `99,430` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

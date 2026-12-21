@@ -7,7 +7,7 @@
 * **Source / Distribution:** [anthropics/claude-code-action](https://github.com/anthropics/claude-code-action) | [openai/codex-action](https://github.com/openai/codex-action) | [google-github-actions/run-gemini-cli](https://github.com/google-github-actions/run-gemini-cli) | [aws-samples/remote-swe-agents](https://github.com/aws-samples/remote-swe-agents)
 * **Scope:** 15 external CI/CD runner repositories triggered by GitHub events, schedules, or PR mentions
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `15` CI/CD runner repositories (official vendor Actions + AWS samples) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `anthropics/claude-code-action` | SPDX `MIT` | release `v1` | stars `10,397` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

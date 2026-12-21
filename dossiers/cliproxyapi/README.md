@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **CLIProxyAPI** (`router-for-me/CLIProxyAPI`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `router-for-me/CLIProxyAPI` | SPDX `MIT` | release `v8.1.32` | stars `61,008` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `router-for-me/CLIProxyAPI` | SPDX `MIT` | release `v8.1.34` | stars `61,075` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

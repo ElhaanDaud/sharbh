@@ -7,7 +7,7 @@
 * **Source / Distribution:** [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | [glips/figma-context-mcp](https://github.com/glips/figma-context-mcp) | [grab/cursor-talk-to-figma-mcp](https://github.com/grab/cursor-talk-to-figma-mcp)
 * **Scope:** 4 external bridge repositories that connect coding agents to proprietary design canvases
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `4` external bridge repositories (`MIT / Apache-2.0`; `PolyForm Shield` moved to `copyleft-audit-tools`) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `google-labs-code/stitch-skills` | SPDX `Apache-2.0` | release `v1.0` | stars `18,610` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

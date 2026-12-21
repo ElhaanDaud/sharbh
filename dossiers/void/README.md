@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Void**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `voideditor/void` | SPDX `MIT` | release `v0.2.48` | stars `28,680` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `voideditor/void` | SPDX `MIT` | release `v0.2.50` | stars `28,678` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

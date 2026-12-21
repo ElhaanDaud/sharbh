@@ -6,7 +6,7 @@
 * **Language / Stack:** TypeScript (desktop, CLI, browser, and full-stack deployment agent platform)
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `CodebuffAI/codebuff` | SPDX `Apache-2.0` | stars `14,945` | status `Active` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `CodebuffAI/freebuff` | SPDX `Apache-2.0` | release `v1.0.679` | stars `14,995` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

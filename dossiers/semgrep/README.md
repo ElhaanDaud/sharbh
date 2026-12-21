@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Semgrep CE / Pro**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `semgrep/semgrep` | SPDX `LGPL-2.1` | release `v1.190.0` | stars `18,390` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `semgrep/semgrep` | SPDX `LGPL-2.1` | release `v1.190.0` | stars `18,401` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

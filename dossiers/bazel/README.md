@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Bazel** (`bazelbuild/bazel`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `bazelbuild/bazel` | SPDX `Apache-2.0` | release `9.4.0` | stars `26,227` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `bazelbuild/bazel` | SPDX `Apache-2.0` | release `9.4.0` | stars `26,231` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`plannotator`** (`backnotprop/plannotator`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `backnotprop/plannotator` | SPDX `Apache-2.0` | release `v0.29.47` | stars `17,608` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `backnotprop/plannotator` | SPDX `Apache-2.0` | release `v0.29.49` | stars `17,657` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

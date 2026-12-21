@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **dbt OSS v2.0 + `dbt-mcp`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `dbt-labs/dbt` | SPDX `Apache-2.0` | release `v2.0.15` | stars `14,317` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `dbt-labs/dbt` | SPDX `Apache-2.0` | release `v2.0.15` | stars `14,330` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

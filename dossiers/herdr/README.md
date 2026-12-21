@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** background runtime (`herdr-core` / `hc`), **Ratatui** TUI client, native desktop shell (`herdr-app`), socket and CLI API
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `herdrdev/herdr` | SPDX `Apache-2.0` | release `v0.9.5` | stars `55,973` | pushed `2026-12-05` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `herdrdev/herdr` | SPDX `Apache-2.0` | release `v0.9.5` | stars `56,076` | pushed `2026-12-05` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

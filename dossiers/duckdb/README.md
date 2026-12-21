@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **DuckDB (`duckdb`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `duckdb/duckdb` | SPDX `MIT` | release `v2.0.1` | stars `44,161` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `duckdb/duckdb` | SPDX `MIT` | release `v2.0.1` | stars `44,205` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

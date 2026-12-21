@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **LiveKit SFU Server**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `livekit/livekit` | SPDX `Apache-2.0` | release `v1.14.1` | stars `22,767` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `livekit/livekit` | SPDX `Apache-2.0` | release `v1.14.1` | stars `22,789` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

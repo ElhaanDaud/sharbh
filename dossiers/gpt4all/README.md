@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **GPT4All**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `nomic-ai/gpt4all` | SPDX `MIT` | release `v3.10.0` | stars `77,336` | pushed `2025-05-27` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `nomic-ai/gpt4all` | SPDX `MIT` | release `v3.10.0` | stars `77,331` | pushed `2025-05-27` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

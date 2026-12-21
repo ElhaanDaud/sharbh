@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Storybook `@storybook/addon-mcp`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repos `storybookjs/mcp` + `storybookjs/storybook` (`@storybook/addon-mcp`) | SPDX `MIT` | endpoint `localhost:6006/mcp` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `storybookjs/mcp` | SPDX `MIT` | release `@storybook/addon-mcp@0.7.0` | stars `272` | pushed `2026-09-07` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

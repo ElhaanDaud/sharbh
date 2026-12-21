@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`warpui`, `wgpu`, `Pathfinder`, `Tokio`, `SQLite` + `Diesel`)
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `warpdotdev/warp` | SPDX `AGPL-3.0` | release `v0.2026.06.03.09.49.stable_00` | stars `66,366` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `warpdotdev/warp` | SPDX `AGPL-3.0` | release `v0.2026.06.03.09.49.stable_00` | stars `66,379` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

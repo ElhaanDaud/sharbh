@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`DESIGN.md`** (`google-labs-code/design.md`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `google-labs-code/design.md` (~30,116 stars, Google Labs spec) | SPDX `Apache-2.0` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `google-labs-code/design.md` | SPDX `Apache-2.0` | release `0.4.0` | stars `30,140` | pushed `2026-12-10` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

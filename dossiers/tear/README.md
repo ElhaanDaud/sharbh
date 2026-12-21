@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Tear (`tear-pbt`)** (`anomalyco/tear`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/tear` | SPDX `MIT` | release `v0.4.0` | stars `2,144` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/tear` | SPDX `MIT` | release `v0.4.0` | stars `2,172` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

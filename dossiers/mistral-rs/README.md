@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`Candle` backend, `mistralrs-core`, `mistralrs-audio`, `mistralrs-flash-attn`, `mistralrs-mcp`, Metal/CUDA/CPU, `ISQ`, `PagedAttention`)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `EricLBuehler/mistral.rs` | SPDX `MIT` | release `v0.9.5` | stars `7,954` | pushed `2026-12-04` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `EricLBuehler/mistral.rs` | SPDX `MIT` | release `v0.9.5` | stars `7,958` | pushed `2026-12-04` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

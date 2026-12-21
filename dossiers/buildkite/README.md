@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Buildkite**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repos `buildkite/agent` + `buildkite/buildkite-mcp-server` (`MIT`) | SaaS control plane `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `buildkite/agent` | SPDX `MIT` | release `v4.23.0` | stars `1,126` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

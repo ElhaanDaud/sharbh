@@ -6,7 +6,7 @@
 * **Language / Stack:** **WIT** interface DSL + Canonical ABI + **`WASI 0.3.0`** native async (`async func`, `stream<T>`, `future<T>`) + **`wasmtime` `46+`** reference runtime
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `WebAssembly/WASI` | SPDX `NOASSERTION` | release `v0.3.3` | stars `5,863` | pushed `2026-12-08` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `WebAssembly/WASI` | SPDX `NOASSERTION` | release `v0.3.3` | stars `5,865` | pushed `2026-12-08` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

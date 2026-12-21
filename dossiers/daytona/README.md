@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Daytona**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `daytonaio/daytona` | release `v0.190.0` | stars `71,096` | pushed `2026-07-24` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `daytonaio/daytona` | release `v0.190.0` | stars `71,093` | pushed `2026-07-24` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

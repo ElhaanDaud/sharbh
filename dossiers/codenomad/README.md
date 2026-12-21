@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`codenomad`** (`NeuralNomadsAI/CodeNomad`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `NeuralNomadsAI/CodeNomad` | SPDX `MIT` | release `v2.0.3` | stars `2,712` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `NeuralNomadsAI/CodeNomad` | SPDX `MIT` | release `v2.0.4` | stars `2,715` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

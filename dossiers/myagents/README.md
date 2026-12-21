@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **MyAgents** (`hAcKlyc/MyAgents`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `hAcKlyc/MyAgents` | SPDX `Apache-2.0` | release `v0.6.3` | stars `602` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `hAcKlyc/MyAgents` | SPDX `Apache-2.0` | release `v0.6.3` | stars `603` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

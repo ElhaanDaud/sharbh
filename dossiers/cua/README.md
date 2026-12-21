@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Cua** (`trycua/cua`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `trycua/cua` | SPDX `MIT` | release `cua-spaces-v0.42.0` | stars `36,461` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `trycua/cua` | SPDX `MIT` | release `cua-spaces-v0.43.0` | stars `36,639` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **VS Code Copilot Agent Mode** (`microsoft/vscode-copilot-chat`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `microsoft/vscode-copilot-chat` | SPDX `MIT` | release `v0.43.0` | stars `9,930` | pushed `2026-05-20` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `microsoft/vscode-copilot-chat` | SPDX `MIT` | release `v0.43.0` | stars `9,928` | pushed `2026-05-20` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

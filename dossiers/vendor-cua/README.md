@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Anthropic Computer Use / OpenAI CUA**
 <!-- srx:research:start -->
-* **Verified Snapshot:** composite `Anthropic Computer Use + OpenAI CUA (Responses API) + retired Project Mariner` | sample demos `MIT` / APIs `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `openai/openai-cua-sample-app` | SPDX `MIT` | stars `1,953` | pushed `2026-10-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -6,7 +6,7 @@
 * **Language / Stack:** **Python** event-driven agent core + SQLite `FTS5` session search + `MEMORY.md`/`USER.md` + `SKILL.md` Curator + MCP client + messaging gateways
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `NousResearch/hermes-agent` | SPDX `NOASSERTION` | release `v1.0.8` | stars `274,676` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `NousResearch/hermes-agent` | SPDX `NOASSERTION` | release `v1.0.8` | stars `275,052` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

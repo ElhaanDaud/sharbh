@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`opendesign`** (`nexu-io/open-design`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `nexu-io/open-design` | SPDX `Apache-2.0` | release `open-design-v0.27.4` | stars `112,846` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `nexu-io/open-design` | SPDX `Apache-2.0` | release `open-design-v0.27.4` | stars `112,974` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

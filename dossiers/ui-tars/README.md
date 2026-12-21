@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **UI-TARS** (`bytedance/UI-TARS`, `bytedance/UI-TARS-desktop`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `bytedance/UI-TARS` | SPDX `Apache-2.0` | stars `11,716` | pushed `2026-01-27` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `bytedance/UI-TARS` | SPDX `Apache-2.0` | stars `11,718` | pushed `2026-01-27` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

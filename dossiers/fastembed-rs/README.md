@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** + **`ort`** (ONNX Runtime) + dense/sparse embeddings + cross-encoder reranking (no Python / PyTorch)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anush008/fastembed-rs` | SPDX `Apache-2.0` | release `v8.0.0` | stars `1,075` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anush008/fastembed-rs` | SPDX `Apache-2.0` | release `v8.0.0` | stars `1,076` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

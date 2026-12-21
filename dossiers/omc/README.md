@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OMC (`oh-my-claudecode`)** (`Yeachan-Heo/oh-my-claudecode`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Yeachan-Heo/oh-my-claudecode` | SPDX `MIT` | release `v5.24.0` | stars `41,402` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Yeachan-Heo/oh-my-claudecode` | SPDX `NOASSERTION` | release `v5.27.0` | stars `41,411` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

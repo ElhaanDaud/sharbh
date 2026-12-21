@@ -7,7 +7,7 @@
 * **Source / Distribution:** [vercel/ai](https://github.com/vercel/ai) | [deepset-ai/haystack](https://github.com/deepset-ai/haystack) | [cloudflare/agents](https://github.com/cloudflare/agents) | [algorithmicsuperintelligence/openevolve](https://github.com/algorithmicsuperintelligence/openevolve)
 * **Scope:** 25 repositories for web agent SDKs, enterprise harnesses, and optimization frameworks
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `25` repositories (`MIT / Apache-2.0` + unverified harvest entries) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `vercel/ai` | SPDX `NOASSERTION` | release `@ai-sdk/zai@3.0.74` | stars `28,672` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

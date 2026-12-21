@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Creusot / Rocq (ex-Coq)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `creusot-rs/creusot` | SPDX `LGPL-2.1` | release `v0.16.0` | stars `2,027` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `creusot-rs/creusot` | SPDX `LGPL-2.1` | release `v0.16.0` | stars `2,031` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

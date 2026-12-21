@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`xgrammar`** (`mlc-ai/xgrammar`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mlc-ai/xgrammar` | SPDX `Apache-2.0` | release `v0.2.9` | stars `2,062` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mlc-ai/xgrammar` | SPDX `Apache-2.0` | release `v0.2.9` | stars `2,063` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

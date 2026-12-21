@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Prisma**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `prisma/prisma` (`Apache-2.0`, v7 Rust-free TS engine) | remote MCP `mcp.prisma.io` (`Proprietary`) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `prisma/orm` | SPDX `Apache-2.0` | release `7.10.1` | stars `47,830` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

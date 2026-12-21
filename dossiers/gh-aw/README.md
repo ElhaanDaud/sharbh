@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **GitHub Agentic Workflows (`gh-aw`)** (`github/gh-aw`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `github/gh-aw` | SPDX `MIT` | release `v1.4.8` | stars `5,871` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `github/gh-aw` | SPDX `MIT` | release `v1.4.8` | stars `5,872` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

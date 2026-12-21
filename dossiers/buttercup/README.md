@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Buttercup** (`trailofbits/buttercup` / `afc-buttercup`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `trailofbits/buttercup` | SPDX `AGPL-3.0` | release `v1.0` | stars `1,784` | pushed `2026-11-02` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `trailofbits/buttercup` | SPDX `AGPL-3.0` | release `v1.0` | stars `1,785` | pushed `2026-11-02` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

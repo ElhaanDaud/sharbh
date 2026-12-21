@@ -7,7 +7,7 @@
 * **Source / Distribution:** [opencoworkai/open-codesign](https://github.com/opencoworkai/open-codesign) | [zseven-w/op-studio](https://github.com/zseven-w/op-studio) | [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) | [nutlope/hallmark](https://github.com/nutlope/hallmark)
 * **Scope:** 27 repositories for UI canvases, diagram generators, token extractors, motion skills, game studios, and simulator workspaces
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `27` repositories (`MIT / Apache-2.0` dominant; `PolyForm Shield` moved to `copyleft-audit-tools`) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `OpenCoworkAI/open-codesign` | SPDX `MIT` | release `v0.4.0` | stars `8,367` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

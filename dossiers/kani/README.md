@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Kani** (`model-checking/kani`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `model-checking/kani` | SPDX `Apache-2.0` | release `kani-0.68.0` | stars `3,938` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `model-checking/kani` | SPDX `Apache-2.0` | release `kani-0.68.0` | stars `3,950` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

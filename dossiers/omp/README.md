@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OMP / Oh-My-Pi** (`can1357/oh-my-pi`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `can1357/oh-my-pi` | SPDX `MIT` | release `v19.8.6` | stars `41,511` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `can1357/oh-my-pi` | SPDX `MIT` | release `v19.8.6` | stars `41,630` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -6,7 +6,7 @@
 * **Language / Stack:** TypeScript / Bun (OpenCode plugin) plus optional Rust companion monitor (`oh-my-opencode-companion`)
 * **Sharbh Verdict:** **Supersede** (clean-room pure-Rust reimplementation inside `srx-agent`, `srx-kernel`, `srx-llm`, and `srx-index`; zero Bun or TypeScript runtime dependency)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `alvinunreal/oh-my-opencode-slim` | SPDX `MIT` | verified `2026-12-21` (`web-audit`)
+* **Verified Snapshot:** repo `alvinunreal/oh-my-opencode-slim` | SPDX `MIT` | release `v3.0.9` | stars `10,620` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

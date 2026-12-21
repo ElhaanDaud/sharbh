@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`Miri`** (`rust-lang/miri`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `rust-lang/miri` | SPDX `Apache-2.0` | stars `6,834` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `rust-lang/miri` | SPDX `Apache-2.0` | stars `6,839` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

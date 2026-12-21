@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Atlas Community** (`ariga/atlas`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ariga/atlas` | SPDX `Apache-2.0` | release `v1.4.0` | stars `8,879` | pushed `2026-12-10` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ariga/atlas` | SPDX `Apache-2.0` | release `v1.4.0` | stars `8,881` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

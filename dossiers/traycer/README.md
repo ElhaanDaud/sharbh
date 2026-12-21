@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Traycer** (`traycerai/traycer`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `traycerai/traycer` | SPDX `MIT` | release `desktop-v1.5.4` | stars `1,912` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `traycerai/traycer` | SPDX `MIT` | release `desktop-v1.5.4` | stars `1,915` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Get Shit Done (`get-shit-done` / `gsd-2`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `gsd-build/get-shit-done` | SPDX `MIT` | release `v1.42.3` | stars `64,033` | pushed `2026-05-31` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `gsd-build/get-shit-done` | SPDX `MIT` | release `v1.42.3` | stars `64,025` | pushed `2026-05-31` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

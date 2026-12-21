@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **WaveTerm** (`wavetermdev/waveterm`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `wavetermdev/waveterm` | SPDX `Apache-2.0` | release `v0.14.5` | stars `22,852` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `wavetermdev/waveterm` | SPDX `Apache-2.0` | release `v0.14.5` | stars `22,860` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

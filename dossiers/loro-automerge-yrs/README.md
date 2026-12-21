@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** core (`OpLog` + `DocState` DAG, `Fugue` text CRDT, `Peritext` rich text, `MovableList`, `LoroTree` + Fractional Indexing) + **WASM** (`loro-crdt`) + UniFFI (Swift/Python/Kotlin)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `loro-dev/loro` | SPDX `MIT` | release `loro.js@0.4.5` | stars `6,371` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `loro-dev/loro` | SPDX `MIT` | release `loro.js@0.4.5` | stars `6,372` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

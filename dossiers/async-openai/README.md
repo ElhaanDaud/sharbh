@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`async-openai`** (`64bit/async-openai`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `64bit/async-openai` | SPDX `MIT` | release `async-openai-v0.43.0` | stars `2,050` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `64bit/async-openai` | SPDX `MIT` | release `async-openai-v0.43.0` | stars `2,050` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

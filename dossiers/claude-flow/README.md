@@ -10,7 +10,7 @@
 
 > **Rename notice:** Upstream renamed `ruvnet/claude-flow` to `ruvnet/ruflo`. Both names refer to the same repository.
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ruvnet/ruflo` | SPDX `MIT` | release `v3.88.0` | stars `84,782` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ruvnet/ruflo` | SPDX `MIT` | release `v3.88.0` | stars `84,856` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

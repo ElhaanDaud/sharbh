@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`lean-ctx`** (`yvgude/lean-ctx`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `yvgude/lean-ctx` | SPDX `Apache-2.0` | release `v3.12.25` | stars `3,994` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `yvgude/lean-ctx` | SPDX `Apache-2.0` | release `v3.12.25` | stars `3,996` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

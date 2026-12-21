@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`trivy` (`aquasecurity/trivy`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `aquasecurity/trivy` | SPDX `Apache-2.0` | release `v0.77.0` | stars `41,225` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `aquasecurity/trivy` | SPDX `Apache-2.0` | release `v0.77.0` | stars `41,254` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

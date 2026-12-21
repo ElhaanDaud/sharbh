@@ -6,7 +6,7 @@
 * **Language / Stack:** **C++** DPLL(T)/CDCL SMT solver (`SMT-LIB2` / `SMT-LIB3` alpha) + C/C++/Python/.NET/Java/OCaml/Rust bindings
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Z3Prover/z3` | SPDX `NOASSERTION` | release `z3-5.5.0` | stars `13,153` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Z3Prover/z3` | SPDX `NOASSERTION` | release `z3-5.5.0` | stars `13,162` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

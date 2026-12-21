@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Plandex** (`plandex-ai/plandex`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `plandex-ai/plandex` | SPDX `MIT` | release `cli/v2.2.1` | stars `15,938` | pushed `2025-10-03` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `plandex-ai/plandex` | SPDX `MIT` | release `cli/v2.2.1` | stars `15,937` | pushed `2025-10-03` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Lean 4 (+ Pantograph / LeanDojo-v2)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `leanprover/lean4` | SPDX `Apache-2.0` | release `v4.37.1` | stars `11,094` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `leanprover/lean4` | SPDX `Apache-2.0` | release `v4.37.1` | stars `11,124` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

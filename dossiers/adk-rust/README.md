@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`adk-rust`** (`zavora-ai/adk-rust`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `zavora-ai/adk-rust` | SPDX `Apache-2.0` | release `v3.0.0` | stars `807` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `zavora-ai/adk-rust` | SPDX `Apache-2.0` | release `v3.0.0` | stars `808` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

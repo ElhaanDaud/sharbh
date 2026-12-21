@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Llamafile** (`Mozilla-Ocho/llamafile`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `mozilla-ai/llamafile` | SPDX `NOASSERTION` | release `0.10.7` | stars `26,939` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `mozilla-ai/llamafile` | SPDX `NOASSERTION` | release `0.10.7` | stars `26,943` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

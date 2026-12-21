@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenSpec** (`Fission-AI/OpenSpec`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Fission-AI/OpenSpec` | SPDX `MIT` | release `v2.4.1` | stars `77,450` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `Fission-AI/OpenSpec` | SPDX `MIT` | release `v2.4.1` | stars `77,518` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

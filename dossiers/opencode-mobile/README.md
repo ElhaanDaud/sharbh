@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **OpenCode Mobile (`anomalyco/opencode-mobile`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/opencode-mobile` | SPDX `MIT` | release `android/v0.9.11` | stars `110` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/opencode-mobile` | SPDX `MIT` | release `android/v0.9.13` | stars `117` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

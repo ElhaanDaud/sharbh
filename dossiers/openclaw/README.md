@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **OpenClaw** (`openclaw/openclaw`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `openclaw/openclaw` | SPDX `MIT` | release `v2026.12.16` | stars `396,484` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `openclaw/openclaw` | SPDX `MIT` | release `v2026.12.16` | stars `396,556` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

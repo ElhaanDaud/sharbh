@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Nightmail** (`anomalyco/nightmail`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/nightmail` | SPDX `MIT` | release `v0.6.1` | stars `288` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/nightmail` | SPDX `MIT` | release `v0.6.1` | stars `297` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

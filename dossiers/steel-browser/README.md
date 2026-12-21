@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`steel-browser`** (`steel-dev/steel-browser`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `steel-dev/steel-browser` | SPDX `Apache-2.0` | release `v0.5.7-beta` | stars `8,128` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `steel-dev/steel-browser` | SPDX `Apache-2.0` | release `v0.5.7-beta` | stars `8,132` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

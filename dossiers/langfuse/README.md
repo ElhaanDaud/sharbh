@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Langfuse**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `langfuse/langfuse` | SPDX `NOASSERTION` | release `v4.101.0` | stars `38,844` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `langfuse/langfuse` | SPDX `NOASSERTION` | release `v4.101.0` | stars `38,879` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

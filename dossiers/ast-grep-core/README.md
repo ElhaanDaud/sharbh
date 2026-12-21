@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **`ast-grep-core`** (`ast-grep/ast-grep`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ast-grep/ast-grep` | SPDX `MIT` | release `0.51.4` | stars `17,147` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `ast-grep/ast-grep` | SPDX `MIT` | release `0.51.4` | stars `17,158` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

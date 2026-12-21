@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`openhuman`** (`tinyhumansai/openhuman`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `tinyhumansai/openhuman` | SPDX `GPL-3.0` | release `v0.64.15` | stars `43,249` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `tinyhumansai/openhuman` | SPDX `GPL-3.0` | release `v0.64.15` | stars `43,271` | pushed `2026-12-15` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

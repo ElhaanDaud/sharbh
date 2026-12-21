@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`SPIFFE / SPIRE`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `spiffe/spire` | SPDX `Apache-2.0` | release `v1.16.1` | stars `2,677` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `spiffe/spire` | SPDX `Apache-2.0` | release `v1.16.1` | stars `2,677` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

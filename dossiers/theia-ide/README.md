@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Theia IDE / Theia AI**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `eclipse-theia/theia` | SPDX `EPL-2.0` | release `v1.78.0` | stars `21,847` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `eclipse-theia/theia` | SPDX `EPL-2.0` | release `v1.78.0` | stars `21,850` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

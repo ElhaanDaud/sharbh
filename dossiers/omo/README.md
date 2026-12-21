@@ -8,7 +8,7 @@
 * **Language / Stack:** TypeScript / Bun (`omo-ai` / `oh-my-openagent` npm packages); standalone `omo` CLI on `senpi`, plus OpenCode and Codex plugins
 * **Sharbh Verdict:** **Supersede** (clean-room pure-Rust reimplementation inside `srx-agent`, `srx-kernel`, `srx-llm`, `srx-index`, and Apache-2.0 `EGM`; zero `SUL-1.0` code bundled)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `code-yeongyu/oh-my-openagent` | SPDX `NOASSERTION` | release `v5.1.164` | stars `71,603` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `code-yeongyu/oh-my-openagent` | SPDX `NOASSERTION` | release `v5.1.164` | stars `71,615` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

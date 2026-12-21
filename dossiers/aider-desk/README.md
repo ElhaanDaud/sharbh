@@ -6,7 +6,7 @@
 * **Language / Stack:** TypeScript (Electron desktop app), Node.js, Git worktrees, MCP client, Python Aider runtime bridge
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `hotovo/aider-desk` | SPDX `Apache-2.0` | stars `1,502` | release `v1.0.420-beta.185` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `magiksoft/aider-desk` | SPDX `Apache-2.0` | release `v0.97.0` | stars `1,501` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

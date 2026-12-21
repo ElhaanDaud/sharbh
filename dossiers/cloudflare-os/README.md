@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Cloudflare OS** (`cloudflare/cloudflare-os`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `cloudflare/cloudflare-os` | SPDX `Apache-2.0` | stars `12,118` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `cloudflare/cloudflare-os` | SPDX `Apache-2.0` | stars `12,144` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

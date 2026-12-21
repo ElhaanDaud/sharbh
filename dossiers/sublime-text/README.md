@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Sublime Text**
 <!-- srx:research:start -->
-* **Verified Snapshot:** source `sublimetext.com` (`ST4` C++ + GPU + `.sublime-syntax` + `sublimelsp/LSP`) | license `Proprietary` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `sublimelsp/LSP` | SPDX `MIT` | release `4070-2.16.0` | stars `1,813` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

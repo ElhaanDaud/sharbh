@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **LazyVim (`LazyVim/LazyVim`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `LazyVim/LazyVim` | SPDX `Apache-2.0` | release `v16.0.3` | stars `28,026` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `LazyVim/LazyVim` | SPDX `Apache-2.0` | release `v16.0.3` | stars `28,042` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

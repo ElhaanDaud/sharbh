@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Kalosm** (`floneum/floneum`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `floneum/kalosm` | SPDX `Apache-2.0` | release `kalosm-0.4.0` | stars `2,236` | pushed `2026-11-24` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `floneum/kalosm` | SPDX `Apache-2.0` | release `kalosm-0.4.0` | stars `2,236` | pushed `2026-11-24` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Taskmaster**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `eyaltoledano/claude-task-master` | SPDX `NOASSERTION` | release `task-master-ai@0.43.1` | stars `28,641` | pushed `2026-12-15` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `eyaltoledano/claude-task-master` | SPDX `NOASSERTION` | release `task-master-ai@0.43.1` | stars `28,641` | pushed `2026-12-15` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

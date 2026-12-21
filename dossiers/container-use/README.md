@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **`dagger/container-use`**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `dagger/container-use` | SPDX `Apache-2.0` | release `v0.4.2` | stars `4,121` | pushed `2026-12-07` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `dagger/container-use` | SPDX `Apache-2.0` | release `v0.4.2` | stars `4,122` | pushed `2026-12-07` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

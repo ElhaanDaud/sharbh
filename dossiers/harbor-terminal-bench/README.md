@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Harbor / Terminal-Bench** (`harbor-framework/harbor`, `harbor-framework/terminal-bench`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `harbor-framework/harbor` | SPDX `Apache-2.0` | release `v0.30.0` | stars `8,233` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `harbor-framework/harbor` | SPDX `Apache-2.0` | release `v0.30.0` | stars `8,275` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

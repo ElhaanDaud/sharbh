@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Dafny** (`dafny-lang/dafny`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `dafny-lang/dafny` | SPDX `NOASSERTION` | release `v4.11.0` | stars `3,752` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `dafny-lang/dafny` | SPDX `NOASSERTION` | release `v4.11.0` | stars `3,760` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

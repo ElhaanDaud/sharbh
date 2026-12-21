@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source / Distribution:** [mixpeek/amux](https://github.com/mixpeek/amux) | [asheshgoplani/agent-deck](https://github.com/asheshgoplani/agent-deck) | [kbwo/ccmanager](https://github.com/kbwo/ccmanager) | [codeaholicguy/ai-devkit](https://github.com/codeaholicguy/ai-devkit)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `39` repositories (`MIT / Apache-2.0` + `NOASSERTION` / unstated) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `mixpeek/amux` | SPDX `NOASSERTION` | release `v0.9.108` | stars `596` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

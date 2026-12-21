@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`k8sgpt`** (`k8sgpt-ai/k8sgpt`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `k8sgpt-ai/k8sgpt` | SPDX `Apache-2.0` | release `v0.4.41` | stars `8,403` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `k8sgpt-ai/k8sgpt` | SPDX `Apache-2.0` | release `v0.4.41` | stars `8,405` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

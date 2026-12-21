@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`emdash`** (`generalaction/emdash`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `generalaction/emdash` | SPDX `Apache-2.0` | release `v1.2.19` | stars `6,385` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `generalaction/emdash` | SPDX `Apache-2.0` | release `v1.2.21` | stars `6,388` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

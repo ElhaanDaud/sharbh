@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source / Distribution:** [madarco/agentbox](https://github.com/madarco/agentbox) | [stacklok/brood-box](https://github.com/stacklok/brood-box) | [withastro/flue](https://github.com/withastro/flue) | [rudderlabs/devbox](https://github.com/rudderlabs/devbox)
 <!-- srx:research:start -->
-* **Verified Snapshot:** umbrella `30` sandbox / container runtime repositories (`MIT / Apache-2.0` + unstated) | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** repo `madarco/agentbox` | SPDX `MIT` | release `tray-latest` | stars `606` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

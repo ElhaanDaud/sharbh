@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **MoonBit** (`moonbitlang/*`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `moonbitlang/moonbit-docs` | SPDX `NOASSERTION` | release `v1.0.0-rc2` | stars `2,607` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `moonbitlang/moonbit-docs` | SPDX `NOASSERTION` | release `v1.0.0-rc2` | stars `2,610` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **`microsandbox`** (`superradcompany/microsandbox`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `superradcompany/microsandbox` | SPDX `Apache-2.0` | release `v0.8.7` | stars `9,502` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `superradcompany/microsandbox` | SPDX `Apache-2.0` | release `v0.8.7` | stars `9,521` | pushed `2026-12-19` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

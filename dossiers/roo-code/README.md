@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Roo Code** (`RooCodeInc/Roo-Code`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `RooCodeInc/Roo-Code` | SPDX `Apache-2.0` | release `v3.54.0` | stars `24,218` | pushed `2026-05-15` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `RooCodeInc/Roo-Code` | SPDX `Apache-2.0` | release `v3.54.0` | stars `24,221` | pushed `2026-05-15` | status `ARCHIVED` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

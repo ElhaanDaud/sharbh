@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **GitHub Copilot CLI** (`github/copilot-cli`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `github/copilot-cli` | SPDX `NOASSERTION` | release `v1.0.129` | stars `11,598` | pushed `2026-12-18` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `github/copilot-cli` | SPDX `NOASSERTION` | release `v1.0.129` | stars `11,601` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

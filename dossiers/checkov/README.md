@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Checkov** (`bridgecrewio/checkov`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `bridgecrewio/checkov` | SPDX `Apache-2.0` | release `3.4.15` | stars `9,234` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `bridgecrewio/checkov` | SPDX `Apache-2.0` | release `3.4.15` | stars `9,236` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---

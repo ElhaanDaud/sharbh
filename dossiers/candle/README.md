@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Candle** (`huggingface/candle`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `huggingface/candle` | SPDX `Apache-2.0` | release `0.11.0` | stars `21,575` | pushed `2026-12-17` | verified `2026-12-20` (`github-api`)
+* **Verified Snapshot:** repo `huggingface/candle` | SPDX `Apache-2.0` | release `0.11.0` | stars `21,584` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---
