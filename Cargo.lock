@@ -7359,6 +7359,8 @@ name = "srx-verify"
 version = "0.1.0-alpha.2"
 dependencies = [
  "blake3",
+ "ed25519-dalek",
+ "proptest",
  "serde",
  "serde_json",
  "sha2 0.10.9",

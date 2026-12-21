@@ -1,0 +1,679 @@
+//! Offline `in-toto` v1 + byte-exact `DSSE` v1.0 proof bundles (`V-INV-14`, `V-INV-15`, `V-INV-21`, `V-TEST-22`).
+
+use crate::engine::is_valid_rfc3339_utc;
+use crate::gates::verify_trust_root;
+use crate::types::{AttestationRecord, SupplyChainError, TrustRoot, VerifyReport};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use srx_proto::{Disposition, VerifyLane};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// Current [`OfflineProofBundle`] schema version.
+pub const OFFLINE_BUNDLE_SCHEMA_VERSION: u32 = 1;
+/// Canonical `in-toto` Statement v1 `_type` identifier.
+pub const IN_TOTO_STATEMENT_V1: &str = "https://in-toto.io/Statement/v1";
+/// Canonical `DSSE` `payloadType` for `in-toto` JSON statements.
+pub const IN_TOTO_DSSE_PAYLOAD_TYPE: &str = "application/vnd.in-toto+json";
+/// Sharbh verification predicate type URI.
+pub const SHARBH_VERIFY_PREDICATE_V1: &str = "https://sharbh.dev/attestation/verify/v1";
+/// Maximum decoded `DSSE` payload byte size (`1 MiB`).
+pub const MAX_DSSE_PAYLOAD_BYTES: usize = 1024 * 1024;
+/// Maximum signatures permitted inside one `DSSE` envelope.
+pub const MAX_DSSE_SIGNATURES: usize = 32;
+/// Maximum nonces retained by [`NonceReplayStore`].
+pub const MAX_REPLAY_NONCES: usize = 65_536;
+
+const MAX_REPLAY_NONCE_BYTES: usize = 128;
+const FORBIDDEN_METADATA_KEYS: &[&str] = &[
+    "prompt",
+    "secret",
+    "api_key",
+    "apikey",
+    "password",
+    "private_key",
+    "bearer",
+    "auth_token",
+];
+const FORBIDDEN_METADATA_VALUES: &[&str] = &[
+    "sk-",
+    "ghp_",
+    "AKIA",
+    "BEGIN PRIVATE KEY",
+    "BEGIN OPENSSH PRIVATE KEY",
+    "SRX-PQC-SK1:",
+];
+
+/// Subject entry inside an `in-toto` v1 statement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InTotoSubject {
+    pub name: String,
+    pub digest: BTreeMap<String, String>,
+}
+
+/// Sanitized Sharbh verification predicate embedded in an `in-toto` v1 statement.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VerificationPredicate {
+    pub change_id_hex: String,
+    pub tree_oid_hex: String,
+    pub lane: VerifyLane,
+    pub disposition: Disposition,
+    pub eval_utc: String,
+    pub replay_nonce: String,
+    pub findings_count: usize,
+    pub metadata: BTreeMap<String, String>,
+}
+
+/// `in-toto` v1 statement (`https://in-toto.io/Statement/v1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InTotoStatement {
+    #[serde(rename = "_type")]
+    pub statement_type: String,
+    pub subject: Vec<InTotoSubject>,
+    #[serde(rename = "predicateType")]
+    pub predicate_type: String,
+    pub predicate: VerificationPredicate,
+}
+
+/// Detached signature entry inside a `DSSE` v1.0 envelope.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DsseSignature {
+    pub keyid: String,
+    pub sig: String,
+}
+
+/// `DSSE` v1.0 envelope carrying an unparsed Base64 payload and detached signatures.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DsseEnvelope {
+    #[serde(rename = "payloadType")]
+    pub payload_type: String,
+    pub payload: String,
+    pub signatures: Vec<DsseSignature>,
+}
+
+/// Portable offline proof bundle exported with zero raw prompts (`V-INV-14`, `V-INV-15`, `V-INV-21`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OfflineProofBundle {
+    pub schema_version: u32,
+    pub trust_root: TrustRoot,
+    pub envelope: DsseEnvelope,
+    pub offline_only: bool,
+}
+
+/// Bounded single-use nonce store rejecting replayed attestations (`V-TEST-22`).
+#[derive(Debug, Clone)]
+pub struct NonceReplayStore {
+    seen: BTreeSet<String>,
+    order: VecDeque<String>,
+    cap: usize,
+}
+
+impl Default for NonceReplayStore {
+    fn default() -> Self {
+        Self::new(MAX_REPLAY_NONCES)
+    }
+}
+
+impl NonceReplayStore {
+    /// Creates a bounded replay store clamped to `1..=MAX_REPLAY_NONCES`.
+    pub fn new(cap: usize) -> Self {
+        Self {
+            seen: BTreeSet::new(),
+            order: VecDeque::new(),
+            cap: cap.clamp(1, MAX_REPLAY_NONCES),
+        }
+    }
+
+    /// Returns `true` if `nonce` is currently tracked as used.
+    pub fn contains(&self, nonce: &str) -> bool {
+        self.seen.contains(nonce)
+    }
+
+    /// Returns the number of tracked nonces.
+    pub fn len(&self) -> usize {
+        self.seen.len()
+    }
+
+    /// Returns `true` when no nonces are tracked.
+    pub fn is_empty(&self) -> bool {
+        self.seen.is_empty()
+    }
+
+    /// Rejects duplicate nonces and records new ones, evicting the oldest entry at capacity.
+    pub fn check_and_record(&mut self, nonce: &str) -> Result<(), SupplyChainError> {
+        validate_replay_nonce(nonce)?;
+        if self.seen.contains(nonce) {
+            return Err(SupplyChainError::ReplayDetected(nonce.to_owned()));
+        }
+        if self.order.len() >= self.cap
+            && let Some(oldest) = self.order.pop_front()
+        {
+            self.seen.remove(&oldest);
+        }
+        let owned = nonce.to_owned();
+        self.order.push_back(owned.clone());
+        self.seen.insert(owned);
+        Ok(())
+    }
+}
+
+/// Encodes `input` using standard RFC 4648 Base64 with `=` padding.
+pub fn encode_base64(input: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let (chunks, remainder) = input.as_chunks::<3>();
+    for chunk in chunks {
+        let n = (u32::from(chunk[0]) << 16) | (u32::from(chunk[1]) << 8) | u32::from(chunk[2]);
+        out.push(ALPHABET[((n >> 18) & 0x3f) as usize] as char);
+        out.push(ALPHABET[((n >> 12) & 0x3f) as usize] as char);
+        out.push(ALPHABET[((n >> 6) & 0x3f) as usize] as char);
+        out.push(ALPHABET[(n & 0x3f) as usize] as char);
+    }
+    match remainder {
+        [a] => {
+            let n = u32::from(*a) << 16;
+            out.push(ALPHABET[((n >> 18) & 0x3f) as usize] as char);
+            out.push(ALPHABET[((n >> 12) & 0x3f) as usize] as char);
+            out.push('=');
+            out.push('=');
+        }
+        [a, b] => {
+            let n = (u32::from(*a) << 16) | (u32::from(*b) << 8);
+            out.push(ALPHABET[((n >> 18) & 0x3f) as usize] as char);
+            out.push(ALPHABET[((n >> 12) & 0x3f) as usize] as char);
+            out.push(ALPHABET[((n >> 6) & 0x3f) as usize] as char);
+            out.push('=');
+        }
+        _ => {}
+    }
+    out
+}
+
+fn b64_value(byte: u8) -> Option<u8> {
+    match byte {
+        b'A'..=b'Z' => Some(byte - b'A'),
+        b'a'..=b'z' => Some(byte - b'a' + 26),
+        b'0'..=b'9' => Some(byte - b'0' + 52),
+        b'+' => Some(62),
+        b'/' => Some(63),
+        _ => None,
+    }
+}
+
+fn decode_base64_bounded(input: &str, max_decoded: usize) -> Result<Vec<u8>, SupplyChainError> {
+    let bytes = input.as_bytes();
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
+    if !bytes.len().is_multiple_of(4) {
+        return Err(SupplyChainError::SignatureInvalid(
+            "invalid base64 length".to_owned(),
+        ));
+    }
+    let pad = if bytes.ends_with(b"==") {
+        2
+    } else if bytes.ends_with(b"=") {
+        1
+    } else {
+        0
+    };
+    let decoded_len = (bytes.len() / 4)
+        .checked_mul(3)
+        .and_then(|n| n.checked_sub(pad))
+        .ok_or_else(|| SupplyChainError::SignatureInvalid("base64 length overflow".to_owned()))?;
+    if decoded_len > max_decoded {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "base64 payload exceeds {max_decoded} bytes"
+        )));
+    }
+    let mut out = Vec::with_capacity(decoded_len);
+    let quad_count = bytes.len() / 4;
+    for (idx, q) in bytes.as_chunks::<4>().0.iter().enumerate() {
+        let is_last = idx + 1 == quad_count;
+        let v0 = b64_value(q[0]).ok_or_else(|| {
+            SupplyChainError::SignatureInvalid("invalid base64 character".to_owned())
+        })?;
+        let v1 = b64_value(q[1]).ok_or_else(|| {
+            SupplyChainError::SignatureInvalid("invalid base64 character".to_owned())
+        })?;
+        if q[2] == b'=' {
+            if !is_last || q[3] != b'=' {
+                return Err(SupplyChainError::SignatureInvalid(
+                    "misplaced base64 padding".to_owned(),
+                ));
+            }
+            if (v1 & 0x0f) != 0 {
+                return Err(SupplyChainError::SignatureInvalid(
+                    "non-canonical base64 padding bits".to_owned(),
+                ));
+            }
+            out.push((v0 << 2) | (v1 >> 4));
+        } else if q[3] == b'=' {
+            if !is_last {
+                return Err(SupplyChainError::SignatureInvalid(
+                    "misplaced base64 padding".to_owned(),
+                ));
+            }
+            let v2 = b64_value(q[2]).ok_or_else(|| {
+                SupplyChainError::SignatureInvalid("invalid base64 character".to_owned())
+            })?;
+            if (v2 & 0x03) != 0 {
+                return Err(SupplyChainError::SignatureInvalid(
+                    "non-canonical base64 padding bits".to_owned(),
+                ));
+            }
+            out.push((v0 << 2) | (v1 >> 4));
+            out.push((v1 << 4) | (v2 >> 2));
+        } else {
+            let v2 = b64_value(q[2]).ok_or_else(|| {
+                SupplyChainError::SignatureInvalid("invalid base64 character".to_owned())
+            })?;
+            let v3 = b64_value(q[3]).ok_or_else(|| {
+                SupplyChainError::SignatureInvalid("invalid base64 character".to_owned())
+            })?;
+            out.push((v0 << 2) | (v1 >> 4));
+            out.push((v1 << 4) | (v2 >> 2));
+            out.push((v2 << 6) | v3);
+        }
+    }
+    Ok(out)
+}
+
+/// Strictly decodes standard RFC 4648 Base64 bounded to [`MAX_DSSE_PAYLOAD_BYTES`].
+pub fn decode_base64_strict(input: &str) -> Result<Vec<u8>, SupplyChainError> {
+    decode_base64_bounded(input, MAX_DSSE_PAYLOAD_BYTES)
+}
+
+/// Computes the exact `DSSE` v1.0 Pre-Authentication Encoding (`PAE`).
+pub fn dsse_pae(payload_type: &str, payload_bytes: &[u8]) -> Vec<u8> {
+    let type_len = payload_type.len().to_string();
+    let body_len = payload_bytes.len().to_string();
+    let total =
+        7 + type_len.len() + 1 + payload_type.len() + 1 + body_len.len() + 1 + payload_bytes.len();
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(b"DSSEv1 ");
+    out.extend_from_slice(type_len.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(payload_type.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(body_len.as_bytes());
+    out.push(b' ');
+    out.extend_from_slice(payload_bytes);
+    out
+}
+
+fn encode_hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn validate_replay_nonce(nonce: &str) -> Result<(), SupplyChainError> {
+    if nonce.is_empty() || nonce.len() > MAX_REPLAY_NONCE_BYTES {
+        return Err(SupplyChainError::SignatureInvalid(
+            "replay nonce length must be 1..=128 bytes".to_owned(),
+        ));
+    }
+    if !nonce.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err(SupplyChainError::SignatureInvalid(
+            "replay nonce must contain ASCII graphic characters only".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_no_raw_prompts_or_secrets(
+    metadata: &BTreeMap<String, String>,
+) -> Result<(), SupplyChainError> {
+    for (k, v) in metadata {
+        let lower_k = k.to_ascii_lowercase();
+        for forbidden in FORBIDDEN_METADATA_KEYS {
+            if lower_k.contains(forbidden) {
+                return Err(SupplyChainError::SignatureInvalid(format!(
+                    "forbidden metadata key containing '{forbidden}'"
+                )));
+            }
+        }
+        for forbidden in FORBIDDEN_METADATA_VALUES {
+            if v.contains(forbidden) {
+                return Err(SupplyChainError::SignatureInvalid(format!(
+                    "forbidden secret material detected in metadata key '{k}'"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn index_trust_root_signers(
+    trust_root: &TrustRoot,
+) -> Result<BTreeMap<&str, (&str, &[u8])>, SupplyChainError> {
+    let mut map: BTreeMap<&str, (&str, &[u8])> = BTreeMap::new();
+    for signer in &trust_root.signers {
+        if signer.key_id.trim().is_empty()
+            || signer.principal_nfc.trim().is_empty()
+            || signer.public_key_bytes.is_empty()
+        {
+            return Err(SupplyChainError::SignatureInvalid(
+                "trust root signer entry has empty key_id, principal_nfc, or public_key_bytes"
+                    .to_owned(),
+            ));
+        }
+        if map
+            .insert(
+                signer.key_id.as_str(),
+                (signer.principal_nfc.as_str(), &signer.public_key_bytes),
+            )
+            .is_some()
+        {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "duplicate trust root signer key_id {}",
+                signer.key_id
+            )));
+        }
+    }
+    Ok(map)
+}
+
+/// Exports a signed offline `in-toto` v1 + `DSSE` v1.0 proof bundle from a [`VerifyReport`].
+pub fn export_offline_proof_bundle(
+    report: &VerifyReport,
+    artifact_name: &str,
+    artifact_sha256: [u8; 32],
+    replay_nonce: &str,
+    trust_root: TrustRoot,
+    signers: &[(&str, &SigningKey)],
+) -> Result<OfflineProofBundle, SupplyChainError> {
+    if artifact_name.trim().is_empty() || artifact_name.chars().any(char::is_control) {
+        return Err(SupplyChainError::SignatureInvalid(
+            "artifact_name must be non-empty and free of control characters".to_owned(),
+        ));
+    }
+    validate_replay_nonce(replay_nonce)?;
+    if !is_valid_rfc3339_utc(&report.envelope.eval_utc) {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "invalid eval_utc timestamp: {}",
+            report.envelope.eval_utc
+        )));
+    }
+    validate_no_raw_prompts_or_secrets(&report.metadata)?;
+    if signers.is_empty() || signers.len() > MAX_DSSE_SIGNATURES {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "signer count must be 1..={MAX_DSSE_SIGNATURES}"
+        )));
+    }
+
+    let known = index_trust_root_signers(&trust_root)?;
+    let mut seen_key_ids: BTreeSet<&str> = BTreeSet::new();
+    for &(key_id, sk) in signers {
+        if !seen_key_ids.insert(key_id) {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "duplicate signing key_id {key_id}"
+            )));
+        }
+        if trust_root.revoked_key_ids.contains(key_id) {
+            return Err(SupplyChainError::RevokedSigner(key_id.to_owned()));
+        }
+        let Some(&(_principal, expected_pk)) = known.get(key_id) else {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "signing key_id {key_id} absent from trust root"
+            )));
+        };
+        if sk.verifying_key().to_bytes().as_slice() != expected_pk {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "signing key bytes mismatch trust root entry {key_id}"
+            )));
+        }
+    }
+
+    let mut digest_map = BTreeMap::new();
+    digest_map.insert("sha256".to_owned(), encode_hex_lower(&artifact_sha256));
+    let statement = InTotoStatement {
+        statement_type: IN_TOTO_STATEMENT_V1.to_owned(),
+        subject: vec![InTotoSubject {
+            name: artifact_name.to_owned(),
+            digest: digest_map,
+        }],
+        predicate_type: SHARBH_VERIFY_PREDICATE_V1.to_owned(),
+        predicate: VerificationPredicate {
+            change_id_hex: encode_hex_lower(&report.envelope.change_id.0),
+            tree_oid_hex: encode_hex_lower(&report.envelope.tree_oid.bytes),
+            lane: report.lane,
+            disposition: report.disposition,
+            eval_utc: report.envelope.eval_utc.clone(),
+            replay_nonce: replay_nonce.to_owned(),
+            findings_count: report.findings.len(),
+            metadata: report.metadata.clone(),
+        },
+    };
+
+    let payload_bytes = serde_json::to_vec(&statement).map_err(|e| {
+        SupplyChainError::SignatureInvalid(format!("serialize in-toto statement: {e}"))
+    })?;
+    if payload_bytes.len() > MAX_DSSE_PAYLOAD_BYTES {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "in-toto statement exceeds {MAX_DSSE_PAYLOAD_BYTES} bytes"
+        )));
+    }
+
+    let pae = dsse_pae(IN_TOTO_DSSE_PAYLOAD_TYPE, &payload_bytes);
+    let mut signatures = Vec::with_capacity(signers.len());
+    for &(key_id, sk) in signers {
+        let sig = sk.sign(&pae);
+        signatures.push(DsseSignature {
+            keyid: key_id.to_owned(),
+            sig: encode_base64(&sig.to_bytes()),
+        });
+    }
+
+    Ok(OfflineProofBundle {
+        schema_version: OFFLINE_BUNDLE_SCHEMA_VERSION,
+        trust_root,
+        envelope: DsseEnvelope {
+            payload_type: IN_TOTO_DSSE_PAYLOAD_TYPE.to_owned(),
+            payload: encode_base64(&payload_bytes),
+            signatures,
+        },
+        offline_only: true,
+    })
+}
+
+/// Exports a signed offline proof bundle serialized as JSON bytes.
+pub fn export_offline_proof_bundle_json(
+    report: &VerifyReport,
+    artifact_name: &str,
+    artifact_sha256: [u8; 32],
+    replay_nonce: &str,
+    trust_root: TrustRoot,
+    signers: &[(&str, &SigningKey)],
+) -> Result<Vec<u8>, SupplyChainError> {
+    let bundle = export_offline_proof_bundle(
+        report,
+        artifact_name,
+        artifact_sha256,
+        replay_nonce,
+        trust_root,
+        signers,
+    )?;
+    serde_json::to_vec(&bundle).map_err(|e| {
+        SupplyChainError::SignatureInvalid(format!("serialize offline proof bundle: {e}"))
+    })
+}
+
+/// Verifies an [`OfflineProofBundle`] over exact decoded payload bytes without re-serialization.
+pub fn verify_offline_proof_bundle(
+    bundle: &OfflineProofBundle,
+    expected_artifact_sha256: [u8; 32],
+    last_seen_trust_root_version: u64,
+    now_ns: i64,
+    airgap_local: bool,
+    allow_online_tlog: bool,
+    replay_store: &mut NonceReplayStore,
+) -> Result<AttestationRecord, SupplyChainError> {
+    if airgap_local && (allow_online_tlog || !bundle.offline_only) {
+        return Err(SupplyChainError::NetworkForbiddenInAirgap);
+    }
+    if bundle.schema_version != OFFLINE_BUNDLE_SCHEMA_VERSION {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "unsupported bundle schema_version {}",
+            bundle.schema_version
+        )));
+    }
+    if bundle.envelope.payload_type != IN_TOTO_DSSE_PAYLOAD_TYPE {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "unexpected DSSE payloadType {}",
+            bundle.envelope.payload_type
+        )));
+    }
+    if bundle.envelope.signatures.is_empty()
+        || bundle.envelope.signatures.len() > MAX_DSSE_SIGNATURES
+    {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "signature count must be 1..={MAX_DSSE_SIGNATURES}"
+        )));
+    }
+
+    let payload_bytes = decode_base64_bounded(&bundle.envelope.payload, MAX_DSSE_PAYLOAD_BYTES)?;
+    // Verify signatures strictly over exact decoded bytes before parsing JSON (V-INV-15, V-TEST-22).
+    let pae = dsse_pae(&bundle.envelope.payload_type, &payload_bytes);
+    let known = index_trust_root_signers(&bundle.trust_root)?;
+
+    let mut seen_key_ids: BTreeSet<&str> = BTreeSet::new();
+    let mut verified_key_ids: Vec<String> = Vec::with_capacity(bundle.envelope.signatures.len());
+    let mut verified_principals: BTreeSet<String> = BTreeSet::new();
+
+    for entry in &bundle.envelope.signatures {
+        if !seen_key_ids.insert(entry.keyid.as_str()) {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "duplicate signature keyid {}",
+                entry.keyid
+            )));
+        }
+        if bundle.trust_root.revoked_key_ids.contains(&entry.keyid) {
+            return Err(SupplyChainError::RevokedSigner(entry.keyid.clone()));
+        }
+        let Some(&(principal, pk_bytes)) = known.get(entry.keyid.as_str()) else {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "unknown signer keyid {}",
+                entry.keyid
+            )));
+        };
+        let pk_arr: [u8; 32] = pk_bytes.try_into().map_err(|_| {
+            SupplyChainError::SignatureInvalid(format!(
+                "ed25519 public key for {} must be 32 bytes",
+                entry.keyid
+            ))
+        })?;
+        let vk = VerifyingKey::from_bytes(&pk_arr).map_err(|e| {
+            SupplyChainError::SignatureInvalid(format!("invalid ed25519 public key: {e}"))
+        })?;
+        let sig_bytes = decode_base64_bounded(&entry.sig, 64)?;
+        let sig_arr: [u8; 64] = sig_bytes.try_into().map_err(|_| {
+            SupplyChainError::SignatureInvalid(format!(
+                "ed25519 signature for {} must be 64 bytes",
+                entry.keyid
+            ))
+        })?;
+        let sig = Signature::from_bytes(&sig_arr);
+        vk.verify_strict(&pae, &sig).map_err(|e| {
+            SupplyChainError::SignatureInvalid(format!(
+                "DSSE signature mismatch for {}: {e}",
+                entry.keyid
+            ))
+        })?;
+        verified_key_ids.push(entry.keyid.clone());
+        verified_principals.insert(principal.to_owned());
+    }
+
+    verify_trust_root(
+        &bundle.trust_root,
+        last_seen_trust_root_version,
+        now_ns,
+        &verified_key_ids,
+    )?;
+
+    let statement: InTotoStatement = serde_json::from_slice(&payload_bytes).map_err(|e| {
+        SupplyChainError::SignatureInvalid(format!("invalid in-toto statement json: {e}"))
+    })?;
+    if statement.statement_type != IN_TOTO_STATEMENT_V1 {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "unexpected in-toto _type {}",
+            statement.statement_type
+        )));
+    }
+    if statement.predicate_type != SHARBH_VERIFY_PREDICATE_V1 {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "unexpected predicateType {}",
+            statement.predicate_type
+        )));
+    }
+    if !is_valid_rfc3339_utc(&statement.predicate.eval_utc) {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "invalid eval_utc in statement: {}",
+            statement.predicate.eval_utc
+        )));
+    }
+    validate_replay_nonce(&statement.predicate.replay_nonce)?;
+    validate_no_raw_prompts_or_secrets(&statement.predicate.metadata)?;
+
+    let expected_hex = encode_hex_lower(&expected_artifact_sha256);
+    let subject_matches = statement
+        .subject
+        .iter()
+        .any(|s| s.digest.get("sha256").is_some_and(|h| h == &expected_hex));
+    if !subject_matches {
+        return Err(SupplyChainError::SignatureInvalid(
+            "statement subject sha256 does not match expected artifact".to_owned(),
+        ));
+    }
+
+    // Record nonce only after all cryptographic and policy checks succeed.
+    replay_store.check_and_record(&statement.predicate.replay_nonce)?;
+
+    let signer_identity = verified_principals
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join(",");
+    Ok(AttestationRecord {
+        artifact_sha256: expected_artifact_sha256,
+        predicate_type: statement.predicate_type,
+        signer_identity,
+        trust_root_version: bundle.trust_root.version,
+        verified_ns: now_ns,
+        eval_utc: statement.predicate.eval_utc,
+        offline_verified: true,
+    })
+}
+
+/// Parses and verifies a JSON-encoded [`OfflineProofBundle`].
+pub fn verify_offline_proof_bundle_json(
+    bundle_json: &[u8],
+    expected_artifact_sha256: [u8; 32],
+    last_seen_trust_root_version: u64,
+    now_ns: i64,
+    airgap_local: bool,
+    allow_online_tlog: bool,
+    replay_store: &mut NonceReplayStore,
+) -> Result<AttestationRecord, SupplyChainError> {
+    let bundle: OfflineProofBundle = serde_json::from_slice(bundle_json).map_err(|e| {
+        SupplyChainError::SignatureInvalid(format!("invalid offline proof bundle json: {e}"))
+    })?;
+    verify_offline_proof_bundle(
+        &bundle,
+        expected_artifact_sha256,
+        last_seen_trust_root_version,
+        now_ns,
+        airgap_local,
+        allow_online_tlog,
+        replay_store,
+    )
+}
