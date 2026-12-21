@@ -5,7 +5,7 @@ use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
     PolicySet, Request, RestrictedExpression, Schema,
 };
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_proto::{
@@ -14,6 +14,7 @@ use srx_proto::{
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::str::FromStr;
+use subtle::ConstantTimeEq as _;
 use thiserror::Error;
 
 const EMBEDDED_SCHEMA: &str = include_str!("../schema/srx.cedarschema");
@@ -23,6 +24,8 @@ const EMBEDDED_BASELINE_POLICIES: &str = include_str!("../policies/baseline.ceda
 pub const CEDAR_SCHEMA_SRC: &str = EMBEDDED_SCHEMA;
 /// Public copy of the embedded baseline `Cedar` policy source.
 pub const CEDAR_BASELINE_POLICIES_SRC: &str = EMBEDDED_BASELINE_POLICIES;
+/// Maximum permitted `Cedar` policy source size inspected by [`inspect_cedar_policies`] (`512 KiB`).
+pub const MAX_CEDAR_POLICY_SOURCE_BYTES: usize = 512 * 1024;
 
 /// Extracted metadata for one validated `Cedar` policy statement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,6 +37,11 @@ pub struct ParsedCedarPolicyMeta {
 
 /// Parses and validates `policy_src` strictly against [`CEDAR_SCHEMA_SRC`].
 pub fn inspect_cedar_policies(policy_src: &str) -> Result<Vec<ParsedCedarPolicyMeta>, PolicyError> {
+    if policy_src.len() > MAX_CEDAR_POLICY_SOURCE_BYTES {
+        return Err(PolicyError::SchemaValidation(format!(
+            "policy source exceeds {MAX_CEDAR_POLICY_SOURCE_BYTES} byte limit"
+        )));
+    }
     let (schema, _) = Schema::from_cedarschema_str(EMBEDDED_SCHEMA)
         .map_err(|e| PolicyError::SchemaValidation(e.to_string()))?;
     let policies = PolicySet::from_str(policy_src)
@@ -165,7 +173,11 @@ pub trait PolicyEngine: Send + Sync {
     fn reload_bundle(&self, bundle_digest: [u8; 32]) -> Result<(), PolicyError>;
 }
 
-/// Verifies a [`DeclassificationReceipt`] Ed25519 signature, TTL, digest, and scope.
+fn is_clean_receipt_field(value: &str) -> bool {
+    !value.trim().is_empty() && !value.chars().any(char::is_control)
+}
+
+/// Verifies a [`DeclassificationReceipt`] strict Ed25519 signature, TTL, digest, and scope.
 pub fn verify_declassification_receipt(
     receipt: &DeclassificationReceipt,
     verifying_key_bytes: &[u8; 32],
@@ -176,7 +188,15 @@ pub fn verify_declassification_receipt(
     if receipt.expires_ns <= now_ns {
         return Err(PolicyError::ReceiptExpired);
     }
-    if &receipt.source_digest != expected_digest || receipt.destination_scope != expected_scope {
+    if !is_clean_receipt_field(&receipt.destination_scope)
+        || !is_clean_receipt_field(expected_scope)
+        || !is_clean_receipt_field(&receipt.approved_by)
+    {
+        return Err(PolicyError::ReceiptScopeMismatch);
+    }
+    if !bool::from(receipt.source_digest.0.ct_eq(&expected_digest.0))
+        || receipt.destination_scope != expected_scope
+    {
         return Err(PolicyError::ReceiptScopeMismatch);
     }
     let msg = canonical_declassification_bytes(receipt);
@@ -201,7 +221,7 @@ pub fn canonical_declassification_bytes(receipt: &DeclassificationReceipt) -> [u
     out
 }
 
-/// Verifies a [`SessionTierOverride`] Ed25519 signature, session binding, and TTL.
+/// Verifies a [`SessionTierOverride`] strict Ed25519 signature, session binding, and TTL.
 pub fn verify_session_tier_override(
     ov: &SessionTierOverride,
     verifying_key_bytes: &[u8; 32],
@@ -211,7 +231,10 @@ pub fn verify_session_tier_override(
     if ov.expires_ns <= now_ns {
         return Err(PolicyError::ReceiptExpired);
     }
-    if ov.session_id != expected_session {
+    if !is_clean_receipt_field(&ov.approved_by) {
+        return Err(PolicyError::ReceiptScopeMismatch);
+    }
+    if !bool::from(ov.session_id.0.ct_eq(&expected_session.0)) {
         return Err(PolicyError::ReceiptScopeMismatch);
     }
     let mut hasher = Sha256::new();
@@ -235,7 +258,7 @@ fn verify_ed25519(
     let key =
         VerifyingKey::from_bytes(key_bytes).map_err(|_| PolicyError::ReceiptInvalidSignature)?;
     let sig = Signature::from_bytes(sig_bytes);
-    key.verify(msg, &sig)
+    key.verify_strict(msg, &sig)
         .map_err(|_| PolicyError::ReceiptInvalidSignature)
 }
 
@@ -493,7 +516,7 @@ impl PolicyEngine for CedarPolicyEngine {
         let mut cedar_forbid = false;
         let mut advice_tags = BTreeSet::new();
         let mut determining_policy_ids = Vec::new();
-        let mut forbid_rule_id = None;
+        let mut forbid_rule_ids: Vec<String> = Vec::new();
 
         let diag_errors: Vec<String> = response
             .diagnostics()
@@ -513,9 +536,7 @@ impl PolicyEngine for CedarPolicyEngine {
                 match policy.effect() {
                     cedar_policy::Effect::Forbid => {
                         cedar_forbid = true;
-                        if forbid_rule_id.is_none() {
-                            forbid_rule_id = Some(pid_str);
-                        }
+                        forbid_rule_ids.push(pid_str);
                     }
                     cedar_policy::Effect::Permit => {
                         if let Some(advice) = policy.annotation("advice") {
@@ -526,6 +547,8 @@ impl PolicyEngine for CedarPolicyEngine {
             }
         }
         determining_policy_ids.sort();
+        forbid_rule_ids.sort();
+        let forbid_rule_id = forbid_rule_ids.into_iter().next();
 
         if !diag_errors.is_empty() {
             return Ok(PolicyDecision {
@@ -610,6 +633,12 @@ impl PolicyEngine for CedarPolicyEngine {
 }
 
 fn make_uid(ty: &str, id: &str) -> Result<EntityUid, PolicyError> {
+    if ty.trim().is_empty() || ty.chars().any(char::is_control) || id.chars().any(char::is_control)
+    {
+        return Err(PolicyError::EntityParse(
+            "entity type or id contains empty type or control character".to_owned(),
+        ));
+    }
     let qualified = format!("Srx::{ty}");
     let type_name = EntityTypeName::from_str(&qualified)
         .map_err(|e| PolicyError::EntityParse(e.to_string()))?;

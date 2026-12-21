@@ -58,6 +58,11 @@ const SECRET_PREFIXES: &[&str] = &[
     "xoxp-",
     "xoxa-",
     "xoxs-",
+    "xoxr-",
+    "AIzaSy",
+    "glpat-",
+    "pypi-AgEI",
+    "whsec_",
     "sk_live_",
     "rk_live_",
     "SRX-PQC-SK1:",
@@ -101,7 +106,7 @@ fn has_left_boundary(bytes: &[u8], start: usize, matched: &[u8]) -> bool {
 }
 
 fn is_token_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'/')
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'/' | b'+' | b'=')
 }
 
 fn find_pem_end(bytes: &[u8], start: usize) -> usize {
