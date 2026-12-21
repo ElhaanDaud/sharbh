@@ -5,15 +5,23 @@
 
 use ed25519_dalek::SigningKey;
 use srx_lint::SteGlossary;
+use srx_policy::CedarPolicyEngine;
 use srx_proto::{
     AssuranceRank, Bucket, ChangeId, ContentDigest, Disposition, EvidenceTier, Oid, ProtoVersion,
-    RepoHashAlgo, Sha384Digest, Verdict, VerificationEnvelope, VerificationStatus, VerifyLane,
+    RepoHashAlgo, Sha384Digest, TrustRank, Verdict, VerificationEnvelope, VerificationStatus,
+    VerifyLane,
 };
+use srx_sys::ConfinedDir;
 use srx_verify::{
-    AssertionBalanceGate, CacheKey, DiffScopeCeiling, FailureAttribution, FileAssertionDelta,
-    NonceReplayStore, SteLintBackend, SupplyChainError, TrustRoot, TrustRootSigner,
-    VerifierBackend, VerifyReport, decode_base64_strict, encode_base64, evaluate_assertion_balance,
-    evaluate_diff_scope, export_offline_proof_bundle, verify_offline_proof_bundle,
+    AdvisoryCache, AdvisoryStore, AiBlameSpan, AssertionBalanceGate, CacheKey, CallGraphEvidence,
+    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, NonceReplayStore,
+    RawTurnInput, ReachabilityGap, ReachabilityState, SteLintBackend, SupplyChainError,
+    SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner, VerifierBackend, VerifyReport,
+    decode_base64_strict, encode_base64, evaluate_assertion_balance, evaluate_diff_scope,
+    evaluate_new_code_gate, evaluate_sca_reachability, evaluate_suppression_event,
+    export_offline_proof_bundle, ingest_incident_alert, ingest_sarif_bytes,
+    normalized_code_token_hash, record_replay_tape, replay_tape_offline, scan_secrets_lane0,
+    sign_suppression_event, verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -102,6 +110,146 @@ fn run_dsse_self_test() -> Result<(), String> {
     Ok(())
 }
 
+fn run_appsec_self_test() -> Result<(), String> {
+    let cwd = env::current_dir().map_err(|e| format!("current_dir failed: {e}"))?;
+    let root = ConfinedDir::open(&cwd).map_err(|e| format!("confined root failed: {e}"))?;
+    let sarif = br#"{"version":"2.1.0","runs":[{"results":[
+        {"ruleId":"R1","level":"error","message":{"text":"leak ghp_secret123456"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/lib.rs"},"region":{"startLine":1,"endLine":1}}}],"partialFingerprints":{"p":"abc"}},
+        {"ruleId":"R1","level":"error","message":{"text":"dup"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/lib.rs"},"region":{"startLine":1,"endLine":1}}}],"partialFingerprints":{"p":"abc"}}
+    ]}]}"#;
+    let parsed = ingest_sarif_bytes(sarif, &root, false).map_err(|e| format!("sarif: {e}"))?;
+    if parsed.findings.len() != 1
+        || parsed.deduplicated_count != 1
+        || parsed.assurance_cap != AssuranceRank::UnverifiedCandidate
+        || parsed.findings[0].message.contains("ghp_")
+    {
+        return Err("sarif self-test failed".to_owned());
+    }
+    let alert = ingest_incident_alert(
+        br#"{"alert_id":"a1","source":"webhook","severity":"high","summary":"k=sk-proj-123"}"#,
+    )
+    .map_err(|e| format!("incident alert: {e}"))?;
+    if alert.trust_rank != TrustRank::UntrustedExternal
+        || alert.summary_redacted.contains("sk-proj-")
+    {
+        return Err("incident alert self-test failed".to_owned());
+    }
+
+    let reach = evaluate_sca_reachability(&CallGraphEvidence {
+        scip_edges_present: false,
+        lsp_evicted: false,
+        has_macro_or_ffi_call_site: false,
+        direct_call_path_found: false,
+        package_name: "demo".to_owned(),
+        symbol: "fn".to_owned(),
+    });
+    if reach.state
+        != (ReachabilityState::DynamicUnknown {
+            gap: ReachabilityGap::IncompleteCallGraph,
+        })
+        || reach.disposition != Disposition::Hold
+    {
+        return Err("sca reachability self-test failed".to_owned());
+    }
+
+    let store = AdvisoryStore::open_in_memory([1u8; 32], 100, &[])
+        .map_err(|e| format!("advisory open: {e}"))?;
+    let mut cache = AdvisoryCache::new();
+    let stale = store
+        .evaluate_packages(&mut cache, Sha384Digest([0u8; 48]), &[], 500, 100)
+        .map_err(|e| format!("advisory eval: {e}"))?;
+    if stale.disposition != Disposition::Hold
+        || stale.detail_code.as_deref() != Some("StaleAdvisoryDb")
+    {
+        return Err("advisory staleness self-test failed".to_owned());
+    }
+
+    let oid = Oid {
+        algo: RepoHashAlgo::Sha256,
+        bytes: [4u8; 32],
+    };
+    let span = AiBlameSpan {
+        path: "src/lib.rs".to_owned(),
+        start_line: 1,
+        end_line: 1,
+        change_id: ChangeId([5u8; 16]),
+        normalized_token_hash: normalized_code_token_hash("let x = 1;"),
+        assurance_rank: AssuranceRank::UnverifiedCandidate,
+    };
+    let gate = evaluate_new_code_gate(
+        Some(&oid),
+        Some(&oid),
+        &[span],
+        &[HunkSnapshot {
+            path: "src/lib.rs".to_owned(),
+            start_line: 42,
+            end_line: 42,
+            source_text: "let   x=1;".to_owned(),
+        }],
+    );
+    if gate.tracked_ai_hunks != 1 {
+        return Err("new code quality gate self-test failed".to_owned());
+    }
+
+    let sk = SigningKey::from_bytes(&[11u8; 32]);
+    let trust_root = TrustRoot {
+        version: 1,
+        not_before_ns: 0,
+        expires_ns: 1_000,
+        quorum_m: 1,
+        signers: vec![TrustRootSigner {
+            key_id: "k1".to_owned(),
+            principal_nfc: "alice".to_owned(),
+            public_key_bytes: sk.verifying_key().to_bytes().to_vec(),
+        }],
+        revoked_key_ids: BTreeSet::new(),
+    };
+    let mut waiver = SuppressionEvent {
+        waiver_id: "w1".to_owned(),
+        rule_id: "R1".to_owned(),
+        path_glob: "src/*.rs".to_owned(),
+        target_digest: [0u8; 32],
+        repo_hash_algo: RepoHashAlgo::Sha256,
+        commit_oid_hex: None,
+        actor: SuppressionActor::Agent,
+        signer_key_id: "k1".to_owned(),
+        expires_ns: 900,
+        reason: "self-test".to_owned(),
+        signature: [0u8; 64],
+    };
+    sign_suppression_event(&mut waiver, &sk);
+    let cedar = CedarPolicyEngine::new(sk.verifying_key().to_bytes())
+        .map_err(|e| format!("cedar init: {e}"))?;
+    if evaluate_suppression_event(&waiver, 500, &trust_root, 1, &cedar).suppressed {
+        return Err("agent self-suppression must be denied".to_owned());
+    }
+
+    let secret = scan_secrets_lane0("src/lib.rs", "tok=ghp_abc123");
+    if secret.disposition != Disposition::Block || secret.redacted_preview.contains("ghp_") {
+        return Err("secret lane0 self-test failed".to_owned());
+    }
+
+    let tape = record_replay_tape(
+        "self-test-tape",
+        &[RawTurnInput {
+            turn_index: 0,
+            tree_oid: oid,
+            exit_code: 0,
+            stdout: "ok CANARY-SELFTEST".to_owned(),
+            stderr: String::new(),
+            duration_ms: 1,
+        }],
+        &["CANARY-SELFTEST"],
+    )
+    .map_err(|e| format!("record tape: {e}"))?;
+    let outcome = replay_tape_offline(&tape, true, &["CANARY-SELFTEST"])
+        .map_err(|e| format!("replay tape: {e}"))?;
+    if outcome.live_upstream_calls != 0 || outcome.canary_matches != 0 {
+        return Err("replay tape self-test failed".to_owned());
+    }
+    Ok(())
+}
+
 fn run_self_test() -> Result<String, String> {
     let backend = SteLintBackend::new(SteGlossary::default());
     let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
@@ -139,8 +287,9 @@ fn run_self_test() -> Result<String, String> {
     }
 
     run_dsse_self_test()?;
+    run_appsec_self_test()?;
     Ok(
-        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass"
+        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass"
             .to_owned(),
     )
 }

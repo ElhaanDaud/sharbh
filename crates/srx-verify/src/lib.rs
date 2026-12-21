@@ -3,12 +3,21 @@
 
 //! Pure-Rust risk-tiered verification lanes and soundness controls (`srx-verify`).
 
+pub mod advisory;
 pub mod dsse;
 pub mod engine;
 pub mod gates;
 pub mod lattice;
+pub mod quality;
+pub mod replay;
+pub mod sarif;
 pub mod types;
 
+pub use advisory::{
+    AdvisoryCache, AdvisoryCacheKey, AdvisoryRecord, AdvisoryScanOutcome, AdvisoryStore,
+    CallGraphEvidence, MAX_ADVISORY_CACHE_ENTRIES, ReachabilityGap, ReachabilityState,
+    ReachabilityVerdict, evaluate_sca_reachability,
+};
 pub use dsse::{
     DsseEnvelope, DsseSignature, IN_TOTO_DSSE_PAYLOAD_TYPE, IN_TOTO_STATEMENT_V1, InTotoStatement,
     InTotoSubject, MAX_DSSE_PAYLOAD_BYTES, MAX_DSSE_SIGNATURES, MAX_REPLAY_NONCES,
@@ -27,6 +36,22 @@ pub use gates::{
 };
 pub use lattice::{
     compute_disposition, enforce_bucket_cap, is_transient_unknown, verify_override_allowed,
+};
+pub use quality::{
+    AiBlameSpan, HunkSnapshot, InlineSuppressionHit, MAX_SECRET_SCAN_BYTES, NewCodeGateVerdict,
+    SecretScanOutcome, SuppressionActor, SuppressionEvent, SuppressionVerdict,
+    evaluate_new_code_gate, evaluate_suppression_event, is_fixture_positive_scope,
+    normalized_code_token_hash, scan_inline_suppressions, scan_secrets_lane0,
+    sign_suppression_event, suppression_signing_bytes,
+};
+pub use replay::{
+    MAX_REPLAY_TURNS, MAX_TURN_OUTPUT_BYTES, REPLAY_TAPE_SCHEMA_VERSION, RawTurnInput,
+    ReplayOutcome, ReplayTape, ReplayTurn, record_replay_tape, replay_tape_offline,
+};
+pub use sarif::{
+    FindingLocation, IncidentAlert, MAX_INCIDENT_PAYLOAD_BYTES, MAX_SARIF_BYTES, MAX_SARIF_RESULTS,
+    MAX_SARIF_RUNS, MAX_SARIF_URI_BYTES, SarifFinding, SarifIngestReport, ingest_incident_alert,
+    ingest_sarif_bytes,
 };
 pub use types::{
     AssertionBalanceGate, AttestationRecord, CacheKey, DeferredEntry, DiffScopeCeiling,
