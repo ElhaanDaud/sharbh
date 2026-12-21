@@ -6,6 +6,7 @@
 mod client;
 mod orca_cli;
 mod report;
+mod workers;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use sha2::{Digest, Sha256};
@@ -272,6 +273,21 @@ enum Commands {
     Llm {
         #[command(subcommand)]
         action: LlmAction,
+    },
+    /// Inspect the out-of-process srx-index worker via srxd.
+    Index {
+        #[command(subcommand)]
+        action: workers::IndexAction,
+    },
+    /// Inspect and self-test the out-of-process srx-verify worker via srxd.
+    Verify {
+        #[command(subcommand)]
+        action: workers::VerifyAction,
+    },
+    /// Inspect and probe the out-of-process srx-relay worker via srxd.
+    Relay {
+        #[command(subcommand)]
+        action: workers::RelayAction,
     },
     /// Run local 16 GiB inference verification benchmark inside the repository.
     Bench {
@@ -720,6 +736,9 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             orca_cli::cmd_pair(action)?;
             Ok(ExitCode::SUCCESS)
         }
+        Commands::Index { action } => workers::cmd_index(action),
+        Commands::Verify { action } => workers::cmd_verify(action),
+        Commands::Relay { action } => workers::cmd_relay(action),
         Commands::Report { action } => {
             report::cmd_report(action)?;
             Ok(ExitCode::SUCCESS)
