@@ -1,20 +1,21 @@
 //! Remaining Checkpoint `0F` verification lanes: SQLite `verify_cache`, structural assertion
 //! scanner, mutation/migration gates, Lean 4 anti-cheat, bug refutation, and `DEFERRED.md` ratchet.
 
-use crate::engine::MAX_VERIFY_CACHE_ENTRIES;
+use crate::engine::{MAX_VERIFY_CACHE_ENTRIES, is_valid_rfc3339_utc};
 use crate::lattice::is_transient_unknown;
 use crate::{
     CacheKey, DeferredEntry, FailureAttribution, FileAssertionDelta, MigrationCheck,
-    MigrationCheckResult, MutationReport, StructuralRuleEngine, VerificationFinding, VerifyError,
-    VerifyReport,
+    MigrationCheckResult, MutationReport, MutationRunner, StructuralRuleEngine,
+    VerificationFinding, VerifyError, VerifyReport, VerifyRequest,
 };
 use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use srx_proto::{
-    AssuranceRank, Bucket, BufferRev, ByteOffset, ByteSpan, ContentDigest, Disposition,
+    AssuranceRank, Bucket, BufferRev, ByteOffset, ByteSpan, ChangeId, ContentDigest, Disposition,
     EvidenceTier, Oid, ProtoVersion, RepoHashAlgo, Sha384Digest, UnknownReason, Verdict,
     VerificationEnvelope, VerificationStatus, VerifyLane,
 };
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -915,4 +916,336 @@ pub fn check_deferred_ratchet(
             open,
         )
     }
+}
+
+/// Maximum deterministic mutants generated per target file by [`DeterministicMutationRunner`].
+pub const MAX_MUTANTS_PER_FILE: usize = 64;
+
+/// Deterministic in-memory [`MutationRunner`] executing operator flips against a kill oracle (`W-06`).
+pub struct DeterministicMutationRunner<F> {
+    sources: BTreeMap<String, String>,
+    kill_oracle: F,
+    recorded_ns: i64,
+}
+
+impl<F> DeterministicMutationRunner<F>
+where
+    F: Fn(&str, &str) -> bool + Send + Sync,
+{
+    /// Creates a mutation runner over `sources` using `kill_oracle(rel_path, mutated_src)`.
+    pub fn new(sources: BTreeMap<String, String>, kill_oracle: F) -> Self {
+        Self {
+            sources,
+            kill_oracle,
+            recorded_ns: 0,
+        }
+    }
+
+    /// Sets the recorded timestamp attached to emitted [`MutationReport`] instances.
+    pub fn with_recorded_ns(mut self, recorded_ns: i64) -> Self {
+        self.recorded_ns = recorded_ns;
+        self
+    }
+}
+
+fn generate_line_mutants(src: &str, max_mutants: usize) -> Vec<(usize, &'static str, String)> {
+    const RULES: &[(&str, &str, &str)] = &[
+        ("eq_to_ne", "==", "!="),
+        ("ne_to_eq", "!=", "=="),
+        ("ge_to_gt", ">=", ">"),
+        ("le_to_lt", "<=", "<"),
+        ("true_to_false", "true", "false"),
+        ("false_to_true", "false", "true"),
+    ];
+    let lines: Vec<&str> = src.split('\n').collect();
+    let mut out = Vec::new();
+    for (idx, line) in lines.iter().enumerate() {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("//") || trimmed.starts_with("/*") || trimmed.starts_with('*') {
+            continue;
+        }
+        for &(rule, from, to) in RULES {
+            if let Some(pos) = line.find(from) {
+                let mut mutated_line = String::with_capacity(line.len() + to.len());
+                mutated_line.push_str(&line[..pos]);
+                mutated_line.push_str(to);
+                mutated_line.push_str(&line[pos + from.len()..]);
+                let mut mutated_src = String::with_capacity(src.len() + to.len());
+                for (j, orig) in lines.iter().enumerate() {
+                    if j > 0 {
+                        mutated_src.push('\n');
+                    }
+                    if j == idx {
+                        mutated_src.push_str(&mutated_line);
+                    } else {
+                        mutated_src.push_str(orig);
+                    }
+                }
+                out.push((idx + 1, rule, mutated_src));
+                if out.len() >= max_mutants {
+                    return out;
+                }
+            }
+        }
+    }
+    out
+}
+
+impl<F> MutationRunner for DeterministicMutationRunner<F>
+where
+    F: Fn(&str, &str) -> bool + Send + Sync,
+{
+    fn run_mutations(
+        &self,
+        req: &VerifyRequest,
+        target_paths: &[String],
+    ) -> Result<MutationReport, VerifyError> {
+        let mut total_mutants = 0u32;
+        let mut killed_mutants = 0u32;
+        let mut survived_mutants = 0u32;
+        let mut survived_ids = Vec::new();
+
+        for rel_path in target_paths {
+            let Some(src) = self.sources.get(rel_path) else {
+                continue;
+            };
+            for (line_no, rule, mutated) in generate_line_mutants(src, MAX_MUTANTS_PER_FILE) {
+                total_mutants = total_mutants.saturating_add(1);
+                if (self.kill_oracle)(rel_path, &mutated) {
+                    killed_mutants = killed_mutants.saturating_add(1);
+                } else {
+                    survived_mutants = survived_mutants.saturating_add(1);
+                    survived_ids.push(format!("{rel_path}:L{line_no}:{rule}"));
+                }
+            }
+        }
+
+        let mut report = MutationReport {
+            change_id: req.change_id,
+            tree_oid: req.tree_oid,
+            total_mutants,
+            killed_mutants,
+            survived_mutants,
+            survived_ids,
+            assurance_rank: AssuranceRank::CoverageGap,
+            recorded_ns: self.recorded_ns,
+        };
+        let (_, _, rank) = evaluate_mutation_report(&report);
+        report.assurance_rank = rank;
+        Ok(report)
+    }
+}
+
+fn lane2_digest(domain: &[u8], payload: &[u8]) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(domain);
+    hasher.update(b"\0");
+    hasher.update(payload);
+    *hasher.finalize().as_bytes()
+}
+
+fn lane2_envelope_id(verifier_id: &str, evidence_digest: [u8; 32]) -> [u8; 16] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"srx.verify.envelope-id/v1\0");
+    hasher.update(verifier_id.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&evidence_digest);
+    let full = hasher.finalize();
+    let mut out = [0u8; 16];
+    out.copy_from_slice(&full.as_bytes()[..16]);
+    out
+}
+
+/// Evaluates a [`MutationReport`] into a canonical `VerifyLane::Lane2` [`VerifyReport`]
+/// (`W-06`, `V-TEST-29`, `V-INV-19`).
+pub fn evaluate_mutation_report_envelope(
+    report: &MutationReport,
+    tree_sha384: Sha384Digest,
+    eval_utc: &str,
+) -> Result<VerifyReport, VerifyError> {
+    if !is_valid_rfc3339_utc(eval_utc) {
+        return Err(VerifyError::InvalidInput(format!(
+            "invalid RFC 3339 UTC timestamp: {eval_utc}"
+        )));
+    }
+    if report
+        .killed_mutants
+        .saturating_add(report.survived_mutants)
+        > report.total_mutants
+    {
+        return Err(VerifyError::InvalidInput(
+            "killed_mutants + survived_mutants exceeds total_mutants".to_owned(),
+        ));
+    }
+    let (status, disposition, assurance_rank) = evaluate_mutation_report(report);
+    let verdict = if status == VerificationStatus::Verified {
+        Verdict::Pass
+    } else {
+        status.to_verdict()
+    };
+    let zero_span = ByteSpan {
+        start: ByteOffset(0),
+        end: ByteOffset(0),
+        rev: BufferRev(0),
+    };
+    let findings: Vec<VerificationFinding> = report
+        .survived_ids
+        .iter()
+        .map(|id| VerificationFinding {
+            rule_id: "MUTATION-SURVIVED".to_owned(),
+            bucket: Bucket::Deterministic,
+            evidence_tier: EvidenceTier::DynamicTest,
+            assurance_rank: AssuranceRank::UnverifiedCandidate,
+            attribution: FailureAttribution::OracleDefect,
+            path: id.clone(),
+            span: zero_span,
+            message: format!("mutant survived test suite: {id}"),
+            replay_token: None,
+        })
+        .collect();
+    let payload = serde_json::to_vec(report)
+        .map_err(|e| VerifyError::InvalidInput(format!("serialize MutationReport: {e}")))?;
+    let evidence_digest = lane2_digest(b"srx.verify.mutation/v1", &payload);
+    let tool_id = "srx-mutation-runner".to_owned();
+    let tool_version = env!("CARGO_PKG_VERSION").to_owned();
+    let cache_key = CacheKey {
+        tree_sha384,
+        tool_id: tool_id.clone(),
+        tool_version: tool_version.clone(),
+        rule_pack_sha256: lane2_digest(b"srx.verify.mutation.rules/v1", b"op-flips-v1"),
+        lane_config_sha256: lane2_digest(b"srx.verify.mutation.cfg/v1", b"lane2"),
+    };
+    let envelope = VerificationEnvelope {
+        schema_version: ProtoVersion::CURRENT,
+        envelope_id: lane2_envelope_id(&tool_id, evidence_digest),
+        change_id: report.change_id,
+        tree_oid: report.tree_oid,
+        pre_tree_sha384: tree_sha384,
+        post_tree_sha384: tree_sha384,
+        bucket: Bucket::Deterministic,
+        tier: EvidenceTier::DynamicTest,
+        status,
+        verdict,
+        verifier_id: tool_id,
+        tool_version,
+        eval_utc: eval_utc.to_owned(),
+        duration_ms: 0,
+        evidence_digest: ContentDigest(evidence_digest),
+        read_only_verified: true,
+        summary: format!(
+            "mutation run: total={} killed={} survived={}",
+            report.total_mutants, report.killed_mutants, report.survived_mutants
+        ),
+    };
+    let attribution = if report.survived_mutants >= 1 {
+        FailureAttribution::OracleDefect
+    } else {
+        FailureAttribution::NotApplicable
+    };
+    let mut metadata = BTreeMap::new();
+    metadata.insert("total_mutants".to_owned(), report.total_mutants.to_string());
+    metadata.insert(
+        "killed_mutants".to_owned(),
+        report.killed_mutants.to_string(),
+    );
+    metadata.insert(
+        "survived_mutants".to_owned(),
+        report.survived_mutants.to_string(),
+    );
+    Ok(VerifyReport {
+        envelope,
+        lane: VerifyLane::Lane2,
+        assurance_rank,
+        disposition,
+        attribution,
+        cache_key,
+        recorded_ns: report.recorded_ns,
+        replay_tokens: Vec::new(),
+        findings,
+        metadata,
+    })
+}
+
+/// Evaluates a Lean 4 proof source file into a canonical `VerifyLane::Lane2` [`VerifyReport`]
+/// (`V-INV-13`, `V-TEST-14`).
+pub fn evaluate_lean4_proof_report(
+    change_id: ChangeId,
+    tree_oid: Oid,
+    tree_sha384: Sha384Digest,
+    rel_path: &str,
+    source: &str,
+    eval_utc: &str,
+    recorded_ns: i64,
+) -> Result<VerifyReport, VerifyError> {
+    if !is_valid_rfc3339_utc(eval_utc) {
+        return Err(VerifyError::InvalidInput(format!(
+            "invalid RFC 3339 UTC timestamp: {eval_utc}"
+        )));
+    }
+    if rel_path.trim().is_empty()
+        || rel_path.starts_with('/')
+        || rel_path.starts_with('\\')
+        || rel_path.split(['/', '\\']).any(|seg| seg == "..")
+    {
+        return Err(VerifyError::InvalidInput(format!(
+            "Lean 4 rel_path must be a relative path without traversal: {rel_path}"
+        )));
+    }
+    let (status, verdict, disposition, findings) = validate_lean4_proof_source(rel_path, source);
+    let evidence_digest = lane2_digest(b"srx.verify.lean4/v1", source.as_bytes());
+    let tool_id = "srx-lean4-check".to_owned();
+    let tool_version = env!("CARGO_PKG_VERSION").to_owned();
+    let cache_key = CacheKey {
+        tree_sha384,
+        tool_id: tool_id.clone(),
+        tool_version: tool_version.clone(),
+        rule_pack_sha256: lane2_digest(b"srx.verify.lean4.rules/v1", b"anti-cheat-v1"),
+        lane_config_sha256: lane2_digest(b"srx.verify.lean4.cfg/v1", rel_path.as_bytes()),
+    };
+    let summary = if findings.is_empty() {
+        format!("Lean 4 proof '{rel_path}' passed anti-cheat checks")
+    } else {
+        format!(
+            "Lean 4 proof '{rel_path}' rejected: {} forbidden token(s)",
+            findings.len()
+        )
+    };
+    let envelope = VerificationEnvelope {
+        schema_version: ProtoVersion::CURRENT,
+        envelope_id: lane2_envelope_id(&tool_id, evidence_digest),
+        change_id,
+        tree_oid,
+        pre_tree_sha384: tree_sha384,
+        post_tree_sha384: tree_sha384,
+        bucket: Bucket::Deterministic,
+        tier: EvidenceTier::FormalProof,
+        status,
+        verdict,
+        verifier_id: tool_id,
+        tool_version,
+        eval_utc: eval_utc.to_owned(),
+        duration_ms: 0,
+        evidence_digest: ContentDigest(evidence_digest),
+        read_only_verified: true,
+        summary,
+    };
+    let attribution = if findings.is_empty() {
+        FailureAttribution::NotApplicable
+    } else {
+        FailureAttribution::CodeDefect
+    };
+    let mut metadata = BTreeMap::new();
+    metadata.insert("rel_path".to_owned(), rel_path.to_owned());
+    Ok(VerifyReport {
+        envelope,
+        lane: VerifyLane::Lane2,
+        assurance_rank: AssuranceRank::DeterministicProof,
+        disposition,
+        attribution,
+        cache_key,
+        recorded_ns,
+        replay_tokens: Vec::new(),
+        findings,
+        metadata,
+    })
 }

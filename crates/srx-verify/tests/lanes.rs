@@ -10,12 +10,14 @@ use srx_proto::{
     VerificationStatus, VerifyLane,
 };
 use srx_verify::{
-    AssertionBalanceGate, CacheKey, FailureAttribution, MAX_VERIFY_CACHE_ENTRIES,
-    MAX_VERIFY_CACHE_JSON_BYTES, MigrationCheck, MutationReport, SqliteVerifyCache,
-    StructuralAssertionScanner, StructuralRuleEngine, VerifyError, VerifyReport,
+    AssertionBalanceGate, CacheKey, DeterministicMutationRunner, FailureAttribution,
+    MAX_VERIFY_CACHE_ENTRIES, MAX_VERIFY_CACHE_JSON_BYTES, MigrationCheck, MutationReport,
+    MutationRunner, SqliteVerifyCache, StructuralAssertionScanner, StructuralRuleEngine,
+    VerifyError, VerifyReport, VerifyRequest, VerusOutcome, VerusProofSample,
     check_deferred_ratchet, compute_disposition, compute_file_assertion_delta,
     evaluate_assertion_balance, evaluate_bug_refutation, evaluate_migration_sql,
-    evaluate_mutation_report, parse_deferred_register, validate_lean4_proof_source,
+    evaluate_mutation_report, evaluate_mutation_report_envelope, parse_deferred_register,
+    validate_lean4_proof_source,
 };
 use std::collections::BTreeMap;
 
@@ -549,5 +551,192 @@ fn sqlite_verify_cache_enforces_size_cap_and_lru_eviction() -> Result<(), Box<dy
     if let Some(ref k) = kept_key {
         assert!(cache.get(k, 20_001)?.is_some());
     }
+    Ok(())
+}
+
+#[test]
+fn deterministic_mutation_runner_and_envelope_verdicts() -> Result<(), Box<dyn std::error::Error>> {
+    let mut sources = BTreeMap::new();
+    sources.insert(
+        "src/lib.rs".to_owned(),
+        "pub fn check(x: u32) -> bool { x == 7 }\n".to_owned(),
+    );
+    let req = VerifyRequest {
+        change_id: ChangeId([0x11; 16]),
+        tree_oid: Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [0x22; 32],
+        },
+        lane: VerifyLane::Lane2,
+        worktree_root: ".".to_owned(),
+        changed_paths: vec!["src/lib.rs".to_owned()],
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        timeout_ms: 5_000,
+        rlimit: None,
+    };
+
+    let killed_runner =
+        DeterministicMutationRunner::new(sources.clone(), |_, m| !m.contains("== 7"))
+            .with_recorded_ns(100);
+    let killed = killed_runner.run_mutations(&req, &["src/lib.rs".to_owned()])?;
+    assert_eq!(killed.total_mutants, 1);
+    assert_eq!(killed.killed_mutants, 1);
+    assert_eq!(killed.survived_mutants, 0);
+    assert_eq!(killed.assurance_rank, AssuranceRank::ScopedExecutedClean);
+    let killed_rep =
+        evaluate_mutation_report_envelope(&killed, Sha384Digest([0x33; 48]), &req.eval_utc)?;
+    assert_eq!(killed_rep.envelope.status, VerificationStatus::Verified);
+    assert_eq!(killed_rep.disposition, Disposition::ShipEligible);
+    assert_eq!(killed_rep.lane, VerifyLane::Lane2);
+
+    let weak_runner = DeterministicMutationRunner::new(sources, |_, _| false);
+    let survived = weak_runner.run_mutations(&req, &["src/lib.rs".to_owned()])?;
+    assert_eq!(survived.survived_mutants, 1);
+    assert_eq!(survived.assurance_rank, AssuranceRank::UnverifiedCandidate);
+    assert_eq!(survived.survived_ids, vec!["src/lib.rs:L1:eq_to_ne"]);
+    let survived_rep =
+        evaluate_mutation_report_envelope(&survived, Sha384Digest([0x33; 48]), &req.eval_utc)?;
+    assert_eq!(
+        survived_rep.envelope.status,
+        VerificationStatus::Unknown {
+            reason: UnknownReason::SolverInconclusive
+        }
+    );
+    assert_eq!(survived_rep.disposition, Disposition::Hold);
+    assert_eq!(
+        survived_rep.assurance_rank,
+        AssuranceRank::UnverifiedCandidate
+    );
+    assert_eq!(survived_rep.findings[0].rule_id, "MUTATION-SURVIVED");
+    Ok(())
+}
+
+#[test]
+fn cli_lane2_lean4_verus_and_mutation_gates() -> Result<(), Box<dyn std::error::Error>> {
+    use std::process::Command;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let dir = std::env::temp_dir().join(format!("srx-verify-lane2-{nanos}"));
+    std::fs::create_dir_all(&dir)?;
+
+    // 1. Lean 4 clean vs sorry (V-TEST-14).
+    let lean_ok = dir.join("Clean.lean");
+    std::fs::write(&lean_ok, "theorem id_eq (x : Nat) : x = x := rfl\n")?;
+    let out_ok = Command::new(env!("CARGO_BIN_EXE_srx-verify"))
+        .args(["lane2", "--lean4"])
+        .arg(&lean_ok)
+        .args(["--eval-utc", "2026-12-21T00:00:00Z", "--json"])
+        .output()?;
+    assert!(out_ok.status.success());
+    let rep_ok: VerifyReport = serde_json::from_slice(&out_ok.stdout)?;
+    assert_eq!(rep_ok.disposition, Disposition::ShipEligible);
+    assert_eq!(rep_ok.lane, VerifyLane::Lane2);
+
+    let lean_bad = dir.join("Bad.lean");
+    std::fs::write(&lean_bad, "theorem bad (x : Nat) : x = x := by sorry\n")?;
+    let out_bad = Command::new(env!("CARGO_BIN_EXE_srx-verify"))
+        .args(["lane2", "--lean4"])
+        .arg(&lean_bad)
+        .args(["--eval-utc", "2026-12-21T00:00:00Z", "--json"])
+        .output()?;
+    assert!(!out_bad.status.success());
+    let rep_bad: VerifyReport = serde_json::from_slice(&out_bad.stdout)?;
+    assert_eq!(rep_bad.disposition, Disposition::Block);
+    assert_eq!(rep_bad.findings[0].rule_id, "LEAN4-ANTI-CHEAT");
+
+    // 2. Verus JSON Verified vs RlimitExceeded (V-TEST-13).
+    let verus_ok_path = dir.join("verus_ok.json");
+    let verus_ok = VerusProofSample {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [2u8; 32],
+        },
+        tree_sha384: Sha384Digest([3u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 42,
+        verus_version: "0.2026.12".to_owned(),
+        rlimit: 50,
+        verified_items: 3,
+        failed_items: 0,
+        target_path: "crates/srx-proto/src/lib.rs".to_owned(),
+        outcome: VerusOutcome::Verified,
+        recorded_ns: 100,
+    };
+    std::fs::write(&verus_ok_path, serde_json::to_vec(&verus_ok)?)?;
+    let v_out_ok = Command::new(env!("CARGO_BIN_EXE_srx-verify"))
+        .args(["lane2", "--verus-json"])
+        .arg(&verus_ok_path)
+        .arg("--json")
+        .output()?;
+    assert!(v_out_ok.status.success());
+    let v_rep_ok: VerifyReport = serde_json::from_slice(&v_out_ok.stdout)?;
+    assert_eq!(v_rep_ok.disposition, Disposition::ShipEligible);
+
+    let verus_rlim_path = dir.join("verus_rlim.json");
+    let verus_rlim = VerusProofSample {
+        outcome: VerusOutcome::RlimitExceeded,
+        ..verus_ok
+    };
+    std::fs::write(&verus_rlim_path, serde_json::to_vec(&verus_rlim)?)?;
+    let v_out_rlim = Command::new(env!("CARGO_BIN_EXE_srx-verify"))
+        .args(["lane2", "--verus-json"])
+        .arg(&verus_rlim_path)
+        .arg("--json")
+        .output()?;
+    assert!(!v_out_rlim.status.success());
+    let v_rep_rlim: VerifyReport = serde_json::from_slice(&v_out_rlim.stdout)?;
+    assert_eq!(v_rep_rlim.disposition, Disposition::Hold);
+    assert_ne!(v_rep_rlim.envelope.status, VerificationStatus::Verified);
+
+    // 3. MutationReport JSON 0 survivors vs 1 survivor (V-TEST-29).
+    let mut_ok_path = dir.join("mut_ok.json");
+    let mut_ok = MutationReport {
+        change_id: ChangeId([4u8; 16]),
+        tree_oid: Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [5u8; 32],
+        },
+        total_mutants: 2,
+        killed_mutants: 2,
+        survived_mutants: 0,
+        survived_ids: Vec::new(),
+        assurance_rank: AssuranceRank::ScopedExecutedClean,
+        recorded_ns: 200,
+    };
+    std::fs::write(&mut_ok_path, serde_json::to_vec(&mut_ok)?)?;
+    let m_out_ok = Command::new(env!("CARGO_BIN_EXE_srx-verify"))
+        .args(["lane2", "--mutation-json"])
+        .arg(&mut_ok_path)
+        .args(["--eval-utc", "2026-12-21T00:00:00Z", "--json"])
+        .output()?;
+    assert!(m_out_ok.status.success());
+    let m_rep_ok: VerifyReport = serde_json::from_slice(&m_out_ok.stdout)?;
+    assert_eq!(m_rep_ok.disposition, Disposition::ShipEligible);
+
+    let mut_surv_path = dir.join("mut_surv.json");
+    let mut_surv = MutationReport {
+        killed_mutants: 1,
+        survived_mutants: 1,
+        survived_ids: vec!["src/lib.rs:L1:eq_to_ne".to_owned()],
+        assurance_rank: AssuranceRank::UnverifiedCandidate,
+        ..mut_ok
+    };
+    std::fs::write(&mut_surv_path, serde_json::to_vec(&mut_surv)?)?;
+    let m_out_surv = Command::new(env!("CARGO_BIN_EXE_srx-verify"))
+        .args(["lane2", "--mutation-json"])
+        .arg(&mut_surv_path)
+        .args(["--eval-utc", "2026-12-21T00:00:00Z", "--json"])
+        .output()?;
+    assert!(!m_out_surv.status.success());
+    let m_rep_surv: VerifyReport = serde_json::from_slice(&m_out_surv.stdout)?;
+    assert_eq!(m_rep_surv.disposition, Disposition::Hold);
+    assert_eq!(
+        m_rep_surv.assurance_rank,
+        AssuranceRank::UnverifiedCandidate
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }

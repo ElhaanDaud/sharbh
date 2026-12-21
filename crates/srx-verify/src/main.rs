@@ -16,29 +16,30 @@ use srx_verify::{
     ALLOWED_UNSAFE_LEAF_CRATES, AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample,
     AdvisoryCache, AdvisoryStore, AiBlameSpan, AssertionBalanceGate, COMPSIG_MLDSA65_ED25519_LABEL,
     CacheKey, CallGraphEvidence, Cvc5BinaryPin, Cvc5RunnerConfig, DEFAULT_CVC5_TIMEOUT_MS,
-    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, HybridManifestArtifact,
-    HybridReleaseManifest, HybridSignerKey, MAX_SARIF_BYTES, MLDSA65_SIG_BYTES, MLDSA65_VK_BYTES,
-    MigrationCheck, MiriBoundarySample, MlDsa65Verifier, MutationReport, NonCargoComponent,
-    NonceReplayStore, OID_MLDSA65_ED25519_SHA512, PQC_RELEASE_MANIFEST_SCHEMA_V1,
-    PqcConstantTimeSample, RawTurnInput, ReachabilityGap, ReachabilityState, ReplayTokenRunSample,
-    Rp2350BudgetSample, Rp2350Isa, Rp2350PqcRole, SmtOutcome, SmtPolicyProofSample, SmtSolverKind,
-    SqliteVerifyCache, SteLintBackend, SupplyChainError, SuppressionActor, SuppressionEvent,
-    TrustRoot, TrustRootSigner, UnsafeSafetyAuditReport, VerifierBackend, VerifyError,
-    VerifyReport, VerifyRequest, VerifyScheduler, VerusOutcome, VerusProofSample,
-    audit_spdx_expression, audit_symbol_table, audit_unsafe_leaf_safety_comments,
-    canonical_manifest_signing_bytes, check_deferred_ratchet, composite_mldsa65_ed25519_prehash,
-    compute_file_assertion_delta, decode_base64_strict, emit_cedar_invariants_smt2, encode_base64,
-    evaluate_ade_bench, evaluate_adebench_memory, evaluate_ademark, evaluate_assertion_balance,
-    evaluate_diff_scope, evaluate_migration_sql, evaluate_miri_boundary, evaluate_mutation_report,
-    evaluate_new_code_gate, evaluate_pqc_constant_time, evaluate_replay_token_run,
-    evaluate_rp2350_pqc_budget, evaluate_sca_reachability, evaluate_smt_policy_proof,
-    evaluate_suppression_event, evaluate_verus_proof, export_offline_proof_bundle,
-    extract_tree_borrows_advisories, generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384,
-    ingest_incident_alert, ingest_sarif_bytes, is_valid_rfc3339_utc, normalized_code_token_hash,
-    parse_deferred_register, record_replay_tape, replay_tape_offline,
-    run_cedar_invariant_witness_checks, run_cvc5_formal_proof, scan_secrets_lane0,
-    sign_suppression_event, validate_lean4_proof_source, verify_hybrid_release_manifest,
-    verify_offline_proof_bundle,
+    DeterministicMutationRunner, DiffScopeCeiling, FailureAttribution, FileAssertionDelta,
+    HunkSnapshot, HybridManifestArtifact, HybridReleaseManifest, HybridSignerKey, MAX_SARIF_BYTES,
+    MLDSA65_SIG_BYTES, MLDSA65_VK_BYTES, MigrationCheck, MiriBoundarySample, MlDsa65Verifier,
+    MutationReport, MutationRunner, NonCargoComponent, NonceReplayStore,
+    OID_MLDSA65_ED25519_SHA512, PQC_RELEASE_MANIFEST_SCHEMA_V1, PqcConstantTimeSample,
+    RawTurnInput, ReachabilityGap, ReachabilityState, ReplayTokenRunSample, Rp2350BudgetSample,
+    Rp2350Isa, Rp2350PqcRole, SmtOutcome, SmtPolicyProofSample, SmtSolverKind, SqliteVerifyCache,
+    SteLintBackend, SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot,
+    TrustRootSigner, UnsafeSafetyAuditReport, VerifierBackend, VerifyError, VerifyReport,
+    VerifyRequest, VerifyScheduler, VerusOutcome, VerusProofSample, audit_spdx_expression,
+    audit_symbol_table, audit_unsafe_leaf_safety_comments, canonical_manifest_signing_bytes,
+    check_deferred_ratchet, composite_mldsa65_ed25519_prehash, compute_file_assertion_delta,
+    decode_base64_strict, emit_cedar_invariants_smt2, encode_base64, evaluate_ade_bench,
+    evaluate_adebench_memory, evaluate_ademark, evaluate_assertion_balance, evaluate_diff_scope,
+    evaluate_lean4_proof_report, evaluate_migration_sql, evaluate_miri_boundary,
+    evaluate_mutation_report, evaluate_mutation_report_envelope, evaluate_new_code_gate,
+    evaluate_pqc_constant_time, evaluate_replay_token_run, evaluate_rp2350_pqc_budget,
+    evaluate_sca_reachability, evaluate_smt_policy_proof, evaluate_suppression_event,
+    evaluate_verus_proof, export_offline_proof_bundle, extract_tree_borrows_advisories,
+    generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384, ingest_incident_alert,
+    ingest_sarif_bytes, is_valid_rfc3339_utc, normalized_code_token_hash, parse_deferred_register,
+    record_replay_tape, replay_tape_offline, run_cedar_invariant_witness_checks,
+    run_cvc5_formal_proof, scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
+    verify_hybrid_release_manifest, verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -70,6 +71,13 @@ fn print_help() {
         "  srx-verify miri --crate <name> --exit-code <N> [--stderr <path>] [--tree-stderr <path>] [--duration-ms <ms>] [--eval-utc <rfc3339>] [--cache-db <path>] [--json]"
     );
     println!("  srx-verify miri --audit-safety --workspace <dir> [--json]");
+    println!(
+        "  srx-verify lane2 --lean4 <path> [--eval-utc <rfc3339>] [--cache-db <path>] [--json]"
+    );
+    println!("  srx-verify lane2 --verus-json <path> [--cache-db <path>] [--json]");
+    println!(
+        "  srx-verify lane2 --mutation-json <path> [--eval-utc <rfc3339>] [--cache-db <path>] [--json]"
+    );
     println!("  srx-verify --self-test");
     println!("  srx-verify --help");
     println!("  srx-verify --version");
@@ -1609,10 +1617,195 @@ fn run_self_test() -> Result<String, String> {
     run_pqc_self_test()?;
     run_formal_self_test()?;
     run_cedar_smt_self_test()?;
+    run_lane2_self_test()?;
     Ok(
-        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass pqc_manifest=pass formal=pass cedar_smt=pass"
+        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass pqc_manifest=pass formal=pass cedar_smt=pass lane2=pass"
             .to_owned(),
     )
+}
+
+fn run_lane2_self_test() -> Result<(), String> {
+    let mut sources = BTreeMap::new();
+    sources.insert(
+        "src/guard.rs".to_owned(),
+        "pub fn ok(x: u32) -> bool { x == 1 }\n".to_owned(),
+    );
+    let req = VerifyRequest {
+        change_id: ChangeId([0x41; 16]),
+        tree_oid: Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [0x42; 32],
+        },
+        lane: VerifyLane::Lane2,
+        worktree_root: ".".to_owned(),
+        changed_paths: vec!["src/guard.rs".to_owned()],
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        timeout_ms: 5_000,
+        rlimit: None,
+    };
+    let killed = DeterministicMutationRunner::new(sources.clone(), |_, m| !m.contains("== 1"))
+        .run_mutations(&req, &["src/guard.rs".to_owned()])
+        .map_err(|e| format!("mutation killed run failed: {e}"))?;
+    let killed_rep =
+        evaluate_mutation_report_envelope(&killed, Sha384Digest([0x43; 48]), &req.eval_utc)
+            .map_err(|e| format!("mutation killed envelope failed: {e}"))?;
+    if killed_rep.disposition != Disposition::ShipEligible {
+        return Err("expected ShipEligible for killed mutants".to_owned());
+    }
+    let survived = DeterministicMutationRunner::new(sources, |_, _| false)
+        .run_mutations(&req, &["src/guard.rs".to_owned()])
+        .map_err(|e| format!("mutation survived run failed: {e}"))?;
+    let survived_rep =
+        evaluate_mutation_report_envelope(&survived, Sha384Digest([0x43; 48]), &req.eval_utc)
+            .map_err(|e| format!("mutation survived envelope failed: {e}"))?;
+    if survived_rep.disposition != Disposition::Hold
+        || survived_rep.assurance_rank != AssuranceRank::UnverifiedCandidate
+    {
+        return Err("expected Hold/UnverifiedCandidate for surviving mutant".to_owned());
+    }
+    let lean_ok = evaluate_lean4_proof_report(
+        req.change_id,
+        req.tree_oid,
+        Sha384Digest([0x44; 48]),
+        "Proof.lean",
+        "theorem ok (a : Nat) : a = a := rfl\n",
+        &req.eval_utc,
+        10,
+    )
+    .map_err(|e| format!("lean4 clean failed: {e}"))?;
+    if lean_ok.disposition != Disposition::ShipEligible {
+        return Err("expected clean Lean 4 theorem to pass".to_owned());
+    }
+    let lean_bad = evaluate_lean4_proof_report(
+        req.change_id,
+        req.tree_oid,
+        Sha384Digest([0x44; 48]),
+        "Bad.lean",
+        "theorem bad (a : Nat) : a = a := by sorry\n",
+        &req.eval_utc,
+        11,
+    )
+    .map_err(|e| format!("lean4 sorry failed: {e}"))?;
+    if lean_bad.disposition != Disposition::Block {
+        return Err("expected Lean 4 sorry to be blocked".to_owned());
+    }
+    Ok(())
+}
+
+fn run_cli_lane2(args: &[String]) -> Result<ExitCode, String> {
+    let mut lean4_path: Option<PathBuf> = None;
+    let mut verus_path: Option<PathBuf> = None;
+    let mut mutation_path: Option<PathBuf> = None;
+    let mut eval_utc: Option<String> = None;
+    let mut cache_db: Option<PathBuf> = None;
+    let mut json_out = false;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--lean4" => set_once(
+                &mut lean4_path,
+                PathBuf::from(next_flag(args, &mut i, "--lean4")?),
+                "--lean4",
+            )?,
+            "--verus-json" => set_once(
+                &mut verus_path,
+                PathBuf::from(next_flag(args, &mut i, "--verus-json")?),
+                "--verus-json",
+            )?,
+            "--mutation-json" => set_once(
+                &mut mutation_path,
+                PathBuf::from(next_flag(args, &mut i, "--mutation-json")?),
+                "--mutation-json",
+            )?,
+            "--eval-utc" => set_once(
+                &mut eval_utc,
+                next_flag(args, &mut i, "--eval-utc")?.to_owned(),
+                "--eval-utc",
+            )?,
+            "--cache-db" => set_once(
+                &mut cache_db,
+                PathBuf::from(next_flag(args, &mut i, "--cache-db")?),
+                "--cache-db",
+            )?,
+            "--json" => json_out = true,
+            other => return Err(format!("unknown lane2 flag: {other}")),
+        }
+        i += 1;
+    }
+
+    let mode_count = usize::from(lean4_path.is_some())
+        + usize::from(verus_path.is_some())
+        + usize::from(mutation_path.is_some());
+    if mode_count != 1 {
+        return Err(
+            "lane2 requires exactly one of --lean4, --verus-json, or --mutation-json".to_owned(),
+        );
+    }
+
+    let (_, recorded_ns) = now_utc_and_ns();
+    let utc = eval_utc.unwrap_or_else(|| "2026-01-01T00:00:00Z".to_owned());
+    let report = if let Some(path) = lean4_path {
+        let src = read_regular_text_bounded(&path, "lean4", MAX_CLI_FILE_BYTES)?;
+        let rel = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("proof.lean");
+        evaluate_lean4_proof_report(
+            ChangeId([0u8; 16]),
+            Oid {
+                algo: RepoHashAlgo::Sha256,
+                bytes: [0u8; 32],
+            },
+            Sha384Digest([0u8; 48]),
+            rel,
+            &src,
+            &utc,
+            recorded_ns,
+        )
+        .map_err(|e| format!("lean4 evaluation failed: {e}"))?
+    } else if let Some(path) = verus_path {
+        let raw = read_regular_text_bounded(&path, "verus-json", MAX_CLI_FILE_BYTES)?;
+        let sample: VerusProofSample = serde_json::from_str(&raw)
+            .map_err(|e| format!("invalid VerusProofSample JSON: {e}"))?;
+        evaluate_verus_proof(&sample).map_err(|e| format!("verus evaluation failed: {e}"))?
+    } else if let Some(path) = mutation_path {
+        let raw = read_regular_text_bounded(&path, "mutation-json", MAX_CLI_FILE_BYTES)?;
+        let mut_report: MutationReport =
+            serde_json::from_str(&raw).map_err(|e| format!("invalid MutationReport JSON: {e}"))?;
+        evaluate_mutation_report_envelope(&mut_report, Sha384Digest([0u8; 48]), &utc)
+            .map_err(|e| format!("mutation evaluation failed: {e}"))?
+    } else {
+        return Err("missing lane2 mode".to_owned());
+    };
+
+    if let Some(db_path) = cache_db {
+        let cache =
+            SqliteVerifyCache::open(&db_path).map_err(|e| format!("cannot open cache DB: {e}"))?;
+        let _ = cache
+            .insert(&report, recorded_ns)
+            .map_err(|e| format!("cannot insert cache report: {e}"))?;
+    }
+    if json_out {
+        let encoded =
+            serde_json::to_string(&report).map_err(|e| format!("serialize lane2 report: {e}"))?;
+        println!("{encoded}");
+    } else {
+        println!(
+            "srx-verify lane2: verifier={} verdict={:?} disposition={:?} findings={}",
+            report.envelope.verifier_id,
+            report.envelope.verdict,
+            report.disposition,
+            report.findings.len()
+        );
+    }
+    let ok =
+        report.disposition == Disposition::ShipEligible && report.envelope.verdict == Verdict::Pass;
+    Ok(if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }
 
 fn main() -> ExitCode {
@@ -1673,6 +1866,13 @@ fn main() -> ExitCode {
             }
         },
         ["miri", ..] => match run_cli_miri(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["lane2", ..] => match run_cli_lane2(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("ERROR: {e}");
