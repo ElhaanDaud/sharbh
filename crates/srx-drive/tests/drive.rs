@@ -259,6 +259,17 @@ fn renderer_workloads_w1_to_w4_all_pass() {
     assert!(suite.ver_surf_62.digest_confirmed);
     assert!(suite.ver_surf_62.canary_secret_blocked);
     assert!(suite.ver_surf_62.kiosk_submission_denied);
+    assert!(suite.ver_surf_29.passed);
+    assert!(suite.ver_surf_29.roundtrip_ok);
+    assert!(suite.ver_surf_29.mode_0600_ok);
+    assert!(suite.ver_surf_29.corrupt_rotated_ok);
+    assert!(suite.ver_surf_29.mismatch_rotated_ok);
+    assert!(suite.ver_surf_32.passed);
+    assert!(suite.ver_surf_32.n1_skew_ok);
+    assert!(suite.ver_surf_32.n2_rejected);
+    assert!(suite.ver_surf_32.major_mismatch_rejected);
+    assert!(suite.ver_surf_32.shm_rebind_ok);
+    assert!(suite.ver_surf_32.torn_seqlock_rejected);
     assert!(suite.all_passed);
 }
 

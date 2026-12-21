@@ -1238,3 +1238,31 @@ fn pure_rust_rpm_builder_produces_valid_lead_headers_and_cpio() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn gui_linked_libs_audit_allows_system_libs_and_rejects_forbidden() {
+    let macos_clean = "target/debug/srx-ui:\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0)\n\t/usr/lib/libiconv.2.dylib (compatibility version 7.0.0)\n";
+    assert!(srx_xtask::gui::check_linked_libs_text("srx-ui", macos_clean).is_ok());
+
+    let linux_clean = "\tlinux-vdso.so.1 (0x00007fff)\n\tlibgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1\n\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6\n";
+    assert!(srx_xtask::gui::check_linked_libs_text("srx-ui", linux_clean).is_ok());
+
+    for (bad, prefix) in [
+        ("libgtk-4.so.1", "libgtk"),
+        ("libwebkit2gtk-4.1.so", "libwebkit"),
+        ("libssl.3.dylib", "libssl"),
+        ("libcrypto.3.dylib", "libcrypto"),
+        ("libfltk.so", "libfltk"),
+        ("libmupdf.so", "libmupdf"),
+    ] {
+        let sample = format!("\t/usr/lib/{bad} => /usr/lib/{bad}\n");
+        let err = match srx_xtask::gui::check_linked_libs_text("srx-ui", &sample) {
+            Ok(()) => panic!("forbidden dynamic lib {bad} must fail"),
+            Err(msg) => msg,
+        };
+        assert!(
+            err.contains(prefix),
+            "expected {prefix} in error for {bad}: {err}"
+        );
+    }
+}

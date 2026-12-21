@@ -17,25 +17,28 @@ use srx_kit::{
     MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri,
     NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind,
     PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard, ReviewHunkEntry, SurfaceError,
-    ThrottledA11yAdapter, TuiFallbackNode, TvSanitizedView, UiIntent, UiTelemetryEvent,
-    UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason,
-    WebRenderBackend, WorkspaceMode, overscan_safe_rect, sanitize_mermaid_block,
+    ThrottledA11yAdapter, TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore,
+    UiTelemetryEvent, UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState,
+    WebGpuFallbackReason, WebRenderBackend, WorkspaceMode, overscan_safe_rect,
+    sanitize_mermaid_block,
 };
 use srx_proto::{
     ChangeId, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
     ReportSymptomKind, SurfaceKind,
 };
 use srx_ui::{
-    DesktopShell, HeadlessDesktopBackend, Osc8LinkGuard, Osc8LinkKind, PreviewUrlGuard,
-    ShmViewportReader, VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame,
-    flush_srxcap_to_dir,
+    DesktopShell, HeadlessDesktopBackend, MAX_SEQLOCK_RETRIES, Osc8LinkGuard, Osc8LinkKind,
+    PreviewUrlGuard, ShmViewportReader, VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame,
+    flush_srxcap_to_dir, load_or_rotate_ui_state_file, save_ui_state_file,
 };
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 static VER33_SEQ: AtomicU64 = AtomicU64::new(0);
+static VER29_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Result of workload `W1` (cold start, warm frame, dormant `0 Hz` tick rate).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,7 +197,28 @@ pub struct VerSurf62Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4`, `VER-SURF-07`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62`.
+/// Result of `VER-SURF-29` (on-disk `ui-state.v1.json` atomic `0o600` save and `.bak` rotation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf29Report {
+    pub roundtrip_ok: bool,
+    pub mode_0600_ok: bool,
+    pub corrupt_rotated_ok: bool,
+    pub mismatch_rotated_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-32` (`srxd` restart `N-1`/`N-2` skew and SHM seqlock rebind/torn-read rejection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf32Report {
+    pub n1_skew_ok: bool,
+    pub n2_rejected: bool,
+    pub major_mismatch_rejected: bool,
+    pub shm_rebind_ok: bool,
+    pub torn_seqlock_rejected: bool,
+    pub passed: bool,
+}
+
+/// Combined report covering `W1`–`W4`, `VER-SURF-07`, `VER-SURF-29`, `VER-SURF-30`, `VER-SURF-32`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -202,7 +226,9 @@ pub struct WorkloadsSuiteReport {
     pub w3: W3Report,
     pub w4: W4Report,
     pub ver_surf_07: VerSurf07Report,
+    pub ver_surf_29: VerSurf29Report,
     pub ver_surf_30: VerSurf30Report,
+    pub ver_surf_32: VerSurf32Report,
     pub ver_surf_33: VerSurf33Report,
     pub ver_surf_34: VerSurf34Report,
     pub ver_surf_36: VerSurf36Report,
@@ -1106,14 +1132,165 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4`, `VER-SURF-07`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62` suite.
+    /// Runs `VER-SURF-29`: atomic `0o600` `ui-state.v1.json` round-trip and `.bak` rotation on corrupt or mismatched state.
+    pub fn run_ver_surf_29(&self) -> Result<VerSurf29Report, DriveError> {
+        let seq = VER29_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("srx-ver29-{}-{seq}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| DriveError::Surface(e.to_string()))?;
+
+        let result = (|| -> Result<VerSurf29Report, DriveError> {
+            let path = dir.join("ui-state.v1.json");
+            let expected_hash = [7u8; 32];
+            let saved = UiStateStore {
+                mode: WorkspaceMode::IdeFull,
+                repo_root_hash: expected_hash,
+                ..UiStateStore::default()
+            };
+            save_ui_state_file(&path, &saved)?;
+            let loaded = load_or_rotate_ui_state_file(&path, expected_hash)?;
+            let roundtrip_ok = !loaded.rotated_corrupt
+                && loaded.state.mode == WorkspaceMode::IdeFull
+                && loaded.state.repo_root_hash == expected_hash;
+
+            #[cfg(unix)]
+            let mode_0600_ok = {
+                use std::os::unix::fs::PermissionsExt;
+                let meta = fs::metadata(&path).map_err(|e| DriveError::Surface(e.to_string()))?;
+                (meta.permissions().mode() & 0o777) == 0o600
+            };
+            #[cfg(not(unix))]
+            let mode_0600_ok = true;
+
+            fs::write(&path, b"{corrupt json").map_err(|e| DriveError::Surface(e.to_string()))?;
+            let corrupt_out = load_or_rotate_ui_state_file(&path, expected_hash)?;
+            let corrupt_rotated_ok = corrupt_out.rotated_corrupt
+                && corrupt_out
+                    .backup_path
+                    .as_ref()
+                    .is_some_and(|p| p.is_file())
+                && corrupt_out.state.mode == WorkspaceMode::ThreadFirst
+                && corrupt_out.state.repo_root_hash == expected_hash;
+
+            let mismatched = UiStateStore {
+                mode: WorkspaceMode::IdeFull,
+                repo_root_hash: [9u8; 32],
+                ..UiStateStore::default()
+            };
+            save_ui_state_file(&path, &mismatched)?;
+            let mismatch_out = load_or_rotate_ui_state_file(&path, expected_hash)?;
+            let mismatch_rotated_ok = !mismatch_out.rotated_corrupt
+                && mismatch_out.state.mode == WorkspaceMode::ThreadFirst
+                && mismatch_out.state.repo_root_hash == expected_hash;
+
+            let passed = roundtrip_ok && mode_0600_ok && corrupt_rotated_ok && mismatch_rotated_ok;
+            Ok(VerSurf29Report {
+                roundtrip_ok,
+                mode_0600_ok,
+                corrupt_rotated_ok,
+                mismatch_rotated_ok,
+                passed,
+            })
+        })();
+
+        let _ = fs::remove_dir_all(&dir);
+        result
+    }
+
+    /// Runs `VER-SURF-32`: `srxd` restart `N-1`/`N-2` skew negotiation and SHM seqlock rebind/torn-read rejection.
+    pub fn run_ver_surf_32(&self) -> Result<VerSurf32Report, DriveError> {
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let n1_skew_ok = matches!(
+            shell.handle_daemon_restart(
+                ProtoVersion { major: 1, minor: 0 },
+                ProtoVersion { major: 1, minor: 1 },
+            ),
+            Ok(v) if v.major == 1 && v.minor <= 1
+        );
+        let n2_rejected = shell
+            .handle_daemon_restart(
+                ProtoVersion { major: 1, minor: 2 },
+                ProtoVersion { major: 1, minor: 2 },
+            )
+            .is_err();
+        let major_mismatch_rejected = shell
+            .handle_daemon_restart(
+                ProtoVersion { major: 2, minor: 0 },
+                ProtoVersion { major: 2, minor: 0 },
+            )
+            .is_err();
+
+        let reader = ShmViewportReader::new();
+        let header = PackedViewportFrameV1 {
+            magic: VIEWPORT_MAGIC,
+            version: VIEWPORT_VERSION,
+            cols: 2,
+            rows: 2,
+            cursor_col: 1,
+            cursor_row: 0,
+            cursor_style: 1,
+            flags: 0,
+            active_slot_gen: 4,
+            sync_frame_gen: 9,
+            palette_gen: 1,
+            grapheme_pool_off: 0,
+            image_count: 0,
+            dirty_row_bitmap_len: 0,
+        };
+        let cells = vec![
+            PackedCell {
+                codepoint_or_pool_idx: b'S' as u32,
+                fg: 0xFFFFFFFF,
+                bg: 0x000000FF,
+                attrs_flags: 0,
+            };
+            4
+        ];
+        let stable_bytes = encode_viewport_frame(&header, &cells)?;
+        let shm_rebind_ok = matches!(
+            reader.read_consistent(|| stable_bytes.clone()),
+            Ok(snap) if snap.cells == cells
+        );
+
+        let mut odd_header = header;
+        odd_header.active_slot_gen = 5;
+        let odd_bytes = encode_viewport_frame(&odd_header, &cells)?;
+        let calls = Cell::new(0usize);
+        let torn_err = reader.read_consistent(|| {
+            calls.set(calls.get() + 1);
+            odd_bytes.clone()
+        });
+        let torn_seqlock_rejected = torn_err.is_err() && calls.get() == MAX_SEQLOCK_RETRIES;
+
+        let passed = n1_skew_ok
+            && n2_rejected
+            && major_mismatch_rejected
+            && shm_rebind_ok
+            && torn_seqlock_rejected;
+        Ok(VerSurf32Report {
+            n1_skew_ok,
+            n2_rejected,
+            major_mismatch_rejected,
+            shm_rebind_ok,
+            torn_seqlock_rejected,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4`, `VER-SURF-07`, `VER-SURF-29`, `VER-SURF-30`, `VER-SURF-32`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62` suite.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
         let w3 = self.run_w3()?;
         let w4 = self.run_w4()?;
         let ver_surf_07 = self.run_ver_surf_07()?;
+        let ver_surf_29 = self.run_ver_surf_29()?;
         let ver_surf_30 = self.run_ver_surf_30()?;
+        let ver_surf_32 = self.run_ver_surf_32()?;
         let ver_surf_33 = self.run_ver_surf_33()?;
         let ver_surf_34 = self.run_ver_surf_34()?;
         let ver_surf_36 = self.run_ver_surf_36()?;
@@ -1127,7 +1304,9 @@ impl DriveRunner {
             && w3.passed
             && w4.passed
             && ver_surf_07.passed
+            && ver_surf_29.passed
             && ver_surf_30.passed
+            && ver_surf_32.passed
             && ver_surf_33.passed
             && ver_surf_34.passed
             && ver_surf_36.passed
@@ -1142,7 +1321,9 @@ impl DriveRunner {
             w3,
             w4,
             ver_surf_07,
+            ver_surf_29,
             ver_surf_30,
+            ver_surf_32,
             ver_surf_33,
             ver_surf_34,
             ver_surf_36,

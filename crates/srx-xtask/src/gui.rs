@@ -342,7 +342,85 @@ pub fn check_web_storage_hygiene(web_src_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs Tier-0 GUI hygiene gates: `deny.toml` bans, `srx-kit` clock hygiene, `srx-web` storage hygiene, `srx-ui` state/srxcap round-trip, and web/tv dry-runs.
+/// Dynamic library prefixes forbidden inside core GUI binaries (`VER-SURF-34`).
+pub const FORBIDDEN_LINKED_LIBS: &[&str] = &[
+    "libgtk",
+    "libwebkit",
+    "libssl",
+    "libcrypto",
+    "libfltk",
+    "libmupdf",
+];
+
+/// Checks `otool -L` or `ldd` output against [`FORBIDDEN_LINKED_LIBS`].
+pub fn check_linked_libs_text(binary: &str, tool_stdout: &str) -> Result<(), String> {
+    let lower = tool_stdout.to_ascii_lowercase();
+    let mut found: Vec<&str> = Vec::new();
+    for lib in FORBIDDEN_LINKED_LIBS {
+        if lower.contains(lib) && !found.contains(lib) {
+            found.push(lib);
+        }
+    }
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Forbidden dynamic library(s) linked into {binary}: {}",
+            found.join(", ")
+        ))
+    }
+}
+
+/// Audits linked shared libraries for `binary_rel` using `otool -L` (macOS) or `ldd` (Linux).
+pub fn check_binary_linked_libs(repo_root: &Path, binary_rel: &str) -> Result<(), String> {
+    let bin_path = repo_root.join(binary_rel);
+    if !bin_path.is_file() {
+        return Err(format!(
+            "Missing binary for dynamic-link audit: {}",
+            bin_path.display()
+        ));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let output = Command::new("otool")
+            .arg("-L")
+            .arg(&bin_path)
+            .output()
+            .map_err(|e| format!("Failed running otool -L on {}: {e}", bin_path.display()))?;
+        if !output.status.success() {
+            return Err(format!(
+                "otool -L failed for {}: {}",
+                bin_path.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        check_linked_libs_text(binary_rel, &stdout)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let output = Command::new("ldd")
+            .arg(&bin_path)
+            .output()
+            .map_err(|e| format!("Failed running ldd on {}: {e}", bin_path.display()))?;
+        if !output.status.success() {
+            return Err(format!(
+                "ldd failed for {}: {}",
+                bin_path.display(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        check_linked_libs_text(binary_rel, &stdout)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = bin_path;
+        Ok(())
+    }
+}
+
+/// Runs Tier-0 GUI hygiene gates: `deny.toml` bans, `srx-kit` clock hygiene, `srx-web` storage hygiene, `srx-ui` state/srxcap round-trip, dynamic-link audit, and web/tv dry-runs.
 pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     let deny_path = repo_root.join("deny.toml");
     let deny_text = fs::read_to_string(&deny_path)
@@ -406,6 +484,8 @@ pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     let _ = fs::remove_dir_all(&tmp_dir);
     roundtrip_res?;
 
+    check_binary_linked_libs(repo_root, "target/debug/srx-ui")?;
+
     crate::package::run(
         repo_root,
         &[
@@ -424,7 +504,7 @@ pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     )?;
 
     println!(
-        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-web storage hygiene, srx-ui state/srxcap round-trip, web/tv dry-run)."
+        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-web storage hygiene, srx-ui state/srxcap round-trip, srx-ui dynamic-link audit, web/tv dry-run)."
     );
     Ok(())
 }
