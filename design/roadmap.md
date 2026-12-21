@@ -148,6 +148,7 @@ flowchart LR
 * `srx-verify` runs warm `VerifyLane::Lane0` in `<200 ms` (`<40 MB` idle RSS). `srx-index` scores `55/55` target on `adebench`.
 * Desktop packagers (`macos.sh`, `linux.sh`, `windows.sh`, `windows.ps1`) bundle all `14` `v0.1.0` runtime binaries across `3` Cargo builds. This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, and `srx-oracle` while excluding `srx-drive`.
 * `cargo llvm-cov --branch` reaches `>= 75%` on `srx-proto`, `srx-policy`, `srx-kernel`, and `srx-store`. `cargo deny check licenses bans sources` passes.
+* Verified `FF-132` to `FF-134` swarm work (`PlanProposalBatch` `0x0133`/`0x0137`, `inv-9b`, blind `/hyperplan`, offline `/map` `0x0800`, and live `srxd`/`srx`/`srx-tui`/`srx-ui` UDS IPC).
 
 ### `v0.2.0` Browser, Design, Bots and Dream (+4 = 34 Crates)
 
