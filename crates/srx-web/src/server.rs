@@ -23,8 +23,8 @@ use crate::ui::{
 };
 use crate::workspace::{
     WorkspaceDiffView, WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit,
-    diff_workspace_files, list_workspace_dir, load_plan_board, read_workspace_file,
-    search_workspace_files_scoped,
+    diff_workspace_files, is_bidi_override, list_workspace_dir, load_plan_board,
+    open_regular_nofollow, read_workspace_file, search_workspace_files_scoped,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -5959,37 +5959,80 @@ impl WithStatus for HttpResponse {
 }
 
 fn serve_confined_file(root: &Path, rel: &str) -> Result<Vec<u8>, WebError> {
-    if rel.contains('\0') || rel.contains('\\') || rel.contains('%') || rel.starts_with('/') {
+    if rel.chars().any(|c| c.is_control() || is_bidi_override(c))
+        || rel.contains('\\')
+        || rel.contains('%')
+        || rel.starts_with('/')
+    {
         return Err(WebError::Forbidden("Invalid asset path.".to_owned()));
     }
-    for segment in rel.split('/') {
-        if segment == "." || segment == ".." || segment.is_empty() {
+    let segments: Vec<&str> = rel.split('/').collect();
+    if segments.is_empty() {
+        return Err(WebError::Forbidden("Invalid asset path.".to_owned()));
+    }
+    for segment in &segments {
+        if *segment == "." || *segment == ".." || segment.is_empty() {
             return Err(WebError::Forbidden("Path traversal rejected.".to_owned()));
         }
     }
     let canon_root = fs::canonicalize(root)
         .map_err(|_| WebError::Forbidden("Static root directory unavailable.".to_owned()))?;
-    let target = canon_root.join(rel);
-    let link_meta = fs::symlink_metadata(&target)
-        .map_err(|_| WebError::Forbidden("Asset not found or inaccessible.".to_owned()))?;
-    if link_meta.file_type().is_symlink() || !link_meta.file_type().is_file() {
-        return Err(WebError::Forbidden(
-            "Asset symlink or non-regular file rejected.".to_owned(),
-        ));
+    let mut cur = canon_root.clone();
+    let last_idx = segments.len().saturating_sub(1);
+    for (idx, segment) in segments.iter().enumerate() {
+        cur.push(segment);
+        let meta = fs::symlink_metadata(&cur)
+            .map_err(|_| WebError::Forbidden("Asset not found or inaccessible.".to_owned()))?;
+        let ft = meta.file_type();
+        if ft.is_symlink() {
+            return Err(WebError::Forbidden(
+                "Asset symlink or non-regular file rejected.".to_owned(),
+            ));
+        }
+        if idx < last_idx {
+            if !ft.is_dir() {
+                return Err(WebError::Forbidden(
+                    "Asset parent path is not a directory.".to_owned(),
+                ));
+            }
+        } else if !ft.is_file() {
+            return Err(WebError::Forbidden(
+                "Asset symlink or non-regular file rejected.".to_owned(),
+            ));
+        }
     }
-    if link_meta.len() > MAX_STATIC_ASSET_BYTES {
-        return Err(WebError::PayloadTooLarge(
-            "Static asset exceeds 16 MiB limit.".to_owned(),
-        ));
-    }
-    let canon_target = fs::canonicalize(&target)
+    let canon_target = fs::canonicalize(&cur)
         .map_err(|_| WebError::Forbidden("Asset not found or inaccessible.".to_owned()))?;
-    if !canon_target.starts_with(&canon_root) || !canon_target.is_file() {
+    if !canon_target.starts_with(&canon_root) {
         return Err(WebError::Forbidden(
             "Asset escapes confined root directory.".to_owned(),
         ));
     }
-    Ok(fs::read(canon_target)?)
+    let file = open_regular_nofollow(&canon_target).map_err(|_| {
+        WebError::Forbidden("Asset symlink or non-regular file rejected.".to_owned())
+    })?;
+    let open_meta = file
+        .metadata()
+        .map_err(|_| WebError::Forbidden("Asset metadata unavailable.".to_owned()))?;
+    if !open_meta.file_type().is_file() {
+        return Err(WebError::Forbidden(
+            "Asset symlink or non-regular file rejected.".to_owned(),
+        ));
+    }
+    if open_meta.len() > MAX_STATIC_ASSET_BYTES {
+        return Err(WebError::PayloadTooLarge(
+            "Static asset exceeds 16 MiB limit.".to_owned(),
+        ));
+    }
+    let mut buf = Vec::new();
+    let limit = MAX_STATIC_ASSET_BYTES.saturating_add(1);
+    file.take(limit).read_to_end(&mut buf)?;
+    if buf.len() as u64 > MAX_STATIC_ASSET_BYTES {
+        return Err(WebError::PayloadTooLarge(
+            "Static asset exceeds 16 MiB limit.".to_owned(),
+        ));
+    }
+    Ok(buf)
 }
 
 fn guess_content_type(rel: &str) -> &'static str {

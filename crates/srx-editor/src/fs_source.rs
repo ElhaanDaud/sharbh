@@ -5,9 +5,74 @@ use crate::search::{
     WorkspaceSearchError, WorkspaceSearchReport, WorkspaceSearchSource, WorkspaceWalkResult,
     search_workspace_source,
 };
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn open_regular_nofollow(path: &Path) -> std::io::Result<File> {
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(UNIX_O_NOFOLLOW)
+            .open(path)?
+    };
+    #[cfg(not(unix))]
+    let file = {
+        let meta = fs::symlink_metadata(path)?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "symlink or non-regular file rejected",
+            ));
+        }
+        File::open(path)?
+    };
+    let meta = file.metadata()?;
+    if !meta.file_type().is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "non-regular file rejected",
+        ));
+    }
+    Ok(file)
+}
 
 /// Default maximum directory traversal depth for [`FsWorkspaceSource`].
 pub const DEFAULT_MAX_WALK_DEPTH: usize = 64;
@@ -70,7 +135,9 @@ fn resolve_confined_segments(rel_path: &str) -> Option<Vec<&str>> {
         || rel_path.contains('\0')
         || rel_path.contains('\\')
         || rel_path.contains(':')
-        || rel_path.chars().any(char::is_control)
+        || rel_path
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
     {
         return None;
     }
@@ -103,7 +170,7 @@ fn read_gitignore_capped(path: &Path) -> Option<String> {
     {
         return None;
     }
-    let file = File::open(path).ok()?;
+    let file = open_regular_nofollow(path).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.file_type().is_file() || meta.len() > MAX_GITIGNORE_BYTES as u64 {
         return None;
@@ -256,7 +323,7 @@ impl WorkspaceSearchSource for FsWorkspaceSource {
             return WorkspaceFileRead::NotFoundOrDenied;
         }
 
-        let Ok(file) = File::open(&canonical) else {
+        let Ok(file) = open_regular_nofollow(&canonical) else {
             return WorkspaceFileRead::NotFoundOrDenied;
         };
         let Ok(open_meta) = file.metadata() else {

@@ -1,7 +1,7 @@
 //! Durable ORCA-parity worktree, orchestration DAG, mailbox, gate, approval, and pairing store.
 
 use crate::DaemonError;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use srx_proto::{
     ApprovalDecideReq, DispatchRecord, GateCreateReq, GateListReq, GateRecord, GateResolveReq,
     GateResolveResp, GateStatus, MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus,
@@ -49,6 +49,44 @@ fn reject_if_symlink_or_nondir(path: &Path) -> Result<(), DaemonError> {
         )));
     }
     Ok(())
+}
+
+/// Canonicalizes an existing parent directory (so OS symlinks like macOS `/var -> /private/var`
+/// work under `SQLITE_OPEN_NOFOLLOW`) while keeping the leaf filename untouched.
+fn resolve_nofollow_db_path(path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                path.to_path_buf()
+            }
+        }
+        _ => path.to_path_buf(),
+    }
+}
+
+fn hardened_git_command(cwd: &Path) -> Command {
+    #[cfg(windows)]
+    const NULL_DEV: &str = "NUL";
+    #[cfg(not(windows))]
+    const NULL_DEV: &str = "/dev/null";
+
+    let mut cmd = Command::new("git");
+    cmd.arg("-C")
+        .arg(cwd)
+        .args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            &format!("core.hooksPath={NULL_DEV}"),
+            "-c",
+            "protocol.ext.allow=never",
+        ])
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", NULL_DEV)
+        .env("GIT_TERMINAL_PROMPT", "0");
+    cmd
 }
 
 const ORCH_SCHEMA_SQL: &str = r#"
@@ -166,13 +204,28 @@ impl OrchestrationStore {
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
 
-        let conn = Connection::open(&db_path).map_err(store_err)?;
+        let resolved = resolve_nofollow_db_path(&db_path);
+        let resolved_wal = sidecar_path(&resolved, "-wal");
+        let resolved_shm = sidecar_path(&resolved, "-shm");
+        let conn = Connection::open_with_flags(
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(store_err)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o600)).map_err(
-                |e| DaemonError::Io(format!("chmod 0600 on {}: {e}", db_path.display())),
-            )?;
+            if let Ok(meta) = std::fs::symlink_metadata(&resolved)
+                && meta.file_type().is_file()
+            {
+                std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(0o600))
+                    .map_err(|e| {
+                        DaemonError::Io(format!("chmod 0600 on {}: {e}", db_path.display()))
+                    })?;
+            }
         }
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
@@ -188,7 +241,7 @@ impl OrchestrationStore {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            for sidecar in [&wal_path, &shm_path] {
+            for sidecar in [&resolved_wal, &resolved_shm] {
                 if let Ok(meta) = std::fs::symlink_metadata(sidecar)
                     && meta.file_type().is_file()
                 {
@@ -216,6 +269,7 @@ impl OrchestrationStore {
         validate_git_ref(&branch, "branch")?;
         let base_ref = req.base_ref.clone().unwrap_or_else(|| "HEAD".to_owned());
         validate_git_ref(&base_ref, "base_ref")?;
+        reject_if_symlink_or_nondir(&self.worktrees_dir)?;
         let target_path = self.worktrees_dir.join(&req.slug);
 
         {
@@ -235,7 +289,7 @@ impl OrchestrationStore {
                 )));
             }
         }
-        if target_path.exists() {
+        if std::fs::symlink_metadata(&target_path).is_ok() {
             return Err(DaemonError::BadRequest(format!(
                 "worktree target already exists: {}",
                 target_path.display()
@@ -245,9 +299,7 @@ impl OrchestrationStore {
         // Run real `git worktree add` when workspace_root is a Git repository.
         let is_git_repo = self.workspace_root.join(".git").exists();
         if is_git_repo {
-            let output = Command::new("git")
-                .arg("-C")
-                .arg(&self.workspace_root)
+            let output = hardened_git_command(&self.workspace_root)
                 .arg("worktree")
                 .arg("add")
                 .arg("-b")
@@ -307,9 +359,7 @@ impl OrchestrationStore {
         };
         if let Err(err) = insert_res {
             if is_git_repo {
-                let _ = Command::new("git")
-                    .arg("-C")
-                    .arg(&self.workspace_root)
+                let _ = hardened_git_command(&self.workspace_root)
                     .arg("worktree")
                     .arg("remove")
                     .arg("--force")
@@ -356,11 +406,25 @@ impl OrchestrationStore {
     ) -> Result<WorktreeStatusResp, DaemonError> {
         let record = self.find_worktree(&req.id)?;
         let path = Path::new(&record.path);
-        let exists = path.exists();
+        if path.parent() != Some(self.worktrees_dir.as_path()) {
+            return Err(DaemonError::BadRequest(
+                "worktree path escapes state directory".to_owned(),
+            ));
+        }
+        let exists = match std::fs::symlink_metadata(path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(DaemonError::BadRequest(format!(
+                        "refusing symlink or non-directory worktree: {}",
+                        path.display()
+                    )));
+                }
+                true
+            }
+            Err(_) => false,
+        };
         let (dirty_files, head_oid) = if exists && path.join(".git").exists() {
-            let dirty = Command::new("git")
-                .arg("-C")
-                .arg(path)
+            let dirty = hardened_git_command(path)
                 .arg("status")
                 .arg("--porcelain")
                 .output()
@@ -373,9 +437,7 @@ impl OrchestrationStore {
                         .count() as u32
                 })
                 .unwrap_or(0);
-            let head = Command::new("git")
-                .arg("-C")
-                .arg(path)
+            let head = hardened_git_command(path)
                 .arg("rev-parse")
                 .arg("HEAD")
                 .output()
@@ -402,28 +464,35 @@ impl OrchestrationStore {
                 "worktree path escapes state directory".to_owned(),
             ));
         }
-        if !path.is_dir() || !path.join(".git").exists() {
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
+                return Err(DaemonError::BadRequest(format!(
+                    "refusing symlink or non-directory worktree: {}",
+                    path.display()
+                )));
+            }
+            Ok(_) => {}
+            Err(_) => {
+                return Ok(WorktreeDiffResp {
+                    worktree_id: record.id,
+                    diff_utf8: String::new(),
+                    truncated: false,
+                });
+            }
+        }
+        if !path.join(".git").exists() {
             return Ok(WorktreeDiffResp {
                 worktree_id: record.id,
                 diff_utf8: String::new(),
                 truncated: false,
             });
         }
-        let mut cmd = Command::new("git");
-        cmd.arg("-C").arg(path).args([
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            "core.hooksPath=/dev/null",
-            "diff",
-            "--no-color",
-            "--unified=3",
-        ]);
+        let mut cmd = hardened_git_command(path);
+        cmd.args(["diff", "--no-color", "--unified=3"]);
         if req.cached {
             cmd.arg("--cached");
         }
         let output = cmd
-            .env("GIT_CONFIG_NOSYSTEM", "1")
             .output()
             .map_err(|e| DaemonError::Io(format!("git diff failed: {e}")))?;
         if !output.status.success() {
@@ -473,6 +542,7 @@ impl OrchestrationStore {
     }
 
     pub fn worktree_remove(&self, req: &WorktreeRemoveReq) -> Result<(), DaemonError> {
+        reject_if_symlink_or_nondir(&self.worktrees_dir)?;
         let rec = self.find_worktree(&req.id)?;
         let path = Path::new(&rec.path);
         if path.parent() != Some(self.worktrees_dir.as_path()) {
@@ -490,11 +560,8 @@ impl OrchestrationStore {
             }
             let is_git_wt = self.workspace_root.join(".git").exists() && path.join(".git").exists();
             if is_git_wt {
-                let mut cmd = Command::new("git");
-                cmd.arg("-C")
-                    .arg(&self.workspace_root)
-                    .arg("worktree")
-                    .arg("remove");
+                let mut cmd = hardened_git_command(&self.workspace_root);
+                cmd.arg("worktree").arg("remove");
                 if req.force {
                     cmd.arg("--force");
                 }
@@ -511,9 +578,7 @@ impl OrchestrationStore {
             if path.exists() {
                 std::fs::remove_dir_all(path).map_err(|e| DaemonError::Io(e.to_string()))?;
                 if is_git_wt {
-                    let _ = Command::new("git")
-                        .arg("-C")
-                        .arg(&self.workspace_root)
+                    let _ = hardened_git_command(&self.workspace_root)
                         .arg("worktree")
                         .arg("prune")
                         .output();

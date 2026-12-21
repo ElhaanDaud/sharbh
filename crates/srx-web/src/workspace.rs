@@ -42,14 +42,14 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
 
-const fn is_bidi_override(ch: char) -> bool {
+pub(crate) const fn is_bidi_override(ch: char) -> bool {
     matches!(
         ch,
         '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
     )
 }
 
-fn open_regular_nofollow(path: &Path) -> std::io::Result<fs::File> {
+pub(crate) fn open_regular_nofollow(path: &Path) -> std::io::Result<fs::File> {
     #[cfg(unix)]
     let file = {
         use std::os::unix::fs::OpenOptionsExt;
