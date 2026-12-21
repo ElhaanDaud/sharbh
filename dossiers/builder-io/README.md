@@ -19,27 +19,33 @@
 | **CLI** | Partial | `@builder.io/dev-tools` runs local scaffolding, MCP bridging, and Figma sync helpers. |
 | **TUI** | None | Visual editing targets browser canvases rather than terminal UIs. |
 | **Desktop GUI** | None | Runs inside hosted web browsers or IDE MCP clients. |
-| **IDE** | Full | Official local MCP server integrates with Cursor, Claude Code, and VS Code coding agents. |
-| **Web** | Full | Primary Fusion visual IDE and Visual Copilot SaaS canvas connected to GitHub branches and PRs. |
+| **IDE** | Full | Local MCP server connects with `Cursor`, `Claude Code`, and `VS Code` agents. |
+| **Web** | Full | Primary `Fusion` visual IDE and `Visual Copilot` SaaS canvas linked to GitHub branches and PRs. |
 | **Mobile** | None | Responsive previewing only; no native mobile studio ships. |
-| **Tablet** | Partial | Usable via web browser tabs with reduced visual editing ergonomics. |
+| **Tablet** | Partial | Usable via browser tabs with reduced visual editing ergonomics. |
 | **TV** | None | No TV surface ships. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Local MCP bridge (`@builder.io/dev-tools`):** Connects IDE coding agents to live Builder spaces, branches, Figma structures, and design-system docs.
-* **Design-to-Interactive (Visual Copilot 2.0 / Fusion):** Extends static Figma-to-code conversion with natural-language prompts that wire interactive tables, pagination, and state.
-* **Multi-framework compiler (`@builder.io/mitosis`, `MIT`):** Compiles a single JSX-like intermediate representation to React, Vue, Solid, Svelte, Angular, and Qwik.
-* **Cloud sync coupling:** Exact pricing tiers and API rate ceilings vary by workspace plan (`Undisclosed` in fixed public tables here).
+* **Local MCP bridge (`@builder.io/dev-tools`):** Connects IDE coding agents to Builder spaces, branches, `Figma` structures, and design-system docs.
+* **Design-to-Interactive (`Visual Copilot 2.0` / `Fusion`):** Extends Figma-to-code with prompts wiring interactive tables, pagination, and state.
+* **Multi-framework compiler (`@builder.io/mitosis`, `MIT`):** Compiles one JSX-like `IR` to `React`, `Vue`, `Solid`, `Svelte`, `Angular`, and `Qwik`.
+* **Cloud sync coupling:** Pricing tiers and API rate ceilings vary by workspace plan (`Undisclosed` fixed public tables).
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Design-system-aware generation:** Maps Figma frames and visual edits directly onto an existing repository's React, Vue, Angular, or Svelte components and design tokens instead of raw HTML/CSS.
-* **Branch and PR sync loop:** Translates visual canvas updates into GitHub pull requests so engineers review changes alongside application code.
-* **MCP context exposure:** Serves live component schemas and design tokens to external agents (`Claude Code`, `Cursor`) without manual copy-paste.
-* **Reusable MIT compilation pattern (`Mitosis`):** Separates canonical UI structure IR from framework-specific code emitters.
+* **Design-system-aware generation:** Maps `Figma` frames onto existing `React`, `Vue`, `Angular`, or `Svelte` components and design tokens.
+* **Branch and PR sync loop:** Turns visual canvas updates into `GitHub` pull requests reviewed beside app code.
+* **MCP context exposure:** Serves live component schemas and design tokens to `Claude Code`, `Cursor`, and `VS Code`.
+* **Reusable `MIT` `IR` compiler (`Mitosis`):** Separates canonical `UI` structure `IR` from framework-specific emitters (`React`/`Vue`/`Solid`/`Svelte`/`Angular`/`Qwik`).
+* **Local dev-tools bridge (`@builder.io/dev-tools`):** Runs `Node.js`, `Vite`, and `Webpack` plugins linking local repos to hosted Builder spaces.
+* **Interactive state generation (`Fusion`):** Wires tables, pagination, and state logic from natural-language prompts.
+* **Token fidelity mapping:** Prefers repository design tokens over emitting raw throwaway `HTML`/`CSS`.
+* **Mixed-license repo boundary:** Pairs permissive `MIT` sub-packages (`mitosis`) with proprietary cloud `SaaS` services.
+* **Cloud PR round-trip latency:** Pushes visual edits through hosted branches rather than local `CoW` worktrees.
+* **Frontend-only domain scope:** Omits offline `Rust`, `Go`, `C++`, native mobile, and systems backend workflows.
 
 ```mermaid
 flowchart LR
@@ -53,29 +59,116 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **`Visual Copilot` launch** | Mapped Figma frames to repo components and tokens. | Moved past raw static HTML/CSS codegen. |
+| **`Visual Copilot 2.0` / `Fusion`** | Added interactive prompt-driven tables, state, and GitHub branch/PR sync. | Turned design import into a cloud visual IDE loop. |
+| **`@builder.io/dev-tools` MCP bridge** | Exposed Builder spaces and component schemas to `Cursor`/`Claude Code`/`VS Code`. | Connected hosted visual context to external coding agents. |
+
+* **Release cadence:** Exact public changelog dates and version tags remain `Undisclosed`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Package | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `@builder.io/dev-tools` | Repo / CLI | Installs local Vite/Webpack plugins and MCP bridge config. |
+| Builder space / branch config | Cloud SaaS | Links hosted visual canvas edits to remote GitHub PRs. |
+| `@builder.io/mitosis` config | Build-time | Targets `React`, `Vue`, `Solid`, `Svelte`, `Angular`, or `Qwik` outputs. |
+| **Full config schema** | Cloud SaaS | Complete enterprise rate-limit and SSO flags remain `Undisclosed`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Connect repo & Figma:** Team links GitHub repo, design tokens, and `@builder.io/dev-tools` plugins.
+2. **Import visual frame:** Designer opens a Figma frame inside `Fusion` or `Visual Copilot`.
+3. **Map to existing components:** Cloud generator maps layouts to existing components and adds interactive state.
+4. **Query via MCP:** Developer calls the local MCP bridge inside `Cursor`, `Claude Code`, or `VS Code`.
+5. **Sync via remote PR:** Platform opens a GitHub branch/PR for review outside local worktrees.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Code-generation accuracy vs. raw LLM:** Exact benchmark pass rates on production design-system fidelity remain `Undisclosed` outside vendor marketing materials.
-* **Round-trip latency vs. local AST mapping:** Cloud Fusion sync latency compared to in-process `tree-sitter` and `ast-grep-core` patching remains `Unmeasured`.
-* **Token efficiency:** Exact context reduction from Builder MCP component indexing versus raw file reads remains `Unmeasured`.
+* **Design-system fidelity:** Exact pass rates versus raw LLM generation remain `Undisclosed` outside vendor claims.
+* **Cloud sync vs. local AST latency:** `Fusion` round-trip timings vs. in-process `tree-sitter`/`ast-grep-core` remain `Unmeasured`.
+* **Token reduction:** Component indexing savings versus raw file reads remain `Unmeasured`.
+* **Pricing & rate ceilings:** Exact tier costs and API quotas remain `Undisclosed`.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **No published CVEs verified for Fusion cloud:** Closed-source SaaS runtime prevents independent static or binary audit.
-* **Cloud source and design-token egress:** Visual Copilot and Fusion transmit component metadata and design tokens to Builder.io cloud servers.
-* **Per-seat SaaS dependency:** Core visual-to-code editing requires active commercial accounts and hosted API availability.
-* **Framework-frontend focus:** Does not address offline Rust, Go, C++, mobile native, or systems backend workflows.
-* **Mixed-license repo hygiene:** `@builder.io/dev-tools` connects permissive sub-packages to proprietary Builder.io services, requiring careful license boundary checks.
+* **Closed cloud runtime:** Proprietary `Fusion` SaaS blocks independent binary or source audits.
+* **Source and token egress:** Component metadata and design tokens upload to third-party cloud servers.
+* **Per-seat commercial rent:** Core visual-to-code editing requires active SaaS accounts and hosted uptime.
+* **Mixed-license hygiene:** `@builder.io/dev-tools` links permissive sub-packages to proprietary services, requiring strict boundary checks.
+* **Heavy Node.js/npm stack:** Pulls large JS dependency trees incompatible with pure-Rust single binaries.
+* **CVE record:** No published CVE advisory was confirmed for `Fusion` cloud (`Undisclosed`).
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Closed cloud IDE runtime:** Cannot operate offline or inside `Airgap-Local` repositories.
-* **Git-PR round-trip overhead:** Pushing visual changes through cloud branches bypasses local worktree verification and sequential merge queues.
-* **External Node.js/npm tooling:** Pulls heavy JavaScript dependency graphs outside pure Rust single-binary ergonomics.
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Reuses repo components and tokens; exposes schemas via MCP; clean `MIT` `Mitosis` multi-framework IR concept. |
+| **Weaknesses** | Proprietary closed cloud SaaS; source/token egress; no offline `Airgap-Local` mode; heavy Node/npm stack; remote PR latency. |
+| **Opportunities** | Developers want local design-token indexing and DOM-to-component patching inside one ADE window. |
+| **Threats** | Local pure-Rust engines (`srx-ui` Design Mode + `srx-index` + `tree-sitter`) patch components offline with zero SaaS egress. |
+
+### Strategic Takeaways
+
+* Replicate design-system-aware mapping and `Mitosis`-style UI IR concepts clean-room inside `srx-ui` and `srx-index`.
+* Eliminate mandatory cloud SaaS accounts and source/token uploads.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Builder.io `Fusion`** | Proprietary SaaS (`mitosis` `MIT`) | Cloud IDE + Node/npm plugins; zero offline `Airgap-Local` | Per-seat commercial pricing `Undisclosed`; SaaS lock-in |
+| **OpenPencil (`v0.18.0`)** | `MIT` Tauri + dual WASM | Heavy webview heap; local-first `.fig` | Zero license fee; webview maintenance cost |
+| **Sharbh (`srx-ui` Design Mode)** | Pure-Rust **`MIT`** native pane | `tree-sitter` + `ast-grep-core` + `srx-index`; full `Airgap-Local` | Zero license cost; zero cloud egress |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Frontend engineer** | Turn visual specs into clean PRs using existing repo components. | Low switching cost: export `MIT` `Mitosis` patterns and repo tokens to `srx-index`. |
+| **Design systems lead** | Keep exported code aligned with canonical design tokens. | Moderate migration from hosted Builder spaces to Git-tracked `brand/tokens.toml`. |
+| **Security / platform lead** | Stop proprietary component libraries leaving local/internal repos. | Strong pull away from cloud SaaS toward local `Airgap-Local` `srx-ui` Design Mode. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Builder.io | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Local MCP bridge connects local repos to hosted cloud workspaces. | Authenticate local MCP tools via `SO_PEERCRED` sockets in `srxd`. |
+| **Tampering** | Cloud PR syncs bypass local worktree `VerifyLane 0` checks. | Apply visual patches inside CoW worktrees gated by `srx-verify`. |
+| **Repudiation** | Hosted canvas edits lack unified `ChangeId` commit provenance. | Record design and code mutations together via `ChangeId`. |
+| **Information Disclosure** | Component libraries and tokens upload to third-party SaaS clouds. | Keep component indexing strictly local inside `srx-index`. |
+| **Denial of Service** | Hosted outages or rate limits stall frontend editing loops. | Run DOM-to-AST mapping offline in `srx-ui` with zero SaaS dependency. |
+| **Elevation of Privilege** | Mixed-license npm plugins run unsandboxed inside Node build hosts. | Exclude Node visual-builder plugins from pure-Rust `MIT` core. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Private tokens leak to SaaS cloud** | High | High | Egress proxy log | Index design tokens locally inside `srx-index` (`Airgap-Local`). |
+| **Generated code ignores repo component** | Medium | Medium | AST / token lint | Map nodes with `tree-sitter` + `ast-grep-core` against local index. |
+| **Mixed-license npm package imported** | High | Low | `cargo-deny` / audit | Study `Mitosis` (`MIT`) concepts clean-room; block proprietary deps. |
+| **Cloud outage halts visual workflow** | Medium | Low | HTTP timeout | Keep editing and preview 100% functional offline in `srx-ui`. |
 
 ---
 
@@ -83,7 +176,7 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Reuses existing repository components and design tokens rather than emitting throwaway static markup.
+* Reuses existing repository components and design tokens instead of emitting throwaway static markup.
 * Exposes design-system schemas over MCP directly to coding agents.
 * Pairs clean multi-framework IR compilation (`Mitosis`, `MIT`) with visual editing loops.
 
@@ -91,12 +184,11 @@ flowchart LR
 
 * **Local-first `srx-ui` Design Mode:** Maps live preview DOM nodes and Figma/SVG tokens directly onto local repository components via `tree-sitter` and `ast-grep-core` with zero cloud SaaS dependency (`ADR-0001`, `ADR-0002`, `FF-UI-003`).
 * **Offline token and component index (`srx-index`):** Serves repository component metadata through compact local `SKILL.md` lookups instead of hosted cloud MCP bridges (`ADR-0005`).
-* **Atomic worktree patching:** Applies visual-to-code updates directly inside CoW worktrees gated by `srx-verify` and Refinery (`ADR-0003`, `ADR-0004`, `ADR-0007`).
-* **MIT-only ecosystem boundary:** Studies `Mitosis` (`MIT`) IR concepts clean-room while excluding proprietary Fusion services (`ADR-0006`, `ADR-0008`).
+* **Atomic worktree patching & `MIT` boundary:** Applies visual-to-code updates inside CoW worktrees gated by `srx-verify` and `Refinery`, studying `Mitosis` (`MIT`) clean-room while excluding proprietary `Fusion` (`ADR-0003`, `ADR-0004`, `ADR-0006`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Never transmit proprietary component libraries or design tokens to mandatory SaaS clouds for basic design-to-code mapping.
+* Never transmit proprietary component libraries or design tokens to mandatory SaaS clouds for design-to-code mapping.
 * Never require commercial SaaS accounts to sync visual edits into local Git branches.
 * Never bundle Node.js visual-builder toolchains inside Sharbh's `MIT` pure-Rust core.
 

@@ -12,45 +12,41 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Kodo is an `MIT`-licensed Python CLI orchestrator built to turn unattended overnight windows into staged, multi-agent engineering cycles across isolated Git worktrees.
-
-* **Overnight staged orchestration:** Splits multi-hour engineering goals into bounded sequential and parallel stages so unattended runs avoid monolithic context decay.
-* **Three operating modes:** Ships `Goal`, `Improve`, and `Test` pipelines covering codebase survey, feature planning, implementation, and verification gates.
-* **Role separation (Architect / Worker / Tester):** Assigns planning and diff rejection to an `Architect`, code edits to `Workers`, and execution validation to a `Tester`.
-* **Architect diff rejection:** Surveys the repo before implementation and rejects worker diffs exhibiting leaks, missing cleanup, or incomplete requirements.
-* **Tester simulation role (`kodo test`):** Runs automated test suites and user-simulation flows after implementation to catch functional regressions missed by review.
-* **Multi-CLI backend routing:** Shells out to external harnesses including `Claude Code`, `Cursor` (Composer), `OpenAI Codex`, `Gemini CLI`, `Kimi`, and `Kiro`.
-* **Git worktree isolation:** Executes parallel worker tasks inside separate Git worktrees on dedicated branches sharing one `.git` store to prevent collisions.
-* **Resumable cycle logs:** Persists stage state and execution logs on disk so interrupted multi-hour runs resume without restarting from scratch.
-* **Lower-cost director pattern:** Pairs a lighter orchestrator loop with specialized worker CLI calls per bounded stage.
-* **Away-time review output:** Summarizes completed stages and rejected attempts for human inspection once the operator returns.
-
----
-
 ## Surface Audit
 
-| Surface | Status | Implementation & Notes |
-| --- | --- | --- |
-| CLI | Primary | Python CLI (`kodo`) supporting `goal`, `improve`, and `test` workflows. |
-| TUI | Not shipped | Streaming terminal logs only; no full-screen interactive TUI dashboard. |
-| Desktop GUI | Not shipped | No native desktop app. |
-| IDE | Wrapper target | Invokes `Cursor` CLI externally; no first-party editor extension. |
-| Web | Not shipped | No hosted web dashboard. |
-| Mobile | Not shipped | No iOS or Android client. |
-| Tablet | Not shipped | No tablet interface. |
-| TV | Not shipped | No TV interface. |
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Python CLI (`kodo`) supporting `goal`, `improve`, and `test` workflows. |
+| **TUI** | None | Streaming terminal logs only; no full-screen interactive TUI dashboard ships. |
+| **Desktop GUI** | None | No native desktop app ships. |
+| **IDE** | Partial | Invokes `Cursor` CLI externally; no first-party editor extension ships. |
+| **Web** | None | No hosted web dashboard ships. |
+| **Mobile** | None | No iOS or Android client ships. |
+| **Tablet** | None | No tablet interface ships. |
+| **TV** | None | No TV interface ships. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Subcommands & modes:** `kodo test` drives verification suites; goal and improve workflows coordinate Architect/Worker/Tester stages over Git worktrees.
-* **Backend credentials:** Inherits API keys and CLI logins directly from installed external binaries (`claude`, `codex`, `gemini`, `cursor`, `kimi`, `kiro`).
+* **Subcommands & modes:** `kodo test` runs verification suites; `goal` and `improve` drive `Architect`/`Worker`/`Tester` stages over Git worktrees.
+* **Backend credentials:** Inherits API keys and logins from installed external CLIs (`claude`, `codex`, `gemini`, `cursor`, `kimi`, `kiro`).
 * **Name disambiguation:** Unrelated to `OpenKodo/openkodo` desktop IDE or commercial `.NET` `Kodo IDE`.
 
 ---
 
-## Architecture
+## Core Concepts & Technical Mechanisms
+
+Kodo is an `MIT`-licensed Python CLI orchestrator built to turn unattended overnight windows into staged, multi-agent engineering cycles across isolated `Git` worktrees.
+
+* **Overnight staged orchestration:** Splits multi-hour goals into bounded sequential and parallel stages to limit context decay.
+* **Three operating modes:** Ships `Goal`, `Improve`, and `Test` pipelines covering survey, planning, edits, and verification.
+* **Role separation (`Architect` / `Worker` / `Tester`):** Assigns planning and diff rejection to `Architect`, edits to `Workers`, and checks to `Tester`.
+* **`Architect` diff rejection:** Surveys the repo first and rejects worker diffs with leaks, missing cleanup, or unmet specs.
+* **`Tester` simulation role (`kodo test`):** Runs automated test suites and user-simulation flows to catch functional regressions.
+* **Multi-CLI backend routing:** Shells out to `Claude Code`, `Cursor`, `OpenAI Codex`, `Gemini CLI`, `Kimi`, and `Kiro`.
+* **`Git` worktree isolation:** Runs parallel workers in separate `worktrees` on dedicated branches sharing one `.git` store.
+* **Resumable cycle logs:** Persists stage state and execution logs on disk for resuming interrupted multi-hour runs.
+* **Lower-cost director pattern:** Pairs a lighter orchestrator loop with specialized worker `CLI` calls per bounded stage.
+* **Away-time review output:** Summarizes completed stages and rejected attempts for human inspection after overnight runs.
 
 ```mermaid
 flowchart LR
@@ -65,21 +61,113 @@ flowchart LR
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Release Notes and Feature Evolution
 
-* **Repository baseline:** `0.5.1` carries `140` GitHub stars with commits pushed `2026-09-26`.
-* **Measured runtime benchmarks:** Upstream publishes no quantitative token-spend ceiling, parallel-merge conflict rate, or wall-clock completion benchmarks (`unmeasured` overnight efficiency).
-* **Supported CLI count:** Coordinates `6` named external agent backends (`Claude Code`, `Cursor`, `Codex`, `Gemini CLI`, `Kimi`, `Kiro`).
+| Release / Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **Staged `Architect`/`Worker`/`Tester` model** | Built overnight multi-stage orchestration across `6` external coding CLIs. | Validated role separation and worktree isolation under `MIT`. |
+| **`0.5.1` (pushed `2026-09-26`)** | Current verified release at `140` GitHub stars (`ikamensh/kodo`). | Active concept reference, still bound to Python CLI stdout scraping. |
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Application Settings, Keybindings, and Configuration Schema
 
-* **Python + CLI-wrapper fragility:** Shells out to 6 external CLIs whose flags, stdout formats, and exit codes drift unpredictably across updates.
-* **No blind holdout separation:** Workers, Architects, and Testers share host OS credentials and filesystem visibility unless containerized externally, letting agents inspect or modify tests.
-* **No transactional crash recovery:** Lacks single-writer WAL lease claiming, `idempotency_key` deduplication, or a verify-before-merge queue for parallel branches.
-* **Unbounded API spend risk:** Unattended overnight retry loops across Architect/Worker/Tester cycles can exhaust budgets without persistent hard circuit breakers.
-* **No egress or sandbox defaults:** Relies on external CLIs' own permission prompts without enforcing unified `Cedar` policy or OS-level sandboxes.
+| Setting / Command | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `kodo goal` / `improve` / `test` | CLI modes | Triggers staged overnight implementation, refactor, or simulation runs. |
+| External CLI logins | Host env | Reuses credentials from `claude`, `codex`, `gemini`, `cursor`, `kimi`, `kiro`. |
+| Stage logs on disk | Workspace | Persists resumable cycle state between interrupted runs. |
+| **Full config schema** | CLI | Complete YAML/JSON task config fields remain `Undisclosed` in this snapshot. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Select pipeline mode:** Operator launches `kodo` in `Goal`, `Improve`, or `Test` mode for an overnight window.
+2. **Survey with `Architect`:** Director inspects repo structure and defines bounded worktree stages.
+3. **Execute `Workers`:** Python spawns external coding CLIs inside dedicated Git worktrees.
+4. **Verify via `Tester`:** `kodo test` runs automated suites and user-simulation checks on candidate diffs.
+5. **Audit summary logs:** Human reviews completed stages and rejected diffs on return.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Repository baseline:** Release `0.5.1` holds `140` GitHub stars with last push `2026-09-26` (`MIT`).
+* **Supported CLI count:** Coordinates `6` external agent CLIs (`Claude Code`, `Cursor`, `Codex`, `Gemini CLI`, `Kimi`, `Kiro`).
+* **Spend ceiling & merge conflict rate:** Token spend caps, parallel-merge conflict rate, and wall-clock benchmarks remain `Unmeasured`.
+* **Idle RSS:** Python orchestrator plus 6 external CLI child footprints remain `Unmeasured`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Python + CLI-wrapper fragility:** Scraping stdout, flags, and exit codes across `6` external CLIs breaks on minor upstream updates.
+* **No blind holdout separation:** `Architect`, `Worker`, and `Tester` share host visibility unless containerized externally.
+* **No transactional crash recovery:** Lacks WAL lease claiming, `idempotency_key` deduplication, or verify-before-merge queues.
+* **Unbounded API spend risk:** Overnight retry loops can burn budgets without persistent hard circuit breakers.
+* **No unified sandbox or egress gate:** Delegates safety to external CLIs' own prompts without `Cedar` or OS confinement.
+* **CVE record:** No verified CVE advisory appeared in this snapshot (`Unmeasured`).
+
+---
+
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Clean `Architect`/`Worker`/`Tester` separation; isolated Git worktrees; resumable overnight stage logs; `MIT` license. |
+| **Weaknesses** | Fragile Python stdout scraping over 6 CLIs; shared-filesystem test visibility; no WAL leases, circuit breakers, or `Cedar` sandboxes. |
+| **Opportunities** | Staged overnight autonomy with independent critique and blind verification meets strong demand from solo builders and teams. |
+| **Threats** | Native pure-Rust Task DAG engines (`srx-kernel` + `srx-oracle` + `Refinery`) eliminate brittle CLI scraping and enforce hard spend breakers. |
+
+### Strategic Takeaways
+
+* Map `Architect`/`Worker`/`Tester` cleanly onto `srx-verify`, `srx-agent`, and blind-isolated `srx-oracle` inside `srx-kernel`.
+* Use standardized `ACP` bridges for optional BYO CLIs instead of scraping unstable stdout streams.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **`kodo` (`0.5.1`)** | `MIT` Python CLI wrapper | Python + 6 external CLIs (`Unmeasured` RSS); offline only via local CLIs | Zero license fee; high overnight API-overrun risk |
+| **`OpenKodo` (`openkodo`)** | Separate desktop IDE | Distinct project; see `openkodo` dossier | Name confusion only |
+| **Sharbh (`srx-kernel` + `srx-oracle`)** | Pure-Rust **`MIT`** DAG engine | `<50 MB` `srxd` + CoW worktrees; full `Airgap-Local` | Zero license cost; 5 persistent spend circuit breakers |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Solo builder** | Turn overnight hours into verified, reviewable diffs safely. | Low switching cost: migrate staged goals to `srx-kernel` Task DAG IR. |
+| **Staff engineer** | Keep workers from reading or weakening acceptance tests. | Strong incentive to adopt blind-isolated `srx-oracle` namespaces. |
+| **Platform ops lead** | Avoid runaway overnight API bills across multi-CLI retries. | High churn off unguarded Python loops toward `srx-llm` SQLite circuit breakers. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Kodo | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | External CLI logins sit ambiently on host without scoped tokens. | Isolate credentials inside `srx-sandbox` host egress proxy. |
+| **Tampering** | Workers share filesystem with tests and can alter assertions. | Isolate `srx-oracle` inside separate mount/process namespaces. |
+| **Repudiation** | Plain disk logs lack signed `ChangeId` and `VerificationEnvelope` records. | Commit stage receipts inside `srx-kernel.db` + `srx-audit.db`. |
+| **Information Disclosure** | External CLIs transmit repo slices across 6 vendor endpoints. | Enforce `Airgap-Local` default and redacted egress proxies. |
+| **Denial of Service** | Unbounded overnight retries drain API credits and disk worktrees. | Enforce 5 persistent SQLite spend/doom-loop circuit breakers. |
+| **Elevation of Privilege** | Inherited CLI permissions run unsandboxed shell commands. | Confine every worker inside `Cedar` + `Landlock`/`seccomp`/Seatbelt. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Overnight retry loop drains API budget** | High | High | Circuit breaker | Apply 5 persistent SQLite spend breakers in `srx-kernel`. |
+| **External CLI stdout format breaks parser** | Medium | High | Parse failure | Replace stdout scraping with native `srx-agent` / `ACP v2`. |
+| **Worker edits tests to pass `kodo test`** | High | Medium | Holdout mismatch | Isolate blind holdouts inside `srx-oracle` namespaces. |
+| **Crash leaves duplicate worktree leases** | Medium | Medium | Lease table check | Enforce `UNIQUE WHERE released_at IS NULL` in `srx-kernel.db`. |
 
 ---
 
@@ -87,21 +175,20 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Demonstrates clean separation between building (`Worker`), structural critique (`Architect`), and behavioral verification (`Tester`) on isolated Git worktrees.
+* Shows clean separation between building (`Worker`), structural critique (`Architect`), and behavioral verification (`Tester`) on isolated Git worktrees.
 * Keeps overnight context windows bounded by staging work into resumable cycles.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Native staged DAG engine (`srx-kernel`):** Compiles overnight goals into Sharbh's `MIT` SQLite **Task DAG IR** (`srx-kernel.db`) with `idempotency_key` + `request_sha256` deduplication, `UNIQUE WHERE released_at IS NULL` single-lease claiming, and 5 persistent circuit breakers.
-* **Cryptographically separated verifiers:** Maps Architect review to cold-context `srx-verify` (`ast-grep-core`, `Z3`, EGM checks) and Tester checks to **`srx-oracle`** inside an isolated mount/process namespace emitting only `VerificationEnvelope` summaries.
-* **CoW worktrees & Refinery queue:** Provisions stages using APFS `clonefile` / Linux `FICLONE` worktrees inside `srx-vcs` and lands passing branches sequentially through **Refinery**.
-* **Optional `ACP` interop:** Retains BYO-subscription access to external CLIs solely via standardized `ACP` bridges rather than brittle stdout scraping.
+* **Native staged DAG engine (`srx-kernel`):** Compiles overnight goals into Sharbh's `MIT` SQLite **Task DAG IR** (`srx-kernel.db`) with `idempotency_key` + `request_sha256` deduplication, `UNIQUE WHERE released_at IS NULL` single-lease claiming, and 5 persistent circuit breakers (`ADR-0001`, `ADR-0002`, `FF-AGT-003`).
+* **Cryptographically separated verifiers:** Maps `Architect` review to cold-context `srx-verify` (`ast-grep-core`, `Z3`, EGM checks) and `Tester` checks to **`srx-oracle`** emitting only `VerificationEnvelope` summaries (`ADR-0004`, `ADR-0007`).
+* **CoW worktrees & `Refinery` queue:** Provisions stages using APFS `clonefile` / Linux `FICLONE` worktrees in `srx-vcs` and lands passing branches sequentially through **Refinery** (`ADR-0003`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Python control planes scraping unstable stdout formats from external vendor CLIs.
-* Shared-filesystem verifiers where coding agents read or tamper with acceptance tests.
-* Unattended overnight loops lacking hard spend/doom-loop circuit breakers or `HolisticCheckpoint` rollback.
+* Never run Python control planes scraping unstable stdout formats from external vendor CLIs.
+* Never share filesystems between coding agents and blind acceptance tests.
+* Never allow unattended overnight loops without hard spend/doom-loop circuit breakers or `HolisticCheckpoint` rollback.
 
 ---
 
@@ -110,6 +197,8 @@ flowchart LR
 * [ikamensh/kodo GitHub repository](https://github.com/ikamensh/kodo)
 * [BrightCoding overview of Kodo multi-agent orchestrator](https://brightcoding.dev)
 * [Git worktree documentation](https://git-scm.com/docs/git-worktree)
+
+---
 
 ## Cross-References
 
