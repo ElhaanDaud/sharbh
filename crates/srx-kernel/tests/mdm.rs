@@ -405,3 +405,48 @@ fn mdm_rejects_grandparent_symlink_world_writable_parent_and_orphan_signature() 
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn mdm_rejects_group_writable_parent_zero_key_curdir_and_bidi() {
+    let dir = make_temp_dir("hardening");
+    let sub = dir.join("sub");
+    std::fs::create_dir_all(&sub).unwrap_or_else(|e| panic!("mkdir sub: {e}"));
+    let policy_path = sub.join("policy.json");
+    let sig_path = sub.join("policy.sig");
+    std::fs::write(&policy_path, br#"{}"#).unwrap_or_else(|e| panic!("write policy: {e}"));
+    std::fs::write(&sig_path, [1u8; 64]).unwrap_or_else(|e| panic!("write sig: {e}"));
+
+    #[cfg(unix)]
+    {
+        let uid = file_uid_and_set_mode(&policy_path, 0o600);
+        let _ = file_uid_and_set_mode(&sig_path, 0o600);
+        let _ = file_uid_and_set_mode(&sub, 0o775);
+        let gw_loader = FsMdmPolicyLoader::new(&policy_path).with_required_uid(uid);
+        assert!(matches!(
+            gw_loader.load_org_policy(),
+            Err(KernelError::PolicyDenied(_))
+        ));
+
+        let _ = file_uid_and_set_mode(&sub, 0o700);
+        let zero_key_loader = FsMdmPolicyLoader::new(&policy_path)
+            .with_ed25519_pin(&sig_path, [0u8; 32])
+            .with_required_uid(uid);
+        assert!(matches!(
+            zero_key_loader.load_org_policy(),
+            Err(KernelError::PolicyDenied(_))
+        ));
+    }
+
+    let bidi_path = dir.join("bad\u{202E}policy.json");
+    assert!(matches!(
+        FsMdmPolicyLoader::new(&bidi_path).load_org_policy(),
+        Err(KernelError::PolicyDenied(_))
+    ));
+    let curdir_path = PathBuf::from(format!("{}/./policy.json", dir.display()));
+    assert!(matches!(
+        FsMdmPolicyLoader::new(&curdir_path).load_org_policy(),
+        Err(KernelError::PolicyDenied(_))
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

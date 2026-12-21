@@ -152,20 +152,36 @@ impl FsMdmPolicyLoader {
     }
 }
 
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn validate_mdm_path(path: &Path, label: &str) -> Result<(), KernelError> {
-    if !path.is_absolute() {
+    if path.as_os_str().is_empty() || !path.is_absolute() {
         return Err(KernelError::PolicyDenied(format!(
             "{label} path must be absolute"
         )));
     }
-    if path.to_string_lossy().chars().any(char::is_control) {
+    if path
+        .to_string_lossy()
+        .chars()
+        .any(|c| c.is_control() || is_bidi_override(c))
+    {
         return Err(KernelError::PolicyDenied(format!(
-            "{label} path must not contain control characters"
+            "{label} path must not contain control or bidi characters"
         )));
     }
-    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+    let raw = path.to_string_lossy();
+    if path
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+        || raw.split(['/', '\\']).any(|s| s == "." || s == "..")
+    {
         return Err(KernelError::PolicyDenied(format!(
-            "{label} path must not contain parent traversal"
+            "{label} path must not contain parent or current-dir traversal"
         )));
     }
     let mut anc = path.parent();
@@ -240,9 +256,9 @@ fn read_confined_mdm_file(
                     "{label} parent must be a regular directory"
                 )));
             }
-            if (parent_meta.mode() & 0o002) != 0 {
+            if (parent_meta.mode() & 0o022) != 0 {
                 return Err(KernelError::PolicyDenied(format!(
-                    "{label} parent mode {:04o} must not be world writable",
+                    "{label} parent mode {:04o} must not be group or world writable",
                     parent_meta.mode() & 0o7777
                 )));
             }
@@ -365,6 +381,11 @@ impl MdmPolicyLoader for FsMdmPolicyLoader {
                 ));
             };
             let sig = parse_ed25519_signature(&sig_raw)?;
+            if pk_bytes == &[0u8; 32] {
+                return Err(KernelError::PolicyDenied(
+                    "invalid pinned org mdm verifying key: all-zero key rejected".to_owned(),
+                ));
+            }
             let vk = VerifyingKey::from_bytes(pk_bytes).map_err(|e| {
                 KernelError::PolicyDenied(format!("invalid pinned org mdm verifying key: {e}"))
             })?;

@@ -5,6 +5,20 @@ use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{LlmEngineMode, StandardProfile};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path};
+
+const MAX_SWARM_ALIASES: usize = 128;
+const MAX_MODEL_PRESETS: usize = 64;
+const MAX_ALIAS_EXPANSION_BYTES: usize = 512;
+const MAX_PRESET_ROTATION: usize = 16;
+const MAX_LLAMA_SERVER_PATH_BYTES: usize = 1_024;
+
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
 
 /// Built-in slash command names that user aliases cannot shadow.
 pub const RESERVED_SWARM_COMMANDS: &[&str] = &[
@@ -93,7 +107,9 @@ fn is_valid_alias_name(name: &str) -> bool {
 fn is_valid_model_id(model: &str) -> bool {
     !model.is_empty()
         && model.len() <= 128
-        && !model.chars().any(|c| c.is_whitespace() || c.is_control())
+        && !model
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || is_bidi_override(c))
 }
 
 fn alias_target_head(expansion: &str) -> Option<&str> {
@@ -105,6 +121,18 @@ fn alias_target_head(expansion: &str) -> Option<&str> {
 
 /// Validates user-global `[aliases]`, `[presets]`, and `[roles]` tables (`V-SWM-06`).
 pub fn validate_user_global_swarm_config(cfg: &UserGlobalSwarmConfig) -> Result<(), KernelError> {
+    if cfg.aliases.len() > MAX_SWARM_ALIASES {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "alias count {} exceeds {MAX_SWARM_ALIASES}",
+            cfg.aliases.len()
+        )));
+    }
+    if cfg.presets.len() > MAX_MODEL_PRESETS {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "preset count {} exceeds {MAX_MODEL_PRESETS}",
+            cfg.presets.len()
+        )));
+    }
     for (name, expansion) in &cfg.aliases {
         if !is_valid_alias_name(name) {
             return Err(KernelError::ConfigWeakenDenied(format!(
@@ -117,14 +145,27 @@ pub fn validate_user_global_swarm_config(cfg: &UserGlobalSwarmConfig) -> Result<
             )));
         }
         let trimmed = expansion.trim();
+        if trimmed.len() > MAX_ALIAS_EXPANSION_BYTES {
+            return Err(KernelError::ConfigWeakenDenied(format!(
+                "alias `{name}` expansion exceeds {MAX_ALIAS_EXPANSION_BYTES} bytes"
+            )));
+        }
+        if trimmed
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
+        {
+            return Err(KernelError::ConfigWeakenDenied(format!(
+                "alias `{name}` contains control or bidi character"
+            )));
+        }
         if !trimmed.starts_with('/') {
             return Err(KernelError::ConfigWeakenDenied(format!(
                 "alias `{name}` must start with `/`"
             )));
         }
         for tok in trimmed.split_whitespace() {
-            let flag = tok.split('=').next().unwrap_or(tok);
-            if FORBIDDEN_ALIAS_FLAGS.contains(&flag) {
+            let flag = tok.split('=').next().unwrap_or(tok).to_ascii_lowercase();
+            if FORBIDDEN_ALIAS_FLAGS.contains(&flag.as_str()) {
                 return Err(KernelError::ConfigWeakenDenied(format!(
                     "alias `{name}` contains forbidden flag `{flag}`"
                 )));
@@ -158,9 +199,20 @@ pub fn validate_user_global_swarm_config(cfg: &UserGlobalSwarmConfig) -> Result<
     }
 
     for (preset_name, profile) in &cfg.presets {
-        if preset_name.is_empty() || !is_valid_model_id(&profile.primary) {
+        if preset_name.is_empty()
+            || preset_name.len() > 64
+            || preset_name
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || is_bidi_override(c))
+            || !is_valid_model_id(&profile.primary)
+        {
             return Err(KernelError::ConfigWeakenDenied(format!(
                 "invalid preset `{preset_name}` primary model"
+            )));
+        }
+        if profile.rotation.len() > MAX_PRESET_ROTATION {
+            return Err(KernelError::ConfigWeakenDenied(format!(
+                "preset `{preset_name}` rotation exceeds {MAX_PRESET_ROTATION}"
             )));
         }
         let mut seen = BTreeSet::new();
@@ -372,6 +424,11 @@ fn apply_llm_layer(
     }
 
     if let Some(next_quota) = parsed.weight_cache_quota_gib {
+        if next_quota == 0 {
+            return Err(KernelError::ConfigWeakenDenied(
+                "llm.weight_cache_quota_gib must be >= 1".into(),
+            ));
+        }
         if repo_tighten_only && next_quota > cfg.weight_cache_quota_gib {
             return Err(KernelError::ConfigWeakenDenied(
                 "llm.weight_cache_quota_gib".into(),
@@ -384,6 +441,17 @@ fn apply_llm_layer(
         cfg.engine = engine;
     }
     if let Some(path) = parsed.llama_server_path {
+        let p = Path::new(&path);
+        if path.trim().is_empty()
+            || path.len() > MAX_LLAMA_SERVER_PATH_BYTES
+            || path.chars().any(|c| c.is_control() || is_bidi_override(c))
+            || !p.is_absolute()
+            || p.components().any(|c| matches!(c, Component::ParentDir))
+        {
+            return Err(KernelError::ConfigWeakenDenied(
+                "llm.llama_server_path".into(),
+            ));
+        }
         cfg.llama_server_path = Some(path);
     }
     cfg.schema_version = sv;

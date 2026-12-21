@@ -1402,3 +1402,51 @@ fn abc_budget_allocator_reserves_cold_audit_and_conserves_exact_micro_usd() {
         Err(KernelError::PolicyDenied(_))
     ));
 }
+
+#[test]
+fn swarm_alias_and_llm_config_hardening() {
+    let mut cfg = UserGlobalSwarmConfig::default();
+    cfg.aliases
+        .insert("badnl".to_owned(), "/status\nevil".to_owned());
+    assert!(validate_user_global_swarm_config(&cfg).is_err());
+
+    cfg.aliases.clear();
+    cfg.aliases
+        .insert("badbidi".to_owned(), "/status \u{202E}ok".to_owned());
+    assert!(validate_user_global_swarm_config(&cfg).is_err());
+
+    cfg.aliases.clear();
+    cfg.aliases
+        .insert("badcase".to_owned(), "/work --NO-VERIFY".to_owned());
+    assert!(validate_user_global_swarm_config(&cfg).is_err());
+
+    cfg.aliases.clear();
+    for i in 0..129 {
+        cfg.aliases.insert(format!("a{i}"), "/status".to_owned());
+    }
+    assert!(validate_user_global_swarm_config(&cfg).is_err());
+
+    let resolver = DefaultConfigResolver;
+    let zero_quota = toml_to_jcs("[llm]\nweight_cache_quota_gib = 0\n")
+        .unwrap_or_else(|e| panic!("zero_quota jcs: {e}"));
+    assert!(
+        resolver
+            .resolve_llm(None, None, None, Some(&zero_quota), false)
+            .is_err()
+    );
+
+    for bad_path in [
+        "relative/llama-server",
+        "/opt/../bin/llama-server",
+        r"/opt/llama\nserver",
+    ] {
+        let jcs = toml_to_jcs(&format!("[llm]\nllama_server_path = \"{bad_path}\"\n"))
+            .unwrap_or_else(|e| panic!("bad_path jcs: {e}"));
+        assert!(
+            resolver
+                .resolve_llm(None, None, None, Some(&jcs), false)
+                .is_err(),
+            "expected reject llama_server_path: {bad_path}"
+        );
+    }
+}
