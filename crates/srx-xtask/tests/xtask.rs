@@ -849,3 +849,46 @@ fn gui_tier0_deny_bans_and_clock_hygiene_helpers_catch_drift() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn gui_gpui_native_wall_and_web_storage_hygiene_catch_drift() {
+    let clean_gpui = "srx-ui v0.1.0-alpha.2\ngpui v0.3.0\ngpui_platform v0.3.0\n";
+    assert!(
+        srx_xtask::gui::check_dependency_tree_against(
+            "srx-ui[gpui-native]",
+            clean_gpui,
+            srx_xtask::gui::FORBIDDEN_GPUI_NATIVE_CRATES,
+        )
+        .is_ok()
+    );
+
+    for bad in ["cbindgen", "option-ext"] {
+        let sample = format!("srx-ui v0.1.0-alpha.2\ngpui v0.3.0\n{bad} v1.0.0\n");
+        let err = match srx_xtask::gui::check_dependency_tree_against(
+            "srx-ui[gpui-native]",
+            &sample,
+            srx_xtask::gui::FORBIDDEN_GPUI_NATIVE_CRATES,
+        ) {
+            Ok(()) => panic!("forbidden gpui-native crate {bad} must fail"),
+            Err(msg) => msg,
+        };
+        assert!(err.contains(bad), "expected {bad} in error: {err}");
+    }
+
+    let dir = temp_dir("web-storage-hygiene");
+    let _ = fs::create_dir_all(&dir);
+    let rs_path = dir.join("ui.rs");
+    let _ = fs::write(&rs_path, "pub fn render() -> &'static str { \"ok\" }\n");
+    assert!(srx_xtask::gui::check_web_storage_hygiene(&dir).is_ok());
+
+    for token in srx_xtask::gui::FORBIDDEN_WEB_STORAGE_TOKENS {
+        let _ = fs::write(&rs_path, format!("pub const BAD: &str = \"{token}\";\n"));
+        let err = match srx_xtask::gui::check_web_storage_hygiene(&dir) {
+            Ok(()) => panic!("forbidden web storage token {token} must fail"),
+            Err(msg) => msg,
+        };
+        assert!(err.contains(token), "expected {token} in error: {err}");
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}

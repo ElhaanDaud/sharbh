@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-use srx_icons::theme::{ResolveInput, ThemeId};
+use srx_icons::theme::{ResolveInput, ThemeResolver};
 use srx_ui::{
     DesktopShell, HeadlessDesktopBackend, UiDaemonBridge, load_or_rotate_ui_state_file,
     parse_theme_slug, save_ui_state_file,
@@ -18,7 +18,7 @@ fn print_help() {
     );
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
     println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
-    println!("  srx-ui --window [--state-dir <path>] [--theme <slug>] [--kiosk-tv]");
+    println!("  srx-ui --window [--state-dir <path>] [--theme <slug>] [--cvd-safe] [--kiosk-tv]");
     println!("  srx-ui --version | --help");
 }
 
@@ -32,7 +32,6 @@ fn run() -> Result<(), String> {
     let mut state_dir: Option<PathBuf> = None;
     let mut kiosk_tv = false;
     let mut frames: u64 = 1000;
-    let mut theme_id = ThemeId::SharbhDark;
     let mut cli_theme: Option<String> = None;
     let mut cvd_safe = false;
     let mut ui_state_path: Option<PathBuf> = None;
@@ -78,7 +77,7 @@ fn run() -> Result<(), String> {
                 let Some(slug) = args.get(i + 1) else {
                     return Err("missing value for --theme".to_owned());
                 };
-                theme_id = parse_theme_slug(slug)
+                let _ = parse_theme_slug(slug)
                     .ok_or_else(|| format!("unknown --theme slug: {slug}"))?;
                 cli_theme = Some(slug.clone());
                 i += 1;
@@ -105,14 +104,31 @@ fn run() -> Result<(), String> {
         i += 1;
     }
 
+    let env_theme = std::env::var("SRX_THEME").ok();
+    let resolve_input = ResolveInput {
+        cli_theme: cli_theme.as_deref(),
+        env_srx_theme: env_theme.as_deref(),
+        explicit_cvd_safe: cvd_safe.then_some(true),
+        os_prefers_dark: Some(true),
+        ..ResolveInput::default()
+    };
+    let resolved = ThemeResolver::resolve(resolve_input);
+    let theme_id = resolved.selection.id;
+    let resolved_cvd_safe = resolved.selection.cvd_safe;
+
     if open_window {
         #[cfg(feature = "gpui-native")]
         {
-            return srx_ui::gpui_app::run_native_window(state_dir, kiosk_tv, theme_id);
+            return srx_ui::gpui_app::run_native_window(
+                state_dir,
+                kiosk_tv,
+                theme_id,
+                resolved_cvd_safe,
+            );
         }
         #[cfg(not(feature = "gpui-native"))]
         {
-            let _ = (state_dir, kiosk_tv, theme_id);
+            let _ = (state_dir, kiosk_tv, theme_id, resolved_cvd_safe);
             return Err(
                 "native window mode requires srx-ui built with --features gpui-native".to_owned(),
             );
@@ -121,15 +137,7 @@ fn run() -> Result<(), String> {
 
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
-    let env_theme = std::env::var("SRX_THEME").ok();
-    let resolved = shell.apply_resolved_theme(ResolveInput {
-        cli_theme: cli_theme.as_deref(),
-        env_srx_theme: env_theme.as_deref(),
-        explicit_cvd_safe: cvd_safe.then_some(true),
-        os_prefers_dark: Some(true),
-        ..ResolveInput::default()
-    });
-    theme_id = resolved.selection.id;
+    let _ = shell.apply_resolved_theme(resolve_input);
 
     if live_status {
         let Some(dir) = state_dir else {

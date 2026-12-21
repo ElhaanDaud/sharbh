@@ -5,7 +5,43 @@ use std::path::Path;
 use std::process::Command;
 
 /// Surface crates governed by the `K-INV-15` GUI dependency wall.
-pub const SURFACE_CRATES: &[&str] = &["srx-kit", "srx-ui", "srx-drive"];
+pub const SURFACE_CRATES: &[&str] = &["srx-kit", "srx-ui", "srx-drive", "srx-web"];
+
+/// Crates forbidden anywhere in the transitive dependency tree of `srx-ui --features gpui-native`.
+pub const FORBIDDEN_GPUI_NATIVE_CRATES: &[&str] = &[
+    "cbindgen",
+    "option-ext",
+    "uniffi",
+    "openssl-sys",
+    "native-tls",
+    "aws-lc-rs",
+    "onig",
+    "onig_sys",
+    "gtk4-sys",
+    "webkit2gtk-sys",
+    "fltk-sys",
+    "mupdf",
+    "wry",
+    "tao",
+    "rusqlite",
+    "srxd",
+    "tokio",
+    "reqwest",
+    "hyper",
+    "iced",
+    "floem",
+    "rune",
+    "libduckdb-sys",
+    "wasmtime",
+];
+
+/// Browser storage tokens forbidden inside `crates/srx-web/src` (`INV-SURF-06`).
+pub const FORBIDDEN_WEB_STORAGE_TOKENS: &[&str] = &[
+    "localStorage",
+    "sessionStorage",
+    "IndexedDB",
+    "document.cookie",
+];
 
 /// Crates forbidden anywhere in the transitive dependency tree of [`SURFACE_CRATES`].
 pub const FORBIDDEN_SURFACE_CRATES: &[&str] = &[
@@ -81,14 +117,18 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     }
 }
 
-/// Checks exact crate names emitted by `cargo tree --prefix none` against [`FORBIDDEN_SURFACE_CRATES`].
-pub fn check_dependency_tree_text(pkg: &str, tree_stdout: &str) -> Result<(), String> {
+/// Checks exact crate names emitted by `cargo tree --prefix none` against `forbidden`.
+pub fn check_dependency_tree_against(
+    pkg: &str,
+    tree_stdout: &str,
+    forbidden: &[&str],
+) -> Result<(), String> {
     let mut found: Vec<&str> = Vec::new();
     for raw_line in tree_stdout.lines() {
         let Some(name) = raw_line.split_whitespace().next() else {
             continue;
         };
-        if FORBIDDEN_SURFACE_CRATES.contains(&name) && !found.contains(&name) {
+        if forbidden.contains(&name) && !found.contains(&name) {
             found.push(name);
         }
     }
@@ -100,6 +140,11 @@ pub fn check_dependency_tree_text(pkg: &str, tree_stdout: &str) -> Result<(), St
             found.join(", ")
         ))
     }
+}
+
+/// Checks exact crate names emitted by `cargo tree --prefix none` against [`FORBIDDEN_SURFACE_CRATES`].
+pub fn check_dependency_tree_text(pkg: &str, tree_stdout: &str) -> Result<(), String> {
+    check_dependency_tree_against(pkg, tree_stdout, FORBIDDEN_SURFACE_CRATES)
 }
 
 fn run_cargo_status(repo_root: &Path, args: &[&str], label: &str) -> Result<(), String> {
@@ -115,7 +160,7 @@ fn run_cargo_status(repo_root: &Path, args: &[&str], label: &str) -> Result<(), 
     }
 }
 
-/// Verifies the `K-INV-15` surface dependency wall across [`SURFACE_CRATES`].
+/// Verifies the `K-INV-15` surface dependency wall across [`SURFACE_CRATES`] and `srx-ui --features gpui-native`.
 pub fn run_wall(repo_root: &Path) -> Result<(), String> {
     for pkg in SURFACE_CRATES {
         let output = Command::new("cargo")
@@ -132,7 +177,36 @@ pub fn run_wall(repo_root: &Path) -> Result<(), String> {
         let stdout = String::from_utf8_lossy(&output.stdout);
         check_dependency_tree_text(pkg, &stdout)?;
     }
-    println!("OK: K-INV-15 surface dependency wall clean (srx-kit, srx-ui, srx-drive).");
+
+    let gpui_out = Command::new("cargo")
+        .args([
+            "tree",
+            "--prefix",
+            "none",
+            "-p",
+            "srx-ui",
+            "--features",
+            "gpui-native",
+        ])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running cargo tree for srx-ui[gpui-native]: {e}"))?;
+    if !gpui_out.status.success() {
+        return Err(format!(
+            "cargo tree failed for srx-ui[gpui-native]: {}",
+            String::from_utf8_lossy(&gpui_out.stderr).trim()
+        ));
+    }
+    let gpui_stdout = String::from_utf8_lossy(&gpui_out.stdout);
+    check_dependency_tree_against(
+        "srx-ui[gpui-native]",
+        &gpui_stdout,
+        FORBIDDEN_GPUI_NATIVE_CRATES,
+    )?;
+
+    println!(
+        "OK: K-INV-15 surface dependency wall clean (srx-kit, srx-ui, srx-ui[gpui-native], srx-drive, srx-web)."
+    );
     Ok(())
 }
 
@@ -153,6 +227,8 @@ pub fn run_check(repo_root: &Path) -> Result<(), String> {
             "srx-ui",
             "-p",
             "srx-drive",
+            "-p",
+            "srx-web",
             "--all-targets",
             "--",
             "-D",
@@ -162,7 +238,17 @@ pub fn run_check(repo_root: &Path) -> Result<(), String> {
     )?;
     run_cargo_status(
         repo_root,
-        &["test", "-p", "srx-kit", "-p", "srx-ui", "-p", "srx-drive"],
+        &[
+            "test",
+            "-p",
+            "srx-kit",
+            "-p",
+            "srx-ui",
+            "-p",
+            "srx-drive",
+            "-p",
+            "srx-web",
+        ],
         "surface tests",
     )
 }
@@ -228,7 +314,35 @@ pub fn check_kit_clock_hygiene(kit_src_dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Runs Tier-0 GUI hygiene gates: `deny.toml` bans, `srx-kit` clock hygiene, `srx-ui` state/srxcap round-trip, and web/tv dry-runs.
+/// Recursively verifies `srx-web/src` contains no persistent browser storage tokens (`INV-SURF-06`).
+pub fn check_web_storage_hygiene(web_src_dir: &Path) -> Result<(), String> {
+    let entries = fs::read_dir(web_src_dir)
+        .map_err(|e| format!("Failed reading {}: {e}", web_src_dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed reading dir entry: {e}"))?;
+        let path = entry.path();
+        if path.is_dir() {
+            check_web_storage_hygiene(&path)?;
+            continue;
+        }
+        if path.extension().and_then(|s| s.to_str()) != Some("rs") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+        for forbidden in FORBIDDEN_WEB_STORAGE_TOKENS {
+            if text.contains(forbidden) {
+                return Err(format!(
+                    "Forbidden browser storage token '{forbidden}' in {}",
+                    path.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Runs Tier-0 GUI hygiene gates: `deny.toml` bans, `srx-kit` clock hygiene, `srx-web` storage hygiene, `srx-ui` state/srxcap round-trip, and web/tv dry-runs.
 pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     let deny_path = repo_root.join("deny.toml");
     let deny_text = fs::read_to_string(&deny_path)
@@ -236,6 +350,7 @@ pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     check_deny_toml_bans(&deny_text)?;
 
     check_kit_clock_hygiene(&repo_root.join("crates/srx-kit/src"))?;
+    check_web_storage_hygiene(&repo_root.join("crates/srx-web/src"))?;
 
     let tmp_dir = std::env::temp_dir().join(format!("srx-gui-tier0-{}", std::process::id()));
     let _ = fs::remove_dir_all(&tmp_dir);
@@ -309,7 +424,7 @@ pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     )?;
 
     println!(
-        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-ui state/srxcap round-trip, web/tv dry-run)."
+        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-web storage hygiene, srx-ui state/srxcap round-trip, web/tv dry-run)."
     );
     Ok(())
 }

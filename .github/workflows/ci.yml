@@ -108,7 +108,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-verify srx-oracle srx-index-sys srx-onnx srx-index; do
+          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-index-sys srx-onnx srx-index; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ] || [ "$pkg" = "srx-ui" ]; then
               MODES="--no-default-features"
             else
@@ -204,7 +204,7 @@ jobs:
                   exit 1
                 fi
               fi
-              if [ "$pkg" = "srx-kit" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-drive" ]; then
+              if [ "$pkg" = "srx-kit" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-drive" ] || [ "$pkg" = "srx-web" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(rusqlite|tokio|rustls|native-tls|uniffi|cbindgen|libduckdb-sys|gtk4-sys|webkit2gtk-sys|fltk-sys|mupdf|wry|tao|srxd)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden surface/UI crate detected in $pkg ($mode)"
                   exit 1

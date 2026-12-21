@@ -75,9 +75,15 @@ pub struct SharbhDesktopView {
 
 impl SharbhDesktopView {
     /// Creates a native desktop view and runs one non-fatal daemon sync when `state_dir` is set.
-    pub fn new(state_dir: Option<PathBuf>, kiosk_tv: bool, theme_id: ThemeId) -> Self {
+    pub fn new(
+        state_dir: Option<PathBuf>,
+        kiosk_tv: bool,
+        theme_id: ThemeId,
+        cvd_safe: bool,
+    ) -> Self {
         let backend = Box::new(HeadlessDesktopBackend::default());
         let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
+        shell.set_theme(theme_id, cvd_safe);
         let theme_index = ThemeId::ALL
             .iter()
             .position(|id| *id == theme_id)
@@ -120,13 +126,31 @@ impl SharbhDesktopView {
         self.active_tab = tab;
     }
 
-    /// Cycles to the next compiled `srx-icons` schema v2 theme.
+    /// Cycles to the next compiled `srx-icons` schema v2 theme while preserving CVD-safe mode.
     pub fn cycle_theme(&mut self) -> ThemeId {
         self.theme_index = (self.theme_index + 1) % ThemeId::ALL.len();
         let next = ThemeId::ALL[self.theme_index];
-        self.shell.set_theme(next, false);
-        self.status_message = format!("Theme: {}", next.slug());
+        let cvd = self.shell.is_cvd_safe();
+        self.shell.set_theme(next, cvd);
+        self.status_message = if cvd {
+            format!("Theme: {} (CVD)", next.slug())
+        } else {
+            format!("Theme: {}", next.slug())
+        };
         next
+    }
+
+    /// Toggles the CVD-safe semantic palette variant for the active theme.
+    pub fn toggle_cvd_safe(&mut self) -> bool {
+        let next_cvd = !self.shell.is_cvd_safe();
+        self.shell
+            .set_theme(ThemeId::ALL[self.theme_index], next_cvd);
+        self.status_message = if next_cvd {
+            "Palette: CVD-safe enabled.".to_owned()
+        } else {
+            "Palette: Standard.".to_owned()
+        };
+        next_cvd
     }
 
     /// Toggles the workspace layout between `ThreadFirst` and `IdeFull`.
@@ -364,6 +388,40 @@ impl SharbhDesktopView {
                             }))
                             .child(theme_label),
                     )
+                    .child({
+                        let cvd_on = self.shell.is_cvd_safe();
+                        let bg = if cvd_on {
+                            rgba8_to_gpui(chrome.accent_primary)
+                        } else {
+                            rgba8_to_gpui(chrome.bg_elevated)
+                        };
+                        let fg = if cvd_on {
+                            rgba8_to_gpui(chrome.accent_on_primary)
+                        } else {
+                            rgba8_to_gpui(chrome.fg_primary)
+                        };
+                        let label = if cvd_on { "CVD: On" } else { "CVD: Off" };
+                        let el = div()
+                            .id("btn-cvd")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(bg)
+                            .text_xs()
+                            .text_color(fg)
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_cvd_safe();
+                                cx.notify();
+                            }))
+                            .child(label);
+                        if cvd_on {
+                            el
+                        } else {
+                            el.border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        }
+                    })
                     .child(
                         div()
                             .id("btn-mode")
@@ -1026,6 +1084,7 @@ pub fn run_native_window(
     state_dir: Option<PathBuf>,
     kiosk_tv: bool,
     theme_id: ThemeId,
+    cvd_safe: bool,
 ) -> Result<(), String> {
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
@@ -1037,7 +1096,7 @@ pub fn run_native_window(
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
                     ..Default::default()
                 },
-                move |_, cx| cx.new(|_| SharbhDesktopView::new(dir, kiosk_tv, theme_id)),
+                move |_, cx| cx.new(|_| SharbhDesktopView::new(dir, kiosk_tv, theme_id, cvd_safe)),
             );
             cx.spawn(async move |cx| {
                 if let Err(err) = opening.await {
@@ -1083,9 +1142,15 @@ mod tests {
 
     #[test]
     fn desktop_view_cycles_themes_tabs_and_blocks_kiosk_mutations() {
-        let mut view = SharbhDesktopView::new(None, true, ThemeId::SharbhDark);
+        let mut view = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        assert!(!view.shell.is_cvd_safe());
+        assert!(view.toggle_cvd_safe());
+        assert!(view.shell.is_cvd_safe());
         let first_theme = view.cycle_theme();
         assert_ne!(first_theme, ThemeId::SharbhDark);
+        assert!(view.shell.is_cvd_safe());
+        assert!(!view.toggle_cvd_safe());
+        assert!(!view.shell.is_cvd_safe());
 
         assert_eq!(view.toggle_workspace_mode(), WorkspaceMode::IdeFull);
         assert_eq!(view.toggle_workspace_mode(), WorkspaceMode::ThreadFirst);
