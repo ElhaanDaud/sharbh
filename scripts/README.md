@@ -158,7 +158,7 @@ git push origin v<VERSION>
 * **Single macOS job:** One cached `macos-15` job builds `arm64`, `x86_64`, and universal `.pkg`/`.dmg` bundles. Pass `skip_macos=true` to save minutes on private repos.
 * **Public-only extras:** Native WiX v4 `.msi` jobs and `actions/attest-build-provenance` run automatically on public repos. Pass `include_windows_msi=true` on private repos when needed.
 * **Storage cap safety:** Every artifact upload sets `retention-days: 7` to stay within the `500 MB` free-tier cap.
-* **Zero paid certificates:** Releases use free `SHA256SUMS` and optional SSH signatures (`SHARBH_SIGNING_KEY`).
+* **Zero paid certificates:** Releases use `SHA256SUMS` and SSH signatures (`SHARBH_SIGNING_KEY` or `SHARBH_RELEASE_SSH_KEY`) checked against `.srx/allowed_signers`.
 
 ---
 
@@ -191,4 +191,5 @@ git push origin v<VERSION>
 * **Linux checks:** Verify `GLIBC <= 2.35` and confirm `ldd` lists zero `libwebkit*`, `libgtk*`, or `libssl*`.
 * **Windows packaging:** Pass numeric `MAJOR.MINOR.PATCH.REV` versions to WiX v4. Stage CLI-only `.wxs` manifests outside `scripts/`.
 * **Web payload cap:** Assert zero `wgpu`, `naga`, or `vello` dependencies and enforce `<= 2.0 MiB` gzip cap on `*.wasm`, `*.js`, and `*.html`.
+* **Signed website handoff:** `release.yml` and `release publish` stamp `SHARBH_PUBLISHED_AT`, verify `SHA256SUMS.sig` against `.srx/allowed_signers`, and feed `website.yml`.
 * **Registry publishing:** `.github/workflows/release.yml` pushes Homebrew, Scoop, and stable `crates.io` updates only when repository secrets exist.

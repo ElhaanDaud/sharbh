@@ -236,14 +236,28 @@ jobs:
           merge-multiple: true
 
       - name: Assemble package manager manifests, bundle tarball, and SHA256SUMS
+        env:
+          SHARBH_RELEASE_SSH_KEY: ${{ secrets.SHARBH_RELEASE_SSH_KEY }}
         shell: bash
         run: |
           set -euo pipefail
           OUT="dist/v${{ needs.plan.outputs.version }}"
           VER="${{ needs.plan.outputs.version }}"
+          export SHARBH_PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           cargo xtask release notes --version "${VER}" > release-notes.md
-          cargo xtask release assemble --out "${OUT}" --bundle
-          cargo xtask release verify --out "${OUT}"
+          if [[ -n "${SHARBH_RELEASE_SSH_KEY}" ]]; then
+            KEY_FILE="$(mktemp)"
+            trap 'rm -f "${KEY_FILE:-}"' EXIT
+            printf '%s\n' "${SHARBH_RELEASE_SSH_KEY}" > "${KEY_FILE}"
+            chmod 600 "${KEY_FILE}"
+            export SHARBH_SIGNING_KEY="${KEY_FILE}"
+            cargo xtask release assemble --out "${OUT}" --bundle
+            cargo xtask release verify --out "${OUT}" --signers .srx/allowed_signers --principal sarvex@sharbh
+          else
+            cargo xtask release assemble --out "${OUT}" --bundle
+            cargo xtask release verify --out "${OUT}"
+            echo "NOTE: SHARBH_RELEASE_SSH_KEY not configured; SHA256SUMS.sig was not generated."
+          fi
 
       - name: Attest build provenance (public repos only; free tier)
         if: github.event.repository.private == false

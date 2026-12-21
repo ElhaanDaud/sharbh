@@ -1480,7 +1480,25 @@ fn publish_release_dir(
         ));
     }
 
-    package::manifests::stage_release_bundle(version, out_dir)?;
+    let published_at = utc_date_today();
+    package::manifests::stage_release_bundle_with_published_at(
+        version,
+        out_dir,
+        Some(&published_at),
+    )?;
+    let allowed_signers = repo_root.join(".srx/allowed_signers");
+    let sig_path = out_dir.join("SHA256SUMS.sig");
+    let sig_check = if sig_path.is_file() && allowed_signers.is_file() {
+        Some((allowed_signers.as_path(), "sarvex@sharbh"))
+    } else {
+        if !sig_path.is_file() {
+            println!(
+                "NOTE: SHA256SUMS.sig not found (set SHARBH_SIGNING_KEY to sign for sharbh.dev/downloads/ verification)."
+            );
+        }
+        None
+    };
+    verify_release_dir(out_dir, false, sig_check)?;
 
     let mut assets: Vec<PathBuf> = Vec::new();
     for entry in fs::read_dir(out_dir)

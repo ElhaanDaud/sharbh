@@ -1599,3 +1599,79 @@ fn release_verify_validates_checksums_magic_bytes_and_catches_tampering() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn release_bundle_stamps_published_at_and_verifies_sshsig_end_to_end() {
+    use srx_xtask::package::manifests;
+
+    let version = "0.0.1";
+    let dir = temp_dir("release-sshsig-handoff");
+    seed_valid_repo(&dir);
+    let _ = fs::write(dir.join("VERSION"), format!("{version}\n"));
+
+    let out = dir.join(format!("dist/v{version}"));
+    if let Err(e) = fs::create_dir_all(&out) {
+        panic!("mkdir out: {e}");
+    }
+    let _ = fs::write(
+        out.join(format!("sharbh-cli-v{version}-aarch64-apple-darwin.tar.gz")),
+        [0x1F, 0x8B, 0x08, 0x00, 0x01, 0x02],
+    );
+
+    manifests::stage_release_bundle_with_published_at(version, &out, Some("2026-12-21"))
+        .unwrap_or_else(|e| panic!("stage_release_bundle_with_published_at failed: {e}"));
+
+    let json_text = fs::read_to_string(out.join(format!("release-v{version}.json")))
+        .unwrap_or_else(|e| panic!("read release json: {e}"));
+    assert!(
+        json_text.contains("\"published_at\": \"2026-12-21\""),
+        "expected stamped published_at, got: {json_text}"
+    );
+    assert!(!json_text.contains("\"unreleased\""));
+
+    let key_path = dir.join("ephemeral_ed25519");
+    let keygen = std::process::Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key_path)
+        .status()
+        .unwrap_or_else(|e| panic!("ssh-keygen failed: {e}"));
+    assert!(keygen.success());
+
+    let pub_key = fs::read_to_string(dir.join("ephemeral_ed25519.pub"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let signers_path = dir.join("allowed_signers");
+    let _ = fs::write(
+        &signers_path,
+        format!("sarvex@sharbh namespaces=\"file,git\" {pub_key}\n"),
+    );
+
+    let sign_status = std::process::Command::new("ssh-keygen")
+        .args(["-Y", "sign", "-f"])
+        .arg(&key_path)
+        .args(["-n", "file"])
+        .arg(out.join("SHA256SUMS"))
+        .status()
+        .unwrap_or_else(|e| panic!("ssh-keygen sign failed: {e}"));
+    assert!(sign_status.success());
+
+    let out_str = out.to_string_lossy().into_owned();
+    let signers_str = signers_path.to_string_lossy().into_owned();
+    let verify_args: Vec<String> = [
+        "verify",
+        "--out",
+        out_str.as_str(),
+        "--signers",
+        signers_str.as_str(),
+        "--principal",
+        "sarvex@sharbh",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    srx_xtask::release::run(&dir, &verify_args)
+        .unwrap_or_else(|e| panic!("release verify with SSHSIG failed: {e}"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

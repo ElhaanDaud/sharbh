@@ -40,6 +40,15 @@ pub fn generate_all(repo_root: &Path, version: &str, opts: &PackageOpts) -> Resu
 }
 
 pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), String> {
+    assemble_dir_with_published_at(version, out_dir, dry_run, None)
+}
+
+pub fn assemble_dir_with_published_at(
+    version: &str,
+    out_dir: &Path,
+    dry_run: bool,
+    published_at_fallback: Option<&str>,
+) -> Result<(), String> {
     if dry_run {
         println!(
             "[manifests v{version}] Dry-run plan (output: {}):",
@@ -121,6 +130,12 @@ pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), 
     let published_at = std::env::var("SHARBH_PUBLISHED_AT")
         .ok()
         .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            published_at_fallback
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        })
         .unwrap_or_else(|| "unreleased".to_owned());
     let release_json = render_release_manifest_json(version, &artifacts, &published_at);
     let releases_dir = out_dir.join("releases");
@@ -139,7 +154,15 @@ pub fn assemble_dir(version: &str, out_dir: &Path, dry_run: bool) -> Result<(), 
 }
 
 pub fn stage_release_bundle(version: &str, out_dir: &Path) -> Result<(), String> {
-    assemble_dir(version, out_dir, false)?;
+    stage_release_bundle_with_published_at(version, out_dir, None)
+}
+
+pub fn stage_release_bundle_with_published_at(
+    version: &str,
+    out_dir: &Path,
+    published_at_fallback: Option<&str>,
+) -> Result<(), String> {
+    assemble_dir_with_published_at(version, out_dir, false, published_at_fallback)?;
 
     let manifests_dir = out_dir.join("manifests");
     if manifests_dir.is_dir() {
@@ -169,7 +192,7 @@ pub fn stage_release_bundle(version: &str, out_dir: &Path) -> Result<(), String>
     }
 
     // Re-hash so convenience manifest copies and bundle tarball are covered by SHA256SUMS.
-    assemble_dir(version, out_dir, false)?;
+    assemble_dir_with_published_at(version, out_dir, false, published_at_fallback)?;
     super::sign_sha256sums_if_configured(out_dir)?;
     Ok(())
 }
