@@ -1037,6 +1037,337 @@ fn write_tiny_real_llama_gguf(path: &std::path::Path) {
 }
 
 #[cfg(unix)]
+fn tiny_vocab_values(
+    vocab_size: usize,
+) -> (
+    Vec<candle_core::quantized::gguf_file::Value>,
+    Vec<candle_core::quantized::gguf_file::Value>,
+) {
+    use candle_core::quantized::gguf_file;
+    let mut vocab: Vec<String> = vec!["<|bos|>".to_owned(), "<|eos|>".to_owned()];
+    for ch in [
+        '{', '}', '"', ':', ',', 'o', 'k', 't', 'r', 'u', 'e', 'f', 'a', 'l', 's', 'h', 'i', 'j',
+        'n', 'p', 'g', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'K', '-',
+        '_', '.', 'b', 'c', 'd', 'm', 'q', 'v', 'w', '[', ']', '(', ')', '/', '=', '+', 'A', 'B',
+        'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
+    ] {
+        if vocab.len() < vocab_size {
+            vocab.push(ch.to_string());
+        }
+    }
+    while vocab.len() < vocab_size {
+        vocab.push(format!("x{}", vocab.len()));
+    }
+    let vocab_vals = vocab.into_iter().map(gguf_file::Value::String).collect();
+    let token_types = (0..vocab_size)
+        .map(|i| gguf_file::Value::I32(if i < 2 { 3 } else { 1 }))
+        .collect();
+    (vocab_vals, token_types)
+}
+
+#[cfg(unix)]
+fn write_tiny_real_qwen2_gguf(path: &std::path::Path) {
+    use candle_core::quantized::{GgmlDType, QTensor, gguf_file};
+    use candle_core::{DType, Device, Tensor};
+
+    const VOCAB: usize = 64;
+    const HIDDEN: usize = 32;
+    const INTER: usize = 64;
+    const HEADS: usize = 1;
+    const KV_HEADS: usize = 1;
+    let (vocab_vals, token_types) = tiny_vocab_values(VOCAB);
+
+    let metadata: Vec<(&str, gguf_file::Value)> = vec![
+        (
+            "general.architecture",
+            gguf_file::Value::String("qwen2".to_owned()),
+        ),
+        (
+            "qwen2.attention.head_count",
+            gguf_file::Value::U32(HEADS as u32),
+        ),
+        (
+            "qwen2.attention.head_count_kv",
+            gguf_file::Value::U32(KV_HEADS as u32),
+        ),
+        ("qwen2.block_count", gguf_file::Value::U32(1)),
+        (
+            "qwen2.embedding_length",
+            gguf_file::Value::U32(HIDDEN as u32),
+        ),
+        ("qwen2.context_length", gguf_file::Value::U32(256)),
+        (
+            "qwen2.attention.layer_norm_rms_epsilon",
+            gguf_file::Value::F32(1e-5),
+        ),
+        ("qwen2.rope.freq_base", gguf_file::Value::F32(10_000.0)),
+        (
+            "tokenizer.ggml.model",
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        (
+            "tokenizer.ggml.pre",
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        ("tokenizer.ggml.tokens", gguf_file::Value::Array(vocab_vals)),
+        ("tokenizer.ggml.merges", gguf_file::Value::Array(Vec::new())),
+        (
+            "tokenizer.ggml.token_type",
+            gguf_file::Value::Array(token_types),
+        ),
+        ("tokenizer.ggml.bos_token_id", gguf_file::Value::U32(0)),
+        ("tokenizer.ggml.eos_token_id", gguf_file::Value::U32(1)),
+    ];
+    let metadata_refs: Vec<(&str, &gguf_file::Value)> =
+        metadata.iter().map(|(k, v)| (*k, v)).collect();
+
+    let det_tensor = |rows: usize, cols: usize, seed: f32| -> QTensor {
+        let len = rows * cols;
+        let data: Vec<f32> = (0..len)
+            .map(|i| (((i as f32) * 0.17 + seed).sin()) * 0.05)
+            .collect();
+        let t = Tensor::from_vec(data, (rows, cols), &Device::Cpu)
+            .unwrap_or_else(|e| panic!("tensor: {e}"));
+        QTensor::quantize(&t, GgmlDType::Q8_0).unwrap_or_else(|e| panic!("quantize Q8_0: {e}"))
+    };
+    let norm_tensor = |len: usize| -> QTensor {
+        let t = Tensor::ones(len, DType::F32, &Device::Cpu)
+            .unwrap_or_else(|e| panic!("norm tensor: {e}"));
+        QTensor::quantize(&t, GgmlDType::F32).unwrap_or_else(|e| panic!("quantize F32: {e}"))
+    };
+    let bias_tensor = |len: usize| -> QTensor {
+        let t = Tensor::zeros(len, DType::F32, &Device::Cpu)
+            .unwrap_or_else(|e| panic!("bias tensor: {e}"));
+        QTensor::quantize(&t, GgmlDType::F32).unwrap_or_else(|e| panic!("quantize F32: {e}"))
+    };
+
+    let named_tensors: Vec<(&str, QTensor)> = vec![
+        ("token_embd.weight", det_tensor(VOCAB, HIDDEN, 0.1)),
+        ("output_norm.weight", norm_tensor(HIDDEN)),
+        ("output.weight", det_tensor(VOCAB, HIDDEN, 0.2)),
+        ("blk.0.attn_norm.weight", norm_tensor(HIDDEN)),
+        ("blk.0.ffn_norm.weight", norm_tensor(HIDDEN)),
+        ("blk.0.attn_q.weight", det_tensor(HIDDEN, HIDDEN, 0.3)),
+        ("blk.0.attn_k.weight", det_tensor(HIDDEN, HIDDEN, 0.4)),
+        ("blk.0.attn_v.weight", det_tensor(HIDDEN, HIDDEN, 0.5)),
+        ("blk.0.attn_q.bias", bias_tensor(HIDDEN)),
+        ("blk.0.attn_k.bias", bias_tensor(HIDDEN)),
+        ("blk.0.attn_v.bias", bias_tensor(HIDDEN)),
+        ("blk.0.attn_output.weight", det_tensor(HIDDEN, HIDDEN, 0.6)),
+        ("blk.0.ffn_gate.weight", det_tensor(INTER, HIDDEN, 0.7)),
+        ("blk.0.ffn_up.weight", det_tensor(INTER, HIDDEN, 0.8)),
+        ("blk.0.ffn_down.weight", det_tensor(HIDDEN, INTER, 0.9)),
+    ];
+    let tensor_refs: Vec<(&str, &QTensor)> = named_tensors.iter().map(|(k, v)| (*k, v)).collect();
+    let mut file =
+        std::fs::File::create(path).unwrap_or_else(|e| panic!("create {}: {e}", path.display()));
+    gguf_file::write(&mut file, &metadata_refs, &tensor_refs)
+        .unwrap_or_else(|e| panic!("write qwen2 gguf {}: {e}", path.display()));
+}
+
+#[cfg(unix)]
+fn write_tiny_real_qwen3_gguf(path: &std::path::Path) {
+    use candle_core::quantized::{GgmlDType, QTensor, gguf_file};
+    use candle_core::{DType, Device, Tensor};
+
+    const VOCAB: usize = 64;
+    const HIDDEN: usize = 32;
+    const INTER: usize = 64;
+    const HEADS: usize = 1;
+    const KV_HEADS: usize = 1;
+    const ROPE_DIM: usize = 32;
+    let (vocab_vals, token_types) = tiny_vocab_values(VOCAB);
+
+    let metadata: Vec<(&str, gguf_file::Value)> = vec![
+        (
+            "general.architecture",
+            gguf_file::Value::String("qwen3".to_owned()),
+        ),
+        ("general.dtype", gguf_file::Value::U32(0)),
+        (
+            "qwen3.attention.head_count",
+            gguf_file::Value::U32(HEADS as u32),
+        ),
+        (
+            "qwen3.attention.head_count_kv",
+            gguf_file::Value::U32(KV_HEADS as u32),
+        ),
+        (
+            "qwen3.attention.key_length",
+            gguf_file::Value::U32(ROPE_DIM as u32),
+        ),
+        ("qwen3.block_count", gguf_file::Value::U32(1)),
+        (
+            "qwen3.embedding_length",
+            gguf_file::Value::U32(HIDDEN as u32),
+        ),
+        ("qwen3.context_length", gguf_file::Value::U32(256)),
+        (
+            "qwen3.attention.layer_norm_rms_epsilon",
+            gguf_file::Value::F32(1e-5),
+        ),
+        ("qwen3.rope.freq_base", gguf_file::Value::F32(10_000.0)),
+        (
+            "tokenizer.ggml.model",
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        (
+            "tokenizer.ggml.pre",
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        ("tokenizer.ggml.tokens", gguf_file::Value::Array(vocab_vals)),
+        ("tokenizer.ggml.merges", gguf_file::Value::Array(Vec::new())),
+        (
+            "tokenizer.ggml.token_type",
+            gguf_file::Value::Array(token_types),
+        ),
+        ("tokenizer.ggml.bos_token_id", gguf_file::Value::U32(0)),
+        ("tokenizer.ggml.eos_token_id", gguf_file::Value::U32(1)),
+    ];
+    let metadata_refs: Vec<(&str, &gguf_file::Value)> =
+        metadata.iter().map(|(k, v)| (*k, v)).collect();
+
+    let det_tensor = |rows: usize, cols: usize, seed: f32| -> QTensor {
+        let len = rows * cols;
+        let data: Vec<f32> = (0..len)
+            .map(|i| (((i as f32) * 0.17 + seed).sin()) * 0.05)
+            .collect();
+        let t = Tensor::from_vec(data, (rows, cols), &Device::Cpu)
+            .unwrap_or_else(|e| panic!("tensor: {e}"));
+        QTensor::quantize(&t, GgmlDType::Q8_0).unwrap_or_else(|e| panic!("quantize Q8_0: {e}"))
+    };
+    let norm_tensor = |len: usize| -> QTensor {
+        let t = Tensor::ones(len, DType::F32, &Device::Cpu)
+            .unwrap_or_else(|e| panic!("norm tensor: {e}"));
+        QTensor::quantize(&t, GgmlDType::F32).unwrap_or_else(|e| panic!("quantize F32: {e}"))
+    };
+
+    let named_tensors: Vec<(&str, QTensor)> = vec![
+        ("token_embd.weight", det_tensor(VOCAB, HIDDEN, 0.1)),
+        ("output_norm.weight", norm_tensor(HIDDEN)),
+        ("output.weight", det_tensor(VOCAB, HIDDEN, 0.2)),
+        ("blk.0.attn_norm.weight", norm_tensor(HIDDEN)),
+        ("blk.0.ffn_norm.weight", norm_tensor(HIDDEN)),
+        ("blk.0.attn_q.weight", det_tensor(HIDDEN, HIDDEN, 0.3)),
+        ("blk.0.attn_k.weight", det_tensor(HIDDEN, HIDDEN, 0.4)),
+        ("blk.0.attn_v.weight", det_tensor(HIDDEN, HIDDEN, 0.5)),
+        ("blk.0.attn_q_norm.weight", norm_tensor(ROPE_DIM)),
+        ("blk.0.attn_k_norm.weight", norm_tensor(ROPE_DIM)),
+        ("blk.0.attn_output.weight", det_tensor(HIDDEN, HIDDEN, 0.6)),
+        ("blk.0.ffn_gate.weight", det_tensor(INTER, HIDDEN, 0.7)),
+        ("blk.0.ffn_up.weight", det_tensor(INTER, HIDDEN, 0.8)),
+        ("blk.0.ffn_down.weight", det_tensor(HIDDEN, INTER, 0.9)),
+    ];
+    let tensor_refs: Vec<(&str, &QTensor)> = named_tensors.iter().map(|(k, v)| (*k, v)).collect();
+    let mut file =
+        std::fs::File::create(path).unwrap_or_else(|e| panic!("create {}: {e}", path.display()));
+    gguf_file::write(&mut file, &metadata_refs, &tensor_refs)
+        .unwrap_or_else(|e| panic!("write qwen3 gguf {}: {e}", path.display()));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn e2e_candle_qwen2_and_qwen3_gguf_and_fit_header() {
+    let dir = temp_test_dir("qwen");
+    let qwen2_path = dir.join("tiny-qwen2-q8.gguf");
+    let qwen3_path = dir.join("tiny-qwen3-q8.gguf");
+    write_tiny_real_qwen2_gguf(&qwen2_path);
+    write_tiny_real_qwen3_gguf(&qwen3_path);
+
+    let load_timeout = if cfg!(feature = "local-infer-metal") {
+        Duration::from_secs(90)
+    } else {
+        Duration::from_secs(30)
+    };
+    let schema = r#"{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}"#;
+    let (mut child, client) = spawn_local_worker();
+
+    // Qwen2 check.
+    let h2 = srx_llm::fit::parse_gguf_header(&qwen2_path)
+        .unwrap_or_else(|e| panic!("parse qwen2 header: {e}"));
+    assert_eq!(h2.architecture, "qwen2");
+    assert!(
+        tokio::time::timeout(
+            load_timeout,
+            client.load(qwen2_path.to_string_lossy().into_owned())
+        )
+        .await
+        .unwrap_or_else(|_| panic!("load qwen2 timed out"))
+        .unwrap_or_else(|e| panic!("load qwen2: {e}"))
+    );
+    let (_rid2, mut rx2) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 21,
+            model_label: "tiny-qwen2-q8".to_owned(),
+            prompt: "json".to_owned(),
+            max_tokens: 32,
+            grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
+            intent: ModelIntent::Quick,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer qwen2: {e}"));
+    let mut out2 = String::new();
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(10), rx2.recv())
+        .await
+        .unwrap_or_else(|_| panic!("qwen2 timeout"))
+    {
+        let ch = item.unwrap_or_else(|e| panic!("qwen2 chunk err: {e}"));
+        out2.push_str(&ch.text_delta);
+        if ch.done {
+            break;
+        }
+    }
+    let v2: serde_json::Value =
+        serde_json::from_str(&out2).unwrap_or_else(|e| panic!("bad qwen2 JSON ({out2:?}): {e}"));
+    assert!(v2.is_object() && v2["ok"].is_boolean(), "got {v2}");
+
+    // Qwen3 check.
+    let h3 = srx_llm::fit::parse_gguf_header(&qwen3_path)
+        .unwrap_or_else(|e| panic!("parse qwen3 header: {e}"));
+    assert_eq!(h3.architecture, "qwen3");
+    assert_eq!(h3.key_length, Some(32));
+    assert!(
+        tokio::time::timeout(
+            load_timeout,
+            client.load(qwen3_path.to_string_lossy().into_owned())
+        )
+        .await
+        .unwrap_or_else(|_| panic!("load qwen3 timed out"))
+        .unwrap_or_else(|e| panic!("load qwen3: {e}"))
+    );
+    let (_rid3, mut rx3) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 22,
+            model_label: "tiny-qwen3-q8".to_owned(),
+            prompt: "json".to_owned(),
+            max_tokens: 32,
+            grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
+            intent: ModelIntent::Quick,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer qwen3: {e}"));
+    let mut out3 = String::new();
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(10), rx3.recv())
+        .await
+        .unwrap_or_else(|_| panic!("qwen3 timeout"))
+    {
+        let ch = item.unwrap_or_else(|e| panic!("qwen3 chunk err: {e}"));
+        out3.push_str(&ch.text_delta);
+        if ch.done {
+            break;
+        }
+    }
+    let v3: serde_json::Value =
+        serde_json::from_str(&out3).unwrap_or_else(|e| panic!("bad qwen3 JSON ({out3:?}): {e}"));
+    assert!(v3.is_object() && v3["ok"].is_boolean(), "got {v3}");
+
+    drop(client);
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
 #[tokio::test]
 async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
     let dir = temp_test_dir("gguf");

@@ -27,6 +27,13 @@ const MAX_RAW_PROMPT_BYTES: usize = 512 * 1024;
 const EDIT_PREDICT_MAX_PROMPT_TOKENS: usize = 2_048;
 const DEFAULT_MAX_PROMPT_TOKENS: usize = 8_192;
 const MAX_DECODE_TOKENS: u32 = 4_096;
+const INSTRUCT_EOT_TOKENS: &[&str] = &[
+    "<|eot_id|>",
+    "<|im_end|>",
+    "<|endoftext|>",
+    "<end_of_turn>",
+    "<|end|>",
+];
 
 /// Returns `true` when `path` is missing or smaller than a real GGUF file (`< 64` bytes).
 ///
@@ -93,6 +100,7 @@ pub struct LoadedGgufModel {
     tokenizer: Tokenizer,
     parser_factory: ParserFactory,
     eos_token: u32,
+    stop_tokens: Vec<u32>,
     bos_token: Option<u32>,
     pub vocab_size: usize,
     pub weight_bytes: u64,
@@ -187,6 +195,7 @@ impl LoadedGgufModel {
             .and_then(gguf_meta_to_u32)
             .unwrap_or(0);
         let eos_token = raw_eos.min(vocab_u32.saturating_sub(1));
+        let (stop_tokens, tok_end_of_turn) = collect_stop_tokens(&tokenizer, eos_token, vocab_u32);
         let bos_token = ct
             .metadata
             .get("tokenizer.ggml.bos_token_id")
@@ -199,7 +208,7 @@ impl LoadedGgufModel {
             tok_bos: bos_token,
             tok_pad: None,
             tok_unk: None,
-            tok_end_of_turn: None,
+            tok_end_of_turn,
         };
         let trie = TokTrie::from(&info, &token_bytes);
         let tok_env: TokEnv = Arc::new(ApproximateTokEnv::new(trie));
@@ -247,6 +256,7 @@ impl LoadedGgufModel {
             tokenizer,
             parser_factory,
             eos_token,
+            stop_tokens,
             bos_token,
             vocab_size,
             weight_bytes,
@@ -308,6 +318,7 @@ impl LoadedGgufModel {
         let mut pos = prompt_ids.len();
         let max_steps = req.max_tokens.clamp(1, MAX_DECODE_TOKENS) as usize;
         let mut emitted_done = false;
+        let mut decoder = IncrementalDecoder::new();
 
         for step_idx in 0..max_steps {
             if cancel.is_cancelled() {
@@ -340,14 +351,20 @@ impl LoadedGgufModel {
                 } else {
                     commit.ff_tokens
                 };
-                let text_delta = self.decode_tokens(&emitted);
+                let hit_stop = emitted.iter().any(|&t| self.is_stop_token(t));
+                let visible: Vec<u32> = emitted
+                    .iter()
+                    .copied()
+                    .take_while(|&t| !self.is_stop_token(t))
+                    .collect();
                 output_tokens =
                     output_tokens.saturating_add(u32::try_from(emitted.len()).unwrap_or(u32::MAX));
                 seq = seq.saturating_add(1);
                 let is_last = commit.stop
-                    || emitted.contains(&self.eos_token)
+                    || hit_stop
                     || output_tokens >= max_steps as u32
                     || step_idx + 1 == max_steps;
+                let text_delta = decoder.push_and_take(&self.tokenizer, &visible, is_last);
                 if is_last {
                     emitted_done = true;
                     on_chunk(StreamChunk {
@@ -376,13 +393,14 @@ impl LoadedGgufModel {
                 let Some(next_tok) = pick_argmax_masked(&logit_vec, |_| true) else {
                     break;
                 };
-                if next_tok == self.eos_token {
+                if self.is_stop_token(next_tok) {
                     break;
                 }
-                let text_delta = self.decode_tokens(&[next_tok]);
                 output_tokens = output_tokens.saturating_add(1);
                 seq = seq.saturating_add(1);
-                if step_idx + 1 == max_steps {
+                let is_last = step_idx + 1 == max_steps;
+                let text_delta = decoder.push_and_take(&self.tokenizer, &[next_tok], is_last);
+                if is_last {
                     emitted_done = true;
                     on_chunk(StreamChunk {
                         seq,
@@ -410,10 +428,11 @@ impl LoadedGgufModel {
         }
 
         if !emitted_done {
+            let tail = decoder.push_and_take(&self.tokenizer, &[], true);
             seq = seq.saturating_add(1);
             on_chunk(StreamChunk {
                 seq,
-                text_delta: String::new(),
+                text_delta: tail,
                 done: true,
                 usage: Some(LlmUsage {
                     input_tokens,
@@ -471,11 +490,78 @@ impl LoadedGgufModel {
         }
     }
 
-    fn decode_tokens(&self, tokens: &[u32]) -> String {
-        self.tokenizer
-            .decode(tokens, true)
-            .or_else(|_| self.tokenizer.decode(tokens, false))
-            .unwrap_or_default()
+    fn is_stop_token(&self, id: u32) -> bool {
+        id == self.eos_token || self.stop_tokens.contains(&id)
+    }
+}
+
+/// Collects EOS and well-known instruct end-of-turn stop token IDs within `vocab_u32`.
+fn collect_stop_tokens(
+    tokenizer: &Tokenizer,
+    eos_token: u32,
+    vocab_u32: u32,
+) -> (Vec<u32>, Option<u32>) {
+    let mut stops = vec![eos_token];
+    let mut eot: Option<u32> = None;
+    for tok in INSTRUCT_EOT_TOKENS {
+        if let Some(id) = tokenizer.token_to_id(tok)
+            && id < vocab_u32
+        {
+            if !stops.contains(&id) {
+                stops.push(id);
+            }
+            if id != eos_token && eot.is_none() {
+                eot = Some(id);
+            }
+        }
+    }
+    (stops, eot)
+}
+
+/// Buffers incomplete multi-byte UTF-8 sequences during incremental byte-level BPE streaming.
+struct IncrementalDecoder {
+    ids: Vec<u32>,
+    emitted_bytes: usize,
+}
+
+impl IncrementalDecoder {
+    fn new() -> Self {
+        Self {
+            ids: Vec::new(),
+            emitted_bytes: 0,
+        }
+    }
+
+    fn push_and_take(&mut self, tokenizer: &Tokenizer, new_ids: &[u32], flush: bool) -> String {
+        self.ids.extend_from_slice(new_ids);
+        if self.ids.is_empty() {
+            return String::new();
+        }
+        let decoded = tokenizer
+            .decode(&self.ids, true)
+            .or_else(|_| tokenizer.decode(&self.ids, false))
+            .unwrap_or_default();
+        if !flush && decoded.ends_with('\u{FFFD}') {
+            return String::new();
+        }
+        if decoded.len() <= self.emitted_bytes {
+            return String::new();
+        }
+        if decoded.is_char_boundary(self.emitted_bytes) {
+            let delta = decoded[self.emitted_bytes..].to_owned();
+            self.emitted_bytes = decoded.len();
+            delta
+        } else if flush {
+            let mut start = self.emitted_bytes.min(decoded.len());
+            while start > 0 && !decoded.is_char_boundary(start) {
+                start -= 1;
+            }
+            let delta = decoded[start..].to_owned();
+            self.emitted_bytes = decoded.len();
+            delta
+        } else {
+            String::new()
+        }
     }
 }
 
@@ -619,9 +705,13 @@ fn pick_argmax_masked(logits: &[f32], allow: impl Fn(u32) -> bool) -> Option<u32
 
 #[cfg(test)]
 mod tests {
-    use super::LoadedGgufModel;
+    use super::{IncrementalDecoder, LoadedGgufModel, collect_stop_tokens};
     use std::path::Path;
     use std::time::{SystemTime, UNIX_EPOCH};
+    use tokenizers::Tokenizer;
+    use tokenizers::decoders::byte_level::ByteLevel as ByteLevelDecoder;
+    use tokenizers::models::bpe::{BPE, Vocab};
+    use tokenizers::pre_tokenizers::byte_level::ByteLevel as ByteLevelPreTok;
 
     #[test]
     fn gguf_load_rejects_control_char_path_dir_and_symlink() {
@@ -649,5 +739,40 @@ mod tests {
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn collect_stop_tokens_detects_eot_and_im_end() {
+        let mut vocab = Vocab::default();
+        vocab.insert("<|bos|>".to_owned(), 0u32);
+        vocab.insert("<|eos|>".to_owned(), 1u32);
+        vocab.insert("<|eot_id|>".to_owned(), 2u32);
+        vocab.insert("<|im_end|>".to_owned(), 3u32);
+        let model = BPE::new(vocab, Vec::new());
+        let tok = Tokenizer::new(model);
+
+        let (stops, eot) = collect_stop_tokens(&tok, 1, 4);
+        assert_eq!(stops, vec![1, 2, 3]);
+        assert_eq!(eot, Some(2));
+    }
+
+    #[test]
+    fn incremental_decoder_buffers_split_utf8() {
+        // GPT-2 ByteLevel encoding of U+00E9 ('é' = [0xC3, 0xA9]) is 'Ã' + '©'.
+        let mut vocab = Vocab::default();
+        vocab.insert("a".to_owned(), 0u32);
+        vocab.insert("Ã".to_owned(), 1u32);
+        vocab.insert("©".to_owned(), 2u32);
+        vocab.insert("b".to_owned(), 3u32);
+        let model = BPE::new(vocab, Vec::new());
+        let mut tok = Tokenizer::new(model);
+        tok.with_pre_tokenizer(Some(ByteLevelPreTok::default()));
+        tok.with_decoder(Some(ByteLevelDecoder::default()));
+
+        let mut dec = IncrementalDecoder::new();
+        assert_eq!(dec.push_and_take(&tok, &[0], false), "a");
+        assert_eq!(dec.push_and_take(&tok, &[1], false), "");
+        assert_eq!(dec.push_and_take(&tok, &[2], false), "é");
+        assert_eq!(dec.push_and_take(&tok, &[3], true), "b");
     }
 }

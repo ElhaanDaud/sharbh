@@ -40,14 +40,14 @@ Four defects block local-first inference in Sharbh today:
   * `>= 85%` decode tok/s and `<= 105%` peak RSS.
   * `>= 99.5%` valid tool-call JSON, `>= 95%` semantic accuracy, and `0` OOMs.
 * **Bootstrap, telemetry, and rollback:** Ship these CLI commands:
-  * `srx doctor --verify-local`, `srx model import <path>`, and `srx route explain`.
-  * `srx llm status --json`, `srx llm reset-quarantine`, `srx llm rollback --to-interop`, and `srx bench --verify-16gb`.
+  * `srx doctor --verify-local`, `srx model import <path>`, `srx route explain`, and `srx llm fit <path>`.
+  * `srx llm status --json`, `srx llm reset-quarantine`, `srx llm rollback --to-interop`, `srx bench --verify-16gb`, and `cargo xtask bench parity`.
 
 ## Non-Goals
 
 * **No custom agentic language or compiler for Phase 3:** Sharbh does not build a custom DSL that compiles to Rust or WASI.
 * **No concurrent GPU residency for multiple models on `<= 16 GiB` hosts:** Neural draft models wait for `>= 32 GiB` profiles. Phase 1 uses draft hints from native lookup in `llama-server`.
-* **No speculative abstractions for Phase 2 upfront:** Defer custom JSON repair (`sap.rs`), the `BAML` verdict flip, and a custom parser for GGUF headers (`fit.rs`). Defer the `llmfit` dossier and custom AST drafter (`draft.rs`). Defer FD transfer with Unix `SCM_RIGHTS` and thermal/battery backoff until Phase 1 benchmarks show a gap.
+* **No speculative abstractions upfront:** Defer custom JSON repair (`sap.rs`), the `BAML` verdict flip, and custom AST drafter (`draft.rs`). Defer FD transfer with Unix `SCM_RIGHTS` and thermal/battery backoff until Phase 1 benchmarks show a gap. Zero-dependency GGUF header fit prediction (`fit.rs`) and `active_device` telemetry are implemented in `srx-llm`.
 * **No unmanaged loopback daemons under `AirgapLocal`:** Ambient `Ollama`, `mlx-lm`, `lm-studio`, or `vllm` servers never serve `EgressTier::AirgapLocal`.
 * **No C/C++ FFI inside `srx-llm`:** `llama.cpp` stays out-of-process (`Interop`). Rust workers do not link `ggml` or `llama-cpp-2`.
 * **No `Bucket N` hardware benchmarks in `VerifyLane::Lane0`:** Fast `< 200 ms` `cargo check` loops do not run live inference or memory soaks.
@@ -209,7 +209,7 @@ Platform boundaries respect safety rules for current crates:
 * **Phase 2 worker IPC:** `srxd::sup` owns safe inherited `stdin`/`stdout` pipes to `srx-llm-local` and bridges `0x031F..=0x0323` to `srx-llm serve` over `worker.sock`. Frames carry `srx-proto` payloads up to `MAX_WORKER_PROMPT_BYTES` (`4 MiB` raw UTF-8) and fail with `PromptTooLarge` above cap. That cap reserves margin for typical `2x` expansion of JSON escapes inside `16 MiB` `MAX_FRAME_BYTES`. An async reader task handles inbound frames inside the worker. Sharbh adds a second control channel only if benchmarks show head-of-line stalls above `50 ms`.
 * **Single-writer persistence:** `srx-llm` never links `srx-store` or `rusqlite`. It uses `worker.sock` (`SocketPlane::Worker`) to register (`srx-llm serve`), sync quarantine state of the credential pool, and send audit envelopes. `srxd` canonicalizes audit payloads with `canonicalize_json_str`. HTTP `401` errors for static API keys transition to `Quarantined` (distinct from OAuth `AuthExpired`).
 * **Minimal shared protocol:** `#![no_std]` `srx-proto::llm` (with `srx-proto::ids` for `TraceId` and `SpanId`) holds shared RPC DTOs and identity types (`AccountHandle`, `BlobDigest`, `CacheRetention`, `CacheMissReason`, `ModelIntent`). `srx-llm`, `srx-agent`, `srx`, and `srxd` share one contract with no circular dependencies. Sharbh defers `N-1` skew shims and config migration/restore CLIs to `v0.1.0` GA.
-* **Daemon status command:** `srx-llm status --json` queries `srxd` over `worker.sock` (`CMD_LLM_STATUS`). When `srxd` is absent, it prints offline local-only JSON (`pressure_level: null`, `active_grants: 0`). Operator CLI `srx llm status --json` calls `CMD_LLM_STATUS` over `client.sock`.
+* **Daemon status command:** `srx-llm status --json` queries `srxd` over `worker.sock` (`CMD_LLM_STATUS`). When `srxd` is absent, it prints offline local-only JSON (`pressure_level: null`, `active_grants: 0`, `active_device: null`). Operator CLI `srx llm status --json` calls `CMD_LLM_STATUS` over `client.sock` and includes `active_device` (`metal`, `cpu`, or `stub`).
 
 ### 5. Contracts, Grammars, and Workflows (No Custom DSL)
 
@@ -228,7 +228,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
 | Routes and faults (`engine_kind`, `model_sha256`, `route_decision_reason`) | `audit_events` (`PolicyDecision` / `WorkerHealth`) | Airgap and crash audit trail |
 
 * **Local runaway guards:** Phase 1 keeps the frozen constraint on `breaker_events` (5 values) and maps local runaway loops (`$0` cost) to `AttemptCap`, `LoopThrashGuard`, and per-turn timeouts.
-* **Operator CLI:** `srx doctor --verify-local`, `srx model import <path>`, `srx route explain`, `srx llm status --json`, `srx llm reset-quarantine`, `srx llm rollback --to-interop`, and `srx bench --verify-16gb`.
+* **Operator CLI:** `srx doctor --verify-local`, `srx model import <path>`, `srx route explain`, `srx llm fit <path>`, `srx llm status --json`, `srx llm reset-quarantine`, `srx llm rollback --to-interop`, `srx bench --verify-16gb`, and `cargo xtask bench parity`.
 
 ---
 

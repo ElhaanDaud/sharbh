@@ -38,6 +38,7 @@ pub struct GgufHeaderSummary {
     pub embedding_length: Option<u32>,
     pub head_count: Option<u32>,
     pub head_count_kv: Option<u32>,
+    pub key_length: Option<u32>,
     pub context_length: Option<u32>,
     pub expert_count: Option<u32>,
     pub expert_used_count: Option<u32>,
@@ -220,6 +221,7 @@ pub fn parse_gguf_header(path: &Path) -> Result<GgufHeaderSummary, LlmError> {
     let embedding_length = find_arch_u32("embedding_length");
     let head_count = find_arch_u32("attention.head_count");
     let head_count_kv = find_arch_u32("attention.head_count_kv");
+    let key_length = find_arch_u32("attention.key_length");
     let context_length = find_arch_u32("context_length");
     let expert_count = find_arch_u32("expert_count");
     let expert_used_count = find_arch_u32("expert_used_count");
@@ -237,6 +239,7 @@ pub fn parse_gguf_header(path: &Path) -> Result<GgufHeaderSummary, LlmError> {
         embedding_length,
         head_count,
         head_count_kv,
+        key_length,
         context_length,
         expert_count,
         expert_used_count,
@@ -293,7 +296,10 @@ fn compute_footprint(summary: &GgufHeaderSummary, ctx_tokens: u32) -> (u32, u32,
         summary.block_count.filter(|&v| v > 0),
         summary.embedding_length.filter(|&v| v > 0),
         summary.head_count.filter(|&v| v > 0),
-    ) && let Some(head_dim) = (emb / heads > 0).then_some(emb / heads)
+    ) && let Some(head_dim) = summary
+        .key_length
+        .filter(|&k| k > 0)
+        .or_else(|| (emb / heads > 0).then_some(emb / heads))
     {
         let kv_heads = summary.head_count_kv.filter(|&k| k > 0).unwrap_or(heads);
         // FP16 K + V cache: 2 (K,V) * blocks * kv_heads * head_dim * ctx_tokens * 2 bytes/elem.
@@ -343,6 +349,7 @@ fn is_interesting_arch_suffix(key: &str) -> bool {
         || key.ends_with(".embedding_length")
         || key.ends_with(".attention.head_count")
         || key.ends_with(".attention.head_count_kv")
+        || key.ends_with(".attention.key_length")
         || key.ends_with(".context_length")
         || key.ends_with(".expert_count")
         || key.ends_with(".expert_used_count")
@@ -636,6 +643,34 @@ mod tests {
         let est = predict_fit_from_summary(&summary, 2_048, 8_192);
         assert!(est.used_header_kv_formula);
         assert_eq!(est.overhead_mib, 512);
+    }
+
+    #[test]
+    fn qwen3_key_length_overrides_embedding_div_heads() {
+        let p = tmp_path("qwen3-kl");
+        write_synthetic_gguf(
+            &p,
+            3,
+            399,
+            &[
+                ("general.architecture", KvVal::Str("qwen3")),
+                ("general.file_type", KvVal::U32(15)),
+                ("qwen3.block_count", KvVal::U32(36)),
+                ("qwen3.embedding_length", KvVal::U32(2560)),
+                ("qwen3.attention.head_count", KvVal::U32(32)),
+                ("qwen3.attention.head_count_kv", KvVal::U32(8)),
+                ("qwen3.attention.key_length", KvVal::U32(128)),
+                ("qwen3.context_length", KvVal::U32(32_768)),
+            ],
+        );
+        let summary = parse_gguf_header(&p).unwrap_or_else(|e| panic!("parse qwen3: {e}"));
+        let _ = std::fs::remove_file(&p);
+        assert_eq!(summary.architecture, "qwen3");
+        assert_eq!(summary.key_length, Some(128));
+        // 2 * 36 * 8 * 128 * 8192 * 2 bytes = 1_207_959_552 bytes = 1_152 MiB (not 720 MiB).
+        let est = predict_fit_from_summary(&summary, 8_192, 8_192);
+        assert!(est.used_header_kv_formula);
+        assert_eq!(est.kv_cache_mib, 1_152);
     }
 
     #[test]
