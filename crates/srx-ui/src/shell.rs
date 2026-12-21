@@ -1,7 +1,9 @@
 //! Desktop `DesktopShell` integrating `srx-kit`, `srx-editor`, `srx-icons`, and `srx-policy`.
 
 use crate::backend::{GpuCircuitBreaker, RgbaFrame, SurfaceBackend};
-use crate::daemon::DaemonSnapshot;
+use crate::daemon::{
+    DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,
+};
 use srx_editor::KeymapMode;
 use srx_icons::DefaultIconRegistry;
 use srx_icons::theme::{THEMES, ThemeId, ThemeSpec};
@@ -13,6 +15,7 @@ use srx_kit::{
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
 use srx_proto::{ProtoVersion, ReportDraft, ReportValidationResult, SurfaceKind};
+use std::path::PathBuf;
 
 /// Structured output emitted by `srx-ui --smoke-render`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +53,8 @@ pub struct DesktopShell {
     cvd_safe: bool,
     kiosk_tv: bool,
     daemon_proto: ProtoVersion,
+    daemon_client: Option<DesktopDaemonClient>,
+    live_state: DesktopLiveState,
 }
 
 fn default_tv_grid() -> NormalizedTileGrid {
@@ -113,7 +118,52 @@ impl DesktopShell {
             cvd_safe: false,
             kiosk_tv,
             daemon_proto: ProtoVersion::CURRENT,
+            daemon_client: None,
+            live_state: DesktopLiveState::default(),
         }
+    }
+
+    /// Attaches a live `srxd` IPC client targeting `state_dir`.
+    pub fn attach_daemon(&mut self, state_dir: PathBuf) {
+        self.daemon_client = Some(DesktopDaemonClient::new(state_dir));
+    }
+
+    /// Returns the most recently synced live daemon snapshot.
+    pub fn live_state(&self) -> &DesktopLiveState {
+        &self.live_state
+    }
+
+    /// Pulls fresh live state from the attached `srxd` daemon.
+    pub fn sync_daemon(&mut self) -> Result<&DesktopLiveState, SurfaceError> {
+        let Some(client) = &self.daemon_client else {
+            return Err(SurfaceError::Platform("daemon not attached".to_owned()));
+        };
+        let state = client.refresh()?;
+        self.daemon_proto = state.daemon_proto;
+        self.daemon_snapshot = state.to_snapshot();
+        self.live_state = state;
+        Ok(&self.live_state)
+    }
+
+    /// Dispatches one ORCA-parity live daemon action with TV kiosk read-only enforcement.
+    pub fn dispatch_live_action(
+        &mut self,
+        action: DesktopLiveAction,
+    ) -> Result<DesktopLiveResult, SurfaceError> {
+        if self.kiosk_tv && action.is_mutating() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(client) = self.daemon_client.clone() else {
+            return Err(SurfaceError::Platform("daemon not attached".to_owned()));
+        };
+        let is_refresh = matches!(action, DesktopLiveAction::Refresh);
+        let result = client.execute(action)?;
+        if is_refresh && let DesktopLiveResult::Snapshot(ref snapshot) = result {
+            self.daemon_proto = snapshot.daemon_proto;
+            self.daemon_snapshot = snapshot.to_snapshot();
+            self.live_state = snapshot.clone();
+        }
+        Ok(result)
     }
 
     /// Dispatches a typed [`UiIntent`] through the shell `StranglerSeam`.

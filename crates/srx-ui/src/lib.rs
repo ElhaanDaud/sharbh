@@ -15,7 +15,10 @@ pub use backend::{
     HEADLESS_FRAME_HEIGHT, HEADLESS_FRAME_WIDTH, HeadlessDesktopBackend, RgbaFrame, SurfaceBackend,
     select_default_backend, software_fallback_for,
 };
-pub use daemon::{DaemonSnapshot, UiDaemonBridge};
+pub use daemon::{
+    DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,
+    UiDaemonBridge,
+};
 pub use security::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DropPasteGuard, DropPastePayload,
     MAX_DEEP_LINK_BYTES, MAX_IMAGE_BYTES, MAX_IMAGE_DIM, MAX_MARKDOWN_PREVIEW_BYTES, Osc8LinkGuard,

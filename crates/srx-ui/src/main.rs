@@ -12,6 +12,7 @@ fn print_help() {
     println!("Usage:");
     println!("  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--state-dir <path>]");
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
+    println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
     println!("  srx-ui --version | --help");
 }
 
@@ -19,10 +20,12 @@ fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut smoke_render = false;
     let mut headless_bench = false;
+    let mut live_status = false;
+    let mut as_json = false;
+    let mut state_dir: Option<PathBuf> = None;
     let mut kiosk_tv = false;
     let mut frames: u64 = 1000;
     let mut theme_id = ThemeId::Dark;
-    let mut state_dir: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -37,7 +40,16 @@ fn run() -> Result<(), String> {
             }
             "--smoke-render" => smoke_render = true,
             "--headless-bench" => headless_bench = true,
+            "--live-status" => live_status = true,
+            "--json" => as_json = true,
             "--kiosk-tv" => kiosk_tv = true,
+            "--state-dir" => {
+                let Some(raw) = args.get(i + 1) else {
+                    return Err("missing value for --state-dir".to_owned());
+                };
+                state_dir = Some(PathBuf::from(raw));
+                i += 1;
+            }
             "--frames" => {
                 let Some(raw) = args.get(i + 1) else {
                     return Err("missing value for --frames".to_owned());
@@ -58,13 +70,6 @@ fn run() -> Result<(), String> {
                     .ok_or_else(|| format!("unknown --theme slug: {slug}"))?;
                 i += 1;
             }
-            "--state-dir" => {
-                let Some(dir) = args.get(i + 1) else {
-                    return Err("missing value for --state-dir".to_owned());
-                };
-                state_dir = Some(PathBuf::from(dir));
-                i += 1;
-            }
             other => {
                 return Err(format!("unknown argument: {other}"));
             }
@@ -74,6 +79,31 @@ fn run() -> Result<(), String> {
 
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
+
+    if live_status {
+        let Some(dir) = state_dir else {
+            return Err("missing required --state-dir for --live-status".to_owned());
+        };
+        shell.attach_daemon(dir);
+        let state = shell.sync_daemon().map_err(|e| e.to_string())?;
+        if as_json {
+            let encoded = serde_json::to_string(state).map_err(|e| e.to_string())?;
+            println!("{encoded}");
+        } else {
+            println!(
+                "srx-ui live: connected={} worktrees={} runs={} sessions={} pending_approvals={} pairs={} proto={}.{}",
+                state.connected,
+                state.worktrees.len(),
+                state.runs.len(),
+                state.sessions.len(),
+                state.pending_approval_count,
+                state.paired_devices.len(),
+                state.daemon_proto.major,
+                state.daemon_proto.minor
+            );
+        }
+        return Ok(());
+    }
 
     if headless_bench {
         let start = Instant::now();

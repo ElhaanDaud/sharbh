@@ -1,12 +1,23 @@
-//! Optional non-blocking `srxd` live-state sync bridge for `srx-ui`.
+//! Live `srxd` Unix-socket IPC client, read-only sync bridge, and ORCA-parity desktop actions.
 
 use crate::shell::DesktopShell;
+use serde::{Deserialize, Serialize};
+use srx_kit::SurfaceError;
+use srx_proto::{
+    ApprovalDecideReq, GateResolveReq, GateResolveResp, LiveSessionInfo, PairCreateReq,
+    PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, ProtoVersion, RunCreateReq,
+    RunRecord, SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
+    SessionWriteReq, TaskCreateReq, TaskListReq, TaskRecord, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeRecord, WorktreeRemoveReq,
+};
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_LIST, CMD_SESSION_LIST, CMD_WORKTREE_LIST, LocalRpcClient, PendingApprovalRecord,
-    SocketPlane,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_PAIR_CREATE, CMD_PAIR_LIST,
+    CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST,
+    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
+    CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane,
 };
-use srx_proto::{LiveSessionInfo, WorktreeRecord};
 use std::path::{Path, PathBuf};
 
 /// Read-only snapshot of live `srxd` state projected into [`DesktopShell`].
@@ -76,4 +87,276 @@ impl UiDaemonBridge {
         shell.daemon_snapshot = self.poll();
         shell.daemon_snapshot.connected
     }
+}
+
+/// Live snapshot pulled from `srxd` over `client.sock`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesktopLiveState {
+    pub connected: bool,
+    pub daemon_proto: ProtoVersion,
+    pub worktrees: Vec<WorktreeRecord>,
+    pub runs: Vec<RunRecord>,
+    pub sessions: Vec<LiveSessionInfo>,
+    pub approvals: Vec<PendingApprovalRecord>,
+    pub paired_devices: Vec<PairedDeviceRecord>,
+    pub pending_approval_count: usize,
+}
+
+impl Default for DesktopLiveState {
+    fn default() -> Self {
+        Self {
+            connected: false,
+            daemon_proto: ProtoVersion::CURRENT,
+            worktrees: Vec::new(),
+            runs: Vec::new(),
+            sessions: Vec::new(),
+            approvals: Vec::new(),
+            paired_devices: Vec::new(),
+            pending_approval_count: 0,
+        }
+    }
+}
+
+impl DesktopLiveState {
+    /// Converts this live state into the compact read-only [`DaemonSnapshot`].
+    pub fn to_snapshot(&self) -> DaemonSnapshot {
+        DaemonSnapshot {
+            connected: self.connected,
+            worktrees: self.worktrees.clone(),
+            sessions: self.sessions.clone(),
+            pending_approvals: self.pending_approval_count,
+        }
+    }
+}
+
+/// Typed desktop action dispatched to a live `srxd` daemon.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DesktopLiveAction {
+    Refresh,
+    CreateWorktree(WorktreeCreateReq),
+    UpdateWorktreeCard(WorktreeCardUpdateReq),
+    RemoveWorktree(WorktreeRemoveReq),
+    CreateRun(RunCreateReq),
+    CreateTask(TaskCreateReq),
+    ListTasks(TaskListReq),
+    ResolveGate(GateResolveReq),
+    SpawnSession(SessionSpawnReq),
+    WriteSession(SessionWriteReq),
+    ReadSession(SessionReadReq),
+    ResizeSession(SessionResizeReq),
+    KillSession(SessionKillReq),
+    DecideApproval(ApprovalDecideReq),
+    CreatePair(PairCreateReq),
+    RevokePair(PairRevokeReq),
+}
+
+impl DesktopLiveAction {
+    /// Returns `true` for actions that mutate daemon, workspace, or session state.
+    pub const fn is_mutating(&self) -> bool {
+        !matches!(
+            self,
+            Self::Refresh | Self::ListTasks(_) | Self::ReadSession(_)
+        )
+    }
+}
+
+/// Typed response returned by [`DesktopDaemonClient::execute`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DesktopLiveResult {
+    Snapshot(DesktopLiveState),
+    Worktree(WorktreeRecord),
+    Run(RunRecord),
+    Task(TaskRecord),
+    Tasks(Vec<TaskRecord>),
+    Gate(GateResolveResp),
+    Session(LiveSessionInfo),
+    SessionOutput(SessionReadResp),
+    Approval(PendingApprovalRecord),
+    Pair(PairedDeviceRecord),
+    Ack,
+}
+
+/// Synchronous zero-`tokio` IPC client connecting `DesktopShell` to `srxd`.
+#[derive(Clone, Debug)]
+pub struct DesktopDaemonClient {
+    state_dir: PathBuf,
+}
+
+impl DesktopDaemonClient {
+    /// Creates a client bound to `state_dir`.
+    pub fn new(state_dir: PathBuf) -> Self {
+        Self { state_dir }
+    }
+
+    /// Returns the daemon state directory path.
+    pub fn state_dir(&self) -> &Path {
+        &self.state_dir
+    }
+
+    /// Pulls a complete live snapshot from `client.sock`.
+    #[cfg(unix)]
+    pub fn refresh(&self) -> Result<DesktopLiveState, SurfaceError> {
+        let mut client = self.connect()?;
+        let _ = client
+            .call_raw(CMD_PING, Vec::new())
+            .map_err(|e| SurfaceError::Platform(format!("srxd ping failed: {e}")))?;
+        let daemon_proto = client.negotiated;
+        let worktrees: Vec<WorktreeRecord> = call_empty(&mut client, CMD_WORKTREE_LIST)?;
+        let runs: Vec<RunRecord> = call_empty(&mut client, CMD_RUN_LIST)?;
+        let sessions: Vec<LiveSessionInfo> = call_empty(&mut client, CMD_SESSION_LIST)?;
+        let approvals: Vec<PendingApprovalRecord> = call_empty(&mut client, CMD_APPROVAL_LIST)?;
+        let paired_devices: Vec<PairedDeviceRecord> = call_empty(&mut client, CMD_PAIR_LIST)?;
+        let pending_approval_count = approvals.iter().filter(|a| a.status == "pending").count();
+        Ok(DesktopLiveState {
+            connected: true,
+            daemon_proto,
+            worktrees,
+            runs,
+            sessions,
+            approvals,
+            paired_devices,
+            pending_approval_count,
+        })
+    }
+
+    #[cfg(not(unix))]
+    pub fn refresh(&self) -> Result<DesktopLiveState, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    /// Executes one typed [`DesktopLiveAction`] against `client.sock`.
+    #[cfg(unix)]
+    pub fn execute(&self, action: DesktopLiveAction) -> Result<DesktopLiveResult, SurfaceError> {
+        if matches!(action, DesktopLiveAction::Refresh) {
+            return Ok(DesktopLiveResult::Snapshot(self.refresh()?));
+        }
+        let mut client = self.connect()?;
+        match action {
+            DesktopLiveAction::Refresh => Ok(DesktopLiveResult::Snapshot(self.refresh()?)),
+            DesktopLiveAction::CreateWorktree(req) => Ok(DesktopLiveResult::Worktree(call_json(
+                &mut client,
+                CMD_WORKTREE_CREATE,
+                &req,
+            )?)),
+            DesktopLiveAction::UpdateWorktreeCard(req) => Ok(DesktopLiveResult::Worktree(
+                call_json(&mut client, CMD_WORKTREE_UPDATE_CARD, &req)?,
+            )),
+            DesktopLiveAction::RemoveWorktree(req) => {
+                call_ack(&mut client, CMD_WORKTREE_REMOVE, &req)?;
+                Ok(DesktopLiveResult::Ack)
+            }
+            DesktopLiveAction::CreateRun(req) => Ok(DesktopLiveResult::Run(call_json(
+                &mut client,
+                CMD_RUN_CREATE,
+                &req,
+            )?)),
+            DesktopLiveAction::CreateTask(req) => Ok(DesktopLiveResult::Task(call_json(
+                &mut client,
+                CMD_TASK_CREATE,
+                &req,
+            )?)),
+            DesktopLiveAction::ListTasks(req) => Ok(DesktopLiveResult::Tasks(call_json(
+                &mut client,
+                CMD_TASK_LIST,
+                &req,
+            )?)),
+            DesktopLiveAction::ResolveGate(req) => Ok(DesktopLiveResult::Gate(call_json(
+                &mut client,
+                CMD_GATE_RESOLVE,
+                &req,
+            )?)),
+            DesktopLiveAction::SpawnSession(req) => Ok(DesktopLiveResult::Session(call_json(
+                &mut client,
+                CMD_SESSION_SPAWN,
+                &req,
+            )?)),
+            DesktopLiveAction::WriteSession(req) => {
+                call_ack(&mut client, CMD_SESSION_WRITE, &req)?;
+                Ok(DesktopLiveResult::Ack)
+            }
+            DesktopLiveAction::ReadSession(req) => Ok(DesktopLiveResult::SessionOutput(call_json(
+                &mut client,
+                CMD_SESSION_READ,
+                &req,
+            )?)),
+            DesktopLiveAction::ResizeSession(req) => {
+                call_ack(&mut client, CMD_SESSION_RESIZE, &req)?;
+                Ok(DesktopLiveResult::Ack)
+            }
+            DesktopLiveAction::KillSession(req) => {
+                call_ack(&mut client, CMD_SESSION_KILL, &req)?;
+                Ok(DesktopLiveResult::Ack)
+            }
+            DesktopLiveAction::DecideApproval(req) => Ok(DesktopLiveResult::Approval(call_json(
+                &mut client,
+                CMD_APPROVAL_DECIDE,
+                &req,
+            )?)),
+            DesktopLiveAction::CreatePair(req) => Ok(DesktopLiveResult::Pair(call_json(
+                &mut client,
+                CMD_PAIR_CREATE,
+                &req,
+            )?)),
+            DesktopLiveAction::RevokePair(req) => {
+                call_ack(&mut client, CMD_PAIR_REVOKE, &req)?;
+                Ok(DesktopLiveResult::Ack)
+            }
+        }
+    }
+
+    #[cfg(not(unix))]
+    pub fn execute(&self, _action: DesktopLiveAction) -> Result<DesktopLiveResult, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "live UDS desktop client requires Unix".to_owned(),
+        ))
+    }
+
+    #[cfg(unix)]
+    fn connect(&self) -> Result<LocalRpcClient, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| {
+            SurfaceError::Platform(format!("cannot connect to srxd at {}: {e}", sock.display()))
+        })
+    }
+}
+
+#[cfg(unix)]
+fn call_empty<Resp: for<'de> Deserialize<'de>>(
+    client: &mut LocalRpcClient,
+    kind: u16,
+) -> Result<Resp, SurfaceError> {
+    let bytes = client
+        .call_raw(kind, Vec::new())
+        .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+    serde_json::from_slice(&bytes)
+        .map_err(|e| SurfaceError::Platform(format!("invalid srxd response JSON: {e}")))
+}
+
+#[cfg(unix)]
+fn call_json<Req: Serialize, Resp: for<'de> Deserialize<'de>>(
+    client: &mut LocalRpcClient,
+    kind: u16,
+    req: &Req,
+) -> Result<Resp, SurfaceError> {
+    let body = serde_json::to_vec(req).map_err(|e| SurfaceError::Platform(e.to_string()))?;
+    let bytes = client
+        .call_raw(kind, body)
+        .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+    serde_json::from_slice(&bytes)
+        .map_err(|e| SurfaceError::Platform(format!("invalid srxd response JSON: {e}")))
+}
+
+#[cfg(unix)]
+fn call_ack<Req: Serialize>(
+    client: &mut LocalRpcClient,
+    kind: u16,
+    req: &Req,
+) -> Result<(), SurfaceError> {
+    let body = serde_json::to_vec(req).map_err(|e| SurfaceError::Platform(e.to_string()))?;
+    let _ = client
+        .call_raw(kind, body)
+        .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+    Ok(())
 }
