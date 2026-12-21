@@ -1,4 +1,4 @@
-//! Read-only database introspection MCP contract (`W-09`, `specs/compute.md` Section 2.6).
+//! Read-only MCP contract for database introspection (`W-09`, `specs/compute.md` Section 2.6).
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -35,13 +35,13 @@ pub struct DbSchemaSnapshot {
     pub captured_ns: i64,
 }
 
-/// Errors emitted by read-only database introspection guards.
+/// Errors returned by read-only guards for database introspection.
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum DbIntrospectError {
     #[error("read-only transaction rejected write statement")]
     ReadOnlyViolation,
-    #[error("raw secret connection URL blocked; use host proxy alias")]
+    #[error("raw connection URL with secret blocked; use a host proxy alias")]
     RawSecretUrlBlocked,
     #[error("schema introspection failed: {detail}")]
     QueryFailed { detail: String },
@@ -67,6 +67,8 @@ impl ReadOnlyDbGuard {
     pub fn validate_proxy_alias(proxy_alias: &str) -> Result<(), DbIntrospectError> {
         let trimmed = proxy_alias.trim();
         if trimmed.is_empty()
+            || trimmed == "."
+            || trimmed == ".."
             || trimmed.len() > 128
             || !trimmed
                 .bytes()
@@ -149,16 +151,48 @@ impl ReadOnlyDbGuard {
             "pg_terminate_backend",
             "pg_cancel_backend",
             "set_config",
+            "pg_read_binary_file",
+            "pg_ls_dir",
+            "pg_stat_file",
+            "lo_get",
+            "lo_put",
+            "lo_from_bytea",
+            "lo_create",
+            "pg_sleep",
+            "pg_reload_conf",
+            "pg_advisory_lock",
+            "nextval",
+            "setval",
+            "query_to_xml",
+            "load_extension",
+            "read_csv",
+            "read_blob",
+            "read_parquet",
+            "read_json",
+            "glob",
+            "getenv",
+            "pg_notify",
+            "current_setting",
+            "pg_ls_waldir",
+            "pg_ls_logdir",
+            "pg_ls_tmpdir",
         ];
 
+        let mut prev_lower = String::new();
         for token in body.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
             if token.is_empty() {
                 continue;
             }
             let lower = token.to_ascii_lowercase();
-            if FORBIDDEN.contains(&lower.as_str()) {
+            if FORBIDDEN.contains(&lower.as_str()) || lower.starts_with("dblink_") {
                 return Err(DbIntrospectError::ReadOnlyViolation);
             }
+            if (prev_lower == "for" || prev_lower == "key")
+                && (lower == "update" || lower == "share")
+            {
+                return Err(DbIntrospectError::ReadOnlyViolation);
+            }
+            prev_lower = lower;
         }
 
         let first = body

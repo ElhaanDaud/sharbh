@@ -1,0 +1,4 @@
+section: Added
+* Added `McpManager` with pool partitions, explicit per-tool grants, tool-drift quarantine, and `started_ns` reap checks (`FF-035`, `V-AGT-08`, `V-AGT-11`, `V-AGT-14`, `K-INV-18`, `t-crate-srx-mcp`).
+* Added unforgeable `McpLinearPermit` capabilities, bounded NDJSON frames, SSRF and `AirgapLocal` checks, anti-spoof remote headers, and redaction of encoded secrets (`V-21`, `P0-1..P0-5`).
+* Added a transactional `SkillInstaller`, a passive frontmatter parser for `SKILL.md`, immutable CAS storage without execute bits, and stub caps in Zone 0 `SkillRegistry` (`FF-036`, `V-AGT-26`, `V-INV-14`, `V-29`).

@@ -5,7 +5,7 @@ id = "01a293eb-ab73-7e41-8397-00734169b853"
 key = "t-crate-srx-mcp"
 kind = "task"
 title = "Implement srx-mcp manager and transactional SKILL.md installer"
-status = "todo"
+status = "done"
 priority = "p1"
 epic = "e-cp0c-selfhost"
 depends_on = ["t-cp0b-sandbox-pty"]
@@ -23,15 +23,15 @@ spec = "specs/agent.md"
 
 ## Scope
 
-Implement the pure-Rust change for this backlog item.
+Implement `McpManager`, `McpLinearPermit`, `SkillInstaller`, immutable CAS checks, and Zone 0 caps for `SkillRegistry` in `srx-mcp`.
 
 ## Acceptance Criteria
 
-* Satisfy linked specification invariants with fail-closed defaults.
-* Keep the Cargo license allowlist and crate isolation walls green.
+* Meet linked specification invariants with fail-closed defaults.
+* Do not break the Cargo license allowlist or crate isolation checks.
 
 ## Extensive Verification Plan
 
 * Add unit tests for core logic, boundary inputs, and error paths.
-* Add integration tests for happy paths, idempotency, and security checks.
+* Add integration tests for normal paths, idempotency, and security checks.
 * Run `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace`.

@@ -3510,6 +3510,8 @@ dependencies = [
  "sha2",
  "srx-policy",
  "srx-proto",
+ "srx-sandbox",
+ "srx-sys",
  "thiserror",
  "tokio",
 ]

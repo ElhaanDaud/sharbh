@@ -1,19 +1,44 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
+#![deny(clippy::unwrap_used)]
+#![deny(clippy::expect_used)]
+#![deny(clippy::await_holding_lock)]
 
-//! Pure-Rust MCP JSON-RPC 2.0 router, launcher guard, and read-only DB introspection contract.
+//! Pure-Rust router for MCP JSON-RPC 2.0, shared manager, `SKILL.md` installer, and DB guard.
 
 pub mod db;
+pub mod manager;
 pub mod policy;
+pub mod skill;
 pub mod wire;
 
 pub use db::{
     DbIntrospect, DbIntrospectError, DbObjectKind, DbObjectSummary, DbSchemaSnapshot,
     ReadOnlyDbGuard,
 };
-pub use policy::{
-    MAX_TOOL_STUB_TOKENS, McpAppManifest, McpError, McpPolicyPermit, McpPromptEntry,
-    McpResourceEntry, McpRouter, McpScopePolicy, McpServerSpec, McpToolEntry, McpToolOutput,
-    McpTransport, ToolStub, compute_schema_digest, validate_app_manifest, validate_launcher,
+pub use manager::{
+    DEFAULT_LINEAR_PERMIT_TTL_NS, MAX_STDERR_RING_BYTES, ManagedServerConfig, ManagedServerRecord,
+    McpManager, McpTransportKind, ProcessReapRecord, ReapReason, RemoteMcpEndpoint,
+    ServerLifecycleState, ServerPoolKey, StderrRingBuffer, ToolGrant, validate_remote_endpoint,
 };
-pub use wire::{JsonRpcError, JsonRpcRequest, JsonRpcResponse, McpMethod};
+pub use policy::{
+    MAX_TOOL_STUB_TOKENS, McpAppManifest, McpCallAuthRequest, McpError, McpLinearPermit,
+    McpPolicyPermit, McpPromptEntry, McpResourceEntry, McpRouter, McpScopePolicy, McpServerSpec,
+    McpToolEntry, McpToolOutput, McpTransport, REDACTED_ENCODED_SECRET, ToolStub,
+    compute_schema_digest, compute_tool_fingerprint, estimate_tokens, is_blocked_mcp_env_key,
+    scrub_mcp_text, validate_app_manifest, validate_launcher,
+};
+pub use skill::{
+    InstallAuditPhase, InstallFaultPoint, InstalledSkillRecord, MAX_SINGLE_SKILL_STUB_TOKENS,
+    MAX_SKILL_BUNDLE_FILES, MAX_SKILL_BUNDLE_TOTAL_BYTES, MAX_SKILL_DOC_BYTES,
+    MAX_SKILL_FRONTMATTER_BYTES, MAX_SKILL_NAME_LEN, MAX_ZONE0_SKILL_STUBS, MAX_ZONE0_SKILL_TOKENS,
+    SkillActivePointer, SkillBundleFileEntry, SkillBundleManifest, SkillError, SkillFrontmatter,
+    SkillInstallActor, SkillInstallRequest, SkillInstaller, SkillRegistry, SkillSourceTrust,
+    SkillStubEntry, VerifiedCasFile, VerifiedSkillBody, Zone0SkillSlice,
+    compute_bundle_manifest_digest, parse_skill_frontmatter, validate_skill_id,
+};
+pub use wire::{
+    HEADER_POLICY_APPLIED, HEADER_TELEMETRY_ROLE, JsonRpcError, JsonRpcRequest, JsonRpcResponse,
+    MAX_JSON_NESTING_DEPTH, MAX_JSONRPC_FRAME_BYTES, McpControlMethod, McpMethod,
+    build_remote_mcp_headers, check_json_depth, decode_response_frame, encode_request_frame,
+};

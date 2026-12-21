@@ -14,6 +14,8 @@ workspace = true
 [dependencies]
 srx-proto.workspace = true
 srx-policy.workspace = true
+srx-sys.workspace = true
+srx-sandbox = { workspace = true, default-features = false }
 async-trait.workspace = true
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
