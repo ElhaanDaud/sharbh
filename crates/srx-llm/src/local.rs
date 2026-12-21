@@ -6,6 +6,7 @@
 //! All diagnostics go exclusively to `stderr`; `stdout` carries binary `srx_proto` worker frames.
 
 use llguidance::api::TopLevelGrammar;
+use srx_llm::gguf_engine::{LoadedGgufModel, compile_top_level_grammar, is_stub_gguf_path};
 use srx_llm::ipc::{
     WorkerEvent, WorkerRequest, decode_worker_request, encode_worker_event, read_raw_worker_frame,
 };
@@ -43,21 +44,7 @@ impl LocalInferEngine for LocalStubEngine {
         &self,
         grammar: &GrammarConstraint,
     ) -> Result<Option<TopLevelGrammar>, LlmError> {
-        match grammar {
-            GrammarConstraint::None => Ok(None),
-            GrammarConstraint::JsonObject => {
-                let schema = serde_json::json!({ "type": "object" });
-                Ok(Some(TopLevelGrammar::from_json_schema(schema)))
-            }
-            GrammarConstraint::JsonSchema(raw) => {
-                let val: serde_json::Value =
-                    serde_json::from_str(raw).map_err(|_| LlmError::GrammarRejected)?;
-                Ok(Some(TopLevelGrammar::from_json_schema(val)))
-            }
-            GrammarConstraint::Ebnf(raw) => TopLevelGrammar::from_lark_or_grammar_list(raw)
-                .map(Some)
-                .map_err(|_| LlmError::GrammarRejected),
-        }
+        compile_top_level_grammar(grammar)
     }
 
     fn generate_tokens(&self, req: &WorkerInferReq) -> Vec<String> {
@@ -95,6 +82,7 @@ struct WorkerState {
     engine: Arc<dyn LocalInferEngine>,
     out_tx: mpsc::Sender<OutMsg>,
     mapped: Mutex<Option<MappedWeightFile>>,
+    loaded_model: Arc<Mutex<Option<LoadedGgufModel>>>,
     active_streams: Mutex<HashMap<u64, CancelToken>>,
     slot1_fg: Mutex<Option<(u64, CancelToken)>>,
 }
@@ -146,6 +134,7 @@ async fn main() -> ExitCode {
         engine: Arc::new(LocalStubEngine),
         out_tx,
         mapped: Mutex::new(None),
+        loaded_model: Arc::new(Mutex::new(None)),
         active_streams: Mutex::new(HashMap::new()),
         slot1_fg: Mutex::new(None),
     });
@@ -179,15 +168,9 @@ async fn main() -> ExitCode {
                 let st = Arc::clone(&state);
                 tokio::spawn(async move {
                     let p = Path::new(&model_path);
-                    let used_mib = if p.is_file() {
-                        match MappedWeightFile::open_readonly(p) {
-                            Ok(mapped) => {
-                                let mib = (mapped.len() / (1024 * 1024)) as u32;
-                                if let Ok(mut g) = st.mapped.lock() {
-                                    *g = Some(mapped);
-                                }
-                                mib
-                            }
+                    let used_mib = if !is_stub_gguf_path(p) {
+                        let mapped_opt = match MappedWeightFile::open_readonly(p) {
+                            Ok(mapped) => Some(mapped),
                             Err(err) => {
                                 eprintln!("srx-llm-local: mmap failed for {}: {err}", p.display());
                                 st.send(
@@ -201,9 +184,90 @@ async fn main() -> ExitCode {
                                 .await;
                                 return;
                             }
+                        };
+                        let model_buf = p.to_path_buf();
+                        let loaded_res = tokio::task::spawn_blocking(move || {
+                            LoadedGgufModel::load(&model_buf)
+                        })
+                        .await;
+                        match loaded_res {
+                            Ok(Ok(model)) => {
+                                let mib = (model.weight_bytes / (1024 * 1024)).max(1) as u32;
+                                eprintln!(
+                                    "srx-llm-local: loaded gguf arch={} vocab={} bytes={}",
+                                    model.arch, model.vocab_size, model.weight_bytes
+                                );
+                                if let Ok(mut g) = st.mapped.lock() {
+                                    *g = mapped_opt;
+                                }
+                                if let Ok(mut g) = st.loaded_model.lock() {
+                                    *g = Some(model);
+                                }
+                                mib
+                            }
+                            Ok(Err(err)) => {
+                                eprintln!("srx-llm-local: gguf load failed for {}: {err}", p.display());
+                                if let Ok(mut g) = st.loaded_model.lock() {
+                                    *g = None;
+                                }
+                                if let Ok(mut g) = st.mapped.lock() {
+                                    *g = None;
+                                }
+                                st.send(
+                                    CMD_WORKER_LOAD,
+                                    Some(req_id),
+                                    WorkerEvent::Error {
+                                        code: "load_failed".to_owned(),
+                                        message: err.to_string(),
+                                    },
+                                )
+                                .await;
+                                return;
+                            }
+                            Err(join_err) => {
+                                eprintln!("srx-llm-local: gguf load task failed: {join_err}");
+                                st.send(
+                                    CMD_WORKER_LOAD,
+                                    Some(req_id),
+                                    WorkerEvent::Error {
+                                        code: "load_failed".to_owned(),
+                                        message: join_err.to_string(),
+                                    },
+                                )
+                                .await;
+                                return;
+                            }
                         }
                     } else {
-                        0
+                        if let Ok(mut g) = st.loaded_model.lock() {
+                            *g = None;
+                        }
+                        if p.is_file() {
+                            match MappedWeightFile::open_readonly(p) {
+                                Ok(mapped) => {
+                                    let mib = (mapped.len() / (1024 * 1024)) as u32;
+                                    if let Ok(mut g) = st.mapped.lock() {
+                                        *g = Some(mapped);
+                                    }
+                                    mib
+                                }
+                                Err(err) => {
+                                    eprintln!("srx-llm-local: mmap failed for {}: {err}", p.display());
+                                    st.send(
+                                        CMD_WORKER_LOAD,
+                                        Some(req_id),
+                                        WorkerEvent::Error {
+                                            code: "load_failed".to_owned(),
+                                            message: err.to_string(),
+                                        },
+                                    )
+                                    .await;
+                                    return;
+                                }
+                            }
+                        } else {
+                            0
+                        }
                     };
                     st.emit_headroom(used_mib).await;
                     st.send(
@@ -261,11 +325,14 @@ async fn main() -> ExitCode {
                 } else {
                     false
                 };
-                if revoke.grace_ms > 0
-                    && let Ok(mut g) = state.active_streams.lock()
-                {
-                    for (_, tok) in g.drain() {
-                        tok.cancel();
+                if revoke.grace_ms > 0 {
+                    if let Ok(mut g) = state.loaded_model.lock() {
+                        *g = None;
+                    }
+                    if let Ok(mut g) = state.active_streams.lock() {
+                        for (_, tok) in g.drain() {
+                            tok.cancel();
+                        }
                     }
                 }
                 state.emit_headroom(0).await;
@@ -320,6 +387,109 @@ async fn main() -> ExitCode {
                 }
 
                 tokio::spawn(async move {
+                    let has_real_model = st
+                        .loaded_model
+                        .lock()
+                        .map(|g| g.is_some())
+                        .unwrap_or(false);
+                    if has_real_model {
+                        let (chunk_tx, mut chunk_rx) = mpsc::channel::<StreamChunk>(32);
+                        let model_arc = Arc::clone(&st.loaded_model);
+                        let infer_cloned = infer.clone();
+                        let cancel_cloned = cancel.clone();
+                        let gen_task = tokio::task::spawn_blocking(move || {
+                            let mut guard = match model_arc.lock() {
+                                Ok(g) => g,
+                                Err(_) => {
+                                    return Err(LlmError::TransportFailed {
+                                        detail: "loaded model lock poisoned".to_owned(),
+                                    });
+                                }
+                            };
+                            let Some(model) = guard.as_mut() else {
+                                return Err(LlmError::TransportFailed {
+                                    detail: "model unloaded before inference".to_owned(),
+                                });
+                            };
+                            model.generate_stream(&infer_cloned, &cancel_cloned, |chunk| {
+                                let _ = chunk_tx.blocking_send(chunk);
+                            })
+                        });
+
+                        let mut sent_done = false;
+                        while let Some(chunk) = chunk_rx.recv().await {
+                            if cancel.is_cancelled() {
+                                break;
+                            }
+                            if chunk.done {
+                                let still_owned = st
+                                    .active_streams
+                                    .lock()
+                                    .ok()
+                                    .and_then(|mut g| g.remove(&stream_id))
+                                    .is_some();
+                                if still_owned {
+                                    st.send(
+                                        CMD_WORKER_INFER,
+                                        Some(stream_id),
+                                        WorkerEvent::Chunk { chunk },
+                                    )
+                                    .await;
+                                }
+                                sent_done = true;
+                                break;
+                            }
+                            st.send(
+                                CMD_WORKER_INFER,
+                                Some(stream_id),
+                                WorkerEvent::Chunk { chunk },
+                            )
+                            .await;
+                        }
+
+                        let gen_res = gen_task.await;
+                        if !sent_done && !cancel.is_cancelled() {
+                            let (code, message) = match gen_res {
+                                Ok(Err(LlmError::GrammarRejected)) => (
+                                    "grammar_rejected".to_owned(),
+                                    "grammar rejected by llguidance".to_owned(),
+                                ),
+                                Ok(Err(LlmError::StreamCancelled)) => (
+                                    "stream_cancelled".to_owned(),
+                                    "stream cancelled".to_owned(),
+                                ),
+                                Ok(Err(err)) => ("llm_unavailable".to_owned(), err.to_string()),
+                                Err(join_err) => {
+                                    ("llm_unavailable".to_owned(), join_err.to_string())
+                                }
+                                Ok(Ok(())) => (
+                                    "llm_unavailable".to_owned(),
+                                    "stream ended without terminal chunk".to_owned(),
+                                ),
+                            };
+                            let still_owned = st
+                                .active_streams
+                                .lock()
+                                .ok()
+                                .and_then(|mut g| g.remove(&stream_id))
+                                .is_some();
+                            if still_owned {
+                                st.send(
+                                    CMD_WORKER_INFER,
+                                    Some(stream_id),
+                                    WorkerEvent::Error { code, message },
+                                )
+                                .await;
+                            }
+                        }
+                        if let Ok(mut fg) = st.slot1_fg.lock()
+                            && fg.as_ref().is_some_and(|(id, _)| *id == stream_id)
+                        {
+                            *fg = None;
+                        }
+                        return;
+                    }
+
                     if let Err(err) = st.engine.compile_grammar(&infer.grammar) {
                         let still_owned = st
                             .active_streams

@@ -906,3 +906,236 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+fn write_tiny_real_llama_gguf(path: &std::path::Path) {
+    use candle_core::quantized::{GgmlDType, QTensor, gguf_file};
+    use candle_core::{DType, Device, Tensor};
+
+    const VOCAB: usize = 64;
+    const HIDDEN: usize = 32;
+    const INTER: usize = 64;
+    const HEADS: usize = 2;
+    const KV_HEADS: usize = 2;
+    const ROPE_DIM: usize = HIDDEN / HEADS;
+
+    // Include BOS, EOS, and ASCII chars covering compact JSON booleans/objects plus letters.
+    let mut vocab: Vec<String> = vec!["<|bos|>".to_owned(), "<|eos|>".to_owned()];
+    for ch in [
+        '{', '}', '"', ':', ',', 'o', 'k', 't', 'r', 'u', 'e', 'f', 'a', 'l', 's', 'h', 'i', 'j',
+        'n', 'p', 'g', 'x', 'y', 'z', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'K', '-',
+        '_', '.', 'b', 'c', 'd', 'm', 'q', 'v', 'w', '[', ']', '(', ')', '/', '=', '+', 'A', 'B',
+        'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J',
+    ] {
+        if vocab.len() < VOCAB {
+            vocab.push(ch.to_string());
+        }
+    }
+    while vocab.len() < VOCAB {
+        vocab.push(format!("x{}", vocab.len()));
+    }
+    let vocab_vals: Vec<gguf_file::Value> = vocab
+        .into_iter()
+        .map(gguf_file::Value::String)
+        .collect();
+    let token_types: Vec<gguf_file::Value> = (0..VOCAB)
+        .map(|i| gguf_file::Value::I32(if i < 2 { 3 } else { 1 }))
+        .collect();
+
+    let metadata: Vec<(&str, gguf_file::Value)> = vec![
+        (
+            "general.architecture",
+            gguf_file::Value::String("llama".to_owned()),
+        ),
+        ("llama.attention.head_count", gguf_file::Value::U32(HEADS as u32)),
+        (
+            "llama.attention.head_count_kv",
+            gguf_file::Value::U32(KV_HEADS as u32),
+        ),
+        ("llama.block_count", gguf_file::Value::U32(1)),
+        ("llama.embedding_length", gguf_file::Value::U32(HIDDEN as u32)),
+        (
+            "llama.rope.dimension_count",
+            gguf_file::Value::U32(ROPE_DIM as u32),
+        ),
+        (
+            "llama.attention.layer_norm_rms_epsilon",
+            gguf_file::Value::F32(1e-5),
+        ),
+        ("llama.rope.freq_base", gguf_file::Value::F32(10_000.0)),
+        (
+            "tokenizer.ggml.model",
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        (
+            "tokenizer.ggml.pre",
+            gguf_file::Value::String("gpt2".to_owned()),
+        ),
+        ("tokenizer.ggml.tokens", gguf_file::Value::Array(vocab_vals)),
+        ("tokenizer.ggml.merges", gguf_file::Value::Array(Vec::new())),
+        (
+            "tokenizer.ggml.token_type",
+            gguf_file::Value::Array(token_types),
+        ),
+        ("tokenizer.ggml.bos_token_id", gguf_file::Value::U32(0)),
+        ("tokenizer.ggml.eos_token_id", gguf_file::Value::U32(1)),
+    ];
+    let metadata_refs: Vec<(&str, &gguf_file::Value)> =
+        metadata.iter().map(|(k, v)| (*k, v)).collect();
+
+    let det_tensor = |rows: usize, cols: usize, seed: f32| -> QTensor {
+        let len = rows * cols;
+        let data: Vec<f32> = (0..len)
+            .map(|i| (((i as f32) * 0.17 + seed).sin()) * 0.05)
+            .collect();
+        let t = Tensor::from_vec(data, (rows, cols), &Device::Cpu)
+            .unwrap_or_else(|e| panic!("tensor: {e}"));
+        QTensor::quantize(&t, GgmlDType::Q8_0).unwrap_or_else(|e| panic!("quantize Q8_0: {e}"))
+    };
+    let norm_tensor = |len: usize| -> QTensor {
+        let t = Tensor::ones(len, DType::F32, &Device::Cpu)
+            .unwrap_or_else(|e| panic!("norm tensor: {e}"));
+        QTensor::quantize(&t, GgmlDType::F32).unwrap_or_else(|e| panic!("quantize F32: {e}"))
+    };
+
+    let named_tensors: Vec<(&str, QTensor)> = vec![
+        ("token_embd.weight", det_tensor(VOCAB, HIDDEN, 0.1)),
+        ("output_norm.weight", norm_tensor(HIDDEN)),
+        ("output.weight", det_tensor(VOCAB, HIDDEN, 0.2)),
+        ("blk.0.attn_norm.weight", norm_tensor(HIDDEN)),
+        ("blk.0.ffn_norm.weight", norm_tensor(HIDDEN)),
+        ("blk.0.attn_q.weight", det_tensor(HIDDEN, HIDDEN, 0.3)),
+        ("blk.0.attn_k.weight", det_tensor(HIDDEN, HIDDEN, 0.4)),
+        ("blk.0.attn_v.weight", det_tensor(HIDDEN, HIDDEN, 0.5)),
+        ("blk.0.attn_output.weight", det_tensor(HIDDEN, HIDDEN, 0.6)),
+        ("blk.0.ffn_gate.weight", det_tensor(INTER, HIDDEN, 0.7)),
+        ("blk.0.ffn_up.weight", det_tensor(INTER, HIDDEN, 0.8)),
+        ("blk.0.ffn_down.weight", det_tensor(HIDDEN, INTER, 0.9)),
+    ];
+    let tensor_refs: Vec<(&str, &QTensor)> =
+        named_tensors.iter().map(|(k, v)| (*k, v)).collect();
+
+    let mut file =
+        std::fs::File::create(path).unwrap_or_else(|e| panic!("create {}: {e}", path.display()));
+    gguf_file::write(&mut file, &metadata_refs, &tensor_refs)
+        .unwrap_or_else(|e| panic!("write gguf {}: {e}", path.display()));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
+    let dir = temp_test_dir("gguf");
+    let gguf_path = dir.join("tiny-llama-q8.gguf");
+    write_tiny_real_llama_gguf(&gguf_path);
+    assert!(
+        std::fs::metadata(&gguf_path)
+            .map(|m| m.len() >= 64)
+            .unwrap_or(false)
+    );
+
+    let (mut child, client) = spawn_local_worker();
+    assert!(
+        client
+            .load(gguf_path.to_string_lossy().into_owned())
+            .await
+            .unwrap_or_else(|e| panic!("load real gguf: {e}"))
+    );
+    assert!(
+        client.last_headroom().is_some_and(|h| h.1 >= 1),
+        "expected headroom report >= 1 MiB for real GGUF"
+    );
+
+    // Subtest A: unconstrained real quantized GGUF forward pass.
+    let (_rid_a, mut rx_a) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 1,
+            model_label: "tiny-llama-q8".to_owned(),
+            prompt: "hi".to_owned(),
+            max_tokens: 4,
+            grammar: GrammarConstraint::None,
+            intent: ModelIntent::Quick,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer A: {e}"));
+    let mut chunks_a = 0usize;
+    let mut usage_a = None;
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(10), rx_a.recv())
+        .await
+        .unwrap_or_else(|_| panic!("infer A timeout"))
+    {
+        let ch = item.unwrap_or_else(|e| panic!("infer A chunk err: {e}"));
+        chunks_a += 1;
+        if ch.done {
+            usage_a = ch.usage;
+            break;
+        }
+    }
+    assert!(chunks_a >= 1);
+    let u = usage_a.unwrap_or_else(|| panic!("expected terminal usage"));
+    assert!(u.input_tokens > 0);
+    assert!(u.output_tokens > 0);
+
+    // Subtest B: real llguidance JSON-Schema token masking over live Candle logits.
+    let schema = r#"{"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}"#;
+    let (_rid_b, mut rx_b) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 2,
+            model_label: "tiny-llama-q8".to_owned(),
+            prompt: "json".to_owned(),
+            max_tokens: 32,
+            grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
+            intent: ModelIntent::Quick,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer B: {e}"));
+    let mut json_out = String::new();
+    let mut saw_done_b = false;
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(10), rx_b.recv())
+        .await
+        .unwrap_or_else(|_| panic!("infer B timeout"))
+    {
+        let ch = item.unwrap_or_else(|e| panic!("infer B chunk err: {e}"));
+        json_out.push_str(&ch.text_delta);
+        if ch.done {
+            saw_done_b = true;
+            break;
+        }
+    }
+    assert!(saw_done_b, "expected terminal chunk for constrained decode");
+    let parsed: serde_json::Value = serde_json::from_str(&json_out)
+        .unwrap_or_else(|e| panic!("llguidance output was not valid JSON ({json_out:?}): {e}"));
+    assert!(parsed.is_object(), "expected JSON object, got {parsed}");
+    assert!(
+        parsed["ok"].is_boolean(),
+        "expected boolean field 'ok', got {parsed}"
+    );
+
+    // Subtest C: corrupt real-sized GGUF fails closed.
+    let corrupt_path = dir.join("corrupt.gguf");
+    let mut bad = b"GGUF\x03\x00\x00\x00".to_vec();
+    bad.resize(128, 0xFF);
+    std::fs::write(&corrupt_path, &bad).unwrap_or_else(|e| panic!("write corrupt gguf: {e}"));
+    assert!(
+        client
+            .load(corrupt_path.to_string_lossy().into_owned())
+            .await
+            .is_err(),
+        "expected corrupt >= 64 byte GGUF to fail closed"
+    );
+
+    // Subtest D: LeaseRevoke unloads weights cleanly and reports used_mib == 0.
+    let ack = client
+        .lease_revoke(LeaseRevoke {
+            grant_id: [9u8; 16],
+            grace_ms: 2_000,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("lease_revoke: {e}"));
+    assert!(ack.released);
+    assert_eq!(client.last_headroom().map(|h| h.1), Some(0));
+
+    drop(client);
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::remove_dir_all(&dir);
+}

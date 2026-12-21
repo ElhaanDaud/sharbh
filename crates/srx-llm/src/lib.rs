@@ -7,6 +7,8 @@ pub mod cas;
 pub mod catalog;
 #[cfg(unix)]
 pub mod client;
+#[cfg(feature = "local-infer")]
+pub mod gguf_engine;
 pub mod guard;
 pub mod http;
 pub mod ipc;
