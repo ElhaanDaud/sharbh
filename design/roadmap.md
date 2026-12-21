@@ -151,6 +151,7 @@ flowchart LR
 * `cargo llvm-cov --branch` reaches `>= 75%` on `srx-proto`, `srx-policy`, `srx-kernel`, and `srx-store`. `cargo deny check licenses bans sources` passes.
 * Verified `FF-132` to `FF-134` swarm work (`PlanProposalBatch` `0x0133`/`0x0137`, `inv-9b`, blind `/hyperplan`, offline `/map` `0x0800`, and live `srxd`/`srx`/`srx-tui`/`srx-ui` UDS IPC).
 * Verified `FF-135` and `FF-136` pure-Rust guards and live UDS IPC (`SWARM_V1`, `0x0138`/`0x0139`, `--council` firewall, `Observer`, presets); `user_version = 2` stays staged for `v0.2.0`.
+* Verified live `srx-agent` `work-wave` and `loop-tick` subprocess execution, `Bucket D` audit receipts, and `0x013A`/`0x013B` push streaming across `srxd`, `srx`, `srx-tui`, and `srx-ui`.
 
 ### `v0.2.0` Browser, Design, Bots and Dream (+4 = 34 Crates)
 
