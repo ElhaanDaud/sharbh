@@ -277,6 +277,7 @@ struct RoadmapScreen: View {
     @State private var cycleEdges = 0
     @State private var newKey = ""
     @State private var newTitle = ""
+    @State private var newPriority = "p2"
     @State private var selectedSheet: PlanDetailSheetItem?
     @State private var editTitle = ""
     @State private var editPriority = "p2"
@@ -300,6 +301,15 @@ struct RoadmapScreen: View {
                             .foregroundStyle(Color(srxHex: palette.errorHex))
                     }
                 }
+                if !store.swarmEvents.isEmpty {
+                    Section("Live Swarm Events (\(store.swarmEvents.count))") {
+                        ForEach(Array(store.swarmEvents.suffix(6).enumerated()), id: \.offset) { _, event in
+                            Text(event.isPlanEvent ? "[plan] \(event.kind)" : event.kind)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(event.isPlanEvent ? Color(srxHex: palette.accentHex) : .secondary)
+                        }
+                    }
+                }
                 Section("Plan Tasks (\(items.count))") {
                     ForEach(items) { item in
                         Button {
@@ -321,12 +331,14 @@ struct RoadmapScreen: View {
                     Section("Create Task") {
                         TextField("Task key (e.g. T-100)", text: $newKey)
                         TextField("Task title", text: $newTitle)
+                        Picker("Priority", selection: $newPriority) {
+                            ForEach(priorities, id: \.self) { level in
+                                Text(level.uppercased()).tag(level)
+                            }
+                        }
                         Button("Add Task") {
                             Task {
-                                _ = try? await store.client.createPlanTask(key: newKey, title: newTitle)
-                                newKey = ""
-                                newTitle = ""
-                                await loadRoadmap()
+                                await createTask()
                             }
                         }
                         .buttonStyle(.borderedProminent)
@@ -334,7 +346,18 @@ struct RoadmapScreen: View {
                 }
             }
             .navigationTitle("Roadmap")
-            .task { await loadRoadmap() }
+            .task {
+                store.startSse()
+                await loadRoadmap()
+            }
+            .onChange(of: store.planItems) { _, updated in
+                items = updated
+            }
+            .onChange(of: store.planMermaid) { _, updated in
+                if !updated.isEmpty {
+                    cycleEdges = PlanGraphResp(mermaid: updated).parseDag().cycleEdges
+                }
+            }
             .sheet(item: $selectedSheet) { sheet in
                 NavigationStack {
                     Form {
@@ -398,9 +421,30 @@ struct RoadmapScreen: View {
     private func loadRoadmap() async {
         if let list = try? await store.client.listPlanItems() {
             items = list.items
+            store.planItems = list.items
         }
         if let graph = try? await store.client.planGraph() {
             cycleEdges = graph.parseDag().cycleEdges
+            store.planMermaid = graph.mermaid
+        }
+    }
+
+    private func createTask() async {
+        let key = newKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, !title.isEmpty else {
+            errorMessage = "Task key and title are required."
+            return
+        }
+        do {
+            _ = try await store.client.createPlanTask(key: key, title: title, priority: newPriority)
+            newKey = ""
+            newTitle = ""
+            newPriority = "p2"
+            errorMessage = nil
+            await loadRoadmap()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

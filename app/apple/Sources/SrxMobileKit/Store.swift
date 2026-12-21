@@ -20,6 +20,9 @@ public final class SharbhStore: ObservableObject {
     @Published public var approvals: [PendingApprovalRecord] = []
     @Published public var gates: [GateRecord] = []
     @Published public var pairs: [PairedDeviceRecord] = []
+    @Published public var planItems: [PlanListItem] = []
+    @Published public var planMermaid: String = ""
+    @Published public var swarmEvents: [SwarmEventRecord] = []
 
     private var sseTask: Task<Void, Never>?
 
@@ -81,6 +84,12 @@ public final class SharbhStore: ObservableObject {
             } else {
                 gates = []
             }
+            if let planResp = try? await client.listPlanItems() {
+                planItems = planResp.items
+            }
+            if let graphResp = try? await client.planGraph() {
+                planMermaid = graphResp.mermaid
+            }
             lastErrorMessage = nil
         } catch {
             daemonConnected = false
@@ -101,6 +110,15 @@ public final class SharbhStore: ObservableObject {
                     self.runs = snapshot.runs
                     self.sessions = snapshot.sessions
                     self.approvals = snapshot.approvals
+                    if !snapshot.planItems.isEmpty || !self.planItems.isEmpty {
+                        self.planItems = snapshot.planItems
+                    }
+                    if !snapshot.planMermaid.isEmpty {
+                        self.planMermaid = snapshot.planMermaid
+                    }
+                    if !snapshot.swarmEvents.isEmpty {
+                        self.swarmEvents = snapshot.swarmEvents
+                    }
                 }
             } catch {
                 if !Task.isCancelled {

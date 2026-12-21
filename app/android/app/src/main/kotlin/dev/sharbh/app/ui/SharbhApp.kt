@@ -28,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,8 +44,10 @@ import dev.sharbh.app.net.LiveSessionInfo
 import dev.sharbh.app.net.McpStatusResp
 import dev.sharbh.app.net.PendingApprovalRecord
 import dev.sharbh.app.net.PlanDetailResp
+import dev.sharbh.app.net.PlanGraphResp
 import dev.sharbh.app.net.PlanListItem
 import dev.sharbh.app.net.RunRecord
+import dev.sharbh.app.net.SwarmEventRecord
 import dev.sharbh.app.net.WorktreeRecord
 import dev.sharbh.app.theme.SrxPalette
 import dev.sharbh.app.theme.SrxThemeId
@@ -292,6 +295,10 @@ private fun RoadmapScreen(modifier: Modifier, client: GatewayClient) {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var items by remember { mutableStateOf<List<PlanListItem>>(emptyList()) }
     var cycleEdges by remember { mutableIntStateOf(0) }
+    var swarmEvents by remember { mutableStateOf<List<SwarmEventRecord>>(emptyList()) }
+    var newKey by remember { mutableStateOf("") }
+    var newTitle by remember { mutableStateOf("") }
+    var newPriority by remember { mutableStateOf("p2") }
     var selectedDetail by remember { mutableStateOf<PlanDetailResp?>(null) }
     var editTitle by remember { mutableStateOf("") }
     var editPriority by remember { mutableStateOf("p2") }
@@ -313,6 +320,43 @@ private fun RoadmapScreen(modifier: Modifier, client: GatewayClient) {
         refreshRoadmap()
     }
 
+    DisposableEffect(client.baseUrl, client.token) {
+        if (client.token.isEmpty()) {
+            onDispose {}
+        } else {
+            val sseCall = client.openSseCall()
+            val sseThread = Thread {
+                runCatching {
+                    client.readSse(sseCall) { snap ->
+                        val parsedCycles = if (snap.planMermaid.isNotEmpty()) {
+                            PlanGraphResp(mermaid = snap.planMermaid).parseDag().cycleEdges
+                        } else {
+                            null
+                        }
+                        mainHandler.post {
+                            if (snap.planItems.isNotEmpty() || items.isNotEmpty()) {
+                                items = snap.planItems
+                            }
+                            if (parsedCycles != null) {
+                                cycleEdges = parsedCycles
+                            }
+                            if (snap.swarmEvents.isNotEmpty()) {
+                                swarmEvents = snap.swarmEvents.takeLast(6)
+                            }
+                        }
+                    }
+                }
+            }.apply {
+                isDaemon = true
+                start()
+            }
+            onDispose {
+                sseCall.cancel()
+                sseThread.interrupt()
+            }
+        }
+    }
+
     LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("Roadmap Tasks (${items.size})", style = MaterialTheme.typography.titleLarge)
@@ -329,6 +373,22 @@ private fun RoadmapScreen(modifier: Modifier, client: GatewayClient) {
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+        }
+        if (swarmEvents.isNotEmpty()) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Live Swarm Events (${swarmEvents.size})", style = MaterialTheme.typography.titleSmall)
+                        swarmEvents.forEach { ev ->
+                            Text(
+                                if (ev.isPlanEvent) "[plan] ${ev.kind}" else ev.kind,
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
             }
         }
         items(items, key = { it.key }) { task ->
@@ -360,6 +420,66 @@ private fun RoadmapScreen(modifier: Modifier, client: GatewayClient) {
                         "Status: ${task.status} · Priority: ${task.priority}",
                         style = MaterialTheme.typography.bodySmall,
                     )
+                }
+            }
+        }
+        if (!client.tvKiosk) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Create Task", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(
+                            value = newKey,
+                            onValueChange = { newKey = it },
+                            label = { Text("Task key (e.g. t-100)") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            value = newTitle,
+                            onValueChange = { newTitle = it },
+                            label = { Text("Task title") },
+                            singleLine = true,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("p0", "p1", "p2", "p3").forEach { level ->
+                                OutlinedButton(onClick = { newPriority = level }) {
+                                    Text(if (newPriority == level) "${level.uppercase()}*" else level.uppercase())
+                                }
+                            }
+                        }
+                        Button(onClick = {
+                            val key = newKey.trim()
+                            val title = newTitle.trim()
+                            if (key.isEmpty() || title.isEmpty()) {
+                                errorMessage = "Task key and title are required."
+                            } else {
+                                Thread {
+                                    val res = runCatching {
+                                        client.createPlanTask(
+                                            key = key,
+                                            title = title,
+                                            priority = newPriority,
+                                        )
+                                    }
+                                    mainHandler.post {
+                                        res
+                                            .onSuccess {
+                                                newKey = ""
+                                                newTitle = ""
+                                                newPriority = "p2"
+                                                errorMessage = null
+                                                refreshRoadmap()
+                                            }
+                                            .onFailure { err ->
+                                                errorMessage = err.message ?: "Failed to create task"
+                                            }
+                                    }
+                                }.start()
+                            }
+                        }) {
+                            Text("Add Task")
+                        }
+                    }
                 }
             }
         }

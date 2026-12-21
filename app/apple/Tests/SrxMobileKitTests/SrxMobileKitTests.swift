@@ -204,6 +204,21 @@ final class SrxMobileKitTests: XCTestCase {
         XCTAssertNil(GatewayClient.parseSseSnapshotBlock("event: heartbeat\ndata: {}"))
     }
 
+    func testGatewaySnapshotPlanAndSwarmEventDecoding() {
+        let block = """
+        event: snapshot
+        data: {"worktrees":[],"runs":[],"sessions":[],"approvals":[],"plan_items":[{"key":"t-live","kind":"task","title":"Live","status":"todo","priority":"p1","depends_on":[],"labels":[],"content_blake3_hex":"abc"}],"plan_mermaid":"flowchart TD\\nA --> B","swarm_events":[{"kind":"plan_task_created"},{"kind":"work_task_done"}]}
+        """
+        let snap = GatewayClient.parseSseSnapshotBlock(block)
+        XCTAssertNotNil(snap)
+        XCTAssertEqual(snap?.planItems.count, 1)
+        XCTAssertEqual(snap?.planItems.first?.key, "t-live")
+        XCTAssertTrue(snap?.planMermaid.contains("A --> B") == true)
+        XCTAssertEqual(snap?.swarmEvents.count, 2)
+        XCTAssertEqual(snap?.swarmEvents[0].isPlanEvent, true)
+        XCTAssertEqual(snap?.swarmEvents[1].isPlanEvent, false)
+    }
+
     func testPlanMermaidDagParsingAndSanitization() {
         let resp = PlanGraphResp(mermaid: """
         ```mermaid

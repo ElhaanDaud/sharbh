@@ -163,6 +163,22 @@ class GatewayAndThemeTest {
     }
 
     @Test
+    fun gatewaySnapshotPlanAndSwarmEventDecoding() {
+        val block = """
+            event: snapshot
+            data: {"worktrees":[],"runs":[],"sessions":[],"approvals":[],"plan_items":[{"key":"t-live","kind":"task","title":"Live","status":"todo","priority":"p1","depends_on":[],"labels":[],"content_blake3_hex":"abc"}],"plan_mermaid":"flowchart TD\nA --> B","swarm_events":[{"kind":"plan_task_created"},{"kind":"work_task_done"}]}
+        """.trimIndent()
+        val snap = GatewayClient.parseSseSnapshotBlock(block)
+        assertNotNull(snap)
+        assertEquals(1, snap?.planItems?.size)
+        assertEquals("t-live", snap?.planItems?.firstOrNull()?.key)
+        assertTrue(snap?.planMermaid?.contains("A --> B") == true)
+        assertEquals(2, snap?.swarmEvents?.size)
+        assertTrue(snap?.swarmEvents?.get(0)?.isPlanEvent == true)
+        assertFalse(snap?.swarmEvents?.get(1)?.isPlanEvent == true)
+    }
+
+    @Test
     fun mermaidDagStripsUnsafeDirectives() {
         val resp = PlanGraphResp(
             mermaid = """
