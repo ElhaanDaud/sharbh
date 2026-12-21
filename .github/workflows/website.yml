@@ -123,7 +123,7 @@ jobs:
           test -f dist/website/assets/arcade.css
 
       - name: Upload built website artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sharbh-website
           path: dist/website
@@ -139,7 +139,7 @@ jobs:
       contents: read
     steps:
       - name: Download built website artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sharbh-website
           path: dist/website
