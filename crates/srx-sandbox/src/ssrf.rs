@@ -201,9 +201,9 @@ pub(crate) fn match_pinned_allowlist_by_host_path<'a>(
     }
     let clean_path = path.split(['?', '#']).next().unwrap_or(path);
     let h = host.to_ascii_lowercase();
-    allowlist
-        .iter()
-        .find(|r| r.host.eq_ignore_ascii_case(&h) && matches_prefix_boundary(clean_path, &r.path_prefix))
+    allowlist.iter().find(|r| {
+        r.host.eq_ignore_ascii_case(&h) && matches_prefix_boundary(clean_path, &r.path_prefix)
+    })
 }
 
 /// Finds the first pinned allowlist rule that matches `(scheme, host, path)`.

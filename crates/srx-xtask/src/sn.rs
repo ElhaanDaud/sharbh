@@ -63,7 +63,9 @@ fn print_usage() {
     println!(
         "  deny              Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)"
     );
-    println!("  probe             Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
+    println!(
+        "  probe             Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware"
+    );
     println!(
         "  bench             Validate Wave 0 G2 benchmark manifest and skip unset model endpoints"
     );
@@ -637,13 +639,17 @@ fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
 fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
     if std::env::var("SRX_GUI_BACKEND").as_deref() == Ok("gpui") {
         run_cargo(repo_root, &["test", "-p", "srx-kit", "--quiet"])?;
-        println!("ROLLBACK: SRX_GUI_BACKEND=gpui active; routed strictly to Track A gpui / srx-kit.");
+        println!(
+            "ROLLBACK: SRX_GUI_BACKEND=gpui active; routed strictly to Track A gpui / srx-kit."
+        );
         return Ok(());
     }
 
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
     let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(sn_bin_name);
+    let sn_bin = repo_root
+        .join("crates/srx-sn/target/debug")
+        .join(sn_bin_name);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -755,7 +761,9 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
 
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
     let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(sn_bin_name);
+    let sn_bin = repo_root
+        .join("crates/srx-sn/target/debug")
+        .join(sn_bin_name);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -843,7 +851,9 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
 fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
     let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(sn_bin_name);
+    let sn_bin = repo_root
+        .join("crates/srx-sn/target/debug")
+        .join(sn_bin_name);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -869,7 +879,9 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
         let driver_c = repo_root.join("crates/srx-sn/wave4/stage2/stage2_driver.c");
 
         run_cmd(
-            Command::new(&sn_bin).args(["fmt", "--check"]).arg(&lexer_sn),
+            Command::new(&sn_bin)
+                .args(["fmt", "--check"])
+                .arg(&lexer_sn),
             "srx-sn fmt --check wave4/stage2/lexer.sn",
         )?;
         run_cmd(

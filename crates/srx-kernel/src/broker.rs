@@ -150,11 +150,23 @@ mod tests {
     #[test]
     fn pressure_threshold_classification() {
         assert_eq!(classify_pressure(&sample(3072, 0)), PressureLevel::Nominal);
-        assert_eq!(classify_pressure(&sample(3072, 499)), PressureLevel::Nominal);
+        assert_eq!(
+            classify_pressure(&sample(3072, 499)),
+            PressureLevel::Nominal
+        );
         assert_eq!(classify_pressure(&sample(3071, 0)), PressureLevel::Elevated);
-        assert_eq!(classify_pressure(&sample(1536, 500)), PressureLevel::Elevated);
-        assert_eq!(classify_pressure(&sample(1536, 2499)), PressureLevel::Elevated);
+        assert_eq!(
+            classify_pressure(&sample(1536, 500)),
+            PressureLevel::Elevated
+        );
+        assert_eq!(
+            classify_pressure(&sample(1536, 2499)),
+            PressureLevel::Elevated
+        );
         assert_eq!(classify_pressure(&sample(1535, 0)), PressureLevel::Critical);
-        assert_eq!(classify_pressure(&sample(8192, 2500)), PressureLevel::Critical);
+        assert_eq!(
+            classify_pressure(&sample(8192, 2500)),
+            PressureLevel::Critical
+        );
     }
 }

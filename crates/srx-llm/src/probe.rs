@@ -78,18 +78,19 @@ impl LocalEndpointProbe {
         let timeout = Duration::from_millis(self.timeout_ms);
         let mut handles = Vec::with_capacity(self.targets.len() * 2);
         for (name, port) in &self.targets {
-            for ip in [IpAddr::V4(Ipv4Addr::LOCALHOST), IpAddr::V6(Ipv6Addr::LOCALHOST)] {
+            for ip in [
+                IpAddr::V4(Ipv4Addr::LOCALHOST),
+                IpAddr::V6(Ipv6Addr::LOCALHOST),
+            ] {
                 let name = name.clone();
                 let port = *port;
                 handles.push(tokio::spawn(async move {
                     let start = Instant::now();
-                    let engine_opt = tokio::time::timeout(
-                        timeout,
-                        fingerprint_endpoint(ip, port, &name),
-                    )
-                    .await
-                    .ok()
-                    .flatten();
+                    let engine_opt =
+                        tokio::time::timeout(timeout, fingerprint_endpoint(ip, port, &name))
+                            .await
+                            .ok()
+                            .flatten();
                     engine_opt.map(|engine| DiscoveredLocalEngine {
                         engine,
                         host: ip.to_string(),
@@ -220,11 +221,10 @@ async fn http_get_bounded(ip: IpAddr, port: u16, path: &str) -> Option<(u16, Vec
     let status_line = head.lines().next()?;
     let status: u16 = status_line.split_whitespace().nth(1)?.parse().ok()?;
     let is_chunked = head.lines().any(|line| {
-        line.split_once(':')
-            .is_some_and(|(k, v)| {
-                k.trim().eq_ignore_ascii_case("transfer-encoding")
-                    && v.to_ascii_lowercase().contains("chunked")
-            })
+        line.split_once(':').is_some_and(|(k, v)| {
+            k.trim().eq_ignore_ascii_case("transfer-encoding")
+                && v.to_ascii_lowercase().contains("chunked")
+        })
     });
     let body_bytes = &raw[split + 4..];
     let body = if is_chunked {

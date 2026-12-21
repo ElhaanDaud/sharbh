@@ -90,7 +90,8 @@ impl KernelStore {
 
     /// Updates the usable host memory budget enforced by [`ResourceLeaseBroker::request_slot`].
     pub fn set_host_budget_bytes(&self, usable_bytes: u64) {
-        self.host_budget_bytes.store(usable_bytes, Ordering::Release);
+        self.host_budget_bytes
+            .store(usable_bytes, Ordering::Release);
     }
 
     fn init(conn: Connection, is_memory: bool, now_ns: i64) -> Result<Self, KernelError> {
@@ -245,7 +246,11 @@ impl KernelStore {
     }
 
     /// Resets one quarantined or cooled-down LLM account back to `healthy`.
-    pub fn reset_llm_account(&self, account_id: [u8; 16], now_ns: i64) -> Result<bool, KernelError> {
+    pub fn reset_llm_account(
+        &self,
+        account_id: [u8; 16],
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
         let conn = self.lock()?;
         let updated = conn
             .execute(
@@ -302,14 +307,8 @@ impl KernelStore {
             )
             .optional()
             .map_err(|e| KernelError::Storage(format!("get_worker_health: {e}")))?;
-        let Some((
-            role,
-            state_s,
-            crashes_json,
-            backoff_step,
-            next_eligible_ns,
-            quarantine_reason,
-        )) = row
+        let Some((role, state_s, crashes_json, backoff_step, next_eligible_ns, quarantine_reason)) =
+            row
         else {
             return Ok(None);
         };

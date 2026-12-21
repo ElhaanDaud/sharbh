@@ -1,6 +1,8 @@
 //! Bidirectional `srx_proto` worker-pipe framing for `0x031F..=0x0323` (`CMD_WORKER_*`).
 
-use crate::{GrammarConstraint, LeaseRevoke, LeaseRevokeAck, LlmError, StreamChunk, WorkerInferReq};
+use crate::{
+    GrammarConstraint, LeaseRevoke, LeaseRevokeAck, LlmError, StreamChunk, WorkerInferReq,
+};
 use serde::{Deserialize, Serialize};
 use srx_proto::rpc_kind::{
     CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_INFER, CMD_WORKER_LEASE_REVOKE,
@@ -30,11 +32,22 @@ pub enum WorkerRequest {
 /// Inbound event framed on `CMD_WORKER_*` (`0x031F..=0x0323`) from `srx-llm-local`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WorkerEvent {
-    Chunk { chunk: StreamChunk },
-    Error { code: String, message: String },
-    CancelAck { ok: bool },
-    LoadAck { ok: bool },
-    LeaseRevokeAck { ack: LeaseRevokeAck },
+    Chunk {
+        chunk: StreamChunk,
+    },
+    Error {
+        code: String,
+        message: String,
+    },
+    CancelAck {
+        ok: bool,
+    },
+    LoadAck {
+        ok: bool,
+    },
+    LeaseRevokeAck {
+        ack: LeaseRevokeAck,
+    },
     HeadroomReport {
         metal_recommended_mib: u32,
         used_mib: u32,
@@ -145,9 +158,10 @@ pub fn decode_worker_request(
     frame: &[u8],
     recv_seq: &mut StreamSeqTracker,
 ) -> Result<(u64, WorkerRequest), LlmError> {
-    let (_hdr, env) = decode_worker_frame(frame, recv_seq).map_err(|e| LlmError::TransportFailed {
-        detail: format!("decode worker request frame: {e}"),
-    })?;
+    let (_hdr, env) =
+        decode_worker_frame(frame, recv_seq).map_err(|e| LlmError::TransportFailed {
+            detail: format!("decode worker request frame: {e}"),
+        })?;
     let req_id = extract_req_id_tlv(&env.ext_bytes).unwrap_or(0);
     let parsed = match env.kind {
         CMD_WORKER_LOAD => {
@@ -208,9 +222,10 @@ pub fn encode_worker_event(
                 message: message.clone(),
             }),
         ),
-        WorkerEvent::CancelAck { ok } | WorkerEvent::LoadAck { ok } => {
-            (FrameFlags::RESPONSE, serde_json::to_vec(&OkRespBody { ok: *ok }))
-        }
+        WorkerEvent::CancelAck { ok } | WorkerEvent::LoadAck { ok } => (
+            FrameFlags::RESPONSE,
+            serde_json::to_vec(&OkRespBody { ok: *ok }),
+        ),
         WorkerEvent::LeaseRevokeAck { ack } => (FrameFlags::RESPONSE, serde_json::to_vec(ack)),
         WorkerEvent::HeadroomReport {
             metal_recommended_mib,
@@ -242,9 +257,10 @@ pub fn decode_worker_event(
     frame: &[u8],
     recv_seq: &mut StreamSeqTracker,
 ) -> Result<(u16, Option<u64>, WorkerEvent), LlmError> {
-    let (hdr, env) = decode_worker_frame(frame, recv_seq).map_err(|e| LlmError::TransportFailed {
-        detail: format!("decode worker event frame: {e}"),
-    })?;
+    let (hdr, env) =
+        decode_worker_frame(frame, recv_seq).map_err(|e| LlmError::TransportFailed {
+            detail: format!("decode worker event frame: {e}"),
+        })?;
     let req_id = extract_req_id_tlv(&env.ext_bytes);
     if hdr.flags.contains(FrameFlags::ERROR) {
         let payload: ErrorPayload =
@@ -313,7 +329,9 @@ type StreamWaiters = Arc<Mutex<HashMap<u64, mpsc::Sender<Result<StreamChunk, Llm
 type OneshotWaiters = Arc<Mutex<HashMap<u64, oneshot::Sender<WorkerEvent>>>>;
 
 /// Reads one complete length-checked `srx_proto` worker frame from `reader`.
-pub async fn read_raw_worker_frame<R: AsyncRead + Unpin>(reader: &mut R) -> Result<Vec<u8>, LlmError> {
+pub async fn read_raw_worker_frame<R: AsyncRead + Unpin>(
+    reader: &mut R,
+) -> Result<Vec<u8>, LlmError> {
     let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
     reader
         .read_exact(&mut hdr_buf)
@@ -386,7 +404,8 @@ impl WorkerPipeClient {
         tokio::spawn(async move {
             let mut recv_seq = StreamSeqTracker::new();
             while let Ok(frame) = read_raw_worker_frame(&mut reader).await {
-                let Ok((kind, req_id_opt, event)) = decode_worker_event(&frame, &mut recv_seq) else {
+                let Ok((kind, req_id_opt, event)) = decode_worker_event(&frame, &mut recv_seq)
+                else {
                     break;
                 };
                 match (kind, event) {
@@ -427,7 +446,8 @@ impl WorkerPipeClient {
                     }
                     (_, other) => {
                         if let Some(rid) = req_id_opt
-                            && let Some(tx) = oneshot_bg.lock().ok().and_then(|mut g| g.remove(&rid))
+                            && let Some(tx) =
+                                oneshot_bg.lock().ok().and_then(|mut g| g.remove(&rid))
                         {
                             let _ = tx.send(other);
                         }
@@ -457,7 +477,10 @@ impl WorkerPipeClient {
 
     /// Loads `model_path` into the worker (`CMD_WORKER_LOAD` `0x0323`).
     pub async fn load(&self, model_path: String) -> Result<bool, LlmError> {
-        match self.call_oneshot(WorkerRequest::Load { model_path }).await? {
+        match self
+            .call_oneshot(WorkerRequest::Load { model_path })
+            .await?
+        {
             WorkerEvent::LoadAck { ok } => Ok(ok),
             WorkerEvent::Error { code, message } => Err(map_worker_error(&code, &message)),
             _ => Err(LlmError::TransportFailed {

@@ -408,14 +408,20 @@ fn proxy_airgap_kdf_floor_and_ca_file_lifecycle() -> Result<(), Box<dyn std::err
 #[test]
 fn g17_7_streaming_scrubber_detects_armored_pqc_keys_across_chunk_splits() {
     let mut sk_scrubber = StreamingSecretScrubber::new();
-    assert!(matches!(sk_scrubber.push_chunk(b"export SRX-PQC-"), ScrubStatus::Clean));
+    assert!(matches!(
+        sk_scrubber.push_chunk(b"export SRX-PQC-"),
+        ScrubStatus::Clean
+    ));
     assert!(matches!(
         sk_scrubber.push_chunk(b"SK1:canarydeadbeef0123456789"),
         ScrubStatus::SecretFound { .. }
     ));
 
     let mut wrap_scrubber = StreamingSecretScrubber::new();
-    assert!(matches!(wrap_scrubber.push_chunk(b"key=SRX-PQC-WR"), ScrubStatus::Clean));
+    assert!(matches!(
+        wrap_scrubber.push_chunk(b"key=SRX-PQC-WR"),
+        ScrubStatus::Clean
+    ));
     assert!(matches!(
         wrap_scrubber.push_chunk(b"AP1:canary9876543210fedcba"),
         ScrubStatus::SecretFound { .. }

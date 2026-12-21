@@ -62,7 +62,9 @@ fn sbpl_profile_protects_plan_dir_and_denies_network() {
     assert!(profile.contains("(deny network*)"));
     assert!(profile.contains("(allow network-outbound (remote tcp \"localhost:4321\"))"));
     assert!(profile.contains("(allow network-bind (local tcp \"localhost:*\"))"));
-    assert!(profile.contains("(allow network-bind (local unix-socket (subpath \"/tmp/srx-sock\")))"));
+    assert!(
+        profile.contains("(allow network-bind (local unix-socket (subpath \"/tmp/srx-sock\")))")
+    );
     assert!(profile.contains("AGXDeviceUserClient"));
     assert!(profile.contains("com.apple.MTLCompilerService"));
     assert!(profile.contains("(allow file-read* file-write* (subpath \"/tmp/srx-metal\"))"));

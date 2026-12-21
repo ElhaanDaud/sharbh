@@ -399,7 +399,10 @@ fn extract_function_disasm<'a>(disasm: &'a str, name: &str) -> Result<Vec<&'a st
 #[cfg(any(unix, test))]
 fn extract_insn_mnemonic(line: &str) -> Option<&str> {
     let after_colon = line.split_once(':')?.1;
-    let mut tab_parts = after_colon.split('\t').map(str::trim).filter(|s| !s.is_empty());
+    let mut tab_parts = after_colon
+        .split('\t')
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     let first = tab_parts.next()?;
     let candidate = if first
         .split_whitespace()
@@ -417,10 +420,7 @@ fn line_calls_symbol(line: &str, sym: &str) -> bool {
     let Some(mnemonic) = extract_insn_mnemonic(line) else {
         return false;
     };
-    let is_call = matches!(
-        mnemonic,
-        "bl" | "b" | "call" | "callq" | "jmp" | "jmpq"
-    );
+    let is_call = matches!(mnemonic, "bl" | "b" | "call" | "callq" | "jmp" | "jmpq");
     if !is_call {
         return false;
     }

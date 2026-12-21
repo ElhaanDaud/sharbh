@@ -386,12 +386,26 @@ fn live_brand_tokens_validate_and_generated_rs_compiles() {
 fn g13_rgb565_and_c8_lut_quantization_passes_all_22_themes() {
     use srx_docgen::check::Severity;
     assert_eq!(pack_rgb565(Rgb8 { r: 0, g: 0, b: 0 }), 0x0000);
-    assert_eq!(pack_rgb565(Rgb8 { r: 255, g: 255, b: 255 }), 0xffff);
+    assert_eq!(
+        pack_rgb565(Rgb8 {
+            r: 255,
+            g: 255,
+            b: 255
+        }),
+        0xffff
+    );
     assert_eq!(pack_rgb565(Rgb8 { r: 255, g: 0, b: 0 }), 0xf800);
     assert_eq!(pack_rgb565(Rgb8 { r: 0, g: 255, b: 0 }), 0x07e0);
     assert_eq!(pack_rgb565(Rgb8 { r: 0, g: 0, b: 255 }), 0x001f);
     assert_eq!(unpack_rgb565(0x0000), Rgb8 { r: 0, g: 0, b: 0 });
-    assert_eq!(unpack_rgb565(0xffff), Rgb8 { r: 255, g: 255, b: 255 });
+    assert_eq!(
+        unpack_rgb565(0xffff),
+        Rgb8 {
+            r: 255,
+            g: 255,
+            b: 255
+        }
+    );
     assert_eq!(unpack_rgb565(0xf800), Rgb8 { r: 255, g: 0, b: 0 });
     assert_eq!(unpack_rgb565(0x07e0), Rgb8 { r: 0, g: 255, b: 0 });
     assert_eq!(unpack_rgb565(0x001f), Rgb8 { r: 0, g: 0, b: 255 });

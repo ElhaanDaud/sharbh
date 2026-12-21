@@ -174,7 +174,12 @@ impl LoopbackProxyTransport {
         self
     }
 
-    async fn send_http(&self, account: &AccountHandle, req: &LlmRequest, stream: bool) -> Result<(u16, String), LlmError> {
+    async fn send_http(
+        &self,
+        account: &AccountHandle,
+        req: &LlmRequest,
+        stream: bool,
+    ) -> Result<(u16, String), LlmError> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         if account.0.chars().any(|c| c == '\0' || c.is_control()) {
             return Err(LlmError::TransportFailed {
@@ -182,15 +187,16 @@ impl LoopbackProxyTransport {
             });
         }
         let addr = std::net::SocketAddr::new(
-            self.host.parse().map_err(|_| LlmError::NonLoopbackRejected {
-                endpoint: format!("{}:{}", self.host, self.port),
-            })?,
+            self.host
+                .parse()
+                .map_err(|_| LlmError::NonLoopbackRejected {
+                    endpoint: format!("{}:{}", self.host, self.port),
+                })?,
             self.port,
         );
-        let messages: serde_json::Value =
-            serde_json::from_str(&req.messages_json).unwrap_or_else(|_| {
-                serde_json::json!([{ "role": "user", "content": req.messages_json }])
-            });
+        let messages: serde_json::Value = serde_json::from_str(&req.messages_json).unwrap_or_else(
+            |_| serde_json::json!([{ "role": "user", "content": req.messages_json }]),
+        );
         let path = match self.protocol {
             WireProtocol::AnthropicMessages => "/v1/messages",
             WireProtocol::OpenAiChat | WireProtocol::SrxRaw => "/v1/chat/completions",
@@ -212,11 +218,12 @@ impl LoopbackProxyTransport {
             body.len(),
             account.0
         );
-        let mut sock = tokio::net::TcpStream::connect(addr)
-            .await
-            .map_err(|e| LlmError::TransportFailed {
-                detail: format!("connect {addr}: {e}"),
-            })?;
+        let mut sock =
+            tokio::net::TcpStream::connect(addr)
+                .await
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("connect {addr}: {e}"),
+                })?;
         sock.write_all(http_req.as_bytes())
             .await
             .map_err(|e| LlmError::TransportFailed {
@@ -226,9 +233,12 @@ impl LoopbackProxyTransport {
         let mut buf = [0u8; 4096];
         const MAX_BODY: usize = 4 * 1024 * 1024;
         loop {
-            let n = sock.read(&mut buf).await.map_err(|e| LlmError::TransportFailed {
-                detail: format!("read response: {e}"),
-            })?;
+            let n = sock
+                .read(&mut buf)
+                .await
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("read response: {e}"),
+                })?;
             if n == 0 {
                 break;
             }
@@ -348,9 +358,8 @@ impl LlmTransport for LoopbackProxyTransport {
                     break;
                 }
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(data) {
-                    if let Some(in_tok) = val
-                        .pointer("/usage/prompt_tokens")
-                        .and_then(|v| v.as_u64())
+                    if let Some(in_tok) =
+                        val.pointer("/usage/prompt_tokens").and_then(|v| v.as_u64())
                     {
                         usage.input_tokens = in_tok as u32;
                     }

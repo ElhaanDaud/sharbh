@@ -104,7 +104,9 @@ fn send_http_post(addr: &str, body: &[u8], receipt_hdr: &str) -> u16 {
 #[test]
 fn proxy_verifies_digest_and_blocks_replay() {
     let upstream = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("bind up: {e}"));
-    let up_addr = upstream.local_addr().unwrap_or_else(|e| panic!("addr: {e}"));
+    let up_addr = upstream
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr: {e}"));
     std::thread::spawn(move || {
         for conn in upstream.incoming().flatten() {
             let mut s = conn;

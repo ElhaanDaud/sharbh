@@ -842,10 +842,9 @@ fn collect_theme_blended_surfaces(theme: &ThemeResolved) -> Vec<(String, Rgb8)> 
     for prefix in ["add", "del", "change", "conflict", "hunk"] {
         let bg_key = format!("{prefix}_bg");
         let alpha_key = format!("{prefix}_bg_alpha");
-        if let (Some(dbg), Some(alpha)) = (
-            theme.diff.get(&bg_key),
-            theme.diff_alpha.get(&alpha_key),
-        ) {
+        if let (Some(dbg), Some(alpha)) =
+            (theme.diff.get(&bg_key), theme.diff_alpha.get(&alpha_key))
+        {
             surfaces.push((
                 format!("blend({bg_key})"),
                 blend_srgb(dbg.rgb, *alpha, bg_canvas.rgb),
@@ -853,10 +852,8 @@ fn collect_theme_blended_surfaces(theme: &ThemeResolved) -> Vec<(String, Rgb8)> 
         }
         let wbg_key = format!("{prefix}_word_bg");
         let wa_key = format!("{prefix}_word_bg_alpha");
-        if let (Some(wbg), Some(alpha)) = (
-            theme.diff.get(&wbg_key),
-            theme.diff_alpha.get(&wa_key),
-        ) {
+        if let (Some(wbg), Some(alpha)) = (theme.diff.get(&wbg_key), theme.diff_alpha.get(&wa_key))
+        {
             surfaces.push((
                 format!("blend({wbg_key})"),
                 blend_srgb(wbg.rgb, *alpha, bg_canvas.rgb),
@@ -1093,10 +1090,7 @@ pub fn audit_sbc_quantized_tokens(tokens: &BrandTokens) -> Result<SbcQuantReport
         }
         let roundtripped = map_theme_colors(orig_theme, |rgb| {
             let idx = lut.index_of(rgb).ok_or_else(|| {
-                format!(
-                    "theme={slug} color {} missing from C8 LUT",
-                    rgb.to_hex()
-                )
+                format!("theme={slug} color {} missing from C8 LUT", rgb.to_hex())
             })?;
             lut.entries
                 .get(idx as usize)

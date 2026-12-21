@@ -237,9 +237,7 @@ async fn run_status(args: &[String], as_json: bool) -> ExitCode {
 }
 
 fn run_bench_pipe(args: &[String]) -> Result<(), String> {
-    use srx_llm::{
-        LeaseRevoke, LlmError, WorkerInferReq, WorkerPipeClient,
-    };
+    use srx_llm::{LeaseRevoke, LlmError, WorkerInferReq, WorkerPipeClient};
     use std::io::{BufRead, Write};
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
@@ -496,8 +494,8 @@ mod serve_impl {
         CMD_LLM_DOCTOR_LOCAL, CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT, CMD_LLM_POOL_SYNC,
         CMD_LLM_REGISTER, CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
         CMD_PRESSURE_UPDATE, CMD_SUP_SPAWN_LLAMA, CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER,
-        CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM,
-        CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
+        CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_LEASE_REVOKE,
+        CMD_WORKER_LOAD,
     };
     use srx_proto::{
         ComputeReceiptDto, DoctorLocalResponse, ErrorPayload, FrameFlags, LlmInferChunk,

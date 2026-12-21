@@ -20,9 +20,8 @@ fn blanket_contract_split_envelope() {
     assert!(parsed_schema["properties"]["tool"].is_object());
     assert!(parsed_schema["properties"]["count"].is_object());
 
-    let valid = format!(
-        "reasoning prefix\n{TOOL_ENVELOPE_DELIM}\n{{\"tool\":\"read\",\"count\":2}}"
-    );
+    let valid =
+        format!("reasoning prefix\n{TOOL_ENVELOPE_DELIM}\n{{\"tool\":\"read\",\"count\":2}}");
     let (head, tail) = split_tool_envelope(&valid).unwrap_or_else(|e| panic!("split: {e}"));
     assert!(head.contains("reasoning prefix"));
     let call: SampleToolCall =

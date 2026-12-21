@@ -492,11 +492,7 @@ impl RcpspScheduler {
             }
         }
 
-        let makespan_ticks = scheduled
-            .iter()
-            .map(|t| t.finish_tick)
-            .max()
-            .unwrap_or(0);
+        let makespan_ticks = scheduled.iter().map(|t| t.finish_tick).max().unwrap_or(0);
         let waves = wave_map.into_values().collect();
         Ok(RcpspSchedule {
             makespan_ticks,
@@ -579,9 +575,7 @@ impl QuorumSensor {
             return Ok(QuorumVerdict::Pending {
                 top_support_bps: 0,
                 voter_count: eligible_voters,
-                reason: format!(
-                    "insufficient eligible voters ({eligible_voters} < {min_voters})"
-                ),
+                reason: format!("insufficient eligible voters ({eligible_voters} < {min_voters})"),
             });
         }
 
@@ -597,9 +591,8 @@ impl QuorumSensor {
             }
         }
 
-        let support_bps =
-            u32::try_from(u128::from(top_weight) * 10_000 / u128::from(total_weight))
-                .unwrap_or(10_000);
+        let support_bps = u32::try_from(u128::from(top_weight) * 10_000 / u128::from(total_weight))
+            .unwrap_or(10_000);
         if top_digests.len() > 1 {
             return Ok(QuorumVerdict::Pending {
                 top_support_bps: support_bps,
@@ -827,7 +820,8 @@ impl Ucb1Router {
             let score = mean + bonus;
             let finite_score = if score.is_finite() { score } else { 0.0 };
             if finite_score > best_score
-                || ((finite_score - best_score).abs() <= f64::EPSILON && arm.arm_id.as_str() < best_id)
+                || ((finite_score - best_score).abs() <= f64::EPSILON
+                    && arm.arm_id.as_str() < best_id)
             {
                 best_score = finite_score;
                 best_id = arm.arm_id.as_str();
@@ -897,9 +891,10 @@ impl AbcBudgetAllocator {
             }
         }
 
-        let cold_audit_reserve_micro_usd =
-            u64::try_from((u128::from(total_budget_micro_usd) * u128::from(cold_audit_reserve_pct)).div_ceil(100))
-                .unwrap_or(total_budget_micro_usd);
+        let cold_audit_reserve_micro_usd = u64::try_from(
+            (u128::from(total_budget_micro_usd) * u128::from(cold_audit_reserve_pct)).div_ceil(100),
+        )
+        .unwrap_or(total_budget_micro_usd);
         let work_pool = total_budget_micro_usd.saturating_sub(cold_audit_reserve_micro_usd);
 
         let mut active: Vec<&AbcFoodSource> = Vec::new();

@@ -240,7 +240,10 @@ fn cmd_sbc_check(args: &[String]) -> ExitCode {
             rgb565_errors += 1;
             eprintln!("rgb565 {}:{} [{}] {}", d.file, d.line, d.code, d.message);
         } else {
-            eprintln!("WARN rgb565 {}:{} [{}] {}", d.file, d.line, d.code, d.message);
+            eprintln!(
+                "WARN rgb565 {}:{} [{}] {}",
+                d.file, d.line, d.code, d.message
+            );
         }
     }
     for d in &report.c8_diagnostics {
@@ -252,9 +255,7 @@ fn cmd_sbc_check(args: &[String]) -> ExitCode {
         }
     }
     if rgb565_errors > 0 || c8_errors > 0 {
-        eprintln!(
-            "FAIL: G13 sbc-check found rgb565_errors={rgb565_errors} c8_errors={c8_errors}."
-        );
+        eprintln!("FAIL: G13 sbc-check found rgb565_errors={rgb565_errors} c8_errors={c8_errors}.");
         return ExitCode::FAILURE;
     }
     println!(

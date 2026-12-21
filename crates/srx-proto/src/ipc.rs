@@ -392,10 +392,7 @@ impl LocalRpcClient {
     }
 
     /// Sets the socket read timeout on the underlying Unix stream.
-    pub fn set_read_timeout(
-        &self,
-        timeout: Option<std::time::Duration>,
-    ) -> Result<(), ProtoError> {
+    pub fn set_read_timeout(&self, timeout: Option<std::time::Duration>) -> Result<(), ProtoError> {
         self.stream
             .set_read_timeout(timeout)
             .map_err(|e| ProtoError::Io(e.to_string()))
@@ -430,7 +427,10 @@ impl LocalRpcClient {
                 Ok(n) => {
                     pos = pos.saturating_add(n);
                 }
-                Err(e) if pos == 0 && matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                Err(e)
+                    if pos == 0
+                        && matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) =>
+                {
                     return Ok(None);
                 }
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,

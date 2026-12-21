@@ -569,9 +569,7 @@ impl LlmRouter {
                 );
                 break;
             }
-            let class = candidate
-                .is_local
-                .then_some(RuntimeClass::SupervisedAirgap);
+            let class = candidate.is_local.then_some(RuntimeClass::SupervisedAirgap);
             if let Err(err) = gate.check_remote_allowed(effective_intent, class) {
                 set_root_error(&mut last_root_error, err);
                 continue;

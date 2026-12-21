@@ -290,8 +290,11 @@ mod darwin_proc {
         }
         let pid_cap = (needed as usize / core::mem::size_of::<libc::c_int>()).saturating_add(64);
         let mut pids = vec![0 as libc::c_int; pid_cap];
-        let pid_buf_bytes =
-            i32::try_from(pids.len().saturating_mul(core::mem::size_of::<libc::c_int>())).ok()?;
+        let pid_buf_bytes = i32::try_from(
+            pids.len()
+                .saturating_mul(core::mem::size_of::<libc::c_int>()),
+        )
+        .ok()?;
         // SAFETY: `pids` is valid writable storage of size `pid_buf_bytes`.
         #[allow(unsafe_code)]
         let filled = unsafe {
@@ -462,9 +465,7 @@ impl MappedWeightFile {
             ));
         }
         if st.st_size <= 0 {
-            return Err(SandboxSysError::SpawnFailed(
-                "weight file is empty".into(),
-            ));
+            return Err(SandboxSysError::SpawnFailed("weight file is empty".into()));
         }
         let len = usize::try_from(st.st_size)
             .map_err(|_| SandboxSysError::SpawnFailed("weight file exceeds usize".into()))?;

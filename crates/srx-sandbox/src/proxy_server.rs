@@ -16,7 +16,9 @@ use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256};
 use serde::Deserialize;
-use srx_policy::{ContentDigest, DeclassificationReceipt, ScrubStatus, verify_declassification_receipt};
+use srx_policy::{
+    ContentDigest, DeclassificationReceipt, ScrubStatus, verify_declassification_receipt,
+};
 use srx_proto::{EgressTier, SessionId};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -136,7 +138,9 @@ pub fn parse_upstream_loopback_addr(raw: &str) -> Result<SocketAddr, SandboxErro
         ));
     }
     let addr: SocketAddr = authority.parse().map_err(|_| {
-        SandboxError::PolicyDenied("upstream_base_url must be 127.0.0.1:<port> or [::1]:<port>".into())
+        SandboxError::PolicyDenied(
+            "upstream_base_url must be 127.0.0.1:<port> or [::1]:<port>".into(),
+        )
     })?;
     if !addr.ip().is_loopback() || addr.port() == 0 {
         return Err(SandboxError::PolicyDenied(
@@ -279,7 +283,11 @@ async fn handle_proxy_request(
     let mut header_vec: Vec<(String, String)> = parts
         .headers
         .iter()
-        .filter_map(|(k, v)| v.to_str().ok().map(|s| (k.as_str().to_owned(), s.to_owned())))
+        .filter_map(|(k, v)| {
+            v.to_str()
+                .ok()
+                .map(|s| (k.as_str().to_owned(), s.to_owned()))
+        })
         .collect();
 
     if let Err(err) =
@@ -311,7 +319,10 @@ async fn handle_proxy_request(
         &state.consumed,
         now_ns,
     ) {
-        return Ok(full_status_response(StatusCode::FORBIDDEN, &err.to_string()));
+        return Ok(full_status_response(
+            StatusCode::FORBIDDEN,
+            &err.to_string(),
+        ));
     }
 
     let stream = match tokio::net::TcpStream::connect(state.upstream).await {
@@ -379,7 +390,8 @@ pub async fn run_loopback_proxy(
     on_bound: impl FnOnce(SocketAddr),
 ) -> Result<(), SandboxError> {
     let upstream = parse_upstream_loopback_addr(&run_cfg.upstream_base_url)?;
-    let listener = ScopedProxySupervisor::bind_loopback(SocketAddr::from(([127, 0, 0, 1], 0))).await?;
+    let listener =
+        ScopedProxySupervisor::bind_loopback(SocketAddr::from(([127, 0, 0, 1], 0))).await?;
     let local_addr = listener
         .local_addr()
         .map_err(|e| SandboxError::HelperSpawnFailed(format!("proxy local_addr failed: {e}")))?;

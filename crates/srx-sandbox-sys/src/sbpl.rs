@@ -90,7 +90,9 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
     if let Some(dir) = &cfg.metal_cache_dir {
         for variant in expand_canonical_variants(dir) {
             let escaped = escape_sbpl_string(&variant);
-            lines.push(format!("(allow file-read* file-write* (subpath \"{escaped}\"))"));
+            lines.push(format!(
+                "(allow file-read* file-write* (subpath \"{escaped}\"))"
+            ));
         }
     }
 

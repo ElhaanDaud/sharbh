@@ -2,9 +2,7 @@
 
 #![cfg(feature = "local-infer")]
 
-use srx_llm::ipc::{
-    WorkerPipeClient, WorkerRequest, decode_worker_request, encode_worker_request,
-};
+use srx_llm::ipc::{WorkerPipeClient, WorkerRequest, decode_worker_request, encode_worker_request};
 use srx_llm::{GrammarConstraint, LeaseRevoke, LlmError, ModelIntent, WorkerInferReq};
 use srx_proto::{MAX_GRAMMAR_BYTES, MAX_WORKER_PROMPT_BYTES, StreamSeqTracker};
 use std::io::{Read, Write};
@@ -20,7 +18,10 @@ fn spawn_local_worker() -> (std::process::Child, WorkerPipeClient) {
         .spawn()
         .unwrap_or_else(|e| panic!("spawn srx-llm-local: {e}"));
 
-    let mut child_stdin = child.stdin.take().unwrap_or_else(|| panic!("missing stdin"));
+    let mut child_stdin = child
+        .stdin
+        .take()
+        .unwrap_or_else(|| panic!("missing stdin"));
     let mut child_stdout = child
         .stdout
         .take()
@@ -65,7 +66,10 @@ fn spawn_local_worker() -> (std::process::Child, WorkerPipeClient) {
         }
     });
 
-    (child, WorkerPipeClient::new(from_worker_async, to_worker_async))
+    (
+        child,
+        WorkerPipeClient::new(from_worker_async, to_worker_async),
+    )
 }
 
 // T-INF-12: Max-size 4 MiB prompt + mid-stream Cancel completes <= 50 ms without duplicate terminal frames.
@@ -168,7 +172,13 @@ async fn prompt_too_large_above_cap() {
         Err(LlmError::PromptTooLarge { .. })
     ));
     assert!(matches!(
-        encode_worker_request(2, 0, &WorkerRequest::Infer { req: over_prompt.clone() }),
+        encode_worker_request(
+            2,
+            0,
+            &WorkerRequest::Infer {
+                req: over_prompt.clone()
+            }
+        ),
         Err(LlmError::PromptTooLarge { .. })
     ));
 
@@ -249,7 +259,10 @@ fn e2e_bench_pipe_real_srx_llm_local_binary() {
         .spawn()
         .unwrap_or_else(|e| panic!("spawn srx-llm bench-pipe: {e}"));
 
-    let mut stdin = child.stdin.take().unwrap_or_else(|| panic!("missing stdin"));
+    let mut stdin = child
+        .stdin
+        .take()
+        .unwrap_or_else(|| panic!("missing stdin"));
     let stdout = child
         .stdout
         .take()
@@ -301,11 +314,7 @@ fn e2e_bench_pipe_real_srx_llm_local_binary() {
         text.contains("<<<SRX_TOOL_JSON>>>{\"ok\":true}"),
         "missing split envelope in infer text: {text}"
     );
-    assert_eq!(
-        replies[2]["ok"], true,
-        "soft_unload failed: {}",
-        replies[2]
-    );
+    assert_eq!(replies[2]["ok"], true, "soft_unload failed: {}", replies[2]);
     assert!(
         replies[2]["soft_unload_ms"]
             .as_f64()
@@ -365,10 +374,7 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
         decode_handshake_msg(&buf).unwrap_or_else(|e| panic!("decode hs: {e}"))
     }
 
-    async fn write_hs<T: serde::Serialize>(
-        stream: &mut tokio::net::unix::OwnedWriteHalf,
-        msg: &T,
-    ) {
+    async fn write_hs<T: serde::Serialize>(stream: &mut tokio::net::unix::OwnedWriteHalf, msg: &T) {
         let bytes = encode_handshake_msg(msg).unwrap_or_else(|e| panic!("encode hs: {e}"));
         stream
             .write_all(&bytes)
@@ -395,7 +401,11 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
         }
         let mut frame = vec![0u8; total];
         frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
-        if reader.read_exact(&mut frame[FRAME_HEADER_LEN..]).await.is_err() {
+        if reader
+            .read_exact(&mut frame[FRAME_HEADER_LEN..])
+            .await
+            .is_err()
+        {
             return None;
         }
         let (fhdr, env) = decode_worker_frame(&frame, seq).ok()?;
@@ -598,7 +608,8 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
                             let Ok(hdr) = decode_worker_frame_header(&hdr_buf) else {
                                 break;
                             };
-                            let Some(total) = FRAME_HEADER_LEN.checked_add(hdr.payload_len as usize)
+                            let Some(total) =
+                                FRAME_HEADER_LEN.checked_add(hdr.payload_len as usize)
                             else {
                                 break;
                             };
@@ -649,7 +660,9 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
                         ))
                         .await;
                 }
-                CMD_WORKER_LOAD | CMD_WORKER_INFER | CMD_WORKER_CANCEL
+                CMD_WORKER_LOAD
+                | CMD_WORKER_INFER
+                | CMD_WORKER_CANCEL
                 | CMD_WORKER_LEASE_REVOKE => {
                     if env.kind == CMD_WORKER_CANCEL {
                         cancel_count_bg.fetch_add(1, Ordering::AcqRel);
@@ -866,8 +879,7 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
             .unwrap_or_else(|| panic!("cancel flow channel closed"));
         if ev.kind == CMD_LLM_CANCEL {
             assert!(!fl.contains(FrameFlags::ERROR));
-            let val: serde_json::Value =
-                serde_json::from_slice(&ev.body_bytes).unwrap_or_default();
+            let val: serde_json::Value = serde_json::from_slice(&ev.body_bytes).unwrap_or_default();
             assert_eq!(val["cancelled"], true, "expected cancelled=true, got {val}");
             saw_cancel_ack = true;
         } else if ev.kind == CMD_LLM_INFER && fl.contains(FrameFlags::ERROR) {
@@ -883,11 +895,11 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
         "expected CMD_WORKER_CANCEL forwarded to srx-llm-local"
     );
     assert!(
-        local_child_slot
-            .lock()
-            .await
-            .as_mut()
-            .is_some_and(|c| c.try_wait().ok().flatten().is_none()),
+        local_child_slot.lock().await.as_mut().is_some_and(|c| c
+            .try_wait()
+            .ok()
+            .flatten()
+            .is_none()),
         "srx-llm-local should remain alive after stream cancel"
     );
 
@@ -934,10 +946,8 @@ fn write_tiny_real_llama_gguf(path: &std::path::Path) {
     while vocab.len() < VOCAB {
         vocab.push(format!("x{}", vocab.len()));
     }
-    let vocab_vals: Vec<gguf_file::Value> = vocab
-        .into_iter()
-        .map(gguf_file::Value::String)
-        .collect();
+    let vocab_vals: Vec<gguf_file::Value> =
+        vocab.into_iter().map(gguf_file::Value::String).collect();
     let token_types: Vec<gguf_file::Value> = (0..VOCAB)
         .map(|i| gguf_file::Value::I32(if i < 2 { 3 } else { 1 }))
         .collect();
@@ -947,13 +957,19 @@ fn write_tiny_real_llama_gguf(path: &std::path::Path) {
             "general.architecture",
             gguf_file::Value::String("llama".to_owned()),
         ),
-        ("llama.attention.head_count", gguf_file::Value::U32(HEADS as u32)),
+        (
+            "llama.attention.head_count",
+            gguf_file::Value::U32(HEADS as u32),
+        ),
         (
             "llama.attention.head_count_kv",
             gguf_file::Value::U32(KV_HEADS as u32),
         ),
         ("llama.block_count", gguf_file::Value::U32(1)),
-        ("llama.embedding_length", gguf_file::Value::U32(HIDDEN as u32)),
+        (
+            "llama.embedding_length",
+            gguf_file::Value::U32(HIDDEN as u32),
+        ),
         (
             "llama.rope.dimension_count",
             gguf_file::Value::U32(ROPE_DIM as u32),
@@ -1012,8 +1028,7 @@ fn write_tiny_real_llama_gguf(path: &std::path::Path) {
         ("blk.0.ffn_up.weight", det_tensor(INTER, HIDDEN, 0.8)),
         ("blk.0.ffn_down.weight", det_tensor(HIDDEN, INTER, 0.9)),
     ];
-    let tensor_refs: Vec<(&str, &QTensor)> =
-        named_tensors.iter().map(|(k, v)| (*k, v)).collect();
+    let tensor_refs: Vec<(&str, &QTensor)> = named_tensors.iter().map(|(k, v)| (*k, v)).collect();
 
     let mut file =
         std::fs::File::create(path).unwrap_or_else(|e| panic!("create {}: {e}", path.display()));

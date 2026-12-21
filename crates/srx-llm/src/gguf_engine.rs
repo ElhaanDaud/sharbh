@@ -178,37 +178,35 @@ impl LoadedGgufModel {
         parser_factory.quiet();
 
         let device = select_device();
-        let model = match arch.as_str() {
-            "llama" | "mistral" => {
-                let w = quantized_llama::ModelWeights::from_gguf(ct, &mut file, &device).map_err(
-                    |e| LlmError::TransportFailed {
-                        detail: format!("load llama gguf weights: {e}"),
-                    },
-                )?;
-                QuantizedModel::Llama(w)
-            }
-            "qwen2" => {
-                let w = quantized_qwen2::ModelWeights::from_gguf(ct, &mut file, &device).map_err(
-                    |e| LlmError::TransportFailed {
-                        detail: format!("load qwen2 gguf weights: {e}"),
-                    },
-                )?;
-                QuantizedModel::Qwen2(w)
-            }
-            "qwen3" => {
-                let w = quantized_qwen3::ModelWeights::from_gguf(ct, &mut file, &device).map_err(
-                    |e| LlmError::TransportFailed {
-                        detail: format!("load qwen3 gguf weights: {e}"),
-                    },
-                )?;
-                QuantizedModel::Qwen3(w)
-            }
-            other => {
-                return Err(LlmError::TransportFailed {
-                    detail: format!("unsupported GGUF architecture: {other}"),
-                });
-            }
-        };
+        let model =
+            match arch.as_str() {
+                "llama" | "mistral" => {
+                    let w = quantized_llama::ModelWeights::from_gguf(ct, &mut file, &device)
+                        .map_err(|e| LlmError::TransportFailed {
+                            detail: format!("load llama gguf weights: {e}"),
+                        })?;
+                    QuantizedModel::Llama(w)
+                }
+                "qwen2" => {
+                    let w = quantized_qwen2::ModelWeights::from_gguf(ct, &mut file, &device)
+                        .map_err(|e| LlmError::TransportFailed {
+                            detail: format!("load qwen2 gguf weights: {e}"),
+                        })?;
+                    QuantizedModel::Qwen2(w)
+                }
+                "qwen3" => {
+                    let w = quantized_qwen3::ModelWeights::from_gguf(ct, &mut file, &device)
+                        .map_err(|e| LlmError::TransportFailed {
+                            detail: format!("load qwen3 gguf weights: {e}"),
+                        })?;
+                    QuantizedModel::Qwen3(w)
+                }
+                other => {
+                    return Err(LlmError::TransportFailed {
+                        detail: format!("unsupported GGUF architecture: {other}"),
+                    });
+                }
+            };
 
         Ok(Self {
             arch,
@@ -390,7 +388,11 @@ impl LoadedGgufModel {
         Ok(())
     }
 
-    fn forward_last_logits(&mut self, tokens: &[u32], index_pos: usize) -> Result<Tensor, LlmError> {
+    fn forward_last_logits(
+        &mut self,
+        tokens: &[u32],
+        index_pos: usize,
+    ) -> Result<Tensor, LlmError> {
         let input = Tensor::new(tokens, &self.device)
             .and_then(|t| t.unsqueeze(0))
             .map_err(|e| LlmError::TransportFailed {
@@ -407,8 +409,7 @@ impl LoadedGgufModel {
                 let s_len = out.dim(1).map_err(|e| LlmError::TransportFailed {
                     detail: format!("read seq dim: {e}"),
                 })?;
-                out.get(0)
-                    .and_then(|t| t.get(s_len.saturating_sub(1)))
+                out.get(0).and_then(|t| t.get(s_len.saturating_sub(1)))
             }
             [_b, _vocab] => out.get(0),
             [_vocab] => Ok(out),

@@ -53,11 +53,12 @@ pub struct AgentIpcClient {
 impl AgentIpcClient {
     /// Connects to `sock_path`, completes the 3-step `SocketPlane::Worker` handshake, and starts I/O tasks.
     pub async fn connect(sock_path: PathBuf) -> Result<Self, AgentError> {
-        let stream = UnixStream::connect(&sock_path)
-            .await
-            .map_err(|e| AgentError::TransportFailed {
-                detail: format!("connect {}: {e}", sock_path.display()),
-            })?;
+        let stream =
+            UnixStream::connect(&sock_path)
+                .await
+                .map_err(|e| AgentError::TransportFailed {
+                    detail: format!("connect {}: {e}", sock_path.display()),
+                })?;
         let (mut reader, mut writer) = stream.into_split();
 
         let hello = ClientHello {
@@ -119,7 +120,11 @@ impl AgentIpcClient {
                 }
                 let mut frame = vec![0u8; total_len];
                 frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
-                if reader.read_exact(&mut frame[FRAME_HEADER_LEN..]).await.is_err() {
+                if reader
+                    .read_exact(&mut frame[FRAME_HEADER_LEN..])
+                    .await
+                    .is_err()
+                {
                     break;
                 }
                 let Ok((fhdr, env)) = decode_worker_frame(&frame, &mut recv_seq) else {
@@ -137,17 +142,21 @@ impl AgentIpcClient {
                     let detail = serde_json::from_slice::<ErrorPayload>(&env.body_bytes)
                         .map(|e| format!("{}: {}", e.code, e.message))
                         .unwrap_or_else(|_| String::from_utf8_lossy(&env.body_bytes).into_owned());
-                    let tx_opt = pending_reader.lock().ok().and_then(|mut g| g.remove(&req_id));
+                    let tx_opt = pending_reader
+                        .lock()
+                        .ok()
+                        .and_then(|mut g| g.remove(&req_id));
                     if let Some(tx) = tx_opt {
                         let _ = tx.send(Err(AgentError::TransportFailed { detail })).await;
                     }
                     continue;
                 }
-                let decoded = serde_json::from_slice::<LlmInferChunk>(&env.body_bytes).map_err(|e| {
-                    AgentError::TransportFailed {
-                        detail: format!("decode LlmInferChunk: {e}"),
-                    }
-                });
+                let decoded =
+                    serde_json::from_slice::<LlmInferChunk>(&env.body_bytes).map_err(|e| {
+                        AgentError::TransportFailed {
+                            detail: format!("decode LlmInferChunk: {e}"),
+                        }
+                    });
                 let is_done = decoded.as_ref().is_ok_and(|c| c.chunk.done) || decoded.is_err();
                 let tx_opt = pending_reader.lock().ok().and_then(|mut g| {
                     if is_done {

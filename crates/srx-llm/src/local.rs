@@ -14,11 +14,11 @@ use srx_llm::{
     CancelToken, GrammarConstraint, LeaseRevokeAck, LlmError, ModelIntent, StreamChunk,
     WorkerInferReq,
 };
+use srx_proto::StreamSeqTracker;
 use srx_proto::rpc_kind::{
     CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_INFER, CMD_WORKER_LEASE_REVOKE,
     CMD_WORKER_LOAD,
 };
-use srx_proto::StreamSeqTracker;
 use srx_sandbox::MappedWeightFile;
 use std::collections::HashMap;
 use std::path::Path;
@@ -32,7 +32,10 @@ const TOOL_ENVELOPE_DELIM: &str = "<<<SRX_TOOL_JSON>>>";
 
 /// First-party trait seam wrapping a local inference backend (future `mistralrs-core` / pure-Rust engine).
 trait LocalInferEngine: Send + Sync + 'static {
-    fn compile_grammar(&self, grammar: &GrammarConstraint) -> Result<Option<TopLevelGrammar>, LlmError>;
+    fn compile_grammar(
+        &self,
+        grammar: &GrammarConstraint,
+    ) -> Result<Option<TopLevelGrammar>, LlmError>;
     fn generate_tokens(&self, req: &WorkerInferReq) -> Vec<String>;
 }
 
@@ -55,10 +58,7 @@ impl LocalInferEngine for LocalStubEngine {
             }
             GrammarConstraint::Ebnf(_) => "ok".to_owned(),
         };
-        let mut tokens = vec![
-            format!("local({}) ", req.model_label),
-            "ready ".to_owned(),
-        ];
+        let mut tokens = vec![format!("local({}) ", req.model_label), "ready ".to_owned()];
         // Emit bounded deterministic chunks so `Cancel` preempts cleanly within <= 50 ms.
         let steps = req.max_tokens.clamp(1, 32) as usize;
         for i in 0..steps {
@@ -120,7 +120,10 @@ async fn main() -> ExitCode {
         let mut send_seq = 0u64;
         while let Some(msg) = out_rx.recv().await {
             let Ok(frame) = encode_worker_event(msg.kind, msg.req_id, send_seq, &msg.event) else {
-                eprintln!("srx-llm-local: failed to encode frame kind={:#06x}", msg.kind);
+                eprintln!(
+                    "srx-llm-local: failed to encode frame kind={:#06x}",
+                    msg.kind
+                );
                 break;
             };
             if out.write_all(&frame).await.is_err() || out.flush().await.is_err() {
@@ -186,10 +189,9 @@ async fn main() -> ExitCode {
                             }
                         };
                         let model_buf = p.to_path_buf();
-                        let loaded_res = tokio::task::spawn_blocking(move || {
-                            LoadedGgufModel::load(&model_buf)
-                        })
-                        .await;
+                        let loaded_res =
+                            tokio::task::spawn_blocking(move || LoadedGgufModel::load(&model_buf))
+                                .await;
                         match loaded_res {
                             Ok(Ok(model)) => {
                                 let mib = (model.weight_bytes / (1024 * 1024)).max(1) as u32;
@@ -206,7 +208,10 @@ async fn main() -> ExitCode {
                                 mib
                             }
                             Ok(Err(err)) => {
-                                eprintln!("srx-llm-local: gguf load failed for {}: {err}", p.display());
+                                eprintln!(
+                                    "srx-llm-local: gguf load failed for {}: {err}",
+                                    p.display()
+                                );
                                 if let Ok(mut g) = st.loaded_model.lock() {
                                     *g = None;
                                 }
@@ -252,7 +257,10 @@ async fn main() -> ExitCode {
                                     mib
                                 }
                                 Err(err) => {
-                                    eprintln!("srx-llm-local: mmap failed for {}: {err}", p.display());
+                                    eprintln!(
+                                        "srx-llm-local: mmap failed for {}: {err}",
+                                        p.display()
+                                    );
                                     st.send(
                                         CMD_WORKER_LOAD,
                                         Some(req_id),
@@ -387,11 +395,8 @@ async fn main() -> ExitCode {
                 }
 
                 tokio::spawn(async move {
-                    let has_real_model = st
-                        .loaded_model
-                        .lock()
-                        .map(|g| g.is_some())
-                        .unwrap_or(false);
+                    let has_real_model =
+                        st.loaded_model.lock().map(|g| g.is_some()).unwrap_or(false);
                     if has_real_model {
                         let (chunk_tx, mut chunk_rx) = mpsc::channel::<StreamChunk>(32);
                         let model_arc = Arc::clone(&st.loaded_model);
@@ -454,10 +459,9 @@ async fn main() -> ExitCode {
                                     "grammar_rejected".to_owned(),
                                     "grammar rejected by llguidance".to_owned(),
                                 ),
-                                Ok(Err(LlmError::StreamCancelled)) => (
-                                    "stream_cancelled".to_owned(),
-                                    "stream cancelled".to_owned(),
-                                ),
+                                Ok(Err(LlmError::StreamCancelled)) => {
+                                    ("stream_cancelled".to_owned(), "stream cancelled".to_owned())
+                                }
                                 Ok(Err(err)) => ("llm_unavailable".to_owned(), err.to_string()),
                                 Err(join_err) => {
                                     ("llm_unavailable".to_owned(), join_err.to_string())
