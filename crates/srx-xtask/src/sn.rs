@@ -4,6 +4,7 @@
 
 use crate::sha256::sha256_file;
 use std::collections::BTreeSet;
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -41,21 +42,21 @@ const PROBE_SPECS: [ProbeSpec<'static>; 3] = [
         submodule: "shulni",
         sn_rel: "shulni/crates/srx-sn/probes/blood/main.sn",
         c_rel: "shulni/crates/srx-sn/probes/blood/baseline.c",
-        standalone_define: "-DSRX_BLOOD_STANDALONE",
+        standalone_define: "SRX_BLOOD_STANDALONE",
     },
     ProbeSpec {
         name: "sbc",
         submodule: "prangri",
         sn_rel: "prangri/probes/sbc/main.sn",
         c_rel: "prangri/probes/sbc/main.c",
-        standalone_define: "-DSRX_SBC_STANDALONE",
+        standalone_define: "SRX_SBC_STANDALONE",
     },
     ProbeSpec {
         name: "rp2350",
         submodule: "shulni",
         sn_rel: "shulni/crates/srx-sn/probes/rp2350/main.sn",
         c_rel: "shulni/crates/srx-sn/probes/rp2350/spsc_harness.c",
-        standalone_define: "-DSRX_RP2350_STANDALONE",
+        standalone_define: "SRX_RP2350_STANDALONE",
     },
 ];
 
@@ -228,13 +229,13 @@ fn run_probe(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
-    let cc = detect_host_c11()?;
+    let tc = C11Toolchain::detect()?;
     let tmp_root = repo_root.join("target/sn-probe-tmp");
     let _ = fs::remove_dir_all(&tmp_root);
     fs::create_dir_all(&tmp_root)
         .map_err(|e| format!("Failed creating '{}': {e}", tmp_root.display()))?;
 
-    let result = run_host_probes(repo_root, &sn_bin, &cc, &tmp_root);
+    let result = run_host_probes(repo_root, &sn_bin, &tc, &tmp_root);
     let _ = fs::remove_dir_all(&tmp_root);
     result?;
 
@@ -257,7 +258,7 @@ fn run_probe(repo_root: &Path) -> Result<(), String> {
 fn run_host_probes(
     repo_root: &Path,
     sn_bin: &Path,
-    cc: &str,
+    tc: &C11Toolchain,
     tmp_root: &Path,
 ) -> Result<(), String> {
     for spec in &PROBE_SPECS {
@@ -282,22 +283,16 @@ fn run_host_probes(
         )?;
 
         let emitted_c = out_dir.join("main.c");
-        let emitted_o = out_dir.join("main.o");
-        run_cmd(
-            Command::new(cc)
-                .args([
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-I",
-                ])
-                .arg(&abi_dir)
-                .args(["-c"])
-                .arg(&emitted_c)
-                .args(["-o"])
-                .arg(&emitted_o),
-            &format!("{cc} compile emitted C11 for {}", spec.name),
+        let emitted_o = out_dir.join(format!("main.{}", tc.obj_ext()));
+        tc.compile_obj(
+            &abi_dir,
+            &emitted_c,
+            &emitted_o,
+            false,
+            false,
+            SanMode::None,
+            false,
+            &format!("{} compile emitted C11 for {}", tc.bin, spec.name),
         )?;
 
         let smoke_bin = probe_dir.join(format!(
@@ -305,19 +300,16 @@ fn run_host_probes(
             spec.name,
             std::env::consts::EXE_SUFFIX
         ));
-        run_cmd(
-            Command::new(cc)
-                .args([
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    spec.standalone_define,
-                ])
-                .arg(&c_path)
-                .args(["-o"])
-                .arg(&smoke_bin),
-            &format!("{cc} compile host smoke binary for {}", spec.name),
+        tc.compile_and_link(
+            &probe_dir,
+            None,
+            &[spec.standalone_define],
+            &[&c_path],
+            &smoke_bin,
+            false,
+            false,
+            SanMode::None,
+            &format!("{} compile host smoke binary for {}", tc.bin, spec.name),
         )?;
         run_cmd(
             &mut Command::new(&smoke_bin),
@@ -376,13 +368,13 @@ fn run_parity_lint(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
-    let cc = detect_host_c11()?;
+    let tc = C11Toolchain::detect()?;
     let tmp_root = repo_root.join("target/sn-parity-lint-tmp");
     let _ = fs::remove_dir_all(&tmp_root);
     fs::create_dir_all(&tmp_root)
         .map_err(|e| format!("Failed creating '{}': {e}", tmp_root.display()))?;
 
-    let result = run_parity_lint_inner(repo_root, &rust_bin, &sn_bin, &cc, version, &tmp_root);
+    let result = run_parity_lint_inner(repo_root, &rust_bin, &sn_bin, &tc, version, &tmp_root);
     let _ = fs::remove_dir_all(&tmp_root);
     result
 }
@@ -391,7 +383,7 @@ fn run_parity_lint_inner(
     repo_root: &Path,
     rust_bin: &Path,
     sn_bin: &Path,
-    cc: &str,
+    tc: &C11Toolchain,
     version: &str,
     tmp_root: &Path,
 ) -> Result<(), String> {
@@ -443,26 +435,18 @@ fn run_parity_lint_inner(
     }
 
     let canary_bin = tmp_root.join(format!("srx-lint-sn{}", std::env::consts::EXE_SUFFIX));
-    let ver_define = format!("-DSRX_LINT_VERSION=\"{version}\"");
-    run_cmd(
-        Command::new(cc)
-            .args([
-                "-std=c11",
-                "-pedantic-errors",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-ffp-contract=off",
-                "-fsanitize=undefined",
-                &ver_define,
-                "-I",
-            ])
-            .arg(&abi_dir)
-            .arg(out_dir.join("rules.c"))
-            .arg(&runtime_c)
-            .args(["-o"])
-            .arg(&canary_bin),
-        &format!("{cc} compile Wave 1 srx-lint-sn canary"),
+    let ver_define = format!("SRX_LINT_VERSION=\"{version}\"");
+    let rules_c = out_dir.join("rules.c");
+    tc.compile_and_link(
+        tmp_root,
+        Some(&abi_dir),
+        &[&ver_define],
+        &[&rules_c, &runtime_c],
+        &canary_bin,
+        false,
+        true,
+        SanMode::Ubsan,
+        &format!("{} compile Wave 1 srx-lint-sn canary", tc.bin),
     )?;
 
     let corpus_path = tmp_root.join("corpus.md");
@@ -606,7 +590,7 @@ fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
-    let cc = detect_host_c11()?;
+    let tc = C11Toolchain::detect()?;
     let tmp_root = repo_root.join("target/sn-parity-proto-tmp");
     let _ = fs::remove_dir_all(&tmp_root);
     fs::create_dir_all(&tmp_root)
@@ -663,24 +647,17 @@ fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
         }
 
         let bin_path = tmp_root.join(format!("proto_parity{}", std::env::consts::EXE_SUFFIX));
-        run_cmd(
-            Command::new(&cc)
-                .args([
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-fsanitize=undefined",
-                    "-I",
-                ])
-                .arg(&abi_dir)
-                .arg(out_dir.join("proto.c"))
-                .arg(&runner_c)
-                .args(["-o"])
-                .arg(&bin_path),
-            &format!("{cc} compile Wave 1 srx-proto parity runner"),
+        let proto_c = out_dir.join("proto.c");
+        tc.compile_and_link(
+            &tmp_root,
+            Some(&abi_dir),
+            &[],
+            &[&proto_c, &runner_c],
+            &bin_path,
+            false,
+            true,
+            SanMode::Ubsan,
+            &format!("{} compile Wave 1 srx-proto parity runner", tc.bin),
         )?;
         run_cmd(
             &mut Command::new(&bin_path),
@@ -716,7 +693,7 @@ fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
-    let cc = detect_host_c11()?;
+    let tc = C11Toolchain::detect()?;
     let tmp_root = repo_root.join("target/sn-parity-sbc-tmp");
     let _ = fs::remove_dir_all(&tmp_root);
     fs::create_dir_all(&tmp_root)
@@ -761,24 +738,17 @@ fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
         }
 
         let bin_path = tmp_root.join(format!("sbc_parity{}", std::env::consts::EXE_SUFFIX));
-        run_cmd(
-            Command::new(&cc)
-                .args([
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-fsanitize=undefined",
-                    "-I",
-                ])
-                .arg(&abi_dir)
-                .arg(out_dir.join("sbc.c"))
-                .arg(&harness_c)
-                .args(["-o"])
-                .arg(&bin_path),
-            &format!("{cc} compile Wave 2 srx-sbc parity harness"),
+        let sbc_c = out_dir.join("sbc.c");
+        tc.compile_and_link(
+            &tmp_root,
+            Some(&abi_dir),
+            &[],
+            &[&sbc_c, &harness_c],
+            &bin_path,
+            false,
+            true,
+            SanMode::Ubsan,
+            &format!("{} compile Wave 2 srx-sbc parity harness", tc.bin),
         )?;
         run_cmd(
             &mut Command::new(&bin_path),
@@ -841,7 +811,7 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
-    let cc = detect_host_c11()?;
+    let tc = C11Toolchain::detect()?;
     let tmp_root = repo_root.join("target/sn-parity-runtime-tmp");
     let _ = fs::remove_dir_all(&tmp_root);
     fs::create_dir_all(&tmp_root)
@@ -896,24 +866,20 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
         }
 
         let bin_path = tmp_root.join(format!("runtime_parity{}", std::env::consts::EXE_SUFFIX));
-        run_cmd(
-            Command::new(&cc)
-                .args([
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-fsanitize=address,undefined",
-                    "-I",
-                ])
-                .arg(&abi_dir)
-                .arg(out_dir.join("runtime.c"))
-                .arg(&harness_c)
-                .args(["-o"])
-                .arg(&bin_path),
-            &format!("{cc} compile Wave 3 srx-pty/srxd runtime parity harness"),
+        let rt_c = out_dir.join("runtime.c");
+        tc.compile_and_link(
+            &tmp_root,
+            Some(&abi_dir),
+            &[],
+            &[&rt_c, &harness_c],
+            &bin_path,
+            false,
+            true,
+            SanMode::AsanUbsan,
+            &format!(
+                "{} compile Wave 3 srx-pty/srxd runtime parity harness",
+                tc.bin
+            ),
         )?;
         run_cmd(
             &mut Command::new(&bin_path),
@@ -941,7 +907,8 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
-    let cc = detect_host_c11()?;
+    let tc = C11Toolchain::detect()?;
+    let obj_name = format!("lexer.{}", tc.obj_ext());
     let tmp_root = repo_root.join("target/sn-stage2-bootstrap-tmp");
     let _ = fs::remove_dir_all(&tmp_root);
     let s2a_dir = tmp_root.join("stage2a");
@@ -1002,25 +969,17 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
         }
 
         let s2a_bin = s2a_dir.join(format!("stage2a{}", std::env::consts::EXE_SUFFIX));
-        run_cmd(
-            Command::new(&cc)
-                .args([
-                    "-O2",
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-fsanitize=undefined",
-                    "-I",
-                ])
-                .arg(&s2a_abi)
-                .arg(s2a_dir.join("lexer.c"))
-                .arg(&driver_c)
-                .args(["-o"])
-                .arg(&s2a_bin),
-            &format!("{cc} compile Wave 4 Stage 2a lexer"),
+        let s2a_lexer_c = s2a_dir.join("lexer.c");
+        tc.compile_and_link(
+            &s2a_dir,
+            Some(&s2a_abi),
+            &[],
+            &[&s2a_lexer_c, &driver_c],
+            &s2a_bin,
+            true,
+            true,
+            SanMode::Ubsan,
+            &format!("{} compile Wave 4 Stage 2a lexer", tc.bin),
         )?;
         run_cmd(
             Command::new(&s2a_bin).arg("--self-test"),
@@ -1038,39 +997,37 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
         )?;
 
         let compile_obj = |stage_dir: &Path, label: &str| -> Result<(), String> {
-            run_cmd(
-                Command::new(&cc).current_dir(stage_dir).args([
-                    "-O2",
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-c",
-                    "lexer.c",
-                    "-I.",
-                    "-o",
-                    "lexer.o",
-                ]),
+            let src = stage_dir.join("lexer.c");
+            let obj = stage_dir.join(&obj_name);
+            tc.compile_obj(
+                stage_dir,
+                &src,
+                &obj,
+                true,
+                true,
+                SanMode::None,
+                true,
                 label,
             )
         };
         let link_bin = |stage_dir: &Path, name: &str| -> Result<PathBuf, String> {
             let bin = stage_dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
-            run_cmd(
-                Command::new(&cc)
-                    .current_dir(stage_dir)
-                    .args(["-O2", "-I.", "lexer.o"])
-                    .arg(&driver_c)
-                    .args(["-o"])
-                    .arg(&bin),
-                &format!("{cc} link {name}"),
+            let obj = stage_dir.join(&obj_name);
+            tc.compile_and_link(
+                stage_dir,
+                Some(stage_dir),
+                &[],
+                &[&obj, &driver_c],
+                &bin,
+                true,
+                true,
+                SanMode::None,
+                &format!("{} link {name}", tc.bin),
             )?;
             Ok(bin)
         };
 
-        compile_obj(&s2b_dir, &format!("{cc} compile Stage 2b lexer.o"))?;
+        compile_obj(&s2b_dir, &format!("{} compile Stage 2b {obj_name}", tc.bin))?;
         let s2b_bin = link_bin(&s2b_dir, "stage2b")?;
 
         run_cmd(
@@ -1083,12 +1040,12 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
                 .arg(s2c_dir.join("lexer.h")),
             "Stage 2b bootstrap-emit Stage 2c",
         )?;
-        compile_obj(&s2c_dir, &format!("{cc} compile Stage 2c lexer.o"))?;
+        compile_obj(&s2c_dir, &format!("{} compile Stage 2c {obj_name}", tc.bin))?;
         let s2c_bin = link_bin(&s2c_dir, "stage2c")?;
 
         let mut c_sha = String::new();
         let mut obj_sha = String::new();
-        for name in ["lexer.c", "lexer.h", "lexer.o"] {
+        for name in ["lexer.c", "lexer.h", obj_name.as_str()] {
             let b_sha = sha256_file(&s2b_dir.join(name))
                 .map_err(|e| format!("Failed hashing Stage 2b {name}: {e}"))?;
             let c_file_sha = sha256_file(&s2c_dir.join(name))
@@ -1100,7 +1057,7 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             }
             if name == "lexer.c" {
                 c_sha = b_sha;
-            } else if name == "lexer.o" {
+            } else if name == obj_name {
                 obj_sha = b_sha;
             }
         }
@@ -1195,25 +1152,17 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             );
         }
         let parser_bin = tmp_root.join(format!("stage2_parser{}", std::env::consts::EXE_SUFFIX));
-        run_cmd(
-            Command::new(&cc)
-                .args([
-                    "-O2",
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-fsanitize=undefined",
-                    "-I",
-                ])
-                .arg(&parser_abi_dir)
-                .arg(parser_out_dir.join("parser.c"))
-                .arg(&parser_driver_c)
-                .args(["-o"])
-                .arg(&parser_bin),
-            &format!("{cc} compile Wave 4 Stage 2 parser"),
+        let parser_c = parser_out_dir.join("parser.c");
+        tc.compile_and_link(
+            &tmp_root,
+            Some(&parser_abi_dir),
+            &[],
+            &[&parser_c, &parser_driver_c],
+            &parser_bin,
+            true,
+            true,
+            SanMode::Ubsan,
+            &format!("{} compile Wave 4 Stage 2 parser", tc.bin),
         )?;
         let mut parser_cmd = Command::new(&parser_bin);
         for path in &corpus_paths {
@@ -1276,25 +1225,17 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             );
         }
         let checker_bin = tmp_root.join(format!("stage2_checker{}", std::env::consts::EXE_SUFFIX));
-        run_cmd(
-            Command::new(&cc)
-                .args([
-                    "-O2",
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-fsanitize=undefined",
-                    "-I",
-                ])
-                .arg(&checker_abi_dir)
-                .arg(checker_out_dir.join("checker.c"))
-                .arg(&checker_driver_c)
-                .args(["-o"])
-                .arg(&checker_bin),
-            &format!("{cc} compile Wave 4 Stage 2 checker"),
+        let checker_c = checker_out_dir.join("checker.c");
+        tc.compile_and_link(
+            &tmp_root,
+            Some(&checker_abi_dir),
+            &[],
+            &[&checker_c, &checker_driver_c],
+            &checker_bin,
+            true,
+            true,
+            SanMode::Ubsan,
+            &format!("{} compile Wave 4 Stage 2 checker", tc.bin),
         )?;
         let mut checker_cmd = Command::new(&checker_bin);
         for path in &corpus_paths {
@@ -1357,25 +1298,17 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             );
         }
         let emitter_bin = tmp_root.join(format!("stage2_emitter{}", std::env::consts::EXE_SUFFIX));
-        run_cmd(
-            Command::new(&cc)
-                .args([
-                    "-O2",
-                    "-std=c11",
-                    "-pedantic-errors",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-ffp-contract=off",
-                    "-fsanitize=undefined",
-                    "-I",
-                ])
-                .arg(&emitter_abi_dir)
-                .arg(emitter_out_dir.join("emitter.c"))
-                .arg(&emitter_driver_c)
-                .args(["-o"])
-                .arg(&emitter_bin),
-            &format!("{cc} compile Wave 4 Stage 2 emitter"),
+        let emitter_c = emitter_out_dir.join("emitter.c");
+        tc.compile_and_link(
+            &tmp_root,
+            Some(&emitter_abi_dir),
+            &[],
+            &[&emitter_c, &emitter_driver_c],
+            &emitter_bin,
+            true,
+            true,
+            SanMode::Ubsan,
+            &format!("{} compile Wave 4 Stage 2 emitter", tc.bin),
         )?;
         let cas_sn = require_submodule_file(
             repo_root,
@@ -1445,6 +1378,74 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             "run Wave 4 Stage 2 emitter UBSan self-check",
         )?;
 
+        for (name, c_src_path, h_src_path) in [
+            (
+                "parser",
+                parser_out_dir.join("parser.c"),
+                parser_abi_dir.join("parser.h"),
+            ),
+            (
+                "checker",
+                checker_out_dir.join("checker.c"),
+                checker_abi_dir.join("checker.h"),
+            ),
+            (
+                "emitter",
+                emitter_out_dir.join("emitter.c"),
+                emitter_abi_dir.join("emitter.h"),
+            ),
+            ("cas", cas_out_dir.join("cas.c"), cas_abi_dir.join("cas.h")),
+        ] {
+            let dir_a = tmp_root.join("repro_a").join(name);
+            let dir_b = tmp_root.join("repro_b").join(name);
+            fs::create_dir_all(&dir_a)
+                .map_err(|e| format!("Failed creating '{}': {e}", dir_a.display()))?;
+            fs::create_dir_all(&dir_b)
+                .map_err(|e| format!("Failed creating '{}': {e}", dir_b.display()))?;
+            let c_name = format!("{name}.c");
+            let h_name = format!("{name}.h");
+            let o_name = format!("{name}.{}", tc.obj_ext());
+            fs::copy(&c_src_path, dir_a.join(&c_name))
+                .map_err(|e| format!("Failed copying {c_name} to repro_a: {e}"))?;
+            fs::copy(&h_src_path, dir_a.join(&h_name))
+                .map_err(|e| format!("Failed copying {h_name} to repro_a: {e}"))?;
+            fs::copy(&c_src_path, dir_b.join(&c_name))
+                .map_err(|e| format!("Failed copying {c_name} to repro_b: {e}"))?;
+            fs::copy(&h_src_path, dir_b.join(&h_name))
+                .map_err(|e| format!("Failed copying {h_name} to repro_b: {e}"))?;
+            let obj_a = dir_a.join(&o_name);
+            let obj_b = dir_b.join(&o_name);
+            tc.compile_obj(
+                &dir_a,
+                &dir_a.join(&c_name),
+                &obj_a,
+                true,
+                true,
+                SanMode::None,
+                true,
+                &format!("{} compile repro_a {o_name}", tc.bin),
+            )?;
+            tc.compile_obj(
+                &dir_b,
+                &dir_b.join(&c_name),
+                &obj_b,
+                true,
+                true,
+                SanMode::None,
+                true,
+                &format!("{} compile repro_b {o_name}", tc.bin),
+            )?;
+            let sha_a =
+                sha256_file(&obj_a).map_err(|e| format!("Failed hashing repro_a {o_name}: {e}"))?;
+            let sha_b =
+                sha256_file(&obj_b).map_err(|e| format!("Failed hashing repro_b {o_name}: {e}"))?;
+            if sha_a != sha_b {
+                return Err(format!(
+                    "G8 object reproducibility mismatch on {o_name}: repro_a={sha_a} repro_b={sha_b}"
+                ));
+            }
+        }
+
         let mut obj_paths = Vec::with_capacity(5);
         for (name, abi_dir, c_path) in [
             ("lexer", &s2a_abi, s2a_dir.join("lexer.c")),
@@ -1461,52 +1462,37 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             ),
             ("cas", &cas_abi_dir, cas_out_dir.join("cas.c")),
         ] {
-            let obj_path = tmp_root.join(format!("{name}.o"));
-            run_cmd(
-                Command::new(&cc)
-                    .args([
-                        "-O2",
-                        "-std=c11",
-                        "-pedantic-errors",
-                        "-Wall",
-                        "-Wextra",
-                        "-Werror",
-                        "-ffp-contract=off",
-                        "-fsanitize=undefined",
-                        "-I",
-                    ])
-                    .arg(abi_dir)
-                    .args(["-c"])
-                    .arg(&c_path)
-                    .args(["-o"])
-                    .arg(&obj_path),
-                &format!("{cc} compile Wave 4 Stage 2 object {name}.o"),
+            let obj_path = tmp_root.join(format!("{name}.{}", tc.obj_ext()));
+            tc.compile_obj(
+                abi_dir,
+                &c_path,
+                &obj_path,
+                true,
+                true,
+                SanMode::Ubsan,
+                false,
+                &format!(
+                    "{} compile Wave 4 Stage 2 object {name}.{}",
+                    tc.bin,
+                    tc.obj_ext()
+                ),
             )?;
             obj_paths.push(obj_path);
         }
 
         let linked_bin = tmp_root.join(format!("srx_sn_stage2{}", std::env::consts::EXE_SUFFIX));
-        let mut link_cmd = Command::new(&cc);
-        link_cmd
-            .args([
-                "-O2",
-                "-std=c11",
-                "-pedantic-errors",
-                "-Wall",
-                "-Wextra",
-                "-Werror",
-                "-ffp-contract=off",
-                "-fsanitize=undefined",
-                "-I",
-            ])
-            .arg(&cas_abi_dir);
-        for obj in &obj_paths {
-            link_cmd.arg(obj);
-        }
-        link_cmd.arg(&stage2_driver_c).args(["-o"]).arg(&linked_bin);
-        run_cmd(
-            &mut link_cmd,
-            &format!("{cc} link unified 5-module srx_sn_stage2"),
+        let mut link_inputs: Vec<&Path> = obj_paths.iter().map(PathBuf::as_path).collect();
+        link_inputs.push(&stage2_driver_c);
+        tc.compile_and_link(
+            &tmp_root,
+            Some(&cas_abi_dir),
+            &[],
+            &link_inputs,
+            &linked_bin,
+            true,
+            true,
+            SanMode::Ubsan,
+            &format!("{} link unified 5-module srx_sn_stage2", tc.bin),
         )?;
         let mut stage2_cmd = Command::new(&linked_bin);
         for path in &corpus_paths {
@@ -1518,7 +1504,8 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
         )?;
 
         println!(
-            "OK: Wave 4 G8 Stage 2 unified 5-module pipeline (lexer.sn, parser.sn, checker.sn, emitter.sn, cas.sn) verified (files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
+            "OK: Wave 4 G8 Stage 2 unified 5-module pipeline (5 reproducible objects: lexer.sn, parser.sn, checker.sn, emitter.sn, cas.sn) verified (cc={} files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
+            tc.bin,
             corpus.len()
         );
         Ok(())
@@ -1528,13 +1515,246 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
     result
 }
 
-fn detect_host_c11() -> Result<String, String> {
-    for candidate in ["clang", "cc"] {
-        if resolve_in_path(candidate).is_some() {
-            return Ok(candidate.to_owned());
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SanMode {
+    None,
+    Ubsan,
+    AsanUbsan,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct C11Toolchain {
+    bin: String,
+    is_msvc: bool,
+}
+
+impl C11Toolchain {
+    fn from_bin(bin: String) -> Self {
+        let lower = bin.to_ascii_lowercase();
+        let is_msvc = lower == "cl" || lower.ends_with("cl.exe");
+        Self { bin, is_msvc }
+    }
+
+    fn detect() -> Result<Self, String> {
+        if let Ok(explicit) = std::env::var("SRX_SN_CC") {
+            let trimmed = explicit.trim();
+            if !trimmed.is_empty() {
+                return Ok(Self::from_bin(trimmed.to_owned()));
+            }
+        }
+        if cfg!(target_env = "msvc")
+            && (resolve_in_path("cl").is_some() || Command::new("cl").output().is_ok())
+        {
+            return Ok(Self::from_bin("cl".to_owned()));
+        }
+        for candidate in ["clang", "gcc", "cc"] {
+            if resolve_in_path(candidate).is_some() {
+                return Ok(Self::from_bin(candidate.to_owned()));
+            }
+        }
+        Err("No host ISO C11 compiler (cl, clang, gcc, or cc) found on PATH.".to_owned())
+    }
+
+    fn obj_ext(&self) -> &'static str {
+        if self.is_msvc { "obj" } else { "o" }
+    }
+
+    fn push_san_args(&self, args: &mut Vec<OsString>, san: SanMode) {
+        if self.is_msvc || cfg!(target_os = "windows") {
+            return;
+        }
+        match san {
+            SanMode::None => {}
+            SanMode::Ubsan => args.push(OsString::from("-fsanitize=undefined")),
+            SanMode::AsanUbsan => args.push(OsString::from("-fsanitize=address,undefined")),
         }
     }
-    Err("No host ISO C11 compiler (clang or cc) found on PATH.".to_owned())
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_compile_obj_args(
+        &self,
+        include_dir: &Path,
+        src: &Path,
+        obj: &Path,
+        opt: bool,
+        strict_warnings: bool,
+        san: SanMode,
+        repro: bool,
+    ) -> Vec<OsString> {
+        let mut args = Vec::new();
+        if self.is_msvc {
+            args.push(OsString::from("/nologo"));
+            args.push(OsString::from("/std:c11"));
+            args.push(OsString::from(if strict_warnings { "/W4" } else { "/W3" }));
+            args.push(OsString::from("/WX"));
+            args.push(OsString::from("/permissive-"));
+            args.push(OsString::from("/fp:strict"));
+            args.push(OsString::from("/D_CRT_SECURE_NO_WARNINGS"));
+            if opt {
+                args.push(OsString::from("/O2"));
+            }
+            if repro {
+                args.push(OsString::from("/Brepro"));
+                args.push(OsString::from("/experimental:deterministic"));
+            }
+            args.push(OsString::from("/c"));
+            args.push(OsString::from(format!("/I{}", include_dir.display())));
+            args.push(src.as_os_str().to_owned());
+            args.push(OsString::from(format!("/Fo:{}", obj.display())));
+        } else {
+            args.push(OsString::from("-std=c11"));
+            args.push(OsString::from("-pedantic-errors"));
+            if strict_warnings {
+                args.push(OsString::from("-Wall"));
+                args.push(OsString::from("-Wextra"));
+            }
+            args.push(OsString::from("-Werror"));
+            args.push(OsString::from("-ffp-contract=off"));
+            if opt {
+                args.push(OsString::from("-O2"));
+            }
+            self.push_san_args(&mut args, san);
+            args.push(OsString::from("-I"));
+            args.push(include_dir.as_os_str().to_owned());
+            args.push(OsString::from("-c"));
+            args.push(src.as_os_str().to_owned());
+            args.push(OsString::from("-o"));
+            args.push(obj.as_os_str().to_owned());
+        }
+        args
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_compile_and_link_args(
+        &self,
+        include_dir: Option<&Path>,
+        defines: &[&str],
+        inputs: &[&Path],
+        out_bin: &Path,
+        opt: bool,
+        strict_warnings: bool,
+        san: SanMode,
+    ) -> Vec<OsString> {
+        let mut args = Vec::new();
+        if self.is_msvc {
+            args.push(OsString::from("/nologo"));
+            args.push(OsString::from("/std:c11"));
+            args.push(OsString::from(if strict_warnings { "/W4" } else { "/W3" }));
+            args.push(OsString::from("/WX"));
+            args.push(OsString::from("/permissive-"));
+            args.push(OsString::from("/fp:strict"));
+            args.push(OsString::from("/D_CRT_SECURE_NO_WARNINGS"));
+            if opt {
+                args.push(OsString::from("/O2"));
+            }
+            for def in defines {
+                args.push(OsString::from(format!("/D{def}")));
+            }
+            if let Some(inc) = include_dir {
+                args.push(OsString::from(format!("/I{}", inc.display())));
+            }
+            for input in inputs {
+                args.push(input.as_os_str().to_owned());
+            }
+            args.push(OsString::from(format!("/Fe:{}", out_bin.display())));
+        } else {
+            args.push(OsString::from("-std=c11"));
+            args.push(OsString::from("-pedantic-errors"));
+            if strict_warnings {
+                args.push(OsString::from("-Wall"));
+                args.push(OsString::from("-Wextra"));
+            }
+            args.push(OsString::from("-Werror"));
+            args.push(OsString::from("-ffp-contract=off"));
+            if opt {
+                args.push(OsString::from("-O2"));
+            }
+            self.push_san_args(&mut args, san);
+            for def in defines {
+                args.push(OsString::from(format!("-D{def}")));
+            }
+            if let Some(inc) = include_dir {
+                args.push(OsString::from("-I"));
+                args.push(inc.as_os_str().to_owned());
+            }
+            for input in inputs {
+                args.push(input.as_os_str().to_owned());
+            }
+            args.push(OsString::from("-o"));
+            args.push(out_bin.as_os_str().to_owned());
+        }
+        args
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn compile_obj(
+        &self,
+        include_dir: &Path,
+        src: &Path,
+        obj: &Path,
+        opt: bool,
+        strict_warnings: bool,
+        san: SanMode,
+        repro: bool,
+        label: &str,
+    ) -> Result<(), String> {
+        let mut cmd = Command::new(&self.bin);
+        let rel_repro = repro
+            .then(|| {
+                let work_dir = src.parent()?;
+                if include_dir == work_dir && obj.parent() == Some(work_dir) {
+                    let src_name = src.file_name()?;
+                    let obj_name = obj.file_name()?;
+                    Some((work_dir, src_name, obj_name))
+                } else {
+                    None
+                }
+            })
+            .flatten();
+        let args = if let Some((work_dir, src_name, obj_name)) = rel_repro {
+            cmd.current_dir(work_dir);
+            self.build_compile_obj_args(
+                Path::new("."),
+                Path::new(src_name),
+                Path::new(obj_name),
+                opt,
+                strict_warnings,
+                san,
+                true,
+            )
+        } else {
+            self.build_compile_obj_args(include_dir, src, obj, opt, strict_warnings, san, repro)
+        };
+        cmd.args(args);
+        run_cmd(&mut cmd, label)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn compile_and_link(
+        &self,
+        work_dir: &Path,
+        include_dir: Option<&Path>,
+        defines: &[&str],
+        inputs: &[&Path],
+        out_bin: &Path,
+        opt: bool,
+        strict_warnings: bool,
+        san: SanMode,
+        label: &str,
+    ) -> Result<(), String> {
+        let mut cmd = Command::new(&self.bin);
+        cmd.current_dir(work_dir);
+        cmd.args(self.build_compile_and_link_args(
+            include_dir,
+            defines,
+            inputs,
+            out_bin,
+            opt,
+            strict_warnings,
+            san,
+        ));
+        run_cmd(&mut cmd, label)
+    }
 }
 
 fn run_cmd(cmd: &mut Command, label: &str) -> Result<(), String> {
@@ -1803,10 +2023,17 @@ fn verify_toolchain_manifest(repo_root: &Path) -> Result<(), String> {
 
 fn resolve_in_path(bin: &str) -> Option<PathBuf> {
     let path_var = std::env::var_os("PATH")?;
+    let exe_suffix = std::env::consts::EXE_SUFFIX;
     for dir in std::env::split_paths(&path_var) {
         let candidate = dir.join(bin);
         if candidate.is_file() {
             return Some(candidate);
+        }
+        if !exe_suffix.is_empty() && !bin.ends_with(exe_suffix) {
+            let with_ext = dir.join(format!("{bin}{exe_suffix}"));
+            if with_ext.is_file() {
+                return Some(with_ext);
+            }
         }
     }
     None
@@ -1880,5 +2107,116 @@ tasks:
         );
         assert!(validate_bench_manifest(&bad_stdlib).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn c11_toolchain_builds_msvc_and_posix_flags_cleanly() {
+        let inc = Path::new("abi");
+        let src = Path::new("lexer.c");
+        let obj_msvc = Path::new("lexer.obj");
+        let obj_posix = Path::new("lexer.o");
+        let bin_msvc = Path::new("out.exe");
+        let bin_posix = Path::new("out");
+
+        let msvc = C11Toolchain::from_bin("cl".to_owned());
+        assert!(msvc.is_msvc);
+        assert_eq!(msvc.obj_ext(), "obj");
+        assert!(C11Toolchain::from_bin("C:\\VC\\CL.EXE".to_owned()).is_msvc);
+
+        let msvc_obj_args: Vec<String> = msvc
+            .build_compile_obj_args(inc, src, obj_msvc, true, true, SanMode::Ubsan, true)
+            .into_iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
+        for expected in [
+            "/std:c11",
+            "/W4",
+            "/WX",
+            "/permissive-",
+            "/fp:strict",
+            "/O2",
+            "/Brepro",
+            "/experimental:deterministic",
+            "/c",
+            "/Iabi",
+            "/Fo:lexer.obj",
+        ] {
+            assert!(
+                msvc_obj_args.iter().any(|a| a == expected),
+                "missing MSVC arg '{expected}' in {msvc_obj_args:?}"
+            );
+        }
+        assert!(
+            !msvc_obj_args.iter().any(|a| a.starts_with("-fsanitize=")),
+            "MSVC must not receive POSIX sanitizer flag: {msvc_obj_args:?}"
+        );
+
+        let msvc_link_args: Vec<String> = msvc
+            .build_compile_and_link_args(
+                Some(inc),
+                &["SRX_BLOOD_STANDALONE"],
+                &[src],
+                bin_msvc,
+                false,
+                false,
+                SanMode::AsanUbsan,
+            )
+            .into_iter()
+            .map(|s| s.to_string_lossy().into_owned())
+            .collect();
+        assert!(msvc_link_args.iter().any(|a| a == "/W3"));
+        assert!(msvc_link_args.iter().any(|a| a == "/DSRX_BLOOD_STANDALONE"));
+        assert!(msvc_link_args.iter().any(|a| a == "/Fe:out.exe"));
+        assert!(!msvc_link_args.iter().any(|a| a.starts_with("-fsanitize=")));
+
+        for cc_name in ["clang", "gcc"] {
+            let posix = C11Toolchain::from_bin(cc_name.to_owned());
+            assert!(!posix.is_msvc);
+            assert_eq!(posix.obj_ext(), "o");
+
+            let obj_args: Vec<String> = posix
+                .build_compile_obj_args(inc, src, obj_posix, true, true, SanMode::None, true)
+                .into_iter()
+                .map(|s| s.to_string_lossy().into_owned())
+                .collect();
+            for expected in [
+                "-std=c11",
+                "-pedantic-errors",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-ffp-contract=off",
+                "-O2",
+                "-c",
+                "-o",
+            ] {
+                assert!(
+                    obj_args.iter().any(|a| a == expected),
+                    "missing {cc_name} arg '{expected}' in {obj_args:?}"
+                );
+            }
+
+            let link_args: Vec<String> = posix
+                .build_compile_and_link_args(
+                    Some(inc),
+                    &["SRX_BLOOD_STANDALONE"],
+                    &[src],
+                    bin_posix,
+                    false,
+                    true,
+                    SanMode::AsanUbsan,
+                )
+                .into_iter()
+                .map(|s| s.to_string_lossy().into_owned())
+                .collect();
+            assert!(link_args.iter().any(|a| a == "-DSRX_BLOOD_STANDALONE"));
+            if !cfg!(target_os = "windows") {
+                assert!(
+                    link_args
+                        .iter()
+                        .any(|a| a == "-fsanitize=address,undefined")
+                );
+            }
+        }
     }
 }
