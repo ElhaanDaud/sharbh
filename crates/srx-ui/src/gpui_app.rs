@@ -53,6 +53,8 @@ pub const MAX_INPUT_BUF_BYTES: usize = 4_096;
 pub enum InputTarget {
     None,
     QuickOpen,
+    WorkspaceSearch,
+    EditorFind,
     EditorLine,
     SessionCommand,
 }
@@ -331,6 +333,7 @@ pub struct SharbhDesktopView {
     pub workspace: WorkspaceWorkbenchState,
     pub active_input: InputTarget,
     pub editor_line_buf: String,
+    pub editor_find_buf: String,
     pub session_input_buf: String,
     focus_handle: Option<FocusHandle>,
     pub status_message: String,
@@ -430,6 +433,7 @@ impl SharbhDesktopView {
             workspace,
             active_input: InputTarget::None,
             editor_line_buf: String::new(),
+            editor_find_buf: String::new(),
             session_input_buf: String::new(),
             focus_handle: None,
             status_message,
@@ -1707,10 +1711,121 @@ impl SharbhDesktopView {
         self.send_session_input(format!("{cmd}\n"))
     }
 
+    /// Runs bounded two-pass search across the bound workspace root.
+    pub fn run_workspace_search(&mut self) -> Result<usize, SurfaceError> {
+        let count = self.workspace.search_workspace()?;
+        let files = self.workspace.workspace_search_stats.files_scanned;
+        let trunc = if self.workspace.workspace_search_truncated {
+            " (truncated)"
+        } else {
+            ""
+        };
+        self.status_message = format!("Found {count} matches in {files} files{trunc}.");
+        Ok(count)
+    }
+
+    /// Toggles case sensitivity for workspace search and reruns non-empty queries.
+    pub fn toggle_workspace_search_case(&mut self) -> bool {
+        let next = !self.workspace.workspace_search_case_sensitive;
+        self.workspace.workspace_search_case_sensitive = next;
+        if !self.workspace.workspace_search_query.is_empty() {
+            let res = self.run_workspace_search().map(|_| ());
+            self.apply_action_status(res);
+        } else {
+            self.status_message = if next {
+                "Workspace search: case sensitive.".to_owned()
+            } else {
+                "Workspace search: case insensitive.".to_owned()
+            };
+        }
+        next
+    }
+
+    /// Opens a workspace search hit in the `Editor` tab and selects its line.
+    pub fn open_workspace_search_hit(&mut self, index: usize) -> Result<(), SurfaceError> {
+        let Some(hit) = self.workspace.workspace_search_matches.get(index) else {
+            return Err(SurfaceError::Platform(
+                "workspace search hit index out of range".to_owned(),
+            ));
+        };
+        let rel_path = hit.rel_path.clone();
+        let line_1based = usize::try_from(hit.line).unwrap_or(1);
+        self.open_workspace_file(&rel_path)?;
+        self.active_tab = DesktopTab::Editor;
+        let target_line = line_1based.saturating_sub(1);
+        self.select_editor_line(target_line)?;
+        let max_start = self
+            .workspace
+            .active_doc
+            .as_ref()
+            .map(|d| d.line_count().saturating_sub(1))
+            .unwrap_or(0);
+        self.workspace.editor_scroll_line = target_line
+            .saturating_sub(DEFAULT_EDITOR_PAGE_LINES / 2)
+            .min(max_start);
+        if self.shell.is_kiosk_tv() {
+            self.active_input = InputTarget::None;
+        }
+        self.status_message = format!("Opened {rel_path}:{line_1based}.");
+        Ok(())
+    }
+
+    /// Searches the active editor document and jumps to the next match.
+    pub fn submit_editor_find(&mut self) -> Result<usize, SurfaceError> {
+        let query = self.editor_find_buf.clone();
+        let needs_search = match &self.workspace.active_doc {
+            Some(doc) => {
+                doc.search_query != query || (doc.search_matches.is_empty() && !query.is_empty())
+            }
+            None => {
+                return Err(SurfaceError::Platform(
+                    "no active editor document".to_owned(),
+                ));
+            }
+        };
+        if needs_search {
+            self.search_active_document(&query);
+            self.workspace.active_find_index = 0;
+        }
+        let total = self
+            .workspace
+            .active_doc
+            .as_ref()
+            .map(|d| d.search_matches.len())
+            .unwrap_or(0);
+        if total == 0 {
+            self.status_message = format!("No matches for '{query}'.");
+            return Ok(0);
+        }
+        if let Some(line_idx) = self.workspace.jump_to_next_doc_match()
+            && let Some(doc) = &self.workspace.active_doc
+        {
+            self.editor_line_buf = doc
+                .visible_lines(line_idx, 1)
+                .into_iter()
+                .next()
+                .map(|(_, text)| text)
+                .unwrap_or_default();
+            let shown_idx = if self.workspace.active_find_index == 0 {
+                total
+            } else {
+                self.workspace.active_find_index
+            };
+            self.status_message = format!(
+                "Match {shown_idx}/{total} at line {} in {}.",
+                line_idx + 1,
+                doc.rel_path
+            );
+        }
+        Ok(total)
+    }
+
     fn active_input_buf_mut(&mut self) -> Option<&mut String> {
         match self.active_input {
             InputTarget::None => None,
             InputTarget::QuickOpen => Some(&mut self.workspace.quick_open_query),
+            InputTarget::WorkspaceSearch => Some(&mut self.workspace.workspace_search_query),
+            InputTarget::EditorFind => Some(&mut self.editor_find_buf),
             InputTarget::EditorLine => Some(&mut self.editor_line_buf),
             InputTarget::SessionCommand => Some(&mut self.session_input_buf),
         }
@@ -1726,9 +1841,35 @@ impl SharbhDesktopView {
         ctrl: bool,
         platform: bool,
     ) -> bool {
+        self.handle_key_input_with_modifiers(key, key_char, ctrl, platform, false)
+    }
+
+    /// Processes a normalized keystroke including `Shift` for workspace and editor shortcuts.
+    ///
+    /// Returns `true` when state changed or the keystroke was consumed.
+    pub fn handle_key_input_with_modifiers(
+        &mut self,
+        key: &str,
+        key_char: Option<&str>,
+        ctrl: bool,
+        platform: bool,
+        shift: bool,
+    ) -> bool {
         let lower_key = key.to_ascii_lowercase();
         let mod_primary = ctrl || platform;
 
+        if mod_primary && shift && lower_key == "f" {
+            self.active_tab = DesktopTab::Editor;
+            self.active_input = InputTarget::WorkspaceSearch;
+            self.status_message = "Workspace search active. Type query and press Enter.".to_owned();
+            return true;
+        }
+        if mod_primary && !shift && lower_key == "f" {
+            self.active_tab = DesktopTab::Editor;
+            self.active_input = InputTarget::EditorFind;
+            self.status_message = "Find in file active. Type query and press Enter.".to_owned();
+            return true;
+        }
         if mod_primary && lower_key == "p" {
             self.active_tab = DesktopTab::Editor;
             self.active_input = InputTarget::QuickOpen;
@@ -1781,6 +1922,8 @@ impl SharbhDesktopView {
             "enter" => {
                 let res = match self.active_input {
                     InputTarget::QuickOpen => self.submit_quick_open(),
+                    InputTarget::WorkspaceSearch => self.run_workspace_search().map(|_| ()),
+                    InputTarget::EditorFind => self.submit_editor_find().map(|_| ()),
                     InputTarget::EditorLine => self.commit_editor_line(),
                     InputTarget::SessionCommand => self.submit_session_command(),
                     InputTarget::None => Ok(()),
@@ -2765,12 +2908,76 @@ impl SharbhDesktopView {
                         .into_any_element()
                 };
 
+                let find_focused = self.active_input == InputTarget::EditorFind;
+                let find_border = if find_focused {
+                    rgba8_to_gpui(chrome.accent_primary)
+                } else {
+                    rgba8_to_gpui(chrome.border_subtle)
+                };
+                let find_caret = if find_focused { "|" } else { "" };
+                let find_prompt = if self.editor_find_buf.is_empty() && !find_focused {
+                    "Find in file: click or press Cmd/Ctrl+F...".to_owned()
+                } else {
+                    format!("Find: {}{find_caret}", self.editor_find_buf)
+                };
+                let find_count_label = format!("{} hits", doc.search_matches.len());
+                let find_bar = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .id("input-editor-find")
+                            .flex_1()
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(find_border)
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let _ = this.focus_input(InputTarget::EditorFind);
+                                cx.notify();
+                            }))
+                            .child(find_prompt),
+                    )
+                    .child(
+                        div()
+                            .id("btn-editor-find-next")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.submit_editor_find().map(|_| ());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Find/Next"),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(find_count_label),
+                    );
+
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
                     .gap_2()
                     .child(toolbar)
+                    .child(find_bar)
                     .child(line_edit_bar)
                     .child(viewport)
             }
@@ -2803,6 +3010,76 @@ impl SharbhDesktopView {
             format!("Filter: {}{quick_caret}", self.workspace.quick_open_query)
         };
 
+        let ws_focused = self.active_input == InputTarget::WorkspaceSearch;
+        let ws_border = if ws_focused {
+            rgba8_to_gpui(chrome.accent_primary)
+        } else {
+            rgba8_to_gpui(chrome.border_subtle)
+        };
+        let ws_caret = if ws_focused { "|" } else { "" };
+        let ws_text = if self.workspace.workspace_search_query.is_empty() && !ws_focused {
+            "Workspace Search: click or press Cmd/Ctrl+Shift+F...".to_owned()
+        } else {
+            format!(
+                "Search: {}{ws_caret}",
+                self.workspace.workspace_search_query
+            )
+        };
+        let case_label = if self.workspace.workspace_search_case_sensitive {
+            "Case: Aa"
+        } else {
+            "Case: aa"
+        };
+        let mut ws_results = div().flex().flex_col().gap_1();
+        let total_ws_hits = self.workspace.workspace_search_matches.len();
+        if total_ws_hits > 0 {
+            let mut list = div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_2()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle));
+            for (idx, hit) in self
+                .workspace
+                .workspace_search_matches
+                .iter()
+                .enumerate()
+                .take(40)
+            {
+                let preview = truncate_utf8_bytes(hit.preview.trim(), 120);
+                let label = format!("{}:{} — {preview}", hit.rel_path, hit.line);
+                list = list.child(
+                    div()
+                        .id(SharedString::from(format!("ws-hit-{idx}")))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let res = this.open_workspace_search_hit(idx);
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(label),
+                );
+            }
+            if total_ws_hits > 40 {
+                list = list.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .child(format!("Showing first 40 of {total_ws_hits} matches.")),
+                );
+            }
+            ws_results = ws_results.child(list);
+        }
+
         div()
             .flex()
             .flex_col()
@@ -2832,6 +3109,74 @@ impl SharbhDesktopView {
                             .child(quick_text),
                     )
                     .child(quick_strip),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .id("input-workspace-search")
+                                    .flex_1()
+                                    .px_3()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(ws_border)
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let _ = this.focus_input(InputTarget::WorkspaceSearch);
+                                        cx.notify();
+                                    }))
+                                    .child(ws_text),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-ws-search-case")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let _ = this.toggle_workspace_search_case();
+                                        cx.notify();
+                                    }))
+                                    .child(case_label),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-ws-search-run")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.accent_primary))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this.run_workspace_search().map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Search"),
+                            ),
+                    )
+                    .child(ws_results),
             )
             .child(body)
     }
@@ -5366,11 +5711,12 @@ impl Render for SharbhDesktopView {
             .text_color(rgba8_to_gpui(chrome.fg_primary))
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let ks = &event.keystroke;
-                if this.handle_key_input(
+                if this.handle_key_input_with_modifiers(
                     &ks.key,
                     ks.key_char.as_deref(),
                     ks.modifiers.control,
                     ks.modifiers.platform,
+                    ks.modifiers.shift,
                 ) {
                     cx.notify();
                 }
@@ -5851,6 +6197,102 @@ diff --git a/src/main.rs b/src/main.rs
             Err(SurfaceError::TvKioskReadOnly)
         );
         assert!(kiosk.focus_input(InputTarget::QuickOpen).is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_view_workspace_search_and_editor_find_shortcuts() {
+        let dir = std::env::temp_dir().join(format!("srx-gpui-ws-search-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+        std::fs::write(
+            dir.join("src/main.rs"),
+            "fn main() {\n    let target = \"Needle\";\n    let _ = target;\n}\n",
+        )
+        .unwrap_or_else(|e| panic!("write main.rs: {e}"));
+        std::fs::write(dir.join("src/util.rs"), "pub fn needle() -> usize { 1 }\n")
+            .unwrap_or_else(|e| panic!("write util.rs: {e}"));
+
+        let mut view = SharbhDesktopView::with_workspace(
+            None,
+            Some(dir.clone()),
+            false,
+            ThemeId::SharbhDark,
+            false,
+        );
+
+        // Cmd/Ctrl+Shift+F activates WorkspaceSearch and Enter runs FsWorkspaceSource search.
+        assert!(view.handle_key_input_with_modifiers("f", Some("f"), true, false, true));
+        assert_eq!(view.active_tab, DesktopTab::Editor);
+        assert_eq!(view.active_input, InputTarget::WorkspaceSearch);
+        for ch in ["n", "e", "e", "d", "l", "e"] {
+            assert!(view.handle_key_input_with_modifiers(ch, Some(ch), false, false, false));
+        }
+        assert!(view.handle_key_input_with_modifiers("enter", None, false, false, false));
+        assert_eq!(view.workspace.workspace_search_matches.len(), 2);
+
+        // Toggling case sensitivity narrows results to exact-case match only.
+        assert!(view.toggle_workspace_search_case());
+        assert_eq!(view.workspace.workspace_search_matches.len(), 1);
+        assert_eq!(
+            view.workspace.workspace_search_matches[0].rel_path,
+            "src/util.rs"
+        );
+        assert!(!view.toggle_workspace_search_case());
+
+        // Clicking a hit opens the file and selects the matching line (0-based cursor).
+        let main_idx = view
+            .workspace
+            .workspace_search_matches
+            .iter()
+            .position(|m| m.rel_path == "src/main.rs")
+            .unwrap_or_else(|| panic!("expected src/main.rs hit"));
+        view.open_workspace_search_hit(main_idx)
+            .unwrap_or_else(|e| panic!("open hit: {e}"));
+        assert_eq!(
+            view.workspace
+                .active_doc
+                .as_ref()
+                .map(|d| (d.rel_path.as_str(), d.cursor_line)),
+            Some(("src/main.rs", 1))
+        );
+
+        // Cmd/Ctrl+F activates EditorFind and cycles through matches on repeated Enter.
+        assert!(view.handle_key_input_with_modifiers("f", Some("f"), true, false, false));
+        assert_eq!(view.active_input, InputTarget::EditorFind);
+        for ch in ["t", "a", "r", "g", "e", "t"] {
+            assert!(view.handle_key_input_with_modifiers(ch, Some(ch), false, false, false));
+        }
+        assert!(view.handle_key_input_with_modifiers("enter", None, false, false, false));
+        assert_eq!(
+            view.workspace.active_doc.as_ref().map(|d| d.cursor_line),
+            Some(1)
+        );
+        assert!(view.handle_key_input_with_modifiers("enter", None, false, false, false));
+        assert_eq!(
+            view.workspace.active_doc.as_ref().map(|d| d.cursor_line),
+            Some(2)
+        );
+
+        // TV kiosk permits read-only WorkspaceSearch and EditorFind focus.
+        let mut kiosk = SharbhDesktopView::with_workspace(
+            None,
+            Some(dir.clone()),
+            true,
+            ThemeId::SharbhDark,
+            false,
+        );
+        assert!(kiosk.focus_input(InputTarget::WorkspaceSearch).is_ok());
+        assert!(kiosk.focus_input(InputTarget::EditorFind).is_ok());
+        assert!(kiosk.handle_key_input_with_modifiers("f", Some("f"), true, false, true));
+        assert_eq!(kiosk.active_input, InputTarget::WorkspaceSearch);
+        kiosk.workspace.workspace_search_query = "needle".to_owned();
+        assert_eq!(kiosk.run_workspace_search(), Ok(2));
+        kiosk
+            .open_workspace_search_hit(main_idx)
+            .unwrap_or_else(|e| panic!("kiosk open hit: {e}"));
+        assert_eq!(kiosk.active_input, InputTarget::None);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

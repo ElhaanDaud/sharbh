@@ -1,9 +1,12 @@
 //! Fail-closed workspace explorer, fuzzy quick-open, `RopeBuffer` editor, and pure-Rust previews.
 
 use crate::security::{MAX_MARKDOWN_PREVIEW_BYTES, PreviewRenderOutput, PreviewRenderer};
+#[cfg(not(target_arch = "wasm32"))]
+use srx_editor::search_workspace_fs;
 use srx_editor::{
     ByteOffset, GitIgnoreRules, LineEnding, RopeBuffer, SearchMatch, SearchQuery, TextBuffer,
-    TextEdit, is_likely_binary, score_fuzzy, search_buffer,
+    TextEdit, WorkspaceSearchConfig, WorkspaceSearchMatch, WorkspaceSearchStats, is_likely_binary,
+    score_fuzzy, search_buffer,
 };
 use srx_kit::SurfaceError;
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
@@ -26,6 +29,24 @@ const MAX_ROOT_GITIGNORE_BYTES: u64 = 256 * 1024;
 pub const DEFAULT_EDITOR_PAGE_LINES: usize = 40;
 /// Maximum matches retained by [`EditorDocument::search`].
 const MAX_EDITOR_SEARCH_MATCHES: usize = 256;
+/// Maximum total matches retained by [`WorkspaceWorkbenchState::search_workspace`].
+pub const MAX_WORKSPACE_SEARCH_MATCHES: usize = 200;
+/// Maximum candidate files walked by [`WorkspaceWorkbenchState::search_workspace`].
+pub const MAX_WORKSPACE_SEARCH_FILES: usize = 10_000;
+/// Maximum single file size scanned by [`WorkspaceWorkbenchState::search_workspace`] (`2 MiB`).
+pub const MAX_WORKSPACE_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
+/// Maximum cumulative bytes scanned by [`WorkspaceWorkbenchState::search_workspace`] (`32 MiB`).
+pub const MAX_WORKSPACE_SEARCH_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
+/// Maximum matches retained per file by [`WorkspaceWorkbenchState::search_workspace`].
+pub const MAX_WORKSPACE_SEARCH_MATCHES_PER_FILE: usize = 25;
+
+/// Returns `true` for sensitive paths excluded from UI workspace search results.
+pub fn is_sensitive_search_path(rel_path: &str) -> bool {
+    rel_path.split(['/', '\\']).any(|seg| {
+        let lower = seg.to_ascii_lowercase();
+        lower == ".git" || lower == ".srx" || lower == ".env" || lower.starts_with(".env.")
+    })
+}
 
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -675,6 +696,12 @@ pub struct WorkspaceWorkbenchState {
     pub root: Option<PathBuf>,
     pub files: Vec<WorkspaceFileEntry>,
     pub quick_open_query: String,
+    pub workspace_search_query: String,
+    pub workspace_search_case_sensitive: bool,
+    pub workspace_search_matches: Vec<WorkspaceSearchMatch>,
+    pub workspace_search_stats: WorkspaceSearchStats,
+    pub workspace_search_truncated: bool,
+    pub active_find_index: usize,
     pub active_doc: Option<EditorDocument>,
     pub active_preview: Option<WorkspacePreviewPayload>,
     pub editor_scroll_line: usize,
@@ -687,10 +714,97 @@ impl WorkspaceWorkbenchState {
             root,
             files: Vec::new(),
             quick_open_query: String::new(),
+            workspace_search_query: String::new(),
+            workspace_search_case_sensitive: false,
+            workspace_search_matches: Vec::new(),
+            workspace_search_stats: WorkspaceSearchStats::default(),
+            workspace_search_truncated: false,
+            active_find_index: 0,
             active_doc: None,
             active_preview: None,
             editor_scroll_line: 0,
         }
+    }
+
+    /// Runs bounded two-pass workspace search via `srx-editor` and skips sensitive paths.
+    pub fn search_workspace(&mut self) -> Result<usize, SurfaceError> {
+        if self.workspace_search_query.is_empty() {
+            self.workspace_search_matches.clear();
+            self.workspace_search_stats = WorkspaceSearchStats::default();
+            self.workspace_search_truncated = false;
+            return Ok(0);
+        }
+        let Some(ref root) = self.root else {
+            self.workspace_search_matches.clear();
+            self.workspace_search_stats = WorkspaceSearchStats::default();
+            self.workspace_search_truncated = false;
+            return Ok(0);
+        };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = root;
+            Err(SurfaceError::Platform(
+                "workspace search is unavailable on wasm32".to_owned(),
+            ))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut query = SearchQuery::literal(self.workspace_search_query.clone());
+            query.case_sensitive = self.workspace_search_case_sensitive;
+            query.max_results = MAX_WORKSPACE_SEARCH_MATCHES;
+            let config = WorkspaceSearchConfig {
+                query,
+                respect_gitignore: true,
+                include_hidden: false,
+                max_file_bytes: MAX_WORKSPACE_SEARCH_FILE_BYTES,
+                max_total_bytes: MAX_WORKSPACE_SEARCH_TOTAL_BYTES,
+                max_matches_per_file: MAX_WORKSPACE_SEARCH_MATCHES_PER_FILE,
+                max_files: MAX_WORKSPACE_SEARCH_FILES,
+                ..WorkspaceSearchConfig::default()
+            };
+            let report = search_workspace_fs(root, &config)
+                .map_err(|e| SurfaceError::Platform(format!("workspace search failed: {e}")))?;
+            let mut filtered: Vec<WorkspaceSearchMatch> = report
+                .matches
+                .into_iter()
+                .filter(|m| !is_sensitive_search_path(&m.rel_path))
+                .collect();
+            let exceeded_cap = filtered.len() > MAX_WORKSPACE_SEARCH_MATCHES;
+            if exceeded_cap {
+                filtered.truncate(MAX_WORKSPACE_SEARCH_MATCHES);
+            }
+            self.workspace_search_truncated = report.stats.truncated || exceeded_cap;
+            self.workspace_search_matches = filtered;
+            self.workspace_search_stats = report.stats;
+            Ok(self.workspace_search_matches.len())
+        }
+    }
+
+    /// Clears the workspace search query, matches, stats, and truncation flag.
+    pub fn clear_workspace_search(&mut self) {
+        self.workspace_search_query.clear();
+        self.workspace_search_matches.clear();
+        self.workspace_search_stats = WorkspaceSearchStats::default();
+        self.workspace_search_truncated = false;
+    }
+
+    /// Advances to the next match in the active document and centers the viewport on that line.
+    pub fn jump_to_next_doc_match(&mut self) -> Option<usize> {
+        let doc = self.active_doc.as_mut()?;
+        if doc.search_matches.is_empty() {
+            return None;
+        }
+        let total = doc.search_matches.len();
+        let idx = self.active_find_index % total;
+        let line_1based = usize::try_from(doc.search_matches[idx].line).unwrap_or(1);
+        let max_line = doc.line_count().saturating_sub(1);
+        let target_line = line_1based.saturating_sub(1).min(max_line);
+        doc.cursor_line = target_line;
+        self.editor_scroll_line = target_line
+            .saturating_sub(DEFAULT_EDITOR_PAGE_LINES / 2)
+            .min(max_line);
+        self.active_find_index = (idx + 1) % total;
+        Some(target_line)
     }
 
     /// Rescans the bound workspace root and returns the discovered file count.
@@ -723,6 +837,7 @@ impl WorkspaceWorkbenchState {
                 let doc = EditorDocument::open_confined(root, rel_path)?;
                 self.active_doc = Some(doc);
                 self.editor_scroll_line = 0;
+                self.active_find_index = 0;
                 Ok(FilePreviewKind::Code)
             }
             FilePreviewKind::Markdown => {
@@ -731,6 +846,7 @@ impl WorkspaceWorkbenchState {
                 self.active_doc = Some(doc);
                 self.active_preview = Some(preview);
                 self.editor_scroll_line = 0;
+                self.active_find_index = 0;
                 Ok(FilePreviewKind::Markdown)
             }
             FilePreviewKind::Image | FilePreviewKind::Pdf | FilePreviewKind::Binary => {
