@@ -1,21 +1,29 @@
 //! Pure-Rust zero-dependency procedural 3D WebGL2 arcade engine for Sharbh.
 
 pub mod boot;
+pub mod cedar;
+pub mod math;
+pub mod mesh;
 pub mod protocol;
+pub mod shaders;
 
+use crate::cedar::CedarGame;
+use crate::math::TICK_US;
+use crate::mesh::{MeshData, build_all_meshes};
 use crate::protocol::{
-    ARCADE_ABI_VERSION, ARCADE_MAGIC, ArcadeHeader, CMD_BUF_CAP, GAME_ID_CEDAR, HEADER_SIZE,
-    INPUT_BUF_LEN, InputState, MAX_AUDIO_EVENTS, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    ARCADE_ABI_VERSION, ARCADE_MAGIC, ArcadeHeader, CMD_BUF_CAP, CmdOp, GAME_ID_CEDAR, HEADER_SIZE,
+    INPUT_BUF_LEN, InputState, MAX_AUDIO_EVENTS, RC_INVALID_GAME, RC_OK, RC_OVERFLOW, push_u32,
 };
+use crate::shaders::{FS_SRC, VS_SRC};
 
-/// M0 stub engine state; M1 and M2 expand math, meshes, shaders, and Cedar gameplay.
+/// Top-level standalone engine owned by `srx-arcade-sys`.
 pub struct ArcadeEngine {
-    game_id: u32,
-    utc_day: u32,
     width: u32,
     height: u32,
-    flags: u32,
-    ticks: u64,
+    accum_us: u32,
+    dirty_gpu: bool,
+    game: CedarGame,
+    meshes: Vec<MeshData>,
     input_buf: [u8; INPUT_BUF_LEN],
     cmd_buf: Vec<u8>,
     audio_events: Vec<u8>,
@@ -34,22 +42,23 @@ impl ArcadeEngine {
             return Err(RC_INVALID_GAME);
         }
         Ok(Self {
-            game_id,
-            utc_day,
             width: width.max(1),
             height: height.max(1),
-            flags,
-            ticks: 0,
+            accum_us: 0,
+            dirty_gpu: true,
+            game: CedarGame::new(utc_day, flags as u8),
+            meshes: build_all_meshes(),
             input_buf: [0u8; INPUT_BUF_LEN],
-            cmd_buf: Vec::with_capacity(1024),
+            cmd_buf: Vec::with_capacity(32 * 1024),
             audio_events: Vec::with_capacity(MAX_AUDIO_EVENTS),
         })
     }
 
-    /// Update viewport dimensions.
+    /// Update viewport dimensions and request GPU resource re-upload.
     pub fn resize(&mut self, width: u32, height: u32) -> u32 {
         self.width = width.max(1);
         self.height = height.max(1);
+        self.dirty_gpu = true;
         RC_OK
     }
 
@@ -63,13 +72,24 @@ impl ArcadeEngine {
         self.cmd_buf.as_ptr()
     }
 
-    /// Advance simulation by `dt_us` microseconds.
-    pub fn tick(&mut self, _dt_us: u32) -> u32 {
+    /// Advance fixed 60 Hz simulation accumulator by `dt_us` microseconds.
+    pub fn tick(&mut self, dt_us: u32) -> u32 {
+        let clamped = dt_us.min(50_000);
+        self.accum_us = self.accum_us.saturating_add(clamped);
         let input = InputState::decode(&self.input_buf);
-        if input.actions & crate::protocol::IN_XRAY != 0 {
-            self.flags ^= crate::protocol::HDR_FLAG_XRAY;
+        let dt_s = (TICK_US as f32) / 1_000_000.0;
+        let mut stepped = false;
+        while self.accum_us >= TICK_US {
+            self.accum_us -= TICK_US;
+            self.game.tick(dt_s, input, &mut self.audio_events);
+            stepped = true;
         }
-        self.ticks = self.ticks.saturating_add(1);
+        if !stepped && (input.actions != 0 || input.lane_click <= 2 || input.preset_choice <= 2) {
+            self.game.tick(0.0, input, &mut self.audio_events);
+        }
+        if self.audio_events.len() > MAX_AUDIO_EVENTS {
+            self.audio_events.truncate(MAX_AUDIO_EVENTS);
+        }
         RC_OK
     }
 
@@ -83,11 +103,25 @@ impl ArcadeEngine {
             .extend_from_slice(&self.audio_events[..audio_count]);
         self.audio_events.clear();
 
+        let cmd_start = self.cmd_buf.len();
+        if self.dirty_gpu {
+            self.cmd_buf.push(CmdOp::UploadShaders as u8);
+            push_u32(&mut self.cmd_buf, VS_SRC.len() as u32);
+            push_u32(&mut self.cmd_buf, FS_SRC.len() as u32);
+            self.cmd_buf.extend_from_slice(VS_SRC.as_bytes());
+            self.cmd_buf.extend_from_slice(FS_SRC.as_bytes());
+            for m in &self.meshes {
+                m.encode_upload(&mut self.cmd_buf);
+            }
+            self.dirty_gpu = false;
+        }
+
+        let aspect = (self.width as f32) / (self.height.max(1) as f32);
+        let draw_calls = self.game.emit_draw_commands(&mut self.cmd_buf, aspect);
+        let cmd_bytes = self.cmd_buf.len() - cmd_start;
+
         let hud_offset = self.cmd_buf.len();
-        let hud_json = format!(
-            "{{\"game\":{},\"day\":{},\"w\":{},\"h\":{},\"wave\":1,\"hp\":100,\"score\":0,\"caption\":\"Vault ready. Press Ignite Vault.\",\"summary\":\"SHARBH CEDAR:BREACH day={} score=0 https://sharbh.dev/learn/play/cedar/\"}}",
-            self.game_id, self.utc_day, self.width, self.height, self.utc_day
-        );
+        let hud_json = self.game.hud_json();
         self.cmd_buf.extend_from_slice(hud_json.as_bytes());
         let hud_bytes = hud_json.len();
 
@@ -98,14 +132,14 @@ impl ArcadeEngine {
         let header = ArcadeHeader {
             magic: ARCADE_MAGIC,
             abi_version: ARCADE_ABI_VERSION,
-            cmd_bytes: 0,
+            cmd_bytes: cmd_bytes as u32,
             audio_event_count: audio_count as u32,
             hud_offset: hud_offset as u32,
             hud_bytes: hud_bytes as u32,
-            flags: self.flags,
-            draw_calls: 0,
+            flags: self.game.header_flags(),
+            draw_calls,
         };
-        let hdr_words = [
+        let words = [
             header.magic,
             header.abi_version,
             header.cmd_bytes,
@@ -115,7 +149,7 @@ impl ArcadeEngine {
             header.flags,
             header.draw_calls,
         ];
-        for (i, w) in hdr_words.iter().enumerate() {
+        for (i, w) in words.iter().enumerate() {
             self.cmd_buf[i * 4..(i + 1) * 4].copy_from_slice(&w.to_le_bytes());
         }
         Ok(self.cmd_buf.len() as u32)
@@ -126,14 +160,14 @@ impl ArcadeEngine {
 mod tests {
     use super::*;
     use crate::boot::{BOOT_JS_GZIP_HARD_CAP, render_boot_js};
+    use crate::cedar::{Action, PayloadKind, SnPreset, score_grade};
+    use crate::math::{SplitMix64, delta_e_ok, format_utc_day, simulate_deutan};
+    use crate::protocol::{IN_FORBID, IN_XRAY, OPT_REDUCED_MOTION};
+    use crate::shaders::GLSL_MAX_BYTES;
 
     #[test]
-    fn header_size_matches_contract() {
+    fn header_size_and_reject_unknown_game() {
         assert_eq!(HEADER_SIZE, 32);
-    }
-
-    #[test]
-    fn reject_unknown_game_id() {
         assert_eq!(
             ArcadeEngine::new(99, 20_000, 800, 600, 0).err(),
             Some(RC_INVALID_GAME)
@@ -141,7 +175,8 @@ mod tests {
     }
 
     #[test]
-    fn boot_js_renders_under_size_guard() {
+    fn glsl_and_boot_js_stay_within_budget() {
+        assert!(VS_SRC.len() + FS_SRC.len() <= GLSL_MAX_BYTES);
         let js = render_boot_js();
         assert!(js.contains("arcade_init"));
         assert!(js.contains("webgl2"));
@@ -149,21 +184,79 @@ mod tests {
     }
 
     #[test]
-    fn render_emits_magic_and_abi_version() {
-        let mut engine = ArcadeEngine::new(GAME_ID_CEDAR, 20_000, 960, 540, 0)
-            .unwrap_or_else(|e| panic!("init failed: {e}"));
-        let len = engine
-            .render()
-            .unwrap_or_else(|e| panic!("render failed: {e}"));
-        assert!(len as usize >= HEADER_SIZE);
-        let bytes = &engine.cmd_buf;
+    fn daily_seed_and_calendar_are_deterministic() {
+        let mut a = SplitMix64::from_daily_seed(1, 20_000);
+        let mut b = SplitMix64::from_daily_seed(1, 20_000);
+        assert_eq!(a.next_u64(), b.next_u64());
+        assert_eq!(format_utc_day(0), "1970-01-01");
+        assert_eq!(format_utc_day(20_809), "2026-12-22");
+    }
+
+    #[test]
+    fn meshes_are_non_empty_and_indices_in_bounds() {
+        let meshes = build_all_meshes();
+        assert_eq!(meshes.len(), 8);
+        for m in meshes {
+            let vc = m.vertex_count() as u16;
+            assert!(vc > 0);
+            assert!(m.tris.iter().all(|&i| i < vc));
+            assert!(m.lines.iter().all(|&i| i < vc));
+        }
+    }
+
+    #[test]
+    fn cedar_verdicts_grades_and_presets_work() {
+        let mut g = CedarGame::new(20_809, 0);
+        let mut aud = Vec::new();
+        g.apply_action(Action::Forbid, &mut aud);
+        assert!(g.score > 0);
+        assert_eq!(g.streak, 1);
+        g.apply_preset(SnPreset::BlockPrivateIp, &mut aud);
+        assert_eq!(g.active_preset, Some(SnPreset::BlockPrivateIp));
+        assert!(SnPreset::BlockPrivateIp.matches(PayloadKind::ForbidSsrf));
+        assert_eq!(score_grade(9_500), "S+ KERNEL SENTINEL");
+        assert_eq!(score_grade(7_500), "S VAULT WARDEN");
+        assert_eq!(score_grade(5_500), "A GATEKEEPER");
+        assert_eq!(score_grade(3_500), "B CONTAINED");
+        assert_eq!(score_grade(1_500), "C WATCHLIST");
+        assert_eq!(score_grade(100), "D BREACHED");
+    }
+
+    #[test]
+    fn reduced_motion_and_cvd_separation_hold() {
+        let mut g = CedarGame::new(20_809, OPT_REDUCED_MOTION);
+        let mut aud = Vec::new();
+        g.apply_action(Action::Forbid, &mut aud);
+        assert_eq!(g.flash_timer, 0.0);
+        let pass_d = simulate_deutan([0x38, 0xBD, 0xF8]);
+        let warn_d = simulate_deutan([0xFD, 0xE6, 0x8A]);
+        let fail_d = simulate_deutan([0xF8, 0x71, 0x71]);
+        assert!(delta_e_ok(pass_d, fail_d) >= 0.12);
+        assert!(delta_e_ok(pass_d, warn_d) >= 0.12);
+    }
+
+    #[test]
+    fn render_emits_uploads_on_frame_zero_and_resize() {
+        let mut e = ArcadeEngine::new(GAME_ID_CEDAR, 20_809, 960, 540, 0)
+            .unwrap_or_else(|err| panic!("init failed: {err}"));
+        let len0 = e.render().unwrap_or_else(|err| panic!("render 0: {err}"));
+        assert!(len0 as usize > 2000);
+        let buf = &e.cmd_buf;
         assert_eq!(
-            u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+            u32::from_le_bytes([buf[0], buf[1], buf[2], buf[3]]),
             ARCADE_MAGIC
         );
         assert_eq!(
-            u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+            u32::from_le_bytes([buf[4], buf[5], buf[6], buf[7]]),
             ARCADE_ABI_VERSION
         );
+        let len1 = e.render().unwrap_or_else(|err| panic!("render 1: {err}"));
+        assert!(len1 < len0);
+        let _ = e.resize(1280, 720);
+        let len2 = e.render().unwrap_or_else(|err| panic!("render 2: {err}"));
+        assert!(len2 > len1);
+        // Verify input toggles xray & forbid cleanly.
+        e.input_buf[0] = IN_XRAY | IN_FORBID;
+        assert_eq!(e.tick(TICK_US), RC_OK);
     }
 }

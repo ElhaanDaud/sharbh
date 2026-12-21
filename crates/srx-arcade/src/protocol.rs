@@ -20,7 +20,7 @@ pub const GAME_ID_CEDAR: u32 = 1;
 /// Size of the fixed input buffer exposed by `arcade_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
 /// Maximum capacity of the command buffer exposed by `arcade_cmd_ptr`.
-pub const CMD_BUF_CAP: usize = 64 * 1024;
+pub const CMD_BUF_CAP: usize = 256 * 1024;
 /// Maximum number of 1-byte audio cue events emitted per frame.
 pub const MAX_AUDIO_EVENTS: usize = 16;
 
@@ -76,6 +76,8 @@ pub enum CmdOp {
     Clear = 1,
     SetCamera = 2,
     DrawMesh = 3,
+    UploadShaders = 4,
+    UploadMesh = 5,
 }
 
 /// Mesh identifiers shared between Rust geometry builder and WebGL2 VBO uploader.
