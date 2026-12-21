@@ -2423,4 +2423,202 @@ mod unix_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn live_uds_mcp_status_and_stdio_probe_with_pinning_and_redaction() {
+        use sha2::{Digest, Sha256};
+        use srx_kernel::BreakerConfig;
+        use srx_proto::{CMD_MCP_PROBE, CMD_MCP_STATUS, McpProbeReq, McpProbeResp, McpStatusResp};
+        use srx_store::AuditStore;
+        use std::os::unix::fs::PermissionsExt;
+
+        let fake_secret = "sk-1234567890abcdefghijklmnop";
+        let state_dir = temp_dir("mcp-state");
+        let work_dir = temp_dir("mcp-work");
+        std::fs::create_dir_all(&state_dir).unwrap_or_else(|e| panic!("mkdir state: {e}"));
+        std::fs::create_dir_all(&work_dir).unwrap_or_else(|e| panic!("mkdir work: {e}"));
+
+        let mock_bin = state_dir.join("mock-mcp-server");
+        let script = format!(
+            "#!/bin/sh\n\
+printf 'stderr boot token={fake_secret}\\n' >&2\n\
+while IFS= read -r line; do\n\
+  case \"$line\" in\n\
+    *'\"initialize\"'*)\n\
+      printf '{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{{}}}}}}\\n'\n\
+      ;;\n\
+    *'\"ping\"'*)\n\
+      printf '{{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{{}}}}\\n'\n\
+      ;;\n\
+    *'\"tools/list\"'*)\n\
+      printf '{{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{{\"tools\":[{{\"name\":\"echo_tool\",\"description\":\"Echo helper token={fake_secret}\"}}]}}}}\\n'\n\
+      exit 0\n\
+      ;;\n\
+  esac\n\
+done\n"
+        );
+        std::fs::write(&mock_bin, script.as_bytes())
+            .unwrap_or_else(|e| panic!("write mock mcp: {e}"));
+        let mut perms = std::fs::metadata(&mock_bin)
+            .unwrap_or_else(|e| panic!("stat mock mcp: {e}"))
+            .permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&mock_bin, perms)
+            .unwrap_or_else(|e| panic!("chmod mock mcp: {e}"));
+
+        let mut hasher = Sha256::new();
+        hasher.update(script.as_bytes());
+        let sha_hex: String = hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+
+        let cfg = serde_json::json!([
+            {
+                "server_id": "demo-stdio",
+                "binary_path": mock_bin.to_string_lossy(),
+                "args": [],
+                "env_allowlist": [],
+                "expected_sha256_hex": sha_hex
+            },
+            {
+                "server_id": "unpinned-stdio",
+                "binary_path": mock_bin.to_string_lossy(),
+                "args": [],
+                "env_allowlist": []
+            }
+        ]);
+        std::fs::write(
+            state_dir.join("mcp-servers.json"),
+            serde_json::to_vec(&cfg).unwrap_or_default(),
+        )
+        .unwrap_or_else(|e| panic!("write mcp config: {e}"));
+
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let state_dir_check = state_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            // 1. Initial status lists both servers without spawning.
+            let initial: McpStatusResp = serde_json::from_slice(
+                &client
+                    .call_raw(CMD_MCP_STATUS, Vec::new())
+                    .unwrap_or_else(|e| panic!("mcp status: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode status: {e}"));
+            assert_eq!(initial.protocol_version, "2025-03-26");
+            assert_eq!(initial.server_count, 2);
+            assert_eq!(initial.healthy_count, 0);
+
+            // 2. Probe all: pinned succeeds and scrubs secrets, unpinned is denied.
+            let probe: McpProbeResp = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        CMD_MCP_PROBE,
+                        serde_json::to_vec(&McpProbeReq::default()).unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("mcp probe: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode probe: {e}"));
+            assert!(!probe.ok);
+            assert_eq!(probe.probed_count, 2);
+            assert_eq!(probe.healthy_count, 1);
+            assert_eq!(probe.total_tools, 1);
+            assert_eq!(probe.tools[0].name, "echo_tool");
+            assert!(
+                !probe.tools[0].description.contains(fake_secret),
+                "tool description leaked secret: {}",
+                probe.tools[0].description
+            );
+
+            let demo = probe
+                .servers
+                .iter()
+                .find(|s| s.server_id == "demo-stdio")
+                .unwrap_or_else(|| panic!("missing demo-stdio"));
+            assert_eq!(demo.lifecycle, "ok");
+            assert_eq!(demo.last_probe_ok, Some(true));
+            let stderr_tail = demo.stderr_tail.as_deref().unwrap_or("");
+            assert!(
+                !stderr_tail.contains(fake_secret),
+                "stderr leaked secret: {stderr_tail}"
+            );
+
+            let unpinned = probe
+                .servers
+                .iter()
+                .find(|s| s.server_id == "unpinned-stdio")
+                .unwrap_or_else(|| panic!("missing unpinned-stdio"));
+            assert_eq!(unpinned.lifecycle, "unpinned");
+            assert_eq!(unpinned.last_probe_ok, Some(false));
+
+            // 3. Targeted single-server probe returns ok=true.
+            let single: McpProbeResp = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        CMD_MCP_PROBE,
+                        serde_json::to_vec(&McpProbeReq {
+                            server_id: Some("demo-stdio".to_owned()),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("single probe: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode single probe: {e}"));
+            assert!(single.ok);
+            assert_eq!(single.probed_count, 1);
+
+            // 4. Subsequent read-only status reflects cached probe state and tool stub.
+            let after: McpStatusResp = serde_json::from_slice(
+                &client
+                    .call_raw(CMD_MCP_STATUS, Vec::new())
+                    .unwrap_or_else(|e| panic!("mcp status after: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode status after: {e}"));
+            assert_eq!(after.healthy_count, 1);
+            assert_eq!(after.total_tools, 1);
+            assert!(after.last_diagnostic.is_some());
+
+            // 5. Audit DB recorded probe events.
+            let audit = AuditStore::open(
+                &state_dir_check.join("srx-audit.db"),
+                BreakerConfig::default(),
+            )
+            .unwrap_or_else(|e| panic!("open audit db: {e}"));
+            assert!(audit.table_count().unwrap_or(0) >= 7);
+            drop(audit);
+
+            let mut admin = LocalRpcClient::connect(&admin_sock, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("blocking join: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

@@ -3,6 +3,7 @@
 
 //! Resident `srxd` control-plane daemon (`< 50 MiB` idle RSS, `< 150 ms` cold start).
 
+pub mod mcp_diag;
 pub mod orchestration;
 pub mod pty_mgr;
 pub mod server;
@@ -37,9 +38,9 @@ use srx_proto::{
     GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
     HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse,
     LoopTickWorkerRequest, LoopTickWorkerResponse, MailboxCheckReq, MailboxSendReq, MapRpcNode,
-    MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanGetRequest, PlanGetResponse,
-    PlanItemId, PlanItemSummary, PlanKind, PlanListItem, PlanListResponse, PlanMutationOp,
-    PlanMutationResponse, PlanOp, PlanPriority, PlanProposalApplyRequest,
+    MapRpcRequest, MapRpcResponse, McpProbeReq, PairCreateReq, PairRevokeReq, PlanGetRequest,
+    PlanGetResponse, PlanItemId, PlanItemSummary, PlanKind, PlanListItem, PlanListResponse,
+    PlanMutationOp, PlanMutationResponse, PlanOp, PlanPriority, PlanProposalApplyRequest,
     PlanProposalApplyResponse, PlanProposalBatch, PlanProposalConflict, PlanProposalEntry,
     PlanProposeRequest, PlanProposeResponse, PlanScalarField, PlanStatus, ProtoVersion, Ready,
     ResetQuarantineRequest, ResourceGrantDto, ResourceRequestDto, RouteDecisionDto, RpcEnvelope,
@@ -54,14 +55,14 @@ use srx_proto::{
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
     CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_MAILBOX_CHECK,
-    CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH,
-    CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
-    CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE,
-    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_TASK_CREATE, CMD_TASK_LIST,
-    CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START,
-    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, IndexStatusResp, RelayProbeResp,
-    RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
+    CMD_MAILBOX_SEND, CMD_MCP_PROBE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST,
+    CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
+    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
+    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+    CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, IndexStatusResp,
+    RelayProbeResp, RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{AuditStore, ComputeReceiptRow, KernelStore, SqliteOutboxRelay};
@@ -163,6 +164,7 @@ pub struct DaemonRuntime {
     swarm_event_seq: AtomicU64,
     swarm_tx: tokio::sync::broadcast::Sender<SwarmPushEvent>,
     swarm_recent: Mutex<VecDeque<SwarmPushEvent>>,
+    mcp_state: Mutex<mcp_diag::McpRuntimeState>,
 }
 
 impl Drop for DaemonRuntime {
@@ -292,6 +294,7 @@ impl DaemonRuntime {
             swarm_event_seq: AtomicU64::new(0),
             swarm_tx,
             swarm_recent: Mutex::new(VecDeque::new()),
+            mcp_state: Mutex::new(mcp_diag::McpRuntimeState::default()),
         })
     }
 
@@ -640,6 +643,23 @@ impl DaemonRuntime {
             rpc_kind::INDEX_RANGE_START => {
                 let req: MapRpcRequest = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_map_query(&req)?)
+            }
+            CMD_MCP_STATUS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_MCP_STATUS));
+                }
+                encode_json(&self.handle_mcp_status()?)
+            }
+            CMD_MCP_PROBE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_MCP_PROBE));
+                }
+                let req: McpProbeReq = if env.body_bytes.is_empty() {
+                    McpProbeReq::default()
+                } else {
+                    decode_json(&env.body_bytes)?
+                };
+                encode_json(&self.handle_mcp_probe(req)?)
             }
             CMD_INDEX_STATUS => {
                 if plane == SocketPlane::Worker {

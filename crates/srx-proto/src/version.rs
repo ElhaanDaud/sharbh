@@ -267,6 +267,8 @@ pub mod rpc_kind {
     pub const CMD_SUP_VERIFY_PORT: u16 = 0x0326;
     pub const CMD_SUP_SPAWN_LOCAL: u16 = 0x0327;
     pub const CMD_LLM_CANCEL: u16 = 0x0328;
+    pub const CMD_MCP_STATUS: u16 = crate::daemon_rpc::CMD_MCP_STATUS;
+    pub const CMD_MCP_PROBE: u16 = crate::daemon_rpc::CMD_MCP_PROBE;
     pub const PROVENANCE_START: u16 = 0x0410;
     pub const VCS_TIMELINE_START: u16 = 0x0412;
     pub const VCS_STACK_START: u16 = 0x0420;

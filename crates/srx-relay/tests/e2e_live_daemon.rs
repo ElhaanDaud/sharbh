@@ -693,6 +693,32 @@ mod unix_e2e_tests {
         );
         drop(ws);
 
+        // 9.5 Verify read-only MCP status endpoint (kiosk allowed) and probe mutation guard.
+        let (mcp_st_head, mcp_st_body) = http_get(port, "/api/v1/mcp/status", Some(tv_token)).await;
+        assert!(
+            mcp_st_head.starts_with("HTTP/1.1 200 OK"),
+            "kiosk mcp status={mcp_st_head} {mcp_st_body}"
+        );
+        let mcp_st_json: serde_json::Value = serde_json::from_str(&mcp_st_body).unwrap_or_default();
+        assert_eq!(mcp_st_json["protocol_version"], "2025-03-26");
+
+        let (mcp_kiosk_probe_head, _) = http_post(port, "/api/v1/mcp/probe", tv_token, "{}").await;
+        assert!(
+            mcp_kiosk_probe_head.starts_with("HTTP/1.1 403"),
+            "expected kiosk probe 403, got {mcp_kiosk_probe_head}"
+        );
+
+        let (mcp_op_probe_head, mcp_op_probe_body) =
+            http_post(port, "/api/v1/mcp/probe", root_token, "{}").await;
+        assert!(
+            mcp_op_probe_head.starts_with("HTTP/1.1 200 OK"),
+            "op mcp probe={mcp_op_probe_head} {mcp_op_probe_body}"
+        );
+        let mcp_op_probe_json: serde_json::Value =
+            serde_json::from_str(&mcp_op_probe_body).unwrap_or_default();
+        assert_eq!(mcp_op_probe_json["ok"], true);
+        assert_eq!(mcp_op_probe_json["probed_count"], 0);
+
         // 10. Cleanly terminate PTY session.
         let kill_req = format!(r#"{{"session_id":"{session_id}"}}"#);
         let (kill_head, kill_body) =

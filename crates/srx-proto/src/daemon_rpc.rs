@@ -53,6 +53,8 @@ pub const CMD_PAIR_LIST: u16 = 0x0053;
 pub const CMD_PAIR_REVOKE: u16 = 0x0054;
 
 // Out-of-process worker RPC opcodes (scoped in reserved `rpc_kind` ranges).
+pub const CMD_MCP_STATUS: u16 = 0x0340;
+pub const CMD_MCP_PROBE: u16 = 0x0341;
 pub const CMD_INDEX_STATUS: u16 = 0x0801;
 pub const CMD_VERIFY_SELF_TEST: u16 = 0x0900;
 pub const CMD_VERIFY_STATUS: u16 = 0x0901;
@@ -530,4 +532,64 @@ pub struct RelayProbeResp {
     pub worker_found: bool,
     pub egress_tier: EgressTier,
     pub summary: String,
+}
+
+/// Optional filter request for `CMD_MCP_PROBE` (`0x0341`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpProbeReq {
+    #[serde(default)]
+    pub server_id: Option<String>,
+}
+
+/// Per-server MCP stdio diagnostic snapshot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpServerStatusDto {
+    pub server_id: String,
+    pub pinned: bool,
+    pub binary_present: bool,
+    pub lifecycle: String,
+    pub tool_count: u32,
+    pub last_probe_ok: Option<bool>,
+    pub last_elapsed_ms: Option<u64>,
+    pub last_error: Option<String>,
+    pub stderr_tail: Option<String>,
+}
+
+/// Scrubbed MCP tool metadata summary returned by `CMD_MCP_STATUS` and `CMD_MCP_PROBE`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpToolStubDto {
+    pub server_id: String,
+    pub name: String,
+    pub description: String,
+}
+
+/// Response returned by `CMD_MCP_STATUS` (`0x0340`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpStatusResp {
+    pub protocol_version: String,
+    pub server_count: u32,
+    pub healthy_count: u32,
+    pub total_tools: u32,
+    pub servers: Vec<McpServerStatusDto>,
+    pub tools: Vec<McpToolStubDto>,
+    pub last_diagnostic: Option<String>,
+}
+
+/// Response returned by `CMD_MCP_PROBE` (`0x0341`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpProbeResp {
+    pub ok: bool,
+    pub protocol_version: String,
+    pub probed_count: u32,
+    pub healthy_count: u32,
+    pub total_tools: u32,
+    pub elapsed_ms: u64,
+    pub summary: String,
+    pub servers: Vec<McpServerStatusDto>,
+    pub tools: Vec<McpToolStubDto>,
 }
