@@ -2,9 +2,11 @@
 #![deny(rust_2018_idioms)]
 
 use srx_index::{
-    CodeGraphQueryKind, CodeGraphRequest, GraphCompleteness, SearchIndex, SqliteSearchIndex,
+    CodeGraphQueryKind, CodeGraphRequest, GitignoreMatcher, GraphCompleteness, SearchIndex,
+    SqliteSearchIndex,
 };
 use srx_onnx::OfflineEmbedder;
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{MapRpcNode, MapRpcResponse, Oid, RepoHashAlgo, TrustRank};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -116,6 +118,7 @@ struct WalkOutput {
 }
 
 fn walk_workspace(workspace: &Path, max_depth: u8) -> Result<WalkOutput, String> {
+    let ignore = GitignoreMatcher::load_root_gitignore(workspace);
     let mut stack = vec![(workspace.to_path_buf(), 0u8)];
     let mut files = Vec::new();
     let mut indexable = Vec::new();
@@ -141,20 +144,22 @@ fn walk_workspace(workspace: &Path, max_depth: u8) -> Result<WalkOutput, String>
             if meta.file_type().is_symlink() {
                 continue;
             }
-            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(rel) = path.strip_prefix(workspace) else {
+                continue;
+            };
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
             if meta.file_type().is_dir() {
-                if matches!(name.as_str(), ".git" | "target" | "node_modules") {
+                if ignore.is_ignored(&rel_str, true) {
                     continue;
                 }
                 if depth.saturating_add(1) < max_depth {
                     stack.push((path, depth.saturating_add(1)));
                 }
             } else if meta.file_type().is_file() {
-                total_scanned = total_scanned.saturating_add(1);
-                let Ok(rel) = path.strip_prefix(workspace) else {
+                if ignore.is_ignored(&rel_str, false) {
                     continue;
-                };
-                let rel_str = rel.to_string_lossy().replace('\\', "/");
+                }
+                total_scanned = total_scanned.saturating_add(1);
                 if is_indexable_text(&rel_str)
                     && meta.len() <= MAX_INDEX_FILE_BYTES
                     && indexable.len() < MAX_INDEX_FILES
@@ -252,6 +257,8 @@ fn run_map(args: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
 
     let mut symbols = Vec::new();
+    let matcher = LinearSecretMatcher::default();
+    let mut secret_files = BTreeSet::new();
     let (completeness, rrf_hits) = rt
         .block_on(async {
             for (rel_path, abs_path) in &indexable {
@@ -259,6 +266,13 @@ fn run_map(args: &[String]) -> Result<(), String> {
                     continue;
                 };
                 if content.trim().is_empty() {
+                    continue;
+                }
+                if matches!(
+                    matcher.scan(content.as_bytes()),
+                    ScrubStatus::SecretFound { .. }
+                ) {
+                    secret_files.insert(rel_path.clone());
                     continue;
                 }
                 let _ = idx
@@ -316,6 +330,11 @@ fn run_map(args: &[String]) -> Result<(), String> {
         }
     };
 
+    let visible_files: Vec<String> = files
+        .into_iter()
+        .filter(|rel| !secret_files.contains(rel))
+        .collect();
+
     let needle = query.to_ascii_lowercase();
     if !needle.is_empty() {
         for sym in &symbols {
@@ -328,7 +347,7 @@ fn run_map(args: &[String]) -> Result<(), String> {
         for hit in rrf_hits {
             push_node(hit.file_id, "symbol", hit.line_start.max(1));
         }
-        for rel in files {
+        for rel in visible_files {
             if rel.to_ascii_lowercase().contains(&needle) {
                 push_node(rel, "file", 1);
             }
@@ -337,7 +356,7 @@ fn run_map(args: &[String]) -> Result<(), String> {
         for sym in &symbols {
             push_node(sym.file_path.clone(), sym.kind, sym.line);
         }
-        for rel in files {
+        for rel in visible_files {
             push_node(rel, "file", 1);
         }
     }

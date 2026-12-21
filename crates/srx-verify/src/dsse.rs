@@ -5,6 +5,7 @@ use crate::gates::verify_trust_root;
 use crate::types::{AttestationRecord, SupplyChainError, TrustRoot, VerifyReport};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{Disposition, VerifyLane};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -18,6 +19,8 @@ pub const IN_TOTO_DSSE_PAYLOAD_TYPE: &str = "application/vnd.in-toto+json";
 pub const SHARBH_VERIFY_PREDICATE_V1: &str = "https://sharbh.dev/attestation/verify/v1";
 /// Maximum decoded `DSSE` payload byte size (`1 MiB`).
 pub const MAX_DSSE_PAYLOAD_BYTES: usize = 1024 * 1024;
+/// Maximum serialized [`OfflineProofBundle`] JSON input size (`2 MiB`).
+pub const MAX_BUNDLE_JSON_BYTES: usize = 2 * 1024 * 1024;
 /// Maximum signatures permitted inside one `DSSE` envelope.
 pub const MAX_DSSE_SIGNATURES: usize = 32;
 /// Maximum nonces retained by [`NonceReplayStore`].
@@ -334,6 +337,7 @@ fn validate_replay_nonce(nonce: &str) -> Result<(), SupplyChainError> {
 fn validate_no_raw_prompts_or_secrets(
     metadata: &BTreeMap<String, String>,
 ) -> Result<(), SupplyChainError> {
+    let matcher = LinearSecretMatcher::default();
     for (k, v) in metadata {
         let lower_k = k.to_ascii_lowercase();
         for forbidden in FORBIDDEN_METADATA_KEYS {
@@ -349,6 +353,13 @@ fn validate_no_raw_prompts_or_secrets(
                     "forbidden secret material detected in metadata key '{k}'"
                 )));
             }
+        }
+        if matches!(matcher.scan(k.as_bytes()), ScrubStatus::SecretFound { .. })
+            || matches!(matcher.scan(v.as_bytes()), ScrubStatus::SecretFound { .. })
+        {
+            return Err(SupplyChainError::SignatureInvalid(
+                "secret pattern matched in bundle metadata".to_owned(),
+            ));
         }
     }
     Ok(())
@@ -664,6 +675,11 @@ pub fn verify_offline_proof_bundle_json(
     allow_online_tlog: bool,
     replay_store: &mut NonceReplayStore,
 ) -> Result<AttestationRecord, SupplyChainError> {
+    if bundle_json.len() > MAX_BUNDLE_JSON_BYTES {
+        return Err(SupplyChainError::SignatureInvalid(
+            "offline proof bundle JSON exceeds size cap".to_owned(),
+        ));
+    }
     let bundle: OfflineProofBundle = serde_json::from_slice(bundle_json).map_err(|e| {
         SupplyChainError::SignatureInvalid(format!("invalid offline proof bundle json: {e}"))
     })?;

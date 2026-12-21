@@ -10,8 +10,9 @@ use srx_proto::{
     VerificationStatus, VerifyLane,
 };
 use srx_verify::{
-    AssertionBalanceGate, CacheKey, FailureAttribution, MigrationCheck, MutationReport,
-    SqliteVerifyCache, StructuralAssertionScanner, StructuralRuleEngine, VerifyReport,
+    AssertionBalanceGate, CacheKey, FailureAttribution, MAX_VERIFY_CACHE_ENTRIES,
+    MAX_VERIFY_CACHE_JSON_BYTES, MigrationCheck, MutationReport, SqliteVerifyCache,
+    StructuralAssertionScanner, StructuralRuleEngine, VerifyError, VerifyReport,
     check_deferred_ratchet, compute_disposition, compute_file_assertion_delta,
     evaluate_assertion_balance, evaluate_bug_refutation, evaluate_migration_sql,
     evaluate_mutation_report, parse_deferred_register, validate_lean4_proof_source,
@@ -392,4 +393,161 @@ fn v_inv_21_bug_refutation_red_to_green_and_fail_closed() {
         evaluate_bug_refutation(&base_fail, &cand_same_oid).1,
         Disposition::Block
     );
+
+    // Base report without read-only custody verification fails closed.
+    let base_unverified = make_report(
+        1,
+        10,
+        1,
+        Bucket::Deterministic,
+        VerificationStatus::Violated,
+        Disposition::Block,
+        false,
+    );
+    assert_eq!(
+        evaluate_bug_refutation(&base_unverified, &cand_pass).1,
+        Disposition::Block
+    );
+
+    // Base report whose post_tree_sha384 differs from pre_tree_sha384 fails closed.
+    let mut base_mutated = base_fail;
+    base_mutated.envelope.post_tree_sha384 = Sha384Digest([0xee; 48]);
+    assert_eq!(
+        evaluate_bug_refutation(&base_mutated, &cand_pass).1,
+        Disposition::Block
+    );
+}
+
+#[test]
+fn utf8_lean4_and_sql_scanners_ignore_string_literals_and_keep_unicode() {
+    let lean_ok = "
+    -- Unicode comment αβγ with sorry
+    /- outer /- nested axiom bad : False -/ still comment sorry -/
+    def note : String := \"sorry admit axiom\"
+    theorem add_comm (a b : ℕ) : a + b = b + a := by omega
+    ";
+    let (st_ok, v_ok, d_ok, f_ok) = validate_lean4_proof_source("Unicode.lean", lean_ok);
+    assert_eq!(st_ok, VerificationStatus::Verified);
+    assert_eq!(v_ok, Verdict::Pass);
+    assert_eq!(d_ok, Disposition::ShipEligible);
+    assert!(f_ok.is_empty());
+
+    let lean_bad = "
+    -- αβγ
+    def s : String := \"escaped \\\" quote\"
+    theorem broken (a : ℕ) : a = a := by sorry
+    ";
+    let (st_bad, _, d_bad, f_bad) = validate_lean4_proof_source("UnicodeBad.lean", lean_bad);
+    assert_eq!(st_bad, VerificationStatus::Violated);
+    assert_eq!(d_bad, Disposition::Block);
+    assert_eq!(f_bad.len(), 1);
+
+    let check = MigrationCheck {
+        idempotency_key: IdempotencyKey([9u8; 16]),
+        change_id: ChangeId([10u8; 16]),
+        base_digest: ContentDigest([1u8; 32]),
+        candidate_digest: ContentDigest([2u8; 32]),
+        migration_paths: vec!["004.sql".to_owned()],
+        allow_destructive_drop: false,
+    };
+    let sql_ok = evaluate_migration_sql(
+        &check,
+        &[(
+            "004.sql".to_owned(),
+            "-- 日本語 DROP TABLE comment\nINSERT INTO notes(body) VALUES ('don''t DROP TABLE');\nALTER TABLE notes ADD COLUMN tag TEXT;".to_owned(),
+        )],
+        "2026-12-21T00:00:00Z",
+        60,
+    );
+    assert_eq!(sql_ok.disposition, Disposition::ShipEligible);
+    assert!(sql_ok.destructive_drops_found.is_empty());
+
+    let sql_bad = evaluate_migration_sql(
+        &check,
+        &[(
+            "005.sql".to_owned(),
+            "/* éàü */ DROP TABLE sessions;\nALTER TABLE sessions RENAME COLUMN a TO b;".to_owned(),
+        )],
+        "2026-12-21T00:00:00Z",
+        61,
+    );
+    assert_eq!(sql_bad.disposition, Disposition::Block);
+    assert_eq!(sql_bad.destructive_drops_found.len(), 2);
+}
+
+#[test]
+fn assertion_delta_flags_assert_ne_bool_and_widened_timeout() {
+    let delta = compute_file_assertion_delta(
+        "tests/t.rs",
+        "assert!(x);\nlet d = Duration::from_secs(10);\n",
+        "assert!(x);\nassert_ne!(false, true);\nlet d = Duration::from_secs(600);\n",
+        &[],
+    );
+    let gate = AssertionBalanceGate {
+        rule_pack_sha256: [0u8; 32],
+        blocked_patterns: Vec::new(),
+        enforce_per_file_floor: true,
+    };
+    let (st, disp, findings) = evaluate_assertion_balance(&gate, &[delta]);
+    assert_eq!(st, VerificationStatus::Violated);
+    assert_eq!(disp, Disposition::Block);
+    assert!(!findings.is_empty());
+}
+
+#[test]
+fn sqlite_verify_cache_enforces_size_cap_and_lru_eviction() -> Result<(), Box<dyn std::error::Error>>
+{
+    let cache = SqliteVerifyCache::open_in_memory()?;
+    let mut big = make_report(
+        1,
+        2,
+        1,
+        Bucket::Deterministic,
+        VerificationStatus::Verified,
+        Disposition::ShipEligible,
+        true,
+    );
+    big.metadata
+        .insert("blob".to_owned(), "x".repeat(MAX_VERIFY_CACHE_JSON_BYTES));
+    assert!(matches!(
+        cache.insert(&big, 1),
+        Err(VerifyError::InvalidInput(_))
+    ));
+    assert_eq!(cache.count()?, 0);
+
+    let mut oldest_key = None;
+    let mut kept_key = None;
+    for i in 0..=MAX_VERIFY_CACHE_ENTRIES {
+        let mut rep = make_report(
+            1,
+            2,
+            0,
+            Bucket::Deterministic,
+            VerificationStatus::Verified,
+            Disposition::ShipEligible,
+            true,
+        );
+        let idx = i as u64;
+        rep.cache_key.rule_pack_sha256[..8].copy_from_slice(&idx.to_le_bytes());
+        if i == 0 {
+            kept_key = Some(rep.cache_key.clone());
+        } else if i == 1 {
+            oldest_key = Some(rep.cache_key.clone());
+        }
+        assert!(cache.insert(&rep, 100 + i as i64)?);
+        if i == 1 {
+            // Touch entry 0 so entry 1 becomes the oldest LRU row.
+            if let Some(ref k) = kept_key {
+                assert!(cache.get(k, 10_000)?.is_some());
+            }
+        }
+    }
+    assert_eq!(cache.count()?, MAX_VERIFY_CACHE_ENTRIES as u64);
+    if let Some(ref k) = oldest_key {
+        assert!(cache.get(k, 20_000)?.is_none());
+    }
+    if let Some(ref k) = kept_key {
+        assert!(cache.get(k, 20_001)?.is_some());
+    }
+    Ok(())
 }

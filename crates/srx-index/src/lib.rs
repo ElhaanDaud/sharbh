@@ -9,7 +9,11 @@ pub mod store;
 pub mod types;
 
 pub use lsp::DefaultLspPool;
-pub use overlay::{WorktreeOverlayManager, read_file_skeleton_first};
+pub use overlay::{
+    GitignoreMatcher, MAX_ACTIVE_WORKTREES, MAX_GITIGNORE_BYTES, MAX_GITIGNORE_RULES,
+    MAX_OVERLAY_FILES_PER_WORKTREE, WorktreeOverlayManager, is_excluded_index_path,
+    read_file_skeleton_first,
+};
 pub use store::SqliteSearchIndex;
 pub use types::{
     CODE_GRAPH_MAX_INLINE_TOKENS, CanonicalFact, CasSpanStore, CodeGraphQueryKind,

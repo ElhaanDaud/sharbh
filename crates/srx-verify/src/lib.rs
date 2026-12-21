@@ -22,8 +22,8 @@ pub use advisory::{
 };
 pub use dsse::{
     DsseEnvelope, DsseSignature, IN_TOTO_DSSE_PAYLOAD_TYPE, IN_TOTO_STATEMENT_V1, InTotoStatement,
-    InTotoSubject, MAX_DSSE_PAYLOAD_BYTES, MAX_DSSE_SIGNATURES, MAX_REPLAY_NONCES,
-    NonceReplayStore, OFFLINE_BUNDLE_SCHEMA_VERSION, OfflineProofBundle,
+    InTotoSubject, MAX_BUNDLE_JSON_BYTES, MAX_DSSE_PAYLOAD_BYTES, MAX_DSSE_SIGNATURES,
+    MAX_REPLAY_NONCES, NonceReplayStore, OFFLINE_BUNDLE_SCHEMA_VERSION, OfflineProofBundle,
     SHARBH_VERIFY_PREDICATE_V1, VerificationPredicate, decode_base64_strict, dsse_pae,
     encode_base64, export_offline_proof_bundle, export_offline_proof_bundle_json,
     verify_offline_proof_bundle, verify_offline_proof_bundle_json,
@@ -37,9 +37,10 @@ pub use gates::{
     evaluate_diff_scope, verify_trust_root,
 };
 pub use lanes::{
-    SqliteVerifyCache, StructuralAssertionScanner, check_deferred_ratchet,
-    compute_file_assertion_delta, evaluate_bug_refutation, evaluate_migration_sql,
-    evaluate_mutation_report, parse_deferred_register, validate_lean4_proof_source,
+    MAX_VERIFY_CACHE_JSON_BYTES, SqliteVerifyCache, StructuralAssertionScanner,
+    check_deferred_ratchet, compute_file_assertion_delta, evaluate_bug_refutation,
+    evaluate_migration_sql, evaluate_mutation_report, parse_deferred_register,
+    validate_lean4_proof_source,
 };
 pub use lattice::{
     compute_disposition, enforce_bucket_cap, is_transient_unknown, verify_override_allowed,

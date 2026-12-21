@@ -5,8 +5,9 @@
 
 use rusqlite::Connection;
 use srx_index::{
-    CanonicalFact, IndexError, SKELETON_LINE_THRESHOLD, SearchIndex, SqliteSearchIndex,
-    TranscriptImportRecord, WorktreeOverlayManager, read_file_skeleton_first,
+    CanonicalFact, GitignoreMatcher, IndexError, MAX_ACTIVE_WORKTREES, SKELETON_LINE_THRESHOLD,
+    SearchIndex, SqliteSearchIndex, TranscriptImportRecord, WorktreeOverlayManager,
+    is_excluded_index_path, read_file_skeleton_first,
 };
 use srx_onnx::{EmbeddingProvider, OfflineEmbedder};
 use srx_proto::{Oid, RepoHashAlgo, TrustRank};
@@ -321,5 +322,117 @@ async fn v_idx_11_four_concurrent_worktrees_zero_cross_branch_taint_and_skeleton
     let full = read_file_skeleton_first("src/small.rs", small, None);
     assert!(!full.is_skeleton);
     assert_eq!(full.content, small);
+    Ok(())
+}
+
+#[tokio::test]
+async fn gitignore_env_exclusion_overlay_caps_and_map_secret_filter()
+-> Result<(), Box<dyn std::error::Error>> {
+    for blocked in [
+        ".env",
+        ".env.local",
+        "sub/.env",
+        "config/prod.env",
+        "certs/key.pem",
+        "ssh/id_ed25519",
+        "target/debug/out",
+        "node_modules/pkg/index.js",
+        ".git/config",
+    ] {
+        assert!(
+            is_excluded_index_path(blocked),
+            "expected excluded: {blocked}"
+        );
+    }
+    assert!(!is_excluded_index_path("src/main.rs"));
+    assert!(!is_excluded_index_path("src/environment.rs"));
+
+    let matcher = GitignoreMatcher::from_gitignore_str(
+        "*.log\nbuild/\n!important.log\n!.env\nsecret/*.txt\n",
+    );
+    assert!(matcher.is_ignored("debug.log", false));
+    assert!(!matcher.is_ignored("important.log", false));
+    assert!(matcher.is_ignored("build", true));
+    assert!(matcher.is_ignored("build/out.o", false));
+    assert!(matcher.is_ignored("secret/a.txt", false));
+    assert!(!matcher.is_ignored("src/lib.rs", false));
+    // Mandatory credential exclusions cannot be un-ignored by negation rules.
+    assert!(matcher.is_ignored(".env", false));
+    assert!(matcher.is_ignored("sub/.env", false));
+
+    let idx = SqliteSearchIndex::open_in_memory(Arc::new(OfflineEmbedder::unavailable()))?;
+    assert!(matches!(
+        idx.index_blob(".env", "API_KEY=123", TrustRank::RepoUnverified, 1)
+            .await,
+        Err(IndexError::InvalidInput(_))
+    ));
+
+    let base = Arc::new(idx);
+    let mgr = WorktreeOverlayManager::new(
+        Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [0x22; 32],
+        },
+        base,
+    );
+    assert!(matches!(
+        mgr.set_worktree_file("wt-env", "sub/.env.local", "SECRET=x".to_owned()),
+        Err(IndexError::InvalidInput(_))
+    ));
+    for i in 0..MAX_ACTIVE_WORKTREES {
+        mgr.set_worktree_file(&format!("wt-{i}"), "src/a.rs", "fn a() {}".to_owned())?;
+    }
+    assert!(matches!(
+        mgr.set_worktree_file("wt-overflow", "src/a.rs", "fn a() {}".to_owned()),
+        Err(IndexError::InvalidInput(_))
+    ));
+
+    // Verify `srx-index map` skips `.env`, gitignored files, and secret-bearing files.
+    let dir = temp_dir("map-filter")?;
+    std::fs::create_dir_all(dir.join("src"))?;
+    std::fs::create_dir_all(dir.join("ignored_dir"))?;
+    std::fs::write(dir.join(".gitignore"), "ignored_dir/\n*.tmp\n!.env\n")?;
+    std::fs::write(dir.join(".env"), "ENV_MARKER_DO_NOT_INDEX=1\n")?;
+    std::fs::write(dir.join("ignored.tmp"), "pub fn tmp_fn() {}\n")?;
+    std::fs::write(dir.join("ignored_dir/skip.rs"), "pub fn skip_fn() {}\n")?;
+    std::fs::write(
+        dir.join("src/leaked.rs"),
+        "pub fn leaked_fn() { let _t = \"ghp_1234567890abcdefghij\"; }\n",
+    )?;
+    std::fs::write(
+        dir.join("src/clean.rs"),
+        "pub fn clean_marker_fn() -> u32 { 42 }\n",
+    )?;
+
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_srx-index"))
+        .args(["map", "--workspace"])
+        .arg(&dir)
+        .arg("--json")
+        .output()?;
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("src/clean.rs"),
+        "missing clean.rs in: {stdout}"
+    );
+    assert!(!stdout.contains(".env"), ".env leaked in: {stdout}");
+    assert!(
+        !stdout.contains("ignored.tmp"),
+        "ignored.tmp leaked in: {stdout}"
+    );
+    assert!(
+        !stdout.contains("skip.rs"),
+        "ignored_dir/skip.rs leaked in: {stdout}"
+    );
+    assert!(
+        !stdout.contains("leaked.rs"),
+        "secret-bearing leaked.rs appeared in: {stdout}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }

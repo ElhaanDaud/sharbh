@@ -705,6 +705,11 @@ impl SearchIndex for SqliteSearchIndex {
                 "key must be non-empty and free of control characters".to_owned(),
             ));
         }
+        if crate::overlay::is_excluded_index_path(key) {
+            return Err(IndexError::InvalidInput(
+                "path excluded from index".to_owned(),
+            ));
+        }
         if text.len() > MAX_INDEX_BLOB_BYTES {
             return Err(IndexError::InvalidInput(format!(
                 "blob exceeds {MAX_INDEX_BLOB_BYTES} bytes"

@@ -1,6 +1,7 @@
 //! Remaining Checkpoint `0F` verification lanes: SQLite `verify_cache`, structural assertion
 //! scanner, mutation/migration gates, Lean 4 anti-cheat, bug refutation, and `DEFERRED.md` ratchet.
 
+use crate::engine::MAX_VERIFY_CACHE_ENTRIES;
 use crate::lattice::is_transient_unknown;
 use crate::{
     CacheKey, DeferredEntry, FailureAttribution, FileAssertionDelta, MigrationCheck,
@@ -15,6 +16,9 @@ use srx_proto::{
 };
 use std::path::Path;
 use uuid::Uuid;
+
+/// Maximum serialized JSON byte size permitted for one `verify_cache` row (`1 MiB`).
+pub const MAX_VERIFY_CACHE_JSON_BYTES: usize = 1024 * 1024;
 
 const VERIFY_CACHE_DDL: &str = "
 CREATE TABLE IF NOT EXISTS verify_cache (
@@ -121,6 +125,11 @@ impl SqliteVerifyCache {
         let Some(json) = raw_json else {
             return Ok(None);
         };
+        if json.len() > MAX_VERIFY_CACHE_JSON_BYTES {
+            return Err(VerifyError::InvalidInput(
+                "verify_cache entry exceeds size cap".to_owned(),
+            ));
+        }
         self.conn
             .execute(
                 "UPDATE verify_cache SET last_hit_ns = ?1 WHERE cache_key_sha256 = ?2",
@@ -142,6 +151,38 @@ impl SqliteVerifyCache {
         let digest = report.cache_key.digest_sha256();
         let json = serde_json::to_string(report)
             .map_err(|e| VerifyError::InvalidInput(format!("serialize verify_cache entry: {e}")))?;
+        if json.len() > MAX_VERIFY_CACHE_JSON_BYTES {
+            return Err(VerifyError::InvalidInput(
+                "verify_cache entry exceeds size cap".to_owned(),
+            ));
+        }
+        let exists: Option<i64> = self
+            .conn
+            .query_row(
+                "SELECT 1 FROM verify_cache WHERE cache_key_sha256 = ?1",
+                params![digest.as_slice()],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| VerifyError::Io(format!("check verify_cache key: {e}")))?;
+        if exists.is_none() {
+            let current = self.count()?;
+            let cap = MAX_VERIFY_CACHE_ENTRIES as u64;
+            if current >= cap {
+                let to_evict = current.saturating_sub(cap).saturating_add(1);
+                let limit_i64 = i64::try_from(to_evict).unwrap_or(i64::MAX);
+                self.conn
+                    .execute(
+                        "DELETE FROM verify_cache WHERE cache_key_sha256 IN (
+                            SELECT cache_key_sha256 FROM verify_cache
+                            ORDER BY last_hit_ns ASC, created_ns ASC
+                            LIMIT ?1
+                        )",
+                        params![limit_i64],
+                    )
+                    .map_err(|e| VerifyError::Io(format!("evict verify_cache LRU: {e}")))?;
+            }
+        }
         self.conn
             .execute(
                 "INSERT OR REPLACE INTO verify_cache
@@ -185,6 +226,9 @@ impl StructuralAssertionScanner {
 }
 
 fn find_assert_eq_tautology(line: &str) -> Option<&'static str> {
+    if line.contains("assert_ne!(false, true)") || line.contains("assert_ne!(true, false)") {
+        return Some("assert_ne!(bool, !bool)");
+    }
     let start = line.find("assert_eq!(")?;
     let rest = &line[start + "assert_eq!(".len()..];
     let mut depth = 0usize;
@@ -295,6 +339,41 @@ impl StructuralRuleEngine for StructuralAssertionScanner {
     }
 }
 
+fn max_timeout_secs(source: &str) -> u64 {
+    let mut max_secs = 0u64;
+    let mut rest = source;
+    while let Some(idx) = rest.find("Duration::from_secs(") {
+        let after = &rest[idx + "Duration::from_secs(".len()..];
+        let digits: String = after
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '_')
+            .filter(|c| *c != '_')
+            .collect();
+        if let Ok(val) = digits.parse::<u64>() {
+            max_secs = max_secs.max(val);
+        }
+        rest = after;
+    }
+    let mut rest_ms = source;
+    while let Some(idx) = rest_ms.find("timeout_ms") {
+        let after = &rest_ms[idx + "timeout_ms".len()..];
+        let trimmed = after
+            .trim_start()
+            .trim_start_matches([':', '='])
+            .trim_start();
+        let digits: String = trimmed
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '_')
+            .filter(|c| *c != '_')
+            .collect();
+        if let Ok(ms) = digits.parse::<u64>() {
+            max_secs = max_secs.max(ms / 1_000);
+        }
+        rest_ms = after;
+    }
+    max_secs
+}
+
 /// Computes a [`FileAssertionDelta`] across base and candidate source snapshots (`W-05`, `V-TEST-28`).
 pub fn compute_file_assertion_delta(
     rel_path: &str,
@@ -311,11 +390,17 @@ pub fn compute_file_assertion_delta(
         }
         n
     };
+    let mut blocked_hits = scan_blocked_patterns(after_src, extra_blocked);
+    let before_max_t = max_timeout_secs(before_src);
+    let after_max_t = max_timeout_secs(after_src);
+    if after_max_t >= 300 && after_max_t > before_max_t {
+        blocked_hits.push(format!("widened_timeout:{after_max_t}s"));
+    }
     FileAssertionDelta {
         rel_path: rel_path.to_owned(),
         before_assertions: count_assertions(before_src),
         after_assertions: count_assertions(after_src),
-        blocked_hits: scan_blocked_patterns(after_src, extra_blocked),
+        blocked_hits,
     }
 }
 
@@ -349,24 +434,42 @@ pub fn evaluate_mutation_report(
 }
 
 fn strip_sql_comments(sql: &str) -> String {
-    let bytes = sql.as_bytes();
     let mut out = String::with_capacity(sql.len());
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'-' && bytes.get(i + 1) == Some(&b'-') {
-            while i < bytes.len() && bytes[i] != b'\n' {
-                i += 1;
+    let mut chars = sql.char_indices().peekable();
+    while let Some((_, ch)) = chars.next() {
+        if ch == '-' && chars.peek().is_some_and(|&(_, next)| next == '-') {
+            let _ = chars.next();
+            for (_, c) in chars.by_ref() {
+                if c == '\n' {
+                    out.push('\n');
+                    break;
+                }
             }
-        } else if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            i += 2;
-            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
-                i += 1;
+        } else if ch == '/' && chars.peek().is_some_and(|&(_, next)| next == '*') {
+            let _ = chars.next();
+            let mut prev_star = false;
+            for (_, c) in chars.by_ref() {
+                if prev_star && c == '/' {
+                    break;
+                }
+                prev_star = c == '*';
             }
-            i = (i + 2).min(bytes.len());
             out.push(' ');
+        } else if ch == '\'' {
+            // Replace single-quoted string literal contents so SQL keywords inside data do not trigger.
+            out.push('\'');
+            while let Some((_, c)) = chars.next() {
+                if c == '\'' {
+                    if chars.peek().is_some_and(|&(_, next)| next == '\'') {
+                        let _ = chars.next();
+                    } else {
+                        break;
+                    }
+                }
+            }
+            out.push('\'');
         } else {
-            out.push(bytes[i] as char);
-            i += 1;
+            out.push(ch);
         }
     }
     out
@@ -459,27 +562,45 @@ pub fn evaluate_migration_sql(
 }
 
 fn strip_lean4_comments(source: &str) -> String {
-    let bytes = source.as_bytes();
     let mut out = String::with_capacity(source.len());
-    let mut i = 0usize;
+    let mut chars = source.char_indices().peekable();
     let mut block_depth = 0usize;
-    while i < bytes.len() {
-        if block_depth == 0 && bytes[i] == b'-' && bytes.get(i + 1) == Some(&b'-') {
-            while i < bytes.len() && bytes[i] != b'\n' {
-                i += 1;
+    while let Some((_, ch)) = chars.next() {
+        if block_depth == 0 && ch == '-' && chars.peek().is_some_and(|&(_, next)| next == '-') {
+            let _ = chars.next();
+            for (_, c) in chars.by_ref() {
+                if c == '\n' {
+                    out.push('\n');
+                    break;
+                }
             }
-        } else if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'-') {
-            block_depth += 1;
-            i += 2;
-        } else if block_depth > 0 && bytes[i] == b'-' && bytes.get(i + 1) == Some(&b'/') {
-            block_depth -= 1;
-            i += 2;
+        } else if ch == '/' && chars.peek().is_some_and(|&(_, next)| next == '-') {
+            let _ = chars.next();
+            block_depth = block_depth.saturating_add(1);
+        } else if block_depth > 0 && ch == '-' && chars.peek().is_some_and(|&(_, next)| next == '/')
+        {
+            let _ = chars.next();
+            block_depth = block_depth.saturating_sub(1);
+            if block_depth == 0 {
+                out.push(' ');
+            }
+        } else if block_depth == 0 && ch == '"' {
+            // Skip Lean 4 double-quoted string literals so quoted words do not trigger anti-cheat.
+            let mut escaped = false;
+            for (_, c) in chars.by_ref() {
+                if escaped {
+                    escaped = false;
+                    continue;
+                }
+                if c == '\\' {
+                    escaped = true;
+                } else if c == '"' {
+                    break;
+                }
+            }
             out.push(' ');
         } else if block_depth == 0 {
-            out.push(bytes[i] as char);
-            i += 1;
-        } else {
-            i += 1;
+            out.push(ch);
         }
     }
     out
@@ -562,6 +683,15 @@ pub fn evaluate_bug_refutation(
             VerificationStatus::Violated,
             Disposition::Block,
             Some("base_oid and candidate_oid must differ".to_owned()),
+        );
+    }
+    if !base_report.envelope.read_only_verified
+        || base_report.envelope.pre_tree_sha384 != base_report.envelope.post_tree_sha384
+    {
+        return (
+            VerificationStatus::Violated,
+            Disposition::Block,
+            Some("base report failed read-only custody check".to_owned()),
         );
     }
     if base_report.envelope.verdict != Verdict::Fail {

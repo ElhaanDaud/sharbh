@@ -5,9 +5,9 @@ use srx_proto::{
     RepoHashAlgo, Sha384Digest, Verdict, VerificationEnvelope, VerificationStatus, VerifyLane,
 };
 use srx_verify::{
-    CacheKey, DsseSignature, FailureAttribution, NonceReplayStore, OfflineProofBundle,
-    SHARBH_VERIFY_PREDICATE_V1, SupplyChainError, TrustRoot, TrustRootSigner, VerifyReport,
-    decode_base64_strict, dsse_pae, encode_base64, export_offline_proof_bundle,
+    CacheKey, DsseSignature, FailureAttribution, MAX_BUNDLE_JSON_BYTES, NonceReplayStore,
+    OfflineProofBundle, SHARBH_VERIFY_PREDICATE_V1, SupplyChainError, TrustRoot, TrustRootSigner,
+    VerifyReport, decode_base64_strict, dsse_pae, encode_base64, export_offline_proof_bundle,
     export_offline_proof_bundle_json, verify_offline_proof_bundle,
     verify_offline_proof_bundle_json,
 };
@@ -486,4 +486,37 @@ fn cli_self_test_exercises_dsse_intoto() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("srx-verify self-test OK"));
     assert!(stdout.contains("dsse_intoto=pass"));
+}
+
+#[test]
+fn offline_bundle_rejects_oversized_json_and_linear_matcher_secrets() {
+    let oversized = vec![b' '; MAX_BUNDLE_JSON_BYTES + 1];
+    let mut replay = NonceReplayStore::new(4);
+    assert!(matches!(
+        verify_offline_proof_bundle_json(&oversized, [0u8; 32], 0, 500, true, false, &mut replay),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    let (sk, entry) = make_signer(9, "k1", "alice");
+    let root = make_trust_root(1, 1, vec![entry]);
+    for val in [
+        "token=github_pat_abcdefghijklmnopqrstuv",
+        "token=xoxb-1234567890-abcdefghij",
+        "token=gho_1234567890abcdefghij",
+    ] {
+        let mut meta = BTreeMap::new();
+        meta.insert("note".to_owned(), val.to_owned());
+        let report = make_report(meta);
+        assert!(matches!(
+            export_offline_proof_bundle(
+                &report,
+                "sharbh-bin",
+                [0x44u8; 32],
+                "nonce-secret-1",
+                root.clone(),
+                &[("k1", &sk)],
+            ),
+            Err(SupplyChainError::SignatureInvalid(_))
+        ));
+    }
 }
