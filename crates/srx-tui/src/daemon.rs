@@ -551,7 +551,7 @@ impl DaemonBridge {
         Err("live UDS TUI client requires Unix".to_owned())
     }
 
-    /// Drains live swarm push events into `app.swarm_events` and `app.dag_lines`.
+    /// Drains live swarm push events into `app.swarm_events`, deduplicating and refreshing `plan/`.
     pub fn drain_swarm_events_into(
         &self,
         app: &mut TuiApp,
@@ -559,11 +559,21 @@ impl DaemonBridge {
         timeout: std::time::Duration,
     ) -> Result<usize, String> {
         let events = self.subscribe_swarm_events(req, timeout)?;
-        let count = events.len();
+        let mut new_count = 0usize;
+        let mut saw_plan_event = false;
         for ev in events {
-            app.apply_swarm_push(ev);
+            let is_plan = ev.kind.starts_with("plan_");
+            if app.apply_swarm_push(ev) {
+                new_count = new_count.saturating_add(1);
+                if is_plan {
+                    saw_plan_event = true;
+                }
+            }
         }
-        Ok(count)
+        if saw_plan_event {
+            let _ = self.sync_plan_roadmap(app);
+        }
+        Ok(new_count)
     }
 
     /// Validates and applies the active `PlanProposalReviewModel` against `srxd`.

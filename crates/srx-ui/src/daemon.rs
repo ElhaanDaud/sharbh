@@ -431,7 +431,7 @@ impl DesktopDaemonClient {
                     .call_raw(rpc_kind::SWARM_EVENT_SUBSCRIBE, body)
                     .map_err(|e| SurfaceError::Platform(e.to_string()))?;
                 client
-                    .set_read_timeout(Some(std::time::Duration::from_millis(500)))
+                    .set_read_timeout(Some(std::time::Duration::from_millis(150)))
                     .map_err(|e| SurfaceError::Platform(e.to_string()))?;
                 let limit = if req.max_events == 0 {
                     64usize
@@ -445,6 +445,10 @@ impl DesktopDaemonClient {
                             let ev: SwarmPushEvent = serde_json::from_slice(&env.body_bytes)
                                 .map_err(|e| SurfaceError::Platform(e.to_string()))?;
                             events.push(ev);
+                            if events.len() == 1 {
+                                let _ = client
+                                    .set_read_timeout(Some(std::time::Duration::from_millis(30)));
+                            }
                         }
                         Ok(Some(_)) => continue,
                         Ok(None) => break,

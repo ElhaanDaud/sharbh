@@ -468,6 +468,7 @@ pub struct TuiApp {
     pub dag_lines: Vec<String>,
     pub swarm_events: Vec<srx_proto::SwarmPushEvent>,
     pub worker_diag: WorkerDiagState,
+    pub last_swarm_event_seq: u64,
     pub diff_review: TuiDiffReview,
     pub mcp_app: Option<McpAppManifest>,
     pub composer: ComposerState,
@@ -508,6 +509,7 @@ impl TuiApp {
             dag_lines: vec!["[done] 0A  [done] 0B  [active] 0C".to_owned()],
             swarm_events: Vec::new(),
             worker_diag: WorkerDiagState::default(),
+            last_swarm_event_seq: 0,
             diff_review: TuiDiffReview::default(),
             mcp_app: None,
             composer: ComposerState::default(),
@@ -529,9 +531,13 @@ impl TuiApp {
         }
     }
 
-    /// Records one live swarm push event inside a bounded 64-entry ring and updates `dag_lines`.
-    pub fn apply_swarm_push(&mut self, ev: srx_proto::SwarmPushEvent) {
+    /// Records one live swarm push event inside a bounded 64-entry ring, deduplicating replays.
+    pub fn apply_swarm_push(&mut self, ev: srx_proto::SwarmPushEvent) -> bool {
         const MAX_TUI_SWARM_EVENTS: usize = 64;
+        if ev.seq > 0 && ev.seq <= self.last_swarm_event_seq {
+            return false;
+        }
+        self.last_swarm_event_seq = self.last_swarm_event_seq.max(ev.seq);
         let line = if ev.summary.trim().is_empty() {
             format!("[{}] {} ({})", ev.status, ev.task_key, ev.kind)
         } else {
@@ -551,6 +557,7 @@ impl TuiApp {
             self.dag_lines.remove(0);
         }
         self.dag_lines.push(line);
+        true
     }
 
     /// Replaces resolved theme, terminal output capability, and icon mode.

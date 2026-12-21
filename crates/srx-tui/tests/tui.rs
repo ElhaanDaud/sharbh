@@ -1047,6 +1047,49 @@ fn tui_daemon_bridge_propose_taint_gate_apply_and_map_over_uds() {
     assert_eq!(app.swarm_events.len(), 1);
     assert!(app.dag_lines.iter().any(|l| l.contains("work_task_done")));
 
+    // Duplicate seq=1 is deduplicated cleanly; plan_* push triggers auto-sync.
+    let dup = bridge
+        .drain_swarm_events_into(
+            &mut app,
+            &srx_proto::SwarmEventSubscribeRequest {
+                run_id: None,
+                max_events: 1,
+            },
+            std::time::Duration::from_millis(200),
+        )
+        .unwrap_or_else(|e| panic!("dup drain failed: {e}"));
+    assert_eq!(dup, 0);
+    assert_eq!(app.swarm_events.len(), 1);
+
+    let accepted = app.apply_swarm_push(srx_proto::SwarmPushEvent {
+        seq: 2,
+        run_id: [0u8; 16],
+        kind: "plan_status_changed".to_owned(),
+        task_key: "t-plan".to_owned(),
+        wave_index: 0,
+        generation: 0,
+        attempt: 0,
+        status: "done".to_owned(),
+        exit_code: None,
+        summary: "done".to_owned(),
+        timestamp_ns: 2,
+    });
+    assert!(accepted);
+    assert!(!app.apply_swarm_push(srx_proto::SwarmPushEvent {
+        seq: 2,
+        run_id: [0u8; 16],
+        kind: "plan_status_changed".to_owned(),
+        task_key: "t-plan".to_owned(),
+        wave_index: 0,
+        generation: 0,
+        attempt: 0,
+        status: "done".to_owned(),
+        exit_code: None,
+        summary: "done".to_owned(),
+        timestamp_ns: 2,
+    }));
+    assert_eq!(app.swarm_events.len(), 2);
+
     let _ = std::fs::remove_dir_all(&dir);
 }
 

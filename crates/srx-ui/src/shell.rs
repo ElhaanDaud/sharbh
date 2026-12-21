@@ -53,6 +53,7 @@ pub struct DesktopShell {
     pub plan_board: PlanBoardModel,
     pub proposal_review: Option<PlanProposalReviewModel>,
     pub swarm_events: Vec<srx_proto::SwarmPushEvent>,
+    pub last_swarm_event_seq: u64,
     pub keymap_mode: KeymapMode,
     pub render_guard: DefaultRenderGuard,
     pub tv_grid: NormalizedTileGrid,
@@ -140,6 +141,7 @@ impl DesktopShell {
             plan_board: PlanBoardModel::default(),
             proposal_review: None,
             swarm_events: Vec::new(),
+            last_swarm_event_seq: 0,
             keymap_mode: KeymapMode::Cua,
             render_guard: DefaultRenderGuard::default(),
             tv_grid: default_tv_grid(),
@@ -181,18 +183,30 @@ impl DesktopShell {
         flush_srxcap_to_dir(dir, filename, &self.telemetry, MAX_SRXCAP_DIR_BYTES)
     }
 
-    /// Records one live swarm push event inside a bounded 64-entry ring.
-    pub fn apply_swarm_push(&mut self, ev: srx_proto::SwarmPushEvent) {
+    /// Records one live swarm push event inside a bounded 64-entry ring, deduplicating replays.
+    pub fn apply_swarm_push(&mut self, ev: srx_proto::SwarmPushEvent) -> bool {
         const MAX_UI_SWARM_EVENTS: usize = 64;
+        if ev.seq > 0 && ev.seq <= self.last_swarm_event_seq {
+            return false;
+        }
+        self.last_swarm_event_seq = self.last_swarm_event_seq.max(ev.seq);
         while self.swarm_events.len() >= MAX_UI_SWARM_EVENTS {
             self.swarm_events.remove(0);
         }
         self.swarm_events.push(ev);
+        true
     }
 
     /// Attaches a live `srxd` IPC client targeting `state_dir`.
     pub fn attach_daemon(&mut self, state_dir: PathBuf) {
         self.daemon_client = Some(DesktopDaemonClient::new(state_dir));
+    }
+
+    /// Returns the attached `srxd` state directory, if configured.
+    pub fn daemon_state_dir(&self) -> Option<PathBuf> {
+        self.daemon_client
+            .as_ref()
+            .map(|c| c.state_dir().to_path_buf())
     }
 
     /// Returns the most recently synced live daemon snapshot.

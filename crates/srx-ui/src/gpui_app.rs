@@ -5,7 +5,7 @@
 //! `gpui_platform_apple` and zero-`option-ext` `zed-font-kit`.
 
 use crate::backend::HeadlessDesktopBackend;
-use crate::daemon::{DesktopLiveAction, DesktopLiveResult};
+use crate::daemon::{DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult};
 use crate::security::PreviewRenderOutput;
 use crate::shell::DesktopShell;
 use crate::state::SrxCapWriteReport;
@@ -27,9 +27,9 @@ use srx_proto::{
     PlanMutationOp, PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, RelayProbeResp,
     RelayStatusResp, ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult,
     RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq,
-    SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, VerifySelfTestResp, VerifyStatusResp,
-    WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
-    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp,
+    VerifyStatusResp, WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse,
+    WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
     WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
@@ -801,16 +801,21 @@ impl SharbhDesktopView {
         }
     }
 
-    /// Spawns a background timer loop that polls incremental PTY output.
+    /// Spawns a background timer loop that polls incremental PTY output and live push events.
     pub fn start_live_stream_loop(&self, cx: &mut Context<'_, Self>) {
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let mut swarm_elapsed_ms: u64 = 0;
             loop {
-                let Ok(interval) = this.read_with(cx, |view, _| view.stream_interval_ms()) else {
+                let Ok((interval, state_dir_opt)) = this.read_with(cx, |view, _| {
+                    (view.stream_interval_ms(), view.shell.daemon_state_dir())
+                }) else {
                     break;
                 };
+                let wait_ms = interval.unwrap_or(500);
                 cx.background_executor()
-                    .timer(Duration::from_millis(interval.unwrap_or(500)))
+                    .timer(Duration::from_millis(wait_ms))
                     .await;
+                swarm_elapsed_ms = swarm_elapsed_ms.saturating_add(wait_ms);
                 let updated = this.update(cx, |view, cx| {
                     if view.streaming_enabled
                         && view.shell.live_state().connected
@@ -822,6 +827,37 @@ impl SharbhDesktopView {
                 });
                 if updated.is_err() {
                     break;
+                }
+                if interval.is_some()
+                    && swarm_elapsed_ms >= 1000
+                    && let Some(state_dir) = state_dir_opt
+                {
+                    swarm_elapsed_ms = 0;
+                    let fetched = cx
+                        .background_executor()
+                        .spawn(async move {
+                            DesktopDaemonClient::new(state_dir).execute(
+                                DesktopLiveAction::SubscribeSwarmEvents(
+                                    SwarmEventSubscribeRequest {
+                                        run_id: None,
+                                        max_events: 16,
+                                    },
+                                ),
+                            )
+                        })
+                        .await;
+                    if let Ok(DesktopLiveResult::SwarmEvents(events)) = fetched
+                        && !events.is_empty()
+                    {
+                        let push_res = this.update(cx, |view, cx| {
+                            if view.apply_polled_swarm_events(events) > 0 {
+                                cx.notify();
+                            }
+                        });
+                        if push_res.is_err() {
+                            break;
+                        }
+                    }
                 }
             }
         })
@@ -1230,6 +1266,35 @@ impl SharbhDesktopView {
         Ok(())
     }
 
+    /// Applies polled swarm push events, deduplicating replays and auto-refreshing `plan/`.
+    pub fn apply_polled_swarm_events(&mut self, events: Vec<SwarmPushEvent>) -> usize {
+        let mut new_count = 0usize;
+        let mut saw_plan_event = false;
+        for ev in events {
+            let is_plan = ev.kind.starts_with("plan_");
+            if self.shell.apply_swarm_push(ev) {
+                new_count = new_count.saturating_add(1);
+                if is_plan {
+                    saw_plan_event = true;
+                }
+            }
+        }
+        if saw_plan_event {
+            let _ = self.load_plan_graph();
+        }
+        if new_count > 0 {
+            self.status_message = if saw_plan_event {
+                format!("Synced roadmap from live plan event ({new_count} new).")
+            } else {
+                format!(
+                    "Received {new_count} swarm push event(s) (buffered={}).",
+                    self.shell.swarm_events.len()
+                )
+            };
+        }
+        new_count
+    }
+
     /// Subscribes read-only to live `SWARM_EVENT_PUSH` updates from `srxd`.
     pub fn poll_swarm_events(&mut self, max_events: u32) -> Result<usize, SurfaceError> {
         let req = SwarmEventSubscribeRequest {
@@ -1240,17 +1305,7 @@ impl SharbhDesktopView {
             .shell
             .dispatch_live_action(DesktopLiveAction::SubscribeSwarmEvents(req))?
         {
-            DesktopLiveResult::SwarmEvents(events) => {
-                let count = events.len();
-                for ev in events {
-                    self.shell.apply_swarm_push(ev);
-                }
-                self.status_message = format!(
-                    "Received {count} swarm push event(s) (buffered={}).",
-                    self.shell.swarm_events.len()
-                );
-                Ok(count)
-            }
+            DesktopLiveResult::SwarmEvents(events) => Ok(self.apply_polled_swarm_events(events)),
             _ => Err(SurfaceError::Platform(
                 "unexpected daemon response".to_owned(),
             )),
@@ -3698,6 +3753,26 @@ impl SharbhDesktopView {
                         cx.notify();
                     }))
                     .child(dir_label),
+            )
+            .child(
+                div()
+                    .id("roadmap-sync-events")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Err(err) = this.poll_swarm_events(16) {
+                            this.status_message = format!("Event sync failed: {err}");
+                        }
+                        cx.notify();
+                    }))
+                    .child("Sync Events"),
             );
         if !kiosk {
             toolbar = toolbar.child(
@@ -3904,6 +3979,42 @@ impl SharbhDesktopView {
             }
         }
 
+        let mut events_box = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .child("Live Plan & Swarm Events"),
+            );
+        if self.shell.swarm_events.is_empty() {
+            events_box = events_box.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No live events yet. Plan edits and swarm waves appear here."),
+            );
+        } else {
+            for ev in self.shell.swarm_events.iter().rev().take(6) {
+                let color = if ev.kind.starts_with("plan_") {
+                    rgba8_to_gpui(chrome.accent_primary)
+                } else {
+                    rgba8_to_gpui(chrome.status_info)
+                };
+                events_box = events_box.child(div().text_xs().text_color(color).child(format!(
+                    "#{} [{}] {} ({}) {}",
+                    ev.seq, ev.kind, ev.task_key, ev.status, ev.summary
+                )));
+            }
+        }
+
         let mermaid_text = self
             .plan_mermaid
             .as_deref()
@@ -4029,6 +4140,7 @@ impl SharbhDesktopView {
         }
         root.child(graph_container)
             .child(edge_box)
+            .child(events_box)
             .child(mermaid_box)
     }
 

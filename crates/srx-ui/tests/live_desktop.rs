@@ -50,6 +50,7 @@ mod unix_desktop_tests {
         worktrees: Vec<WorktreeRecord>,
         runs: Vec<RunRecord>,
         plan_items: Vec<PlanListItem>,
+        swarm_events: Vec<srx_proto::SwarmPushEvent>,
         next_wt: u32,
         next_run: u32,
     }
@@ -103,6 +104,19 @@ mod unix_desktop_tests {
                         content_blake3_hex: "3".repeat(64),
                     },
                 ],
+                swarm_events: vec![srx_proto::SwarmPushEvent {
+                    seq: 1,
+                    run_id: [3u8; 16],
+                    kind: "work_task_done".to_owned(),
+                    task_key: "t-ui".to_owned(),
+                    wave_index: 0,
+                    generation: 1,
+                    attempt: 0,
+                    status: "passed".to_owned(),
+                    exit_code: Some(0),
+                    summary: "ok".to_owned(),
+                    timestamp_ns: 1,
+                }],
                 next_wt: 2,
                 next_run: 1,
             }
@@ -212,12 +226,12 @@ mod unix_desktop_tests {
                                 let mut guard = orch_state
                                     .lock()
                                     .unwrap_or_else(std::sync::PoisonError::into_inner);
-                                let item = match op {
+                                let (item, ev_kind, ev_summary) = match op {
                                     PlanMutationOp::CreateTask { key, title, .. } => {
                                         let rec = PlanListItem {
-                                            key,
+                                            key: key.clone(),
                                             kind: "task".to_owned(),
-                                            title,
+                                            title: title.clone(),
                                             status: "todo".to_owned(),
                                             priority: "p2".to_owned(),
                                             epic: None,
@@ -226,45 +240,81 @@ mod unix_desktop_tests {
                                             content_blake3_hex: "9".repeat(64),
                                         };
                                         guard.plan_items.push(rec.clone());
-                                        rec
+                                        (
+                                            rec,
+                                            "plan_task_created",
+                                            format!("Created task {key} ({title})"),
+                                        )
                                     }
                                     PlanMutationOp::SetStatus { key, status, .. } => {
-                                        if let Some(it) =
+                                        let rec = if let Some(it) =
                                             guard.plan_items.iter_mut().find(|i| i.key == key)
                                         {
-                                            it.status = status;
+                                            it.status = status.clone();
                                             it.clone()
                                         } else {
                                             guard.plan_items[0].clone()
-                                        }
+                                        };
+                                        (
+                                            rec,
+                                            "plan_status_changed",
+                                            format!("Set {key} status to {status}"),
+                                        )
                                     }
                                     PlanMutationOp::AddDep {
                                         key, blocker_key, ..
                                     } => {
-                                        if let Some(it) =
+                                        let rec = if let Some(it) =
                                             guard.plan_items.iter_mut().find(|i| i.key == key)
                                         {
                                             if !it.depends_on.contains(&blocker_key) {
-                                                it.depends_on.push(blocker_key);
+                                                it.depends_on.push(blocker_key.clone());
                                             }
                                             it.clone()
                                         } else {
                                             guard.plan_items[0].clone()
-                                        }
+                                        };
+                                        (
+                                            rec,
+                                            "plan_dep_added",
+                                            format!("Added dep {blocker_key} -> {key}"),
+                                        )
                                     }
                                     PlanMutationOp::RemoveDep {
                                         key, blocker_key, ..
                                     } => {
-                                        if let Some(it) =
+                                        let rec = if let Some(it) =
                                             guard.plan_items.iter_mut().find(|i| i.key == key)
                                         {
                                             it.depends_on.retain(|d| d != &blocker_key);
                                             it.clone()
                                         } else {
                                             guard.plan_items[0].clone()
-                                        }
+                                        };
+                                        (
+                                            rec,
+                                            "plan_dep_removed",
+                                            format!("Removed dep {blocker_key} -> {key}"),
+                                        )
                                     }
                                 };
+                                let next_seq = guard
+                                    .swarm_events
+                                    .last()
+                                    .map_or(1, |e| e.seq.saturating_add(1));
+                                guard.swarm_events.push(srx_proto::SwarmPushEvent {
+                                    seq: next_seq,
+                                    run_id: [0u8; 16],
+                                    kind: ev_kind.to_owned(),
+                                    task_key: item.key.clone(),
+                                    wave_index: 0,
+                                    generation: 0,
+                                    attempt: 0,
+                                    status: item.status.clone(),
+                                    exit_code: None,
+                                    summary: ev_summary,
+                                    timestamp_ns: next_seq as i64,
+                                });
                                 serde_json::to_vec(&PlanMutationResponse {
                                     item,
                                     diagnostics: Vec::new(),
@@ -664,6 +714,8 @@ mod unix_desktop_tests {
                                 .unwrap_or_default()
                             }
                             rpc_kind::SWARM_EVENT_SUBSCRIBE => {
+                                let req: srx_proto::SwarmEventSubscribeRequest =
+                                    serde_json::from_slice(&env.body_bytes).unwrap_or_default();
                                 let ack = RpcEnvelope {
                                     proto_version: ProtoVersion::CURRENT,
                                     kind: env.kind,
@@ -683,34 +735,34 @@ mod unix_desktop_tests {
                                     break;
                                 }
                                 send_seq = send_seq.saturating_add(1);
-                                let push = RpcEnvelope {
-                                    proto_version: ProtoVersion::CURRENT,
-                                    kind: rpc_kind::SWARM_EVENT_PUSH,
-                                    body_bytes: serde_json::to_vec(&srx_proto::SwarmPushEvent {
-                                        seq: 1,
-                                        run_id: [3u8; 16],
-                                        kind: "work_task_done".to_owned(),
-                                        task_key: "t-ui".to_owned(),
-                                        wave_index: 0,
-                                        generation: 1,
-                                        attempt: 0,
-                                        status: "passed".to_owned(),
-                                        exit_code: Some(0),
-                                        summary: "ok".to_owned(),
-                                        timestamp_ns: 1,
-                                    })
-                                    .unwrap_or_default(),
-                                    ext_bytes: Vec::new(),
+                                let events: Vec<srx_proto::SwarmPushEvent> = {
+                                    let guard = orch_state
+                                        .lock()
+                                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                    let limit = if req.max_events == 0 {
+                                        guard.swarm_events.len()
+                                    } else {
+                                        req.max_events as usize
+                                    };
+                                    guard.swarm_events.iter().take(limit).cloned().collect()
                                 };
-                                let _ = write_wire_frame(
-                                    &mut stream,
-                                    SocketPlane::Client,
-                                    FrameFlags::empty(),
-                                    send_seq,
-                                    &push,
-                                    false,
-                                );
-                                send_seq = send_seq.saturating_add(1);
+                                for ev in events {
+                                    let push = RpcEnvelope {
+                                        proto_version: ProtoVersion::CURRENT,
+                                        kind: rpc_kind::SWARM_EVENT_PUSH,
+                                        body_bytes: serde_json::to_vec(&ev).unwrap_or_default(),
+                                        ext_bytes: Vec::new(),
+                                    };
+                                    let _ = write_wire_frame(
+                                        &mut stream,
+                                        SocketPlane::Client,
+                                        FrameFlags::empty(),
+                                        send_seq,
+                                        &push,
+                                        false,
+                                    );
+                                    send_seq = send_seq.saturating_add(1);
+                                }
                                 continue;
                             }
                             rpc_kind::PLAN_PROPOSE => {
@@ -1637,6 +1689,54 @@ mod unix_desktop_tests {
             kiosk.remove_plan_dependency("t-beta".to_owned(), "t-alpha".to_owned()),
             Err(SurfaceError::TvKioskReadOnly)
         );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_auto_refreshes_roadmap_on_live_plan_push_events_and_deduplicates() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gpau");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Roadmap);
+
+        // First poll receives seeded seq=1; immediate second poll deduplicates to 0.
+        assert_eq!(view.poll_swarm_events(8), Ok(1));
+        assert_eq!(view.poll_swarm_events(8), Ok(0));
+        assert_eq!(view.shell.swarm_events.len(), 1);
+        assert!(view.plan_mermaid.is_none());
+
+        // Mutate from a separate operator view, then poll from a TV kiosk view.
+        let mut operator =
+            SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        let created = operator
+            .create_plan_task("t-live-sync".to_owned(), "Live sync task".to_owned())
+            .unwrap_or_else(|e| panic!("operator create: {e}"));
+        assert_eq!(created.key, "t-live-sync");
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(kiosk.poll_swarm_events(8), Ok(2));
+        assert_eq!(kiosk.shell.swarm_events.len(), 2);
+        assert!(
+            kiosk
+                .plan_items
+                .iter()
+                .any(|item| item.key == "t-live-sync"),
+            "expected kiosk roadmap to auto-refresh on plan_task_created"
+        );
+        assert!(
+            kiosk
+                .plan_mermaid
+                .as_deref()
+                .is_some_and(|m| m.contains("t_live_sync")),
+            "expected kiosk mermaid DAG to include new task"
+        );
+        // Re-polling deduplicates cleanly.
+        assert_eq!(kiosk.poll_swarm_events(8), Ok(0));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
