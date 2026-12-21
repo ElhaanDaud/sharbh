@@ -13,13 +13,21 @@ use srx_proto::{
     encode_handshake_msg, encode_worker_frame,
 };
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{mpsc, oneshot};
+
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const CANCEL_RPC_TIMEOUT: Duration = Duration::from_secs(10);
+const STREAM_SEND_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_PENDING_STREAMS: usize = 256;
+const MAX_PENDING_ONESHOTS: usize = 256;
+const MAX_ERROR_DETAIL_BYTES: usize = 512;
 
 #[derive(Debug, Clone)]
 struct OutboundFrame {
@@ -27,16 +35,64 @@ struct OutboundFrame {
     env: RpcEnvelope,
 }
 
+fn is_safe_env_dir(val: &std::ffi::OsStr) -> bool {
+    if val.is_empty() {
+        return false;
+    }
+    let path = Path::new(val);
+    if !path.is_absolute() {
+        return false;
+    }
+    let lossy = path.to_string_lossy();
+    if lossy.chars().any(char::is_control) {
+        return false;
+    }
+    !path.components().any(|c| matches!(c, Component::ParentDir))
+}
+
+fn validate_socket_path(path: &Path) -> Result<(), AgentError> {
+    if path.as_os_str().is_empty() {
+        return Err(AgentError::TransportFailed {
+            detail: "worker socket path cannot be empty".to_owned(),
+        });
+    }
+    let lossy = path.to_string_lossy();
+    if lossy.chars().any(char::is_control) {
+        return Err(AgentError::TransportFailed {
+            detail: "worker socket path contains control characters".to_owned(),
+        });
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(AgentError::TransportFailed {
+            detail: "worker socket path must not contain parent traversal".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn truncate_detail(s: String) -> String {
+    if s.len() <= MAX_ERROR_DETAIL_BYTES {
+        return s;
+    }
+    let mut end = MAX_ERROR_DETAIL_BYTES;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    let mut out = s[..end].to_owned();
+    out.push_str("...");
+    out
+}
+
 /// Resolves the default `srxd` `worker.sock` path using the same rules as `srxd`.
 pub fn default_worker_sock() -> PathBuf {
-    let state_dir = if let Some(xdg) = std::env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty())
-    {
-        PathBuf::from(xdg).join("srx/daemon")
-    } else if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
-        PathBuf::from(home).join(".local/state/srx/daemon")
-    } else {
-        std::env::temp_dir().join("srx-daemon")
-    };
+    let state_dir =
+        if let Some(xdg) = std::env::var_os("XDG_STATE_HOME").filter(|v| is_safe_env_dir(v)) {
+            PathBuf::from(xdg).join("srx/daemon")
+        } else if let Some(home) = std::env::var_os("HOME").filter(|v| is_safe_env_dir(v)) {
+            PathBuf::from(home).join(".local/state/srx/daemon")
+        } else {
+            std::env::temp_dir().join("srx-daemon")
+        };
     state_dir.join("worker.sock")
 }
 
@@ -68,12 +124,15 @@ pub struct AgentIpcClient {
 impl AgentIpcClient {
     /// Connects to `sock_path`, completes the 3-step `SocketPlane::Worker` handshake, and starts I/O tasks.
     pub async fn connect(sock_path: PathBuf) -> Result<Self, AgentError> {
-        let stream =
-            UnixStream::connect(&sock_path)
-                .await
-                .map_err(|e| AgentError::TransportFailed {
-                    detail: format!("connect {}: {e}", sock_path.display()),
-                })?;
+        validate_socket_path(&sock_path)?;
+        let stream = tokio::time::timeout(HANDSHAKE_TIMEOUT, UnixStream::connect(&sock_path))
+            .await
+            .map_err(|_| AgentError::TransportFailed {
+                detail: format!("connect {} timed out", sock_path.display()),
+            })?
+            .map_err(|e| AgentError::TransportFailed {
+                detail: format!("connect {}: {e}", sock_path.display()),
+            })?;
         let (mut reader, mut writer) = stream.into_split();
 
         let hello = ClientHello {
@@ -84,13 +143,41 @@ impl AgentIpcClient {
             client_caps: 0,
             auth: HandshakeAuth::OsPeerCredOnly,
         };
-        write_handshake(&mut writer, &hello).await?;
-        let reply: ServerHandshakeReply = read_handshake(&mut reader).await?;
+        tokio::time::timeout(HANDSHAKE_TIMEOUT, write_handshake(&mut writer, &hello))
+            .await
+            .map_err(|_| AgentError::TransportFailed {
+                detail: "handshake write hello timed out".to_owned(),
+            })??;
+        let reply: ServerHandshakeReply =
+            tokio::time::timeout(HANDSHAKE_TIMEOUT, read_handshake(&mut reader))
+                .await
+                .map_err(|_| AgentError::TransportFailed {
+                    detail: "handshake read reply timed out".to_owned(),
+                })??;
         let negotiated = match reply {
-            ServerHandshakeReply::Ok(sh) => sh.negotiated,
+            ServerHandshakeReply::Ok(sh) => {
+                if sh.negotiated != ProtoVersion::CURRENT {
+                    return Err(AgentError::TransportFailed {
+                        detail: format!(
+                            "handshake version mismatch: expected {:?}, got {:?}",
+                            ProtoVersion::CURRENT,
+                            sh.negotiated
+                        ),
+                    });
+                }
+                if sh.daemon_nonce == [0u8; 32] {
+                    return Err(AgentError::TransportFailed {
+                        detail: "handshake rejected: zero daemon_nonce".to_owned(),
+                    });
+                }
+                sh.negotiated
+            }
             ServerHandshakeReply::Reject(rej) => {
                 return Err(AgentError::TransportFailed {
-                    detail: format!("handshake rejected ({}): {}", rej.code, rej.detail),
+                    detail: truncate_detail(format!(
+                        "handshake rejected ({}): {}",
+                        rej.code, rej.detail
+                    )),
                 });
             }
         };
@@ -98,7 +185,11 @@ impl AgentIpcClient {
             negotiated,
             reconnect_mac: None,
         };
-        write_handshake(&mut writer, &ready).await?;
+        tokio::time::timeout(HANDSHAKE_TIMEOUT, write_handshake(&mut writer, &ready))
+            .await
+            .map_err(|_| AgentError::TransportFailed {
+                detail: "handshake write ready timed out".to_owned(),
+            })??;
 
         let (out_tx, mut out_rx) = mpsc::channel::<OutboundFrame>(64);
         let pending_streams: PendingStreams = Arc::new(Mutex::new(HashMap::new()));
@@ -110,7 +201,7 @@ impl AgentIpcClient {
             let mut send_seq = 0u64;
             while let Some(item) = out_rx.recv().await {
                 let Ok(frame) = encode_worker_frame(item.flags, send_seq, &item.env) else {
-                    break;
+                    continue;
                 };
                 if writer.write_all(&frame).await.is_err() || writer.flush().await.is_err() {
                     break;
@@ -161,11 +252,13 @@ impl AgentIpcClient {
                     .and_then(|mut g| g.remove(&req_id));
                 if let Some(tx) = oneshot_tx {
                     if fhdr.flags.contains(FrameFlags::ERROR) {
-                        let detail = serde_json::from_slice::<ErrorPayload>(&env.body_bytes)
-                            .map(|e| format!("{}: {}", e.code, e.message))
-                            .unwrap_or_else(|_| {
-                                String::from_utf8_lossy(&env.body_bytes).into_owned()
-                            });
+                        let detail = truncate_detail(
+                            serde_json::from_slice::<ErrorPayload>(&env.body_bytes)
+                                .map(|e| format!("{}: {}", e.code, e.message))
+                                .unwrap_or_else(|_| {
+                                    String::from_utf8_lossy(&env.body_bytes).into_owned()
+                                }),
+                        );
                         let _ = tx.send(Err(AgentError::TransportFailed { detail }));
                     } else {
                         let _ = tx.send(Ok(env.body_bytes));
@@ -173,22 +266,30 @@ impl AgentIpcClient {
                     continue;
                 }
                 if fhdr.flags.contains(FrameFlags::ERROR) {
-                    let detail = serde_json::from_slice::<ErrorPayload>(&env.body_bytes)
-                        .map(|e| format!("{}: {}", e.code, e.message))
-                        .unwrap_or_else(|_| String::from_utf8_lossy(&env.body_bytes).into_owned());
+                    let detail = truncate_detail(
+                        serde_json::from_slice::<ErrorPayload>(&env.body_bytes)
+                            .map(|e| format!("{}: {}", e.code, e.message))
+                            .unwrap_or_else(|_| {
+                                String::from_utf8_lossy(&env.body_bytes).into_owned()
+                            }),
+                    );
                     let tx_opt = pending_reader
                         .lock()
                         .ok()
                         .and_then(|mut g| g.remove(&req_id));
                     if let Some(tx) = tx_opt {
-                        let _ = tx.send(Err(AgentError::TransportFailed { detail })).await;
+                        let _ = tokio::time::timeout(
+                            STREAM_SEND_TIMEOUT,
+                            tx.send(Err(AgentError::TransportFailed { detail })),
+                        )
+                        .await;
                     }
                     continue;
                 }
                 let decoded =
                     serde_json::from_slice::<LlmInferChunk>(&env.body_bytes).map_err(|e| {
                         AgentError::TransportFailed {
-                            detail: format!("decode LlmInferChunk: {e}"),
+                            detail: truncate_detail(format!("decode LlmInferChunk: {e}")),
                         }
                     });
                 let is_done = decoded.as_ref().is_ok_and(|c| c.chunk.done) || decoded.is_err();
@@ -200,7 +301,24 @@ impl AgentIpcClient {
                     }
                 });
                 if let Some(tx) = tx_opt {
-                    let _ = tx.send(decoded).await;
+                    match tx.try_send(decoded) {
+                        Ok(()) => {}
+                        Err(mpsc::error::TrySendError::Closed(_)) => {
+                            if !is_done && let Ok(mut g) = pending_reader.lock() {
+                                g.remove(&req_id);
+                            }
+                        }
+                        Err(mpsc::error::TrySendError::Full(val)) => {
+                            let send_res =
+                                tokio::time::timeout(STREAM_SEND_TIMEOUT, tx.send(val)).await;
+                            if (send_res.is_err() || send_res.is_ok_and(|r| r.is_err()))
+                                && !is_done
+                                && let Ok(mut g) = pending_reader.lock()
+                            {
+                                g.remove(&req_id);
+                            }
+                        }
+                    }
                 }
             }
             if let Ok(mut g) = pending_reader.lock() {
@@ -254,10 +372,25 @@ impl AgentIpcClient {
                 detail: "prompt_too_large".to_owned(),
             });
         }
-        let req_id = if req.req_id == 0 {
-            self.next_req_id.fetch_add(1, Ordering::Relaxed)
+        if req.req_id == u64::MAX {
+            return Err(AgentError::TransportFailed {
+                detail: "invalid req_id u64::MAX".to_owned(),
+            });
+        }
+        let caller_req_id = req.req_id;
+        let req_id = if caller_req_id == 0 {
+            let mut candidate = self.next_req_id.fetch_add(1, Ordering::Relaxed);
+            if candidate == 0 || candidate == u64::MAX {
+                candidate = self.next_req_id.fetch_add(1, Ordering::Relaxed);
+            }
+            if candidate == 0 || candidate == u64::MAX {
+                return Err(AgentError::TransportFailed {
+                    detail: "req_id space exhausted".to_owned(),
+                });
+            }
+            candidate
         } else {
-            req.req_id
+            caller_req_id
         };
         req.req_id = req_id;
 
@@ -282,10 +415,46 @@ impl AgentIpcClient {
         let ext_bytes = encode_ext_tlv(&tlv_entries).map_err(|e| AgentError::TransportFailed {
             detail: format!("encode ext tlv: {e}"),
         })?;
+        if FRAME_HEADER_LEN
+            .saturating_add(body_bytes.len())
+            .saturating_add(ext_bytes.len())
+            .saturating_add(64)
+            > MAX_FRAME_BYTES
+        {
+            return Err(AgentError::TransportFailed {
+                detail: "frame exceeds MAX_FRAME_BYTES".to_owned(),
+            });
+        }
 
         let (tx, rx) = mpsc::channel(64);
-        if let Ok(mut g) = self.pending_streams.lock() {
-            g.insert(req_id, tx);
+        {
+            let mut streams =
+                self.pending_streams
+                    .lock()
+                    .map_err(|_| AgentError::TransportFailed {
+                        detail: "pending stream map poisoned".to_owned(),
+                    })?;
+            let oneshots =
+                self.pending_oneshots
+                    .lock()
+                    .map_err(|_| AgentError::TransportFailed {
+                        detail: "pending oneshot map poisoned".to_owned(),
+                    })?;
+            if streams.len() >= MAX_PENDING_STREAMS {
+                return Err(AgentError::TransportFailed {
+                    detail: "too many pending inference streams".to_owned(),
+                });
+            }
+            if streams.contains_key(&req_id) || oneshots.contains_key(&req_id) {
+                return Err(AgentError::TransportFailed {
+                    detail: format!("duplicate active req_id {req_id}"),
+                });
+            }
+            if caller_req_id != 0 {
+                self.next_req_id
+                    .fetch_max(caller_req_id.saturating_add(1), Ordering::Relaxed);
+            }
+            streams.insert(req_id, tx);
         }
         if self
             .out_tx
@@ -313,7 +482,50 @@ impl AgentIpcClient {
 
     /// Sends `CMD_LLM_CANCEL` for an active inference stream started by [`Self::infer_stream_with_id`].
     pub async fn cancel_infer(&self, target_req_id: u64) -> Result<bool, AgentError> {
-        let cancel_rpc_id = self.next_req_id.fetch_add(1, Ordering::Relaxed);
+        let (tx, rx) = oneshot::channel();
+        let cancel_rpc_id = {
+            let streams = self
+                .pending_streams
+                .lock()
+                .map_err(|_| AgentError::TransportFailed {
+                    detail: "pending stream map poisoned".to_owned(),
+                })?;
+            let mut oneshots =
+                self.pending_oneshots
+                    .lock()
+                    .map_err(|_| AgentError::TransportFailed {
+                        detail: "pending oneshot map poisoned".to_owned(),
+                    })?;
+            if oneshots.len() >= MAX_PENDING_ONESHOTS {
+                return Err(AgentError::TransportFailed {
+                    detail: "too many pending control RPCs".to_owned(),
+                });
+            }
+            let mut chosen = None;
+            for _ in 0..1024 {
+                let id = self.next_req_id.fetch_add(1, Ordering::Relaxed);
+                if id != 0
+                    && id != u64::MAX
+                    && !streams.contains_key(&id)
+                    && !oneshots.contains_key(&id)
+                {
+                    chosen = Some(id);
+                    break;
+                }
+            }
+            let Some(id) = chosen else {
+                return Err(AgentError::TransportFailed {
+                    detail: "unable to allocate unique cancel req_id".to_owned(),
+                });
+            };
+            oneshots.insert(id, tx);
+            id
+        };
+        let _guard = OneshotGuard {
+            pending: Arc::clone(&self.pending_oneshots),
+            req_id: cancel_rpc_id,
+        };
+
         let body_bytes = serde_json::to_vec(&serde_json::json!({ "req_id": target_req_id }))
             .map_err(|e| AgentError::TransportFailed {
                 detail: format!("encode CMD_LLM_CANCEL: {e}"),
@@ -326,21 +538,6 @@ impl AgentIpcClient {
         .map_err(|e| AgentError::TransportFailed {
             detail: format!("encode ext tlv: {e}"),
         })?;
-
-        let (tx, rx) = oneshot::channel();
-        {
-            let mut g = self
-                .pending_oneshots
-                .lock()
-                .map_err(|_| AgentError::TransportFailed {
-                    detail: "pending oneshot map poisoned".to_owned(),
-                })?;
-            g.insert(cancel_rpc_id, tx);
-        }
-        let _guard = OneshotGuard {
-            pending: Arc::clone(&self.pending_oneshots),
-            req_id: cancel_rpc_id,
-        };
 
         self.out_tx
             .send(OutboundFrame {
@@ -357,9 +554,14 @@ impl AgentIpcClient {
                 detail: "worker socket writer closed".to_owned(),
             })?;
 
-        let reply_bytes = rx.await.map_err(|_| AgentError::TransportFailed {
-            detail: "worker socket closed before cancel reply".to_owned(),
-        })??;
+        let reply_bytes = tokio::time::timeout(CANCEL_RPC_TIMEOUT, rx)
+            .await
+            .map_err(|_| AgentError::TransportFailed {
+                detail: "cancel RPC timed out".to_owned(),
+            })?
+            .map_err(|_| AgentError::TransportFailed {
+                detail: "worker socket closed before cancel reply".to_owned(),
+            })??;
         let val: serde_json::Value =
             serde_json::from_slice(&reply_bytes).map_err(|e| AgentError::TransportFailed {
                 detail: format!("decode CMD_LLM_CANCEL reply: {e}"),

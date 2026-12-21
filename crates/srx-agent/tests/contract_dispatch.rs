@@ -253,3 +253,155 @@ async fn ipc_client_cancel_infer_sends_cmd_llm_cancel() {
     srv.await.unwrap_or_else(|e| panic!("srv join: {e}"));
     let _ = std::fs::remove_file(&sock_path);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn ipc_client_hardening_rejects_bad_paths_zero_nonce_and_duplicate_req_id() {
+    use srx_agent::AgentIpcClient;
+    use srx_proto::{
+        CacheRetention, ClientHello, EgressTier, LlmInferRequest, MAX_HANDSHAKE_FRAME_BYTES,
+        ModelIntent, ProtoVersion, Ready, ServerHandshakeReply, ServerHello, decode_handshake_msg,
+        encode_handshake_msg,
+    };
+    use std::path::PathBuf;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::UnixListener;
+
+    // 1. Path validation: empty, parent traversal, and control characters rejected pre-connect.
+    assert!(AgentIpcClient::connect(PathBuf::new()).await.is_err());
+    assert!(
+        AgentIpcClient::connect(PathBuf::from("/tmp/../escape.sock"))
+            .await
+            .is_err()
+    );
+    assert!(
+        AgentIpcClient::connect(PathBuf::from("/tmp/bad\nsock.sock"))
+            .await
+            .is_err()
+    );
+
+    // 2. Zero daemon_nonce rejected during handshake.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| (d.as_nanos() % 1_000_000_000) as u64)
+        .unwrap_or(0);
+    let zero_sock = PathBuf::from(format!("/tmp/srx-az-{}-{nanos}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&zero_sock);
+    let zero_listener =
+        UnixListener::bind(&zero_sock).unwrap_or_else(|e| panic!("bind zero mock: {e}"));
+    let zero_srv = tokio::spawn(async move {
+        let (stream, _) = zero_listener
+            .accept()
+            .await
+            .unwrap_or_else(|e| panic!("accept: {e}"));
+        let (mut rd, mut wr) = stream.into_split();
+        let mut len_buf = [0u8; 4];
+        rd.read_exact(&mut len_buf)
+            .await
+            .unwrap_or_else(|e| panic!("read len: {e}"));
+        let hlen = u32::from_le_bytes(len_buf) as usize;
+        assert!(hlen <= MAX_HANDSHAKE_FRAME_BYTES);
+        let mut hbuf = vec![0u8; 4 + hlen];
+        hbuf[..4].copy_from_slice(&len_buf);
+        rd.read_exact(&mut hbuf[4..])
+            .await
+            .unwrap_or_else(|e| panic!("read hello: {e}"));
+        let _hello: ClientHello =
+            decode_handshake_msg(&hbuf).unwrap_or_else(|e| panic!("decode hello: {e}"));
+        let sh = ServerHandshakeReply::Ok(ServerHello {
+            negotiated: ProtoVersion::CURRENT,
+            daemon_nonce: [0u8; 32],
+            requires_reconnect_mac: false,
+            session_caps: 0,
+        });
+        let sh_bytes = encode_handshake_msg(&sh).unwrap_or_default();
+        let _ = wr.write_all(&sh_bytes).await;
+        let _ = wr.flush().await;
+    });
+    let zero_err = AgentIpcClient::connect(zero_sock.clone()).await;
+    assert!(zero_err.is_err(), "expected zero daemon_nonce rejection");
+    zero_srv.await.unwrap_or_else(|e| panic!("zero srv: {e}"));
+    let _ = std::fs::remove_file(&zero_sock);
+
+    // 3. Duplicate active req_id rejected and next_req_id advances past caller-supplied req_id.
+    let dup_sock = PathBuf::from(format!("/tmp/srx-ad-{}-{nanos}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&dup_sock);
+    let dup_listener =
+        UnixListener::bind(&dup_sock).unwrap_or_else(|e| panic!("bind dup mock: {e}"));
+    let dup_srv = tokio::spawn(async move {
+        let (stream, _) = dup_listener
+            .accept()
+            .await
+            .unwrap_or_else(|e| panic!("accept: {e}"));
+        let (mut rd, mut wr) = stream.into_split();
+        let mut len_buf = [0u8; 4];
+        rd.read_exact(&mut len_buf)
+            .await
+            .unwrap_or_else(|e| panic!("read len: {e}"));
+        let hlen = u32::from_le_bytes(len_buf) as usize;
+        let mut hbuf = vec![0u8; 4 + hlen];
+        hbuf[..4].copy_from_slice(&len_buf);
+        rd.read_exact(&mut hbuf[4..])
+            .await
+            .unwrap_or_else(|e| panic!("read hello: {e}"));
+        let _hello: ClientHello = decode_handshake_msg(&hbuf).unwrap_or_else(|e| panic!("{e}"));
+        let sh = ServerHandshakeReply::Ok(ServerHello {
+            negotiated: ProtoVersion::CURRENT,
+            daemon_nonce: [0x44; 32],
+            requires_reconnect_mac: false,
+            session_caps: 0,
+        });
+        let sh_bytes = encode_handshake_msg(&sh).unwrap_or_default();
+        let _ = wr.write_all(&sh_bytes).await;
+        let _ = wr.flush().await;
+
+        rd.read_exact(&mut len_buf)
+            .await
+            .unwrap_or_else(|e| panic!("read ready len: {e}"));
+        let rlen = u32::from_le_bytes(len_buf) as usize;
+        let mut rbuf = vec![0u8; 4 + rlen];
+        rbuf[..4].copy_from_slice(&len_buf);
+        rd.read_exact(&mut rbuf[4..])
+            .await
+            .unwrap_or_else(|e| panic!("read ready: {e}"));
+        let _ready: Ready = decode_handshake_msg(&rbuf).unwrap_or_else(|e| panic!("{e}"));
+        // Keep connection open briefly while client runs checks.
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    });
+
+    let client = AgentIpcClient::connect(dup_sock.clone())
+        .await
+        .unwrap_or_else(|e| panic!("connect dup: {e}"));
+    let mk_req = |rid: u64| LlmInferRequest {
+        req_id: rid,
+        session: [0x22; 16],
+        intent: ModelIntent::Quick,
+        model_id: "local".to_owned(),
+        prompt: "hi".to_owned(),
+        max_tokens: 4,
+        grammar_json: None,
+        cache_retention: CacheRetention::Default,
+        egress_tier: EgressTier::AirgapLocal,
+        upstream_host: None,
+        upstream_scheme: None,
+        declassification_receipt_b64: None,
+    };
+    let (rid1, _rx1) = client
+        .infer_stream_with_id(mk_req(50), None)
+        .await
+        .unwrap_or_else(|e| panic!("first infer: {e}"));
+    assert_eq!(rid1, 50);
+    assert!(
+        client.infer_stream_with_id(mk_req(50), None).await.is_err(),
+        "duplicate active req_id must fail"
+    );
+    let (rid2, _rx2) = client
+        .infer_stream_with_id(mk_req(0), None)
+        .await
+        .unwrap_or_else(|e| panic!("auto req_id infer: {e}"));
+    assert!(rid2 > 50, "expected auto req_id > 50, got {rid2}");
+
+    drop(client);
+    dup_srv.await.unwrap_or_else(|e| panic!("dup srv: {e}"));
+    let _ = std::fs::remove_file(&dup_sock);
+}
