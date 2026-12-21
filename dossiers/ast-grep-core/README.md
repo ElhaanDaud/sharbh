@@ -46,6 +46,11 @@ Key technical primitives Sharbh uses directly:
 * **Deterministic Rewrites (`fix`):** Emits byte-range text replacements derived from captured metavariable spans without invoking an LLM, keeping rewrites reproducible and diff-friendly.
 * **In-Process Library Surface:** Exposes Rust traits (`Language`, `Doc`, `Pattern`, `Matcher`, `AstGrep`) independent of the CLI runner, Node bindings, or Python bindings.
 * **Utility & Test Rules (`utilDirs`, `testConfigs`):** Shares named sub-rules across packs and verifies valid/invalid fixtures before deployment in CI.
+* **Project config discovery (`sgconfig.yml`):** Declares `ruleDirs`, `testConfigs`, and `utilDirs` cleanly at workspace root for reproducible scan suites.
+* **Streaming JSON output (`--json=pretty|stream`):** Emits newline-delimited JSON findings on `sg scan` so CI collectors scan monorepos with bounded RAM.
+* **Explicit `stopBy` traversal guard:** Bounds `inside` and `has` ancestry walks (`neighbor`, `end`, or nested rule) to avoid quadratic CST scans.
+* **Batch vs. interactive rewrite modes:** Supports prompt-based `-i` hunks alongside `-U` / `--update-all` in-place rewrites with mutually exclusive `--rule` / `--config` flags.
+* **Built-in LSP integration (`sg lsp`):** Serves real-time structural rule diagnostics and quick-fix actions directly to Neovim, Zed, Helix, and VS Code.
 
 ### Tier 0 Structural Check Pipeline inside `srx-verify`
 
@@ -113,6 +118,71 @@ flowchart LR
 * **Grammar license heterogeneity:** `ast-grep-core` itself is **MIT**, but each `tree-sitter-*` C grammar crate ships its own license and C build step. Under Section 17.2 of the landscape matrix, Sharbh's CI audits every grammar crate individually via `cargo-about` and non-Cargo SBOM checks.
 * **Byte-index coordinate conversion:** Tree-sitter and `ast-grep-core` report byte offsets, whereas `ropey 1.6.x` uses `char` indices and LSP uses UTF-16 code units. Unchecked casts corrupt non-ASCII edits.
 * **Untrusted rule regex DoS:** User- or skill-supplied rule packs can contain expensive regex predicates or unbounded `inside`/`has` traversals if executed without timeouts or `stopBy` defaults.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Pure-Rust `MIT` library (`17,147` stars, `0.51.4`) delivering deterministic zero-token AST checks in milliseconds. | Syntax-only per-file CST scope — lacks cross-file types, symbol resolution, and interprocedural taint tracking. |
+| Typed metavariables (`$EXPR`, `$$$ARGS`, `$_`), relational rules (`inside`, `has`), `stopBy`, and `fix:` rewrites. | Each `tree-sitter-*` C grammar crate ships its own license and C build step needing individual audit. |
+| Exposes clean library traits (`Language`, `Doc`, `Pattern`, `Matcher`, `AstGrep`) independent of Node/Python CLI. | Byte-vs-char-vs-UTF-16 offset casts corrupt multi-byte Unicode edits unless wrapped explicitly. |
+| Proven in production reviewers with `testConfigs`, `utilDirs`, streaming JSON, and built-in `sg lsp`. | Untrusted YAML rule packs with expensive regexes or missing `stopBy` bounds can stall CI workers. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Link `ast-grep-core` directly inside `srx-verify` Tier 0 (`<200 ms`) ahead of expensive LLM review passes. | Unchecked community rule regexes or unbounded `inside`/`has` walks create ReDoS/traversal DoS risks. |
+| Promote recurring review defects into permanent Tier 0 YAML rules with fixture tests (`testConfigs`). | C grammar crate license heterogeneity could slip non-allowlisted SPDX tags past naive audits. |
+| Combine `ast-grep-core` hits with `srx-index` `SCIP`/`LSP` call-site graphs and `ChangeId` provenance. | Treating syntax-only matches as full security proofs misses deeper interprocedural vulnerabilities. |
+| Pin built-in and repo rule packs by content hash under `Cedar` policy for zero-network offline scans. | Mixing Tree-sitter byte offsets with `ropey` char indices creates subtle Unicode rewrite corruption. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Embed `ast-grep-core` (`MIT`) behind `StructuralRuleEngine` in `srx-verify` Tier 0 (`<200 ms`) paired with `srx-index` call-site graphs.
+* **WO (Weaknesses + Opportunities):** Enforce typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` wrappers, mandatory `stopBy` defaults, and regex timeouts.
+* **ST (Strengths + Threats):** Pin rule packs by content hash offline under `Cedar` and audit every bundled `tree-sitter-*` crate via `cargo-about` and non-Cargo SBOM checks.
+* **WT (Weaknesses + Threats):** Never link `ast-grep-core` or C grammars into idle `<50 MB` `srxd` or fetch grammars over the network during offline builds.
+
+## Competitive Positioning and TCO
+
+| Dimension | `ast-grep-core` (`0.51.4`) | Direct Rivals (regex / Semgrep / LLM review) | Sharbh (`srx-verify` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` pure-Rust library; \$0 license with zero token spend per scan. | LLM review: recurring token bill. Semgrep rules: source-available limits. | `MIT` core running Tier 0 rules at \$0 token cost in `<200 ms`. |
+| **Idle Footprint** | Tier 0 p95 and grammar RAM remain `Unmeasured` until Checkpoint `0E`. | Semgrep/Python: heavier process start. LLM: API RTT. | Zero bytes in `<50 MB` `srxd`; isolated inside disposable `srx-verify`. |
+| **Offline / Air-Gap** | 100% offline local CST matching and rewrites. | Cloud LLM reviewers require internet; Semgrep often syncs rules. | 100% offline content-hashed rule packs with zero runtime downloads. |
+| **Extensibility** | YAML rules, `utilDirs`, `testConfigs`, `fix:`, `--json=stream`, `sg lsp`. | Regex: fragile. Semgrep: cross-file taint (non-MIT rules). | `StructuralRuleEngine` + `SCIP`/`LSP` context + defect-to-rule promotion. |
+| **Governance / License** | `MIT` (`ast-grep/ast-grep`, `17,147` stars; audit grammars per crate). | Semgrep Rules License v1.0 excluded from Sharbh. | `MIT` core repo; `cargo-about` audits every grammar crate. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **PR Reviewer / Tech Lead** | Catch recurring API smells and bug classes automatically before LLM tokens burn. | Syntax-only hits miss cross-file context; regex rules break on formatting/comments. | Low: YAML rule packs and `testConfigs` stay plain Git files. | Tier 0 `srx-verify` (`<200 ms`) with `SARIF 2.1.0` + defect-to-rule promotion. |
+| **Migration / Refactor Engineer** | Apply deterministic AST rewrites across hundreds of files cleanly with diff review. | Non-ASCII Unicode offset bugs corrupt patches if byte/char types mix. | Low: standard Tree-sitter patterns port cleanly across tools. | Explicit `ByteOffset`/`CharOffset`/`Utf16UnitOffset` wrapper + hunk preview. |
+| **AppSec Architect** | Enforce permissive-license structural checks offline without source-available rules. | Unbounded repo rules risk regex/traversal DoS and grammar license drift. | Low: open `MIT` YAML rule format with zero vendor lock-in. | Content-hashed rule packs + mandatory `stopBy`/timeouts + SBOM audit. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in `ast-grep-core` | Current Mitigation (`0.51.4`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious repo supplies fake utility rules shadowing built-in security packs. | Separate `ruleDirs` / `utilDirs` config keys. | Hash-pin built-in rules separately; repo rules cannot disable `UserGlobal` checks. |
+| **Tampering** | Crafted Unicode edit triggers wrong byte-vs-char offset replacement. | Byte-offset AST rewrite ranges inside core library. | Enforce typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` conversions in wrapper. |
+| **Repudiation** | Ad-hoc `-U` rewrite modifies repo files without traceable rule provenance. | Interactive `-i` prompt and structured JSON stream output. | Emit `SARIF 2.1.0` + rule content hash into `srx-audit` before applying edits. |
+| **Information Disclosure** | External grammar fetch or rule sync leaks private repo metadata. | Pure in-process local matcher; zero network I/O. | Ban runtime grammar fetches; enforce 100% offline `srx-verify` scans. |
+| **Denial of Service** | Hostile regex predicate or unbounded `inside`/`has` rule stalls CI worker. | Optional `stopBy` YAML key bounds ancestry walks. | Enforce default `stopBy` bounds, regex timeouts, and file-size cutoffs. |
+| **Elevation of Privilege** | Bundled C `tree-sitter-*` scanner bug executes inside host daemon. | Zero shell execution inside `ast-grep-core`. | Run `srx-verify` in disposable `Tier2OsSandbox` worker — never in `srxd`. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unbounded `inside`/`has` rule hangs scan** | Medium | High | CI Tier 0 gate exceeds `<200 ms` budget or times out. | Per-rule watchdog timer inside `srx-verify`. | Enforce mandatory `stopBy` defaults and kill timed-out rule cleanly. |
+| **Unicode offset mismatch corrupts rewritten file** | High | Medium | Garbled UTF-8 or broken syntax after batch rewrite. | Post-rewrite UTF-8 / parse validity assertion. | Convert via typed offset wrapper and roll back invalid hunk immediately. |
+| **Grammar crate slips non-allowlisted license** | High | Low | CI license gate blocks release build compliance. | `cargo-about` and non-Cargo SBOM audit failure. | Replace or remove non-compliant grammar crate before merge. |
+| **Syntax-only rule misses taint vulnerability** | High | High | False sense of security on complex injection bug. | Escalated Tier 1/2 review or `srx-oracle` failure. | Label findings explicitly by tier; pair with `SCIP`/LSP and `srx-oracle`. |
+| **Untrusted rule pack slows scans via ReDoS** | Medium | Medium | Saturated CPU inside worker during PR checks. | Regex execution timeout alert in worker log. | Quarantine untrusted pack; require linear-time regex or `Cedar` sign-off. |
+| **Linked C grammars bloat idle `srxd` binary** | Low | Medium | Higher RSS and slower builds across core daemon. | CI `srxd --no-default-features` linkage check. | Isolate `ast-grep-core` strictly inside disposable `srx-verify`/`srx-index`. |
 
 ---
 

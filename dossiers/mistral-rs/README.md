@@ -41,6 +41,10 @@
 * **`PagedAttention` + prefix caching:** Cuts KV-cache fragmentation for long-context concurrent requests while chunked prefill lowers time-to-first-token (`TTFT`).
 * **Interleaved multimodal pipelines:** Processes text, images, audio, and video streams inside one ordered transformer input stream.
 * **Built-in constrained decoding:** Integrates `llguidance` natively for CFG and JSON Schema token masking with minimal CPU overhead.
+* **Anthropic and OpenAI API parity:** Serves `/v1/messages`, `/v1/messages/count_tokens`, `/v1/chat`, `/v1/responses`, and `/v1/skills` from one Rust binary.
+* **Metal `PagedAttention` default (`v0.9.5`):** Enables `PagedAttention` with automated unified-memory planning on supported Apple Silicon models across CLI and SDK.
+* **Multi-format quantization matrix:** Supports `ISQ` across `GGUF`, `GPTQ`, `AWQ`, `HQQ`, `FP8`, and `bitsandbytes` (`Bnb`) using `--isq` flags (`Q4_0`, `Q4_K_M`, `Q8_0`, `fp8`).
+* **Server tool isolation rule:** Ships optional built-in Python/shell/web loops that Sharbh disables explicitly so `AgentPolicyGate` and `Cedar` stay the sole tool boundary.
 
 ```mermaid
 flowchart LR
@@ -103,6 +107,71 @@ flowchart LR
 * **Built-in server tool surface:** Enabling `mistral.rs`'s optional Python/shell/search loop bypasses ADE `Cedar` gating unless disabled explicitly.
 * **CUDA/Metal driver matrix:** Custom `mistralrs-flash-attn` kernels add GPU driver and toolchain pinning overhead outside pure CPU Cargo builds.
 * **Weight provenance:** Requires external SHA-256 digest pinning and user-cache separation outside Sharbh's `MIT` release archive.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Pure-Rust `MIT` inference server (`7,954` stars, `v0.9.5`) avoiding Python/PyTorch/vLLM runtime sprawl. | Compiling CUDA/Metal kernels plus multimodal crates inflates build times and binary size inside core daemons. |
+| `ISQ`, `PagedAttention` default on Metal (`v0.9.5`), prefix caching, and native `llguidance` grammar masking. | Optional built-in server loop (Python/shell/web) bypasses ADE `Cedar` gating unless disabled explicitly. |
+| Serves OpenAI (`/v1/chat`, `/v1/responses`) and Anthropic (`/v1/messages`, `count_tokens`) APIs natively. | Newly released model architectures sometimes land earlier in `llama.cpp` or `mlx-lm`. |
+| Supports `GGUF`, `GPTQ`, `AWQ`, `HQQ`, `FP8`, and `Bnb` quantization plus CUDA 13.4 FlashAttention-2. | Downloaded Hugging Face weights need external SHA-256 verification and separate license review. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Run `mistral.rs` strictly inside lazy VRAM-leased `srx-llm` child processes behind `LocalInferenceBackend`. | CUDA C/C++ kernels (`mistralrs-flash-attn`) expand driver crash and native build-chain surface. |
+| Pair dynamic `ISQ` load-time quantization with `ResourceLeaseBroker` to fit laptop unified memory cleanly. | Unpinned or malicious downloaded weights pose deserialization and supply-chain risks. |
+| Combine `mistral.rs`, `llama-server`, and `mlx-lm` (`Interop`) so users always get day-one model support. | Linking heavy multimodal inference crates into `srxd` destroys `<50 MB` idle RSS targets. |
+| Enforce `llguidance` JSON Schema decoding directly on local small-model routing and structured edits. | Rapid CUDA/Metal driver updates require continuous toolchain pinning and CI matrix checks. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Deploy `mistral.rs` (`MIT`) as Sharbh's `Foundation` Rust backend inside lazy VRAM-leased `srx-llm` workers (`ADR-0002`, `ADR-0004`).
+* **WO (Weaknesses + Opportunities):** Disable built-in server tools completely and keep `mistralrs-core` out of `<50 MB` `srxd` while pairing with `llama-server`/`mlx-lm`.
+* **ST (Strengths + Threats):** Keep pure-Rust `llguidance` decoding and `PagedAttention` while enforcing SHA-256 digest pinning on every cached weight file.
+* **WT (Weaknesses + Threats):** Never bundle external model weights in release archives or run un-gated Python/shell loops inside inference processes.
+
+## Competitive Positioning and TCO
+
+| Dimension | `mistral.rs` (`v0.9.5`) | Direct Rivals (`llama.cpp` / `vLLM`) | Sharbh (`srx-llm` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` pure-Rust crate/server; \$0 license with zero cloud API fees. | `llama.cpp`: `MIT` C++. `vLLM`: `Apache-2.0` Python/CUDA. | `MIT` core spawning lazy `srx-llm` (`mistral.rs` + `Interop` peers). |
+| **Idle Footprint** | Tok/s, `TTFT`, and RSS remain `Unmeasured` until Checkpoint `0C` benchmarks. | `llama.cpp`: lean C++ server. `vLLM`: multi-GB Python/PyTorch. | Zero idle VRAM; `ResourceLeaseBroker` unloads worker when idle. |
+| **Offline / Air-Gap** | 100% offline once weights cached locally with SHA-256 check. | Both run offline with local weights. | 100% air-gapped local inference with zero bundled weights. |
+| **Extensibility** | `/v1/chat`, `/v1/responses`, `/v1/messages`, `/v1/skills`, `ISQ`, `llguidance`, `MCP`. | `llama.cpp`: OpenAI server + GGUF. `vLLM`: high-batch serving. | `LocalInferenceBackend` unifying `mistral.rs`, `llama-server`, `mlx-lm`. |
+| **Governance / License** | `MIT` (`EricLBuehler/mistral.rs`, `7,954` stars). | `llama.cpp`: `MIT`. `vLLM`: `Apache-2.0`. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Local-First Developer** | Run quantized LLMs on Apple Silicon or NVIDIA laptops with zero Python/vLLM setup. | Compile times grow fast with CUDA/Metal kernels; new architectures can lag `llama.cpp`. | Low: OpenAI and Anthropic HTTP endpoints swap cleanly across engines. | Prebuilt lazy `srx-llm` worker with `ISQ`, `PagedAttention`, and `llama-server` fallback. |
+| **Structured-Output Builder** | Enforce exact JSON Schema and CFG tool-call shapes locally with minimal CPU latency. | External Python grammar wrappers add serialization overhead and latency. | Low: standard JSON Schema / CFG constraints port cleanly. | Built-in `llguidance` decoding directly inside `srx-llm`. |
+| **Security-Conscious Team** | Serve local inference inside air-gapped machines without un-gated server-side tools. | Built-in Python/shell/web loop bypasses ADE policy rules if left enabled. | Low: simple config flag disables built-in server tools cleanly. | `srx-llm` strips server tools so `Cedar` + `srx-sandbox` stay sole boundary. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in `mistral.rs` | Current Mitigation (`v0.9.5`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious local process binds or hijacks inference HTTP port `1234`. | Configurable port binding; pure inference server mode. | Bind strictly to loopback/permissioned `UDS` inside `srx-llm` supervisor. |
+| **Tampering** | Tampered Hugging Face weight file alters outputs or triggers parser bug. | Supports `safetensors` / `ISQ` without pickle execution. | Verify pinned SHA-256 digests on every cached weight file before load. |
+| **Repudiation** | Local model invocations bypass token/cost telemetry and audit trails. | Standard HTTP API logs; no built-in hash-chained ledger. | Record model ID, digest, tokens, and `TTFT` inside `srx-audit` + `OTLP`. |
+| **Information Disclosure** | Optional built-in web/Python tool sends local repo context off-machine. | Optional feature/mode inside `mistralrs serve`. | Disable built-in Python/shell/web tools strictly; enforce `AirgapLocal` egress. |
+| **Denial of Service** | Concurrent long contexts exhaust laptop unified memory or GPU VRAM. | `PagedAttention`, prefix caching, and Metal memory planning. | `ResourceLeaseBroker` caps concurrency and evicts idle workers cleanly. |
+| **Elevation of Privilege** | Built-in Python/shell execution loop runs arbitrary commands bypassing `Cedar`. | Disabled when running pure inference server mode. | Isolate `srx-llm` inside `Tier2OsSandbox` with zero tool execution rights. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Built-in server tool loop left enabled** | Critical | Medium | Agent invokes Python/shell bypassing `AgentPolicyGate`. | Config startup check auditing disabled tool flags. | Force pure-inference flags; route all tool calls through `Cedar`. |
+| **GPU driver/kernel crash aborts inference worker** | High | Medium | Active completion drops if linked inside `srxd`. | Non-zero exit or CUDA/Metal fault in worker log. | Keep `srx-llm` out of process; restart worker cleanly or fall back to CPU. |
+| **New model architecture unsupported in `v0.9.5`** | Low | High | User cannot load newly released local weights day one. | Model architecture load error at startup. | Fall back transparently via `LocalInferenceBackend` to `llama-server`/`mlx-lm`. |
+| **Large `ISQ` load exhausts laptop unified memory** | Medium | Medium | OS swap storm or OOM kill during model initialization. | `ResourceLeaseBroker` free-RAM preflight check. | Select smaller quantization (`Q4_K_M`) or refuse load with clear guidance. |
+| **Weight file tampered or corrupted in cache** | High | Low | Bad outputs or load crash on untrusted cache entry. | SHA-256 digest verification mismatch before mmap. | Quarantine bad file, abort load fail-closed, and re-fetch explicitly. |
+| **CUDA/Metal crates linked into `srxd` binary** | Medium | Medium | Bloats core daemon and breaks pure-CPU Cargo builds. | CI `srxd --no-default-features` build matrix check. | Confine `mistralrs-core` strictly to optional `srx-llm` worker binary. |
 
 ---
 

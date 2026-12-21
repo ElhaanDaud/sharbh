@@ -113,6 +113,71 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Permissive `MIT` static TOML/JSON catalog (`8,005` stars, `sdk-v0.0.5`) with daily-active maintenance. | Static metadata only — cannot enforce live budgets, inspect invoices, or detect silent provider deprecations. |
+| Separates lab canonical facts from provider overrides (`limit.context`, `limit.output`, `cost.*`, cache rates). | Rapid cloud pricing changes cause vendored offline snapshots to drift between explicit refreshes. |
+| Pure JSON endpoints (`api.json`, `models.json`, `catalog.json`, `/logos`) embed cleanly with zero Node/TS at runtime. | Crowdsourced PR edits risk inaccurate pricing if ingested without schema and bounds validation. |
+| Covers `5` modalities (`text`, `image`, `audio`, `video`, `PDF`) and powers OpenCode's `use_models_dev`. | Focuses on hosted cloud APIs rather than local GPU quantization/VRAM fit curves. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Vendor a pinned, schema-validated `models.dev` snapshot inside `srx-llm` for zero-egress startup. | Implicit remote fetching at startup breaks `AirgapLocal` guarantees and leaks client telemetry. |
+| Feed fixed-point integer prices directly into Sharbh's `5` SQLite cost circuit breakers. | Passing raw unvalidated floats into spend caps risks rounding drift or budget bypasses. |
+| Add `.srx/models.yaml` user overrides for private vLLM, `mistral.rs`, and custom gateway pricing. | Pulling upstream TypeScript/Node build scripts into Sharbh violates pure-Rust packaging rules. |
+| Extend local catalogs with local-weight VRAM estimates alongside cloud `limit.context`/`limit.output`. | Silent provider price hikes exceed stale snapshot estimates before next explicit refresh. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Embed a pinned, schema-validated `MIT` `models.dev` JSON snapshot directly inside `srx-llm` with zero startup HTTP calls.
+* **WO (Weaknesses + Opportunities):** Convert token rates to fixed-point integers for the `5` SQLite breakers and pair with `.srx/models.yaml` overrides.
+* **ST (Strengths + Threats):** Reject upstream Node/TS tooling completely; consume pure validated JSON snapshots updated only via explicit maintainer refreshes.
+* **WT (Weaknesses + Threats):** Never fetch remote pricing JSON implicitly at runtime or trust unvalidated floating-point catalog entries inside spend limits.
+
+## Competitive Positioning and TCO
+
+| Dimension | `models.dev` (`sdk-v0.0.5`) | Direct Rivals (hand-coded tables / LiteLLM JSON) | Sharbh (`srx-llm` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open-source TOML/JSON catalog; \$0 license, daily-active updates. | Hand-coded: high maintenance drift. LiteLLM: excluded (`Disqualified`). | `MIT` core embedding pinned `models.dev` snapshot offline. |
+| **Idle Footprint** | Sub-ms Rust parse; exact snapshot byte size `unmeasured` per release. | Comparable static JSON tables; Python wrappers add heap. | Zero runtime network call; static validated JSON inside `srx-llm`. |
+| **Offline / Air-Gap** | 100% offline once compiled JSON snapshot is vendored locally. | Hand-coded offline; SaaS catalogs require network. | 100% air-gapped startup with explicit refresh workflow only. |
+| **Extensibility** | `api.json?type=`, `models.json`, `catalog.json`, `/logos`, `use_models_dev`. | LiteLLM mixes routing proxy and pricing data. | `.srx/models.yaml` user override layer over pinned snapshot. |
+| **Governance / License** | `MIT` (`anomalyco/models.dev`, `8,005` stars). | Mixed/excluded licenses across rival catalogs. | `MIT` core repository with strict schema validation gate. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Agent Harness Builder** | Keep context limits, modalities, and pricing accurate across dozens of models without hand edits. | Silent vendor price shifts and unvalidated crowdsourced PRs risk bad caps. | Low: open TOML/JSON catalog converts cleanly to any internal struct. | Schema-validated pinned `models.dev` snapshot inside `srx-llm`. |
+| **Cost-Conscious Operator** | Prevent runaway cloud API spend across autonomous multi-agent loops. | Floating-point rounding drift and stale pricing underestimate bills. | Low: `.srx/models.yaml` overrides custom rates cleanly in plain YAML. | Fixed-point integer math feeding `5` SQLite cost circuit breakers. |
+| **Enterprise Self-Hoster** | Configure private vLLM / `mistral.rs` gateways while reusing base lab context limits. | Hosted API catalogs omit local GPU quantization VRAM curves. | Low: zero runtime Node/TS or SaaS API dependency. | Zero-egress startup + local override layer + `ResourceLeaseBroker`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in `models.dev` | Current Mitigation (`sdk-v0.0.5`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue mirror or MITM returns forged `api.json` with fake `$0` prices. | HTTPS endpoints and GitHub repo review history. | Vendor pinned snapshot in Git; verify schema and SHA-256 on refresh only. |
+| **Tampering** | Malicious community PR sets negative or zero `cost.input` bypassing spend caps. | GitHub PR review on TOML source files. | Strict non-negative fixed-point schema bounds reject invalid rates at build. |
+| **Repudiation** | Changed token pricing shifts historical cost metrics retroactively. | Git commit history across catalog refreshes. | Persist exact snapshot version + applied rate alongside `srx-audit` spend rows. |
+| **Information Disclosure** | Implicit startup HTTP GET to `models.dev` leaks user IP/client fingerprint. | Static JSON can be vendored fully offline. | Disable runtime HTTP catalog fetches completely (`AirgapLocal` default). |
+| **Denial of Service** | Oversized or malformed `catalog.json` crashes parser or inflates binary size. | Split endpoints (`?type=decision`, `models.json`). | Enforce schema validation, byte-size cap, and snapshot pruning on refresh. |
+| **Elevation of Privilege** | Pulling upstream TS build scripts or unescaped SVG `/logos` introduces XSS/code risk. | Static data repo separates TOML data from JS SDK. | Consume validated JSON only; ignore TS tooling and sanitize any vendored SVGs. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Stale snapshot underestimates new cloud price** | Medium | High | Local cost breaker trips slightly later than real invoice. | Discrepancy vs. provider billing dashboard alert. | Override rate in `.srx/models.yaml` and run explicit snapshot refresh. |
+| **Bad PR sets zero/negative token cost** | High | Low | Cost circuit breakers fail to stop runaway API burn. | Build-time non-negative fixed-point schema check failure. | Reject bad refresh atomically; keep previous signed snapshot intact. |
+| **Runtime HTTP fetch breaks air-gapped start** | High | Low | Offline user loses startup or leaks egress telemetry. | Egress proxy deny alert on `models.dev` domain. | Keep catalog strictly embedded; refresh only via explicit maintainer CLI. |
+| **Floating-point math drifts spend totals** | Low | Medium | Minor accounting mismatch across thousands of calls. | Reconciliation test failure in `srx-llm` breaker suite. | Use fixed-point integer arithmetic across all `5` SQLite breakers. |
+| **Private/local model missing from catalog** | Low | High | Missing `limit.context` forces conservative default window. | Unknown model warning on first session start. | Declare custom limits and local rates inside `.srx/models.yaml`. |
+| **Node/TS SDK accidentally pulled into build** | Low | Low | Violates pure-Rust workspace packaging standard. | `cargo xtask validate` / repo tooling check. | Vendor compiled validated JSON only; exclude upstream TS scripts. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

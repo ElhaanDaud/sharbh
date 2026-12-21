@@ -14938,7 +14938,7 @@ items:
     title: "Pure-Rust, MIT-licensed library crate (0.51.x) already proven inside commercial reviewe..."
     summary: "Pure-Rust, MIT-licensed library crate (0.51.x) already proven inside commercial reviewers (including CodeRabbit's sandboxed review pipeline)."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L122
+    origin_ref: dossiers/ast-grep-core/README.md#L192
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -14958,7 +14958,7 @@ items:
     title: "Delivers deterministic, zero-token structural linting, API-migration checks, and securi..."
     summary: "Delivers deterministic, zero-token structural linting, API-migration checks, and security smell detection across dozens of languages in milliseconds."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L123
+    origin_ref: dossiers/ast-grep-core/README.md#L193
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -14978,7 +14978,7 @@ items:
     title: Eliminates subprocess startup overhead and JSON serialization when linked directly into...
     summary: Eliminates subprocess startup overhead and JSON serialization when linked directly into a Rust worker.
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L124
+    origin_ref: dossiers/ast-grep-core/README.md#L194
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -15109,6 +15109,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: bd32e02020618cda
+  - id: FEAT-AST-GREP-CORE-014
+    kind: feature
+    source_slug: ast-grep-core
+    source_name: ast-grep-core
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Project config discovery (sgconfig.yml)
+    summary: "Declares ruleDirs, testConfigs, and utilDirs cleanly at workspace root for reproducible scan suites."
+    origin: dossier
+    origin_ref: dossiers/ast-grep-core/README.md#L49
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f005a07b8b6faf77
+  - id: FEAT-AST-GREP-CORE-015
+    kind: feature
+    source_slug: ast-grep-core
+    source_name: ast-grep-core
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Streaming JSON output (--json=pretty/stream)
+    summary: Emits newline-delimited JSON findings on sg scan so CI collectors scan monorepos with bounded RAM.
+    origin: dossier
+    origin_ref: dossiers/ast-grep-core/README.md#L50
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c87bec3f4a9e52d7
+  - id: FEAT-AST-GREP-CORE-016
+    kind: feature
+    source_slug: ast-grep-core
+    source_name: ast-grep-core
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Explicit stopBy traversal guard
+    summary: "Bounds inside and has ancestry walks (neighbor, end, or nested rule) to avoid quadratic CST scans."
+    origin: dossier
+    origin_ref: dossiers/ast-grep-core/README.md#L51
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e909e1b36dc7a926
+  - id: FEAT-AST-GREP-CORE-017
+    kind: feature
+    source_slug: ast-grep-core
+    source_name: ast-grep-core
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Batch vs. interactive rewrite modes
+    summary: Supports prompt-based -i hunks alongside -U / --update-all in-place rewrites with mutually exclusive --rule / --config flags.
+    origin: dossier
+    origin_ref: dossiers/ast-grep-core/README.md#L52
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0063bc7bb0a2477
+  - id: FEAT-AST-GREP-CORE-018
+    kind: feature
+    source_slug: ast-grep-core
+    source_name: ast-grep-core
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Built-in LSP integration (sg lsp)
+    summary: "Serves real-time structural rule diagnostics and quick-fix actions directly to Neovim, Zed, Helix, and VS Code."
+    origin: dossier
+    origin_ref: dossiers/ast-grep-core/README.md#L53
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 66e1b17ded676543
   - id: FEAT-ASYNC-NATS-001
     kind: feature
     source_slug: async-nats
@@ -25118,7 +25218,7 @@ items:
     title: "Dual MIT OR Apache-2.0 pure-Rust tensor framework with native Metal, CUDA, FlashAttenti..."
     summary: "Dual MIT OR Apache-2.0 pure-Rust tensor framework with native Metal, CUDA, FlashAttention, WASM, and zero-copy safetensors support."
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L121
+    origin_ref: dossiers/candle/README.md#L186
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -25138,7 +25238,7 @@ items:
     title: "Eliminates Python and libtorch completely for small encoders, rerankers, classifiers, a..."
     summary: "Eliminates Python and libtorch completely for small encoders, rerankers, classifiers, and Whisper-style utilities."
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L122
+    origin_ref: dossiers/candle/README.md#L187
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -47518,7 +47618,7 @@ items:
     title: "Fastest zero-daemon way to run SQL aggregations across local Parquet, CSV, JSONL trace ..."
     summary: "Fastest zero-daemon way to run SQL aggregations across local Parquet, CSV, JSONL trace logs, and SQLite snapshots directly inside Rust."
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L114
+    origin_ref: dossiers/duckdb/README.md#L183
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/kernel.md
     status: approved
@@ -47538,7 +47638,7 @@ items:
     title: Permissive MIT licensing under the DuckDB Foundation with no proprietary enterprise tie...
     summary: Permissive MIT licensing under the DuckDB Foundation with no proprietary enterprise tier or ee/ split.
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L115
+    origin_ref: dossiers/duckdb/README.md#L184
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/kernel.md
     status: approved
@@ -47589,6 +47689,86 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c1d15b241f2631f2
+  - id: FEAT-DUCKDB-011
+    kind: feature
+    source_slug: duckdb
+    source_name: DuckDB
+    verdict: Foundation
+    domain: Database and Telemetry
+    title: Columnar Parquet/CSV/JSONL scans
+    summary: Reads local telemetry archives and attached SQLite snapshots directly without ETL pipelines or background servers.
+    origin: dossier
+    origin_ref: dossiers/duckdb/README.md#L48
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ed56998b32e042fd
+  - id: FEAT-DUCKDB-012
+    kind: feature
+    source_slug: duckdb
+    source_name: DuckDB
+    verdict: Foundation
+    domain: Database and Telemetry
+    title: System vs. bundled build split
+    summary: "Links prebuilt verified libduckdb by default to skip 1–5 min cold C++ compiles (5–10 min with parquet, httpfs, and icu)."
+    origin: dossier
+    origin_ref: dossiers/duckdb/README.md#L49
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc87f3ca64859c68
+  - id: FEAT-DUCKDB-013
+    kind: feature
+    source_slug: duckdb
+    source_name: DuckDB
+    verdict: Foundation
+    domain: Database and Telemetry
+    title: MotherDuck cloud separation
+    summary: Keeps permissive MIT local DuckDB strictly separate from proprietary MotherDuck SaaS tiers to preserve AirgapLocal guarantees.
+    origin: dossier
+    origin_ref: dossiers/duckdb/README.md#L50
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6f7a841bca553d95
+  - id: FEAT-DUCKDB-014
+    kind: feature
+    source_slug: duckdb
+    source_name: DuckDB
+    verdict: Foundation
+    domain: Database and Telemetry
+    title: Single-process worker isolation
+    summary: Confines duckdb-rs inside disposable srx-index workers rather than the <50 MB idle srxd daemon.
+    origin: dossier
+    origin_ref: dossiers/duckdb/README.md#L51
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0492af102127b29
   - id: FEAT-E2B-001
     kind: feature
     source_slug: e2b
@@ -85298,7 +85478,7 @@ items:
     title: "Eliminates Python/vLLM server overhead for local MIT Rust inference with ISQ, PagedAtte..."
     summary: "Eliminates Python/vLLM server overhead for local MIT Rust inference with ISQ, PagedAttention, Metal default support (v0.9.5), and native llguidance grammar masking."
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L113
+    origin_ref: dossiers/mistral-rs/README.md#L182
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -85318,7 +85498,7 @@ items:
     title: Speaks both OpenAI and Anthropic /v1/messages APIs directly out of process.
     summary: Speaks both OpenAI and Anthropic /v1/messages APIs directly out of process.
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L114
+    origin_ref: dossiers/mistral-rs/README.md#L183
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -85329,6 +85509,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 3bf2af1410f9c4c2
+  - id: FEAT-MISTRAL-RS-013
+    kind: feature
+    source_slug: mistral-rs
+    source_name: mistral.rs (EricLBuehler/mistral.rs)
+    verdict: Foundation
+    domain: Token Optimization
+    title: Anthropic and OpenAI API parity
+    summary: "Serves /v1/messages, /v1/messages/count_tokens, /v1/chat, /v1/responses, and /v1/skills from one Rust binary."
+    origin: dossier
+    origin_ref: dossiers/mistral-rs/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fee6de4210d9c5c9
+  - id: FEAT-MISTRAL-RS-014
+    kind: feature
+    source_slug: mistral-rs
+    source_name: mistral.rs (EricLBuehler/mistral.rs)
+    verdict: Foundation
+    domain: Local LLM and Compute
+    title: Metal PagedAttention default (v0.9.5)
+    summary: Enables PagedAttention with automated unified-memory planning on supported Apple Silicon models across CLI and SDK.
+    origin: dossier
+    origin_ref: dossiers/mistral-rs/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a46ee2d787c0395a
+  - id: FEAT-MISTRAL-RS-015
+    kind: feature
+    source_slug: mistral-rs
+    source_name: mistral.rs (EricLBuehler/mistral.rs)
+    verdict: Foundation
+    domain: Local LLM and Compute
+    title: Multi-format quantization matrix
+    summary: "Supports ISQ across GGUF, GPTQ, AWQ, HQQ, FP8, and bitsandbytes (Bnb) using --isq flags (Q4_0, Q4_K_M, Q8_0, fp8)."
+    origin: dossier
+    origin_ref: dossiers/mistral-rs/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c60d39a46e86a69f
+  - id: FEAT-MISTRAL-RS-016
+    kind: feature
+    source_slug: mistral-rs
+    source_name: mistral.rs (EricLBuehler/mistral.rs)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Server tool isolation rule
+    summary: Ships optional built-in Python/shell/web loops that Sharbh disables explicitly so AgentPolicyGate and Cedar stay the sole tool boundary.
+    origin: dossier
+    origin_ref: dossiers/mistral-rs/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 40c9fd57c2d28e9e
   - id: FEAT-MISTRAL-VIBE-001
     kind: feature
     source_slug: mistral-vibe
@@ -86398,7 +86658,7 @@ items:
     title: Eliminates fragile hand-maintained context-limit and pricing tables across dozens of co...
     summary: Eliminates fragile hand-maintained context-limit and pricing tables across dozens of commercial and open models.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L120
+    origin_ref: dossiers/models-dev/README.md#L185
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -86418,7 +86678,7 @@ items:
     title: Permissive MIT static JSON format embeds cleanly into pure-Rust binaries for zero-laten...
     summary: Permissive MIT static JSON format embeds cleanly into pure-Rust binaries for zero-latency offline startup.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L121
+    origin_ref: dossiers/models-dev/README.md#L186
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -104198,7 +104458,7 @@ items:
     title: "Unified polyglot V2 architecture (OSV-Scalibr), exact OpenSSF OSV schema (zero CPE gues..."
     summary: "Unified polyglot V2 architecture (OSV-Scalibr), exact OpenSSF OSV schema (zero CPE guesswork), cargo-auditable binary support, call-graph reachability, and CycloneDX PURL output..."
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L115
+    origin_ref: dossiers/osv-scanner/README.md#L184
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -104218,7 +104478,7 @@ items:
     title: "Consumes RustSec, GHSA, PyPA, and distro feeds through one consistent schema."
     summary: "Consumes RustSec, GHSA, PyPA, and distro feeds through one consistent schema."
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L116
+    origin_ref: dossiers/osv-scanner/README.md#L185
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -104229,6 +104489,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: e462e0b3d252073e
+  - id: FEAT-OSV-SCANNER-022
+    kind: feature
+    source_slug: osv-scanner
+    source_name: OSV-Scanner (google/osv-scanner)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Offline air-gapped DB snapshots
+    summary: Supports local synchronized OSV database mirrors so private package names never egress to osv.dev or deps.dev.
+    origin: dossier
+    origin_ref: dossiers/osv-scanner/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a92e61c51a66fad
+  - id: FEAT-OSV-SCANNER-023
+    kind: feature
+    source_slug: osv-scanner
+    source_name: OSV-Scanner (google/osv-scanner)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Policy-checked osv-scanner.toml
+    summary: "Declares ignored advisories with expiration dates and reasons, gated under Cedar so untrusted repos cannot silence high findings."
+    origin: dossier
+    origin_ref: dossiers/osv-scanner/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e0c68f9e85982acd
+  - id: FEAT-OSV-SCANNER-024
+    kind: feature
+    source_slug: osv-scanner
+    source_name: OSV-Scanner (google/osv-scanner)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Compiled Rust binary inspection
+    summary: "Reads cargo-auditable metadata inside compiled Go and Rust binaries alongside standard lockfiles (Cargo.lock, pnpm-lock.yaml, uv.lock, go.mod)."
+    origin: dossier
+    origin_ref: dossiers/osv-scanner/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d398826438026210
+  - id: FEAT-OSV-SCANNER-025
+    kind: feature
+    source_slug: osv-scanner
+    source_name: OSV-Scanner (google/osv-scanner)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Native purl and CycloneDX export
+    summary: "Emits pkg:git purl identifiers and CycloneDX SBOMs (v2.7+–v2.8) feeding Sharbh's srx-advisory.db reports."
+    origin: dossier
+    origin_ref: dossiers/osv-scanner/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ca11b988b8a5a378
   - id: FEAT-OUTLINES-001
     kind: feature
     source_slug: outlines
@@ -151098,7 +151438,7 @@ items:
     title: Syntax-only scope
     summary: "ast-grep-core operates per file on Tree-sitter CSTs without cross-file symbol resolution, type inference, or interprocedural taint tracking. Complex vulnerability classes requir..."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L112
+    origin_ref: dossiers/ast-grep-core/README.md#L117
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -151118,7 +151458,7 @@ items:
     title: Grammar license heterogeneity
     summary: "ast-grep-core itself is MIT, but each tree-sitter-* C grammar crate ships its own license and C build step. Under Section 17.2 of the landscape matrix, Sharbh's CI audits every ..."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L113
+    origin_ref: dossiers/ast-grep-core/README.md#L118
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -151138,7 +151478,7 @@ items:
     title: Byte-index coordinate conversion
     summary: "Tree-sitter and ast-grep-core report byte offsets, whereas ropey 1.6.x uses char indices and LSP uses UTF-16 code units. Unchecked casts corrupt non-ASCII edits."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L114
+    origin_ref: dossiers/ast-grep-core/README.md#L119
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -151158,7 +151498,7 @@ items:
     title: Untrusted rule regex DoS
     summary: User- or skill-supplied rule packs can contain expensive regex predicates or unbounded inside/has traversals if executed without timeouts or stopBy defaults.
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L115
+    origin_ref: dossiers/ast-grep-core/README.md#L120
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -151178,7 +151518,7 @@ items:
     title: Never links ast-grep-core or C tree-sitter-* grammars into the idle <50 MB srxd process...
     summary: Never links ast-grep-core or C tree-sitter-* grammars into the idle <50 MB srxd process; keeps parsing isolated inside disposable srx-verify and srx-index binaries.
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L133
+    origin_ref: dossiers/ast-grep-core/README.md#L203
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -151198,7 +151538,7 @@ items:
     title: Never bundles the standalone ast-grep CLI binary or npm/Python wrappers; never permits ...
     summary: Never bundles the standalone ast-grep CLI binary or npm/Python wrappers; never permits network fetches for grammars during offline builds.
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L134
+    origin_ref: dossiers/ast-grep-core/README.md#L204
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -151218,7 +151558,7 @@ items:
     title: Refuses to treat syntactic pattern hits as complete security proofs—every finding feeds...
     summary: "Refuses to treat syntactic pattern hits as complete security proofs—every finding feeds a risk-tiered lane (Tier 0 <200 ms, Tier 1 sec, Tier 2 min+) with explicit severity and v..."
     origin: dossier
-    origin_ref: dossiers/ast-grep-core/README.md#L135
+    origin_ref: dossiers/ast-grep-core/README.md#L205
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -159158,7 +159498,7 @@ items:
     title: Linking GPU tensor backends directly into srxd or srx-editor.
     summary: Linking GPU tensor backends directly into srxd or srx-editor.
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L132
+    origin_ref: dossiers/candle/README.md#L197
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -159178,7 +159518,7 @@ items:
     title: Rebuilding PagedAttention chat serving over raw Candle tensors instead of reusing mistr...
     summary: Rebuilding PagedAttention chat serving over raw Candle tensors instead of reusing mistral.rs / llama-server.
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L133
+    origin_ref: dossiers/candle/README.md#L198
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -159198,7 +159538,7 @@ items:
     title: Bundling unverified third-party model weights inside Sharbh release archives.
     summary: Bundling unverified third-party model weights inside Sharbh release archives.
     origin: dossier
-    origin_ref: dossiers/candle/README.md#L134
+    origin_ref: dossiers/candle/README.md#L199
     sharbh_owner: srx-editor
     sharbh_spec: specs/compute.md
     status: approved
@@ -176398,7 +176738,7 @@ items:
     title: "OLAP, not transactional OLTP"
     summary: Optimized for analytical scans and aggregations over telemetry/traces/datasets rather than high-concurrency row-level transactional workloads (PostgreSQL/SQLite remain better su...
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L104
+    origin_ref: dossiers/duckdb/README.md#L108
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: approved
@@ -176418,7 +176758,7 @@ items:
     title: Heavy cold compile cost
     summary: Unconditionally enabling bundled slows every clean cargo build and CI run by minutes and requires native C++ toolchains plus non-Cargo SBOM tracking.
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L105
+    origin_ref: dossiers/duckdb/README.md#L109
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: approved
@@ -176438,7 +176778,7 @@ items:
     title: OpenSSL coupling via httpfs
     summary: Linking httpfs pulls native C OpenSSL/libcurl dependencies into a workspace that enforces rustls elsewhere.
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L106
+    origin_ref: dossiers/duckdb/README.md#L110
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: approved
@@ -176458,7 +176798,7 @@ items:
     title: MotherDuck SaaS boundary
     summary: Hosted MotherDuck breaks strict offline local-first requirements and is excluded from core.
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L107
+    origin_ref: dossiers/duckdb/README.md#L111
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: approved
@@ -176478,7 +176818,7 @@ items:
     title: Never compiles bundled DuckDB C++ sources unconditionally in core daemon crates or bloa...
     summary: Never compiles bundled DuckDB C++ sources unconditionally in core daemon crates or bloats srxd idle RSS.
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L124
+    origin_ref: dossiers/duckdb/README.md#L193
     sharbh_owner: srxd
     sharbh_spec: ""
     status: approved
@@ -176498,7 +176838,7 @@ items:
     title: "Never links DuckDB's OpenSSL-backed httpfs extension into srxd or bypasses Sharbh's rus..."
     summary: "Never links DuckDB's OpenSSL-backed httpfs extension into srxd or bypasses Sharbh's rustls host egress proxy."
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L125
+    origin_ref: dossiers/duckdb/README.md#L194
     sharbh_owner: srxd
     sharbh_spec: ""
     status: approved
@@ -176518,7 +176858,7 @@ items:
     title: Never depends on MotherDuck cloud SaaS for local analytical queries or trace inspection.
     summary: Never depends on MotherDuck cloud SaaS for local analytical queries or trace inspection.
     origin: dossier
-    origin_ref: dossiers/duckdb/README.md#L126
+    origin_ref: dossiers/duckdb/README.md#L195
     sharbh_owner: srx-telemetry
     sharbh_spec: ""
     status: approved
@@ -205198,7 +205538,7 @@ items:
     title: Heavy compile-time footprint
     summary: Must stay isolated inside lazy srx-llm worker binaries — never linked into minimal <50 MB srxd.
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L102
+    origin_ref: dossiers/mistral-rs/README.md#L106
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -205218,7 +205558,7 @@ items:
     title: Built-in server tool surface
     summary: "Enabling mistral.rs's optional Python/shell/search loop bypasses ADE Cedar gating unless disabled explicitly."
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L103
+    origin_ref: dossiers/mistral-rs/README.md#L107
     sharbh_owner: srx-llm
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -205238,7 +205578,7 @@ items:
     title: CUDA/Metal driver matrix
     summary: Custom mistralrs-flash-attn kernels add GPU driver and toolchain pinning overhead outside pure CPU Cargo builds.
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L104
+    origin_ref: dossiers/mistral-rs/README.md#L108
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -205258,7 +205598,7 @@ items:
     title: Weight provenance
     summary: "Requires external SHA-256 digest pinning and user-cache separation outside Sharbh's MIT release archive."
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L105
+    origin_ref: dossiers/mistral-rs/README.md#L109
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -205278,7 +205618,7 @@ items:
     title: Linking heavy GPU/CUDA inference crates into the <50 MB srxd daemon.
     summary: Linking heavy GPU/CUDA inference crates into the <50 MB srxd daemon.
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L123
+    origin_ref: dossiers/mistral-rs/README.md#L192
     sharbh_owner: srxd
     sharbh_spec: specs/compute.md
     status: approved
@@ -205298,7 +205638,7 @@ items:
     title: Running un-gated Python or shell tools inside the inference server process.
     summary: Running un-gated Python or shell tools inside the inference server process.
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L124
+    origin_ref: dossiers/mistral-rs/README.md#L193
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -205318,7 +205658,7 @@ items:
     title: Bundling external model weights directly inside Sharbh release archives.
     summary: Bundling external model weights directly inside Sharbh release archives.
     origin: dossier
-    origin_ref: dossiers/mistral-rs/README.md#L125
+    origin_ref: dossiers/mistral-rs/README.md#L194
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -205918,7 +206258,7 @@ items:
     title: Fetching remote pricing JSON implicitly on startup (breaking offline guarantees and cre...
     summary: Fetching remote pricing JSON implicitly on startup (breaking offline guarantees and creating silent egress).
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L131
+    origin_ref: dossiers/models-dev/README.md#L196
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -205938,7 +206278,7 @@ items:
     title: Passing raw floating-point or unvalidated external catalog prices into hard spend-limit...
     summary: Passing raw floating-point or unvalidated external catalog prices into hard spend-limit breakers.
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L132
+    origin_ref: dossiers/models-dev/README.md#L197
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -205958,7 +206298,7 @@ items:
     title: "Pulling upstream Node/TypeScript build tooling into Sharbh's runtime path."
     summary: "Pulling upstream Node/TypeScript build tooling into Sharbh's runtime path."
     origin: dossier
-    origin_ref: dossiers/models-dev/README.md#L133
+    origin_ref: dossiers/models-dev/README.md#L198
     sharbh_owner: srx-llm
     sharbh_spec: specs/verify.md
     status: approved
@@ -218698,7 +219038,7 @@ items:
     title: External Go binary (Interop/out-of-process)
     summary: Not embeddable as a Rust crate inside srxd.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L104
+    origin_ref: dossiers/osv-scanner/README.md#L108
     sharbh_owner: srxd
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -218718,7 +219058,7 @@ items:
     title: Default network lookup
     summary: Requires explicit offline DB sync flags for air-gapped enterprise repos.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L105
+    origin_ref: dossiers/osv-scanner/README.md#L109
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -218738,7 +219078,7 @@ items:
     title: Partial auto-fix ecosystem reach
     summary: "osv-scanner fix covers npm and Maven strongest; Cargo/Python fixes still lean on native tools (cargo update, uv)."
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L106
+    origin_ref: dossiers/osv-scanner/README.md#L110
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -218758,7 +219098,7 @@ items:
     title: Reachability language gaps
     summary: Deep call-graph pruning varies in fidelity across languages.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L107
+    origin_ref: dossiers/osv-scanner/README.md#L111
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -218778,7 +219118,7 @@ items:
     title: Sending internal package names to external osv.dev / deps.dev APIs by default.
     summary: Sending internal package names to external osv.dev / deps.dev APIs by default.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L125
+    origin_ref: dossiers/osv-scanner/README.md#L194
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -218798,7 +219138,7 @@ items:
     title: "Embedding a Go binary directly inside Sharbh's Rust core workspace."
     summary: "Embedding a Go binary directly inside Sharbh's Rust core workspace."
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L126
+    origin_ref: dossiers/osv-scanner/README.md#L195
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -218818,7 +219158,7 @@ items:
     title: Treating un-reachable CVE presence as identical in severity to reachable hot-path expos...
     summary: Treating un-reachable CVE presence as identical in severity to reachable hot-path exposure.
     origin: dossier
-    origin_ref: dossiers/osv-scanner/README.md#L127
+    origin_ref: dossiers/osv-scanner/README.md#L196
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved

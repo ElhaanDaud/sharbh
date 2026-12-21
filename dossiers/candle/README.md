@@ -114,6 +114,71 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Dual `MIT OR Apache-2.0` pure-Rust tensor core (`21,575` stars, `0.11.0`) with zero Python or `libtorch`. | No turnkey chat-serving engine — lacks built-in `PagedAttention`, continuous batching, or OpenAI HTTP routing. |
+| Unified `CPU`, Apple `Metal`, `CUDA`/`NCCL`, `FlashAttention`, and `wasm32` backends with zero-copy `safetensors`. | Trails deeply tuned C++/CUDA runtimes (`llama.cpp`, `vLLM`) on certain high-batch decoding workloads. |
+| Compact single-binary fit for embeddings, cross-encoder rerankers, PII classifiers, and `Whisper` utilities. | Enabling `metal`, `cuda`, or `flash-attn` adds heavy compile overhead and GPU driver crash surface. |
+| Zero-copy `.safetensors` and `GGUF` loaders avoid Python `pickle` deserialization hazards. | Downloaded model weights carry separate licenses requiring explicit gating outside code SPDX checks. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Run Candle inside disposable `srx-index` workers for dense embeddings, rerankers, and secret/PII classifiers. | Linking GPU backends directly into `srxd` or `srx-editor` exposes core UI to native driver crashes. |
+| Release RAM/VRAM immediately via `ResourceLeaseBroker` once batch indexing completes. | Unverified third-party `.safetensors` files or deleted `mmap` files disrupt live worker processes. |
+| Compile compact models to `wasm32` where lightweight browser-side classification makes sense. | High-velocity LLM serving architectures shift fast, favoring `mistral.rs` / `llama-server` for chat. |
+| Pair Candle encoders with `srx-index` AST/SCIP graphs for hybrid lexical + semantic code search. | Rebuilding chat serving atop raw Candle duplicates mature work inside `mistral.rs`. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Reserve Candle (`MIT OR Apache-2.0`) strictly for auxiliary encoders, rerankers, and classifiers inside disposable `srx-index` / `srx-llm` workers.
+* **WO (Weaknesses + Opportunities):** Route large generative chat decoding to `mistral.rs` or auto-discovered `llama-server` / `mlx-lm` instead of raw Candle loops.
+* **ST (Strengths + Threats):** Enforce `.safetensors` / `GGUF` only (reject `.pt` / `.pkl`) with SHA-256 verification and separate model-license tracking.
+* **WT (Weaknesses + Threats):** Never link `cuda`, `metal`, or `flash-attn` crates into `<50 MB` `srxd` or `srx-editor`.
+
+## Competitive Positioning and TCO
+
+| Dimension | Candle (`0.11.0`) | Direct Rivals (`libtorch` / `ort` / `mistral.rs`) | Sharbh (`srx-index` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT OR Apache-2.0` Rust crates; \$0 license with zero Python ops cost. | `libtorch`: multi-GB runtime. `mistral.rs`: higher-level chat server. | `MIT` core wrapping Candle strictly inside disposable workers. |
+| **Idle Footprint** | Cross-encoder p95 and idle RSS remain `unmeasured` inside `srx-index`. | `libtorch`: heavy dynamic libraries. | Zero bytes in `<50 MB` `srxd`; worker exits after batch lease. |
+| **Offline / Air-Gap** | 100% offline once `.safetensors` cached locally. | All support offline execution once weights cached. | 100% air-gapped indexing with SHA-256 pinned cache paths. |
+| **Extensibility** | `candle-core`, `candle-nn`, `candle-transformers`, `CUDA`, `Metal`, `WASM`. | `mistral.rs`: `PagedAttention` + HTTP API. | Sharbh Embedding / Classifier trait unifying Candle + `ort`. |
+| **Governance / License** | `MIT OR Apache-2.0` (`huggingface/candle`, `21,575` stars). | Mixed C++/Python/Rust terms; weights licensed separately. | `MIT` core repo; separate manifest tracking model-weight licenses. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Code-Search Engineer** | Generate local embeddings and rerankers inside one Rust binary without Python/`libtorch`. | Must manage model-weight caching, `mmap` safety, and VRAM reclamation manually. | Low: `.safetensors` weights and trait wrappers swap cleanly with `ort`. | Disposable `srx-index` workers reclaiming RAM/VRAM right after indexing. |
+| **Desktop / Apple Silicon User** | Accelerate small local classifiers and audio encoders natively on Apple Unified Memory. | Enabling `metal`/`cuda` crates lengthens builds and risks driver faults. | Low: Cargo feature flags select kernels strictly per worker target. | Feature-gated `candle-metal-kernels` isolated away from `srxd` and UI. |
+| **Compliance Reviewer** | Avoid Python `pickle` RCE vectors and verify separate code vs. weight licenses. | Model weights carry distinct terms from Candle's `MIT OR Apache-2.0` code. | Low: reject `.pt`/`.pkl` outright in favor of `.safetensors`. | Mandatory SHA-256 + `.safetensors`-only gate with license metadata. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Candle | Current Mitigation (`0.11.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Poisoned `HF_HOME` cache substitutes an untrusted model binary. | Standard Hugging Face Hub cache layout. | Override `HF_HOME` with explicit Sharbh cache enforcing SHA-256 pins. |
+| **Tampering** | Crafted `.pkl`/`.pt` weight executes arbitrary Python code on load. | Prefers `.safetensors` and `GGUF` zero-copy loaders. | Reject `.pt`/`.pkl` formats strictly; load verified `.safetensors` only. |
+| **Repudiation** | Unversioned model swaps skew embedding indexes or PII classifier output. | Explicit crate versions in `Cargo.lock`. | Record model digest + crate version alongside `srx-index` snapshots. |
+| **Information Disclosure** | Background weight fetch leaks private workspace requests to Hugging Face Hub. | Local cache supported via `HF_HOME`. | Disable implicit remote fetches; enforce `AirgapLocal` cache-only loads. |
+| **Denial of Service** | Unreleased worker VRAM starves builds/chat or deleted `mmap` file crashes worker. | Direct manual device/memory management. | `ResourceLeaseBroker` terminates workers after batch and locks `mmap` paths. |
+| **Elevation of Privilege** | Native CUDA/Metal kernel bug corrupts memory inside host daemon process. | Memory-safe Rust graph API over C/CUDA/Metal kernel bindings. | Run GPU workers out-of-process inside `Tier2OsSandbox` — never in `srxd`. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **GPU driver fault crashes embedding worker** | High | Medium | Indexing job drops; UI stays live if isolated. | Non-zero worker exit or Metal/CUDA error log. | Restart disposable worker cleanly or fall back to CPU SIMD backend. |
+| **Deleted `mmap` weight disrupts active worker** | Medium | Low | Bus error / `SIGBUS` during tensor reads. | File-handle lock check or OS signal log. | Hold immutable file leases until worker exits; rebuild cache entry. |
+| **Model weight license conflicts with policy** | Medium | Medium | Legal review blocks commercial/enterprise distribution. | License manifest check on downloaded model metadata. | Keep zero weights bundled; gate user downloads with license notice. |
+| **Candle used for high-batch chat decoding** | Low | Medium | Poor throughput vs. `mistral.rs` / `llama-server` / `vLLM`. | High `TTFT` and low tok/s during benchmarks. | Route generative chat to `mistral.rs` or `llama-server` via trait. |
+| **GPU features leak into `srxd` build** | Medium | Medium | Slow builds and broken headless CPU-only installs. | CI `srxd --no-default-features` check failure. | Restrict `cuda`/`metal`/`flash-attn` strictly to worker crates. |
+| **Implicit Hub fetch violates offline mode** | High | Low | Unexpected network egress inside `AirgapLocal` session. | Egress proxy deny alert on Hugging Face domain. | Require explicit pre-cached SHA-256 weight paths with offline flag. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

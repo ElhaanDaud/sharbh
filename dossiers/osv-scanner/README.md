@@ -41,6 +41,10 @@
 * **Call-graph reachability analysis:** Deprioritizes CVEs in unused transitive functions by checking whether reachable call paths invoke affected symbols.
 * **Layer-aware container attribution:** Maps vulnerabilities to exact image layers, commands, and base images (Debian/Ubuntu/Alpine/Bitnami).
 * **Guided remediation (`osv-scanner fix`):** Computes minimal non-breaking version bumps and override rules across npm and Maven (`pom.xml`).
+* **Offline air-gapped DB snapshots:** Supports local synchronized OSV database mirrors so private package names never egress to `osv.dev` or `deps.dev`.
+* **Policy-checked `osv-scanner.toml`:** Declares ignored advisories with expiration dates and reasons, gated under `Cedar` so untrusted repos cannot silence high findings.
+* **Compiled Rust binary inspection:** Reads `cargo-auditable` metadata inside compiled Go and Rust binaries alongside standard lockfiles (`Cargo.lock`, `pnpm-lock.yaml`, `uv.lock`, `go.mod`).
+* **Native `purl` and CycloneDX export:** Emits `pkg:git` `purl` identifiers and CycloneDX SBOMs (`v2.7+`–`v2.8`) feeding Sharbh's `srx-advisory.db` reports.
 
 ```mermaid
 flowchart LR
@@ -105,6 +109,71 @@ flowchart LR
 * **Default network lookup:** Requires explicit offline DB sync flags for air-gapped enterprise repos.
 * **Partial auto-fix ecosystem reach:** `osv-scanner fix` covers npm and Maven strongest; Cargo/Python fixes still lean on native tools (`cargo update`, `uv`).
 * **Reachability language gaps:** Deep call-graph pruning varies in fidelity across languages.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Standardized OpenSSF OSV schema (`Apache-2.0`, `11,833` stars, `v2.8.0`) eliminates fuzzy CPE mismatches. | External Go binary — cannot link directly inside pure-Rust crates (`srxd` stays Go-free). |
+| Unified V2 `OSV-Scalibr` extracts lockfiles, container layers, and `cargo-auditable` Rust/Go binaries. | Default online mode sends package name/version tuples to `osv.dev` and `deps.dev` (`requirements.txt`). |
+| Call-graph reachability analysis lowers noise by deprioritizing unused transitive vulnerabilities. | `osv-scanner fix` covers npm/Maven strongest; Cargo and Python fixes still lean on native tools. |
+| Supports offline DB mirrors, CycloneDX SBOMs, `purl` (`pkg:git`), and `osv-scanner.toml` ignores. | Reachability call-graph precision varies unevenly across supported programming languages. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Standardize Sharbh's local `srx-advisory.db` schema directly on OpenSSF **OSV** alongside `rustsec`/`cargo-deny`. | Default online lookups leak private internal package names unless `AirgapLocal` forces offline mirrors. |
+| Run `osv-scanner` strictly out-of-process with zero egress inside `srx-verify` Tier 1 polyglot scans. | Stale offline DB mirrors miss newly disclosed CVEs without scheduled explicit refresh policies. |
+| Gate `osv-scanner.toml` ignore rules under `Cedar` so untrusted repos cannot mute high/critical findings. | Treating unreachable CVE presence identically to hot-path exposure creates alert fatigue. |
+| Emit CycloneDX + `purl` (`pkg:git`) artifacts from CI for reproducible supply-chain verification. | Separate Go binary packaging increases distribution footprint compared to native Rust scanners. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Standardize `srx-advisory.db` on the OpenSSF OSV schema and invoke `osv-scanner` offline inside `srx-verify` alongside `rustsec` and `cargo-deny`.
+* **WO (Weaknesses + Opportunities):** Block outbound `osv.dev`/`deps.dev` lookups automatically under `AirgapLocal` and keep native `cargo update`/`uv` for Rust/Python fixes.
+* **ST (Strengths + Threats):** Keep reachability triage and `cargo-auditable` inspection while enforcing `Cedar` checks on `osv-scanner.toml` suppressions.
+* **WT (Weaknesses + Threats):** Never link Go binaries into core Rust crates or send private package names externally by default.
+
+## Competitive Positioning and TCO
+
+| Dimension | OSV-Scanner (`v2.8.0`) | Direct Rivals (`trivy` / `rustsec` / `cargo-deny`) | Sharbh (`srx-verify` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` OpenSSF CLI; \$0 license with public OSV feed. | `trivy`: `Apache-2.0`. `rustsec`/`cargo-deny`: permissive Rust. | `MIT` core pairing native `rustsec` + offline OSV schema. |
+| **Idle Footprint** | On-demand Go CLI; CI scan times on Sharbh remain `Unmeasured`. | `trivy`: heavier all-in-one binary. `rustsec`: lean Rust. | Zero idle daemon bytes; runs lazily in `srx-verify` Tier 1. |
+| **Offline / Air-Gap** | Full offline mode via local DB mirror (default queries online). | `rustsec` uses local advisory DB; `trivy` supports offline DB. | Default zero-egress offline mirror under `AirgapLocal`. |
+| **Extensibility** | `OSV-Scalibr`, `cargo-auditable`, reachability, CycloneDX, `purl`, `fix`. | `cargo-deny`: Rust licenses/bans. `trivy`: IaC/container scans. | Unified `srx-advisory.db` (OSV schema) + `SARIF 2.1.0` output. |
+| **Governance / License** | `Apache-2.0` (`google/osv-scanner`, `11,833` stars). | Permissive OSS ecosystems across tools. | `MIT` core repo; Go scanner strictly out-of-process. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Polyglot CI Owner** | Scan Cargo, npm, PyPI, Go, Maven, and container layers with one exact advisory schema. | Default online mode leaks private package names to `osv.dev` / `deps.dev`. | Low: open OSV JSON and CycloneDX SBOMs migrate seamlessly. | Offline-by-default `srx-advisory.db` mirror + `SARIF 2.1.0` integration. |
+| **AppSec Triage Lead** | Separate reachable hot-path CVEs from unused transitive library noise. | Reachability accuracy varies by language; untrusted ignore files mute risks. | Low: `osv-scanner.toml` rules map cleanly to declarative policies. | `Cedar`-guarded suppressions + risk-tiered `srx-verify` reporting. |
+| **Rust Maintainer** | Verify compiled release binaries (`cargo-auditable`) and lockfiles without embedding Go. | Cannot link Go `osv-scanner` into Cargo crates directly. | Low: native `rustsec` + `cargo-deny` cover Rust while CLI stays optional. | Lean Rust-first checks with optional out-of-process `osv-scanner`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in OSV-Scanner | Current Mitigation (`v2.8.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Tampered offline DB mirror hides critical advisories from CI scans. | Official OpenSSF OSV archives and TLS transport. | Verify SHA-256/signature on offline `srx-advisory.db` updates before use. |
+| **Tampering** | Malicious repo adds broad entries to `osv-scanner.toml` hiding real CVEs. | Expiration dates and reason fields inside config file. | Untrusted repo ignores cannot mute `UserGlobal` high/critical policy gates. |
+| **Repudiation** | Suppressed CVE ships to production with no audit trail of who approved it. | `osv-scanner.toml` entries tracked in Git diffs. | Record suppression approvals, expiry, and DB timestamp in `srx-audit`. |
+| **Information Disclosure** | Default online scan leaks private internal package names to `osv.dev` / `deps.dev`. | Opt-in offline DB mode avoids remote queries. | Force offline mirror by default under `AirgapLocal`; gate egress via `Cedar`. |
+| **Denial of Service** | Giant container tar or deep lockfile graph stalls CI scan workers. | Go `OSV-Scalibr` static scanning with zero build execution. | Run out-of-process with hard timeouts, disk caps, and RAM ceilings. |
+| **Elevation of Privilege** | Crafted binary or lockfile exploits Go parser bug on untrusted repo. | Memory-safe Go runtime; executes zero project build scripts. | Confine optional `osv-scanner` runs inside `Tier2OsSandbox` jail. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Default scan leaks private package names** | High | High | Internal dependency topology disclosed to external APIs. | Egress proxy alert on `osv.dev` / `deps.dev` domain. | Force offline DB flag automatically whenever `EgressTier` forbids lookup. |
+| **Stale offline DB mirror misses zero-day CVE** | High | Medium | Known vulnerable crate ships unflagged in CI. | DB age check warns when snapshot exceeds freshness TTL. | Refresh signed local OSV mirror explicitly and re-run Tier 1 scan. |
+| **Repo `osv-scanner.toml` silently mutes high CVE** | High | Medium | Critical vulnerability bypasses merge gate undetected. | `Cedar` policy diff rejecting untrusted repo suppression. | Require signed human override with strict expiration date. |
+| **Unreachable CVE noise hides critical finding** | Medium | High | Engineers ignore noisy scanner alerts across PRs. | High alert-to-fix ratio in CI triage metrics. | Rank reachable findings above unused transitive advisories. |
+| **External Go CLI missing on contributor laptop** | Low | Medium | Polyglot scan skipped locally outside CI. | `srx doctor` reports optional CLI absence cleanly. | Run native `rustsec`/`cargo-deny` always; invoke `osv-scanner` when present. |
+| **Auto-fix skips Cargo/Python packages** | Low | High | Incomplete patch suggestions on Rust/Python repos. | Tool notice stating npm/Maven scope only. | Delegate Rust/Python bumps cleanly to `cargo update` / `uv`. |
 
 ---
 
