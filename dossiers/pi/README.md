@@ -109,6 +109,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Lean `<1k`-token prompt and 4 core tools, clean 4-protocol `pi-ai` normalizer, branchable JSONL session trees (`/tree`, `/fork`), cache-safe compaction (`cacheRetention: "none"`), `MIT`, and `127,827` stars (`v1.10.0`).
+* **Weaknesses:** Security delegated to third-party `npm` packs; zero default OS sandbox; `Node.js`/Bun runtime tax; session forks disconnected from Git worktrees.
+* **Opportunities:** Delivers the lean `<1k`-token profile and cache-safe compaction inside `<40 MB` pure Rust while keeping security immutable in `srxd` (`ADR-0006`, `ADR-0007`).
+* **Threats:** Ecosystem split between vanilla `pi` and heavily modified `omp` forks increases extension drift and uneven audit coverage.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Pi (`v1.10.0`) | Sharbh `srx-agent` Minimal Profile |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Idle footprint | `Node.js` / Bun runtime (`unmeasured`) | Target `<40 MB` pure Rust |
+| Base system prompt | `<1,000` tokens (4 tools) | Opt-in lean 4-tool profile |
+| OS sandbox default | None (external `npm` pack) | Immutable `Landlock` / `Seatbelt` / `Cedar` |
+| Session branching | JSONL DAG only (`/tree`, `/fork`) | Atomic `HolisticCheckpoint` + `ChangeId` |
+| Extension trust | Unattested `npm`/`git` packs | `sigstore`-verified `WASI 0.3` |
+
+* **Operational TCO:** Shipping immutable core sandboxing removes the time spent auditing and assembling third-party security packs on each team machine.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Local-model engineer:** Wants a minimal `<1k`-token prompt so scarce context windows stay available for code dumps.
+* **Exploratory developer:** Wants `/tree` and `/fork` branching plus cache-safe compaction that preserves hot prompt caches.
+* **Security team:** Wants default-on OS sandboxing instead of relying on community `npm` extensions.
+* **Switching costs:** Low; teams preserve lean 4-tool ergonomics (plus optional `pi-acp` interop) during migration into pure-Rust `srx-agent`.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Pi (`v1.10.0`) | Mitigation in Sharbh (`srx-agent` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Malicious `pi install` pack masquerades as helper | `sigstore`-verified `WASI 0.3` extensions |
+| **Tampering** | Forked chat diverges from mutated working tree | Bind `/fork` atomically to CoW worktree + `ChangeId` |
+| **Repudiation** | Unaudited `bash` runs with host user rights | Log confined tool calls in `srx-audit.db` |
+| **Information Disclosure** | Default `bash` reads host SSH/cloud creds | Default-on `srx-sandbox` + `Cedar` deny rules |
+| **Denial of Service** | Unbounded compaction evicts hot KV cache | Default `cacheRetention: "none"` marker |
+| **Elevation of Privilege** | Community `npm` pack holds ambient Node rights | WASI capability limits + immutable core policy |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Missing external sandbox pack | `bash` runs unconfined on host | High | Sandbox preflight warning | Ship immutable default-on `srx-sandbox` |
+| Malicious `npm` extension | Supply-chain compromise | High | Missing attestation | Gate extensions via `sigstore` + `WASI 0.3` |
+| Chat fork desyncs from code | Wrong diff applied on branch | Medium | Worktree hash mismatch | Tie `/fork` to `HolisticCheckpoint` manifest |
+| String-replace edit mismatch | Failed patch loops | Low | Edit match error | Escalate to hash-anchored edits |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

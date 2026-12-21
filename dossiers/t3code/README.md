@@ -107,6 +107,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Unifies `5` popular CLIs with mid-thread model swaps, live Desktop/Web/iOS/Android sync, per-thread Git worktrees, quota telemetry, `MIT` license, and `106,052` stars (`v0.1.17`).
+* **Weaknesses:** Heavy `Electron` + `Node.js` footprint; fragile wrapper around upstream CLI flags; unsandboxed `t3.json` hooks; optional hosted `T3 Connect` relay; no TUI/IDE/TV.
+* **Opportunities:** Delivers the same multi-surface live hub and worktree workflow with `<15 MB` pure-Rust `srxd` and zero-SaaS `iroh` P2P ([ADR-0001](../../adr/0001-ui.md), [ADR-0006](../../adr/0006-transport.md)).
+* **Threats:** Upstream CLI flag or terminal output changes break thin screen-scrape wrappers without warning.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | T3 Code (`v0.1.17`) | Sharbh `srxd` + `srx-net` Target |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Idle footprint | `Electron` + `Node.js` server (`unmeasured`) | Target `<15 MB` pure-Rust `srxd` |
+| Remote transport | LAN / Tailscale / hosted `T3 Connect` | Zero-SaaS `iroh` QUIC + passkeys |
+| Hook security | Unsandboxed `t3.json` scripts | Trust-gated `Cedar` + `srx-sandbox` (`ADR-0007`) |
+| Budget control | Passive usage/quota charts | Hard Task DAG spend breakers |
+| Surface coverage | Desktop, Web, iOS, Android | All 6 surfaces incl. TUI, IDE, TV |
+
+* **Operational TCO:** Eliminating Chromium/Node overhead and hosted connect bridges lowers laptop RAM pressure and removes external relay dependencies.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Multi-CLI engineer:** Wants Claude Code, Codex, Cursor, Grok Build, and OpenCode inside one thread hub with mid-thread model swaps.
+* **Mobile operator:** Wants live desktop thread diffs and device approvals on iOS and Android without complex VPN setup.
+* **Security team:** Wants trust-gated worktree hooks and hard spend caps instead of passive charts and unsandboxed scripts.
+* **Switching costs:** Low; migrating off `t3code` keeps BYO-provider freedom and worktree-per-thread ergonomics with zero SaaS lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in T3 Code (`v0.1.17`) | Mitigation in Sharbh (`srx-net` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Unauthorized client pairs via hosted relay | Passkey-signed device approval + `iroh` E2EE |
+| **Tampering** | Malicious repo `t3.json` hook runs on create | Fail-closed repo trust gate + `srx-sandbox` |
+| **Repudiation** | Disconnected CLI logs across 5 wrapped tools | Unified `blake3` ledger in `srx-audit.db` |
+| **Information Disclosure** | Hosted `T3 Connect` metadata exposure | Direct zero-SaaS P2P `iroh` QUIC transport |
+| **Denial of Service** | `Electron` + `Node.js` + runaway CLI spend | `<15 MB` `srxd` + hard Task DAG spend caps |
+| **Elevation of Privilege** | `runOnWorktreeCreate` runs with host rights | Default-deny `Cedar` capability boundary |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Upstream CLI flag change | Wrapped thread fails mid-run | Medium | Subprocess parse error | Native `srx-llm` + `ACP` contracts (`ADR-0006`) |
+| Malicious `t3.json` hook | Arbitrary code on worktree create | High | Untrusted repo hook check | Require signed trust grant + sandbox |
+| Hosted relay outage | Remote mobile steering drops | Medium | WebSocket disconnect | Direct `iroh` QUIC P2P mesh |
+| Heavy Electron RAM spike | Sluggish multi-thread laptop | Low | RSS monitor alert | Native `gpui` `srx-ui` (`ADR-0001`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes T3 Code Effective Today
@@ -117,10 +174,10 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **Sub-15 MB pure-Rust daemon:** `srxd` replaces Electron and Node.js across CLI, TUI, Desktop, Web (`wasm32`), Mobile, Tablet, and TV.
+* **Sub-15 MB pure-Rust daemon:** `srxd` replaces Electron and Node.js across CLI, TUI, Desktop, Web (`wasm32`), Mobile, Tablet, and TV ([ADR-0001](../../adr/0001-ui.md)).
 * **Zero-SaaS P2P networking:** `srx-net` uses `iroh` QUIC relays and passkeys. It removes external Tailscale setup and hosted connect bridges.
-* **Typed usage and budget gates:** `srx-kernel` tracks token costs, cache hits, and quota caps as hard Task DAG budgets, not passive charts.
-* **Full ADE and safety core:** `srx-editor`, `srx-vcs` CoW worktrees, `ChangeId` stacked diffs, `Cedar` sandboxes, and `srx-oracle` replace thin CLI wrappers.
+* **Typed usage and budget gates:** `srx-kernel` tracks token costs, cache hits, and quota caps as hard Task DAG budgets, not passive charts ([ADR-0006](../../adr/0006-transport.md)).
+* **Full ADE and safety core:** `srx-editor`, `srx-vcs` CoW worktrees, `ChangeId` stacked diffs, `Cedar` sandboxes, and `srx-oracle` replace thin CLI wrappers ([ADR-0007](../../adr/0007-sandbox.md)).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

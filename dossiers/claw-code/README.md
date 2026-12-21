@@ -95,6 +95,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Pure-Rust `MIT` harness with rich built-in diagnostic slash commands (`/doctor`, `/context`, `/security-review`, `/tasks`), local OpenAI-compatible routing, and `194,265` stars (`v0.1.188`).
+* **Weaknesses:** "No human intervention" maintenance model weakens audit trust; crates.io stub hazard; borrows `.claude.*` config files; plaintext env-var API keys.
+* **Opportunities:** Validates demand for first-party Rust CLI diagnostic parity (`doctor`, `context`, `tasks`, `security-review`, `providers`) inside `.srx/` (`ADR-0006`).
+* **Threats:** Zero-human commits can introduce silent regressions or supply-chain exposure in enterprise deployments.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Claw Code (`v0.1.188`) | Sharbh `srx` Target |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Idle footprint | Native Rust binary (`unmeasured`) | Target `<15 MB` `srxd` base RSS |
+| Stewardship | Zero-human autonomous commits | Human SSH-signed `Refinery` merges |
+| Config namespace | Reuses `.claude.json` | Isolated `.srx/` namespace |
+| Credential storage | Plaintext env-var API keys | OS keyring + `ByoProxyInjected` |
+| OS sandbox | Unverified uniform confinement | `Landlock` / `Seatbelt` / `Cedar` (`ADR-0007`) |
+
+* **Operational TCO:** Human-reviewed releases and isolated `.srx/` configs prevent rival config collisions and cut regression-triage time.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Terminal engineer:** Wants fast Rust coding-agent loops with built-in `/doctor`, `/context`, and `/security-review` commands.
+* **Local-model operator:** Wants straightforward routing to `Ollama`, `llama.cpp`, and `vLLM` endpoints without vendor OAuth locks.
+* **Enterprise security team:** Wants human-stewarded signed releases and OS-keyring credentials instead of plaintext env vars.
+* **Switching costs:** Low; operators build Sharbh cleanly without source-build crates.io traps and keep local OpenAI-compatible routing with zero lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Claw Code (`v0.1.188`) | Mitigation in Sharbh (`srx` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Crates.io placeholder confuses installers | Publish verified signed official binaries |
+| **Tampering** | Zero-human commits introduce silent regressions | Deterministic gates + cold review + SSH signing |
+| **Repudiation** | Missing human approval trail on releases | Signed wave promotion + `srx-audit.db` |
+| **Information Disclosure** | Env-var API keys exposed to agent children | Host-side `ByoProxyInjected` keyring vault |
+| **Denial of Service** | Unchecked autonomous churn breaks builds | Pinned releases + rollback snapshots |
+| **Elevation of Privilege** | Inherited `.claude.*` trust hazards | Isolated `.srx/` namespace + `Cedar` policy |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| User runs `cargo install claw-code` | Gets notice stub only | Low | Non-functional binary | Ship real signed crate & installer |
+| Plaintext env-var key leak | API credential theft | High | Secret scanner / audit alert | Use OS keyring + egress proxy injection |
+| Autonomous bad commit lands | Security or runtime regression | High | Missing human review receipt | Require human-signed `Refinery` merge |
+| Shared `.claude.*` config collision | Unexpected trust inheritance | Medium | Config conflict check | Keep dedicated `.srx/` config root |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Claw Code Effective Today

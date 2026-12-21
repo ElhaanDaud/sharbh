@@ -113,6 +113,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Clean `Cordis` effect-unwinding kernel, ergonomic `PTC` / Code Mode SDK, `4` built-in presets, `MIT` license, and `297,734` stars (`dsh-v0.3.0-rc.4`).
+* **Weaknesses:** Unprivileged core makes sandboxes and policy gates swappable plugins; `Node.js` runtime weight; mutable unpinned `npm` plugins; pre-1.0 `rc.4` churn.
+* **Opportunities:** Combines `PTC` turn-reduction ergonomics with an immutable trusted pure-Rust kernel (`srxd`) and confined `WASI 0.3` execution ([ADR-0006](../../adr/0006-transport.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** `Creator Mode` or prompt-injected tool calls can unmount or shadow swappable sandbox plugins inside `dsh`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | DeepSeek Harness (`dsh-v0.3.0-rc.4`) | Sharbh `srx-agent` + `srx-wasm` |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Idle footprint | `Node.js` + dynamic TS runtime | Pure Rust `srxd` (`<50 MB` target) |
+| Trusted boundary | Swappable `Cordis` sandbox plugin | Immutable kernel in `srxd` (`ADR-0007`) |
+| `PTC` execution | Host `Node.js` / TypeScript | Confined `WASI 0.3` + `fuel` caps |
+| Plugin loading | Unpinned `npm` hot-load | `sigstore`-verified `CAS-FD` slots |
+| ADE integration | CLI + partial TUI/Web | All 6 surfaces + CoW worktrees |
+
+* **Operational TCO:** Locking security invariants inside compiled Rust cuts runtime plugin audit cost and prevents `rc.4`-style extension drift.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Agent-runtime engineer:** Wants clean plugin lifecycle unwinding and batched `PTC` scripts that cut multi-tool round trips.
+* **Security engineer:** Wants immutable sandboxes, `Cedar` policies, and circuit breakers that live `Creator Mode` cannot unmount.
+* **Enterprise team:** Wants `sigstore`-verified, pinned extensions instead of dynamic `npm` installs at runtime.
+* **Switching costs:** Low for outer `MCP` and `SKILL.md` tools; migration moves `PTC` scripts onto confined `WASI 0.3` / `psychoscript` with zero `Node.js` lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in DeepSeek Harness (`dsh`) | Mitigation in Sharbh (`srxd` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Malicious `npm` plugin shadows trusted provider | `sigstore`-verified `CAS-FD` extension loading |
+| **Tampering** | `Creator Mode` unmounts sandbox or policy plugin | Keep sandbox, `Cedar`, and breakers immutable in `srxd` |
+| **Repudiation** | Unlogged hot-loaded plugin mutates runtime slots | Record plugin loads and `PTC` calls in `srx-audit.db` |
+| **Information Disclosure** | Host `Node.js` `PTC` script reads secrets | Default-deny WIT caps + zero ambient OS globals |
+| **Denial of Service** | Rogue `PTC` loop exhausts CPU/heap | Enforce `fuel` caps, heap quotas, and wall timeouts |
+| **Elevation of Privilege** | Swapped sandbox plugin grants host access | Immutable kernel boundary + `AgentPolicyGate` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Prompt injection unmounts sandbox | Full host escape | High | Boundary integrity check | Hardcode sandbox outside plugin slots |
+| Unpinned `npm` plugin TOCTOU | Compromised runtime code | High | Missing `sigstore` attestation | Execute from immutable `CAS-FD` descriptors |
+| Pre-1.0 slot schema shift (`rc.4`) | Extensions break on upgrade | Medium | Plugin load failure | Versioned WIT contracts + LTS `wasmtime` |
+| Runaway `PTC` loop | Session hang or OOM | Medium | `fuel` / timeout exhaustion | Enforce hard `fuel` and memory limits |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -121,8 +178,8 @@ flowchart LR
 * Massive `MIT` community momentum (`297k` stars) validates modular agent-harness design.
 
 ### How Sharbh Outperforms or Uses It
-* **Immutable trusted kernel + swappable outer planes:** Locks sandbox enforcement, `Cedar` policy, `srx-oracle` holdout airlock, VCS invariants, egress proxy, and 5 SQLite circuit breakers inside immutable pure-Rust `srxd` that no plugin or `Creator Mode` can unmount. Extensions live strictly in outer planes (`SKILL.md`, `MCP`, `ACP`, `WASI 0.3`, optional `psychoscript`).
-* **Confined pure-Rust `PTC`:** Runs batched scripts natively inside `srx-agent` using confined `psychoscript` bytecode (zero ambient OS globals) or `srx-wasm` (`wasmtime 48.0` LTS with `fuel`/memory caps and default-deny WIT capabilities), mediating every inner tool call through `AgentPolicyGate`.
+* **Immutable trusted kernel + swappable outer planes:** Locks sandbox enforcement, `Cedar` policy, `srx-oracle` holdout airlock, VCS invariants, egress proxy, and 5 SQLite circuit breakers inside immutable pure-Rust `srxd` that no plugin or `Creator Mode` can unmount. Extensions live strictly in outer planes (`SKILL.md`, `MCP`, `ACP`, `WASI 0.3`, optional `psychoscript`, [ADR-0006](../../adr/0006-transport.md)).
+* **Confined pure-Rust `PTC`:** Runs batched scripts natively inside `srx-agent` using confined `psychoscript` bytecode (zero ambient OS globals) or `srx-wasm` (`wasmtime 48.0` LTS with `fuel`/memory caps and default-deny WIT capabilities), mediating every inner tool call through `AgentPolicyGate` ([ADR-0007](../../adr/0007-sandbox.md)).
 * **Immutable `CAS-FD` extension loading:** Executes `sigstore`-verified `.wasm` and `SKILL.md` artifacts from immutable content-addressed file descriptors to prevent mutable-path TOCTOU races—zero `Node.js` host dependency.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

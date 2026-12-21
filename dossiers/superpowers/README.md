@@ -110,6 +110,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Clean `MIT` playbooks enforcing `Brainstorming -> Planning -> TDD -> Subagent-Driven Execution -> Two-Stage Review`, zero cloud daemon lock-in, and `341,021` GitHub stars (`v7.1.0`).
+* **Weaknesses:** Prompt-only enforcement allows stressed models to skip `Red` tests; shell hooks run unsandboxed; zero cryptographic `Red -> Green` attestation or merge-queue atomicity.
+* **Opportunities:** Upgrades cleanly into kernel-enforced CoW worktrees, attested `Red -> Green` `srx-oracle` receipts, and sequential Refinery gates ([ADR-0006](../../adr/0006-transport.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** Unbounded subagent spawning plus two review passes per tiny task can multiply token spend without persistent SQLite circuit breakers.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Superpowers (`v7.1.0`) | Sharbh `srx-kernel` + `srx-oracle` |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Idle footprint | Markdown skills + shell hooks | Pure Rust `srxd` (`<50 MB` target) |
+| Enforcement layer | Prompt prose + shell reminders | Kernel worktrees + `Cedar` (`ADR-0007`) |
+| TDD attestation | Advisory visible output | Signed `srx-oracle` `Red -> Green` receipt |
+| Review & landing | Two-stage prompt review | Automated Refinery merge queue |
+| Token budget guard | None built-in | 5 persistent SQLite circuit breakers |
+
+* **Operational TCO:** At `srx-kernel` scale, enforcing attested test gates and bounded retries cuts rework loops and prevents broken `main` branches.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Senior engineer:** Wants coding agents to read code, ask focused questions, isolate worktrees, and run `RED-GREEN-REFACTOR` before merge.
+* **Release team:** Wants separate Spec Compliance and Code Quality gates that stressed models cannot skip silently.
+* **Security engineer:** Wants session hooks confined inside OS sandboxes instead of raw host shell scripts.
+* **Switching costs:** Low; `MIT` `SKILL.md` playbooks import directly via Sharbh's CAS-pinned loader with zero lock-in while gaining hard kernel invariants.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Superpowers (`v7.1.0`) | Mitigation in Sharbh (`srx-oracle` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Prompt-injected input pretends design is approved | Require signed `ApprovalReceipt` on plan digest |
+| **Tampering** | Coding agent weakens test assertions to hit `Green` | Lock test hashes in blinded `srx-oracle` airlock |
+| **Repudiation** | Missing proof that `Red` failed before patch | Record attested `Red -> Green` receipt in `srx-audit.db` |
+| **Information Disclosure** | Unsandboxed shell hook reads host secrets | Execute hooks inside `srx-sandbox` (`ADR-0007`) |
+| **Denial of Service** | Fresh subagents per tiny task burn token budget | Enforce persistent fault and spend circuit breakers |
+| **Elevation of Privilege** | Shell startup hook runs with full host privileges | Replace raw shell hooks with `Cedar`-gated events |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Model skips failing `Red` test | Broken or vacuous patch ships | High | Missing `Red` receipt hash | Block transition until `srx-oracle` attests `Red` |
+| Subagent writes primary checkout | Corrupts concurrent work | High | Worktree lease violation | Enforce CoW worktree lease in `srx-kernel.db` |
+| Shell hook diverges on OS | Startup reminder silently fails | Low | Cross-platform CI error | Use typed pure-Rust `srx-kernel` events |
+| Concurrent subagents break `main` | Unverified merge race | High | Post-merge CI failure | Route through sequential Refinery queue |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -118,8 +175,8 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Kernel-enforced TDD & worktrees (`Supersede`):** `srx-kernel` forbids direct primary-checkout mutations under `MIT`—every task gets an APFS `clonefile` / Linux `FICLONE` CoW worktree leased in `srx-kernel.db`.
-* **Cryptographically attested `Red -> Green`:** Task transitions require an `srx-oracle` receipt proving the locked test hash failed with the expected fault class *before* patch application, then passed unchanged.
+* **Kernel-enforced TDD & worktrees (`Supersede`):** `srx-kernel` forbids direct primary-checkout mutations under `MIT`—every task gets an APFS `clonefile` / Linux `FICLONE` CoW worktree leased in `srx-kernel.db` ([ADR-0006](../../adr/0006-transport.md)).
+* **Cryptographically attested `Red -> Green`:** Task transitions require an `srx-oracle` receipt proving the locked test hash failed with the expected fault class *before* patch application, then passed unchanged ([ADR-0007](../../adr/0007-sandbox.md)).
 * **Automated two-stage Refinery queue:** Executes `spec-compliance` (cold-context Goldfish / `srx-oracle` holdouts) and `code-quality` (`ast-grep-core` + `srx-verify`) sequentially before fast-forward merge.
 * **Native preset compatibility:** Loads `MIT` `obra/superpowers` skill packs via CAS-pinned `SKILL.md` loaders, upgrading advisory prose into hard Rust invariants.
 

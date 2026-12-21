@@ -108,6 +108,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Widely adopted 7-stage SDD pipeline (`Constitution -> Specify -> Clarify -> Plan -> Analyze -> Tasks -> Implement`), clean Git-tracked Markdown contracts, `MIT` license, and `156,316` stars (`v1.5.1`).
+* **Weaknesses:** Requires Python CLI and platform-divergent `sh`/`ps`/`py` bootstrap scripts; prompt-only `Analyze`; flat `tasks.md` checklists cannot lock parallel worktrees.
+* **Opportunities:** Compiles `.specify/` artifacts cleanly into pure-Rust Task DAG IR and deterministic `ast-grep-core` / `Cedar` invariants ([ADR-0006](../../adr/0006-transport.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** Unsandboxed `.specify/scripts/` helpers and high 7-stage ceremony encourage teams to bypass governance on urgent fixes.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | GitHub Spec Kit (`v1.5.1`) | Sharbh `srx-flow` + Task DAG IR |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Idle footprint | Python CLI + `sh`/`ps`/`py` scripts | Single pure-Rust `srx` binary |
+| Rule enforcement | Prose `constitution.md` + prompts | `ast-grep-core` Tier 0 + `Cedar` (`ADR-0007`) |
+| Consistency check | LLM-only `Analyze` pass | EGM Goldfish + `srx-index` symbols |
+| Parallel locking | Flat `tasks.md` checkboxes | ACID `srx-kernel.db` file leases |
+| Workflow sizing | Full 7-stage ceremony | Adaptive `Direct` / `Spec-Lite` / full SDD |
+
+* **Operational TCO:** Dropping Python and OS-divergent bootstrap scripts cuts onboarding friction while adaptive sizing removes overhead on small fixes.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Staff engineer:** Wants repository-wide invariants (`constitution.md`) enforced across every feature without manual policing.
+* **CI automation operator:** Wants headless `--non-interactive` scaffolding wired reliably into agent prompt directories.
+* **Parallel swarm team:** Wants atomic worktree leases instead of conflicting edits to flat `tasks.md` checkboxes.
+* **Switching costs:** Low; Sharbh's pure-Rust importer reads existing `.specify/` folders natively with zero migration lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in GitHub Spec Kit (`v1.5.1`) | Mitigation in Sharbh (`srx-flow` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | External repo supplies rogue `.specify/scripts/` | Zero-script pure-Rust `srx-xtask` + trust gate |
+| **Tampering** | Agent edits `tasks.md` to skip failed stage | Immutable Task DAG state in `srx-kernel.db` |
+| **Repudiation** | Missing proof that `constitution.md` checks ran | Record Tier 0 & `srx-oracle` receipts in `srx-audit.db` |
+| **Information Disclosure** | Host-level `sh`/`ps`/`py` helper reads secrets | Run optional helpers inside `srx-sandbox` |
+| **Denial of Service** | 7-stage ceremony stalls small hotfixes | Adaptive `Direct` / `Spec-Lite` / SDD tracks |
+| **Elevation of Privilege** | Bootstrap script executes with host rights | Require signed trust grant + `Cedar` policy |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Parallel agents race on `tasks.md` | Duplicate work or lost checks | Medium | Git conflict on checklist | Use leased Task DAG nodes in SQLite |
+| Prompt `Analyze` misses dead API | Broken plan reaches coding | Medium | Compile/symbol failure | Verify plan refs against `srx-index` |
+| OS-divergent script fails on Windows | Init breaks in mixed teams | Low | Shell/PS exit error | Replace scripts with pure-Rust `srx-xtask` |
+| Untrusted repo script runs on init | Host file compromise | High | Pre-trust hook check | Fail-closed trust gate (`ADR-0007`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -116,8 +173,8 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 * **Opt-in `.specify/` importer compiled into Rust Task DAG IR:**
-  * Reads `.specify/` templates, `constitution.md`, and `tasks.md` natively in pure Rust—zero Python CLI or bash/PowerShell bootstrap scripts required.
-  * Promotes `Constitution` rules into enforceable `ast-grep-core` Tier 0 checks, `Cedar` policies, and `srx-kernel` invariants wherever expressible deterministically.
+  * Reads `.specify/` templates, `constitution.md`, and `tasks.md` natively in pure Rust—zero Python CLI or bash/PowerShell bootstrap scripts required ([ADR-0006](../../adr/0006-transport.md)).
+  * Promotes `Constitution` rules into enforceable `ast-grep-core` Tier 0 checks, `Cedar` policies, and `srx-kernel` invariants wherever expressible deterministically ([ADR-0007](../../adr/0007-sandbox.md)).
   * Replaces prompt-only `Analyze` passes with fresh-context EGM Goldfish spec reviews plus `srx-index` symbol verification checking that referenced modules/APIs actually exist.
   * Compiles `tasks.md` into typed Task DAG nodes scheduled across isolated CoW worktrees with `srx-oracle` verification receipts.
 * **Scoped workflow sizing:** Developers pick `Direct` (small fix), `Spec-Lite`, or full `Spec Kit` SDD mode per task instead of paying 7-stage overhead universally.
@@ -133,6 +190,7 @@ flowchart LR
 
 * [github/spec-kit GitHub Repository](https://github.com/github/spec-kit)
 * [GitHub Spec Kit Releases (`v1.5.1`)](https://github.com/github/spec-kit/releases)
+* [MIT License text](https://opensource.org/license/mit)
 
 ---
 
