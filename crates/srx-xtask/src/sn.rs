@@ -3,12 +3,21 @@
 //! `srx-sn` stays outside `dispatch::TOOL_CRATES` so Track A `install-tools` never couples to Track B.
 
 use crate::sha256::sha256_file;
+use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 const SN_MANIFEST: &str = "crates/srx-sn/Cargo.toml";
 const TOOLCHAIN_MANIFEST: &str = ".srx/c11-toolchains.yaml";
+const BENCH_MANIFEST: &str = "crates/srx-sn/bench/llm/tasks.yaml";
+const MAX_SBC_PROBE_LINES: usize = 300;
+const MIN_BENCH_TASKS: usize = 30;
+const MAX_BENCH_TASKS: usize = 50;
+const MAX_STDLIB_INDEX_TOKENS: u64 = 2000;
+const MAX_TURN_PROMPT_TOKENS: u64 = 4000;
+const MAX_LLGUIDANCE_P95_MS: u64 = 50;
+const REQUIRED_ARMS: [&str; 3] = ["raw_rust", "constrained_rust", "shulini_minimal"];
 
 #[derive(Debug, PartialEq, Eq)]
 struct ToolchainPin {
@@ -17,13 +26,41 @@ struct ToolchainPin {
     sha256: String,
 }
 
+struct ProbeSpec<'a> {
+    name: &'a str,
+    sn_rel: &'a str,
+    c_rel: &'a str,
+    standalone_define: &'a str,
+}
+
+const PROBE_SPECS: [ProbeSpec<'static>; 3] = [
+    ProbeSpec {
+        name: "blood",
+        sn_rel: "crates/srx-sn/probes/blood/main.sn",
+        c_rel: "crates/srx-sn/probes/blood/baseline.c",
+        standalone_define: "-DSRX_BLOOD_STANDALONE",
+    },
+    ProbeSpec {
+        name: "sbc",
+        sn_rel: "crates/srx-sn/probes/sbc/main.sn",
+        c_rel: "crates/srx-sn/probes/sbc/main.c",
+        standalone_define: "-DSRX_SBC_STANDALONE",
+    },
+    ProbeSpec {
+        name: "rp2350",
+        sn_rel: "crates/srx-sn/probes/rp2350/main.sn",
+        c_rel: "crates/srx-sn/probes/rp2350/spsc_harness.c",
+        standalone_define: "-DSRX_RP2350_STANDALONE",
+    },
+];
+
 fn print_usage() {
     println!("Usage: cargo xtask sn <check|test|deny|probe|bench>");
     println!("  check  Run cargo check on excluded crates/srx-sn");
     println!("  test   Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
     println!("  deny   Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)");
-    println!("  probe  Run Wave 0 hardware probes when fixtures and boards exist");
-    println!("  bench  Run Wave 0 G2 benchmark when fixtures and local models exist");
+    println!("  probe  Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
+    println!("  bench  Validate Wave 0 G2 benchmark manifest and skip unset model endpoints");
 }
 
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
@@ -38,8 +75,8 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             run_cargo(repo_root, &["test", "--manifest-path", SN_MANIFEST])
         }
         "deny" => run_deny(repo_root),
-        "probe" => run_optional_phase3(repo_root, "crates/srx-sn/probes", "probe"),
-        "bench" => run_optional_phase3(repo_root, "crates/srx-sn/bench", "bench"),
+        "probe" => run_probe(repo_root),
+        "bench" => run_bench(repo_root),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())
@@ -91,14 +128,281 @@ fn run_deny(repo_root: &Path) -> Result<(), String> {
     )
 }
 
-fn run_optional_phase3(repo_root: &Path, rel_dir: &str, kind: &str) -> Result<(), String> {
-    let dir = repo_root.join(rel_dir);
-    if !dir.is_dir() {
-        println!("SKIP: {rel_dir} is absent (Phase 3 Wave 0 {kind} fixture not yet created).");
-        return Ok(());
+fn run_probe(repo_root: &Path) -> Result<(), String> {
+    for spec in &PROBE_SPECS {
+        let sn_path = repo_root.join(spec.sn_rel);
+        let c_path = repo_root.join(spec.c_rel);
+        if !sn_path.is_file() {
+            return Err(format!("Missing probe file '{}'.", spec.sn_rel));
+        }
+        if !c_path.is_file() {
+            return Err(format!("Missing probe file '{}'.", spec.c_rel));
+        }
     }
-    println!("SKIP: Phase 3 {kind} hardware/model runner requires target SBC/RP2350/GPU.");
+
+    let sbc_c = fs::read_to_string(repo_root.join("crates/srx-sn/probes/sbc/main.c"))
+        .map_err(|e| format!("Failed reading sbc probe C source: {e}"))?;
+    let sbc_lines = sbc_c.lines().count();
+    if sbc_lines > MAX_SBC_PROBE_LINES {
+        return Err(format!(
+            "SBC probe exceeds {MAX_SBC_PROBE_LINES} LOC budget: got {sbc_lines} lines."
+        ));
+    }
+
+    run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
+    let bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
+    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(bin_name);
+    if !sn_bin.is_file() {
+        return Err(format!("Built srx-sn binary not found at '{}'.", sn_bin.display()));
+    }
+
+    let cc = detect_host_c11()?;
+    let tmp_root = repo_root.join("target/sn-probe-tmp");
+    let _ = fs::remove_dir_all(&tmp_root);
+    fs::create_dir_all(&tmp_root)
+        .map_err(|e| format!("Failed creating '{}': {e}", tmp_root.display()))?;
+
+    let result = run_host_probes(repo_root, &sn_bin, &cc, &tmp_root);
+    let _ = fs::remove_dir_all(&tmp_root);
+    result?;
+
+    println!("OK: sbc probe line budget verified ({sbc_lines}/{MAX_SBC_PROBE_LINES} LOC).");
+    for tool in ["arm-none-eabi-gcc", "riscv32-unknown-elf-gcc"] {
+        if resolve_in_path(tool).is_none() {
+            println!("SKIP: {tool} not installed (RP2350 cross-compile gate deferred to CI/hardware).");
+        }
+    }
+    if !Path::new("/dev/dri/card0").exists() {
+        println!("SKIP: /dev/dri/card0 absent (physical SBC KMS/DRM G14 probe deferred to hardware).");
+    }
     Ok(())
+}
+
+fn run_host_probes(
+    repo_root: &Path,
+    sn_bin: &Path,
+    cc: &str,
+    tmp_root: &Path,
+) -> Result<(), String> {
+    for spec in &PROBE_SPECS {
+        let sn_path = repo_root.join(spec.sn_rel);
+        let c_path = repo_root.join(spec.c_rel);
+        let probe_dir = tmp_root.join(spec.name);
+        let out_dir = probe_dir.join("out");
+        let abi_dir = probe_dir.join("abi");
+
+        run_cmd(
+            Command::new(sn_bin).args(["check"]).arg(&sn_path),
+            &format!("srx-sn check {}", spec.sn_rel),
+        )?;
+        run_cmd(
+            Command::new(sn_bin)
+                .args(["emit-c11", "--out-dir"])
+                .arg(&out_dir)
+                .args(["--abi-dir"])
+                .arg(&abi_dir)
+                .arg(&sn_path),
+            &format!("srx-sn emit-c11 {}", spec.sn_rel),
+        )?;
+
+        let emitted_c = out_dir.join("main.c");
+        let emitted_o = out_dir.join("main.o");
+        run_cmd(
+            Command::new(cc)
+                .args([
+                    "-std=c11",
+                    "-pedantic-errors",
+                    "-Werror",
+                    "-ffp-contract=off",
+                    "-I",
+                ])
+                .arg(&abi_dir)
+                .args(["-c"])
+                .arg(&emitted_c)
+                .args(["-o"])
+                .arg(&emitted_o),
+            &format!("{cc} compile emitted C11 for {}", spec.name),
+        )?;
+
+        let smoke_bin = probe_dir.join(format!("{}_smoke{}", spec.name, std::env::consts::EXE_SUFFIX));
+        run_cmd(
+            Command::new(cc)
+                .args([
+                    "-std=c11",
+                    "-pedantic-errors",
+                    "-Werror",
+                    "-ffp-contract=off",
+                    spec.standalone_define,
+                ])
+                .arg(&c_path)
+                .args(["-o"])
+                .arg(&smoke_bin),
+            &format!("{cc} compile host smoke binary for {}", spec.name),
+        )?;
+        run_cmd(
+            &mut Command::new(&smoke_bin),
+            &format!("run host smoke binary for {}", spec.name),
+        )?;
+        println!("OK: probe '{}' passed check, emit-c11, and host C11 smoke run.", spec.name);
+    }
+    Ok(())
+}
+
+fn detect_host_c11() -> Result<String, String> {
+    for candidate in ["clang", "cc"] {
+        if resolve_in_path(candidate).is_some() {
+            return Ok(candidate.to_owned());
+        }
+    }
+    Err("No host ISO C11 compiler (clang or cc) found on PATH.".to_owned())
+}
+
+fn run_cmd(cmd: &mut Command, label: &str) -> Result<(), String> {
+    let status = cmd
+        .status()
+        .map_err(|e| format!("Failed running '{label}': {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("'{label}' exited with {status}."))
+    }
+}
+
+fn run_bench(repo_root: &Path) -> Result<(), String> {
+    let path = repo_root.join(BENCH_MANIFEST);
+    let content = fs::read_to_string(&path)
+        .map_err(|e| format!("Failed reading '{}': {e}", path.display()))?;
+    let task_count = validate_bench_manifest(&content)?;
+    println!("OK: validated {task_count} G2 benchmark tasks in {BENCH_MANIFEST}.");
+    match std::env::var("SRX_BENCH_MODEL_URL") {
+        Ok(url) if !url.trim().is_empty() => {
+            println!("SKIP: automated local model runner is not wired yet for '{url}'.");
+        }
+        _ => {
+            println!("SKIP: local 7B/14B model endpoint (SRX_BENCH_MODEL_URL) not configured.");
+        }
+    }
+    Ok(())
+}
+
+fn validate_bench_manifest(yaml: &str) -> Result<usize, String> {
+    let mut schema_version: Option<u64> = None;
+    let mut min_runs: Option<u64> = None;
+    let mut stdlib_max: Option<u64> = None;
+    let mut turn_max: Option<u64> = None;
+    let mut llg_max: Option<u64> = None;
+    let mut top_arms = BTreeSet::new();
+    let mut task_ids = BTreeSet::new();
+    let mut task_count = 0usize;
+    let mut section = "";
+
+    for raw_line in yaml.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if !raw_line.starts_with(' ') && !raw_line.starts_with('\t') {
+            if let Some(rest) = trimmed.strip_prefix("schema_version:") {
+                schema_version = parse_u64_field(rest, "schema_version").ok();
+                section = "";
+            } else if let Some(rest) = trimmed.strip_prefix("min_runs:") {
+                min_runs = parse_u64_field(rest, "min_runs").ok();
+                section = "";
+            } else if let Some(rest) = trimmed.strip_prefix("stdlib_index_max_tokens:") {
+                stdlib_max = parse_u64_field(rest, "stdlib_index_max_tokens").ok();
+                section = "";
+            } else if let Some(rest) = trimmed.strip_prefix("turn_prompt_max_tokens:") {
+                turn_max = parse_u64_field(rest, "turn_prompt_max_tokens").ok();
+                section = "";
+            } else if let Some(rest) = trimmed.strip_prefix("llguidance_p95_max_ms:") {
+                llg_max = parse_u64_field(rest, "llguidance_p95_max_ms").ok();
+                section = "";
+            } else if trimmed == "arms:" {
+                section = "arms";
+            } else if trimmed == "tasks:" {
+                section = "tasks";
+            } else {
+                section = "";
+            }
+            continue;
+        }
+
+        match section {
+            "arms" => {
+                if let Some(rest) = trimmed.strip_prefix('-') {
+                    top_arms.insert(unquote(rest));
+                }
+            }
+            "tasks" => {
+                if let Some(rest) = trimmed.strip_prefix("- id:") {
+                    let id = unquote(rest);
+                    if id.is_empty() || !task_ids.insert(id.clone()) {
+                        return Err(format!("Duplicate or empty task id '{id}' in {BENCH_MANIFEST}."));
+                    }
+                    task_count += 1;
+                } else if let Some(rest) = trimmed.strip_prefix("prompt_budget_tokens:") {
+                    let budget = parse_u64_field(rest, "prompt_budget_tokens")?;
+                    if budget > MAX_TURN_PROMPT_TOKENS {
+                        return Err(format!(
+                            "Task prompt_budget_tokens {budget} exceeds {MAX_TURN_PROMPT_TOKENS}."
+                        ));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if schema_version != Some(1) {
+        return Err(format!("{BENCH_MANIFEST} must set schema_version: 1."));
+    }
+    let Some(runs) = min_runs else {
+        return Err(format!("{BENCH_MANIFEST} missing min_runs."));
+    };
+    if runs < 3 {
+        return Err(format!("{BENCH_MANIFEST} min_runs must be >= 3 (got {runs})."));
+    }
+    let Some(stdlib_tokens) = stdlib_max else {
+        return Err(format!("{BENCH_MANIFEST} missing stdlib_index_max_tokens."));
+    };
+    if stdlib_tokens > MAX_STDLIB_INDEX_TOKENS {
+        return Err(format!(
+            "stdlib_index_max_tokens {stdlib_tokens} exceeds {MAX_STDLIB_INDEX_TOKENS}."
+        ));
+    }
+    let Some(turn_tokens) = turn_max else {
+        return Err(format!("{BENCH_MANIFEST} missing turn_prompt_max_tokens."));
+    };
+    if turn_tokens > MAX_TURN_PROMPT_TOKENS {
+        return Err(format!(
+            "turn_prompt_max_tokens {turn_tokens} exceeds {MAX_TURN_PROMPT_TOKENS}."
+        ));
+    }
+    let Some(llg_ms) = llg_max else {
+        return Err(format!("{BENCH_MANIFEST} missing llguidance_p95_max_ms."));
+    };
+    if llg_ms > MAX_LLGUIDANCE_P95_MS {
+        return Err(format!(
+            "llguidance_p95_max_ms {llg_ms} exceeds {MAX_LLGUIDANCE_P95_MS}."
+        ));
+    }
+    for arm in REQUIRED_ARMS {
+        if !top_arms.contains(arm) {
+            return Err(format!("{BENCH_MANIFEST} missing required arm '{arm}'."));
+        }
+    }
+    if !(MIN_BENCH_TASKS..=MAX_BENCH_TASKS).contains(&task_count) {
+        return Err(format!(
+            "{BENCH_MANIFEST} must define {MIN_BENCH_TASKS}..={MAX_BENCH_TASKS} tasks (got {task_count})."
+        ));
+    }
+    Ok(task_count)
+}
+
+fn parse_u64_field(raw: &str, name: &str) -> Result<u64, String> {
+    unquote(raw)
+        .parse::<u64>()
+        .map_err(|e| format!("Invalid integer for '{name}': {e}"))
 }
 
 fn parse_toolchain_pins(yaml: &str) -> Result<Vec<ToolchainPin>, String> {
@@ -170,7 +474,7 @@ fn verify_toolchain_manifest(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn resolve_in_path(bin: &str) -> Option<std::path::PathBuf> {
+fn resolve_in_path(bin: &str) -> Option<PathBuf> {
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {
         let candidate = dir.join(bin);
@@ -211,6 +515,40 @@ targets:
             hex,
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn validates_g2_bench_manifest_and_rejects_bad_inputs() -> Result<(), String> {
+        let mut valid = String::from(
+            "\
+schema_version: 1
+min_runs: 3
+stdlib_index_max_tokens: 2000
+turn_prompt_max_tokens: 4000
+llguidance_p95_max_ms: 50
+arms:
+  - \"raw_rust\"
+  - \"constrained_rust\"
+  - \"shulini_minimal\"
+tasks:
+",
+        );
+        for idx in 1..=30 {
+            valid.push_str(&format!(
+                "  - id: \"T-{idx:02}\"\n    prompt_budget_tokens: 2000\n"
+            ));
+        }
+        assert_eq!(validate_bench_manifest(&valid)?, 30);
+
+        let too_few = valid.replace("  - id: \"T-30\"\n    prompt_budget_tokens: 2000\n", "");
+        assert!(validate_bench_manifest(&too_few).is_err());
+
+        let missing_arm = valid.replace("  - \"shulini_minimal\"\n", "");
+        assert!(validate_bench_manifest(&missing_arm).is_err());
+
+        let bad_stdlib = valid.replace("stdlib_index_max_tokens: 2000", "stdlib_index_max_tokens: 2500");
+        assert!(validate_bench_manifest(&bad_stdlib).is_err());
         Ok(())
     }
 }

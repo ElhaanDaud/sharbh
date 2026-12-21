@@ -225,3 +225,83 @@ fn cas_sidecar_stale_rollback_eviction_and_hash_free_jsonl() -> Result<(), Strin
     let _ = fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn phase3_probes_check_emit_c11_and_fit_sbc_loc_budget() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let sbc_c = fs::read_to_string(manifest_dir.join("probes/sbc/main.c"))
+        .map_err(|e| format!("failed reading sbc probe C: {e}"))?;
+    assert!(
+        sbc_c.lines().count() <= 300,
+        "sbc/main.c exceeds 300 LOC budget: {}",
+        sbc_c.lines().count()
+    );
+
+    let cc = if Command::new("clang").arg("--version").output().is_ok() {
+        "clang"
+    } else {
+        "cc"
+    };
+
+    for probe in ["blood", "sbc", "rp2350"] {
+        let sn_path = manifest_dir.join(format!("probes/{probe}/main.sn"));
+        let src = fs::read_to_string(&sn_path)
+            .map_err(|e| format!("failed reading {}: {e}", sn_path.display()))?;
+        let ast1 = parse_module(&sn_path.display().to_string(), &src)
+            .map_err(|e| format!("{probe} parse failed: {e:?}"))?;
+        let once = format_module(&ast1);
+        let ast2 = parse_module(&sn_path.display().to_string(), &once)
+            .map_err(|e| format!("{probe} re-parse failed: {e:?}"))?;
+        let twice = format_module(&ast2);
+        assert_eq!(once, twice, "{probe} formatter is not idempotent");
+
+        let module = check_source(&sn_path.display().to_string(), &src)
+            .map_err(|e| format!("{probe} check failed: {e:?}"))?;
+        let artifacts = emit_c11(&module, probe)
+            .map_err(|e| format!("{probe} emit_c11 failed: {e:?}"))?;
+        assert!(!artifacts.c_source.contains("setjmp"));
+        assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+
+        let dir = temp_dir(&format!("probe-{probe}"));
+        let out_dir = dir.join("out");
+        let abi_dir = dir.join("abi");
+        write_artifacts(&artifacts, &out_dir, &abi_dir, probe)?;
+        let status = Command::new(cc)
+            .args([
+                "-std=c11",
+                "-pedantic-errors",
+                "-Werror",
+                "-ffp-contract=off",
+                "-I",
+            ])
+            .arg(&abi_dir)
+            .args(["-c"])
+            .arg(out_dir.join(format!("{probe}.c")))
+            .args(["-o"])
+            .arg(out_dir.join(format!("{probe}.o")))
+            .status()
+            .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+        let _ = fs::remove_dir_all(&dir);
+        assert!(status.success(), "{cc} failed strict ISO C11 compile for probe '{probe}'");
+    }
+    Ok(())
+}
+
+#[test]
+fn phase3_bench_manifest_defines_30_three_arm_tasks() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let yaml = fs::read_to_string(manifest_dir.join("bench/llm/tasks.yaml"))
+        .map_err(|e| format!("failed reading tasks.yaml: {e}"))?;
+    assert!(yaml.contains("min_runs: 3"));
+    assert!(yaml.contains("stdlib_index_max_tokens: 2000"));
+    assert!(yaml.contains("turn_prompt_max_tokens: 4000"));
+    for arm in ["raw_rust", "constrained_rust", "shulini_minimal"] {
+        assert!(yaml.contains(arm), "tasks.yaml missing arm '{arm}'");
+    }
+    let task_count = yaml
+        .lines()
+        .filter(|line| line.trim_start().starts_with("- id: \"T-"))
+        .count();
+    assert!(task_count >= 30, "expected >= 30 tasks, got {task_count}");
+    Ok(())
+}

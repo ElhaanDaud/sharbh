@@ -575,7 +575,7 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 
 ### Phase 3: Wave 0 Throwaway Validation Fixtures
 
-*(Blocked until `OQ-1`, `OQ-2`, `OQ-4`, and Checkpoint `0D` `Go Mono` staging close.)*
+*(Wave 0 fixtures under `crates/srx-sn/probes/` and `crates/srx-sn/bench/llm/tasks.yaml` are scaffolded with host ISO C11 and schema checks in `cargo xtask sn probe` and `cargo xtask sn bench`. Physical hardware gates (`G0`, `G14` with Checkpoint `0D` `Go Mono` staging, `G5`/`G11` `RP2350` cross-compilers) and local `7B`–`14B` model runs (`G2`) execute when target hardware is attached.)*
 
 #### 10. Wave 0 Validation Fixtures under `crates/srx-sn/probes/` and `crates/srx-sn/bench/` (Create — Excluded Throwaway)
 
