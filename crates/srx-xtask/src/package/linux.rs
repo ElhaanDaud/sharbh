@@ -126,10 +126,8 @@ pub fn package_triple(
             "[Desktop Entry]\nName=Sharbh\nComment=Modular pure-Rust Agentic Development Environment\nExec=srx-ui\nIcon=sharbh\nType=Application\nCategories=Development;IDE;\n",
         )
         .map_err(|e| format!("Cannot write sharbh.desktop: {e}"))?;
-        let _ = super::stage_desktop_sidecar_fonts(
-            repo_root,
-            &appdir.join("usr/share/fonts/sharbh"),
-        )?;
+        let _ =
+            super::stage_desktop_sidecar_fonts(repo_root, &appdir.join("usr/share/fonts/sharbh"))?;
     }
 
     // Pure-Rust .deb (works on macOS and Linux).

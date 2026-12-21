@@ -92,8 +92,7 @@ pub fn stage_desktop_sidecar_fonts(repo_root: &Path, dst_dir: &Path) -> Result<u
     if !repo_root.join("crates/srx-font/Cargo.toml").is_file() {
         return Ok(0);
     }
-    fs::create_dir_all(dst_dir)
-        .map_err(|e| format!("Cannot create {}: {e}", dst_dir.display()))?;
+    fs::create_dir_all(dst_dir).map_err(|e| format!("Cannot create {}: {e}", dst_dir.display()))?;
     let dst_str = dst_dir.to_string_lossy().into_owned();
     crate::dispatch::run_tool(
         repo_root,
@@ -103,7 +102,12 @@ pub fn stage_desktop_sidecar_fonts(repo_root: &Path, dst_dir: &Path) -> Result<u
     )?;
     let manifest_src = repo_root.join("brand/fonts/sharbh/MANIFEST.toml");
     if manifest_src.is_file() {
-        crate::dispatch::run_tool(repo_root, "srx-font", "crates/srx-font", &["check".to_owned()])?;
+        crate::dispatch::run_tool(
+            repo_root,
+            "srx-font",
+            "crates/srx-font",
+            &["check".to_owned()],
+        )?;
         copy_file(&manifest_src, &dst_dir.join("MANIFEST.toml"))?;
     }
     for file in DESKTOP_SIDECAR_FONT_FILES {
