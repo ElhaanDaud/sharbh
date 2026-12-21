@@ -1704,6 +1704,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: deepeval
+    name: DeepEval
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/deepeval/README.md
+    local_checkout: null
+    upstream_repo: confident-ai/deepeval
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: deepseek-harness
     name: "DeepSeek Harness (deepseek-ai/deepseek-harness, dsh)"
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -1812,6 +1824,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: dify
+    name: Dify
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Disqualified
+    license: "Source-available, Modified Apache-2.0 *(additional commercial conditions in root LICENSE; GitHub API returns NOASSERT..."
+    dossier_path: dossiers/dify/README.md
+    local_checkout: null
+    upstream_repo: langgenius/dify
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: dmux
     name: dmux
     track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
@@ -1868,6 +1892,18 @@ sources:
     dossier_path: dossiers/dsh-super-agent/README.md
     local_checkout: null
     upstream_repo: vicfei/dsh-super-agent
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: dspy
+    name: DSPy
+    track: Section 8D. AI-Specific & LLM-Native Programming Languages
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/dspy/README.md
+    local_checkout: null
+    upstream_repo: stanfordnlp/dspy
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
@@ -2688,6 +2724,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.46.0
     last_polled_at: 2026-12-20
+  - slug: helicone
+    name: Helicone
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/helicone/README.md
+    local_checkout: null
+    upstream_repo: Helicone/helicone
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: helix
     name: Helix
     track: Section 3. Code Editors & Full IDEs
@@ -3168,6 +3216,18 @@ sources:
     last_checked_ref: null
     last_release_tag: 0.16.8
     last_polled_at: 2026-12-20
+  - slug: librechat
+    name: LibreChat
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/librechat/README.md
+    local_checkout: null
+    upstream_repo: LibreChat-AI/LibreChat
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: linux-landlock-seccompiler
     name: Linux Landlock + seccompiler
     track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
@@ -3417,6 +3477,18 @@ sources:
     local_checkout: null
     upstream_repo: modelcontextprotocol/modelcontextprotocol
     poll_tier: tier3-foundation
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: mcp-agent
+    name: mcp-agent
+    track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+    verdict: Supersede
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/mcp-agent/README.md
+    local_checkout: null
+    upstream_repo: lastmile-ai/mcp-agent
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -3924,6 +3996,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: open-webui
+    name: Open WebUI
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Disqualified
+    license: "Custom source-available, Open WebUI License *(Copyright Open WebUI Inc.; All rights reserved; GitHub API returns NOAS..."
+    dossier_path: dossiers/open-webui/README.md
+    local_checkout: null
+    upstream_repo: open-webui/open-webui
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: openai-codex-app
     name: OpenAI Codex App
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -4341,6 +4425,18 @@ sources:
     local_checkout: null
     upstream_repo: google/osv-scanner
     poll_tier: tier3-foundation
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: osworld
+    name: OSWorld
+    track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/osworld/README.md
+    local_checkout: null
+    upstream_repo: xlang-ai/OSWorld
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -55357,6 +55453,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d689386cf7ed4928
+  - id: FEAT-DEEPEVAL-001
+    kind: feature
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Pytest-like LLM unit testing
+    summary: "Adapts familiar unit-test ergonomics to evaluate AI agents, voice agents, multi-turn chatbots, and RAG pipelines."
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L38
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69f7c4c5737b6e54
+  - id: FEAT-DEEPEVAL-002
+    kind: feature
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Local-first metric suite
+    summary: "Implements research-backed metrics including G-Eval, task completion, answer relevancy, and hallucination checks running locally on the developer's machine."
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L39
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fd9af4d609cb4062
+  - id: FEAT-DEEPEVAL-003
+    kind: feature
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: LLM-as-a-judge plus NLP models
+    summary: Combines judge models and local NLP evaluators with optional hosted tracking via Confident AI.
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c030df9b56499808
+  - id: FEAT-DEEPEVAL-004
+    kind: feature
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Optional external CI Interop
+    summary: Consumes Sharbh traces or agent outputs in external CI jobs without embedding Python into srx.
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fe27277e07ec5ad1
+  - id: FEAT-DEEPEVAL-005
+    kind: feature
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Makes LLM evaluation approachable (20,379 stars, Apache-2.0, python-v4.2.4) with Pytest..."
+    summary: "Makes LLM evaluation approachable (20,379 stars, Apache-2.0, python-v4.2.4) with Pytest-style assertions, local-first G-Eval/relevancy/hallucination metrics, and Claude/Cursor p..."
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L161
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3b8aa28868d99e42
   - id: FEAT-DEEPSEEK-HARNESS-001
     kind: feature
     source_slug: deepseek-harness
@@ -58057,6 +58253,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 9da329189b6cb40d
+  - id: FEAT-DIFY-001
+    kind: feature
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Visual agentic workflow studio
+    summary: "Builds multi-step Workflows, Chatflows, human-review pauses, cron schedules, and webhook triggers inside a browser canvas."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L38
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4f5cfe78edfeb03
+  - id: FEAT-DIFY-002
+    kind: feature
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Dify Agent with sandboxed tools
+    summary: "Connects agents to Skills, MCP servers, custom APIs, and sandboxed file/command execution (dify-agent-runtime/)."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c9fe8399943019a9
+  - id: FEAT-DIFY-003
+    kind: feature
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Integrated RAG pipeline
+    summary: "Imports files or web pages, configures chunking and indexing, and previews retrieval passage rankings directly in the UI."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 08324ab91dfdca92
+  - id: FEAT-DIFY-004
+    kind: feature
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Multi-target deployment
+    summary: "Targets Dify Cloud (cloud.dify.ai), private VPC, or self-hosted Docker Compose with a plugin Marketplace."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fbee0b737a476a18
+  - id: FEAT-DIFY-005
+    kind: feature
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Disqualification rationale
+    summary: "Sharbh disqualifies dify strictly because its root LICENSE is a non-OSI *Modified Apache-2.0* source-available license outside Sharbh's allowlist."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f48692a8831095b3
+  - id: FEAT-DIFY-006
+    kind: feature
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: "Achieved 163,466 stars by pairing a clear visual workflow/chatflow studio with human-re..."
+    summary: "Achieved 163,466 stars by pairing a clear visual workflow/chatflow studio with human-review pauses, retrieval inspection, webhooks, schedules, Skills, MCP, and sandboxed agent s..."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L161
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0e60196e1f5c4f09
   - id: FEAT-DMUX-001
     kind: feature
     source_slug: dmux
@@ -59857,6 +60173,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6a86ef0efc77a682
+  - id: FEAT-DSPY-001
+    kind: feature
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: "Programming, not prompting, language models"
+    summary: "Replaces brittle hand-tuned prompt strings with declarative, compositional Python modules (Declarative Self-improving Python)."
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L38
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 97e38389affaf387
+  - id: FEAT-DSPY-002
+    kind: feature
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Automated prompt and weight compilation
+    summary: "Compiles multi-stage pipelines and optimizes instructions, demonstrations, and weights from evaluation metrics."
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L39
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 77b8ae48a0bd3445
+  - id: FEAT-DSPY-003
+    kind: feature
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Landmark research lineage
+    summary: "Builds on the DSPy compiler paper, DSPy Assertions, and GEPA reflective prompt evolution."
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 172430213fb8a361
+  - id: FEAT-DSPY-004
+    kind: feature
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Native lm15 transport migration
+    summary: "Eliminated LiteLLM dependency in favor of normalized native LM engines for provider options, completions, and embeddings."
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2e713c5a49fc024c
+  - id: FEAT-DSPY-005
+    kind: feature
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: "Pioneered declarative LM programming (39,603 stars, MIT) backed by the DSPy compiler pa..."
+    summary: "Pioneered declarative LM programming (39,603 stars, MIT) backed by the DSPy compiler paper, DSPy Assertions, and GEPA reflective prompt evolution, and decisively dropped LiteLLM..."
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L159
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1dedaad2e165bf3a
   - id: FEAT-DUCKDB-001
     kind: feature
     source_slug: duckdb
@@ -82597,6 +83013,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved competitor release capability tracked for first-party parity.
     fingerprint: bd1c9993eff5e368
+  - id: FEAT-HELICONE-001
+    kind: feature
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Unified AI Gateway
+    summary: Routes requests to 100+ AI models behind one OpenAI-compatible API key with automatic fallbacks and provider switching.
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L38
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 248217afa2e214b2
+  - id: FEAT-HELICONE-002
+    kind: feature
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Session and agent tracing
+    summary: "Captures multi-step agent traces, cost, latency, and quality metrics with one-line PostHog export."
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8c71dc3f75e2c196
+  - id: FEAT-HELICONE-003
+    kind: feature
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Prompt versioning and playground
+    summary: Versions prompts against production trace data and deploys prompt updates through the gateway with zero code edits.
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 261f54c78987a854
+  - id: FEAT-HELICONE-004
+    kind: feature
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Optional external Interop sink
+    summary: "Sharbh keeps telemetry local-first in SQLite + OTLP (srx-telemetry), letting teams opt into Helicone only for centralized org gateways."
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc25b6ae9caccf0d
+  - id: FEAT-HELICONE-005
+    kind: feature
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Delivers a pragmatic Apache-2.0 AI Gateway and ClickHouse observability platform (6,324..."
+    summary: "Delivers a pragmatic Apache-2.0 AI Gateway and ClickHouse observability platform (6,324 stars, YC W23) covering 100+ models, automatic fallbacks, session traces, prompt versioni..."
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L160
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ae7399bcdf08f85
   - id: FEAT-HELIX-001
     kind: feature
     source_slug: helix
@@ -97237,6 +97753,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6a3920fd80aef1ff
+  - id: FEAT-LIBRECHAT-001
+    kind: feature
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Unified self-hosted MIT AI platform
+    summary: "Connects OpenAI, Claude, Gemini, DeepSeek, and local models with strict MIT licensing (contrasting with open-webui and dify)."
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L38
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 691bb5422df99c15
+  - id: FEAT-LIBRECHAT-002
+    kind: feature
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Full agentic feature suite (v0.8.9)
+    summary: "Ships Agents, resumable background Subagents, inline Ask User prompts, Background Responses, MCP, MCP Apps, deferred Tool Search, Skills, Artifacts, Code Interpreter, Memory, Ch..."
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L39
+    sharbh_owner: srx-agent
+    sharbh_spec: specs/agent.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 48acf2734f47839a
+  - id: FEAT-LIBRECHAT-003
+    kind: feature
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Security-conscious web controls
+    summary: "Adds passkey authentication, clearer tool approval UX, multi-user isolation, and Node.js security updates."
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 25eb7a50ca02264d
+  - id: FEAT-LIBRECHAT-004
+    kind: feature
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Experimental BYOM and SDK-backed Agents
+    summary: "Explores enrolling personal machines, selecting per-chat workspaces, copying attachments, and tracking pull requests."
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a68527142c4a0d7
+  - id: FEAT-LIBRECHAT-005
+    kind: feature
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Stands out as the premier MIT-licensed self-hosted AI platform (48,435 stars, v0.8.9), ..."
+    summary: "Stands out as the premier MIT-licensed self-hosted AI platform (48,435 stars, v0.8.9), combining passkeys, MCP Apps, deferred Tool Search, Background Responses, resumable Subage..."
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L160
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b4f0417356b0c466
   - id: FEAT-LINUX-LANDLOCK-SECCOMPILER-001
     kind: feature
     source_slug: linux-landlock-seccompiler
@@ -104377,6 +104993,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 08f14df4ba6f770d
+  - id: FEAT-MCP-AGENT-001
+    kind: feature
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: MCP-first minimalism
+    summary: Built on the thesis that MCP plus simple composable patterns outperform sprawling agent frameworks.
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L38
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 83e78396061dee2f
+  - id: FEAT-MCP-AGENT-002
+    kind: feature
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Managed MCP connection lifecycles
+    summary: "MCPApp and Agent handle connecting, reusing, and shutting down multiple MCP servers (server_names=[\"filesystem\", \"fetch\"])."
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4477fd28bc2f97e9
+  - id: FEAT-MCP-AGENT-003
+    kind: feature
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Composable workflow patterns
+    summary: "Implements Anthropic's *Building Effective Agents* patterns so developers chain routing, parallelization, and evaluator-optimizer loops cleanly."
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 04898098d6a38c6a
+  - id: FEAT-MCP-AGENT-004
+    kind: feature
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Durable execution path
+    summary: Switches from simple in-process async loops to Temporal-backed durable workflows without changing agent code.
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4e1a5b68be6b63b
+  - id: FEAT-MCP-AGENT-005
+    kind: feature
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Validated a timeless design principle (8,608 stars, Apache-2.0)"
+    summary: "MCP plus simple, composable patterns and durable pause/resume beats sprawling agent frameworks."
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L160
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c8f0d1e2a298c637
   - id: FEAT-MCP-INSPECTOR-001
     kind: feature
     source_slug: mcp-inspector
@@ -117877,6 +118593,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 130160e3782f4215
+  - id: FEAT-OPEN-WEBUI-001
+    kind: feature
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Offline-capable self-hosted AI hub
+    summary: "Connects local Ollama models, OpenAI-compatible APIs, RAG pipelines, MCP tools, and ACP agents inside one web platform."
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ab26def80d34b46d
+  - id: FEAT-OPEN-WEBUI-002
+    kind: feature
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Tiered container packaging
+    summary: "Separates heavy local AI dependencies (:main, :cuda, :ollama) from lightweight external-service deployments (:slim)."
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 777a38eb5d44dc7f
+  - id: FEAT-OPEN-WEBUI-003
+    kind: feature
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Custom license gate
+    summary: "Switched from permissive origins to the *Open WebUI License* (all rights reserved, branding/commercial restrictions documented in LICENSE_HISTORY and LICENSE_NOTICE)."
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d5086463ad4d70c9
+  - id: FEAT-OPEN-WEBUI-004
+    kind: feature
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Disqualification rationale
+    summary: "Sharbh disqualifies open-webui strictly because its custom source-available license and CLA fall outside Sharbh's permissive MIT allowlist."
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c87e49c2e822c6e
+  - id: FEAT-OPEN-WEBUI-005
+    kind: feature
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: "Proves enormous demand (161,661 stars) for an offline-capable, self-hosted AI hub uniti..."
+    summary: "Proves enormous demand (161,661 stars) for an offline-capable, self-hosted AI hub uniting Ollama, OpenAI-compatible APIs, RAG, MCP, and ACP agents with clean :slim vs :cuda pack..."
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L162
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9dbb822e52ee4434
   - id: FEAT-OPENAI-CODEX-APP-001
     kind: feature
     source_slug: openai-codex-app
@@ -131517,6 +132333,86 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: ca11b988b8a5a378
+  - id: FEAT-OSWORLD-001
+    kind: feature
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Real-OS multimodal benchmark
+    summary: "Grounded in the NeurIPS 2024 OSWorld paper, evaluating agents on open-ended tasks across real desktop applications and OS shells."
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L38
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69c6bb5d1043fae6
+  - id: FEAT-OSWORLD-002
+    kind: feature
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: OSWorld-Verified (2025-07-28)
+    summary: "Fixed community-reported task issues, improved evaluation signals, and added AWS parallelization cutting full evaluation time under 1 hour."
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L39
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ec53fa17d192bf7
+  - id: FEAT-OSWORLD-003
+    kind: feature
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Clean Interop boundary
+    summary: Sharbh uses OSWorld strictly as an external benchmark target for future srx-computer automation without bundling Python or hypervisors into srx.
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L40
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4537c53c8b8199cf
+  - id: FEAT-OSWORLD-004
+    kind: feature
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Established the open-source (Apache-2.0, 3,323 stars) standard for real-OS multimodal a..."
+    summary: "Established the open-source (Apache-2.0, 3,323 stars) standard for real-OS multimodal agent evaluation grounded in the NeurIPS 2024 OSWorld paper, upgraded with OSWorld-Verified..."
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L160
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7be5d66f8fe0c6e
   - id: FEAT-OUTLINES-001
     kind: feature
     source_slug: outlines
@@ -213397,6 +214293,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6bf5ce9d143b563e
+  - id: PAIN-DEEPEVAL-001
+    kind: pain-point
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Probabilistic judge vs deterministic oracle
+    summary: "Useful for RAG/chatbot quality, yet secondary to deterministic compiler, unit-test, and Blind Oracle checks for coding tasks."
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L94
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7ad63bb94fbeff0b
+  - id: PAIN-DEEPEVAL-002
+    kind: pain-point
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Python CI dependency
+    summary: "Running outside srx keeps Sharbh's core pure-Rust binary tiny and free of Python runtime bloat."
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L95
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e7ccfa678d7d26bd
+  - id: PAIN-DEEPEVAL-003
+    kind: pain-point
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Open-source plus cloud funnel
+    summary: "Readme prominently promotes confident-ai.com, requiring careful opt-out of cloud uploads in regulated environments."
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L96
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 37f5eb0d3e295d1c
+  - id: PAIN-DEEPEVAL-004
+    kind: pain-point
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Python and NLP package overhead inside the primary developer IDE runtime.
+    summary: Python and NLP package overhead inside the primary developer IDE runtime.
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L171
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bcf6ea0ccf1d2120
+  - id: PAIN-DEEPEVAL-005
+    kind: pain-point
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Relying on probabilistic LLM-as-a-judge scores as the sole gate for code correctness.
+    summary: Relying on probabilistic LLM-as-a-judge scores as the sole gate for code correctness.
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L172
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ff4edef9f71e8392
+  - id: PAIN-DEEPEVAL-006
+    kind: pain-point
+    source_slug: deepeval
+    source_name: DeepEval
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "1,199-issue monolithic eval framework bundling SaaS upsell paths."
+    summary: "1,199-issue monolithic eval framework bundling SaaS upsell paths."
+    origin: dossier
+    origin_ref: dossiers/deepeval/README.md#L173
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4074693c094e2c95
   - id: PAIN-DEEPSEEK-HARNESS-001
     kind: pain-point
     source_slug: deepseek-harness
@@ -215397,6 +216413,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: e402e2f18ffa2a8c
+  - id: PAIN-DIFY-001
+    kind: pain-point
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: Low-code SaaS builder vs developer ADE
+    summary: "Built for visual drag-and-drop AI apps and support bots rather than Git-native coding, CoW worktrees, and Refinery merge queues."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L94
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 84f62606a8bba1cb
+  - id: PAIN-DIFY-002
+    kind: pain-point
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Modified Apache-2.0 boundary
+    summary: "Additional commercial conditions prohibit clean-room reuse inside Sharbh's MIT workspace."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L95
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 25a6badda31acf19
+  - id: PAIN-DIFY-003
+    kind: pain-point
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Heavy operational stack
+    summary: "Multi-service Docker Compose far exceeds Sharbh's single static Rust daemon (srxd)."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L96
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ee94d47e5f18cf1f
+  - id: PAIN-DIFY-004
+    kind: pain-point
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Non-OSI *Modified Apache-2.0* source-available licensing conditions.
+    summary: Non-OSI *Modified Apache-2.0* source-available licensing conditions.
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L171
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 05d069454062e5d7
+  - id: PAIN-DIFY-005
+    kind: pain-point
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: "Heavy multi-service Docker Compose baseline and 1,693-issue maintenance load."
+    summary: "Heavy multi-service Docker Compose baseline and 1,693-issue maintenance load."
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L172
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74961073e9eec08a
+  - id: PAIN-DIFY-006
+    kind: pain-point
+    source_slug: dify
+    source_name: Dify
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Proprietary visual-canvas lock-in divorced from standard Git workflows.
+    summary: Proprietary visual-canvas lock-in divorced from standard Git workflows.
+    origin: dossier
+    origin_ref: dossiers/dify/README.md#L173
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 86d3bd7a81f80574
   - id: PAIN-DMUX-001
     kind: pain-point
     source_slug: dmux
@@ -216677,6 +217813,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b576c1dc5465ad79
+  - id: PAIN-DSPY-001
+    kind: pain-point
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Python research ecosystem vs pure-Rust ADE
+    summary: "Strong for offline prompt optimization experiments, yet too heavy and dynamic for an interactive srx/srxd binary."
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L92
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3b9d06d129059a2a
+  - id: PAIN-DSPY-002
+    kind: pain-point
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Token Optimization
+    title: Prompt compilation cost
+    summary: Iterative optimizer runs consume substantial token budgets without strict circuit breakers.
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L93
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 91dad975f493eac2
+  - id: PAIN-DSPY-003
+    kind: pain-point
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Structured decoding alternative
+    summary: Sharbh achieves deterministic typed outputs natively via Rust types plus llguidance grammar constraints.
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L94
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f2e64a98234ae7b7
+  - id: PAIN-DSPY-004
+    kind: pain-point
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Python runtime dependency unsuitable for low-RSS single-binary ADE cores.
+    summary: Python runtime dependency unsuitable for low-RSS single-binary ADE cores.
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L169
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c6447985b8b4ae8f
+  - id: PAIN-DSPY-005
+    kind: pain-point
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Unbounded iterative optimization sweeps lacking hard cost circuit breakers.
+    summary: Unbounded iterative optimization sweeps lacking hard cost circuit breakers.
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L170
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 094535e13e065888
+  - id: PAIN-DSPY-006
+    kind: pain-point
+    source_slug: dspy
+    source_name: DSPy
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Opaque serialized prompt artifacts promoted without provenance or secret scrubbing.
+    summary: Opaque serialized prompt artifacts promoted without provenance or secret scrubbing.
+    origin: dossier
+    origin_ref: dossiers/dspy/README.md#L171
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64e1b3457b95bea5
   - id: PAIN-DUCKDB-001
     kind: pain-point
     source_slug: duckdb
@@ -231017,6 +232273,126 @@ items:
     approved_at: 2026-12-20
     decision_note: "Clear proxy 401 diagnostics, clean reverse-proxy pass-through, and scoped ByoExecutionTier auth."
     fingerprint: 3867f50cbc44b0be
+  - id: PAIN-HELICONE-001
+    kind: pain-point
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Org-level ClickHouse gateway vs local-first ADE
+    summary: Built for centralized SaaS/enterprise observability rather than zero-network single-developer workstations.
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L93
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 56919d1a7fcf3569
+  - id: PAIN-HELICONE-002
+    kind: pain-point
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Proxy hop latency and trust
+    summary: Adding a remote proxy sits in the critical path of every completion request.
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L94
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 188b0310745265cb
+  - id: PAIN-HELICONE-003
+    kind: pain-point
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Clean Interop boundary
+    summary: "Leaving Helicone optional keeps Sharbh fast, offline-ready, and zero-external-dependency by default."
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L95
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: db04a7f3af071489
+  - id: PAIN-HELICONE-004
+    kind: pain-point
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Mandatory centralized proxy sitting in the critical path of local coding.
+    summary: Mandatory centralized proxy sitting in the critical path of local coding.
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L170
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 889f59792fc7906b
+  - id: PAIN-HELICONE-005
+    kind: pain-point
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Heavy ClickHouse, cron, and Docker infrastructure for basic cost tracking."
+    summary: "Heavy ClickHouse, cron, and Docker infrastructure for basic cost tracking."
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L171
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d698df3882c31373
+  - id: PAIN-HELICONE-006
+    kind: pain-point
+    source_slug: helicone
+    source_name: Helicone
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Un-scrubbed prompt logging exposing repository secrets to remote trace stores.
+    summary: Un-scrubbed prompt logging exposing repository secrets to remote trace stores.
+    origin: dossier
+    origin_ref: dossiers/helicone/README.md#L172
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9cdff50d05fdadb9
   - id: PAIN-HELIX-001
     kind: pain-point
     source_slug: helix
@@ -240617,6 +241993,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 67cc61fc4d55a435
+  - id: PAIN-LIBRECHAT-001
+    kind: pain-point
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Self-hosted web monolith vs six-surface Rust ADE
+    summary: Optimized as a multi-user browser chat platform rather than a low-RSS native CLI/TUI/GUI/editor/mobile ADE.
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L93
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e90982c2eff045d
+  - id: PAIN-LIBRECHAT-002
+    kind: pain-point
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Node/Bun/Docker stack vs static binary
+    summary: Higher memory usage and upgrade churn (UPGRADING.md) than pure-Rust srx/srxd.
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L94
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 79c55faebaa3ce47
+  - id: PAIN-LIBRECHAT-003
+    kind: pain-point
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Experimental coding primitives
+    summary: "BYOM workspaces and PR tracking lack OS CoW worktrees, SCIP/LSP indexing, and Refinery merge queues."
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L95
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5c0b241f9529d0a0
+  - id: PAIN-LIBRECHAT-004
+    kind: pain-point
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Heavy TypeScript, Node/Bun, and multi-container Docker deployment baselines."
+    summary: "Heavy TypeScript, Node/Bun, and multi-container Docker deployment baselines."
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L170
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ec820172beb1930d
+  - id: PAIN-LIBRECHAT-005
+    kind: pain-point
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "1,033-issue monolithic web app coupling chat UI polish with runtime execution."
+    summary: "1,033-issue monolithic web app coupling chat UI polish with runtime execution."
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L171
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 078e4f9c5ed54b81
+  - id: PAIN-LIBRECHAT-006
+    kind: pain-point
+    source_slug: librechat
+    source_name: LibreChat
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Experimental un-sandboxed personal-machine enrollment without CoW worktrees.
+    summary: Experimental un-sandboxed personal-machine enrollment without CoW worktrees.
+    origin: dossier
+    origin_ref: dossiers/librechat/README.md#L172
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4a4040b860b65a83
   - id: PAIN-LINUX-LANDLOCK-SECCOMPILER-001
     kind: pain-point
     source_slug: linux-landlock-seccompiler
@@ -245777,6 +247273,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 56a733466a2f61ad
+  - id: PAIN-MCP-AGENT-001
+    kind: pain-point
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Python + Temporal vs Rust + SQLite
+    summary: Sharbh delivers crash-resumable checkpoints natively inside embedded SQLite (srxd) with zero external Temporal cluster.
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L93
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62a38d642543ca1f
+  - id: PAIN-MCP-AGENT-002
+    kind: pain-point
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Slowing upstream momentum
+    summary: Stalled on v0.0.21 relative to actively maintained MCP specs and Rust SDKs (rmcp).
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L94
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 30fdea689ec81514
+  - id: PAIN-MCP-AGENT-003
+    kind: pain-point
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Missing IDE/ADE layers
+    summary: "Provides orchestration primitives only, with no editor, CoW worktrees, SCIP index, or OS sandbox."
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L95
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4efd9feb5a3c2398
+  - id: PAIN-MCP-AGENT-004
+    kind: pain-point
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Python async runtime overhead and stalled v0.0.21 upstream cadence.
+    summary: Python async runtime overhead and stalled v0.0.21 upstream cadence.
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L170
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 97f1777ba4222589
+  - id: PAIN-MCP-AGENT-005
+    kind: pain-point
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Requiring an external Temporal cluster just to pause and resume agent runs.
+    summary: Requiring an external Temporal cluster just to pause and resume agent runs.
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L171
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 51a2c980a293f418
+  - id: PAIN-MCP-AGENT-006
+    kind: pain-point
+    source_slug: mcp-agent
+    source_name: mcp-agent
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Un-sandboxed MCP stdio lifecycles with broad host filesystem access.
+    summary: Un-sandboxed MCP stdio lifecycles with broad host filesystem access.
+    origin: dossier
+    origin_ref: dossiers/mcp-agent/README.md#L172
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 911c7622654a13d6
   - id: PAIN-MCP-INSPECTOR-001
     kind: pain-point
     source_slug: mcp-inspector
@@ -254577,6 +256193,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 0c290a1b85d11163
+  - id: PAIN-OPEN-WEBUI-001
+    kind: pain-point
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Custom source-available license vs MIT
+    summary: "Incompatible with Sharbh's strict clean-room permissive allowlist."
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L95
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bba7fc2519c71e14
+  - id: PAIN-OPEN-WEBUI-002
+    kind: pain-point
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: Web chat hub vs full coding ADE
+    summary: "Strong for general team chat and RAG, yet lacks native terminals, AST/SCIP editing, CoW worktrees, and merge queues."
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L96
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4898cea00d15424
+  - id: PAIN-OPEN-WEBUI-003
+    kind: pain-point
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Python + Svelte + Docker vs static Rust
+    summary: Higher operational and RAM overhead than a single srx/srxd binary.
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L97
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c015b0624ffa0755
+  - id: PAIN-OPEN-WEBUI-004
+    kind: pain-point
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Custom all-rights-reserved *Open WebUI License* with contributor license agreement.
+    summary: Custom all-rights-reserved *Open WebUI License* with contributor license agreement.
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L172
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6894897cc102f65f
+  - id: PAIN-OPEN-WEBUI-005
+    kind: pain-point
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Heavy Python 3.12 plus Svelte plus Docker image operational footprint.
+    summary: Heavy Python 3.12 plus Svelte plus Docker image operational footprint.
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L173
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 73905d428d7313df
+  - id: PAIN-OPEN-WEBUI-006
+    kind: pain-point
+    source_slug: open-webui
+    source_name: Open WebUI
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: Browser-only chat ergonomics lacking native CoW worktrees and merge queues.
+    summary: Browser-only chat ergonomics lacking native CoW worktrees and merge queues.
+    origin: dossier
+    origin_ref: dossiers/open-webui/README.md#L174
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 644eaa60d8b56ad5
   - id: PAIN-OPENAI-CODEX-APP-001
     kind: pain-point
     source_slug: openai-codex-app
@@ -262777,6 +264513,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 843682f6e192426a
+  - id: PAIN-OSWORLD-001
+    kind: pain-point
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Heavy full-OS benchmark vs ADE runtime
+    summary: Evaluates desktop GUI agents; never embedded inside srx or srxd binaries.
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L93
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 622e2dedfbf40930
+  - id: PAIN-OSWORLD-002
+    kind: pain-point
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Vision-action focus vs developer CLI speed
+    summary: "Measures mouse/keyboard desktop tasks rather than Rust latency, idle RSS, or SCIP refactoring accuracy."
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L94
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dc72c738fefe84f2
+  - id: PAIN-OSWORLD-003
+    kind: pain-point
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Ideal external Interop target
+    summary: Complements SWE-bench (coding) and CVE-Bench (security) when validating srx-computer.
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L95
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ab7370ce70bac096
+  - id: PAIN-OSWORLD-004
+    kind: pain-point
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Heavy desktop VM and Conda/Docker+KVM dependencies inside developer runtimes.
+    summary: Heavy desktop VM and Conda/Docker+KVM dependencies inside developer runtimes.
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L170
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6560fb87f1a19bb4
+  - id: PAIN-OSWORLD-005
+    kind: pain-point
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Cloud eval VMs lacking strict metadata-endpoint egress blocks.
+    summary: Cloud eval VMs lacking strict metadata-endpoint egress blocks.
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L171
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 51079f69edf60dd4
+  - id: PAIN-OSWORLD-006
+    kind: pain-point
+    source_slug: osworld
+    source_name: OSWorld
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Measuring only task completion while ignoring action safety, latency, and auditability."
+    summary: "Measuring only task completion while ignoring action safety, latency, and auditability."
+    origin: dossier
+    origin_ref: dossiers/osworld/README.md#L172
+    sharbh_owner: srx-computer
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8d05793ea577b82e
   - id: PAIN-OUTLINES-001
     kind: pain-point
     source_slug: outlines

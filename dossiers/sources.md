@@ -122,6 +122,7 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `jlowin/fastmcp` | [fastmcp](./fastmcp/README.md) | Transferred to `PrefectHQ/fastmcp` (verified 2026-12-21) |
 | `cyclotruc/gitingest` | [gitingest](./gitingest/README.md) | Transferred to `coderamp-labs/gitingest` (verified 2026-12-21) |
 | `princeton-nlp/SWE-bench` | [swe-bench](./swe-bench/README.md) | Transferred to `SWE-bench/SWE-bench` (verified 2026-12-21) |
+| `danny-avila/LibreChat` | [librechat](./librechat/README.md) | Transferred to `LibreChat-AI/LibreChat` (verified 2026-12-21) |
 
 ---
 
