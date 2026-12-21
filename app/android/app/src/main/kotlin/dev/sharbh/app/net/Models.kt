@@ -571,3 +571,98 @@ data class McpProbeResp(
         }
     }
 }
+
+data class McpGrantDto(
+    val sessionId: String,
+    val serverId: String,
+    val toolName: String,
+    val schemaDigestHex: String = "",
+    val toolFingerprintHex: String = "",
+    val maxRisk: Int = 0,
+    val grantedNs: Long = 0,
+    val expiresNs: Long = 0,
+) {
+    fun riskLabel(): String = when (maxRisk) {
+        0 -> "read-only"
+        1 -> "local-reversible"
+        2 -> "local-state-write"
+        3 -> "network-read"
+        4 -> "external-mutation"
+        5 -> "destructive"
+        else -> "risk-$maxRisk"
+    }
+
+    companion object {
+        fun fromJson(json: JSONObject): McpGrantDto = McpGrantDto(
+            sessionId = json.optString("session_id"),
+            serverId = json.optString("server_id"),
+            toolName = json.optString("tool_name"),
+            schemaDigestHex = json.optString("schema_digest_hex", ""),
+            toolFingerprintHex = json.optString("tool_fingerprint_hex", ""),
+            maxRisk = json.optInt("max_risk", 0),
+            grantedNs = json.optLong("granted_ns", 0),
+            expiresNs = json.optLong("expires_ns", 0),
+        )
+    }
+}
+
+data class McpGrantsListResp(
+    val grants: List<McpGrantDto> = emptyList(),
+) {
+    companion object {
+        fun fromJson(json: JSONObject): McpGrantsListResp {
+            val arr = json.optJSONArray("grants") ?: JSONArray()
+            return McpGrantsListResp(
+                grants = (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(McpGrantDto::fromJson) },
+            )
+        }
+    }
+}
+
+data class McpRevokeResp(
+    val revokedCount: Int = 0,
+    val remainingGrants: Int = 0,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): McpRevokeResp = McpRevokeResp(
+            revokedCount = json.optInt("revoked_count", 0),
+            remainingGrants = json.optInt("remaining_grants", 0),
+        )
+    }
+}
+
+data class McpCallResp(
+    val ok: Boolean = false,
+    val serverId: String = "",
+    val toolName: String = "",
+    val sessionId: String = "",
+    val schemaDigestHex: String = "",
+    val toolFingerprintHex: String = "",
+    val trustRank: Int = 2,
+    val policyVerdict: String = "",
+    val resultJson: String = "{}",
+    val truncated: Boolean = false,
+    val redactedSecrets: Int = 0,
+    val elapsedMs: Long = 0,
+    val error: String? = null,
+    val stderrTail: String? = null,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): McpCallResp = McpCallResp(
+            ok = json.optBoolean("ok", false),
+            serverId = json.optString("server_id", ""),
+            toolName = json.optString("tool_name", ""),
+            sessionId = json.optString("session_id", ""),
+            schemaDigestHex = json.optString("schema_digest_hex", ""),
+            toolFingerprintHex = json.optString("tool_fingerprint_hex", ""),
+            trustRank = json.optInt("trust_rank", 2),
+            policyVerdict = json.optString("policy_verdict", ""),
+            resultJson = json.optString("result_json", "{}"),
+            truncated = json.optBoolean("truncated", false),
+            redactedSecrets = json.optInt("redacted_secrets", 0),
+            elapsedMs = json.optLong("elapsed_ms", 0),
+            error = if (json.isNull("error")) null else json.optString("error"),
+            stderrTail = if (json.isNull("stderr_tail")) null else json.optString("stderr_tail"),
+        )
+    }
+}

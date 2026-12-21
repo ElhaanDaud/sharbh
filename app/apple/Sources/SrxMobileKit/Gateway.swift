@@ -267,6 +267,62 @@ public final class GatewayClient: @unchecked Sendable {
         return try decoder.decode(McpProbeResp.self, from: await postData("/api/v1/mcp/probe", body: body))
     }
 
+    /// Lists active non-expired per-session MCP tool grants (allowed in TV kiosk mode).
+    public func listMcpGrants(sessionId: String? = nil, serverId: String? = nil) async throws -> McpGrantsListResp {
+        var query: [String: String] = [:]
+        if let sessionId { query["session_id"] = sessionId }
+        if let serverId { query["server_id"] = serverId }
+        return try decoder.decode(McpGrantsListResp.self, from: await getData("/api/v1/mcp/grants", query: query))
+    }
+
+    /// Grants one session access to a probed MCP tool (blocked in TV kiosk mode).
+    public func grantMcpTool(
+        sessionId: String,
+        serverId: String,
+        toolName: String,
+        maxRisk: Int = 0,
+        ttlSecs: Int = 3600
+    ) async throws -> McpGrantDto {
+        let body: [String: Any] = [
+            "session_id": sessionId,
+            "server_id": serverId,
+            "tool_name": toolName,
+            "max_risk": maxRisk,
+            "ttl_secs": ttlSecs,
+        ]
+        return try decoder.decode(McpGrantDto.self, from: await postData("/api/v1/mcp/grant", body: body))
+    }
+
+    /// Revokes matching per-session MCP tool grants (blocked in TV kiosk mode).
+    public func revokeMcpTool(
+        sessionId: String,
+        serverId: String? = nil,
+        toolName: String? = nil
+    ) async throws -> McpRevokeResp {
+        var body: [String: Any] = ["session_id": sessionId]
+        if let serverId { body["server_id"] = serverId }
+        if let toolName { body["tool_name"] = toolName }
+        return try decoder.decode(McpRevokeResp.self, from: await postData("/api/v1/mcp/revoke", body: body))
+    }
+
+    /// Calls a granted MCP tool through Cedar policy enforcement (blocked in TV kiosk mode).
+    public func callMcpTool(
+        sessionId: String,
+        serverId: String,
+        toolName: String,
+        argumentsJson: String = "{}",
+        agentMode: String = "build"
+    ) async throws -> McpCallResp {
+        let body: [String: Any] = [
+            "session_id": sessionId,
+            "server_id": serverId,
+            "tool_name": toolName,
+            "arguments_json": argumentsJson,
+            "agent_mode": agentMode,
+        ]
+        return try decoder.decode(McpCallResp.self, from: await postData("/api/v1/mcp/call", body: body))
+    }
+
     public func listRuns() async throws -> [RunRecord] {
         try decoder.decode([RunRecord].self, from: await getData("/api/v1/runs"))
     }

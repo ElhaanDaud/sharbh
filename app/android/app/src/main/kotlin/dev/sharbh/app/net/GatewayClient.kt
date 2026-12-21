@@ -138,6 +138,56 @@ class GatewayClient(
         return McpProbeResp.fromJson(JSONObject(postRaw("/api/v1/mcp/probe", payload)))
     }
 
+    fun listMcpGrants(sessionId: String? = null, serverId: String? = null): McpGrantsListResp {
+        val query = mutableMapOf<String, String>()
+        if (sessionId != null) query["session_id"] = sessionId
+        if (serverId != null) query["server_id"] = serverId
+        return McpGrantsListResp.fromJson(JSONObject(getRaw("/api/v1/mcp/grants", query)))
+    }
+
+    fun grantMcpTool(
+        sessionId: String,
+        serverId: String,
+        toolName: String,
+        maxRisk: Int = 0,
+        ttlSecs: Int = 3600,
+    ): McpGrantDto {
+        val payload = JSONObject()
+            .put("session_id", sessionId)
+            .put("server_id", serverId)
+            .put("tool_name", toolName)
+            .put("max_risk", maxRisk)
+            .put("ttl_secs", ttlSecs)
+        return McpGrantDto.fromJson(JSONObject(postRaw("/api/v1/mcp/grant", payload)))
+    }
+
+    fun revokeMcpTool(
+        sessionId: String,
+        serverId: String? = null,
+        toolName: String? = null,
+    ): McpRevokeResp {
+        val payload = JSONObject().put("session_id", sessionId)
+        if (serverId != null) payload.put("server_id", serverId)
+        if (toolName != null) payload.put("tool_name", toolName)
+        return McpRevokeResp.fromJson(JSONObject(postRaw("/api/v1/mcp/revoke", payload)))
+    }
+
+    fun callMcpTool(
+        sessionId: String,
+        serverId: String,
+        toolName: String,
+        argumentsJson: String = "{}",
+        agentMode: String = "build",
+    ): McpCallResp {
+        val payload = JSONObject()
+            .put("session_id", sessionId)
+            .put("server_id", serverId)
+            .put("tool_name", toolName)
+            .put("arguments_json", argumentsJson)
+            .put("agent_mode", agentMode)
+        return McpCallResp.fromJson(JSONObject(postRaw("/api/v1/mcp/call", payload)))
+    }
+
     fun setPlanTaskStatus(key: String, status: String, expectedBlake3Hex: String? = null): PlanMutationResp {
         val payload = JSONObject().put("op", "set_status").put("key", key).put("status", status)
         if (expectedBlake3Hex != null) payload.put("expected_blake3_hex", expectedBlake3Hex)

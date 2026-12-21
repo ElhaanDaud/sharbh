@@ -71,6 +71,27 @@ final class SrxMobileKitTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
         }
+
+        do {
+            _ = try await client.grantMcpTool(sessionId: "apple-session", serverId: "demo-mcp", toolName: "echo_tool")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            _ = try await client.revokeMcpTool(sessionId: "apple-session", serverId: "demo-mcp", toolName: "echo_tool")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            _ = try await client.callMcpTool(sessionId: "apple-session", serverId: "demo-mcp", toolName: "echo_tool")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
     }
 
     func testMcpStatusAndProbeDecoding() throws {
@@ -125,6 +146,59 @@ final class SrxMobileKitTests: XCTestCase {
         let probe = try decoder.decode(McpProbeResp.self, from: probeJson)
         XCTAssertTrue(probe.ok)
         XCTAssertEqual(probe.probedCount, 1)
+    }
+
+    func testMcpGrantsRevokeAndCallDecoding() throws {
+        let decoder = JSONDecoder()
+        let grantsJson = Data("""
+        {
+          "grants": [
+            {
+              "session_id": "apple-session",
+              "server_id": "demo-mcp",
+              "tool_name": "echo_tool",
+              "schema_digest_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "tool_fingerprint_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "max_risk": 2,
+              "granted_ns": 1000,
+              "expires_ns": 2000
+            }
+          ]
+        }
+        """.utf8)
+        let list = try decoder.decode(McpGrantsListResp.self, from: grantsJson)
+        XCTAssertEqual(list.grants.count, 1)
+        XCTAssertEqual(list.grants[0].riskLabel, "local-state-write")
+
+        let revokeJson = Data("""
+        {"revoked_count": 1, "remaining_grants": 0}
+        """.utf8)
+        let revoked = try decoder.decode(McpRevokeResp.self, from: revokeJson)
+        XCTAssertEqual(revoked.revokedCount, 1)
+        XCTAssertEqual(revoked.remainingGrants, 0)
+
+        let callJson = Data("""
+        {
+          "ok": true,
+          "server_id": "demo-mcp",
+          "tool_name": "echo_tool",
+          "session_id": "apple-session",
+          "schema_digest_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "tool_fingerprint_hex": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "trust_rank": 2,
+          "policy_verdict": "Permit",
+          "result_json": "{\\"msg\\":\\"ok\\"}",
+          "truncated": false,
+          "redacted_secrets": 1,
+          "elapsed_ms": 12,
+          "error": null,
+          "stderr_tail": "boot ok"
+        }
+        """.utf8)
+        let call = try decoder.decode(McpCallResp.self, from: callJson)
+        XCTAssertTrue(call.ok)
+        XCTAssertEqual(call.policyVerdict, "Permit")
+        XCTAssertEqual(call.redactedSecrets, 1)
     }
 
     func testPlanDetailAndDeleteResponseDecoding() throws {

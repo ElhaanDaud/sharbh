@@ -8,6 +8,8 @@ struct BoardScreen: View {
 
     @State private var newSlug = ""
     @State private var mcpStatus: McpStatusResp?
+    @State private var mcpGrants: [McpGrantDto] = []
+    @State private var lastMcpCall: McpCallResp?
     @State private var mcpError: String?
 
     var body: some View {
@@ -78,9 +80,108 @@ struct BoardScreen: View {
                                 }
                             }
                         }
+                        ForEach(Array(mcp.tools.prefix(6))) { tool in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(tool.serverId)/\(tool.name)")
+                                        .font(.caption.bold())
+                                    if !tool.description.isEmpty {
+                                        Text(tool.description)
+                                            .font(.caption2)
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(2)
+                                    }
+                                }
+                                Spacer()
+                                if !store.client.tvKiosk {
+                                    Button("Grant") {
+                                        Task {
+                                            do {
+                                                _ = try await store.client.grantMcpTool(
+                                                    sessionId: "apple-session",
+                                                    serverId: tool.serverId,
+                                                    toolName: tool.name
+                                                )
+                                                await loadMcp()
+                                            } catch {
+                                                mcpError = error.localizedDescription
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                        }
                     } else {
                         Text("No MCP diagnostics loaded.")
                             .foregroundStyle(.secondary)
+                    }
+                    if !mcpGrants.isEmpty {
+                        Text("Active Grants (\(mcpGrants.count))")
+                            .font(.subheadline.bold())
+                        ForEach(Array(mcpGrants.prefix(6))) { grant in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(grant.serverId)/\(grant.toolName)")
+                                        .font(.caption.bold())
+                                    Text("\(grant.sessionId) · \(grant.riskLabel)")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if !store.client.tvKiosk {
+                                    Button("Call") {
+                                        Task {
+                                            do {
+                                                lastMcpCall = try await store.client.callMcpTool(
+                                                    sessionId: grant.sessionId,
+                                                    serverId: grant.serverId,
+                                                    toolName: grant.toolName
+                                                )
+                                                mcpError = nil
+                                            } catch {
+                                                mcpError = error.localizedDescription
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    Button("Revoke", role: .destructive) {
+                                        Task {
+                                            do {
+                                                _ = try await store.client.revokeMcpTool(
+                                                    sessionId: grant.sessionId,
+                                                    serverId: grant.serverId,
+                                                    toolName: grant.toolName
+                                                )
+                                                await loadMcp()
+                                            } catch {
+                                                mcpError = error.localizedDescription
+                                            }
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                    }
+                    if let call = lastMcpCall {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Last Call: ok=\(call.ok ? "true" : "false") · \(call.serverId)/\(call.toolName) · \(call.policyVerdict) · redacted=\(call.redactedSecrets) · \(call.elapsedMs) ms")
+                                .font(.caption2.bold())
+                            Text(String(call.resultJson.prefix(400)))
+                                .font(.system(.caption2, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                            if let err = call.error, !err.isEmpty {
+                                Text(err)
+                                    .font(.caption2)
+                                    .foregroundStyle(Color(srxHex: palette.errorHex))
+                            }
+                            if let tail = call.stderrTail, !tail.isEmpty {
+                                Text("stderr: \(tail)")
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                     if let mcpError {
                         Text(mcpError)
@@ -121,6 +222,9 @@ struct BoardScreen: View {
     private func loadMcp() async {
         do {
             mcpStatus = try await store.client.mcpStatus()
+            if let grantsResp = try? await store.client.listMcpGrants() {
+                mcpGrants = grantsResp.grants
+            }
             mcpError = nil
         } catch {
             mcpError = error.localizedDescription

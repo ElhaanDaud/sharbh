@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sharbh.app.net.GatewayClient
 import dev.sharbh.app.net.LiveSessionInfo
+import dev.sharbh.app.net.McpCallResp
+import dev.sharbh.app.net.McpGrantDto
 import dev.sharbh.app.net.McpStatusResp
 import dev.sharbh.app.net.PendingApprovalRecord
 import dev.sharbh.app.net.PlanDetailResp
@@ -170,18 +172,22 @@ private fun BoardScreen(
 ) {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var mcpStatus by remember { mutableStateOf<McpStatusResp?>(null) }
+    var mcpGrants by remember { mutableStateOf<List<McpGrantDto>>(emptyList()) }
+    var lastMcpCall by remember { mutableStateOf<McpCallResp?>(null) }
     var mcpError by remember { mutableStateOf<String?>(null) }
 
     fun refreshMcp() {
         Thread {
-            val res = runCatching { client.mcpStatus() }
+            val statusRes = runCatching { client.mcpStatus() }
+            val grantsRes = runCatching { client.listMcpGrants().grants }
             mainHandler.post {
-                res
+                statusRes
                     .onSuccess {
                         mcpStatus = it
                         mcpError = null
                     }
                     .onFailure { mcpError = it.message ?: "MCP status unavailable" }
+                grantsRes.onSuccess { mcpGrants = it }
             }
         }.start()
     }
@@ -233,8 +239,114 @@ private fun BoardScreen(
                                 )
                             }
                         }
+                        mcp.tools.take(6).forEach { tool ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${tool.serverId}/${tool.name}", style = MaterialTheme.typography.bodySmall)
+                                    if (tool.description.isNotEmpty()) {
+                                        Text(tool.description, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                                if (!client.tvKiosk) {
+                                    OutlinedButton(onClick = {
+                                        Thread {
+                                            val res = runCatching {
+                                                client.grantMcpTool(
+                                                    sessionId = "android-session",
+                                                    serverId = tool.serverId,
+                                                    toolName = tool.name,
+                                                )
+                                            }
+                                            mainHandler.post {
+                                                res
+                                                    .onSuccess {
+                                                        mcpError = null
+                                                        refreshMcp()
+                                                    }
+                                                    .onFailure { mcpError = it.message ?: "MCP grant failed" }
+                                            }
+                                        }.start()
+                                    }) { Text("Grant") }
+                                }
+                            }
+                        }
                     } else {
                         Text("No MCP diagnostics loaded.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (mcpGrants.isNotEmpty()) {
+                        Text("Active Grants (${mcpGrants.size})", style = MaterialTheme.typography.titleSmall)
+                        mcpGrants.take(6).forEach { grant ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${grant.serverId}/${grant.toolName}", style = MaterialTheme.typography.bodySmall)
+                                    Text("${grant.sessionId} · ${grant.riskLabel()}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                if (!client.tvKiosk) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        OutlinedButton(onClick = {
+                                            Thread {
+                                                val res = runCatching {
+                                                    client.callMcpTool(
+                                                        sessionId = grant.sessionId,
+                                                        serverId = grant.serverId,
+                                                        toolName = grant.toolName,
+                                                    )
+                                                }
+                                                mainHandler.post {
+                                                    res
+                                                        .onSuccess {
+                                                            lastMcpCall = it
+                                                            mcpError = null
+                                                        }
+                                                        .onFailure { mcpError = it.message ?: "MCP call failed" }
+                                                }
+                                            }.start()
+                                        }) { Text("Call") }
+                                        OutlinedButton(onClick = {
+                                            Thread {
+                                                val res = runCatching {
+                                                    client.revokeMcpTool(
+                                                        sessionId = grant.sessionId,
+                                                        serverId = grant.serverId,
+                                                        toolName = grant.toolName,
+                                                    )
+                                                }
+                                                mainHandler.post {
+                                                    res
+                                                        .onSuccess {
+                                                            mcpError = null
+                                                            refreshMcp()
+                                                        }
+                                                        .onFailure { mcpError = it.message ?: "MCP revoke failed" }
+                                                }
+                                            }.start()
+                                        }) { Text("Revoke") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val call = lastMcpCall
+                    if (call != null) {
+                        Text(
+                            "Last Call: ok=${call.ok} · ${call.serverId}/${call.toolName} · ${call.policyVerdict} · redacted=${call.redactedSecrets} · ${call.elapsedMs} ms",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Text(
+                            call.resultJson.take(400),
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        val callErr = call.error
+                        if (!callErr.isNullOrEmpty()) {
+                            Text(callErr, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     if (mcpError != null) {
                         Text(

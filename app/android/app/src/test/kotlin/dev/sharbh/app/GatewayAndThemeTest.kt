@@ -2,7 +2,10 @@ package dev.sharbh.app
 
 import dev.sharbh.app.net.GatewayClient
 import dev.sharbh.app.net.GatewaySnapshot
+import dev.sharbh.app.net.McpCallResp
+import dev.sharbh.app.net.McpGrantsListResp
 import dev.sharbh.app.net.McpProbeResp
+import dev.sharbh.app.net.McpRevokeResp
 import dev.sharbh.app.net.McpStatusResp
 import dev.sharbh.app.net.PlanDetailResp
 import dev.sharbh.app.net.PlanGraphResp
@@ -40,6 +43,15 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) { client.updatePlanTask("T-1", title = "Blocked Edit") }
         assertThrows(IllegalStateException::class.java) { client.deletePlanTask("T-1") }
         assertThrows(IllegalStateException::class.java) { client.probeMcp() }
+        assertThrows(IllegalStateException::class.java) {
+            client.grantMcpTool("android-session", "demo-mcp", "echo_tool")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            client.revokeMcpTool("android-session", "demo-mcp", "echo_tool")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            client.callMcpTool("android-session", "demo-mcp", "echo_tool")
+        }
     }
 
     @Test
@@ -95,6 +107,61 @@ class GatewayAndThemeTest {
         )
         assertTrue(probe.ok)
         assertEquals(1, probe.probedCount)
+    }
+
+    @Test
+    fun mcpGrantsRevokeAndCallDecoding() {
+        val list = McpGrantsListResp.fromJson(
+            JSONObject(
+                """
+                {
+                  "grants": [
+                    {
+                      "session_id": "android-session",
+                      "server_id": "demo-mcp",
+                      "tool_name": "echo_tool",
+                      "schema_digest_hex": "${"a".repeat(64)}",
+                      "tool_fingerprint_hex": "${"b".repeat(64)}",
+                      "max_risk": 2,
+                      "granted_ns": 1000,
+                      "expires_ns": 2000
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertEquals(1, list.grants.size)
+        assertEquals("local-state-write", list.grants[0].riskLabel())
+
+        val revoked = McpRevokeResp.fromJson(JSONObject("""{"revoked_count":1,"remaining_grants":0}"""))
+        assertEquals(1, revoked.revokedCount)
+        assertEquals(0, revoked.remainingGrants)
+
+        val call = McpCallResp.fromJson(
+            JSONObject(
+                """
+                {
+                  "ok": true,
+                  "server_id": "demo-mcp",
+                  "tool_name": "echo_tool",
+                  "session_id": "android-session",
+                  "schema_digest_hex": "${"a".repeat(64)}",
+                  "tool_fingerprint_hex": "${"b".repeat(64)}",
+                  "trust_rank": 2,
+                  "policy_verdict": "Permit",
+                  "result_json": "{\"msg\":\"ok\"}",
+                  "truncated": false,
+                  "redacted_secrets": 1,
+                  "elapsed_ms": 12,
+                  "stderr_tail": "boot ok"
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(call.ok)
+        assertEquals("Permit", call.policyVerdict)
+        assertEquals(1, call.redactedSecrets)
     }
 
     @Test

@@ -581,3 +581,88 @@ public struct McpProbeResp: Codable, Equatable, Sendable {
         case elapsedMs = "elapsed_ms"
     }
 }
+
+/// Active per-session MCP tool grant pinned to schema and fingerprint.
+public struct McpGrantDto: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { "\(sessionId)/\(serverId)/\(toolName)" }
+    public let sessionId: String
+    public let serverId: String
+    public let toolName: String
+    public let schemaDigestHex: String
+    public let toolFingerprintHex: String
+    public let maxRisk: Int
+    public let grantedNs: Int64
+    public let expiresNs: Int64
+
+    public var riskLabel: String {
+        switch maxRisk {
+        case 0: return "read-only"
+        case 1: return "local-reversible"
+        case 2: return "local-state-write"
+        case 3: return "network-read"
+        case 4: return "external-mutation"
+        case 5: return "destructive"
+        default: return "risk-\(maxRisk)"
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case serverId = "server_id"
+        case toolName = "tool_name"
+        case schemaDigestHex = "schema_digest_hex"
+        case toolFingerprintHex = "tool_fingerprint_hex"
+        case maxRisk = "max_risk"
+        case grantedNs = "granted_ns"
+        case expiresNs = "expires_ns"
+    }
+}
+
+/// Response from `GET /api/v1/mcp/grants`.
+public struct McpGrantsListResp: Codable, Equatable, Sendable {
+    public let grants: [McpGrantDto]
+}
+
+/// Response from `POST /api/v1/mcp/revoke`.
+public struct McpRevokeResp: Codable, Equatable, Sendable {
+    public let revokedCount: Int
+    public let remainingGrants: Int
+
+    enum CodingKeys: String, CodingKey {
+        case revokedCount = "revoked_count"
+        case remainingGrants = "remaining_grants"
+    }
+}
+
+/// Response from `POST /api/v1/mcp/call`.
+public struct McpCallResp: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let serverId: String
+    public let toolName: String
+    public let sessionId: String
+    public let schemaDigestHex: String
+    public let toolFingerprintHex: String
+    public let trustRank: Int
+    public let policyVerdict: String
+    public let resultJson: String
+    public let truncated: Bool
+    public let redactedSecrets: Int
+    public let elapsedMs: Int
+    public let error: String?
+    public let stderrTail: String?
+
+    enum CodingKeys: String, CodingKey {
+        case ok, truncated, error
+        case serverId = "server_id"
+        case toolName = "tool_name"
+        case sessionId = "session_id"
+        case schemaDigestHex = "schema_digest_hex"
+        case toolFingerprintHex = "tool_fingerprint_hex"
+        case trustRank = "trust_rank"
+        case policyVerdict = "policy_verdict"
+        case resultJson = "result_json"
+        case redactedSecrets = "redacted_secrets"
+        case elapsedMs = "elapsed_ms"
+        case stderrTail = "stderr_tail"
+    }
+}
