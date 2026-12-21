@@ -383,8 +383,12 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         ".mode-switch",
         ".tools-stage",
         ".tools-stage:has(.filter-input[name=\"v\"]:not(#v-all):checked) .az-strip",
-        "rgba(13, 17, 23, 0.96)",
-        "rgba(255, 255, 255, 0.96)",
+        "--srx-header-bg: #0D1117;",
+        "--srx-header-bg: #FFFFFF;",
+        ".hero-mark",
+        ".hero-badge",
+        ".audit-rows",
+        ".stack-pills",
         ".a11y-baseline-bar",
         ".gallery-img--mono",
     ] {
@@ -426,6 +430,13 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "Built Today vs. Spec",
         "https://app.sharbh.dev/",
         "Live Preview",
+        "hero-mark",
+        "hero-badge",
+        "6</span><span class=\"rail-lbl\">Native Surfaces",
+        "srx-sandbox",
+        "audit-rows",
+        "stack-pills",
+        "&lt;15 MiB",
     ] {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }
@@ -441,6 +452,9 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "studio.css",
         "class=\"ember\"",
         "apple-hero-stage forge-beam px-media",
+        "hero-crest",
+        "srx-jail",
+        "unsafe Blocks",
     ] {
         assert!(
             !web_home.contains(absent),
@@ -682,6 +696,14 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
     assert!(web_out.join("llms-full.txt").is_file());
     assert!(web_out.join("rss.xml").is_file());
     assert!(web_out.join("docs/research/references.bib").is_file());
+    let alacritty_html = fs::read_to_string(web_out.join("tools/alacritty/index.html"))
+        .unwrap_or_else(|e| panic!("read tools/alacritty/index.html failed: {e}"));
+    assert!(alacritty_html.contains("id=\"mobile-nav\""));
+    assert!(alacritty_html.contains("for=\"theme-light\""));
+    let downloads_html = fs::read_to_string(web_out.join("downloads/index.html"))
+        .unwrap_or_else(|e| panic!("read downloads/index.html failed: {e}"));
+    assert!(downloads_html.contains("Build From Source"));
+    assert!(downloads_html.contains("aarch64-apple-darwin"));
     assert!(!web_out.join("games/index.html").exists());
     assert!(!web_out.join("docs/features/matrix/index.html").exists());
     assert!(!web_out.join("docs/guides/roadmap/index.html").exists());

@@ -332,14 +332,7 @@ fn emit_chrome_block(
     });
     if let Some(v) = c.get("bg_canvas") {
         body.push_str(&format!("  --srx-bg: {};\n", v.rgb.to_hex()));
-        body.push_str(&format!(
-            "  --srx-header-bg: {};\n",
-            if is_hc {
-                v.rgb.to_hex()
-            } else {
-                rgba(v.rgb, "0.96")
-            }
-        ));
+        body.push_str(&format!("  --srx-header-bg: {};\n", v.rgb.to_hex()));
     }
     if is_light {
         if let Some(v) = c.get("bg_recessed") {

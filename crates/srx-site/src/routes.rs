@@ -1,7 +1,6 @@
 use crate::cli::{BuildMode, SiteTarget};
 use crate::diagrams::{
-    render_hero_crest_svg, render_ipc_topology_svg, render_subtrack_heatmap_svg,
-    render_verdict_bar_svg,
+    render_ipc_topology_svg, render_subtrack_heatmap_svg, render_verdict_bar_svg,
 };
 use crate::error::SiteError;
 use crate::ingest::{DocPage, SUBTRACK_DEFS, SiteData, ToolRow, strip_front_matter};
@@ -275,17 +274,25 @@ fn page_shell_compact(
         ],
     };
     let mut nav_links = String::new();
+    let mut mobile_links = String::new();
     for (path, label) in nav_items {
         let current = if route == *path || (path != &"/" && route.starts_with(path)) {
             " aria-current=\"page\""
         } else {
             ""
         };
-        nav_links.push_str(&format!(
-            "<a href=\"{}\"{current}>{label}</a>",
-            html_escape(&resolver.href(path))
-        ));
+        let url = html_escape(&resolver.href(path));
+        nav_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
+        mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
+    if target == SiteTarget::Website {
+        mobile_links.push_str(
+            "<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">Launch Workspace</a>",
+        );
+    }
+    mobile_links.push_str(
+        "<a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a>",
+    );
     let page_title = format!("{title} — Sharbh");
     let short_sha: String = git_sha.chars().take(7).collect();
     let canonical = resolver.canonical(route);
@@ -302,6 +309,23 @@ fn page_shell_compact(
         SiteTarget::Website => ("/tools/", "Tool Explorer"),
         SiteTarget::GhPages => ("/audit/", "Audit Index"),
     };
+    let theme_radios = "<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\n";
+    let mobile_nav = format!(
+        "<nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile\">\
+<div class=\"pop-head\"><strong>Navigation</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\
+<div class=\"mobile-nav-list\">{mobile_links}</div>\
+<div class=\"mobile-mode-row\" role=\"group\" aria-label=\"Color mode\">\
+<label class=\"mode-opt\" for=\"theme-light\">{}<span>Light</span></label>\
+<label class=\"mode-opt\" for=\"theme-auto\">{}<span>Auto</span></label>\
+<label class=\"mode-opt\" for=\"theme-obsidian\">{}<span>Dark</span></label>\
+</div>\
+</nav>\n",
+        icon("sun"),
+        icon("sun-moon"),
+        icon("moon"),
+    );
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n\
 <meta charset=\"utf-8\">\n\
@@ -320,11 +344,20 @@ fn page_shell_compact(
 <link rel=\"stylesheet\" href=\"{}\">\n\
 </head>\n<body class=\"{body_cls}\">\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
+{theme_radios}\
 <header class=\"site-header\"><div class=\"header-inner\">\
 <a class=\"brand-link\" href=\"{}\"><img src=\"{}\" alt=\"\" width=\"26\" height=\"26\"><span>SHARBH</span></a>\
 <nav class=\"nav-primary\" aria-label=\"Primary\">{nav_links}</nav>\
-<div class=\"nav-actions\"><a class=\"nav-icon-btn\" href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{}</a></div>\
-</div></header>\n\
+<div class=\"nav-actions\">\
+<div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
+<label class=\"mode-opt\" for=\"theme-light\" title=\"Light mode (page preview)\">{}<span class=\"sr-only\">Light</span></label>\
+<label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow OS color mode\">{}<span class=\"sr-only\">Auto</span></label>\
+<label class=\"mode-opt\" for=\"theme-obsidian\" title=\"Dark mode (page preview)\">{}<span class=\"sr-only\">Dark</span></label>\
+</div>\
+<a class=\"nav-icon-btn\" href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{}</a>\
+<button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\
+</div></div></header>\n\
+{mobile_nav}\
 <main id=\"content\"><div class=\"container\">\n{body_html}\n</div></main>\n\
 <footer class=\"site-footer\"><div class=\"footer-bottom\"><div class=\"footer-inner\">\
 <span><strong>SHARBH</strong> v{} &middot; <code>{}</code> &middot; MIT License</span>\
@@ -345,6 +378,9 @@ fn page_shell_compact(
         html_escape(&resolver.asset("site.css")),
         html_escape(&resolver.href("/")),
         html_escape(&resolver.asset("brand/mark.svg")),
+        icon("sun"),
+        icon("sun-moon"),
+        icon("moon"),
         icon("github"),
         html_escape(&data.facts.version),
         html_escape(&short_sha),
@@ -1405,31 +1441,27 @@ fn build_website(
     );
 
     let stage_badge = if data.release_manifest.is_some() {
-        "<span class=\"status-pill status-pill--ok\">Signed Release Active</span>".to_owned()
-    } else if data.workspace_crate_count > 0 {
         format!(
-            "<span class=\"status-pill status-pill--warn\">v{} &middot; {} Workspace Crates (Pre-GA)</span>",
-            html_escape(&data.facts.version),
-            data.workspace_crate_count
+            "<div class=\"hero-badge hero-badge--ok\"><span class=\"beacon-dot\"></span><span>SHARBH</span><span class=\"hero-sep\" aria-hidden=\"true\">&middot;</span><span>v{}</span><span class=\"hero-sep\" aria-hidden=\"true\">&middot;</span><span>Signed Release Active</span></div>",
+            html_escape(&data.facts.version)
         )
     } else {
         format!(
-            "<span class=\"status-pill status-pill--warn\">v{} &middot; Pre-GA Targets</span>",
+            "<div class=\"hero-badge\"><span class=\"beacon-dot\"></span><span>SHARBH</span><span class=\"hero-sep\" aria-hidden=\"true\">&middot;</span><span>PURE-RUST ADE</span><span class=\"hero-sep\" aria-hidden=\"true\">&middot;</span><span>v{} Pre-GA</span></div>",
             html_escape(&data.facts.version)
         )
     };
 
     let home = format!(
         "<section class=\"apple-hero\">\n\
-{}\
-<div class=\"hero-pills\"><span class=\"eyebrow\">SHARBH &middot; PURE-RUST ADE</span>{stage_badge}</div>\
+<img class=\"hero-mark\" src=\"{}\" alt=\"\" width=\"64\" height=\"64\">\
+{stage_badge}\
 <h1 class=\"clip-title\"><span class=\"gradient-text\">One Rust runtime for isolated code agents.</span></h1>\
 <p class=\"lead\">Memory-safe terminal multiplexer, GPU editor, OS sandbox, and Cedar policy gate in one workspace across six native surfaces.</p>\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">{} Launch Workspace {}</a>\
 <a class=\"btn\" href=\"#live-playground\">{} Try Containment Demos</a>\
 <a class=\"btn\" href=\"{}\">{} Read Architecture Docs</a>\
-<a class=\"btn\" href=\"{}\">Compare ADE Matrix</a>\
 </div>\
 <div class=\"apple-hero-stage forge-beam\"><div class=\"ade-stage\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
@@ -1450,7 +1482,7 @@ fn build_website(
 </section>\n\
 <section class=\"telemetry-rail\"><div class=\"rail-grid\">\
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Workspace Crates</span></div>\
-<div class=\"rail-cell\"><span class=\"rail-num\">0</span><span class=\"rail-lbl\">unsafe Blocks</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">6</span><span class=\"rail-lbl\">Native Surfaces</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Audited Tools</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Verified Papers</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{total_docs}</span><span class=\"rail-lbl\">Normative Docs</span></div>\
@@ -1462,7 +1494,7 @@ fn build_website(
 <div class=\"eyebrow\">FOUR-PLANE CONTAINMENT</div>\
 <h2>Four Isolated Planes, One Daemon</h2>\
 <p class=\"lead\">Sharbh separates untrusted tool execution from host credentials and workspace history. Scroll to inspect each plane from sandbox floor to native surface.</p>\
-<div class=\"game-meta\"><span class=\"status-pill status-pill--accent\">Plane 4 &middot; 6 Surfaces</span><span class=\"status-pill status-pill--info\">Plane 3 &middot; Blind E2EE Relay</span><span class=\"status-pill status-pill--warn\">Plane 2 &middot; srxd + CAS</span><span class=\"status-pill status-pill--ok\">Plane 1 &middot; Tier 1–3 LSM</span></div>\
+<div class=\"stack-pills\"><span class=\"status-pill status-pill--accent\">Plane 4 &middot; 6 Surfaces</span><span class=\"status-pill status-pill--info\">Plane 3 &middot; Blind E2EE Relay</span><span class=\"status-pill status-pill--warn\">Plane 2 &middot; srxd + CAS</span><span class=\"status-pill status-pill--ok\">Plane 1 &middot; Tier 1–3 LSM</span></div>\
 </div>\
 <div class=\"stack-scene\"><div class=\"stack-iso\">\
 <div class=\"stack-layer stack-l1\"><span class=\"stack-tag\">PLANE 01 &middot; SANDBOX</span><span class=\"stack-title\">MicroVM &middot; OS LSM &middot; CoW Worktree</span></div>\
@@ -1479,26 +1511,26 @@ fn build_website(
 <div class=\"eyebrow\">v0.1.0 CI EXIT BUDGETS (PRE-BINARY TARGETS)</div>\
 <p class=\"muted\">Pre-binary targets from <code>README.md</code> compared against Electron ADE idle baselines (741–2,397 MiB).</p>\
 <div class=\"bar-list\">\
-<div class=\"bar-row\"><span>srx-pty target (&lt;2%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--ok bar-w-3\"></div></div><span class=\"bar-num\">&lt;15 MB</span></div>\
-<div class=\"bar-row\"><span>srxd daemon (&lt;7%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--gold bar-w-9\"></div></div><span class=\"bar-num\">&lt;50 MB</span></div>\
+<div class=\"bar-row\"><span>srx-pty target (&lt;2%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--ok bar-w-3\"></div></div><span class=\"bar-num\">&lt;15 MiB</span></div>\
+<div class=\"bar-row\"><span>srxd daemon (&lt;7%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--gold bar-w-9\"></div></div><span class=\"bar-num\">&lt;50 MiB</span></div>\
 <div class=\"bar-row\"><span>srx-ui PSS (&le;24%)</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--info bar-w-24\"></div></div><span class=\"bar-num\">&le;180 MiB</span></div>\
 <div class=\"bar-row\"><span>Electron ADE baseline</span><div class=\"bar-track\"><div class=\"bar-fill bar-fill--danger bar-w-100\"></div></div><span class=\"bar-num\">741–2,397 MiB</span></div>\
 </div></div>\
 <div class=\"card span-6\">\
 <div class=\"eyebrow\">CLEAN-ROOM ECOSYSTEM AUDIT ({} TOOLS)</div>\
 {verdict_svg}\
-<div class=\"verdict-legend\">\
-<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--sup\"></span><strong>{}</strong> Supersede</a>\
-<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--fnd\"></span><strong>{}</strong> Foundation</a>\
-<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--int\"></span><strong>{}</strong> Interop</a>\
-<a class=\"legend-item\" href=\"{}\"><span class=\"legend-dot legend-dot--dis\"></span><strong>{}</strong> Disqualified</a>\
+<div class=\"audit-rows\">\
+<a class=\"audit-row\" href=\"{}\"><span class=\"audit-row-l\"><span class=\"legend-dot legend-dot--sup\"></span><span><strong>Supersede</strong> &mdash; Native Rust replacements</span></span><span class=\"audit-row-count\">{}</span></a>\
+<a class=\"audit-row\" href=\"{}\"><span class=\"audit-row-l\"><span class=\"legend-dot legend-dot--fnd\"></span><span><strong>Foundation</strong> &mdash; Permissive crates &amp; open specs</span></span><span class=\"audit-row-count\">{}</span></a>\
+<a class=\"audit-row\" href=\"{}\"><span class=\"audit-row-l\"><span class=\"legend-dot legend-dot--int\"></span><span><strong>Interop</strong> &mdash; Optional external targets</span></span><span class=\"audit-row-count\">{}</span></a>\
+<a class=\"audit-row\" href=\"{}\"><span class=\"audit-row-l\"><span class=\"legend-dot legend-dot--dis\"></span><span><strong>Disqualified</strong> &mdash; Clean-room study only</span></span><span class=\"audit-row-count\">{}</span></a>\
 </div></div>\
 </div>\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">BUILD MATURITY LEDGER</div><h2>Built Today vs. Spec &amp; Planned Capabilities</h2></div><a class=\"btn\" href=\"{}\">Release Roadmap {}</a></div>\
 <div class=\"table-scroll reveal-item\" tabindex=\"0\"><table><thead><tr><th>Capability</th><th>Status</th><th>Evidence / Target</th></tr></thead><tbody>\
-<tr><td>Pure-Rust workspace crates</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td>{} workspace crates in <code>Cargo.toml</code> with <code>#![forbid(unsafe_code)]</code></td></tr>\
+<tr><td>Pure-Rust workspace crates</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td>{} workspace crates in <code>Cargo.toml</code> (<code>unsafe_code = &quot;forbid&quot;</code> default; audited FFI/<code>-sys</code> quarantine)</td></tr>\
 <tr><td>Cedar policy gate &amp; baseline</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td><code>srx-policy</code> (<code>cedar-policy</code> v4) + verified <code>baseline.cedar</code> invariants</td></tr>\
-<tr><td>OS containment adapters</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td><code>srx-jail</code> and macOS Seatbelt profile enforcement</td></tr>\
+<tr><td>OS containment adapters</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td><code>srx-sandbox</code> and <code>srx-sandbox-sys</code> (Linux Landlock/seccomp and macOS Seatbelt)</td></tr>\
 <tr><td>Clean-room audit &amp; docs SSG</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td>{} tool dossiers, {} verified papers, 0 B JS / WASM portal</td></tr>\
 <tr><td>Tier 1 microVM sandbox</td><td><span class=\"status-pill status-pill--info\">Planned</span></td><td><code>v0.1.0</code> exit gate (Linux/macOS microVM driver)</td></tr>\
 <tr><td>Signed multi-OS binaries</td><td><span class=\"status-pill status-pill--warn\">Pre-GA</span></td><td><code>v0.1.0</code> signed installers with <code>SHA256SUMS.sig</code></td></tr>\
@@ -1519,21 +1551,14 @@ fn build_website(
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
 <pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">git clone https://github.com/SharbhDev/sharbh.git &amp;&amp; cd sharbh</span></span>\n\
 <span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask docs check &amp;&amp; cargo test -p srx-policy</span></span></code></pre></div>\
-<div class=\"btn-row\">\
-<a class=\"btn\" href=\"{}\">Roadmap</a>\
-<a class=\"btn\" href=\"{}\">Docs Hub</a>\
-<a class=\"btn\" href=\"{}\">Learn Tracks</a>\
-<a class=\"btn\" href=\"{}\">Brand Studio</a>\
-<a class=\"btn\" href=\"{}\">RSS Changelog</a>\
-</div></div>\n\
+</div>\n\
 </section>\n",
-        render_hero_crest_svg(),
+        resolver.asset("brand/mark.svg"),
         icon("terminal"),
         icon("external-link"),
         icon("zap"),
         resolver.href("/docs/"),
         icon("book-open"),
-        resolver.href("/matrix/"),
         render_workspace_verify_panel(),
         themed_svg_pair(
             resolver,
@@ -1577,11 +1602,6 @@ fn build_website(
         icon("arrow-right"),
         render_home_micro_playground(&|r| resolver.href(r)),
         icon("arrow-right"),
-        resolver.href("/roadmap/"),
-        resolver.href("/docs/"),
-        resolver.href("/learn/"),
-        resolver.href("/brand/"),
-        resolver.href("/rss.xml"),
     );
     insert(
         "/",
@@ -1670,6 +1690,7 @@ fn build_website(
         "<h1>Six Native Surfaces and Security Boundary</h1>\n\
 <p class=\"lead\">Every surface speaks to user-owned <code>srxd</code> over typed IPC. Unauthenticated static websites never connect to <code>srxd</code> or mount <code>/r/</code>.</p>\n\
 <div class=\"topo-wrap\">{}</div>\n\
+<p class=\"muted topo-scroll-hint\">Scroll horizontally to trace all six surface conduits.</p>\n\
 <div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">{} Launch app.sharbh.dev {}</a><a class=\"btn\" href=\"{}\">Read Surfaces Spec {}</a></div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Surface</th><th>Transport</th><th>Isolation</th></tr></thead><tbody>\n\
 <tr><td>CLI and TUI</td><td>Local UDS / Named Pipe</td><td>OS user boundary</td></tr>\n\
@@ -1747,10 +1768,28 @@ fn build_website(
                 "Pre-GA Status"
             };
             format!(
-                "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>{stage_label}:</strong> Current repository version is <code>v{}</code>. Verified multi-OS release installers activate when a signed release manifest publishes.</div>\n\
-<p class=\"prose\">Inspect the authorized SSH release signing key in <a href=\"https://github.com/SharbhDev/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>.</p>\n\
+                "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>{stage_label}:</strong> Current repository version is <code>v{}</code> ({} workspace crates). Signed multi-OS installers activate when a verified release manifest publishes.</div>\n\
+<h2>Build From Source</h2>\n\
+<p class=\"prose\">Compile the CLI and daemon directly with stable Rust (no Node/npm toolchain):</p>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">git clone https://github.com/SharbhDev/sharbh.git &amp;&amp; cd sharbh</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">cargo build --release -p srx -p srxd</span></span></code></pre></div>\n\
+<h2>Planned Signed Release Targets (<code>v0.1.0</code>)</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Platform</th><th>Target Triple</th><th>Format</th><th>Verification</th></tr></thead><tbody>\
+<tr><td>macOS (Apple Silicon)</td><td><code>aarch64-apple-darwin</code></td><td><code>tar.gz</code> / DMG</td><td>SHA-256 + SSHSIG</td></tr>\
+<tr><td>macOS (Intel)</td><td><code>x86_64-apple-darwin</code></td><td><code>tar.gz</code> / DMG</td><td>SHA-256 + SSHSIG</td></tr>\
+<tr><td>Linux (x86_64)</td><td><code>x86_64-unknown-linux-gnu</code></td><td><code>tar.gz</code></td><td>SHA-256 + SSHSIG</td></tr>\
+<tr><td>Linux (ARM64)</td><td><code>aarch64-unknown-linux-gnu</code></td><td><code>tar.gz</code></td><td>SHA-256 + SSHSIG</td></tr>\
+<tr><td>Windows (x86_64)</td><td><code>x86_64-pc-windows-msvc</code></td><td><code>zip</code> / MSI</td><td>SHA-256 + SSHSIG</td></tr>\
+</tbody></table></div>\n\
+<h2>Verify Signatures</h2>\n\
+<p class=\"prose\">Download <code>SHA256SUMS</code>, <code>SHA256SUMS.sig</code>, and <a href=\"https://github.com/SharbhDev/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>, then run:</p>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">sha256sum -c SHA256SUMS</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
 <p><a class=\"btn\" href=\"{}\">View Release Roadmap {}</a></p>\n",
                 html_escape(&data.facts.version),
+                data.workspace_crate_count,
                 resolver.href("/roadmap/"),
                 icon("arrow-right")
             )
