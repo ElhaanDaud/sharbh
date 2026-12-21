@@ -1,12 +1,13 @@
 use crate::issue::resolve_target_repo;
 use crate::json::{JsonValue, parse_json};
-use crate::lock::now_epoch_secs;
+use crate::lock::{now_epoch_secs, reject_if_symlink_or_nonfile};
 use crate::worktree::git_output;
 use std::env;
-use std::fs;
+use std::fmt::Write as _;
+use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 pub const BUG_SCHEMA: &str = "sharbh.report/v1";
 pub const FEATURE_SCHEMA: &str = "sharbh.feature/v1";
@@ -39,37 +40,182 @@ pub struct ValidatedReport {
     pub warnings: Vec<String>,
 }
 
-/// Compute lowercase SHA-256 hex digest using host OS tools (`shasum` or `sha256sum`).
-pub fn sha256_hex(data: &[u8]) -> Result<String, String> {
-    for (prog, args) in [("shasum", &["-a", "256"][..]), ("sha256sum", &[][..])] {
-        let mut child = match Command::new(prog)
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-        {
-            Ok(c) => c,
-            Err(_) => continue,
-        };
-        if let Some(mut stdin) = child.stdin.take()
-            && stdin.write_all(data).is_err()
-        {
-            continue;
-        }
-        let Ok(out) = child.wait_with_output() else {
-            continue;
-        };
-        if !out.status.success() {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&out.stdout);
-        let hex = text.split_whitespace().next().unwrap_or("");
-        if hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return Ok(hex.to_ascii_lowercase());
-        }
+const SHA256_H: [u32; 8] = [
+    0x6a09_e667,
+    0xbb67_ae85,
+    0x3c6e_f372,
+    0xa54f_f53a,
+    0x510e_527f,
+    0x9b05_688c,
+    0x1f83_d9ab,
+    0x5be0_cd19,
+];
+
+const SHA256_K: [u32; 64] = [
+    0x428a_2f98,
+    0x7137_4491,
+    0xb5c0_fbcf,
+    0xe9b5_dba5,
+    0x3956_c25b,
+    0x59f1_11f1,
+    0x923f_82a4,
+    0xab1c_5ed5,
+    0xd807_aa98,
+    0x1283_5b01,
+    0x2431_85be,
+    0x550c_7dc3,
+    0x72be_5d74,
+    0x80de_b1fe,
+    0x9bdc_06a7,
+    0xc19b_f174,
+    0xe49b_69c1,
+    0xefbe_4786,
+    0x0fc1_9dc6,
+    0x240c_a1cc,
+    0x2de9_2c6f,
+    0x4a74_84aa,
+    0x5cb0_a9dc,
+    0x76f9_88da,
+    0x983e_5152,
+    0xa831_c66d,
+    0xb003_27c8,
+    0xbf59_7fc7,
+    0xc6e0_0bf3,
+    0xd5a7_9147,
+    0x06ca_6351,
+    0x1429_2967,
+    0x27b7_0a85,
+    0x2e1b_2138,
+    0x4d2c_6dfc,
+    0x5338_0d13,
+    0x650a_7354,
+    0x766a_0abb,
+    0x81c2_c92e,
+    0x9272_2c85,
+    0xa2bf_e8a1,
+    0xa81a_664b,
+    0xc24b_8b70,
+    0xc76c_51a3,
+    0xd192_e819,
+    0xd699_0624,
+    0xf40e_3585,
+    0x106a_a070,
+    0x19a4_c116,
+    0x1e37_6c08,
+    0x2748_774c,
+    0x34b0_bcb5,
+    0x391c_0cb3,
+    0x4ed8_aa4a,
+    0x5b9c_ca4f,
+    0x682e_6ff3,
+    0x748f_82ee,
+    0x78a5_636f,
+    0x84c8_7814,
+    0x8cc7_0208,
+    0x90be_fffa,
+    0xa450_6ceb,
+    0xbef9_a3f7,
+    0xc671_78f2,
+];
+
+fn sha256_compress(state: &mut [u32; 8], block: &[u8; 64]) {
+    let mut w = [0u32; 64];
+    for (idx, word) in block.as_chunks::<4>().0.iter().enumerate() {
+        w[idx] = u32::from_be_bytes(*word);
     }
-    Err("SHA-256 tool not found. Install shasum or sha256sum.".to_owned())
+    for i in 16..64 {
+        let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+        let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16]
+            .wrapping_add(s0)
+            .wrapping_add(w[i - 7])
+            .wrapping_add(s1);
+    }
+    let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
+    for i in 0..64 {
+        let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+        let ch = (e & f) ^ ((!e) & g);
+        let temp1 = h
+            .wrapping_add(s1)
+            .wrapping_add(ch)
+            .wrapping_add(SHA256_K[i])
+            .wrapping_add(w[i]);
+        let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+        let maj = (a & b) ^ (a & c) ^ (b & c);
+        let temp2 = s0.wrapping_add(maj);
+
+        h = g;
+        g = f;
+        f = e;
+        e = d.wrapping_add(temp1);
+        d = c;
+        c = b;
+        b = a;
+        a = temp1.wrapping_add(temp2);
+    }
+    state[0] = state[0].wrapping_add(a);
+    state[1] = state[1].wrapping_add(b);
+    state[2] = state[2].wrapping_add(c);
+    state[3] = state[3].wrapping_add(d);
+    state[4] = state[4].wrapping_add(e);
+    state[5] = state[5].wrapping_add(f);
+    state[6] = state[6].wrapping_add(g);
+    state[7] = state[7].wrapping_add(h);
+}
+
+/// Compute lowercase FIPS 180-4 SHA-256 hex digest in pure Rust with zero subprocesses.
+pub fn sha256_hex(data: &[u8]) -> Result<String, String> {
+    let mut state = SHA256_H;
+    let (blocks, tail) = data.as_chunks::<64>();
+    for block in blocks {
+        sha256_compress(&mut state, block);
+    }
+
+    let bit_len = (data.len() as u128).wrapping_mul(8) as u64;
+    let mut last = [0u8; 64];
+    last[..tail.len()].copy_from_slice(tail);
+    last[tail.len()] = 0x80;
+    if tail.len() >= 56 {
+        sha256_compress(&mut state, &last);
+        last = [0u8; 64];
+    }
+    last[56..64].copy_from_slice(&bit_len.to_be_bytes());
+    sha256_compress(&mut state, &last);
+
+    let mut hex = String::with_capacity(64);
+    for word in state {
+        let _ = write!(&mut hex, "{word:08x}");
+    }
+    Ok(hex)
+}
+
+fn is_left_secret_boundary(bytes: &[u8], pos: usize, allow_prev_hyphen: bool) -> bool {
+    if pos == 0 {
+        return true;
+    }
+    let prev = bytes[pos - 1];
+    if prev.is_ascii_alphanumeric() || prev == b'_' {
+        return false;
+    }
+    if !allow_prev_hyphen && prev == b'-' {
+        return false;
+    }
+    true
+}
+
+fn has_bounded_prefix(text: &str, prefix: &str, allow_prev_hyphen: bool) -> bool {
+    let bytes = text.as_bytes();
+    let mut start = 0usize;
+    while let Some(rel) = text[start..].find(prefix) {
+        let abs = start + rel;
+        let tail = &text[abs + prefix.len()..];
+        let has_value = tail.chars().next().is_some_and(|c| !c.is_whitespace());
+        if has_value && is_left_secret_boundary(bytes, abs, allow_prev_hyphen) {
+            return true;
+        }
+        start = abs + prefix.len();
+    }
+    false
 }
 
 /// Scan text for secret tokens, private keys, credential assignments, and private email addresses.
@@ -80,12 +226,13 @@ pub fn scan_secret_residue(text: &str) -> Vec<String> {
         hits.push("PEM private key block detected".to_owned());
     }
 
-    // AWS access key IDs (AKIA + 16 uppercase alnum).
+    // AWS access key IDs (AKIA / ASIA + 16 uppercase alnum).
     let bytes = text.as_bytes();
     let mut i = 0;
     while i + 20 <= bytes.len() {
-        if &bytes[i..i + 4] == b"AKIA"
-            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric())
+        let tag = &bytes[i..i + 4];
+        if (tag == b"AKIA" || tag == b"ASIA")
+            && is_left_secret_boundary(bytes, i, false)
             && bytes[i + 4..i + 20]
                 .iter()
                 .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
@@ -96,19 +243,26 @@ pub fn scan_secret_residue(text: &str) -> Vec<String> {
         i += 1;
     }
 
-    for (prefix, label) in [
-        ("ghp_", "GitHub personal access token"),
-        ("gho_", "GitHub OAuth token"),
-        ("ghu_", "GitHub user-to-server token"),
-        ("ghs_", "GitHub server-to-server token"),
-        ("github_pat_", "GitHub fine-grained token"),
-        ("sk-ant-", "Anthropic API key"),
-        ("sk-proj-", "OpenAI project API key"),
-        ("sk-live-", "Live secret key"),
-        ("xoxb-", "Slack bot token"),
-        ("xoxp-", "Slack user token"),
+    for (prefix, label, allow_prev_hyphen) in [
+        ("ghp_", "GitHub personal access token", false),
+        ("gho_", "GitHub OAuth token", false),
+        ("ghu_", "GitHub user-to-server token", false),
+        ("ghs_", "GitHub server-to-server token", false),
+        ("ghr_", "GitHub refresh token", false),
+        ("github_pat_", "GitHub fine-grained token", false),
+        ("sk-ant-", "Anthropic API key", false),
+        ("sk-proj-", "OpenAI project API key", false),
+        ("sk-live-", "Live secret key", false),
+        ("sk_live_", "Stripe live secret key", false),
+        ("rk_live_", "Stripe live restricted key", false),
+        ("xoxb-", "Slack bot token", false),
+        ("xoxp-", "Slack user token", false),
+        ("xoxa-", "Slack app token", false),
+        ("xoxs-", "Slack legacy token", false),
+        ("SRX-PQC-SK1:", "Sharbh PQC private key", true),
+        ("SRX-PQC-WRAP1:", "Sharbh PQC wrapped key", true),
     ] {
-        if text.contains(prefix) {
+        if has_bounded_prefix(text, prefix, allow_prev_hyphen) {
             hits.push(format!("{label} prefix '{prefix}' detected"));
         }
     }
@@ -688,15 +842,25 @@ pub fn file_report(
     }
 
     if let Some(out_path) = offline_out {
+        if let Ok(meta) = fs::symlink_metadata(out_path)
+            && meta.file_type().is_symlink()
+        {
+            return Err(format!(
+                "offline output path {} must not be a symlink",
+                out_path.display()
+            ));
+        }
         let short = &report.body_sha256[..12];
         let (md_path, json_path) = if out_path.extension().and_then(|e| e.to_str()) == Some("md") {
             let parent = out_path.parent().unwrap_or_else(|| Path::new("."));
             if !parent.as_os_str().is_empty() {
+                reject_symlink_dir(parent)?;
                 fs::create_dir_all(parent)
                     .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
             }
             (out_path.to_path_buf(), out_path.with_extension("json"))
         } else {
+            reject_symlink_dir(out_path)?;
             fs::create_dir_all(out_path)
                 .map_err(|e| format!("failed to create {}: {e}", out_path.display()))?;
             (
@@ -705,10 +869,8 @@ pub fn file_report(
             )
         };
         let md_full = format!("# {}\n\n{}", report.title, report.rendered_body);
-        fs::write(&md_path, md_full)
-            .map_err(|e| format!("failed to write {}: {e}", md_path.display()))?;
-        fs::write(&json_path, validated_to_json(&report))
-            .map_err(|e| format!("failed to write {}: {e}", json_path.display()))?;
+        write_regular_nofollow(&md_path, md_full.as_bytes())?;
+        write_regular_nofollow(&json_path, validated_to_json(&report).as_bytes())?;
         return Ok(format!(
             "OK: wrote offline sanitized bundle:\n  markdown: {}\n  json: {}\n  body_sha256: {}",
             md_path.display(),
@@ -798,4 +960,50 @@ pub fn file_report(
         "OK: filed {} issue ({url}) body_sha256={}",
         report.kind, report.body_sha256
     ))
+}
+
+fn reject_symlink_dir(path: &Path) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "directory {} must not be a symlink",
+                path.display()
+            ));
+        }
+        if !meta.file_type().is_dir() {
+            return Err(format!("path {} is not a directory", path.display()));
+        }
+    }
+    Ok(())
+}
+
+fn write_regular_nofollow(path: &Path, data: &[u8]) -> Result<(), String> {
+    reject_if_symlink_or_nonfile(path)?;
+    #[cfg(unix)]
+    let mut file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .custom_flags(crate::lock::unix_o_nofollow())
+            .open(path)
+            .map_err(|e| format!("failed to open {}: {e}", path.display()))?
+    };
+    #[cfg(not(unix))]
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(path)
+        .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("path {} must be a regular file", path.display()));
+    }
+    file.write_all(data)
+        .map_err(|e| format!("failed to write {}: {e}", path.display()))
 }

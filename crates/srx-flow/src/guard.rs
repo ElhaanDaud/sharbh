@@ -26,12 +26,25 @@ const IDENTITY_OVERRIDE_CONFIG_KEYS: &[&str] = &[
 pub fn redact_secrets(input: &str) -> String {
     const PREFIXES: &[(&str, &str)] = &[
         ("Bearer ", "Bearer [REDACTED]"),
+        ("SRX-PQC-WRAP1:", "SRX-PQC-WRAP1:[REDACTED]"),
+        ("SRX-PQC-SK1:", "SRX-PQC-SK1:[REDACTED]"),
         ("github_pat_", "github_pat_[REDACTED]"),
+        ("sk-proj-", "sk-proj-[REDACTED]"),
+        ("sk-ant-", "sk-ant-[REDACTED]"),
+        ("sk_live_", "sk_live_[REDACTED]"),
+        ("rk_live_", "rk_live_[REDACTED]"),
         ("ghp_", "ghp_[REDACTED]"),
         ("gho_", "gho_[REDACTED]"),
-        ("sk-ant-", "sk-ant-[REDACTED]"),
-        ("sk-", "sk-[REDACTED]"),
+        ("ghs_", "ghs_[REDACTED]"),
+        ("ghu_", "ghu_[REDACTED]"),
+        ("ghr_", "ghr_[REDACTED]"),
+        ("xoxb-", "xoxb-[REDACTED]"),
+        ("xoxp-", "xoxp-[REDACTED]"),
+        ("xoxa-", "xoxa-[REDACTED]"),
+        ("xoxs-", "xoxs-[REDACTED]"),
         ("AKIA", "AKIA[REDACTED]"),
+        ("ASIA", "ASIA[REDACTED]"),
+        ("sk-", "sk-[REDACTED]"),
     ];
 
     let mut out = String::with_capacity(input.len());

@@ -13,11 +13,11 @@ use srx_flow::queue::{
     check_dependency_lane, enqueue, promote_manifest, status_summary, step_queue,
 };
 use srx_flow::report::{
-    file_report, prepare_report, report_schema, validate_report, validated_to_json,
+    MAX_INPUT_BYTES, file_report, prepare_report, report_schema, validate_report, validated_to_json,
 };
 use srx_flow::worktree::{cleanup_worktree, list_worktrees, start_worktree, sweep_worktrees};
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
 use std::io::{self, Read as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -423,10 +423,7 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
                 }
                 i += 1;
             }
-            let mut stdin_text = String::new();
-            io::stdin()
-                .read_to_string(&mut stdin_text)
-                .map_err(|e| format!("failed to read stdin: {e}"))?;
+            let stdin_text = read_capped_stdin(MAX_INPUT_BYTES, "hook stdin")?;
             check_pre_push(&repo, &stdin_text)?;
             Ok(ExitCode::SUCCESS)
         }
@@ -437,10 +434,7 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
             if args.len() > 1 {
                 return Err(format!("unknown argument: {}", args[1]));
             }
-            let mut stdin_text = String::new();
-            io::stdin()
-                .read_to_string(&mut stdin_text)
-                .map_err(|e| format!("failed to read stdin: {e}"))?;
+            let stdin_text = read_capped_stdin(MAX_INPUT_BYTES, "hook stdin")?;
             check_ref_transaction(phase, &stdin_text)?;
             Ok(ExitCode::SUCCESS)
         }
@@ -461,15 +455,115 @@ fn dispatch(cmd: &str, args: &[String]) -> Result<ExitCode, String> {
     }
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nofollow() -> i32 {
+    0x0100
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    any(target_arch = "aarch64", target_arch = "arm")
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o100000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o400000
+}
+
+fn read_capped_stdin(max_bytes: usize, label: &str) -> Result<String, String> {
+    let mut buf = Vec::new();
+    let cap = (max_bytes as u64).saturating_add(1);
+    io::stdin()
+        .take(cap)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("failed to read {label}: {e}"))?;
+    if buf.len() > max_bytes {
+        return Err(format!("{label} exceeds MAX_INPUT_BYTES ({max_bytes})"));
+    }
+    String::from_utf8(buf).map_err(|e| format!("{label} is not valid UTF-8: {e}"))
+}
+
 fn read_input_json(file: Option<&PathBuf>) -> Result<String, String> {
     if let Some(path) = file {
-        fs::read_to_string(path).map_err(|e| format!("failed to read {}: {e}", path.display()))
+        let meta = fs::symlink_metadata(path)
+            .map_err(|e| format!("failed to inspect {}: {e}", path.display()))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(format!(
+                "input path {} must be a regular non-symlink file",
+                path.display()
+            ));
+        }
+        #[cfg(unix)]
+        let file = {
+            use std::os::unix::fs::OpenOptionsExt;
+            OpenOptions::new()
+                .read(true)
+                .custom_flags(unix_o_nofollow())
+                .open(path)
+                .map_err(|e| format!("failed to open {}: {e}", path.display()))?
+        };
+        #[cfg(not(unix))]
+        let file = OpenOptions::new()
+            .read(true)
+            .open(path)
+            .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+        let opened_meta = file
+            .metadata()
+            .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+        if !opened_meta.file_type().is_file() {
+            return Err(format!(
+                "input path {} must be a regular non-symlink file",
+                path.display()
+            ));
+        }
+        if opened_meta.len() > MAX_INPUT_BYTES as u64 {
+            return Err(format!(
+                "report JSON exceeds MAX_INPUT_BYTES ({MAX_INPUT_BYTES})"
+            ));
+        }
+        let mut buf = Vec::new();
+        let cap = (MAX_INPUT_BYTES as u64).saturating_add(1);
+        file.take(cap)
+            .read_to_end(&mut buf)
+            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        if buf.len() > MAX_INPUT_BYTES {
+            return Err(format!(
+                "report JSON exceeds MAX_INPUT_BYTES ({MAX_INPUT_BYTES})"
+            ));
+        }
+        String::from_utf8(buf)
+            .map_err(|e| format!("failed to decode {} as UTF-8: {e}", path.display()))
     } else {
-        let mut buf = String::new();
-        io::stdin()
-            .read_to_string(&mut buf)
-            .map_err(|e| format!("failed to read stdin: {e}"))?;
-        Ok(buf)
+        read_capped_stdin(MAX_INPUT_BYTES, "report stdin")
     }
 }
 
