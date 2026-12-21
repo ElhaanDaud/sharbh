@@ -13,6 +13,8 @@ pub const MAX_TAR_EXTRACT_ENTRIES: usize = 10_000;
 pub const MAX_TAR_EXTRACT_BYTES: u64 = 256 * 1024 * 1024;
 /// Maximum PAX extended header `path=` length in bytes (`FF-010`).
 pub const MAX_PAX_PATH_BYTES: usize = 4_096;
+/// Maximum byte length accepted for a single PAX extended header payload (`FF-010`).
+pub const MAX_PAX_PAYLOAD_BYTES: usize = 64 * 1024;
 
 /// Summary returned by safe tar extraction (`FF-010`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -309,6 +311,11 @@ fn format_pax_path_record(path: &str) -> String {
 }
 
 fn parse_pax_path(payload: &[u8]) -> Result<Option<String>, SysError> {
+    if payload.len() > MAX_PAX_PAYLOAD_BYTES {
+        return Err(SysError::Io(format!(
+            "PAX header payload exceeds {MAX_PAX_PAYLOAD_BYTES} bytes"
+        )));
+    }
     let text = std::str::from_utf8(payload)
         .map_err(|_| SysError::Io("PAX header is not valid UTF-8".to_owned()))?;
     let mut pos = 0usize;
@@ -316,25 +323,40 @@ fn parse_pax_path(payload: &[u8]) -> Result<Option<String>, SysError> {
     while pos < text.len() {
         let rest = &text[pos..];
         let Some(space_rel) = rest.find(' ') else {
-            break;
+            return Err(SysError::Io(
+                "malformed PAX record: missing space".to_owned(),
+            ));
         };
         let rec_len = rest[..space_rel]
             .parse::<usize>()
             .map_err(|_| SysError::Io("invalid PAX record length".to_owned()))?;
-        if rec_len == 0 || pos.saturating_add(rec_len) > text.len() {
-            return Err(SysError::Io("truncated PAX record".to_owned()));
+        let next_pos = pos
+            .checked_add(rec_len)
+            .ok_or_else(|| SysError::Io("PAX record length overflow".to_owned()))?;
+        if rec_len <= space_rel + 1 || next_pos > text.len() || !rest.is_char_boundary(rec_len) {
+            return Err(SysError::Io("malformed or truncated PAX record".to_owned()));
         }
-        let kv = &rest[space_rel + 1..rec_len];
-        let kv = kv.strip_suffix('\n').unwrap_or(kv);
+        let record = &rest[..rec_len];
+        if !record.ends_with('\n') {
+            return Err(SysError::Io(
+                "malformed PAX record: missing trailing newline".to_owned(),
+            ));
+        }
+        let kv = &rest[space_rel + 1..rec_len - 1];
+        if kv.starts_with("linkpath=") || kv.starts_with("size=") {
+            return Err(SysError::PathTraversal(
+                "disallowed PAX override key rejected".to_owned(),
+            ));
+        }
         if let Some(p) = kv.strip_prefix("path=") {
-            if p.len() > MAX_PAX_PATH_BYTES {
+            if p.is_empty() || p.len() > MAX_PAX_PATH_BYTES {
                 return Err(SysError::PathTraversal(
-                    "PAX path exceeds maximum allowed length".to_owned(),
+                    "PAX path length is empty or exceeds maximum allowed length".to_owned(),
                 ));
             }
             found = Some(p.to_owned());
         }
-        pos += rec_len;
+        pos = next_pos;
     }
     Ok(found)
 }
@@ -380,7 +402,113 @@ fn validate_extract_rel_path(raw: &str) -> Result<String, SysError> {
             "empty normalized tar path rejected: {raw}"
         )));
     }
+    if parts.len() > MAX_TAR_DEPTH {
+        return Err(SysError::PathTraversal(format!(
+            "tar path depth exceeds maximum of {MAX_TAR_DEPTH}: {raw}"
+        )));
+    }
     Ok(parts.join("/"))
+}
+
+#[cfg(target_os = "macos")]
+fn is_system_root_symlink(path: &Path) -> bool {
+    matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_system_root_symlink(_path: &Path) -> bool {
+    false
+}
+
+fn check_dst_ancestors_no_symlink(dst_dir: &Path) -> Result<(), SysError> {
+    for anc in dst_dir.ancestors() {
+        if anc.as_os_str().is_empty() || is_system_root_symlink(anc) {
+            continue;
+        }
+        match fs::symlink_metadata(anc) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
+                return Err(SysError::PathTraversal(format!(
+                    "extract destination ancestor is a symlink or non-directory: {}",
+                    anc.display()
+                )));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(SysError::Io(format!(
+                    "stat extract destination {}: {e}",
+                    anc.display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn create_dir_under_confined(confined: &ConfinedDir, rel: &str) -> Result<(), SysError> {
+    #[cfg(unix)]
+    {
+        use rustix::fs::{Mode, OFlags, mkdirat, openat};
+        let mut dir_fd = openat(
+            rustix::fs::CWD,
+            confined.as_path(),
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(|e| SysError::PathTraversal(format!("open extract root failed: {e}")))?;
+        for seg in rel.split('/') {
+            match mkdirat(&dir_fd, seg, Mode::from_bits_truncate(0o755)) {
+                Ok(()) | Err(rustix::io::Errno::EXIST) => {}
+                Err(e) => {
+                    return Err(SysError::Io(format!(
+                        "create extracted dir segment `{seg}` in `{rel}`: {e}"
+                    )));
+                }
+            }
+            dir_fd = openat(
+                &dir_fd,
+                seg,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(|e| {
+                if matches!(e, rustix::io::Errno::LOOP | rustix::io::Errno::NOTDIR) {
+                    SysError::PathTraversal(format!(
+                        "pre-existing symlink or non-dir rejected during extract: {rel}"
+                    ))
+                } else {
+                    SysError::Io(format!(
+                        "open extracted dir segment `{seg}` in `{rel}`: {e}"
+                    ))
+                }
+            })?;
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        let mut target = confined.as_path().to_path_buf();
+        for seg in rel.split('/') {
+            target.push(seg);
+            match fs::symlink_metadata(&target) {
+                Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
+                    return Err(SysError::PathTraversal(format!(
+                        "pre-existing symlink or non-dir rejected during extract: {rel}"
+                    )));
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    fs::create_dir(&target).map_err(|err| {
+                        SysError::Io(format!("create extracted dir {rel}: {err}"))
+                    })?;
+                }
+                Err(e) => {
+                    return Err(SysError::Io(format!("stat extracted dir {rel}: {e}")));
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 fn read_archive_nofollow(archive_path: &Path) -> Result<Vec<u8>, SysError> {
@@ -426,6 +554,15 @@ fn read_archive_nofollow(archive_path: &Path) -> Result<Vec<u8>, SysError> {
             }
         })?;
         let mut f = File::from(fd);
+        let opened_meta = f
+            .metadata()
+            .map_err(|e| SysError::Io(format!("stat opened tar archive: {e}")))?;
+        if !opened_meta.file_type().is_file() {
+            return Err(SysError::PathTraversal(format!(
+                "tar archive is not a regular file: {}",
+                archive_path.display()
+            )));
+        }
         let mut buf = Vec::new();
         (&mut f)
             .take(MAX_TAR_EXTRACT_BYTES.saturating_add(1))
@@ -473,6 +610,7 @@ impl DeterministicTarArchive {
         tar_bytes: &[u8],
         dst_dir: &Path,
     ) -> Result<TarExtractReport, SysError> {
+        check_dst_ancestors_no_symlink(dst_dir)?;
         fs::create_dir_all(dst_dir)
             .map_err(|e| SysError::Io(format!("create extract dst dir failed: {e}")))?;
         let confined = ConfinedDir::open(dst_dir)?;
@@ -528,14 +666,18 @@ impl DeterministicTarArchive {
             pos = next_pos;
 
             let typeflag = hdr[156];
-            if typeflag == b'x' {
-                pending_pax_path = parse_pax_path(payload)?;
-                continue;
-            }
-
             entries_seen = entries_seen.saturating_add(1);
             if entries_seen > MAX_TAR_EXTRACT_ENTRIES {
                 return Err(SysError::Io("tar entry count exceeds cap".to_owned()));
+            }
+            if typeflag == b'x' {
+                if pending_pax_path.is_some() {
+                    return Err(SysError::Io(
+                        "consecutive PAX extended headers rejected".to_owned(),
+                    ));
+                }
+                pending_pax_path = parse_pax_path(payload)?;
+                continue;
             }
 
             let raw_name = match pending_pax_path.take() {
@@ -581,23 +723,13 @@ impl DeterministicTarArchive {
                     files_extracted += 1;
                 }
                 b'5' => {
-                    let rel = validate_extract_rel_path(raw_name.trim_end_matches('/'))?;
-                    let mut target = confined.as_path().to_path_buf();
-                    for seg in rel.split('/') {
-                        target.push(seg);
-                        if let Ok(meta) = fs::symlink_metadata(&target)
-                            && meta.file_type().is_symlink()
-                        {
-                            return Err(SysError::PathTraversal(format!(
-                                "pre-existing symlink dir rejected during extract: {rel}"
-                            )));
-                        }
-                        if !target.exists() {
-                            fs::create_dir(&target).map_err(|e| {
-                                SysError::Io(format!("create extracted dir {rel}: {e}"))
-                            })?;
-                        }
+                    if size != 0 {
+                        return Err(SysError::Io(
+                            "tar directory entry must have zero payload size".to_owned(),
+                        ));
                     }
+                    let rel = validate_extract_rel_path(raw_name.trim_end_matches('/'))?;
+                    create_dir_under_confined(&confined, &rel)?;
                 }
                 b'2' | b'1' => {
                     return Err(SysError::PathTraversal(format!(
@@ -611,6 +743,11 @@ impl DeterministicTarArchive {
                     )));
                 }
             }
+        }
+        if pending_pax_path.is_some() {
+            return Err(SysError::Io(
+                "dangling PAX extended header without target entry".to_owned(),
+            ));
         }
 
         Ok(TarExtractReport {

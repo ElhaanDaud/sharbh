@@ -356,3 +356,128 @@ fn tar_pax_roundtrip_and_safe_extract_guards() {
     let _ = fs::remove_dir_all(&out);
     let _ = fs::remove_dir_all(&dst);
 }
+
+fn raw_tar_entry_no_eof(name: &str, typeflag: u8, payload: &[u8]) -> Vec<u8> {
+    let mut hdr = [0u8; 512];
+    hdr[0..name.len()].copy_from_slice(name.as_bytes());
+    hdr[100..108].copy_from_slice(b"0000644\0");
+    hdr[108..116].copy_from_slice(b"0000000\0");
+    hdr[116..124].copy_from_slice(b"0000000\0");
+    hdr[124..136].copy_from_slice(format!("{:011o}\0", payload.len()).as_bytes());
+    hdr[136..148].copy_from_slice(b"00000000000\0");
+    hdr[148..156].fill(b' ');
+    hdr[156] = typeflag;
+    hdr[257..263].copy_from_slice(b"ustar\0");
+    hdr[263..265].copy_from_slice(b"00");
+    let sum: u32 = hdr.iter().map(|b| u32::from(*b)).sum();
+    hdr[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    let mut out = Vec::from(hdr);
+    out.extend_from_slice(payload);
+    let pad = (512 - (payload.len() % 512)) % 512;
+    out.resize(out.len() + pad, 0);
+    out
+}
+
+#[test]
+fn tar_extract_rejects_malformed_pax_deep_paths_and_dir_collisions() {
+    let out = temp_dir("pax-hard-out");
+    let dst = temp_dir("pax-hard-dst");
+
+    // Malformed PAX payloads return errors instead of panicking.
+    for bad_pax in [
+        b"1 path=a\n".as_slice(),
+        b"10 path=\xC3\xA9\n".as_slice(),
+        b"garbage_no_space".as_slice(),
+        b"10 path=ab".as_slice(),
+        b"16 linkpath=x/y\n".as_slice(),
+        b"11 size=99\n".as_slice(),
+    ] {
+        let mut tar = raw_tar_entry_no_eof("PaxHeaders.0/bad", b'x', bad_pax);
+        tar.extend_from_slice(&raw_tar_entry("safe.txt", b'0', b"ok"));
+        assert!(
+            DeterministicTarArchive::extract_safe_bytes(&tar, &dst).is_err(),
+            "expected error for malformed PAX payload: {:?}",
+            String::from_utf8_lossy(bad_pax)
+        );
+    }
+
+    // Consecutive PAX headers are rejected.
+    let mut consec = raw_tar_entry_no_eof("PaxHeaders.0/a", b'x', b"10 path=a\n");
+    consec.extend_from_slice(&raw_tar_entry_no_eof(
+        "PaxHeaders.0/b",
+        b'x',
+        b"10 path=b\n",
+    ));
+    consec.extend_from_slice(&raw_tar_entry("b", b'0', b"x"));
+    assert!(DeterministicTarArchive::extract_safe_bytes(&consec, &dst).is_err());
+
+    // Dangling PAX header at EOF is rejected.
+    let mut dangling = raw_tar_entry_no_eof("PaxHeaders.0/d", b'x', b"10 path=a\n");
+    dangling.resize(dangling.len() + 1024, 0);
+    assert!(DeterministicTarArchive::extract_safe_bytes(&dangling, &dst).is_err());
+
+    // Excessively nested paths (> MAX_TAR_DEPTH) are rejected.
+    let deep_name = format!(
+        "{}/leaf.txt",
+        std::iter::repeat_n("d", srx_sys::MAX_TAR_DEPTH + 1)
+            .collect::<Vec<_>>()
+            .join("/")
+    );
+    let pax_body = format!(" path={deep_name}\n");
+    let mut pax_len = pax_body.len() + 1;
+    let pax_rec = loop {
+        let cand = format!("{pax_len}{pax_body}");
+        if cand.len() == pax_len {
+            break cand;
+        }
+        pax_len = cand.len();
+    };
+    let mut deep_tar = raw_tar_entry_no_eof("PaxHeaders.0/deep", b'x', pax_rec.as_bytes());
+    deep_tar.extend_from_slice(&raw_tar_entry("leaf.txt", b'0', b"x"));
+    assert!(matches!(
+        DeterministicTarArchive::extract_safe_bytes(&deep_tar, &dst),
+        Err(SysError::PathTraversal(_))
+    ));
+
+    // Directory entry with non-zero payload is rejected.
+    let bad_dir = raw_tar_entry("dir/", b'5', b"notempty");
+    assert!(DeterministicTarArchive::extract_safe_bytes(&bad_dir, &dst).is_err());
+
+    // Directory entry colliding with a regular file fails closed.
+    fs::write(dst.join("file_not_dir"), b"keep").unwrap_or_else(|e| panic!("write collision: {e}"));
+    let collide_dir = raw_tar_entry("file_not_dir/", b'5', b"");
+    assert!(matches!(
+        DeterministicTarArchive::extract_safe_bytes(&collide_dir, &dst),
+        Err(SysError::PathTraversal(_))
+    ));
+
+    #[cfg(unix)]
+    {
+        let real_dir = out.join("real");
+        fs::create_dir_all(&real_dir).unwrap_or_else(|e| panic!("mkdir real: {e}"));
+        let sym_dst = out.join("sym-dst");
+        std::os::unix::fs::symlink(&real_dir, &sym_dst)
+            .unwrap_or_else(|e| panic!("symlink dst: {e}"));
+        let good_tar = raw_tar_entry("ok.txt", b'0', b"hello");
+        assert!(matches!(
+            DeterministicTarArchive::extract_safe_bytes(&good_tar, &sym_dst),
+            Err(SysError::PathTraversal(_))
+        ));
+        assert!(!real_dir.join("ok.txt").exists());
+
+        let outside_dir = out.join("outside-dir");
+        fs::create_dir_all(&outside_dir).unwrap_or_else(|e| panic!("mkdir outside: {e}"));
+        let sym_sub = dst.join("sym-sub");
+        std::os::unix::fs::symlink(&outside_dir, &sym_sub)
+            .unwrap_or_else(|e| panic!("symlink sub: {e}"));
+        let dir_tar = raw_tar_entry("sym-sub/child/", b'5', b"");
+        assert!(matches!(
+            DeterministicTarArchive::extract_safe_bytes(&dir_tar, &dst),
+            Err(SysError::PathTraversal(_))
+        ));
+        assert!(!outside_dir.join("child").exists());
+    }
+
+    let _ = fs::remove_dir_all(&out);
+    let _ = fs::remove_dir_all(&dst);
+}
