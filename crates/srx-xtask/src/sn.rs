@@ -55,13 +55,14 @@ const PROBE_SPECS: [ProbeSpec<'static>; 3] = [
 ];
 
 fn print_usage() {
-    println!("Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint>");
-    println!("  check        Run cargo check on excluded crates/srx-sn");
-    println!("  test         Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
-    println!("  deny         Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)");
-    println!("  probe        Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
-    println!("  bench        Validate Wave 0 G2 benchmark manifest and skip unset model endpoints");
-    println!("  parity-lint  Build Wave 1 srx-lint .sn canary and verify byte-identical parity with Rust srx-lint");
+    println!("Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint|parity-proto>");
+    println!("  check         Run cargo check on excluded crates/srx-sn");
+    println!("  test          Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
+    println!("  deny          Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)");
+    println!("  probe         Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
+    println!("  bench         Validate Wave 0 G2 benchmark manifest and skip unset model endpoints");
+    println!("  parity-lint   Build Wave 1 srx-lint .sn canary and verify byte-identical parity with Rust srx-lint");
+    println!("  parity-proto  Build Wave 1 srx-proto non-crypto .sn seam and verify parity with Rust srx-proto");
 }
 
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
@@ -79,6 +80,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "probe" => run_probe(repo_root),
         "bench" => run_bench(repo_root),
         "parity-lint" => run_parity_lint(repo_root),
+        "parity-proto" => run_parity_proto(repo_root),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())
@@ -488,6 +490,102 @@ This sentence has one and two and three and four and five and six and seven and 
         cases.len()
     );
     Ok(())
+}
+
+fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
+    if std::env::var("SRX_BACKEND_SRX_PROTO").as_deref() == Ok("rust") {
+        run_cargo(repo_root, &["test", "-p", "srx-proto", "--lib", "--quiet"])?;
+        println!(
+            "ROLLBACK: SRX_BACKEND_SRX_PROTO=rust active; routed strictly to authoritative Rust srx-proto."
+        );
+        return Ok(());
+    }
+
+    run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
+    let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
+    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(sn_bin_name);
+    if !sn_bin.is_file() {
+        return Err(format!(
+            "Built srx-sn binary not found at '{}'.",
+            sn_bin.display()
+        ));
+    }
+
+    let cc = detect_host_c11()?;
+    let tmp_root = repo_root.join("target/sn-parity-proto-tmp");
+    let _ = fs::remove_dir_all(&tmp_root);
+    fs::create_dir_all(&tmp_root)
+        .map_err(|e| format!("Failed creating '{}': {e}", tmp_root.display()))?;
+
+    let result = (|| -> Result<(), String> {
+        let proto_sn = repo_root.join("crates/srx-sn/wave1/proto/proto.sn");
+        let tracked_h = repo_root.join("crates/srx-sn/wave1/proto/abi/proto.h");
+        let runner_c = repo_root.join("crates/srx-sn/wave1/proto/parity_runner.c");
+        let out_dir = tmp_root.join("out");
+        let abi_dir = tmp_root.join("abi");
+
+        run_cmd(
+            Command::new(&sn_bin).args(["fmt", "--check"]).arg(&proto_sn),
+            "srx-sn fmt --check wave1/proto/proto.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin).arg("check").arg(&proto_sn),
+            "srx-sn check wave1/proto/proto.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin)
+                .args(["emit-c11", "--out-dir"])
+                .arg(&out_dir)
+                .args(["--abi-dir"])
+                .arg(&abi_dir)
+                .arg(&proto_sn),
+            "srx-sn emit-c11 wave1/proto/proto.sn",
+        )?;
+
+        let generated_h = fs::read(abi_dir.join("proto.h"))
+            .map_err(|e| format!("Failed reading generated proto.h: {e}"))?;
+        let committed_h = fs::read(&tracked_h)
+            .map_err(|e| format!("Failed reading tracked '{}': {e}", tracked_h.display()))?;
+        if generated_h != committed_h {
+            return Err(
+                "ABI drift (G16): generated proto.h differs from tracked crates/srx-sn/wave1/proto/abi/proto.h."
+                    .to_owned(),
+            );
+        }
+
+        let bin_path = tmp_root.join(format!("proto_parity{}", std::env::consts::EXE_SUFFIX));
+        run_cmd(
+            Command::new(&cc)
+                .args([
+                    "-std=c11",
+                    "-pedantic-errors",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-ffp-contract=off",
+                    "-fsanitize=undefined",
+                    "-I",
+                ])
+                .arg(&abi_dir)
+                .arg(out_dir.join("proto.c"))
+                .arg(&runner_c)
+                .args(["-o"])
+                .arg(&bin_path),
+            &format!("{cc} compile Wave 1 srx-proto parity runner"),
+        )?;
+        run_cmd(
+            &mut Command::new(&bin_path),
+            "run Wave 1 srx-proto parity runner",
+        )?;
+        run_cargo(repo_root, &["test", "-p", "srx-proto", "--lib", "--quiet"])?;
+        println!(
+            "OK: Wave 1 srx-proto non-crypto .sn seam passed parity and G16 ABI check (SRX_ABI_VERSION=1u)."
+        );
+        Ok(())
+    })();
+
+    let _ = fs::remove_dir_all(&tmp_root);
+    result
 }
 
 fn detect_host_c11() -> Result<String, String> {

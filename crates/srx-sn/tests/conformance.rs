@@ -820,3 +820,74 @@ fn wave1_lint_rules_sn_checks_emits_and_matches_tracked_abi_header() -> Result<(
     assert!(json_text.contains("\"rule_id\": \"STE-003\""));
     Ok(())
 }
+
+#[test]
+fn wave1_proto_sn_checks_emits_matches_abi_and_executes_under_ubsan() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let proto_path = manifest_dir.join("wave1/proto/proto.sn");
+    let tracked_h_path = manifest_dir.join("wave1/proto/abi/proto.h");
+    let runner_c_path = manifest_dir.join("wave1/proto/parity_runner.c");
+
+    let src = fs::read_to_string(&proto_path)
+        .map_err(|e| format!("failed reading wave1/proto/proto.sn: {e}"))?;
+    let ast = parse_module("proto.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
+    let once = format_module(&ast);
+    assert_eq!(once, src, "wave1/proto/proto.sn is not canonically formatted");
+    let ast2 = parse_module("proto.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
+    assert_eq!(once, format_module(&ast2), "formatter not idempotent");
+
+    let module = check_source("proto.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
+    let artifacts = emit_c11(&module, "proto").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
+    assert!(!artifacts.c_source.contains("setjmp"));
+    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+
+    let tracked_h = fs::read_to_string(&tracked_h_path)
+        .map_err(|e| format!("failed reading tracked proto.h: {e}"))?;
+    assert_eq!(
+        artifacts.header_source, tracked_h,
+        "tracked wave1/proto/abi/proto.h drifted from emit_c11 output"
+    );
+
+    let dir = temp_dir("wave1-proto");
+    let out_dir = dir.join("out");
+    let abi_dir = dir.join("abi");
+    write_artifacts(&artifacts, &out_dir, &abi_dir, "proto")?;
+
+    let bin_path = out_dir.join("proto_parity");
+    let cc = host_cc();
+    let compile = Command::new(cc)
+        .args([
+            "-std=c11",
+            "-pedantic-errors",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-ffp-contract=off",
+            "-fsanitize=undefined",
+            "-I",
+        ])
+        .arg(&abi_dir)
+        .arg(out_dir.join("proto.c"))
+        .arg(&runner_c_path)
+        .arg("-o")
+        .arg(&bin_path)
+        .output()
+        .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+    if !compile.status.success() {
+        let stderr = String::from_utf8_lossy(&compile.stderr);
+        let _ = fs::remove_dir_all(&dir);
+        return Err(format!("{cc} failed compiling proto_parity:\n{stderr}"));
+    }
+
+    let run = Command::new(&bin_path)
+        .output()
+        .map_err(|e| format!("failed running proto_parity: {e}"))?;
+    let _ = fs::remove_dir_all(&dir);
+    assert!(
+        run.status.success(),
+        "proto_parity failed ({:?}): {}",
+        run.status.code(),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    Ok(())
+}

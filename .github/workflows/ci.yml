@@ -376,6 +376,9 @@ jobs:
       - name: Run Wave 1 srx-lint G3 byte-parity canary
         run: cargo xtask sn parity-lint
 
+      - name: Run Wave 1 srx-proto non-crypto parity seam
+        run: cargo xtask sn parity-proto
+
       - name: Test srx-sn release gates (V-SN-03 10k LOC <= 100 ms)
         run: cargo test --release --manifest-path crates/srx-sn/Cargo.toml
 
