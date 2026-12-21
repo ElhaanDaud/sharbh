@@ -19,26 +19,35 @@
 | **CLI** | Full | `snyk test`, `snyk code test`, `snyk container`, and `snyk iac` emit JSON and `SARIF 2.1.0` reports. |
 | **TUI** | None | Linear terminal output only. |
 | **Desktop GUI** | None | No standalone desktop app ships outside IDE extensions. |
-| **IDE** | Full | Snyk Studio plugins integrate into VS Code, JetBrains, Cursor, and Windsurf with Agent Fix hints. |
-| **Web** | Full | Enterprise SaaS portal tracks AI-BOMs, MCP governance policies, reachability, and compliance. |
+| **IDE** | Full | `Snyk Studio` plugins hook into VS Code, JetBrains, Cursor, and Windsurf with `Agent Fix` hints. |
+| **Web** | Full | Enterprise SaaS portal tracks `AI-BOM`s, `MCP` governance policies, reachability, and compliance. |
 | **Mobile** | None | Not applicable. |
 | **Tablet** | None | Not applicable. |
 | **TV** | None | Not applicable. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Snyk Evo Agentic AppSec:** Targets AI-generated code and multi-agent software factories with MCP server inventory, AI-BOM tracking, and runtime tool-call policy guardrails.
-* **Snyk Studio / Agent Fix:** Feeds structured remediation prompts back to IDE coding agents inside editors when SAST or SCA checks fail.
-* **Standard `SARIF 2.1.0` output:** `snyk code test --sarif` emits portable finding bundles compatible with `srx-verify` local triage.
-* **License hygiene (`NOASSERTION`):** Do not treat `snyk/cli` as permissive open source despite public GitHub hosting.
+* **`Snyk Evo` Agentic AppSec:** Targets AI-generated code and agent factories with `MCP` server inventory, `AI-BOM` tracking, and runtime tool-call guardrails.
+* **`Snyk Studio` / `Agent Fix`:** Returns remediation prompts back to IDE coding agents when SAST or SCA checks fail.
+* **Standard `SARIF 2.1.0` output:** `snyk code test --sarif` writes portable finding bundles consumed by `srx-verify` local triage.
+* **License hygiene (`NOASSERTION`):** Do not treat `snyk/cli` as permissive OSS despite public GitHub hosting.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-layer AST + SCA + IaC scanning:** Correlates proprietary vulnerability databases with code reachability, container layers, and Terraform/Kubernetes misconfigs.
-* **MCP server supply-chain governance:** Tracks installed MCP servers and skill packs to catch shadow AI tools, excessive permissions, and malicious endpoints.
-* **Automated remediation loops:** Connects scanner alerts directly into agentic fix generation and re-verification cycles.
+`Snyk Agentic Security` (`snyk/cli` `v1.1310.0`, `Proprietary` / `NOASSERTION`) pairs commercial cloud `SAST`, `SCA`, container, and `IaC` scanners with `Evo` `MCP` governance and `SARIF 2.1.0` export.
+
+* **Multi-layer scanning:** Correlates proprietary vulnerability databases across `AST`, `SCA`, container layers, and `Terraform`/`Kubernetes` `IaC`.
+* **Reachability analysis:** Filters noisy transitive alerts by checking whether vulnerable functions are reachable in app paths.
+* **`AI-BOM` inventory:** Catalogs models, `MCP` servers, and skill packs to surface shadow AI tooling inside enterprises.
+* **`MCP` supply-chain checks:** Inspects installed `MCP` server configs for excessive permissions or untrusted endpoints.
+* **Runtime tool-call policies:** Screens agent tool calls against enterprise governance rules inside `Snyk Evo`.
+* **`Agent Fix` loops:** Feeds structured remediation guidance back into IDE coding agents when checks fail.
+* **Portable `SARIF 2.1.0` export:** `snyk code test --sarif` delivers standard findings compatible with `srx-verify`.
+* **Cloud upload model:** Sends repository archives or `AST` graphs to vendor servers for analysis.
+* **Seat and credit pricing:** Commercial tiers cap monthly scan volumes by active contributor seats and credits.
+* **Non-OSS `NOASSERTION` wall:** Blocks bundling, embedding, or forking `snyk/cli` inside Sharbh's `MIT` core.
 
 ```mermaid
 flowchart LR
@@ -51,28 +60,117 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`Snyk Evo` + `Snyk Studio` expansion:** Added `AI-BOM` tracking, `MCP` server governance, and IDE `Agent Fix` prompts atop core `SAST`/`SCA`.
+* **`v1.1310.0` (`5,727` stars, pushed `2026-12-18`):** Active `NOASSERTION` / proprietary CLI release emitting `JSON` and `SARIF 2.1.0`.
+* **Sharbh intake status (verified `2026-12-20`):** Optional `SARIF 2.1.0` **`Interop`** only; baseline local scanning runs free OSS tools.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Flag | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `snyk code test --sarif` | CLI cmd | Emits `SARIF 2.1.0` bundle | Imported into `srx-verify` |
+| `snyk test` / `iac` | CLI cmd | Cloud `SCA`/`IaC` scan | Optional enterprise CI |
+| `SNYK_TOKEN` | Secret | Authenticates SaaS scans | Sealed in host proxy |
+| `TrustRank::UntrustedExternal` | Sharbh | Tags external `SARIF` text | Blocks prompt injection |
+| OSS baseline | Sharbh | `rustsec`, `osv-scanner`, `ast-grep` | Zero-egress local default |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Run free local baseline first:** `srx-verify` runs `rustsec-cargo-audit`, `osv-scanner`, `sigstore`, and `ast-grep-core` offline in `<200 ms`.
+2. **Optional enterprise `Snyk` scan:** Contracted teams run `snyk code test --sarif` externally in CI.
+3. **Import `SARIF` safely:** `srx-verify` parses `SARIF 2.1.0` tagged `TrustRank::UntrustedExternal`.
+4. **Verify remediation:** Agents apply fixes inside isolated worktrees and re-run deterministic local gates.
+5. **Govern `MCP` locally:** `srxd` tracks installed `MCP` servers, `SPDX` licenses, and `Cedar` rules with zero cloud account.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Adoption and release cadence:** `5,727` GitHub stars (`snyk/cli`, release `v1.1310.0`, pushed `2026-12-18`).
-* **Offline vs. cloud latency:** Cloud SAST/SCA round-trips take seconds to minutes versus `<200 ms` local `osv-scanner` / `rustsec` / `ast-grep-core` inner-loop checks (`Unmeasured`).
+* **Adoption and release pace:** `5,727` GitHub stars (`snyk/cli`, release `v1.1310.0`, pushed `2026-12-18`).
+* **Offline vs. cloud latency:** Cloud `SAST`/`SCA` round-trips take seconds to minutes versus `<200 ms` local `osv-scanner`/`rustsec`/`ast-grep-core` checks (`Unmeasured`).
 * **Commercial pricing:** Contributor-seat and credit-based enterprise pricing (`snyk.io/plans`).
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Mandatory cloud source upload:** Snyk Code and Evo transmit repository archives or AST graphs to vendor servers for analysis.
+* **Mandatory cloud source upload:** `Snyk Code` and `Evo` transmit repo archives or `AST` graphs to vendor servers.
 * **Closed `NOASSERTION` licensing:** Cannot bundle, embed, or fork `snyk/cli` inside Sharbh's `MIT` core.
-* **Seat/credit rate limits:** Free and lower commercial tiers cap monthly scan counts aggressively on active CI pipelines.
-* **External alert prompt-injection risk:** Imported SARIF messages and dependency advisories must stay tagged `TrustRank::UntrustedExternal` before reaching coding agents.
+* **Seat/credit rate limits:** Lower tiers cap monthly scans aggressively on busy CI pipelines.
+* **External alert injection risk:** Imported `SARIF` strings must stay tagged `TrustRank::UntrustedExternal` before reaching agents.
+* **Air-gap incompatibility:** Fails completely inside `AirgapLocal` offline repos.
+* **CVEs and advisories:** Proprietary closed CLI (`NOASSERTION`); no specific NVD CVE identifier is verified for `v1.1310.0` as of `2026-12-20`.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Closed cloud dependency:** Fails inside `Airgap-Local` or strictly offline solo workflows.
-* **SaaS vendor lock-in:** Reachability graphs, AI-BOMs, and suppression rules live inside proprietary cloud APIs.
-* **Duplicate local OSS overlap:** Basic Rust/OSV/SBOM scanning already runs free locally via `rustsec-cargo-audit` and `osv-scanner`.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Strong enterprise `AI-BOM` / `MCP` governance vision; mature `SCA` DB; reachability filtering; portable `SARIF 2.1.0` output. |
+| **Weaknesses** | Closed `NOASSERTION` / proprietary SaaS; cloud source uploads; seat/credit limits; fails offline/`AirgapLocal`. |
+| **Opportunities** | Ingest external `Snyk` `SARIF 2.1.0` cleanly inside `srx-verify` while delivering zero-cost local `MCP`/`SBOM` governance (`FF-VRF-003`). |
+| **Threats** | Prompt-injected `SARIF` text steering agent edits and accidental source uploads from proprietary default scans. |
+
+### Strategic Takeaways
+
+* **SO:** Import external `Snyk` `SARIF 2.1.0` reports into `srx-verify` tagged `TrustRank::UntrustedExternal` for contracted teams (`FF-VRF-003`).
+* **WO:** Run free zero-egress `rustsec-cargo-audit`, `osv-scanner`, `sigstore`, and `ast-grep-core` locally first (`ADR-0001`, `ADR-0002`, `ADR-0005`).
+* **ST:** Govern `MCP` servers, `SPDX` licenses, and `Cedar` policies inside `srxd` with zero cloud dependency (`ADR-0003`, `ADR-0004`, `ADR-0007`).
+* **WT:** Never bundle `NOASSERTION` `snyk/cli` binaries or upload private source code by default (`ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Snyk Evo` (`Proprietary` `Interop`) | `osv-scanner` / `rustsec` | `Sharbh srx-verify` (`MIT` Core) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Seat + credit commercial SaaS | `Apache-2.0` / `MIT` (`$0`) | `MIT` core (`$0`) | Zero forced SaaS |
+| **Idle Footprint** | Cloud SaaS + external CLI | Fast local CLI | In-process `<200 ms` lane | Low idle RSS |
+| **Offline / Air-Gap** | Blocked (cloud scan API) | Offline DB sync option | Full `AirgapLocal` default | Local-first |
+| **Interchange Format** | `SARIF 2.1.0` + `JSON` | `SARIF` + `JSON` | Unified `SARIF` triage | Open standards |
+| **Sharbh Status** | Optional `SARIF` `Interop` | Separate OSS dossiers | Built-in primary gate | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Enterprise AppSec** | Track `AI-BOM` and `MCP` risks. | Shadow tools bypass CI scans. | Zero; import `Snyk` `SARIF`. | Native `MCP` + `SPDX` ledger. |
+| **Solo Developer** | Catch crate CVEs offline free. | Commercial credit caps hurt. | Zero; run `rustsec`/`osv`. | `<200 ms` zero-cost lane. |
+| **Security Engineer** | Stop `SARIF` prompt injection. | Advisory strings carry text. | Low; taint-tag imports. | `UntrustedExternal` gate. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged `SARIF` report hides real CVE. | CI artifact signature check. | Always run local `VerifyLane 0`. |
+| **Tampering** | Crafted advisory message tricks agent. | `UntrustedExternal` tag. | Strip active instructions pre-prompt. |
+| **Repudiation** | Disputed scan suppression decision. | Enterprise portal audit. | Record suppression in `VerificationEnvelope`. |
+| **Information Disclosure** | Source archive sent to vendor cloud. | Enterprise contract terms. | Block cloud upload in `AirgapLocal`. |
+| **Denial of Service** | Credit cap halts PR security checks. | Paid tier scaling. | Fallback to free local OSS scanners. |
+| **Elevation of Privilege** | `SNYK_TOKEN` leaked in sandbox env. | Host secret store. | Seal token inside host egress proxy. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unapproved cloud source upload** | High | Medium | Private IP egress | Egress policy block | Run offline OSS baseline instead. |
+| **Credit cap stalls CI PR gate** | Medium | High | Blocked merge queue | CLI quota error | Fall back to `osv-scanner`/`rustsec`. |
+| **Prompt injection in `SARIF` text** | High | Low | Unsafe `Agent Fix` edit | `UntrustedExternal` tag | Require deterministic test verify. |
+| **`NOASSERTION` binary bundled** | Critical | Low | `MIT` compliance breach | Packaging audit CI | Keep strictly external `Interop`. |
+| **Stale local offline vuln DB** | Medium | Medium | Missed new CVE | DB timestamp warning | Refresh DB on allowed LAN sync. |
 
 ---
 
@@ -80,19 +178,19 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Strong enterprise MCP governance vision (AI-BOMs, shadow-tool detection, runtime policy visibility) paired with mature `SARIF 2.1.0` interchange.
-* Established enterprise SCA database and IDE fix loops.
+* Strong enterprise `MCP` governance vision (`AI-BOM`s, shadow-tool detection, runtime policy visibility) paired with mature `SARIF 2.1.0` interchange.
+* Established enterprise `SCA` database and IDE fix loops.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Optional `Interop` via `SARIF 2.1.0` only:** Teams with active Snyk contracts ingest external Snyk `SARIF` reports into `srx-verify` (`TrustRank::UntrustedExternal`) without bundling `snyk/cli` in core (`ADR-0001`, `ADR-0004`, `FF-VRF-003`).
+* **Optional `Interop` via `SARIF 2.1.0` only:** Contracted teams ingest external `Snyk` `SARIF` reports into `srx-verify` (`TrustRank::UntrustedExternal`) with zero `snyk/cli` bundled in core (`ADR-0001`, `ADR-0004`, `FF-VRF-003`).
 * **Zero-egress pure-local OSS baseline:** Runs `rustsec-cargo-audit`, `osv-scanner` (`Apache-2.0`), `sigstore`, and `ast-grep-core` locally offline at zero seat cost (`ADR-0002`, `ADR-0005`, `ADR-0006`).
-* **Native MCP/SBOM governance:** Tracks installed MCP servers, SPDX licenses, and `Cedar` tool-call policies inside `srxd` with no cloud account required (`ADR-0003`, `ADR-0007`, `ADR-0008`).
+* **Native `MCP`/`SBOM` governance:** Tracks installed `MCP` servers, `SPDX` licenses, and `Cedar` tool-call policies inside `srxd` with no cloud account (`ADR-0003`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
 * Never upload private source code to a proprietary SaaS scanner by default.
-* Never gate local dependency or MCP policy checks behind commercial credits.
+* Never gate local dependency or `MCP` policy checks behind commercial credits.
 * Never bundle `NOASSERTION` CLI binaries inside Sharbh's `MIT` installer.
 
 ---

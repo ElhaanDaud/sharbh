@@ -16,30 +16,38 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Indirect | Companion `openai/codex` CLI hands off or pulls cloud tasks; local mode tracked separately. |
-| **TUI** | Indirect | Terminal supervision monitors cloud task status via OpenAI CLI/API hooks. |
-| **Desktop GUI** | Indirect | ChatGPT / Codex desktop app launches and reviews Codex Cloud tasks alongside local worktrees. |
-| **IDE** | Partial | VS Code extension bridges cloud task diffs and PR handoffs back locally. |
-| **Web** | Full | Primary cloud dashboard dispatching parallel background coding tasks and PR reviews. |
-| **Mobile** | Full | Companion ChatGPT mobile app monitors and steers running cloud jobs. |
+| **CLI** | Indirect | Companion `openai/codex` CLI dispatches or pulls cloud tasks; local mode tracked separately. |
+| **TUI** | Indirect | Terminal checks track cloud job status through OpenAI CLI/API hooks. |
+| **Desktop GUI** | Indirect | ChatGPT / Codex desktop app launches and reviews cloud tasks beside local worktrees. |
+| **IDE** | Partial | VS Code extension bridges cloud task diffs and PR handoffs locally. |
+| **Web** | Full | Primary cloud dashboard running parallel background coding tasks and PR reviews. |
+| **Mobile** | Full | Companion ChatGPT mobile app monitors and steers cloud jobs. |
 | **Tablet** | Partial | Responsive web and ChatGPT tablet client access. |
 | **TV** | None | Not applicable. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Default-off egress posture:** Network access inside Codex Cloud containers starts disabled by default; users opt in to domain allowlists explicitly per environment.
-* **Vault-managed secrets:** Environment secrets inject securely at runtime outside repository source trees.
-* **Partner compute adapters:** OpenAI Agents SDK ecosystems extend remote sandbox execution across Modal, E2B, Cloudflare, and Daytona backends.
-* **Pre-warmed environment caching:** Setup scripts snapshot project dependencies to shrink startup delays across parallel background tasks.
+* **Default-off egress posture:** Network access starts disabled inside `Codex Cloud` containers; users allowlist domains per environment.
+* **Vault-managed secrets:** Runtime secrets inject outside repository source trees.
+* **Partner compute adapters:** OpenAI `Agents SDK` ecosystems connect remote sandboxes across `Modal`, `E2B`, `Cloudflare`, and `Daytona`.
+* **Pre-warmed environment cache:** Setup scripts snapshot dependencies to shrink startup lag across parallel jobs.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **Control-plane / compute separation:** Isolates the trusted OpenAI scheduling plane from untrusted cloud containers executing repository build and test commands.
-* **Parallel background task queues:** Runs multiple isolated coding, bug-fix, and dependency-upgrade jobs asynchronously while local laptops sleep.
-* **PR-first handoff:** Emits reviewable diffs, test logs, and branch updates compatible with GitHub and GitLab review queues.
-* **Default-off network confinement:** Blocks arbitrary outbound package or data exfiltration during agent execution unless allowlisted.
+`Codex Cloud` (`Proprietary` SaaS, distinct from `Apache-2.0` `openai/codex` CLI) runs parallel background coding tasks inside default-off-network managed containers that emit reviewable PR diffs.
+
+* **Control-plane / compute split:** Separates the trusted `OpenAI` scheduler from untrusted repo build and test containers (`microVM` / container tier).
+* **Default-off egress:** Blocks outbound network calls by default until users explicitly allowlist target domains (`Airgap`-style default).
+* **Vault-managed secrets:** Injects environment credentials at runtime outside `Git` trees and prompt context.
+* **Pre-warmed snapshots:** Caches setup-script dependencies so parallel jobs start faster without full reinstalls.
+* **Parallel background queues:** Runs bug fixes, refactors, and upgrades asynchronously while developer laptops sleep.
+* **PR-first handoff:** Outputs diffs, test logs, and branch updates built for `GitHub` and `GitLab` `PR` review.
+* **Partner compute adapters:** Extends `Agents SDK` remote sandboxes onto `Modal`, `E2B`, `Cloudflare`, and `Daytona`.
+* **Multi-surface supervision:** Monitors active cloud jobs across `Web`, `Mobile`, Desktop app, and companion `CLI`.
+* **Zero offline mode:** Operates `0%` offline because scheduling and compute require `OpenAI` cloud access.
+* **Proprietary runtime boundary:** Keeps scheduling, isolation internals, and telemetry closed and unauditable.
 
 ```mermaid
 flowchart LR
@@ -52,28 +60,116 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Managed cloud task expansion:** Shipped parallel async coding queues with default-off egress, opt-in allowlists, and vault-managed secrets.
+* **Desktop + mobile supervision:** Added `Codex` app and `ChatGPT` mobile monitoring for long-running cloud jobs.
+* **Sharbh intake status (verified `2026-12-20`):** Optional BYO-subscription async PR **`Interop`** target only; local tasks run inside `srx-kernel` + `srx-sandbox`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Network allowlist | Environment | Starts OFF; explicit domain list | Mirrored in `AirgapLocal` |
+| Vault secrets | Cloud UI | Injected at runtime off-repo | Host egress proxy in Sharbh |
+| Setup snapshot script | Environment | Pre-warms build deps | CoW worktree + `sccache` |
+| Partner sandbox SDK | Remote | `Modal`/`E2B`/`Cloudflare`/`Daytona` | Optional `srx-cluster` burst |
+| Subscription quota | Account | `Plus`/`Pro`/`Enterprise` caps | Avoided in local `srx` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Dispatch async PR job:** BYO-subscribed user optionally sends an isolated repo task to `Codex Cloud`.
+2. **Keep network default-off:** Environment runs build/tests with only allowlisted domains enabled.
+3. **Pull PR diff locally:** Developer imports the resulting branch into a local `srx-vcs` worktree.
+4. **Verify independently:** `srx-verify` and `srx-oracle` run deterministic checks and blind holdouts locally.
+5. **Run core work offline:** Interactive coding, debugging, and `<200 ms` checks execute `Local-Full` inside Sharbh.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Cold-start vs. pre-warmed latency:** Exact container boot times with and without cached environment snapshots remain `Undisclosed` outside vendor docs.
-* **Task completion and quota burn:** Exact parallel credit/rate-limit consumption across ChatGPT Plus/Pro/Enterprise tiers varies by model (`Unmeasured` inside Sharbh CI).
-* **Offline capability:** `0%` offline operation; requires active OpenAI cloud connectivity.
+* **Cold-start vs. pre-warmed latency:** Exact container boot times stay `Undisclosed` outside vendor docs.
+* **Task completion and quota burn:** Parallel credit/rate-limit burn varies across `Plus`/`Pro`/`Enterprise` tiers (`Unmeasured` inside Sharbh CI).
+* **Offline capability:** `0%` offline operation; requires active `OpenAI` cloud connectivity.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Closed cloud control plane:** Scheduling, isolation layers, and container telemetry remain proprietary and unauditable.
-* **Third-party source custody:** Repositories and environment secrets must be configured inside OpenAI-hosted infrastructure.
-* **Subscription and quota lock-in:** Heavy background parallelism hits ChatGPT plan caps and ties CI-like work to one vendor's billing.
-* **No local-first parity:** Cannot run identical self-hosted Codex Cloud containers inside an `Airgap-Local` datacenter.
+* **Closed cloud control plane:** Scheduling, isolation layers, and container telemetry stay proprietary and unauditable.
+* **Third-party source custody:** Repos and secrets sit inside `OpenAI`-hosted infrastructure.
+* **Subscription/quota lock-in:** Parallel jobs hit plan caps and bind CI-like work to one vendor bill.
+* **No self-hosted parity:** Cannot run identical `Codex Cloud` containers inside an `AirgapLocal` datacenter.
+* **CVEs and advisories:** Proprietary closed SaaS; no public NVD CVE identifier applies directly as of `2026-12-20`.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Cloud-only asynchronous model:** Poor fit for tight interactive editing, debugger stepping, or `<200 ms` local lint loops.
-* **Single-vendor orchestration:** Separate from open Kubernetes burst specs (`kagent`, `Argo`, `Tekton`) and standard Task DAG IR.
-* **Missing local `ChangeId` provenance:** Tracks tasks at remote PR boundaries instead of local sub-commit edit logs.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Clean default-off egress; vault-managed secrets; pre-warmed parallel jobs; strong PR handoff and mobile supervision. |
+| **Weaknesses** | Proprietary closed SaaS; `0%` offline support; source custody trade-off; vendor quota caps; no `ChangeId` provenance. |
+| **Opportunities** | Let BYO-subscribed users pull PR outputs into `Refinery` while keeping core work local-first (`FF-CLU-002`). |
+| **Threats** | Quota/outage stalls and policy drift between cloud allowlists and local `AirgapLocal` defaults. |
+
+### Strategic Takeaways
+
+* **SO:** Treat `Codex Cloud` as an optional async PR target for BYO-subscription users only (`FF-CLU-002`).
+* **WO:** Mirror default-off egress and host-injected credentials natively across local Tier 1/2 sandboxes and `srx-cluster` (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **ST:** Re-verify returned cloud PR diffs locally with `srx-verify` and blind `srx-oracle` holdouts (`ADR-0001`, `ADR-0006`).
+* **WT:** Never bind local orchestration IR or offline workflows to one vendor's hosted plan (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Codex Cloud` (`Proprietary` `Interop`) | Open `openai/codex` CLI | `Sharbh srx-cluster` (`MIT` Core) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Commercial SaaS plan (`Proprietary`) | `Apache-2.0` CLI (`$0` + API) | `MIT` core (`$0` + own infra) | Zero forced SaaS |
+| **Idle Footprint** | Zero local RAM (cloud-hosted) | Local CLI process | Zero idle; lazy burst | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | `0%` offline (cloud-only) | Local endpoint possible | Full `AirgapLocal` default | Local-first |
+| **Egress Default** | Default-off + allowlist | OS wrapper needed | Default-off + host proxy | Fail-closed |
+| **Sharbh Status** | Optional PR `Interop` | Separate CLI dossier | Built-in local + burst | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **BYO-Plan Engineer** | Offload async bug-fix PRs. | Laptop battery/RAM drain. | Zero; pull PRs into `Refinery`. | Local verify on return. |
+| **Security Engineer** | Keep repos inside own infra. | Cloud custody blocks adoption. | Zero; use local + `srx-cluster`. | Self-hosted parity. |
+| **Solo Developer** | Code offline on flights/LAN. | `0%` offline cloud mode. | Zero; `Local-Full` kernel. | Seamless local loops. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Altered PR claims cloud verify. | GitHub PR checks / commit sig. | Re-run `srx-verify` locally. |
+| **Tampering** | Cloud agent modifies test suite. | PR diff review. | Check against blind `srx-oracle`. |
+| **Repudiation** | Missing sub-commit edit history. | Remote PR summary only. | Tag import inside `ChangeId` log. |
+| **Information Disclosure** | Repo/secret leaves org boundary. | Default-off egress allowlist. | Avoid cloud on `AirgapLocal` repos. |
+| **Denial of Service** | Vendor quota cap halts job queue. | Plan limits / wait queues. | Run fallback on local `srx-agent`. |
+| **Elevation of Privilege** | Broad allowlist opens exfil path. | Opt-in domain list. | Audit allowlist strictly per repo. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Cloud outage / quota exhaustion** | High | Medium | Async PR queue stalls | API error status | Continue locally in `srx-agent`. |
+| **Unapproved repo sent to SaaS** | Critical | Low | IP / compliance breach | `AirgapLocal` policy | Keep sensitive repos local-only. |
+| **Over-broad egress allowlist** | High | Medium | Data exfiltration path | Allowlist diff review | Reset to default-off egress. |
+| **Returned PR fails local tests** | Medium | High | Broken merge candidate | Local `srx-verify` | Reject in `Refinery` merge gate. |
+| **Missing local edit provenance** | Low | High | Hard post-mortem audit | `ChangeId` check | Record PR import envelope locally. |
 
 ---
 
@@ -82,13 +178,13 @@ flowchart LR
 ### What Makes It Effective Today
 
 * Clean default-off network posture paired with opt-in domain allowlists and vault-managed secret injection.
-* Parallel pre-warmed background jobs deliver clean PR diffs without taxing laptop battery or RAM.
+* Parallel pre-warmed background jobs deliver reviewable PR diffs without taxing laptop battery or RAM.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Optional remote PR bridge (`Interop`):** Treats Codex Cloud strictly as an optional async PR target for BYO-subscription users — never as Sharbh's local runtime (`ADR-0001`, `ADR-0006`, `FF-CLU-002`).
+* **Optional remote PR bridge (`Interop`):** Treats `Codex Cloud` strictly as an optional async PR target for BYO-subscription users—never as Sharbh's local runtime (`ADR-0001`, `ADR-0006`, `FF-CLU-002`).
 * **Open local-first execution (`srx-kernel` + `srx-sandbox`):** Mirrors default-off egress and host-injected credentials natively across local Tier 1/2 sandboxes and self-hosted `srx-cluster` burst nodes (`ADR-0004`, `ADR-0005`, `ADR-0007`).
-* **Offline worktree + Refinery continuity:** Runs solo tasks `Local-Full` offline with `ChangeId` provenance and sequential blind-holdout verification (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Offline worktree and `Refinery` continuity:** Runs solo tasks `Local-Full` offline with `ChangeId` provenance and sequential blind-holdout checks (`ADR-0002`, `ADR-0003`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
