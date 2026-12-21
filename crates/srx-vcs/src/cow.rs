@@ -212,6 +212,7 @@ fn clear_readonly(path: &Path, meta: &fs::Metadata) -> Result<(), VcsError> {
     }
     #[cfg(not(unix))]
     {
+        #[allow(clippy::permissions_set_readonly_false)]
         perms.set_readonly(false);
     }
     fs::set_permissions(path, perms)
