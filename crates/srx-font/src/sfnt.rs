@@ -1,0 +1,1257 @@
+//! Pure-Rust OpenType/TrueType SFNT writer and independent SFNT verifier.
+
+use crate::latin::GeneratedGlyph;
+use crate::outline::{ASCENDER, CAP_HEIGHT, DESCENDER, LINE_GAP, UPEM, X_HEIGHT};
+use crate::sha256::sha256_hex;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// SFNT naming and metadata contract for one generated font binary.
+#[derive(Debug, Clone)]
+pub struct FontMetadata {
+    pub family: String,
+    pub subfamily: String,
+    pub full_name: String,
+    pub postscript_name: String,
+    pub unique_id: String,
+    pub version_str: String,
+    pub weight_class: u16,
+    pub is_fixed_pitch: bool,
+    pub panose_proportion: u8,
+    pub copyright: String,
+    pub manufacturer: String,
+    pub designer: String,
+    pub description: String,
+    pub vendor_url: String,
+    pub license_desc: String,
+    pub license_url: String,
+}
+
+/// One GSUB Type 4 ligature substitution rule `(input_gids, output_gid)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GsubLigatureRule {
+    pub inputs: Vec<u16>,
+    pub output: u16,
+}
+
+/// Audit report emitted by the independent SFNT parser/verifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontAuditReport {
+    pub sha256: String,
+    pub byte_len: usize,
+    pub upem: u16,
+    pub glyph_count: u16,
+    pub codepoint_count: usize,
+    pub is_fixed_pitch: bool,
+    pub weight_class: u16,
+    pub min_advance: u16,
+    pub max_advance: u16,
+    pub has_gsub: bool,
+    pub gsub_lookup_count: u16,
+    pub table_tags: Vec<String>,
+    pub family: Option<String>,
+    pub subfamily: Option<String>,
+    pub full_name: Option<String>,
+    pub postscript_name: Option<String>,
+    pub license_records: Vec<(u16, u16, String)>,
+    pub sharbh_pua_present: usize,
+    pub astral_pua_present: usize,
+    pub powerline_present: usize,
+    pub box_drawing_present: usize,
+    pub checksum_valid: bool,
+}
+
+/// Computes OpenType table checksum (big-endian sum of 32-bit words, zero-padded).
+#[must_use]
+pub fn sfnt_checksum(data: &[u8]) -> u32 {
+    let mut sum = 0u32;
+    let mut i = 0usize;
+    while i < data.len() {
+        let b0 = data.get(i).copied().unwrap_or(0);
+        let b1 = data.get(i + 1).copied().unwrap_or(0);
+        let b2 = data.get(i + 2).copied().unwrap_or(0);
+        let b3 = data.get(i + 3).copied().unwrap_or(0);
+        sum = sum.wrapping_add(u32::from_be_bytes([b0, b1, b2, b3]));
+        i += 4;
+    }
+    sum
+}
+
+/// Assembles a deterministic, spec-compliant TrueType `.ttf` binary.
+///
+/// # Errors
+/// Returns an error if glyph counts exceed TrueType limits or ligature tables are malformed.
+pub fn build_ttf(
+    meta: &FontMetadata,
+    glyphs: &[GeneratedGlyph],
+    ligature_rules: &[GsubLigatureRule],
+) -> Result<Vec<u8>, String> {
+    if glyphs.is_empty() {
+        return Err("Font must contain at least .notdef glyph.".to_owned());
+    }
+    let num_glyphs =
+        u16::try_from(glyphs.len()).map_err(|_| "Glyph count exceeds u16::MAX.".to_owned())?;
+
+    // Build glyf & loca tables and collect global bounds/metrics.
+    let mut glyf = Vec::new();
+    let mut loca_offsets = Vec::with_capacity(glyphs.len() + 1);
+    let mut hmtx_entries = Vec::with_capacity(glyphs.len());
+    let mut x_min_all = i16::MAX;
+    let mut y_min_all = i16::MAX;
+    let mut x_max_all = i16::MIN;
+    let mut y_max_all = i16::MIN;
+    let mut max_adv = 0u16;
+    let mut min_lsb = i16::MAX;
+    let mut min_rsb = i16::MAX;
+    let mut max_extent = i16::MIN;
+    let mut max_points = 0u16;
+    let mut max_contours = 0u16;
+    let mut sum_adv = 0u64;
+    let mut non_zero_adv_count = 0u64;
+
+    let mut codepoint_map: BTreeMap<u32, u16> = BTreeMap::new();
+    let mut glyph_names: Vec<String> = Vec::with_capacity(glyphs.len());
+
+    for (gid_usize, g) in glyphs.iter().enumerate() {
+        let gid = gid_usize as u16;
+        glyph_names.push(g.name.clone());
+        for &cp in &g.codepoints {
+            codepoint_map.entry(cp).or_insert(gid);
+        }
+
+        loca_offsets.push(glyf.len() as u32);
+        let b = g.outline.bbox();
+        let (lsb, glyph_bytes, pts_cnt, cont_cnt) = if g.outline.contours.is_empty() {
+            (0i16, Vec::new(), 0u16, 0u16)
+        } else {
+            let encoded = encode_simple_glyph(&g.outline)?;
+            let pts: usize = g.outline.contours.iter().map(|c| c.0.len()).sum();
+            let cont = g.outline.contours.len();
+            x_min_all = x_min_all.min(b.x_min);
+            y_min_all = y_min_all.min(b.y_min);
+            x_max_all = x_max_all.max(b.x_max);
+            y_max_all = y_max_all.max(b.y_max);
+            let rsb = (g.advance as i32) - (b.x_max as i32);
+            let ext = (b.x_min as i32) + ((b.x_max as i32) - (b.x_min as i32));
+            min_lsb = min_lsb.min(b.x_min);
+            min_rsb = min_rsb.min(rsb.clamp(i16::MIN as i32, i16::MAX as i32) as i16);
+            max_extent = max_extent.max(ext.clamp(i16::MIN as i32, i16::MAX as i32) as i16);
+            (b.x_min, encoded, pts as u16, cont as u16)
+        };
+        glyf.extend_from_slice(&glyph_bytes);
+        while glyf.len() % 4 != 0 {
+            glyf.push(0);
+        }
+        max_points = max_points.max(pts_cnt);
+        max_contours = max_contours.max(cont_cnt);
+        max_adv = max_adv.max(g.advance);
+        if g.advance > 0 {
+            sum_adv += u64::from(g.advance);
+            non_zero_adv_count += 1;
+        }
+        hmtx_entries.push((g.advance, lsb));
+    }
+    loca_offsets.push(glyf.len() as u32);
+
+    if x_min_all == i16::MAX {
+        x_min_all = 0;
+        y_min_all = 0;
+        x_max_all = 0;
+        y_max_all = 0;
+        min_lsb = 0;
+        min_rsb = 0;
+        max_extent = 0;
+    }
+
+    let avg_char_width = sum_adv
+        .checked_div(non_zero_adv_count)
+        .map_or(1000i16, |v| v as i16);
+
+    let loca = encode_loca_long(&loca_offsets);
+    let hmtx = encode_hmtx(&hmtx_entries);
+    let head = encode_head(
+        UPEM as u16,
+        x_min_all,
+        y_min_all,
+        x_max_all,
+        y_max_all,
+        meta.weight_class >= 700,
+    );
+    let hhea = encode_hhea(
+        ASCENDER, DESCENDER, LINE_GAP, max_adv, min_lsb, min_rsb, max_extent, num_glyphs,
+    );
+    let maxp = encode_maxp(num_glyphs, max_points, max_contours);
+    let os2 = encode_os2(
+        meta,
+        avg_char_width,
+        ASCENDER,
+        DESCENDER,
+        X_HEIGHT,
+        CAP_HEIGHT,
+        &codepoint_map,
+    );
+    let cmap = encode_cmap(&codepoint_map)?;
+    let name = encode_name(meta);
+    let post = encode_post_v2(&glyph_names, meta.is_fixed_pitch);
+
+    let mut tables: Vec<([u8; 4], Vec<u8>)> = vec![
+        (*b"OS/2", os2),
+        (*b"cmap", cmap),
+        (*b"glyf", glyf),
+        (*b"head", head),
+        (*b"hhea", hhea),
+        (*b"hmtx", hmtx),
+        (*b"loca", loca),
+        (*b"maxp", maxp),
+        (*b"name", name),
+        (*b"post", post),
+    ];
+    if !ligature_rules.is_empty() {
+        let gsub = encode_gsub(ligature_rules)?;
+        tables.push((*b"GSUB", gsub));
+    }
+
+    Ok(assemble_sfnt(&mut tables))
+}
+
+/// Assembles sorted SFNT tables with valid table checksums and `head.checkSumAdjustment`.
+pub fn assemble_sfnt(tables: &mut [([u8; 4], Vec<u8>)]) -> Vec<u8> {
+    tables.sort_by_key(|(tag, _)| *tag);
+    let num_tables = tables.len() as u16;
+    let mut entry_selector = 0u16;
+    let mut max_pow2 = 1u16;
+    while (max_pow2 << 1) <= num_tables {
+        max_pow2 <<= 1;
+        entry_selector += 1;
+    }
+    let search_range = max_pow2 * 16;
+    let range_shift = num_tables * 16 - search_range;
+
+    let mut out = Vec::new();
+    // Offset table (12 bytes)
+    out.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    out.extend_from_slice(&num_tables.to_be_bytes());
+    out.extend_from_slice(&search_range.to_be_bytes());
+    out.extend_from_slice(&entry_selector.to_be_bytes());
+    out.extend_from_slice(&range_shift.to_be_bytes());
+
+    let dir_start = out.len();
+    out.resize(dir_start + (tables.len() * 16), 0);
+
+    let mut head_offset = None;
+    for (idx, (tag, data)) in tables.iter().enumerate() {
+        let offset = out.len() as u32;
+        let checksum = if tag == b"head" {
+            head_offset = Some(offset as usize);
+            let mut zeroed = data.clone();
+            if zeroed.len() >= 12 {
+                zeroed[8..12].copy_from_slice(&0u32.to_be_bytes());
+            }
+            sfnt_checksum(&zeroed)
+        } else {
+            sfnt_checksum(data)
+        };
+        let length = data.len() as u32;
+        out.extend_from_slice(data);
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        let rec = dir_start + idx * 16;
+        out[rec..rec + 4].copy_from_slice(tag);
+        out[rec + 4..rec + 8].copy_from_slice(&checksum.to_be_bytes());
+        out[rec + 8..rec + 12].copy_from_slice(&offset.to_be_bytes());
+        out[rec + 12..rec + 16].copy_from_slice(&length.to_be_bytes());
+    }
+
+    if let Some(ho) = head_offset
+        && ho + 12 <= out.len()
+    {
+        out[ho + 8..ho + 12].copy_from_slice(&0u32.to_be_bytes());
+        let whole_sum = sfnt_checksum(&out);
+        let adj = 0xB1B0_AFBAu32.wrapping_sub(whole_sum);
+        out[ho + 8..ho + 12].copy_from_slice(&adj.to_be_bytes());
+    }
+
+    out
+}
+
+fn encode_simple_glyph(outline: &crate::outline::GlyphOutline) -> Result<Vec<u8>, String> {
+    let b = outline.bbox();
+    let num_contours = i16::try_from(outline.contours.len())
+        .map_err(|_| "Contour count exceeds i16::MAX.".to_owned())?;
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&num_contours.to_be_bytes());
+    buf.extend_from_slice(&b.x_min.to_be_bytes());
+    buf.extend_from_slice(&b.y_min.to_be_bytes());
+    buf.extend_from_slice(&b.x_max.to_be_bytes());
+    buf.extend_from_slice(&b.y_max.to_be_bytes());
+
+    let mut end_idx = 0usize;
+    let mut all_pts = Vec::new();
+    for c in &outline.contours {
+        if c.0.is_empty() {
+            continue;
+        }
+        end_idx += c.0.len();
+        buf.extend_from_slice(&((end_idx - 1) as u16).to_be_bytes());
+        all_pts.extend_from_slice(&c.0);
+    }
+
+    // Zero instruction bytes.
+    buf.extend_from_slice(&0u16.to_be_bytes());
+
+    let mut flags = Vec::with_capacity(all_pts.len());
+    let mut x_bytes = Vec::new();
+    let mut y_bytes = Vec::new();
+    let mut prev_x = 0i32;
+    let mut prev_y = 0i32;
+
+    for p in &all_pts {
+        let mut f = if p.on_curve { 0x01u8 } else { 0x00u8 };
+        let dx = (p.x as i32) - prev_x;
+        let dy = (p.y as i32) - prev_y;
+        prev_x = p.x as i32;
+        prev_y = p.y as i32;
+
+        if dx == 0 {
+            f |= 0x10;
+        } else if (-255..=255).contains(&dx) {
+            f |= 0x02;
+            if dx > 0 {
+                f |= 0x10;
+            }
+            x_bytes.push(dx.unsigned_abs() as u8);
+        } else {
+            x_bytes.extend_from_slice(&(dx as i16).to_be_bytes());
+        }
+
+        if dy == 0 {
+            f |= 0x20;
+        } else if (-255..=255).contains(&dy) {
+            f |= 0x04;
+            if dy > 0 {
+                f |= 0x20;
+            }
+            y_bytes.push(dy.unsigned_abs() as u8);
+        } else {
+            y_bytes.extend_from_slice(&(dy as i16).to_be_bytes());
+        }
+
+        flags.push(f);
+    }
+
+    buf.extend_from_slice(&flags);
+    buf.extend_from_slice(&x_bytes);
+    buf.extend_from_slice(&y_bytes);
+    Ok(buf)
+}
+
+fn encode_loca_long(offsets: &[u32]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(offsets.len() * 4);
+    for &off in offsets {
+        buf.extend_from_slice(&off.to_be_bytes());
+    }
+    buf
+}
+
+fn encode_hmtx(entries: &[(u16, i16)]) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(entries.len() * 4);
+    for &(adv, lsb) in entries {
+        buf.extend_from_slice(&adv.to_be_bytes());
+        buf.extend_from_slice(&lsb.to_be_bytes());
+    }
+    buf
+}
+
+fn encode_head(upem: u16, x_min: i16, y_min: i16, x_max: i16, y_max: i16, bold: bool) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(54);
+    buf.extend_from_slice(&1u16.to_be_bytes()); // majorVersion
+    buf.extend_from_slice(&0u16.to_be_bytes()); // minorVersion
+    buf.extend_from_slice(&0x0001_0000u32.to_be_bytes()); // fontRevision 1.0
+    buf.extend_from_slice(&0u32.to_be_bytes()); // checkSumAdjustment placeholder
+    buf.extend_from_slice(&0x5F0F_3CF5u32.to_be_bytes()); // magicNumber
+    buf.extend_from_slice(&0x000Bu16.to_be_bytes()); // flags
+    buf.extend_from_slice(&upem.to_be_bytes());
+    buf.extend_from_slice(&0i64.to_be_bytes()); // created (deterministic 0)
+    buf.extend_from_slice(&0i64.to_be_bytes()); // modified (deterministic 0)
+    buf.extend_from_slice(&x_min.to_be_bytes());
+    buf.extend_from_slice(&y_min.to_be_bytes());
+    buf.extend_from_slice(&x_max.to_be_bytes());
+    buf.extend_from_slice(&y_max.to_be_bytes());
+    buf.extend_from_slice(&(if bold { 1u16 } else { 0u16 }).to_be_bytes()); // macStyle
+    buf.extend_from_slice(&8u16.to_be_bytes()); // lowestRecPPEM
+    buf.extend_from_slice(&2i16.to_be_bytes()); // fontDirectionHint
+    buf.extend_from_slice(&1i16.to_be_bytes()); // indexToLocFormat = long (32-bit)
+    buf.extend_from_slice(&0i16.to_be_bytes()); // glyphDataFormat
+    buf
+}
+
+#[allow(clippy::too_many_arguments)]
+fn encode_hhea(
+    ascender: i16,
+    descender: i16,
+    line_gap: i16,
+    max_adv: u16,
+    min_lsb: i16,
+    min_rsb: i16,
+    max_extent: i16,
+    num_hmetrics: u16,
+) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(36);
+    buf.extend_from_slice(&1u16.to_be_bytes());
+    buf.extend_from_slice(&0u16.to_be_bytes());
+    buf.extend_from_slice(&ascender.to_be_bytes());
+    buf.extend_from_slice(&descender.to_be_bytes());
+    buf.extend_from_slice(&line_gap.to_be_bytes());
+    buf.extend_from_slice(&max_adv.to_be_bytes());
+    buf.extend_from_slice(&min_lsb.to_be_bytes());
+    buf.extend_from_slice(&min_rsb.to_be_bytes());
+    buf.extend_from_slice(&max_extent.to_be_bytes());
+    buf.extend_from_slice(&1i16.to_be_bytes()); // caretSlopeRise
+    buf.extend_from_slice(&0i16.to_be_bytes()); // caretSlopeRun
+    buf.extend_from_slice(&0i16.to_be_bytes()); // caretOffset
+    for _ in 0..4 {
+        buf.extend_from_slice(&0i16.to_be_bytes()); // reserved
+    }
+    buf.extend_from_slice(&0i16.to_be_bytes()); // metricDataFormat
+    buf.extend_from_slice(&num_hmetrics.to_be_bytes());
+    buf
+}
+
+fn encode_maxp(num_glyphs: u16, max_points: u16, max_contours: u16) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(32);
+    buf.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    buf.extend_from_slice(&num_glyphs.to_be_bytes());
+    buf.extend_from_slice(&max_points.to_be_bytes());
+    buf.extend_from_slice(&max_contours.to_be_bytes());
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxCompositePoints
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxCompositeContours
+    buf.extend_from_slice(&2u16.to_be_bytes()); // maxZones
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxTwilightPoints
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxStorage
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxFunctionDefs
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxInstructionDefs
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxStackElements
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxSizeOfInstructions
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxComponentElements
+    buf.extend_from_slice(&0u16.to_be_bytes()); // maxComponentDepth
+    buf
+}
+
+fn encode_os2(
+    meta: &FontMetadata,
+    avg_char_width: i16,
+    ascender: i16,
+    descender: i16,
+    x_height: i16,
+    cap_height: i16,
+    cmap: &BTreeMap<u32, u16>,
+) -> Vec<u8> {
+    let first_cp = cmap.keys().next().copied().unwrap_or(0x0020).min(0xFFFF) as u16;
+    let last_cp = cmap
+        .keys()
+        .next_back()
+        .copied()
+        .unwrap_or(0x007E)
+        .min(0xFFFF) as u16;
+    let bold = meta.weight_class >= 700;
+    let fs_selection: u16 = if bold { 0x0020 } else { 0x0040 } | 0x0080; // BOLD or REGULAR + USE_TYPO_METRICS
+    let mut buf = Vec::with_capacity(96);
+    buf.extend_from_slice(&4u16.to_be_bytes()); // version 4
+    buf.extend_from_slice(&avg_char_width.to_be_bytes());
+    buf.extend_from_slice(&meta.weight_class.to_be_bytes());
+    buf.extend_from_slice(&5u16.to_be_bytes()); // usWidthClass = Normal
+    buf.extend_from_slice(&0u16.to_be_bytes()); // fsType = installable
+    buf.extend_from_slice(&1330i16.to_be_bytes()); // ySubscriptXSize
+    buf.extend_from_slice(&1230i16.to_be_bytes()); // ySubscriptYSize
+    buf.extend_from_slice(&0i16.to_be_bytes());
+    buf.extend_from_slice(&280i16.to_be_bytes());
+    buf.extend_from_slice(&1330i16.to_be_bytes()); // ySuperscriptXSize
+    buf.extend_from_slice(&1230i16.to_be_bytes()); // ySuperscriptYSize
+    buf.extend_from_slice(&0i16.to_be_bytes());
+    buf.extend_from_slice(&970i16.to_be_bytes());
+    buf.extend_from_slice(&102i16.to_be_bytes()); // yStrikeoutSize
+    buf.extend_from_slice(&530i16.to_be_bytes()); // yStrikeoutPosition
+    buf.extend_from_slice(&0i16.to_be_bytes()); // sFamilyClass
+    // panose[10]: Sans, Normal, Weight, Proportion
+    let weight_p = if bold { 8u8 } else { 5u8 };
+    let panose = [2, 11, weight_p, meta.panose_proportion, 2, 2, 3, 2, 2, 4];
+    buf.extend_from_slice(&panose);
+    // ulUnicodeRange1..4 (Basic Latin, Box, Block, Symbols, PUA, Plane 15 PUA)
+    buf.extend_from_slice(&0x0000_0001u32.to_be_bytes());
+    buf.extend_from_slice(&0x2000_0000u32.to_be_bytes()); // bit 60: PUA BMP
+    buf.extend_from_slice(&0x0000_0000u32.to_be_bytes());
+    buf.extend_from_slice(&0x0000_0000u32.to_be_bytes());
+    buf.extend_from_slice(b"SRX "); // achVendID
+    buf.extend_from_slice(&fs_selection.to_be_bytes());
+    buf.extend_from_slice(&first_cp.to_be_bytes());
+    buf.extend_from_slice(&last_cp.to_be_bytes());
+    buf.extend_from_slice(&ascender.to_be_bytes());
+    buf.extend_from_slice(&descender.to_be_bytes());
+    buf.extend_from_slice(&0i16.to_be_bytes()); // sTypoLineGap
+    buf.extend_from_slice(&(ascender.max(0) as u16).to_be_bytes());
+    buf.extend_from_slice(&(descender.unsigned_abs()).to_be_bytes());
+    buf.extend_from_slice(&0x0000_0001u32.to_be_bytes()); // ulCodePageRange1 (Latin 1)
+    buf.extend_from_slice(&0u32.to_be_bytes()); // ulCodePageRange2
+    buf.extend_from_slice(&x_height.to_be_bytes());
+    buf.extend_from_slice(&cap_height.to_be_bytes());
+    buf.extend_from_slice(&0u16.to_be_bytes()); // usDefaultChar
+    buf.extend_from_slice(&0x0020u16.to_be_bytes()); // usBreakChar
+    buf.extend_from_slice(&3u16.to_be_bytes()); // usMaxContext
+    buf
+}
+
+fn encode_cmap(map: &BTreeMap<u32, u16>) -> Result<Vec<u8>, String> {
+    let f4 = encode_cmap_format4(map)?;
+    let f12 = encode_cmap_format12(map);
+
+    let header_len = 4 + 2 * 8; // 2 encoding records: (0, 3) f4 and (3, 10) f12
+    // Actually include (3, 1) BMP Format 4 and (3, 10) Full Unicode Format 12 + (0, 4) Full Unicode Format 12.
+    let num_recs = 3u16;
+    let rec_start = 4usize;
+    let hdr_len = rec_start + (num_recs as usize) * 8;
+    let f4_off = hdr_len as u32;
+    let f12_off = f4_off + (f4.len() as u32);
+
+    let _ = header_len;
+    let mut buf = Vec::with_capacity(hdr_len + f4.len() + f12.len());
+    buf.extend_from_slice(&0u16.to_be_bytes()); // version
+    buf.extend_from_slice(&num_recs.to_be_bytes());
+    // (0, 4) Unicode full repertoire -> Format 12
+    buf.extend_from_slice(&0u16.to_be_bytes());
+    buf.extend_from_slice(&4u16.to_be_bytes());
+    buf.extend_from_slice(&f12_off.to_be_bytes());
+    // (3, 1) Windows Unicode BMP -> Format 4
+    buf.extend_from_slice(&3u16.to_be_bytes());
+    buf.extend_from_slice(&1u16.to_be_bytes());
+    buf.extend_from_slice(&f4_off.to_be_bytes());
+    // (3, 10) Windows Unicode full repertoire -> Format 12
+    buf.extend_from_slice(&3u16.to_be_bytes());
+    buf.extend_from_slice(&10u16.to_be_bytes());
+    buf.extend_from_slice(&f12_off.to_be_bytes());
+
+    buf.extend_from_slice(&f4);
+    buf.extend_from_slice(&f12);
+    Ok(buf)
+}
+
+fn encode_cmap_format4(map: &BTreeMap<u32, u16>) -> Result<Vec<u8>, String> {
+    // Group contiguous BMP codepoints with constant gid - cp delta.
+    let bmp: Vec<(u16, u16)> = map
+        .iter()
+        .filter(|&(&cp, _)| cp <= 0xFFFE)
+        .map(|(&cp, &gid)| (cp as u16, gid))
+        .collect();
+
+    struct Seg {
+        start: u16,
+        end: u16,
+        delta: i16,
+    }
+    let mut segs: Vec<Seg> = Vec::new();
+    for (cp, gid) in bmp {
+        let delta = (gid as i32 - cp as i32) as i16;
+        if let Some(last) = segs.last_mut()
+            && cp == last.end + 1
+            && delta == last.delta
+        {
+            last.end = cp;
+        } else {
+            segs.push(Seg {
+                start: cp,
+                end: cp,
+                delta,
+            });
+        }
+    }
+    segs.push(Seg {
+        start: 0xFFFF,
+        end: 0xFFFF,
+        delta: 1,
+    });
+
+    let seg_count =
+        u16::try_from(segs.len()).map_err(|_| "cmap format 4 segment overflow.".to_owned())?;
+    let seg_count_x2 = seg_count * 2;
+    let mut entry_selector = 0u16;
+    let mut max_pow2 = 1u16;
+    while (max_pow2 << 1) <= seg_count {
+        max_pow2 <<= 1;
+        entry_selector += 1;
+    }
+    let search_range = max_pow2 * 2;
+    let range_shift = seg_count_x2 - search_range;
+
+    let length = 16u16 + seg_count * 8;
+    let mut buf = Vec::with_capacity(length as usize);
+    buf.extend_from_slice(&4u16.to_be_bytes());
+    buf.extend_from_slice(&length.to_be_bytes());
+    buf.extend_from_slice(&0u16.to_be_bytes()); // language
+    buf.extend_from_slice(&seg_count_x2.to_be_bytes());
+    buf.extend_from_slice(&search_range.to_be_bytes());
+    buf.extend_from_slice(&entry_selector.to_be_bytes());
+    buf.extend_from_slice(&range_shift.to_be_bytes());
+    for s in &segs {
+        buf.extend_from_slice(&s.end.to_be_bytes());
+    }
+    buf.extend_from_slice(&0u16.to_be_bytes()); // reservedPad
+    for s in &segs {
+        buf.extend_from_slice(&s.start.to_be_bytes());
+    }
+    for s in &segs {
+        buf.extend_from_slice(&s.delta.to_be_bytes());
+    }
+    for _ in &segs {
+        buf.extend_from_slice(&0u16.to_be_bytes()); // idRangeOffset = 0 (delta mode)
+    }
+    Ok(buf)
+}
+
+fn encode_cmap_format12(map: &BTreeMap<u32, u16>) -> Vec<u8> {
+    struct Group {
+        start_cp: u32,
+        end_cp: u32,
+        start_gid: u32,
+    }
+    let mut groups: Vec<Group> = Vec::new();
+    for (&cp, &gid) in map {
+        let g = u32::from(gid);
+        if let Some(last) = groups.last_mut()
+            && cp == last.end_cp + 1
+            && g == last.start_gid + (cp - last.start_cp)
+        {
+            last.end_cp = cp;
+        } else {
+            groups.push(Group {
+                start_cp: cp,
+                end_cp: cp,
+                start_gid: g,
+            });
+        }
+    }
+    let length = 16u32 + (groups.len() as u32) * 12;
+    let mut buf = Vec::with_capacity(length as usize);
+    buf.extend_from_slice(&12u16.to_be_bytes());
+    buf.extend_from_slice(&0u16.to_be_bytes()); // reserved
+    buf.extend_from_slice(&length.to_be_bytes());
+    buf.extend_from_slice(&0u32.to_be_bytes()); // language
+    buf.extend_from_slice(&(groups.len() as u32).to_be_bytes());
+    for grp in groups {
+        buf.extend_from_slice(&grp.start_cp.to_be_bytes());
+        buf.extend_from_slice(&grp.end_cp.to_be_bytes());
+        buf.extend_from_slice(&grp.start_gid.to_be_bytes());
+    }
+    buf
+}
+
+fn encode_name(meta: &FontMetadata) -> Vec<u8> {
+    let entries: Vec<(u16, &str)> = vec![
+        (0, &meta.copyright),
+        (1, &meta.family),
+        (2, &meta.subfamily),
+        (3, &meta.unique_id),
+        (4, &meta.full_name),
+        (5, &meta.version_str),
+        (6, &meta.postscript_name),
+        (8, &meta.manufacturer),
+        (9, &meta.designer),
+        (10, &meta.description),
+        (11, &meta.vendor_url),
+        (13, &meta.license_desc),
+        (14, &meta.license_url),
+        (16, &meta.family),
+        (17, &meta.subfamily),
+    ];
+
+    struct NameRec {
+        platform_id: u16,
+        encoding_id: u16,
+        language_id: u16,
+        name_id: u16,
+        bytes: Vec<u8>,
+    }
+
+    let mut recs = Vec::with_capacity(entries.len() * 2);
+    // Platform 1 (MacRoman) — sorted before Platform 3 per OpenType spec.
+    for &(id, text) in &entries {
+        let mac: Vec<u8> = text
+            .chars()
+            .map(|c| if c.is_ascii() { c as u8 } else { b' ' })
+            .collect();
+        recs.push(NameRec {
+            platform_id: 1,
+            encoding_id: 0,
+            language_id: 0,
+            name_id: id,
+            bytes: mac,
+        });
+    }
+    // Platform 3 (Windows UTF-16BE, en-US 0x0409)
+    for &(id, text) in &entries {
+        let mut u16b = Vec::with_capacity(text.len() * 2);
+        for unit in text.encode_utf16() {
+            u16b.extend_from_slice(&unit.to_be_bytes());
+        }
+        recs.push(NameRec {
+            platform_id: 3,
+            encoding_id: 1,
+            language_id: 0x0409,
+            name_id: id,
+            bytes: u16b,
+        });
+    }
+    recs.sort_by_key(|r| (r.platform_id, r.encoding_id, r.language_id, r.name_id));
+
+    let count = recs.len() as u16;
+    let string_offset = 6u16 + count * 12;
+    let mut storage = Vec::new();
+    let mut buf = Vec::with_capacity(string_offset as usize + 512);
+    buf.extend_from_slice(&0u16.to_be_bytes()); // format 0
+    buf.extend_from_slice(&count.to_be_bytes());
+    buf.extend_from_slice(&string_offset.to_be_bytes());
+
+    for r in recs {
+        let off = storage.len() as u16;
+        let len = r.bytes.len() as u16;
+        storage.extend_from_slice(&r.bytes);
+        buf.extend_from_slice(&r.platform_id.to_be_bytes());
+        buf.extend_from_slice(&r.encoding_id.to_be_bytes());
+        buf.extend_from_slice(&r.language_id.to_be_bytes());
+        buf.extend_from_slice(&r.name_id.to_be_bytes());
+        buf.extend_from_slice(&len.to_be_bytes());
+        buf.extend_from_slice(&off.to_be_bytes());
+    }
+    buf.extend_from_slice(&storage);
+    buf
+}
+
+fn encode_post_v2(names: &[String], is_fixed_pitch: bool) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(34 + names.len() * 10);
+    buf.extend_from_slice(&0x0002_0000u32.to_be_bytes()); // v2.0
+    buf.extend_from_slice(&0i32.to_be_bytes()); // italicAngle
+    buf.extend_from_slice(&(-180i16).to_be_bytes()); // underlinePosition
+    buf.extend_from_slice(&90i16.to_be_bytes()); // underlineThickness
+    buf.extend_from_slice(&(if is_fixed_pitch { 1u32 } else { 0u32 }).to_be_bytes());
+    for _ in 0..4 {
+        buf.extend_from_slice(&0u32.to_be_bytes()); // min/maxMemType
+    }
+    buf.extend_from_slice(&(names.len() as u16).to_be_bytes());
+
+    let mut extra_strings = Vec::new();
+    let mut next_custom = 258u16;
+    for name in names {
+        if name == ".notdef" {
+            buf.extend_from_slice(&0u16.to_be_bytes());
+        } else if name == "space" {
+            buf.extend_from_slice(&3u16.to_be_bytes());
+        } else {
+            buf.extend_from_slice(&next_custom.to_be_bytes());
+            next_custom = next_custom.saturating_add(1);
+            let bytes = name.as_bytes();
+            extra_strings.push(bytes.len().min(255) as u8);
+            extra_strings.extend_from_slice(&bytes[..bytes.len().min(255)]);
+        }
+    }
+    buf.extend_from_slice(&extra_strings);
+    buf
+}
+
+/// Encodes a spec-compliant OpenType `GSUB` v1.0 table with Lookup Type 4 ligatures
+/// under both `DFLT` and `latn` scripts (`calt` and `liga` features).
+fn encode_gsub(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
+    // Group rules by first input glyph ID.
+    let mut by_first: BTreeMap<u16, Vec<(Vec<u16>, u16)>> = BTreeMap::new();
+    for rule in rules {
+        if rule.inputs.len() < 2 {
+            return Err("GSUB ligature rule requires at least 2 input glyphs.".to_owned());
+        }
+        let first = rule.inputs[0];
+        let rest = rule.inputs[1..].to_vec();
+        by_first.entry(first).or_default().push((rest, rule.output));
+    }
+    // Longest-match-first inside each LigatureSet.
+    for list in by_first.values_mut() {
+        list.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
+    }
+
+    let first_gids: Vec<u16> = by_first.keys().copied().collect();
+    // Coverage Format 1
+    let mut coverage = Vec::with_capacity(4 + first_gids.len() * 2);
+    coverage.extend_from_slice(&1u16.to_be_bytes());
+    coverage.extend_from_slice(&(first_gids.len() as u16).to_be_bytes());
+    for g in &first_gids {
+        coverage.extend_from_slice(&g.to_be_bytes());
+    }
+
+    // Build LigatureSet tables
+    let mut lig_sets: Vec<Vec<u8>> = Vec::with_capacity(first_gids.len());
+    for gid in &first_gids {
+        let Some(list) = by_first.get(gid) else {
+            continue;
+        };
+        let mut lig_tables: Vec<Vec<u8>> = Vec::with_capacity(list.len());
+        for (rest, out_gid) in list {
+            let mut lt = Vec::with_capacity(4 + rest.len() * 2);
+            lt.extend_from_slice(&out_gid.to_be_bytes());
+            lt.extend_from_slice(&((rest.len() + 1) as u16).to_be_bytes());
+            for &rg in rest {
+                lt.extend_from_slice(&rg.to_be_bytes());
+            }
+            lig_tables.push(lt);
+        }
+        let hdr_len = 2 + lig_tables.len() * 2;
+        let mut set_buf = Vec::with_capacity(hdr_len + 64);
+        set_buf.extend_from_slice(&(lig_tables.len() as u16).to_be_bytes());
+        let mut off = hdr_len as u16;
+        for lt in &lig_tables {
+            set_buf.extend_from_slice(&off.to_be_bytes());
+            off += lt.len() as u16;
+        }
+        for lt in lig_tables {
+            set_buf.extend_from_slice(&lt);
+        }
+        lig_sets.push(set_buf);
+    }
+
+    // Build LigatureSubstFormat1 subtable
+    let sub_hdr_len = 6 + lig_sets.len() * 2;
+    let mut set_offsets = Vec::with_capacity(lig_sets.len());
+    let mut cur_off = sub_hdr_len as u16;
+    for s in &lig_sets {
+        set_offsets.push(cur_off);
+        cur_off += s.len() as u16;
+    }
+    let cov_off = cur_off;
+    let mut subtable = Vec::with_capacity(cov_off as usize + coverage.len());
+    subtable.extend_from_slice(&1u16.to_be_bytes()); // substFormat = 1
+    subtable.extend_from_slice(&cov_off.to_be_bytes());
+    subtable.extend_from_slice(&(lig_sets.len() as u16).to_be_bytes());
+    for o in set_offsets {
+        subtable.extend_from_slice(&o.to_be_bytes());
+    }
+    for s in lig_sets {
+        subtable.extend_from_slice(&s);
+    }
+    subtable.extend_from_slice(&coverage);
+
+    // Lookup Table (Type 4: Ligature Substitution, 1 subtable)
+    let mut lookup = Vec::with_capacity(8 + subtable.len());
+    lookup.extend_from_slice(&4u16.to_be_bytes()); // lookupType = 4
+    lookup.extend_from_slice(&0u16.to_be_bytes()); // lookupFlag = 0
+    lookup.extend_from_slice(&1u16.to_be_bytes()); // subTableCount = 1
+    lookup.extend_from_slice(&8u16.to_be_bytes()); // subtableOffset = 8
+    lookup.extend_from_slice(&subtable);
+
+    // LookupList (1 lookup)
+    let mut lookup_list = Vec::with_capacity(4 + lookup.len());
+    lookup_list.extend_from_slice(&1u16.to_be_bytes());
+    lookup_list.extend_from_slice(&4u16.to_be_bytes());
+    lookup_list.extend_from_slice(&lookup);
+
+    // FeatureTable (references lookup 0)
+    let feature_table: [u8; 6] = [0x00, 0x00, 0x00, 0x01, 0x00, 0x00];
+    // FeatureList: 2 features (`calt`, `liga`)
+    let mut feature_list = Vec::with_capacity(2 + 12 + 12);
+    feature_list.extend_from_slice(&2u16.to_be_bytes());
+    feature_list.extend_from_slice(b"calt");
+    feature_list.extend_from_slice(&14u16.to_be_bytes());
+    feature_list.extend_from_slice(b"liga");
+    feature_list.extend_from_slice(&20u16.to_be_bytes());
+    feature_list.extend_from_slice(&feature_table);
+    feature_list.extend_from_slice(&feature_table);
+
+    // LangSys (references features 0 and 1)
+    let lang_sys: [u8; 10] = [
+        0x00, 0x00, // lookupOrder
+        0xFF, 0xFF, // requiredFeatureIndex = none
+        0x00, 0x02, // featureIndexCount = 2
+        0x00, 0x00, // calt
+        0x00, 0x01, // liga
+    ];
+    // ScriptTable (defaultLangSys -> 4, langSysCount = 0)
+    let mut script_table = Vec::with_capacity(4 + lang_sys.len());
+    script_table.extend_from_slice(&4u16.to_be_bytes());
+    script_table.extend_from_slice(&0u16.to_be_bytes());
+    script_table.extend_from_slice(&lang_sys);
+
+    // ScriptList: 2 scripts (`DFLT`, `latn`) sharing identical ScriptTable offset
+    let mut script_list = Vec::with_capacity(2 + 12 + script_table.len());
+    script_list.extend_from_slice(&2u16.to_be_bytes());
+    script_list.extend_from_slice(b"DFLT");
+    script_list.extend_from_slice(&14u16.to_be_bytes());
+    script_list.extend_from_slice(b"latn");
+    script_list.extend_from_slice(&14u16.to_be_bytes());
+    script_list.extend_from_slice(&script_table);
+
+    // GSUB header (10 bytes)
+    let script_off = 10u16;
+    let feat_off = script_off + (script_list.len() as u16);
+    let lookup_off = feat_off + (feature_list.len() as u16);
+    let mut gsub = Vec::with_capacity(lookup_off as usize + lookup_list.len());
+    gsub.extend_from_slice(&1u16.to_be_bytes());
+    gsub.extend_from_slice(&0u16.to_be_bytes());
+    gsub.extend_from_slice(&script_off.to_be_bytes());
+    gsub.extend_from_slice(&feat_off.to_be_bytes());
+    gsub.extend_from_slice(&lookup_off.to_be_bytes());
+    gsub.extend_from_slice(&script_list);
+    gsub.extend_from_slice(&feature_list);
+    gsub.extend_from_slice(&lookup_list);
+    Ok(gsub)
+}
+
+/// SFNT directory map: `tag -> (checksum, offset, length)`.
+pub type SfntTableMap = BTreeMap<[u8; 4], (u32, u32, u32)>;
+
+/// Parses SFNT table directory into `(tag, (checksum, offset, length))`.
+pub fn parse_sfnt_tables(data: &[u8]) -> Result<SfntTableMap, String> {
+    if data.len() < 12 {
+        return Err("SFNT file too short (< 12 bytes).".to_owned());
+    }
+    let sfnt_ver = read_u32(data, 0)?;
+    if sfnt_ver != 0x0001_0000 && sfnt_ver != 0x7472_7565 {
+        return Err(format!("Unsupported SFNT signature 0x{sfnt_ver:08X}."));
+    }
+    let num_tables = read_u16(data, 4)? as usize;
+    if data.len() < 12 + num_tables * 16 {
+        return Err("SFNT table directory truncated.".to_owned());
+    }
+    let mut tables = BTreeMap::new();
+    for i in 0..num_tables {
+        let base = 12 + i * 16;
+        let tag = [data[base], data[base + 1], data[base + 2], data[base + 3]];
+        let csum = read_u32(data, base + 4)?;
+        let off = read_u32(data, base + 8)?;
+        let len = read_u32(data, base + 12)?;
+        if (off as usize).saturating_add(len as usize) > data.len() {
+            return Err(format!(
+                "SFNT table `{}` extends past EOF.",
+                String::from_utf8_lossy(&tag)
+            ));
+        }
+        tables.insert(tag, (csum, off, len));
+    }
+    Ok(tables)
+}
+
+/// Independently parses and audits a TrueType `.ttf` binary (`VER-SURF-64`).
+///
+/// # Errors
+/// Returns an error if SFNT structure, checksums, required tables, or clean-room license checks fail.
+pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAuditReport, String> {
+    let tables = parse_sfnt_tables(data)?;
+    for req in [
+        *b"head", *b"hhea", *b"maxp", *b"OS/2", *b"name", *b"cmap", *b"hmtx", *b"loca", *b"glyf",
+        *b"post",
+    ] {
+        if !tables.contains_key(&req) {
+            return Err(format!(
+                "Missing required SFNT table `{}`.",
+                String::from_utf8_lossy(&req)
+            ));
+        }
+    }
+
+    // Verify per-table checksums and whole-font checksum (0xB1B0AFBA).
+    for (tag, &(expected_csum, off, len)) in &tables {
+        let slice = &data[off as usize..(off + len) as usize];
+        let actual = if tag == b"head" {
+            let mut copy = slice.to_vec();
+            if copy.len() >= 12 {
+                copy[8..12].copy_from_slice(&0u32.to_be_bytes());
+            }
+            sfnt_checksum(&copy)
+        } else {
+            sfnt_checksum(slice)
+        };
+        if actual != expected_csum {
+            return Err(format!(
+                "Checksum mismatch for table `{}` (got 0x{actual:08X}, expected 0x{expected_csum:08X}).",
+                String::from_utf8_lossy(tag)
+            ));
+        }
+    }
+    let checksum_valid = sfnt_checksum(data) == 0xB1B0_AFBA;
+    if !checksum_valid {
+        return Err("Whole-font SFNT checksum does not equal 0xB1B0AFBA.".to_owned());
+    }
+
+    let head = table_slice(data, &tables, b"head")?;
+    if read_u32(head, 12)? != 0x5F0F_3CF5 {
+        return Err("Invalid head magicNumber.".to_owned());
+    }
+    let upem = read_u16(head, 18)?;
+
+    let maxp = table_slice(data, &tables, b"maxp")?;
+    let glyph_count = read_u16(maxp, 4)?;
+
+    let hhea = table_slice(data, &tables, b"hhea")?;
+    let num_hmetrics = read_u16(hhea, 34)? as usize;
+
+    let hmtx = table_slice(data, &tables, b"hmtx")?;
+    let mut min_adv = u16::MAX;
+    let mut max_adv = 0u16;
+    for i in 0..num_hmetrics {
+        let adv = read_u16(hmtx, i * 4)?;
+        if adv > 0 {
+            min_adv = min_adv.min(adv);
+            max_adv = max_adv.max(adv);
+        }
+    }
+    if min_adv == u16::MAX {
+        min_adv = 0;
+    }
+
+    let os2 = table_slice(data, &tables, b"OS/2")?;
+    let weight_class = read_u16(os2, 4)?;
+
+    let post = table_slice(data, &tables, b"post")?;
+    let is_fixed_pitch = read_u32(post, 12)? != 0;
+
+    let name_tbl = table_slice(data, &tables, b"name")?;
+    let name_records = parse_name_records(name_tbl)?;
+    let find_name = |target_id: u16| -> Option<String> {
+        name_records
+            .iter()
+            .find(|(p, id, _)| *p == 3 && *id == target_id)
+            .or_else(|| name_records.iter().find(|(_, id, _)| *id == target_id))
+            .map(|(_, _, s)| s.clone())
+    };
+    let family = find_name(1);
+    let subfamily = find_name(2);
+    let full_name = find_name(4);
+    let postscript_name = find_name(6);
+    let license_records: Vec<(u16, u16, String)> = name_records
+        .into_iter()
+        .filter(|(_, id, _)| matches!(id, 0 | 8 | 10 | 13 | 14))
+        .collect();
+
+    if strict_cleanroom_license {
+        for (plat, id, text) in &license_records {
+            let upper = text.to_ascii_uppercase();
+            if upper.contains("OFL") || upper.contains("OPEN FONT LICENSE") {
+                return Err(format!(
+                    "Rejected OFL license text in SFNT name table (platform={plat}, name_id={id}): {text}"
+                ));
+            }
+        }
+    }
+
+    let cmap_tbl = table_slice(data, &tables, b"cmap")?;
+    let codepoints = parse_cmap_codepoints(cmap_tbl)?;
+    let sharbh_pua_present = (0xE900u32..=0xE936)
+        .filter(|cp| codepoints.contains(cp))
+        .count();
+    let astral_pua_present = codepoints.iter().filter(|&&cp| cp >= 0xF0000).count();
+    let powerline_present = (0xE0A0u32..=0xE0D7)
+        .filter(|cp| codepoints.contains(cp))
+        .count();
+    let box_drawing_present = (0x2500u32..=0x257F)
+        .filter(|cp| codepoints.contains(cp))
+        .count();
+
+    let (has_gsub, gsub_lookup_count) = match table_slice(data, &tables, b"GSUB") {
+        Ok(gsub) => {
+            let lookup_list_off = read_u16(gsub, 8)? as usize;
+            let count = read_u16(gsub, lookup_list_off)?;
+            (true, count)
+        }
+        Err(_) => (false, 0),
+    };
+
+    let table_tags: Vec<String> = tables
+        .keys()
+        .map(|t| String::from_utf8_lossy(t).into_owned())
+        .collect();
+
+    Ok(FontAuditReport {
+        sha256: sha256_hex(data),
+        byte_len: data.len(),
+        upem,
+        glyph_count,
+        codepoint_count: codepoints.len(),
+        is_fixed_pitch,
+        weight_class,
+        min_advance: min_adv,
+        max_advance: max_adv,
+        has_gsub,
+        gsub_lookup_count,
+        table_tags,
+        family,
+        subfamily,
+        full_name,
+        postscript_name,
+        license_records,
+        sharbh_pua_present,
+        astral_pua_present,
+        powerline_present,
+        box_drawing_present,
+        checksum_valid,
+    })
+}
+
+/// Extracts all `(platform_id, name_id, decoded_string)` records from an SFNT `name` table.
+pub fn parse_name_records(name: &[u8]) -> Result<Vec<(u16, u16, String)>, String> {
+    if name.len() < 6 {
+        return Err("SFNT name table truncated.".to_owned());
+    }
+    let count = read_u16(name, 2)? as usize;
+    let string_offset = read_u16(name, 4)? as usize;
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let rec = 6 + i * 12;
+        if rec + 12 > name.len() {
+            return Err("SFNT name record truncated.".to_owned());
+        }
+        let platform_id = read_u16(name, rec)?;
+        let name_id = read_u16(name, rec + 6)?;
+        let len = read_u16(name, rec + 8)? as usize;
+        let off = read_u16(name, rec + 10)? as usize;
+        let start = string_offset.saturating_add(off);
+        let end = start.saturating_add(len);
+        if end > name.len() {
+            continue;
+        }
+        let raw = &name[start..end];
+        let text = if platform_id == 3 || platform_id == 0 {
+            let mut u16s = Vec::with_capacity(raw.len() / 2);
+            let mut j = 0usize;
+            while j + 1 < raw.len() {
+                u16s.push(u16::from_be_bytes([raw[j], raw[j + 1]]));
+                j += 2;
+            }
+            String::from_utf16_lossy(&u16s)
+        } else {
+            String::from_utf8_lossy(raw).into_owned()
+        };
+        out.push((platform_id, name_id, text));
+    }
+    Ok(out)
+}
+
+/// Parses all mapped Unicode codepoints from `cmap` Format 4 and Format 12 subtables.
+pub fn parse_cmap_codepoints(cmap: &[u8]) -> Result<BTreeSet<u32>, String> {
+    let mut out = BTreeSet::new();
+    let num_tables = read_u16(cmap, 2)? as usize;
+    for i in 0..num_tables {
+        let rec = 4 + i * 8;
+        let off = read_u32(cmap, rec + 4)? as usize;
+        let fmt = read_u16(cmap, off)?;
+        if fmt == 4 {
+            let seg_count_x2 = read_u16(cmap, off + 6)? as usize;
+            let seg_count = seg_count_x2 / 2;
+            let end_base = off + 14;
+            let start_base = end_base + seg_count * 2 + 2;
+            for s in 0..seg_count {
+                let end = read_u16(cmap, end_base + s * 2)?;
+                let start = read_u16(cmap, start_base + s * 2)?;
+                if start == 0xFFFF && end == 0xFFFF {
+                    continue;
+                }
+                for cp in start..=end {
+                    out.insert(u32::from(cp));
+                }
+            }
+        } else if fmt == 12 {
+            let num_groups = read_u32(cmap, off + 12)? as usize;
+            for g in 0..num_groups {
+                let gb = off + 16 + g * 12;
+                let start = read_u32(cmap, gb)?;
+                let end = read_u32(cmap, gb + 4)?;
+                if end >= start && (end - start) <= 65_536 {
+                    for cp in start..=end {
+                        out.insert(cp);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Parses full `codepoint -> gid` mapping from `cmap` Format 4 and Format 12 subtables.
+pub fn parse_cmap_map(cmap: &[u8]) -> Result<BTreeMap<u32, u16>, String> {
+    let mut out = BTreeMap::new();
+    let num_tables = read_u16(cmap, 2)? as usize;
+    for i in 0..num_tables {
+        let rec = 4 + i * 8;
+        let off = read_u32(cmap, rec + 4)? as usize;
+        let fmt = read_u16(cmap, off)?;
+        if fmt == 4 {
+            let seg_count_x2 = read_u16(cmap, off + 6)? as usize;
+            let seg_count = seg_count_x2 / 2;
+            let end_base = off + 14;
+            let start_base = end_base + seg_count * 2 + 2;
+            let delta_base = start_base + seg_count * 2;
+            let range_base = delta_base + seg_count * 2;
+            for s in 0..seg_count {
+                let end = read_u16(cmap, end_base + s * 2)?;
+                let start = read_u16(cmap, start_base + s * 2)?;
+                let delta = read_u16(cmap, delta_base + s * 2)? as i16;
+                let range_off = read_u16(cmap, range_base + s * 2)? as usize;
+                if start == 0xFFFF && end == 0xFFFF {
+                    continue;
+                }
+                for cp in start..=end {
+                    let gid = if range_off == 0 {
+                        (cp as i32 + delta as i32) as u16
+                    } else {
+                        let pos = range_base + s * 2 + range_off + (cp - start) as usize * 2;
+                        let raw = read_u16(cmap, pos)?;
+                        if raw == 0 {
+                            0
+                        } else {
+                            (raw as i32 + delta as i32) as u16
+                        }
+                    };
+                    if gid != 0 {
+                        out.entry(u32::from(cp)).or_insert(gid);
+                    }
+                }
+            }
+        } else if fmt == 12 {
+            let num_groups = read_u32(cmap, off + 12)? as usize;
+            for g in 0..num_groups {
+                let gb = off + 16 + g * 12;
+                let start = read_u32(cmap, gb)?;
+                let end = read_u32(cmap, gb + 4)?;
+                let start_gid = read_u32(cmap, gb + 8)?;
+                if end >= start && (end - start) <= 65_536 {
+                    for cp in start..=end {
+                        let gid = (start_gid + (cp - start)) as u16;
+                        if gid != 0 {
+                            out.insert(cp, gid);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+pub fn table_slice<'a>(
+    data: &'a [u8],
+    tables: &SfntTableMap,
+    tag: &[u8; 4],
+) -> Result<&'a [u8], String> {
+    let &(_, off, len) = tables
+        .get(tag)
+        .ok_or_else(|| format!("Missing SFNT table `{}`.", String::from_utf8_lossy(tag)))?;
+    let start = off as usize;
+    let end = start + (len as usize);
+    data.get(start..end)
+        .ok_or_else(|| format!("Truncated SFNT table `{}`.", String::from_utf8_lossy(tag)))
+}
+
+pub fn read_u16(data: &[u8], off: usize) -> Result<u16, String> {
+    let b = data
+        .get(off..off + 2)
+        .ok_or_else(|| format!("Unexpected EOF reading u16 at offset {off}."))?;
+    Ok(u16::from_be_bytes([b[0], b[1]]))
+}
+
+pub fn read_u32(data: &[u8], off: usize) -> Result<u32, String> {
+    let b = data
+        .get(off..off + 4)
+        .ok_or_else(|| format!("Unexpected EOF reading u32 at offset {off}."))?;
+    Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}

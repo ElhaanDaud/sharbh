@@ -1,0 +1,145 @@
+# Sharbh clean-room MIT Nerd Font build manifest.
+# Generated deterministically by `cargo xtask font sync-manifest`.
+# Font binaries are emitted into gitignored `dist/fonts/`.
+schema_version = 1
+version = "0.0.1"
+spdx = "MIT"
+generator = "crates/srx-font"
+sharbh_pua_range = "U+E900..=U+E936"
+variant_count = 8
+
+[[fonts]]
+file = "SharbhNerdFont-Regular.ttf"
+family = "Sharbh Nerd Font"
+weight = 400
+subfamily = "Regular"
+fixed_pitch = false
+has_gsub = false
+spdx = "MIT"
+bytes = 221368
+glyphs = 523
+codepoints = 523
+sharbh_pua = 55
+astral_pua = 34
+powerline = 40
+box_drawing = 128
+sha256 = "5321c67bde4f1b9e48fbb00c304d8c856a86f8651bff0ac858db4f8a138cae0a"
+
+[[fonts]]
+file = "SharbhNerdFont-Bold.ttf"
+family = "Sharbh Nerd Font"
+weight = 700
+subfamily = "Bold"
+fixed_pitch = false
+has_gsub = false
+spdx = "MIT"
+bytes = 221336
+glyphs = 523
+codepoints = 523
+sharbh_pua = 55
+astral_pua = 34
+powerline = 40
+box_drawing = 128
+sha256 = "c63c997e760fc388e112140ec67c4aa422475d6a52feaa5fb5fb51b86ba8479a"
+
+[[fonts]]
+file = "SharbhMonoNerdFont-Regular.ttf"
+family = "Sharbh Mono Nerd Font"
+weight = 400
+subfamily = "Regular"
+fixed_pitch = false
+has_gsub = true
+spdx = "MIT"
+bytes = 224580
+glyphs = 542
+codepoints = 523
+sharbh_pua = 55
+astral_pua = 34
+powerline = 40
+box_drawing = 128
+sha256 = "84d6190899149a94584131a1872128cde62232422bae4f5ce88e991af6370a2a"
+
+[[fonts]]
+file = "SharbhMonoNerdFont-Bold.ttf"
+family = "Sharbh Mono Nerd Font"
+weight = 700
+subfamily = "Bold"
+fixed_pitch = false
+has_gsub = true
+spdx = "MIT"
+bytes = 224540
+glyphs = 542
+codepoints = 523
+sharbh_pua = 55
+astral_pua = 34
+powerline = 40
+box_drawing = 128
+sha256 = "e8183bfd67b118f6ef52750e6c1eade370f281cc7dc97c54ec94a11c7dc64ccb"
+
+[[fonts]]
+file = "SharbhMonoNerdFontMono-Regular.ttf"
+family = "Sharbh Mono Nerd Font Mono"
+weight = 400
+subfamily = "Regular"
+fixed_pitch = true
+has_gsub = true
+spdx = "MIT"
+bytes = 223656
+glyphs = 542
+codepoints = 523
+sharbh_pua = 55
+astral_pua = 34
+powerline = 40
+box_drawing = 128
+sha256 = "c76fcb2585c49f941f84dd32a5c91feccc940b5d8f037cb98f8006b6ea7aa41b"
+
+[[fonts]]
+file = "SharbhMonoNerdFontMono-Bold.ttf"
+family = "Sharbh Mono Nerd Font Mono"
+weight = 700
+subfamily = "Bold"
+fixed_pitch = true
+has_gsub = true
+spdx = "MIT"
+bytes = 223484
+glyphs = 542
+codepoints = 523
+sharbh_pua = 55
+astral_pua = 34
+powerline = 40
+box_drawing = 128
+sha256 = "74ca0da0e64fc4ec019e107e08f51a22812db272072ce6a8cd73e7ce2ec5c79a"
+
+[[fonts]]
+file = "SharbhSymbolsNerdFont-Regular.ttf"
+family = "Sharbh Symbols Nerd Font"
+weight = 400
+subfamily = "Regular"
+fixed_pitch = false
+has_gsub = false
+spdx = "MIT"
+bytes = 155316
+glyphs = 213
+codepoints = 212
+sharbh_pua = 55
+astral_pua = 34
+powerline = 40
+box_drawing = 0
+sha256 = "06ce81aadb0be4389f47e28cade0d1d3a751f37a2323f64652417acc56c48aef"
+
+[[fonts]]
+file = "SharbhSymbolsNerdFontMono-Regular.ttf"
+family = "Sharbh Symbols Nerd Font Mono"
+weight = 400
+subfamily = "Regular"
+fixed_pitch = true
+has_gsub = false
+spdx = "MIT"
+bytes = 154388
+glyphs = 213
+codepoints = 212
+sharbh_pua = 55
+astral_pua = 34
+powerline = 40
+box_drawing = 0
+sha256 = "c3daa68f55b2850c6ffb3d2c8b43b50c0f0a33b4a0d2e82cc82478ff37fadb0c"

@@ -1,0 +1,65 @@
+# Sharbh Fonts Guide (`brand/fonts/`)
+
+* **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-21
+* **Version:** `0.0.1`
+* **Status:** Active Guide
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **References:** [ADR-0012](../../adr/0012-font.md) | [Font Design](../../design/font.md) | [Design System](../DESIGN.md) | [Iconography](../ICONOGRAPHY.md)
+
+This directory stores deterministic font manifests, never binary `.ttf`, `.otf`, `.woff`, or `.woff2` files. Binary font artifacts are excluded from Git under `P-01` and `P-06`.
+
+## 1. Generated `MIT` Nerd Font Suite (`dist/fonts/`)
+
+Run `cargo xtask font build` to emit eight deterministic `MIT` TrueType binaries into gitignored `dist/fonts/`:
+
+* **Normal (proportional UI sans + `Normal`-width icons):**
+  * `SharbhNerdFont-Regular.ttf`
+  * `SharbhNerdFont-Bold.ttf`
+* **Mono (coding monospace + `Normal`-width icons + `GSUB` ligatures):**
+  * `SharbhMonoNerdFont-Regular.ttf`
+  * `SharbhMonoNerdFont-Bold.ttf`
+* **Strict Mono (single-cell `isFixedPitch = 1` + `Mono` icons + `GSUB` ligatures):**
+  * `SharbhMonoNerdFontMono-Regular.ttf`
+  * `SharbhMonoNerdFontMono-Bold.ttf`
+* **Symbols-Only Fallback:**
+  * `SharbhSymbolsNerdFont-Regular.ttf`
+  * `SharbhSymbolsNerdFontMono-Regular.ttf`
+
+## 2. Common Commands
+
+```bash
+# Build and verify all 8 MIT Nerd Font binaries into dist/fonts/
+cargo xtask font build
+
+# Rebuild fonts and update brand/fonts/sharbh/MANIFEST.toml
+cargo xtask font sync-manifest
+
+# Verify SFNT checksums, MIT license, metrics, PUA coverage, GSUB, and SHA-256 parity
+cargo xtask font check
+
+# Install all 8 fonts into your OS user font directory
+cargo xtask font install
+
+# Patch a permissive base TTF (for example BSD-3-Clause Go or Go Mono) into Normal + Mono pairs
+cargo xtask font patch --input /path/to/Go-Mono.ttf --out-dir dist/fonts/patched --strict-license
+
+# Inspect any TTF binary and print its SFNT audit report
+cargo xtask font inspect dist/fonts/SharbhMonoNerdFontMono-Regular.ttf
+```
+
+## 3. User Configuration (`~/.config/srx/config.toml`)
+
+```toml
+[fonts]
+font_profile = "sharbh-nf"      # or "sharbh-nf-mono", "sharbh-go", "system-native"
+
+[icons]
+mode = "nerd-font"              # enables U+E900..=U+E936 Sharbh PUA glyphs
+```
+
+## 4. Install Paths
+
+* **macOS:** `~/Library/Fonts/Sharbh/`
+* **Linux:** `$XDG_DATA_HOME/fonts/sharbh/` (or `~/.local/share/fonts/sharbh/`)
+* **Windows:** `%LOCALAPPDATA%\Microsoft\Windows\Fonts\`

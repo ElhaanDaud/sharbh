@@ -7,6 +7,7 @@ use std::time::SystemTime;
 pub const TOOL_CRATES: &[(&str, &str)] = &[
     ("srx-xtask", "crates/srx-xtask"),
     ("srx-docgen", "crates/srx-docgen"),
+    ("srx-font", "crates/srx-font"),
     ("srx-track", "crates/srx-track"),
     ("srx-flow", "crates/srx-flow"),
     ("srx-research", "crates/srx-research"),

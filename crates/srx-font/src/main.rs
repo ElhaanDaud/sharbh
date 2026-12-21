@@ -1,0 +1,305 @@
+use srx_font::{
+    build_all_variants, parse_manifest_hashes, patch_ttf_pair, render_manifest_toml, verify_ttf,
+};
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+fn print_usage() {
+    println!("Usage: srx-font <command> [options]");
+    println!("Commands:");
+    println!(
+        "  build [--out-dir <dir>]                       Build and verify all 8 MIT Nerd Font TTFs"
+    );
+    println!("  sync-manifest [--out-dir <dir>] [--manifest <path>]");
+    println!(
+        "                                                Build fonts and update MANIFEST.toml"
+    );
+    println!("  check [--manifest <path>]                     Verify SHA-256 and SFNT invariants");
+    println!("  patch --input <path.ttf> --out-dir <dir> [--strict-license]");
+    println!(
+        "                                                Patch a TTF into Normal and Mono NF pairs"
+    );
+    println!("  inspect <path.ttf>                            Print SFNT audit report");
+    println!(
+        "  install [--dir <path>]                        Build and install all 8 TTFs locally"
+    );
+}
+
+fn find_arg_value(args: &[String], flag: &str) -> Result<Option<String>, String> {
+    let mut i = 0usize;
+    while i < args.len() {
+        if args[i] == flag {
+            let val = args
+                .get(i + 1)
+                .ok_or_else(|| format!("Missing value after `{flag}`."))?;
+            return Ok(Some(val.clone()));
+        }
+        i += 1;
+    }
+    Ok(None)
+}
+
+fn run() -> Result<(), String> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let Some(cmd) = args.first().map(String::as_str) else {
+        print_usage();
+        return Err("Missing command.".to_owned());
+    };
+    let rest = &args[1..];
+    match cmd {
+        "help" | "-h" | "--help" => {
+            print_usage();
+            Ok(())
+        }
+        "build" => {
+            let out_dir = PathBuf::from(
+                find_arg_value(rest, "--out-dir")?.unwrap_or_else(|| "dist/fonts".to_owned()),
+            );
+            cmd_build(&out_dir)
+        }
+        "sync-manifest" => {
+            let out_dir = PathBuf::from(
+                find_arg_value(rest, "--out-dir")?.unwrap_or_else(|| "dist/fonts".to_owned()),
+            );
+            let manifest = PathBuf::from(
+                find_arg_value(rest, "--manifest")?
+                    .unwrap_or_else(|| "brand/fonts/sharbh/MANIFEST.toml".to_owned()),
+            );
+            cmd_sync_manifest(&out_dir, &manifest)
+        }
+        "check" => {
+            let manifest = PathBuf::from(
+                find_arg_value(rest, "--manifest")?
+                    .unwrap_or_else(|| "brand/fonts/sharbh/MANIFEST.toml".to_owned()),
+            );
+            cmd_check(&manifest)
+        }
+        "patch" => {
+            let input = find_arg_value(rest, "--input")?
+                .ok_or_else(|| "Missing required `--input <path.ttf>`.".to_owned())?;
+            let out_dir = find_arg_value(rest, "--out-dir")?
+                .ok_or_else(|| "Missing required `--out-dir <dir>`.".to_owned())?;
+            let strict = rest.iter().any(|a| a == "--strict-license");
+            cmd_patch(Path::new(&input), Path::new(&out_dir), strict)
+        }
+        "inspect" => {
+            let path = rest
+                .first()
+                .ok_or_else(|| "Missing `<path.ttf>` argument.".to_owned())?;
+            cmd_inspect(Path::new(path))
+        }
+        "install" => {
+            let dir = match find_arg_value(rest, "--dir")? {
+                Some(custom) => PathBuf::from(custom),
+                None => default_user_font_dir()?,
+            };
+            cmd_install(&dir)
+        }
+        other => {
+            print_usage();
+            Err(format!("Unknown command `{other}`."))
+        }
+    }
+}
+
+fn cmd_build(out_dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    let variants = build_all_variants()?;
+    println!(
+        "Built and verified {} MIT Nerd Font binaries into {}:",
+        variants.len(),
+        out_dir.display()
+    );
+    for v in &variants {
+        let path = out_dir.join(v.spec.filename);
+        fs::write(&path, &v.bytes).map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+        println!(
+            "  {:<38} {:>7} B  {:>3} glyphs  fixed={}  gsub={}  sha256={}",
+            v.spec.filename,
+            v.audit.byte_len,
+            v.audit.glyph_count,
+            v.audit.is_fixed_pitch,
+            v.audit.has_gsub,
+            &v.audit.sha256[..16]
+        );
+    }
+    Ok(())
+}
+
+fn cmd_sync_manifest(out_dir: &Path, manifest_path: &Path) -> Result<(), String> {
+    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    if let Some(parent) = manifest_path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    }
+    let variants = build_all_variants()?;
+    for v in &variants {
+        let path = out_dir.join(v.spec.filename);
+        fs::write(&path, &v.bytes).map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+    }
+    let manifest_toml = render_manifest_toml(&variants);
+    fs::write(manifest_path, manifest_toml)
+        .map_err(|e| format!("Cannot write {}: {e}", manifest_path.display()))?;
+    println!(
+        "OK: built {} fonts into {} and updated {}.",
+        variants.len(),
+        out_dir.display(),
+        manifest_path.display()
+    );
+    Ok(())
+}
+
+fn cmd_check(manifest_path: &Path) -> Result<(), String> {
+    let manifest_text = fs::read_to_string(manifest_path)
+        .map_err(|e| format!("Cannot read {}: {e}", manifest_path.display()))?;
+    let expected = parse_manifest_hashes(&manifest_text)?;
+    let variants = build_all_variants()?;
+    if expected.len() != variants.len() {
+        return Err(format!(
+            "Manifest variant count mismatch (manifest={}, built={}).",
+            expected.len(),
+            variants.len()
+        ));
+    }
+    for v in &variants {
+        let Some(exp_sha) = expected.get(v.spec.filename) else {
+            return Err(format!("Manifest missing entry for `{}`.", v.spec.filename));
+        };
+        if exp_sha != &v.audit.sha256 {
+            return Err(format!(
+                "SHA-256 drift for `{}` (manifest={}, built={}). Run `cargo xtask font sync-manifest`.",
+                v.spec.filename, exp_sha, v.audit.sha256
+            ));
+        }
+    }
+    println!(
+        "OK: all {} Sharbh MIT Nerd Font variants passed SFNT, MIT license, metric, PUA, GSUB, and SHA-256 parity checks.",
+        variants.len()
+    );
+    Ok(())
+}
+
+fn cmd_patch(input: &Path, out_dir: &Path, strict_license: bool) -> Result<(), String> {
+    let bytes = fs::read(input).map_err(|e| format!("Cannot read {}: {e}", input.display()))?;
+    let pair = patch_ttf_pair(&bytes, strict_license)?;
+    let normal_audit = verify_ttf(&pair.normal_bytes, strict_license)?;
+    let mono_audit = verify_ttf(&pair.mono_bytes, strict_license)?;
+
+    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    let normal_path = out_dir.join(&pair.normal_filename);
+    let mono_path = out_dir.join(&pair.mono_filename);
+    fs::write(&normal_path, &pair.normal_bytes)
+        .map_err(|e| format!("Cannot write {}: {e}", normal_path.display()))?;
+    fs::write(&mono_path, &pair.mono_bytes)
+        .map_err(|e| format!("Cannot write {}: {e}", mono_path.display()))?;
+
+    println!(
+        "OK: patched {} -> {} ({} B, {} glyphs) and {} ({} B, {} glyphs).",
+        input.display(),
+        normal_path.display(),
+        normal_audit.byte_len,
+        normal_audit.glyph_count,
+        mono_path.display(),
+        mono_audit.byte_len,
+        mono_audit.glyph_count
+    );
+    Ok(())
+}
+
+fn cmd_inspect(path: &Path) -> Result<(), String> {
+    let bytes = fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let report = verify_ttf(&bytes, false)?;
+    println!("file:        {}", path.display());
+    println!("sha256:      {}", report.sha256);
+    println!("bytes:       {}", report.byte_len);
+    println!("family:      {}", report.family.as_deref().unwrap_or("?"));
+    println!(
+        "subfamily:   {}",
+        report.subfamily.as_deref().unwrap_or("?")
+    );
+    println!(
+        "full_name:   {}",
+        report.full_name.as_deref().unwrap_or("?")
+    );
+    println!(
+        "postscript:  {}",
+        report.postscript_name.as_deref().unwrap_or("?")
+    );
+    println!("upem:        {}", report.upem);
+    println!("weight:      {}", report.weight_class);
+    println!("fixed_pitch: {}", report.is_fixed_pitch);
+    println!(
+        "advance:     {}..={}",
+        report.min_advance, report.max_advance
+    );
+    println!("glyphs:      {}", report.glyph_count);
+    println!("codepoints:  {}", report.codepoint_count);
+    println!("sharbh_pua:  {}/55", report.sharbh_pua_present);
+    println!("astral_pua:  {}", report.astral_pua_present);
+    println!("powerline:   {}", report.powerline_present);
+    println!("box_drawing: {}", report.box_drawing_present);
+    println!(
+        "gsub:        {} (lookups={})",
+        report.has_gsub, report.gsub_lookup_count
+    );
+    println!("tables:      {}", report.table_tags.join(", "));
+    for (plat, id, text) in &report.license_records {
+        println!("name[{plat}:{id}]:  {text}");
+    }
+    Ok(())
+}
+
+fn cmd_install(target_dir: &Path) -> Result<(), String> {
+    cmd_build(Path::new("dist/fonts"))?;
+    fs::create_dir_all(target_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", target_dir.display()))?;
+    let variants = build_all_variants()?;
+    for v in &variants {
+        let dst = target_dir.join(v.spec.filename);
+        fs::write(&dst, &v.bytes).map_err(|e| format!("Cannot install {}: {e}", dst.display()))?;
+    }
+    println!(
+        "Installed {} fonts to {}.",
+        variants.len(),
+        target_dir.display()
+    );
+    Ok(())
+}
+
+fn default_user_font_dir() -> Result<PathBuf, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let home = env::var_os("HOME").ok_or_else(|| "HOME is not set.".to_owned())?;
+        Ok(PathBuf::from(home).join("Library/Fonts/Sharbh"))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if let Some(xdg) = env::var_os("XDG_DATA_HOME") {
+            return Ok(PathBuf::from(xdg).join("fonts/sharbh"));
+        }
+        let home = env::var_os("HOME").ok_or_else(|| "HOME is not set.".to_owned())?;
+        Ok(PathBuf::from(home).join(".local/share/fonts/sharbh"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        let local =
+            env::var_os("LOCALAPPDATA").ok_or_else(|| "LOCALAPPDATA is not set.".to_owned())?;
+        Ok(PathBuf::from(local).join("Microsoft\\Windows\\Fonts"))
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+    {
+        Err("Unsupported platform for automatic font install; pass --dir <path>.".to_owned())
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("ERROR: {msg}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,1020 @@
+//! Clean-room MIT Nerd Font v3 and Sharbh Trinity (`U+E900..=U+E936`) PUA icon catalog.
+//!
+//! Every glyph is original first-party Sharbh geometric vector art on a 24x24 grid.
+//! Zero code, outlines, or templates are copied from proprietary or copyleft icon sets.
+
+use crate::latin::{FontWeight, GeneratedGlyph};
+use crate::outline::{ASCENDER, DESCENDER, GlyphOutline, MONO_ADVANCE};
+use crate::svg::{IconWidthMode, compile_svg_icon};
+
+/// Start of the dedicated Sharbh Trinity Private Use Area block.
+pub const SHARBH_PUA_START: u32 = 0xE900;
+/// End (inclusive) of the dedicated Sharbh Trinity Private Use Area block (55 glyphs).
+pub const SHARBH_PUA_END: u32 = 0xE936;
+
+/// Canonical Sharbh Trinity PUA glyph definitions matching `crates/srx-icons` 1:1.
+pub const SHARBH_PUA_SPECS: &[(u32, &str, &str)] = &[
+    (
+        0xE900,
+        "sharbh-mark",
+        r#"<path d="M12 2v20"/><path d="M6 5c0 4 2.5 7 6 7s6-3 6-7"/><path d="M3 10l5 4M21 10l-5 4"/><path d="M9 19h6"/><circle cx="12" cy="4" r="1.5"/>"#,
+    ),
+    (
+        0xE901,
+        "sharbh-mono",
+        r#"<path d="M12 3v18"/><path d="M7 6c0 3.5 2 6 5 6s5-2.5 5-6"/><path d="M8.5 18h7"/>"#,
+    ),
+    (
+        0xE902,
+        "sharbh-trishula",
+        r#"<path d="M12 3v18"/><path d="M7 5c0 4 2 6 5 6s5-2 5-6"/><path d="M9 17h6"/>"#,
+    ),
+    (
+        0xE903,
+        "sharbh-change-id",
+        r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v5M12 16v5"/>"#,
+    ),
+    (
+        0xE904,
+        "sharbh-checkpoint",
+        r#"<rect x="4" y="5" width="16" height="14"/><path d="M4 10h16M9 14l2 2 4-4"/>"#,
+    ),
+    (
+        0xE905,
+        "sharbh-oracle",
+        r#"<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/><path d="M4 4l16 16"/>"#,
+    ),
+    (
+        0xE906,
+        "sharbh-egress-lattice",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M4 12h16M12 4v16"/>"#,
+    ),
+    (
+        0xE907,
+        "sharbh-ste-lint",
+        r#"<path d="M6 4h9l3 3v13H6z"/><path d="M9 12h6M9 16l1.5 1.5L14 14"/>"#,
+    ),
+    (
+        0xE908,
+        "sharbh-lease",
+        r#"<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>"#,
+    ),
+    (0xE909, "agent-idle", r#"<circle cx="12" cy="12" r="8"/>"#),
+    (
+        0xE90A,
+        "agent-thinking",
+        r#"<path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z"/>"#,
+    ),
+    (
+        0xE90B,
+        "agent-running-tool",
+        r#"<path d="M21 12a9 9 0 1 1-6.2-8.56"/>"#,
+    ),
+    (
+        0xE90C,
+        "agent-awaiting-approval",
+        r#"<path d="M8 13V6a1.5 1.5 0 0 1 3 0v5m0-6a1.5 1.5 0 0 1 3 0v6m0-4a1.5 1.5 0 0 1 3 0v7a6 6 0 0 1-12 0v-3"/>"#,
+    ),
+    (
+        0xE90D,
+        "agent-blocked",
+        r#"<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M9 9l6 6M15 9l-6 6"/>"#,
+    ),
+    (
+        0xE90E,
+        "agent-completed",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#,
+    ),
+    (
+        0xE90F,
+        "agent-crashed",
+        r#"<path d="M9 17v3h6v-3M6 12a6 6 0 1 1 12 0c0 2.5-1.5 4-3 5H9c-1.5-1-3-2.5-3-5z"/><circle cx="9.5" cy="11.5" r="1"/><circle cx="14.5" cy="11.5" r="1"/>"#,
+    ),
+    (
+        0xE910,
+        "autonomy-manual",
+        r#"<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>"#,
+    ),
+    (
+        0xE911,
+        "autonomy-pair",
+        r#"<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 5 5"/>"#,
+    ),
+    (
+        0xE912,
+        "autonomy-wave",
+        r#"<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5M3 17l9 5 9-5"/>"#,
+    ),
+    (
+        0xE913,
+        "autonomy-dark-factory",
+        r#"<path d="M3 20V10l6 4v-4l6 4V6h6v14z"/>"#,
+    ),
+    (
+        0xE914,
+        "sandbox-tier1",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>"#,
+    ),
+    (
+        0xE915,
+        "sandbox-tier2",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>"#,
+    ),
+    (
+        0xE916,
+        "sandbox-tier3",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/>"#,
+    ),
+    (
+        0xE917,
+        "egress-airgap",
+        r#"<path d="M3 3l18 18"/><path d="M5 12a10 10 0 0 1 6-3M15.5 9.8a10 10 0 0 1 3.5 2.2M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".8"/>"#,
+    ),
+    (
+        0xE918,
+        "egress-lan",
+        r#"<rect x="9" y="3" width="6" height="5"/><rect x="3" y="16" width="6" height="5"/><rect x="15" y="16" width="6" height="5"/><path d="M12 8v4M6 16v-4h12v4"/>"#,
+    ),
+    (
+        0xE919,
+        "egress-internet",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>"#,
+    ),
+    (
+        0xE91A,
+        "context-tainted",
+        r#"<path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/>"#,
+    ),
+    (0xE91B, "verify-pass", r#"<path d="M4 12l5 5 11-11"/>"#),
+    (0xE91C, "verify-fail", r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
+    (
+        0xE91D,
+        "verify-unknown",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 5 .5c0 2-2.5 2.5-2.5 4M12 17h.01"/>"#,
+    ),
+    (
+        0xE91E,
+        "verify-timeout",
+        r#"<circle cx="11" cy="12" r="8"/><path d="M11 8v4l3 2M20 8v5M20 16h.01"/>"#,
+    ),
+    (
+        0xE91F,
+        "verify-resource-exhausted",
+        r#"<path d="M4 16a8 8 0 1 1 16 0"/><path d="M12 14l4-4"/>"#,
+    ),
+    (
+        0xE920,
+        "verify-cancelled",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>"#,
+    ),
+    (
+        0xE921,
+        "verify-skipped",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>"#,
+    ),
+    (0xE922, "verify-not-applicable", r#"<path d="M18 5L6 19"/>"#),
+    (
+        0xE923,
+        "breaker-open",
+        r#"<path d="M3 3l18 18"/><path d="M13 3l-4 7h4l-2 11 5-8h-3"/>"#,
+    ),
+    (
+        0xE924,
+        "non-reversible",
+        r#"<path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 1-5 1-7z"/>"#,
+    ),
+    (
+        0xE925,
+        "voice-off",
+        r#"<path d="M3 3l18 18"/><rect x="9" y="3" width="6" height="10"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#,
+    ),
+    (
+        0xE926,
+        "voice-vad-standby",
+        r#"<path d="M6 10a6 6 0 0 1 12 0c0 5-4 6-4 9a2 2 0 0 1-4 0"/><path d="M10 10a2 2 0 0 1 4 0"/>"#,
+    ),
+    (
+        0xE927,
+        "voice-waking-model",
+        r#"<path d="M21 12a9 9 0 1 1-6.2-8.56"/>"#,
+    ),
+    (
+        0xE928,
+        "voice-mic-live",
+        r#"<rect x="9" y="3" width="6" height="10"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#,
+    ),
+    (
+        0xE929,
+        "live-av-collab",
+        r#"<rect x="3" y="6" width="13" height="12"/><path d="M16 10l5-3v10l-5-3z"/>"#,
+    ),
+    (
+        0xE92A,
+        "cluster-burst",
+        r#"<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 3.5 3.5 0 0 1 17.5 16"/><path d="M12 12v8M9 15l3-3 3 3"/>"#,
+    ),
+    (
+        0xE92B,
+        "degraded-queued",
+        r#"<path d="M3 3l18 18"/><path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 9-2.8"/>"#,
+    ),
+    (
+        0xE92C,
+        "local-full",
+        r#"<rect x="3" y="13" width="18" height="7"/><path d="M5 13l2-8h10l2 8M7 16.5h.01M11 16.5h.01"/>"#,
+    ),
+    (
+        0xE92D,
+        "task-backlog",
+        r#"<path d="M4 13l2-8h12l2 8v6H4z"/><path d="M4 13h5l1.5 2h3L15 13h5"/>"#,
+    ),
+    (0xE92E, "task-todo", r#"<circle cx="12" cy="12" r="9"/>"#),
+    (
+        0xE92F,
+        "task-in-progress",
+        r#"<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>"#,
+    ),
+    (
+        0xE930,
+        "task-in-review",
+        r#"<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7M13 6h3a2 2 0 0 1 2 2v7.5"/>"#,
+    ),
+    (
+        0xE931,
+        "task-blocked",
+        r#"<path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M12 8v5M12 16h.01"/>"#,
+    ),
+    (
+        0xE932,
+        "task-done",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M8.5 12l2.5 2.5 4.5-5"/>"#,
+    ),
+    (
+        0xE933,
+        "task-cancelled",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M9 9l6 6M15 9l-6 6"/>"#,
+    ),
+    (
+        0xE934,
+        "reduced-motion-wait",
+        r#"<path d="M6 3h12M6 21h12M7 3v4l5 5-5 5v4M17 3v4l-5 5 5 5v4"/>"#,
+    ),
+    (
+        0xE935,
+        "shulni-lang",
+        r#"<path d="M14 3v18"/><path d="M14 11c3 0 5-2 5-6"/><path d="M11 10C8 8.8 5.8 6.8 4 4"/><path d="M11 13.8C8.5 13 6.8 11.7 5.5 10"/><path d="M11 17h6"/>"#,
+    ),
+    (
+        0xE936,
+        "prangri-gui",
+        r#"<path d="M10 3v18"/><path d="M10 3L5 7v4c0 2 2 3 5 3"/><path d="M13 10C16 8.8 18.2 6.8 20 4"/><path d="M13 13.8C15.5 13 17.2 11.7 18.5 10"/><path d="M7 17h6"/>"#,
+    ),
+];
+
+/// Builds all clean-room MIT Nerd Font v3 and Sharbh Trinity PUA glyphs.
+#[must_use]
+pub fn build_nerd_font_glyphs(weight: FontWeight, mode: IconWidthMode) -> Vec<GeneratedGlyph> {
+    let mut glyphs = Vec::with_capacity(220);
+    let stroke = weight.svg_stroke_px();
+
+    // 1. Sharbh Trinity PUA block (U+E900..=U+E936, 55 glyphs)
+    for &(cp, name, svg) in SHARBH_PUA_SPECS {
+        glyphs.push(GeneratedGlyph {
+            name: name.to_owned(),
+            codepoints: vec![cp],
+            advance: mode.icon_advance(),
+            outline: compile_svg_icon(svg, mode, stroke),
+        });
+    }
+
+    // 2. Powerline & Powerline Extra symbols (edge-to-edge full line height)
+    let pl_adv = match mode {
+        IconWidthMode::Mono => MONO_ADVANCE,
+        IconWidthMode::Normal => 1200,
+    };
+    for cp in [
+        0xE0A0u32, 0xE0A1, 0xE0A2, 0xE0A3, 0xE0B0, 0xE0B1, 0xE0B2, 0xE0B3, 0xE0B4, 0xE0B5, 0xE0B6,
+        0xE0B7, 0xE0B8, 0xE0B9, 0xE0BA, 0xE0BB, 0xE0BC, 0xE0BD, 0xE0BE, 0xE0BF, 0xE0C0, 0xE0C1,
+        0xE0C2, 0xE0C3, 0xE0C4, 0xE0C5, 0xE0C6, 0xE0C7, 0xE0C8, 0xE0CA, 0xE0CC, 0xE0CD, 0xE0CE,
+        0xE0CF, 0xE0D0, 0xE0D1, 0xE0D2, 0xE0D4, 0xE0D6, 0xE0D7,
+    ] {
+        let (adv, outline) = build_powerline_glyph(cp, pl_adv, mode, stroke);
+        glyphs.push(GeneratedGlyph {
+            name: format!("pl_{cp:04X}"),
+            codepoints: vec![cp],
+            advance: adv,
+            outline,
+        });
+    }
+
+    // 3. Nerd Font v3 compatibility icon ranges (Seti/Custom, Devicons, Codicons, FA, Octicons, MDI Astral)
+    for &(cp, name, svg) in NERD_V3_COMPAT_SPECS {
+        glyphs.push(GeneratedGlyph {
+            name: name.to_owned(),
+            codepoints: vec![cp],
+            advance: mode.icon_advance(),
+            outline: compile_svg_icon(svg, mode, stroke),
+        });
+    }
+
+    glyphs
+}
+
+fn build_powerline_glyph(
+    cp: u32,
+    pl_adv: u16,
+    mode: IconWidthMode,
+    stroke: f64,
+) -> (u16, GlyphOutline) {
+    let w = f64::from(pl_adv);
+    let y0 = f64::from(DESCENDER);
+    let y1 = f64::from(ASCENDER);
+    let ym = (y0 + y1) * 0.5;
+    let t = 96.0;
+    let mut o = GlyphOutline::empty();
+
+    match cp {
+        // Branch, LN, Lock, CN
+        0xE0A0 => {
+            return (
+                mode.icon_advance(),
+                compile_svg_icon(
+                    r#"<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M7 15c0-4 10-2 10-4.8"/>"#,
+                    mode,
+                    stroke,
+                ),
+            );
+        }
+        0xE0A1 => {
+            return (
+                mode.icon_advance(),
+                compile_svg_icon(r#"<path d="M4 6v12h6M13 18V6l7 12V6"/>"#, mode, stroke),
+            );
+        }
+        0xE0A2 => {
+            return (
+                mode.icon_advance(),
+                compile_svg_icon(
+                    r#"<rect x="5" y="11" width="14" height="9"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>"#,
+                    mode,
+                    stroke,
+                ),
+            );
+        }
+        0xE0A3 => {
+            return (
+                mode.icon_advance(),
+                compile_svg_icon(r#"<path d="M11 6H5v12h6M13 18V6l7 12V6"/>"#, mode, stroke),
+            );
+        }
+        // Solid right/left triangles
+        0xE0B0 => o.add_polygon(&[(0.0, y0), (w, ym), (0.0, y1)], true),
+        0xE0B1 => o.add_stroke_polyline(&[(0.0, y0), (w, ym), (0.0, y1)], t, false),
+        0xE0B2 => o.add_polygon(&[(w, y0), (0.0, ym), (w, y1)], true),
+        0xE0B3 => o.add_stroke_polyline(&[(w, y0), (0.0, ym), (w, y1)], t, false),
+        // Right/left semicircles
+        0xE0B4 => {
+            let mut pts = vec![(0.0, y1), (0.0, y0)];
+            for i in 0..=12 {
+                let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64) / 12.0;
+                pts.push((w * a.cos().max(0.0), ym + (y1 - ym) * a.sin()));
+            }
+            o.add_polygon(&pts, true);
+        }
+        0xE0B5 => o.add_stroke_arc(
+            0.0,
+            ym,
+            w,
+            y1 - ym,
+            -std::f64::consts::FRAC_PI_2,
+            std::f64::consts::FRAC_PI_2,
+            t,
+            16,
+        ),
+        0xE0B6 => {
+            let mut pts = vec![(w, y0), (w, y1)];
+            for i in 0..=12 {
+                let a = std::f64::consts::FRAC_PI_2 + std::f64::consts::PI * (i as f64) / 12.0;
+                pts.push((w + w * a.cos().min(0.0), ym + (y1 - ym) * a.sin()));
+            }
+            o.add_polygon(&pts, true);
+        }
+        0xE0B7 => o.add_stroke_arc(
+            w,
+            ym,
+            w,
+            y1 - ym,
+            std::f64::consts::FRAC_PI_2,
+            std::f64::consts::PI * 1.5,
+            t,
+            16,
+        ),
+        // Diagonal triangles (lower/upper)
+        0xE0B8 | 0xE0BE => o.add_polygon(&[(0.0, y0), (w, y0), (0.0, y1)], true),
+        0xE0B9 | 0xE0BF => o.add_stroke_segment(0.0, y1, w, y0, t),
+        0xE0BA | 0xE0BC => o.add_polygon(&[(0.0, y0), (w, y0), (w, y1)], true),
+        0xE0BB | 0xE0BD => o.add_stroke_segment(0.0, y0, w, y1, t),
+        // Flames / waves / pixelated dividers (clean geometric approximations)
+        0xE0C0 | 0xE0C8 => {
+            o.add_polygon(
+                &[
+                    (0.0, y0),
+                    (w * 0.6, y0 + (y1 - y0) * 0.2),
+                    (w * 0.35, ym),
+                    (w, ym + (y1 - y0) * 0.15),
+                    (w * 0.55, y1 * 0.85),
+                    (0.0, y1),
+                ],
+                true,
+            );
+        }
+        0xE0C1..=0xE0C3 => {
+            o.add_polygon(&[(w, y0), (w * 0.35, ym), (w, y1)], true);
+        }
+        0xE0C4 | 0xE0C5 => {
+            let step = (y1 - y0) / 6.0;
+            for r in 0..6 {
+                let ry = y0 + (r as f64) * step;
+                let rw = if r % 2 == 0 { w } else { w * 0.55 };
+                o.add_rect(0.0, ry, rw, ry + step * 0.9, true);
+            }
+        }
+        0xE0C6 | 0xE0C7 => {
+            let step = (y1 - y0) / 6.0;
+            for r in 0..6 {
+                let ry = y0 + (r as f64) * step;
+                let lx = if r % 2 == 0 { 0.0 } else { w * 0.45 };
+                o.add_rect(lx, ry, w, ry + step * 0.9, true);
+            }
+        }
+        // Honeycomb / waveform / trapezoids / lego
+        0xE0CC | 0xE0CD => {
+            o.add_polygon(
+                &[
+                    (0.0, y0),
+                    (w * 0.65, y0),
+                    (w, y0 + (y1 - y0) * 0.25),
+                    (w * 0.65, ym),
+                    (w, y0 + (y1 - y0) * 0.75),
+                    (w * 0.65, y1),
+                    (0.0, y1),
+                ],
+                true,
+            );
+        }
+        0xE0CE | 0xE0CF => {
+            o.add_rect(0.0, y0, w, y1, true);
+            o.add_rect(w * 0.25, y0 + 260.0, w * 0.75, y1 - 260.0, false);
+        }
+        0xE0D0 | 0xE0D1 => {
+            o.add_rect(0.0, y0, w * 0.7, y1, true);
+            o.add_rect(w * 0.7, y0 + 420.0, w, y1 - 420.0, true);
+        }
+        0xE0D2 | 0xE0D4 => o.add_polygon(&[(0.0, y0), (w * 0.7, y0), (w, y1), (0.0, y1)], true),
+        0xE0D6 => o.add_polygon(&[(0.0, y0), (w, ym), (0.0, y1)], true),
+        0xE0D7 => o.add_polygon(&[(w, y0), (0.0, ym), (w, y1)], true),
+        _ => o.add_polygon(&[(0.0, y0), (w, ym), (0.0, y1)], true),
+    }
+
+    (pl_adv, o)
+}
+
+/// Core Nerd Font v3 PUA compatibility glyphs (original clean-room MIT vectors).
+/// Spans Seti-UI, Devicons, Codicons, Font Awesome, Octicons, and Plane-15 Material Design Icons.
+pub const NERD_V3_COMPAT_SPECS: &[(u32, &str, &str)] = &[
+    // --- Seti-UI / Custom (U+E5FA..=U+E6B5) ---
+    (0xE5FA, "custom_folder", r#"<path d="M3 7h7l2 2h9v10H3z"/>"#),
+    (
+        0xE5FB,
+        "custom_folder_open",
+        r#"<path d="M3 7h7l2 2h8v3H5l-2 7z"/><path d="M5 12h16l-2 7H3z"/>"#,
+    ),
+    (
+        0xE5FE,
+        "custom_folder_config",
+        r#"<path d="M3 7h7l2 2h9v10H3z"/><circle cx="12" cy="14" r="2.2"/>"#,
+    ),
+    (
+        0xE60B,
+        "seti_default",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>"#,
+    ),
+    (
+        0xE615,
+        "seti_config",
+        r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>"#,
+    ),
+    (
+        0xE628,
+        "seti_json",
+        r#"<path d="M9 4C6 4 6 8 6 10s-2 2-2 2 2 0 2 2 0 6 3 6M15 4c3 0 3 4 3 6s2 2 2 2-2 0-2 2 0 6-3 6"/>"#,
+    ),
+    (
+        0xE62B,
+        "seti_rust",
+        r#"<circle cx="12" cy="12" r="7"/><path d="M9 16V8h4a2.2 2.2 0 0 1 0 4.4H9M13 12.4l3 3.6"/>"#,
+    ),
+    (
+        0xE68B,
+        "seti_rust_alt",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="3"/>"#,
+    ),
+    (
+        0xE695,
+        "seti_toml",
+        r#"<path d="M8 5H5v14h3M16 5h3v14h-3M9 9h6M12 9v8"/>"#,
+    ),
+    (
+        0xE6B2,
+        "seti_lock",
+        r#"<rect x="5" y="11" width="14" height="9"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>"#,
+    ),
+    (0xE6B5, "seti_yaml", r#"<path d="M6 5l6 7 6-7M12 12v8"/>"#),
+    // --- Devicons (U+E700..=U+E7C5) ---
+    (
+        0xE702,
+        "dev_git",
+        r#"<path d="M12 3l9 9-9 9-9-9z"/><circle cx="12" cy="9" r="1.5"/><circle cx="12" cy="15" r="1.5"/><path d="M12 10.5v3"/>"#,
+    ),
+    (
+        0xE706,
+        "dev_git_branch",
+        r#"<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M7 15c0-4 10-2 10-4.8"/>"#,
+    ),
+    (
+        0xE711,
+        "dev_apple",
+        r#"<path d="M12 7c3-1 6 1 6 6s-2.5 8-6 8-6-3-6-8 3-7 6-6z"/><path d="M12 7c0-2 1.5-4 4-4"/>"#,
+    ),
+    (
+        0xE712,
+        "dev_linux",
+        r#"<circle cx="12" cy="8" r="4"/><path d="M6 20c0-5 2.5-8 6-8s6 3 6 8z"/>"#,
+    ),
+    (
+        0xE718,
+        "dev_nodejs",
+        r#"<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>"#,
+    ),
+    (
+        0xE725,
+        "dev_git_alt",
+        r#"<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="18" r="2.2"/><path d="M7 8.2v7.6M9 7h6v9"/>"#,
+    ),
+    (
+        0xE73C,
+        "dev_python",
+        r#"<path d="M8 8V5h8v6H8v8h8v-3"/><circle cx="10" cy="7.5" r=".8"/><circle cx="14" cy="16.5" r=".8"/>"#,
+    ),
+    (
+        0xE795,
+        "dev_terminal",
+        r#"<rect x="3" y="5" width="18" height="14"/><path d="M7 10l3 2.5L7 15M12 15h5"/>"#,
+    ),
+    (
+        0xE7A8,
+        "dev_rust",
+        r#"<circle cx="12" cy="12" r="7"/><path d="M9 16V8h4a2.2 2.2 0 0 1 0 4.4H9M13 12.4l3 3.6"/>"#,
+    ),
+    (
+        0xE7B0,
+        "dev_docker",
+        r#"<rect x="4" y="12" width="16" height="6"/><rect x="7" y="8" width="3" height="4"/><rect x="11" y="8" width="3" height="4"/><rect x="15" y="8" width="3" height="4"/>"#,
+    ),
+    (
+        0xE7C4,
+        "dev_database",
+        r#"<path d="M5 7c0-2 3-3 7-3s7 1 7 3-3 3-7 3-7-1-7-3z"/><path d="M5 7v10c0 2 3 3 7 3s7-1 7-3V7"/><path d="M5 12c0 2 3 3 7 3s7-1 7-3"/>"#,
+    ),
+    (
+        0xE7C5,
+        "dev_markdown",
+        r#"<rect x="3" y="6" width="18" height="12"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2"/>"#,
+    ),
+    // --- Codicons (U+EA60..=U+EB9F) ---
+    (0xEA60, "cod_add", r#"<path d="M12 5v14M5 12h14"/>"#),
+    (
+        0xEA68,
+        "cod_git_branch",
+        r#"<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M7 15c0-4 10-2 10-4.8"/>"#,
+    ),
+    (
+        0xEA71,
+        "cod_terminal",
+        r#"<rect x="3" y="5" width="18" height="14"/><path d="M7 10l3 2.5L7 15M12 15h5"/>"#,
+    ),
+    (0xEA74, "cod_check", r#"<path d="M4 12l5 5 11-11"/>"#),
+    (0xEA76, "cod_close", r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
+    (
+        0xEA7B,
+        "cod_file",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>"#,
+    ),
+    (0xEA83, "cod_folder", r#"<path d="M3 7h7l2 2h9v10H3z"/>"#),
+    (
+        0xEA85,
+        "cod_terminal_alt",
+        r#"<path d="M5 8l5 4-5 4M12 16h7"/>"#,
+    ),
+    (
+        0xEA87,
+        "cod_error",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>"#,
+    ),
+    (
+        0xEA8A,
+        "cod_warning",
+        r#"<path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/>"#,
+    ),
+    (
+        0xEA93,
+        "cod_gear",
+        r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>"#,
+    ),
+    (0xEAA4, "cod_debug", r#"<path d="M7 5l12 7-12 7z"/>"#),
+    (
+        0xEAD8,
+        "cod_shield",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>"#,
+    ),
+    (
+        0xEB22,
+        "cod_diff",
+        r#"<path d="M7 4v8M3 8h8M13 16h8M5 20h14"/>"#,
+    ),
+    (
+        0xEB51,
+        "cod_search",
+        r#"<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>"#,
+    ),
+    (
+        0xEB9F,
+        "cod_sparkle",
+        r#"<path d="M12 3l2 6.5L21 12l-7 2.5L12 21l-2-6.5L3 12l7-2.5z"/>"#,
+    ),
+    // --- Font Awesome (U+F000..=U+F2E0) ---
+    (
+        0xF002,
+        "fa_search",
+        r#"<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>"#,
+    ),
+    (0xF00C, "fa_check", r#"<path d="M4 12l5 5 11-11"/>"#),
+    (0xF00D, "fa_times", r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
+    (
+        0xF013,
+        "fa_cog",
+        r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1"/>"#,
+    ),
+    (
+        0xF015,
+        "fa_home",
+        r#"<path d="M3 11l9-7 9 7"/><path d="M6 10v10h12V10"/>"#,
+    ),
+    (
+        0xF017,
+        "fa_clock",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>"#,
+    ),
+    (
+        0xF023,
+        "fa_lock",
+        r#"<rect x="5" y="11" width="14" height="9"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>"#,
+    ),
+    (
+        0xF058,
+        "fa_check_circle",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#,
+    ),
+    (
+        0xF05A,
+        "fa_info_circle",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>"#,
+    ),
+    (
+        0xF06A,
+        "fa_exclamation_circle",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 17h.01"/>"#,
+    ),
+    (
+        0xF071,
+        "fa_warning",
+        r#"<path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/>"#,
+    ),
+    (0xF07B, "fa_folder", r#"<path d="M3 7h7l2 2h9v10H3z"/>"#),
+    (
+        0xF07C,
+        "fa_folder_open",
+        r#"<path d="M3 7h7l2 2h8v3H5l-2 7z"/><path d="M5 12h16l-2 7H3z"/>"#,
+    ),
+    (
+        0xF09B,
+        "fa_github",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M9 19v-3c-2 .5-3-1-3-1M15 19v-3c0-1-.5-2-1-2 2-.3 4-1 4-4 0-1-.5-2-1-2.5.1-.5.4-1.5-.1-2.5-1 0-2 .5-3 1.2a8 8 0 0 0-4 0C8 5.5 7 5 6 5c-.5 1-.2 2-.1 2.5-.5.5-1 1.5-1 2.5 0 3 2 3.7 4 4"/>"#,
+    ),
+    (
+        0xF0C2,
+        "fa_cloud",
+        r#"<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 3.5 3.5 0 0 1 17.5 16H7z"/>"#,
+    ),
+    (
+        0xF0E7,
+        "fa_bolt",
+        r#"<path d="M13 3l-6 9h5l-2 9 7-10h-5z"/>"#,
+    ),
+    (
+        0xF11C,
+        "fa_keyboard",
+        r#"<rect x="3" y="6" width="18" height="12"/><path d="M6 10h1M10 10h1M14 10h1M18 10h1M7 14h10"/>"#,
+    ),
+    (0xF120, "fa_terminal", r#"<path d="M5 8l5 4-5 4M12 16h7"/>"#),
+    (
+        0xF121,
+        "fa_code",
+        r#"<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14"/>"#,
+    ),
+    (
+        0xF126,
+        "fa_code_branch",
+        r#"<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M7 15c0-4 10-2 10-4.8"/>"#,
+    ),
+    (
+        0xF130,
+        "fa_microphone",
+        r#"<rect x="9" y="3" width="6" height="10"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#,
+    ),
+    (
+        0xF131,
+        "fa_microphone_slash",
+        r#"<path d="M3 3l18 18"/><rect x="9" y="3" width="6" height="10"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#,
+    ),
+    (
+        0xF132,
+        "fa_shield",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>"#,
+    ),
+    (
+        0xF15B,
+        "fa_file",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>"#,
+    ),
+    (
+        0xF179,
+        "fa_apple",
+        r#"<path d="M12 7c3-1 6 1 6 6s-2.5 8-6 8-6-3-6-8 3-7 6-6z"/><path d="M12 7c0-2 1.5-4 4-4"/>"#,
+    ),
+    (
+        0xF17A,
+        "fa_windows",
+        r#"<path d="M4 6l7-1v6H4zM13 5l7-1v7h-7zM4 13h7v6l-7-1zM13 13h7v7l-7-1z"/>"#,
+    ),
+    (
+        0xF17C,
+        "fa_linux",
+        r#"<circle cx="12" cy="8" r="4"/><path d="M6 20c0-5 2.5-8 6-8s6 3 6 8z"/>"#,
+    ),
+    (
+        0xF1D3,
+        "fa_git",
+        r#"<path d="M12 3l9 9-9 9-9-9z"/><circle cx="12" cy="12" r="2"/>"#,
+    ),
+    (
+        0xF233,
+        "fa_server",
+        r#"<rect x="3" y="4" width="18" height="6"/><rect x="3" y="14" width="18" height="6"/><path d="M7 7h.01M7 17h.01"/>"#,
+    ),
+    // --- Octicons (U+F400..=U+F532) ---
+    (
+        0xF401,
+        "oct_alert",
+        r#"<path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/>"#,
+    ),
+    (
+        0xF407,
+        "oct_git_merge",
+        r#"<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="18" r="2.2"/><path d="M7 8.2v7.6M7 10c0 5 10 1 10 5.8"/>"#,
+    ),
+    (
+        0xF408,
+        "oct_git_pull_request",
+        r#"<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v7.6M13 6h3a2 2 0 0 1 2 2v7.8"/>"#,
+    ),
+    (
+        0xF417,
+        "oct_git_commit",
+        r#"<circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/>"#,
+    ),
+    (
+        0xF418,
+        "oct_git_branch",
+        r#"<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M7 15c0-4 10-2 10-4.8"/>"#,
+    ),
+    (
+        0xF422,
+        "oct_search",
+        r#"<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>"#,
+    ),
+    (0xF42E, "oct_check", r#"<path d="M4 12l5 5 11-11"/>"#),
+    (
+        0xF456,
+        "oct_shield",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>"#,
+    ),
+    (
+        0xF489,
+        "oct_terminal",
+        r#"<rect x="3" y="5" width="18" height="14"/><path d="M7 10l3 2.5L7 15M12 15h5"/>"#,
+    ),
+    (
+        0xF49C,
+        "oct_verified",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>"#,
+    ),
+    (
+        0xF4A5,
+        "oct_file",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>"#,
+    ),
+    (
+        0xF4A7,
+        "oct_repo",
+        r#"<path d="M5 4h14v16H7a2 2 0 0 1-2-2z"/><path d="M5 16h14M9 8h6"/>"#,
+    ),
+    (0xF4B7, "oct_x", r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
+    (
+        0xF4C5,
+        "oct_cpu",
+        r#"<rect x="7" y="7" width="10" height="10"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>"#,
+    ),
+    (
+        0xF532,
+        "oct_lock",
+        r#"<rect x="5" y="11" width="14" height="9"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>"#,
+    ),
+    // --- Material Design Icons (Plane 15 Astral PUA, cmap Format 12) ---
+    (
+        0xF0026,
+        "md_alert",
+        r#"<path d="M12 3l10 18H2z"/><path d="M12 9v5M12 17h.01"/>"#,
+    ),
+    (
+        0xF0159,
+        "md_close_circle",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>"#,
+    ),
+    (
+        0xF018D,
+        "md_console",
+        r#"<rect x="3" y="5" width="18" height="14"/><path d="M7 10l3 2.5L7 15M12 15h5"/>"#,
+    ),
+    (
+        0xF01B2,
+        "md_database",
+        r#"<path d="M5 7c0-2 3-3 7-3s7 1 7 3-3 3-7 3-7-1-7-3z"/><path d="M5 7v10c0 2 3 3 7 3s7-1 7-3V7"/>"#,
+    ),
+    (
+        0xF01DA,
+        "md_docker",
+        r#"<rect x="4" y="12" width="16" height="6"/><rect x="7" y="8" width="3" height="4"/><rect x="11" y="8" width="3" height="4"/>"#,
+    ),
+    (
+        0xF0214,
+        "md_file",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/>"#,
+    ),
+    (0xF024B, "md_folder", r#"<path d="M3 7h7l2 2h9v10H3z"/>"#),
+    (
+        0xF02A2,
+        "md_git",
+        r#"<path d="M12 3l9 9-9 9-9-9z"/><circle cx="12" cy="12" r="2"/>"#,
+    ),
+    (
+        0xF02DC,
+        "md_home",
+        r#"<path d="M3 11l9-7 9 7"/><path d="M6 10v10h12V10"/>"#,
+    ),
+    (
+        0xF0320,
+        "md_language_python",
+        r#"<path d="M8 8V5h8v6H8v8h8v-3"/>"#,
+    ),
+    (
+        0xF033E,
+        "md_lock",
+        r#"<rect x="5" y="11" width="14" height="9"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>"#,
+    ),
+    (
+        0xF0349,
+        "md_magnify",
+        r#"<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>"#,
+    ),
+    (
+        0xF0354,
+        "md_markdown",
+        r#"<rect x="3" y="6" width="18" height="12"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6"/>"#,
+    ),
+    (
+        0xF036C,
+        "md_microphone",
+        r#"<rect x="9" y="3" width="6" height="10"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4"/>"#,
+    ),
+    (
+        0xF036D,
+        "md_microphone_off",
+        r#"<path d="M3 3l18 18"/><rect x="9" y="3" width="6" height="10"/><path d="M6 11a6 6 0 0 0 12 0"/>"#,
+    ),
+    (
+        0xF0399,
+        "md_network",
+        r#"<rect x="9" y="3" width="6" height="5"/><rect x="3" y="16" width="6" height="5"/><rect x="15" y="16" width="6" height="5"/><path d="M12 8v4M6 16v-4h12v4"/>"#,
+    ),
+    (
+        0xF048B,
+        "md_server",
+        r#"<rect x="3" y="4" width="18" height="6"/><rect x="3" y="14" width="18" height="6"/>"#,
+    ),
+    (
+        0xF0493,
+        "md_cog",
+        r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>"#,
+    ),
+    (
+        0xF0498,
+        "md_shield",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>"#,
+    ),
+    (
+        0xF0565,
+        "md_shield_check",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>"#,
+    ),
+    (
+        0xF05E0,
+        "md_check_circle",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#,
+    ),
+    (
+        0xF062C,
+        "md_source_branch",
+        r#"<circle cx="7" cy="6" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="8" r="2.2"/><path d="M7 8.2v7.6M7 15c0-4 10-2 10-4.8"/>"#,
+    ),
+    (
+        0xF062D,
+        "md_source_commit",
+        r#"<circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/>"#,
+    ),
+    (
+        0xF062E,
+        "md_source_pull",
+        r#"<circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 8.2v7.6M13 6h3a2 2 0 0 1 2 2v7.8"/>"#,
+    ),
+    (
+        0xF06A9,
+        "md_robot",
+        r#"<rect x="5" y="7" width="14" height="12"/><path d="M12 3v4"/><circle cx="9.5" cy="12.5" r="1.2"/><circle cx="14.5" cy="12.5" r="1.2"/><path d="M9 16h6"/>"#,
+    ),
+    (
+        0xF0770,
+        "md_folder_open",
+        r#"<path d="M3 7h7l2 2h8v3H5l-2 7z"/><path d="M5 12h16l-2 7H3z"/>"#,
+    ),
+    (
+        0xF0954,
+        "md_clock_outline",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>"#,
+    ),
+    (
+        0xF09A8,
+        "md_memory",
+        r#"<rect x="7" y="7" width="10" height="10"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>"#,
+    ),
+    (
+        0xF0A38,
+        "md_cloud_outline",
+        r#"<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 3.5 3.5 0 0 1 17.5 16H7z"/>"#,
+    ),
+    (
+        0xF0A3E,
+        "md_shield_alert",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12 8v5M12 16h.01"/>"#,
+    ),
+    (
+        0xF0F1C,
+        "md_wifi_off",
+        r#"<path d="M3 3l18 18"/><path d="M5 12a10 10 0 0 1 6-3M15.5 9.8a10 10 0 0 1 3.5 2.2M8.5 16a5 5 0 0 1 7 0"/>"#,
+    ),
+    (
+        0xF10FE,
+        "md_check_all",
+        r#"<path d="M2 12l4 4 8-8M9 16l3 3 10-10"/>"#,
+    ),
+    (
+        0xF11A9,
+        "md_web",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>"#,
+    ),
+    (
+        0xF1617,
+        "md_language_rust",
+        r#"<circle cx="12" cy="12" r="7"/><path d="M9 16V8h4a2.2 2.2 0 0 1 0 4.4H9M13 12.4l3 3.6"/>"#,
+    ),
+];

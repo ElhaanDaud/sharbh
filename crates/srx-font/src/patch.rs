@@ -1,0 +1,508 @@
+//! Pure-Rust TrueType `.ttf` Nerd Font patcher (`srx-font patch`).
+//!
+//! Appends clean-room MIT Sharbh Trinity (`U+E900..=U+E936`) and Nerd Font v3 PUA glyphs
+//! to an existing TrueType font (such as BSD-3-Clause `Go` or `Go Mono`), emitting both
+//! Normal and Mono patched `.ttf` outputs.
+
+use crate::latin::FontWeight;
+use crate::nerd::build_nerd_font_glyphs;
+use crate::outline::UPEM;
+use crate::sfnt::{
+    assemble_sfnt, parse_cmap_map, parse_name_records, parse_sfnt_tables, read_u16, read_u32,
+    table_slice, verify_ttf,
+};
+use crate::svg::IconWidthMode;
+use std::collections::BTreeMap;
+
+/// Patched font output pair (Normal and Mono).
+#[derive(Debug, Clone)]
+pub struct PatchedPair {
+    pub normal_filename: String,
+    pub normal_bytes: Vec<u8>,
+    pub mono_filename: String,
+    pub mono_bytes: Vec<u8>,
+}
+
+/// Patches a base TrueType `.ttf` binary with clean-room MIT Sharbh + Nerd Font v3 PUA glyphs,
+/// producing both Normal (`<Family> Nerd Font`) and Mono (`<Family> Nerd Font Mono`) outputs.
+///
+/// # Errors
+/// Returns an error if input SFNT parsing fails or `strict_license` detects OFL text.
+pub fn patch_ttf_pair(base_ttf: &[u8], strict_license: bool) -> Result<PatchedPair, String> {
+    let base_audit = verify_ttf(base_ttf, strict_license)?;
+    let family = base_audit
+        .family
+        .clone()
+        .unwrap_or_else(|| "Custom".to_owned());
+    let subfamily = base_audit
+        .subfamily
+        .clone()
+        .unwrap_or_else(|| "Regular".to_owned());
+    let safe_base = family.replace(' ', "");
+    let safe_sub = subfamily.replace(' ', "");
+
+    let normal_family = format!("{family} Nerd Font");
+    let mono_family = format!("{family} Nerd Font Mono");
+
+    let normal_bytes = patch_single(
+        base_ttf,
+        IconWidthMode::Normal,
+        &normal_family,
+        &subfamily,
+        base_audit.weight_class,
+        false,
+    )?;
+    let mono_bytes = patch_single(
+        base_ttf,
+        IconWidthMode::Mono,
+        &mono_family,
+        &subfamily,
+        base_audit.weight_class,
+        true,
+    )?;
+
+    Ok(PatchedPair {
+        normal_filename: format!("{safe_base}NerdFont-{safe_sub}.ttf"),
+        normal_bytes,
+        mono_filename: format!("{safe_base}NerdFontMono-{safe_sub}.ttf"),
+        mono_bytes,
+    })
+}
+
+fn patch_single(
+    base_ttf: &[u8],
+    icon_mode: IconWidthMode,
+    new_family: &str,
+    subfamily: &str,
+    weight_class: u16,
+    mono_variant: bool,
+) -> Result<Vec<u8>, String> {
+    let tables = parse_sfnt_tables(base_ttf)?;
+    let mut head = table_slice(base_ttf, &tables, b"head")?.to_vec();
+    let mut hhea = table_slice(base_ttf, &tables, b"hhea")?.to_vec();
+    let mut maxp = table_slice(base_ttf, &tables, b"maxp")?.to_vec();
+    let os2 = table_slice(base_ttf, &tables, b"OS/2")?.to_vec();
+    let base_name = table_slice(base_ttf, &tables, b"name")?;
+    let base_cmap = table_slice(base_ttf, &tables, b"cmap")?;
+    let base_hmtx = table_slice(base_ttf, &tables, b"hmtx")?;
+    let base_loca = table_slice(base_ttf, &tables, b"loca")?;
+    let base_glyf = table_slice(base_ttf, &tables, b"glyf")?;
+    let mut post = table_slice(base_ttf, &tables, b"post")?.to_vec();
+
+    let upem = read_u16(&head, 18)?;
+    let index_to_loc_fmt = read_u16(&head, 50)?;
+    let num_glyphs_orig = read_u16(&maxp, 4)? as usize;
+    let num_hmetrics_orig = read_u16(&hhea, 34)? as usize;
+
+    // Extract raw glyph slices from base font.
+    let mut raw_glyphs: Vec<Vec<u8>> = Vec::with_capacity(num_glyphs_orig + 256);
+    for gid in 0..num_glyphs_orig {
+        let (off0, off1) = if index_to_loc_fmt == 0 {
+            let o0 = usize::from(read_u16(base_loca, gid * 2)?) * 2;
+            let o1 = usize::from(read_u16(base_loca, (gid + 1) * 2)?) * 2;
+            (o0, o1)
+        } else {
+            let o0 = read_u32(base_loca, gid * 4)? as usize;
+            let o1 = read_u32(base_loca, (gid + 1) * 4)? as usize;
+            (o0, o1)
+        };
+        let slice = base_glyf.get(off0..off1).unwrap_or(&[]);
+        raw_glyphs.push(slice.to_vec());
+    }
+
+    // Extract full hmtx metrics for all original glyphs.
+    let mut hmtx_entries: Vec<(u16, i16)> = Vec::with_capacity(num_glyphs_orig + 256);
+    let last_adv = if num_hmetrics_orig > 0 {
+        read_u16(base_hmtx, (num_hmetrics_orig - 1) * 4)?
+    } else {
+        upem / 2
+    };
+    for gid in 0..num_glyphs_orig {
+        if gid < num_hmetrics_orig {
+            let adv = read_u16(base_hmtx, gid * 4)?;
+            let lsb = read_u16(base_hmtx, gid * 4 + 2)? as i16;
+            hmtx_entries.push((adv, lsb));
+        } else {
+            let lsb_off = num_hmetrics_orig * 4 + (gid - num_hmetrics_orig) * 2;
+            let lsb = read_u16(base_hmtx, lsb_off).unwrap_or(0) as i16;
+            hmtx_entries.push((last_adv, lsb));
+        }
+    }
+
+    // Determine target icon advance width inside the host font's UPEM.
+    let cell_adv = if mono_variant {
+        hmtx_entries
+            .iter()
+            .skip(1)
+            .find(|(a, _)| *a > 0)
+            .map(|(a, _)| *a)
+            .unwrap_or(upem * 3 / 5)
+    } else {
+        ((f64::from(upem) * 1800.0) / f64::from(UPEM)).round() as u16
+    };
+
+    let weight = if weight_class >= 700 {
+        FontWeight::Bold
+    } else {
+        FontWeight::Regular
+    };
+
+    let mut cmap_map = parse_cmap_map(base_cmap)?;
+    let icons = build_nerd_font_glyphs(weight, icon_mode);
+    let scale = f64::from(upem) / f64::from(UPEM);
+    let mut max_adv = hmtx_entries
+        .iter()
+        .map(|(a, _)| *a)
+        .max()
+        .unwrap_or(cell_adv);
+
+    for mut icon in icons {
+        let new_gid = raw_glyphs.len() as u16;
+        let orig_adv = icon.advance;
+        icon.outline.scale_and_translate(scale, scale, 0.0, 0.0);
+        let scaled_adv = if mono_variant {
+            icon.outline.fit_in_box(
+                f64::from(cell_adv) * 0.05,
+                0.0,
+                f64::from(cell_adv) * 0.95,
+                f64::from(upem) * 0.78,
+            );
+            cell_adv
+        } else {
+            ((f64::from(orig_adv) * scale).round() as u16).max(cell_adv / 2)
+        };
+        let b = icon.outline.bbox();
+        let encoded = encode_simple_glyph_raw(&icon.outline)?;
+        raw_glyphs.push(encoded);
+        hmtx_entries.push((scaled_adv, b.x_min));
+        max_adv = max_adv.max(scaled_adv);
+        for cp in icon.codepoints {
+            cmap_map.insert(cp, new_gid);
+        }
+    }
+
+    // Re-encode glyf & long loca (indexToLocFormat = 1).
+    let mut new_glyf = Vec::new();
+    let mut new_loca = Vec::with_capacity(raw_glyphs.len() + 1);
+    for g in &raw_glyphs {
+        new_loca.push(new_glyf.len() as u32);
+        new_glyf.extend_from_slice(g);
+        while new_glyf.len() % 4 != 0 {
+            new_glyf.push(0);
+        }
+    }
+    new_loca.push(new_glyf.len() as u32);
+
+    let mut loca_bytes = Vec::with_capacity(new_loca.len() * 4);
+    for off in new_loca {
+        loca_bytes.extend_from_slice(&off.to_be_bytes());
+    }
+    let mut hmtx_bytes = Vec::with_capacity(hmtx_entries.len() * 4);
+    for (adv, lsb) in &hmtx_entries {
+        hmtx_bytes.extend_from_slice(&adv.to_be_bytes());
+        hmtx_bytes.extend_from_slice(&lsb.to_be_bytes());
+    }
+
+    let total_glyphs = u16::try_from(raw_glyphs.len())
+        .map_err(|_| "Patched glyph count exceeds u16::MAX.".to_owned())?;
+    head[50..52].copy_from_slice(&1u16.to_be_bytes()); // long loca
+    head[20..28].copy_from_slice(&0i64.to_be_bytes()); // deterministic created
+    head[28..36].copy_from_slice(&0i64.to_be_bytes()); // deterministic modified
+    hhea[10..12].copy_from_slice(&max_adv.to_be_bytes());
+    hhea[34..36].copy_from_slice(&total_glyphs.to_be_bytes());
+    maxp[4..6].copy_from_slice(&total_glyphs.to_be_bytes());
+
+    // Set post format 3.0 (no glyph names table drift) while preserving isFixedPitch.
+    let orig_fixed = read_u32(&post, 12).unwrap_or(0);
+    let _ = &mut post;
+    let mut new_post = vec![0u8; 32];
+    new_post[0..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
+    new_post[12..16].copy_from_slice(&(if mono_variant { 1u32 } else { orig_fixed }).to_be_bytes());
+
+    let new_cmap = encode_patched_cmap(&cmap_map)?;
+    let new_name = rewrite_patched_name(base_name, new_family, subfamily)?;
+
+    let mut out_tables: Vec<([u8; 4], Vec<u8>)> = vec![
+        (*b"OS/2", os2),
+        (*b"cmap", new_cmap),
+        (*b"glyf", new_glyf),
+        (*b"head", head),
+        (*b"hhea", hhea),
+        (*b"hmtx", hmtx_bytes),
+        (*b"loca", loca_bytes),
+        (*b"maxp", maxp),
+        (*b"name", new_name),
+        (*b"post", new_post),
+    ];
+    for pass_tag in [*b"GSUB", *b"GPOS", *b"kern"] {
+        if let Ok(slice) = table_slice(base_ttf, &tables, &pass_tag) {
+            out_tables.push((pass_tag, slice.to_vec()));
+        }
+    }
+
+    Ok(assemble_sfnt(&mut out_tables))
+}
+
+fn encode_simple_glyph_raw(outline: &crate::outline::GlyphOutline) -> Result<Vec<u8>, String> {
+    if outline.contours.is_empty() {
+        return Ok(Vec::new());
+    }
+    let b = outline.bbox();
+    let num_contours = i16::try_from(outline.contours.len())
+        .map_err(|_| "Contour count exceeds i16::MAX.".to_owned())?;
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&num_contours.to_be_bytes());
+    buf.extend_from_slice(&b.x_min.to_be_bytes());
+    buf.extend_from_slice(&b.y_min.to_be_bytes());
+    buf.extend_from_slice(&b.x_max.to_be_bytes());
+    buf.extend_from_slice(&b.y_max.to_be_bytes());
+
+    let mut end_idx = 0usize;
+    let mut all_pts = Vec::new();
+    for c in &outline.contours {
+        if c.0.is_empty() {
+            continue;
+        }
+        end_idx += c.0.len();
+        buf.extend_from_slice(&((end_idx - 1) as u16).to_be_bytes());
+        all_pts.extend_from_slice(&c.0);
+    }
+    buf.extend_from_slice(&0u16.to_be_bytes());
+
+    let mut flags = Vec::with_capacity(all_pts.len());
+    let mut xb = Vec::new();
+    let mut yb = Vec::new();
+    let mut px = 0i32;
+    let mut py = 0i32;
+    for p in &all_pts {
+        let mut f = if p.on_curve { 0x01u8 } else { 0x00u8 };
+        let dx = (p.x as i32) - px;
+        let dy = (p.y as i32) - py;
+        px = p.x as i32;
+        py = p.y as i32;
+        if dx == 0 {
+            f |= 0x10;
+        } else if (-255..=255).contains(&dx) {
+            f |= 0x02 | if dx > 0 { 0x10 } else { 0 };
+            xb.push(dx.unsigned_abs() as u8);
+        } else {
+            xb.extend_from_slice(&(dx as i16).to_be_bytes());
+        }
+        if dy == 0 {
+            f |= 0x20;
+        } else if (-255..=255).contains(&dy) {
+            f |= 0x04 | if dy > 0 { 0x20 } else { 0 };
+            yb.push(dy.unsigned_abs() as u8);
+        } else {
+            yb.extend_from_slice(&(dy as i16).to_be_bytes());
+        }
+        flags.push(f);
+    }
+    buf.extend_from_slice(&flags);
+    buf.extend_from_slice(&xb);
+    buf.extend_from_slice(&yb);
+    Ok(buf)
+}
+
+fn encode_patched_cmap(map: &BTreeMap<u32, u16>) -> Result<Vec<u8>, String> {
+    let bmp: Vec<(u16, u16)> = map
+        .iter()
+        .filter(|&(&cp, _)| cp <= 0xFFFE)
+        .map(|(&cp, &gid)| (cp as u16, gid))
+        .collect();
+    struct Seg {
+        start: u16,
+        end: u16,
+        delta: i16,
+    }
+    let mut segs: Vec<Seg> = Vec::new();
+    for (cp, gid) in bmp {
+        let delta = (gid as i32 - cp as i32) as i16;
+        if let Some(last) = segs.last_mut()
+            && cp == last.end + 1
+            && delta == last.delta
+        {
+            last.end = cp;
+        } else {
+            segs.push(Seg {
+                start: cp,
+                end: cp,
+                delta,
+            });
+        }
+    }
+    segs.push(Seg {
+        start: 0xFFFF,
+        end: 0xFFFF,
+        delta: 1,
+    });
+    let seg_count = u16::try_from(segs.len()).map_err(|_| "cmap seg overflow.".to_owned())?;
+    let seg_count_x2 = seg_count * 2;
+    let mut entry_selector = 0u16;
+    let mut max_pow2 = 1u16;
+    while (max_pow2 << 1) <= seg_count {
+        max_pow2 <<= 1;
+        entry_selector += 1;
+    }
+    let search_range = max_pow2 * 2;
+    let range_shift = seg_count_x2 - search_range;
+    let f4_len = 16u16 + seg_count * 8;
+    let mut f4 = Vec::with_capacity(f4_len as usize);
+    f4.extend_from_slice(&4u16.to_be_bytes());
+    f4.extend_from_slice(&f4_len.to_be_bytes());
+    f4.extend_from_slice(&0u16.to_be_bytes());
+    f4.extend_from_slice(&seg_count_x2.to_be_bytes());
+    f4.extend_from_slice(&search_range.to_be_bytes());
+    f4.extend_from_slice(&entry_selector.to_be_bytes());
+    f4.extend_from_slice(&range_shift.to_be_bytes());
+    for s in &segs {
+        f4.extend_from_slice(&s.end.to_be_bytes());
+    }
+    f4.extend_from_slice(&0u16.to_be_bytes());
+    for s in &segs {
+        f4.extend_from_slice(&s.start.to_be_bytes());
+    }
+    for s in &segs {
+        f4.extend_from_slice(&s.delta.to_be_bytes());
+    }
+    for _ in &segs {
+        f4.extend_from_slice(&0u16.to_be_bytes());
+    }
+
+    struct Grp {
+        start: u32,
+        end: u32,
+        gid: u32,
+    }
+    let mut grps: Vec<Grp> = Vec::new();
+    for (&cp, &gid) in map {
+        let g = u32::from(gid);
+        if let Some(last) = grps.last_mut()
+            && cp == last.end + 1
+            && g == last.gid + (cp - last.start)
+        {
+            last.end = cp;
+        } else {
+            grps.push(Grp {
+                start: cp,
+                end: cp,
+                gid: g,
+            });
+        }
+    }
+    let f12_len = 16u32 + (grps.len() as u32) * 12;
+    let mut f12 = Vec::with_capacity(f12_len as usize);
+    f12.extend_from_slice(&12u16.to_be_bytes());
+    f12.extend_from_slice(&0u16.to_be_bytes());
+    f12.extend_from_slice(&f12_len.to_be_bytes());
+    f12.extend_from_slice(&0u32.to_be_bytes());
+    f12.extend_from_slice(&(grps.len() as u32).to_be_bytes());
+    for grp in grps {
+        f12.extend_from_slice(&grp.start.to_be_bytes());
+        f12.extend_from_slice(&grp.end.to_be_bytes());
+        f12.extend_from_slice(&grp.gid.to_be_bytes());
+    }
+
+    let hdr_len = 4 + 3 * 8;
+    let f4_off = hdr_len as u32;
+    let f12_off = f4_off + f4.len() as u32;
+    let mut buf = Vec::with_capacity(hdr_len + f4.len() + f12.len());
+    buf.extend_from_slice(&0u16.to_be_bytes());
+    buf.extend_from_slice(&3u16.to_be_bytes());
+    buf.extend_from_slice(&0u16.to_be_bytes());
+    buf.extend_from_slice(&4u16.to_be_bytes());
+    buf.extend_from_slice(&f12_off.to_be_bytes());
+    buf.extend_from_slice(&3u16.to_be_bytes());
+    buf.extend_from_slice(&1u16.to_be_bytes());
+    buf.extend_from_slice(&f4_off.to_be_bytes());
+    buf.extend_from_slice(&3u16.to_be_bytes());
+    buf.extend_from_slice(&10u16.to_be_bytes());
+    buf.extend_from_slice(&f12_off.to_be_bytes());
+    buf.extend_from_slice(&f4);
+    buf.extend_from_slice(&f12);
+    Ok(buf)
+}
+
+fn rewrite_patched_name(
+    base_name: &[u8],
+    new_family: &str,
+    subfamily: &str,
+) -> Result<Vec<u8>, String> {
+    let orig = parse_name_records(base_name)?;
+    let mut preserved: BTreeMap<u16, String> = BTreeMap::new();
+    for (plat, id, text) in orig {
+        if plat == 3 || !preserved.contains_key(&id) {
+            preserved.insert(id, text);
+        }
+    }
+    let full = format!("{new_family} {subfamily}");
+    let ps = format!(
+        "{}-{}",
+        new_family.replace(' ', ""),
+        subfamily.replace(' ', "")
+    );
+    preserved.insert(1, new_family.to_owned());
+    preserved.insert(2, subfamily.to_owned());
+    preserved.insert(3, format!("SharbhPatched-{ps}"));
+    preserved.insert(4, full);
+    preserved.insert(6, ps);
+    preserved.insert(16, new_family.to_owned());
+    preserved.insert(17, subfamily.to_owned());
+    preserved
+        .entry(10)
+        .or_insert_with(|| "Patched with clean-room MIT Sharbh Nerd Font glyphs.".to_owned());
+
+    struct Rec {
+        plat: u16,
+        enc: u16,
+        lang: u16,
+        id: u16,
+        bytes: Vec<u8>,
+    }
+    let mut recs = Vec::with_capacity(preserved.len() * 2);
+    for (&id, text) in &preserved {
+        recs.push(Rec {
+            plat: 1,
+            enc: 0,
+            lang: 0,
+            id,
+            bytes: text
+                .chars()
+                .map(|c| if c.is_ascii() { c as u8 } else { b' ' })
+                .collect(),
+        });
+        let mut u16b = Vec::with_capacity(text.len() * 2);
+        for u in text.encode_utf16() {
+            u16b.extend_from_slice(&u.to_be_bytes());
+        }
+        recs.push(Rec {
+            plat: 3,
+            enc: 1,
+            lang: 0x0409,
+            id,
+            bytes: u16b,
+        });
+    }
+    recs.sort_by_key(|r| (r.plat, r.enc, r.lang, r.id));
+
+    let count = recs.len() as u16;
+    let string_offset = 6 + count * 12;
+    let mut storage = Vec::new();
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&0u16.to_be_bytes());
+    buf.extend_from_slice(&count.to_be_bytes());
+    buf.extend_from_slice(&string_offset.to_be_bytes());
+    for r in recs {
+        let off = storage.len() as u16;
+        let len = r.bytes.len() as u16;
+        storage.extend_from_slice(&r.bytes);
+        buf.extend_from_slice(&r.plat.to_be_bytes());
+        buf.extend_from_slice(&r.enc.to_be_bytes());
+        buf.extend_from_slice(&r.lang.to_be_bytes());
+        buf.extend_from_slice(&r.id.to_be_bytes());
+        buf.extend_from_slice(&len.to_be_bytes());
+        buf.extend_from_slice(&off.to_be_bytes());
+    }
+    buf.extend_from_slice(&storage);
+    Ok(buf)
+}

@@ -50,6 +50,7 @@ exclude = [
     "crates/srx-docgen",
     "crates/srx-dossier",
     "crates/srx-flow",
+    "crates/srx-font",
     "crates/srx-research",
     "crates/srx-site",
     "crates/srx-track",

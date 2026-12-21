@@ -12,6 +12,9 @@ fn print_usage() {
     println!("  dossiers [cmd] [args..] Delegate to srx-dossier (alias: design)");
     println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
     println!("  site <build|check>     Delegate to srx-site (pure-HTML/CSS static portal)");
+    println!(
+        "  font <cmd> [args...]   Build, check, patch, inspect, or install Sharbh MIT Nerd Fonts"
+    );
     println!("  scout [cmd] [args...]  Discover ADEs and audit build-grade product depth");
     println!(
         "  backlog <cmd> [args..] Manage Git-native plan/ backlog (next, pick, add, sync, check)"
@@ -69,6 +72,7 @@ fn run() -> Result<(), String> {
         "research" => dispatch::run_tool(&repo_root, "srx-research", "crates/srx-research", rest),
         "dossiers" | "design" => run_design(&repo_root, rest),
         "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
+        "font" => dispatch::run_tool(&repo_root, "srx-font", "crates/srx-font", rest),
         "scout" => run_scout(&repo_root, rest),
         "backlog" => backlog::run(&repo_root, rest),
         "version" => release::run_version(&repo_root, rest),

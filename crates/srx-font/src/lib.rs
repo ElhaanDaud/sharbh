@@ -1,0 +1,25 @@
+//! Zero-dependency pure-Rust clean-room MIT Nerd Font compiler, patcher, and SFNT verifier.
+
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+pub mod latin;
+pub mod ligatures;
+pub mod nerd;
+pub mod outline;
+pub mod patch;
+pub mod sfnt;
+pub mod sha256;
+pub mod svg;
+pub mod variants;
+
+pub use latin::{FontWeight, GeneratedGlyph, GlyphMetricMode};
+pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START};
+pub use outline::{ASCENDER, CAP_HEIGHT, DESCENDER, MONO_ADVANCE, NORMAL_ICON_ADVANCE, UPEM};
+pub use patch::{PatchedPair, patch_ttf_pair};
+pub use sfnt::{FontAuditReport, FontMetadata, build_ttf, verify_ttf};
+pub use svg::IconWidthMode;
+pub use variants::{
+    BuiltVariant, FONT_VARIANTS, FontVariantSpec, build_all_variants, build_variant,
+    parse_manifest_hashes, render_manifest_toml,
+};

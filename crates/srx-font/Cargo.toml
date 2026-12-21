@@ -1,0 +1,22 @@
+[workspace]
+
+[package]
+name = "srx-font"
+version = "0.0.1"
+publish = false
+edition = "2024"
+rust-version = "1.92.0"
+license = "MIT"
+repository = "https://github.com/SharbhDev/sharbh"
+authors = ["Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>"]
+description = "Zero-dependency pure-Rust MIT Nerd Font compiler, patcher, and SFNT verifier for Sharbh."
+
+[dependencies]
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "deny", priority = -1 }
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
