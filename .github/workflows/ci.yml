@@ -133,7 +133,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-dream srx-voice srx-computer srx-index-sys srx-onnx srx-index; do
+          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-dream srx-voice srx-computer srx-bots srx-webview srx-collab srx-design srx-index-sys srx-onnx srx-index; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-llm" ]; then
               MODES="--no-default-features"
             else
@@ -238,6 +238,12 @@ jobs:
               if [ "$pkg" = "srx-computer" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(tokio|rustls|native-tls|reqwest|hyper|iroh|openssl-sys|srxd|rusqlite|accesskit|gpui|wgpu)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden srx-computer crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-collab" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(tokio|rustls|native-tls|reqwest|hyper|iroh|openssl-sys|srxd)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden srx-collab crate detected in $pkg ($mode)"
                   exit 1
                 fi
               fi
