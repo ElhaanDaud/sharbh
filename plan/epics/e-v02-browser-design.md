@@ -5,7 +5,7 @@ id = "01a2982b-4ae8-73e6-bc1e-1c195865e221"
 key = "e-v02-browser-design"
 kind = "epic"
 title = "Out-of-Process WebView and Design Mode (srx-webview, srx-design)"
-status = "todo"
+status = "done"
 priority = "p1"
 
 [ext]

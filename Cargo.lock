@@ -7628,6 +7628,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-design"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "srx-editor",
+ "srx-policy",
+ "srx-proto",
+ "srx-webview",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "srx-dream"
 version = "0.0.1"
 dependencies = [

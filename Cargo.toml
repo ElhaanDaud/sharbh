@@ -37,6 +37,7 @@ members = [
     "crates/srx-webview",
     "crates/srx-voice",
     "crates/srx-collab",
+    "crates/srx-design",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -100,6 +101,7 @@ srx-onnx = { path = "crates/srx-onnx", version = "0.0.1" }
 srx-web = { path = "crates/srx-web", version = "0.0.1" }
 srx-mobile = { path = "crates/srx-mobile", version = "0.0.1" }
 srx-bots = { path = "crates/srx-bots", version = "0.0.1" }
+srx-webview = { path = "crates/srx-webview", version = "0.0.1" }
 async-trait = "0.1"
 bytes = "1"
 hyper = { version = "1.6", default-features = false, features = ["client", "http1"] }
