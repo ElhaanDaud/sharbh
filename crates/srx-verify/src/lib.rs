@@ -7,6 +7,7 @@ pub mod advisory;
 pub mod bench;
 pub mod dsse;
 pub mod engine;
+pub mod formal;
 pub mod gates;
 pub mod lanes;
 pub mod lattice;
@@ -42,6 +43,11 @@ pub use dsse::{
 pub use engine::{
     MAX_VERIFY_CACHE_ENTRIES, MAX_VERIFY_PATHS, SteLintBackend, VerifyCache, VerifyScheduler,
     hash_confined_tree_sha384, is_valid_rfc3339_utc,
+};
+pub use formal::{
+    MAX_REPLAY_TOKEN_LEN, ReplayTokenRunSample, SmtOutcome, SmtPolicyProofSample, SmtSolverKind,
+    TPBT1_PREFIX, TPBT2_PREFIX, VerusOutcome, VerusProofSample, evaluate_replay_token_run,
+    evaluate_smt_policy_proof, evaluate_verus_proof, is_valid_tpbt_token,
 };
 pub use gates::{
     MAX_PROMOTION_SIGNATURES, RulePromotionTracker, evaluate_assertion_balance,

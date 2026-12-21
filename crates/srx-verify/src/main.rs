@@ -8,8 +8,8 @@ use srx_lint::SteGlossary;
 use srx_policy::CedarPolicyEngine;
 use srx_proto::{
     AssuranceRank, Bucket, ChangeId, ContentDigest, Disposition, EvidenceTier, IdempotencyKey, Oid,
-    ProtoVersion, RepoHashAlgo, Sha384Digest, TrustRank, Verdict, VerificationEnvelope,
-    VerificationStatus, VerifyLane,
+    ProtoVersion, RepoHashAlgo, Sha384Digest, TrustRank, UnknownReason, Verdict,
+    VerificationEnvelope, VerificationStatus, VerifyLane,
 };
 use srx_sys::ConfinedDir;
 use srx_verify::{
@@ -20,16 +20,18 @@ use srx_verify::{
     MLDSA65_SIG_BYTES, MLDSA65_VK_BYTES, MigrationCheck, MiriBoundarySample, MlDsa65Verifier,
     MutationReport, NonCargoComponent, NonceReplayStore, OID_MLDSA65_ED25519_SHA512,
     PQC_RELEASE_MANIFEST_SCHEMA_V1, PqcConstantTimeSample, RawTurnInput, ReachabilityGap,
-    ReachabilityState, Rp2350BudgetSample, Rp2350Isa, Rp2350PqcRole, SqliteVerifyCache,
-    SteLintBackend, SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot,
-    TrustRootSigner, VerifierBackend, VerifyError, VerifyReport, VerifyRequest, VerifyScheduler,
-    audit_spdx_expression, audit_symbol_table, canonical_manifest_signing_bytes,
+    ReachabilityState, ReplayTokenRunSample, Rp2350BudgetSample, Rp2350Isa, Rp2350PqcRole,
+    SmtOutcome, SmtPolicyProofSample, SmtSolverKind, SqliteVerifyCache, SteLintBackend,
+    SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner,
+    VerifierBackend, VerifyError, VerifyReport, VerifyRequest, VerifyScheduler, VerusOutcome,
+    VerusProofSample, audit_spdx_expression, audit_symbol_table, canonical_manifest_signing_bytes,
     check_deferred_ratchet, composite_mldsa65_ed25519_prehash, compute_file_assertion_delta,
     decode_base64_strict, encode_base64, evaluate_ade_bench, evaluate_adebench_memory,
     evaluate_ademark, evaluate_assertion_balance, evaluate_diff_scope, evaluate_migration_sql,
     evaluate_miri_boundary, evaluate_mutation_report, evaluate_new_code_gate,
-    evaluate_pqc_constant_time, evaluate_rp2350_pqc_budget, evaluate_sca_reachability,
-    evaluate_suppression_event, export_offline_proof_bundle, generate_cyclonedx_16_sbom_json,
+    evaluate_pqc_constant_time, evaluate_replay_token_run, evaluate_rp2350_pqc_budget,
+    evaluate_sca_reachability, evaluate_smt_policy_proof, evaluate_suppression_event,
+    evaluate_verus_proof, export_offline_proof_bundle, generate_cyclonedx_16_sbom_json,
     hash_confined_tree_sha384, ingest_incident_alert, ingest_sarif_bytes,
     normalized_code_token_hash, parse_deferred_register, record_replay_tape, replay_tape_offline,
     scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
@@ -1013,6 +1015,105 @@ fn run_pqc_self_test() -> Result<(), String> {
     Ok(())
 }
 
+fn run_formal_self_test() -> Result<(), String> {
+    let oid = Oid {
+        algo: RepoHashAlgo::Sha256,
+        bytes: [11u8; 32],
+    };
+    let pbt_ok = evaluate_replay_token_run(&ReplayTokenRunSample {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 5,
+        harness_id: "sse-turmoil".to_owned(),
+        seed_hex: "deadbeef".to_owned(),
+        failure_detected: true,
+        replay_token: Some("tpbt1_abc-123".to_owned()),
+        replay_reproduced_identically: true,
+        fault_summary: "dropped chunk".to_owned(),
+        recorded_ns: 1,
+    })
+    .map_err(|e| format!("formal pbt ok: {e}"))?;
+    if pbt_ok.disposition != Disposition::Block
+        || pbt_ok.envelope.status != VerificationStatus::CounterexampleFound
+    {
+        return Err("formal V-TEST-09 valid tpbt1_ check failed".to_owned());
+    }
+    let pbt_bad = evaluate_replay_token_run(&ReplayTokenRunSample {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 5,
+        harness_id: "sse-turmoil".to_owned(),
+        seed_hex: "deadbeef".to_owned(),
+        failure_detected: true,
+        replay_token: Some("bad_token".to_owned()),
+        replay_reproduced_identically: true,
+        fault_summary: "bad token".to_owned(),
+        recorded_ns: 2,
+    })
+    .map_err(|e| format!("formal pbt bad: {e}"))?;
+    if !matches!(
+        pbt_bad.envelope.status,
+        VerificationStatus::Unknown {
+            reason: UnknownReason::InternalError
+        }
+    ) {
+        return Err("formal V-TEST-09 invalid token check failed".to_owned());
+    }
+
+    let smt = evaluate_smt_policy_proof(&SmtPolicyProofSample {
+        change_id: ChangeId([2u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 15,
+        solver: SmtSolverKind::Cvc5,
+        solver_version: "1.3.1".to_owned(),
+        rlimit: 50_000,
+        policy_id: "cedar-core".to_owned(),
+        policy_critical_cedar: true,
+        outcome: SmtOutcome::RlimitExceeded,
+        recorded_ns: 3,
+    })
+    .map_err(|e| format!("formal smt: {e}"))?;
+    if smt.disposition != Disposition::Block
+        || smt.envelope.status
+            != (VerificationStatus::Unknown {
+                reason: UnknownReason::SolverInconclusive,
+            })
+    {
+        return Err("formal V-TEST-11 rlimit fail-closed check failed".to_owned());
+    }
+
+    let verus = evaluate_verus_proof(&VerusProofSample {
+        change_id: ChangeId([3u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 40,
+        verus_version: "0.2026.12".to_owned(),
+        rlimit: 20,
+        verified_items: 0,
+        failed_items: 0,
+        target_path: "crates/srx-proto/src/lib.rs".to_owned(),
+        outcome: VerusOutcome::RlimitExceeded,
+        recorded_ns: 4,
+    })
+    .map_err(|e| format!("formal verus: {e}"))?;
+    if verus.disposition != Disposition::Hold
+        || verus.envelope.status
+            != (VerificationStatus::Unknown {
+                reason: UnknownReason::SolverInconclusive,
+            })
+    {
+        return Err("formal V-TEST-13 rlimit hold check failed".to_owned());
+    }
+    Ok(())
+}
+
 fn run_self_test() -> Result<String, String> {
     let backend = SteLintBackend::new(SteGlossary::default());
     let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
@@ -1056,8 +1157,9 @@ fn run_self_test() -> Result<String, String> {
     run_benchmarks_self_test()?;
     run_miri_self_test()?;
     run_pqc_self_test()?;
+    run_formal_self_test()?;
     Ok(
-        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass pqc_manifest=pass"
+        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass pqc_manifest=pass formal=pass"
             .to_owned(),
     )
 }
