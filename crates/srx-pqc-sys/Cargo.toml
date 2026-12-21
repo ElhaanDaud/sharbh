@@ -18,6 +18,7 @@ rustls-provider = ["dep:rustls"]
 libcrux-ml-kem = { version = "0.0.12", default-features = false, features = ["mlkem768"] }
 libcrux-ml-dsa = { version = "0.0.12", default-features = false, features = ["mldsa65"] }
 libcrux-sha3 = { version = "0.0.12", default-features = false }
+ring = "0.17"
 rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std"] }
 
 [target.'cfg(unix)'.dependencies]

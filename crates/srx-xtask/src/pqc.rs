@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 const PQC_MANIFEST: &str = "crates/srx-pqc-sys/Cargo.toml";
-const REQUIRED_SYMBOLS: [&str; 17] = [
+const REQUIRED_SYMBOLS: [&str; 20] = [
     "srx_pqc_abi_version",
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
@@ -25,9 +25,12 @@ const REQUIRED_SYMBOLS: [&str; 17] = [
     "srx_pqc_slab_revoke_and_zeroize",
     "srx_pqc_slab_reap_task",
     "srx_pqc_slab_destroy",
+    "srx_pqc_compsig_keypair",
+    "srx_pqc_compsig_sign",
+    "srx_pqc_compsig_verify",
 ];
 #[cfg(any(unix, test))]
-const REQUIRED_MAIN_CALLS: [&str; 15] = [
+const REQUIRED_MAIN_CALLS: [&str; 18] = [
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
     "srx_pqc_mlkem768_keypair",
@@ -43,6 +46,9 @@ const REQUIRED_MAIN_CALLS: [&str; 15] = [
     "srx_pqc_slab_revoke_and_zeroize",
     "srx_pqc_slab_reap_task",
     "srx_pqc_slab_destroy",
+    "srx_pqc_compsig_keypair",
+    "srx_pqc_compsig_sign",
+    "srx_pqc_compsig_verify",
 ];
 
 fn print_usage() {
@@ -615,6 +621,9 @@ mod tests {
 00000000000000e0 T srx_pqc_slab_revoke_and_zeroize
 00000000000000f0 T srx_pqc_slab_reap_task
 0000000000000100 T srx_pqc_slab_destroy
+0000000000000110 T srx_pqc_compsig_keypair
+0000000000000120 T srx_pqc_compsig_sign
+0000000000000130 T srx_pqc_compsig_verify
 ";
         verify_required_symbols(elf)?;
 
@@ -636,6 +645,9 @@ mod tests {
 00000000000000e0 T _srx_pqc_slab_revoke_and_zeroize
 00000000000000f0 T _srx_pqc_slab_reap_task
 0000000000000100 T _srx_pqc_slab_destroy
+0000000000000110 T _srx_pqc_compsig_keypair
+0000000000000120 T _srx_pqc_compsig_sign
+0000000000000130 T _srx_pqc_compsig_verify
 ";
         verify_required_symbols(macho)?;
 
@@ -667,7 +679,10 @@ Disassembly of section __TEXT,__text:
 100000430: 940001c0\tbl\t0x100000b00 <_srx_pqc_slab_revoke_and_zeroize>
 100000434: 940001d0\tbl\t0x100000b40 <_srx_pqc_slab_reap_task>
 100000438: 940001e0\tbl\t0x100000b80 <_srx_pqc_slab_destroy>
-10000043c: d65f03c0\tret
+10000043c: 940001f0\tbl\t0x100000bc0 <_srx_pqc_compsig_keypair>
+100000440: 94000200\tbl\t0x100000c00 <_srx_pqc_compsig_sign>
+100000444: 94000210\tbl\t0x100000c40 <_srx_pqc_compsig_verify>
+100000448: d65f03c0\tret
 
 0000000100000800 <_srx_pqc_zeroize>:
 100000800: 3800141f\tstrb\twzr, [x0], #1
@@ -698,7 +713,10 @@ Disassembly of section .text:
     103c:\te8 00 00 00 00       \tcallq\t0x11c0 <srx_pqc_slab_revoke_and_zeroize>
     1041:\te8 00 00 00 00       \tcallq\t0x11d0 <srx_pqc_slab_reap_task>
     1046:\te8 00 00 00 00       \tcallq\t0x11e0 <srx_pqc_slab_destroy>
-    104b:\tc3                   \tretq
+    104b:\te8 00 00 00 00       \tcallq\t0x11f0 <srx_pqc_compsig_keypair>
+    1050:\te8 00 00 00 00       \tcallq\t0x1200 <srx_pqc_compsig_sign>
+    1055:\te8 00 00 00 00       \tcallq\t0x1210 <srx_pqc_compsig_verify>
+    105a:\tc3                   \tretq
 
 0000000000001100 <srx_pqc_zeroize>:
     1100:\tc6 00 00             \tmovb\t$0x0,(%rax)

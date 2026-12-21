@@ -2,10 +2,16 @@
 
 //! Excluded non-LTO C-ABI static archive for Track A and Track B PQC primitives (`ADR-0010`).
 
+pub mod composite;
 pub mod host_slab;
 #[cfg(feature = "rustls-provider")]
 pub mod rustls_provider;
 
+pub use composite::{
+    COMPSIG_KEYGEN_SEED_BYTES, COMPSIG_RAND_BYTES, COMPSIG_SIG_BYTES, COMPSIG_SIGN_RAND_BYTES,
+    COMPSIG_SK_BYTES, COMPSIG_VK_BYTES, ED25519_PK_BYTES, ED25519_SEED_BYTES, ED25519_SIG_BYTES,
+    compsig_keypair, compsig_sign, compsig_verify, compsig_verify_with_oid,
+};
 pub use host_slab::{
     HOST_SLAB_MAX_SLOTS, HOST_SLAB_SLOT_BYTES, HostOsSlab, HostSlabError, SecretHandle,
 };
@@ -713,6 +719,142 @@ pub unsafe extern "C" fn srx_pqc_slab_destroy(slab: *mut SrxPqcSlab) {
     unsafe {
         let _ = Box::from_raw(slab);
     }
+}
+
+/// Generates a composite `id-MLDSA65-Ed25519-SHA512` keypair (`1` success, `0` error).
+///
+/// # Safety
+/// Callers must pass valid buffers matching `COMPSIG_KEYGEN_SEED_BYTES`, `COMPSIG_VK_BYTES`,
+/// and `COMPSIG_SK_BYTES`.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_compsig_keypair(
+    seed64: *const u8,
+    vk_out: *mut u8,
+    sk_out: *mut u8,
+) -> u8 {
+    if seed64.is_null() || vk_out.is_null() || sk_out.is_null() {
+        return 0;
+    }
+    let mut seed = [0u8; COMPSIG_KEYGEN_SEED_BYTES];
+    // SAFETY: Caller guarantees `seed64` holds `COMPSIG_KEYGEN_SEED_BYTES` readable bytes.
+    unsafe {
+        ptr::copy_nonoverlapping(seed64, seed.as_mut_ptr(), COMPSIG_KEYGEN_SEED_BYTES);
+    }
+    let Some((vk, mut sk)) = compsig_keypair(seed) else {
+        return 0;
+    };
+    // SAFETY: Caller guarantees output buffers match the ABI lengths exactly.
+    unsafe {
+        ptr::copy_nonoverlapping(vk.as_ptr(), vk_out, COMPSIG_VK_BYTES);
+        ptr::copy_nonoverlapping(sk.as_ptr(), sk_out, COMPSIG_SK_BYTES);
+    }
+    zeroize_slice(&mut sk);
+    1
+}
+
+/// Signs `msg[..msg_len]` with composite `id-MLDSA65-Ed25519-SHA512` (`1` success, `0` error).
+///
+/// # Safety
+/// Callers must pass valid non-null `sk`, `rand64`, and `sig_out` buffers, and readable
+/// `msg`/`ctx` slices when their lengths are non-zero.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_compsig_sign(
+    sk: *const u8,
+    msg: *const u8,
+    msg_len: usize,
+    ctx: *const u8,
+    ctx_len: usize,
+    rand64: *const u8,
+    sig_out: *mut u8,
+) -> u8 {
+    if sk.is_null()
+        || rand64.is_null()
+        || sig_out.is_null()
+        || (msg_len > 0 && msg.is_null())
+        || (ctx_len > 0 && ctx.is_null())
+        || ctx_len > MLDSA65_MAX_CTX_BYTES
+    {
+        return 0;
+    }
+    let mut sk_buf = [0u8; COMPSIG_SK_BYTES];
+    let mut rand_buf = [0u8; COMPSIG_SIGN_RAND_BYTES];
+    // SAFETY: Caller guarantees `sk` and `rand64` match the ABI lengths.
+    unsafe {
+        ptr::copy_nonoverlapping(sk, sk_buf.as_mut_ptr(), COMPSIG_SK_BYTES);
+        ptr::copy_nonoverlapping(rand64, rand_buf.as_mut_ptr(), COMPSIG_SIGN_RAND_BYTES);
+    }
+    let msg_slice = if msg_len == 0 {
+        &[]
+    } else {
+        // SAFETY: Caller guarantees `msg` is valid for `msg_len` readable bytes.
+        unsafe { core::slice::from_raw_parts(msg, msg_len) }
+    };
+    let ctx_slice = if ctx_len == 0 {
+        &[]
+    } else {
+        // SAFETY: Caller guarantees `ctx` is valid for `ctx_len` readable bytes.
+        unsafe { core::slice::from_raw_parts(ctx, ctx_len) }
+    };
+    let res = compsig_sign(&sk_buf, msg_slice, ctx_slice, rand_buf);
+    zeroize_slice(&mut sk_buf);
+    let Some(sig) = res else {
+        return 0;
+    };
+    // SAFETY: Caller guarantees `sig_out` holds `COMPSIG_SIG_BYTES` writable bytes.
+    unsafe {
+        ptr::copy_nonoverlapping(sig.as_ptr(), sig_out, COMPSIG_SIG_BYTES);
+    }
+    1
+}
+
+/// Verifies a composite `id-MLDSA65-Ed25519-SHA512` signature (`1` valid, `0` rejected).
+///
+/// # Safety
+/// Callers must pass valid non-null `vk` and `sig` buffers, and readable `msg`/`ctx` slices
+/// when their lengths are non-zero.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_compsig_verify(
+    vk: *const u8,
+    msg: *const u8,
+    msg_len: usize,
+    ctx: *const u8,
+    ctx_len: usize,
+    sig: *const u8,
+) -> u8 {
+    if vk.is_null()
+        || sig.is_null()
+        || (msg_len > 0 && msg.is_null())
+        || (ctx_len > 0 && ctx.is_null())
+        || ctx_len > MLDSA65_MAX_CTX_BYTES
+    {
+        return 0;
+    }
+    let mut vk_buf = [0u8; COMPSIG_VK_BYTES];
+    let mut sig_buf = [0u8; COMPSIG_SIG_BYTES];
+    // SAFETY: Caller guarantees `vk` and `sig` match the ABI lengths.
+    unsafe {
+        ptr::copy_nonoverlapping(vk, vk_buf.as_mut_ptr(), COMPSIG_VK_BYTES);
+        ptr::copy_nonoverlapping(sig, sig_buf.as_mut_ptr(), COMPSIG_SIG_BYTES);
+    }
+    let msg_slice = if msg_len == 0 {
+        &[]
+    } else {
+        // SAFETY: Caller guarantees `msg` is valid for `msg_len` readable bytes.
+        unsafe { core::slice::from_raw_parts(msg, msg_len) }
+    };
+    let ctx_slice = if ctx_len == 0 {
+        &[]
+    } else {
+        // SAFETY: Caller guarantees `ctx` is valid for `ctx_len` readable bytes.
+        unsafe { core::slice::from_raw_parts(ctx, ctx_len) }
+    };
+    u8::from(compsig_verify(&vk_buf, msg_slice, ctx_slice, &sig_buf))
 }
 
 /// Safe Rust wrapper for the `X-Wing` `SHA3-256` hybrid combiner (`ADR-0010`).

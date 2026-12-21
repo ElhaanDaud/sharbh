@@ -266,6 +266,56 @@ int main(void) {
         srx_pqc_slab_destroy(slab);
     }
 
+    {
+        uint8_t comp_seed[SRX_COMPSIG_KEYGEN_SEED_BYTES];
+        uint8_t comp_rand[SRX_COMPSIG_SIGN_RAND_BYTES];
+        uint8_t comp_vk[SRX_COMPSIG_VK_BYTES];
+        uint8_t comp_sk[SRX_COMPSIG_SK_BYTES];
+        uint8_t comp_sig[SRX_COMPSIG_SIG_BYTES];
+        const uint8_t comp_msg[] = "sharbh-g17-5-composite";
+        const uint8_t comp_ctx[] = "release-manifest";
+
+        memset(comp_seed, 0x61, sizeof(comp_seed));
+        memset(comp_rand, 0x72, sizeof(comp_rand));
+        if (srx_pqc_compsig_keypair(comp_seed, comp_vk, comp_sk) != 1u) {
+            fprintf(stderr, "compsig keypair failed\n");
+            return 1;
+        }
+        if (srx_pqc_compsig_sign(comp_sk, comp_msg, sizeof(comp_msg) - 1u, comp_ctx, sizeof(comp_ctx) - 1u, comp_rand, comp_sig) != 1u) {
+            fprintf(stderr, "compsig sign failed\n");
+            return 1;
+        }
+        if (srx_pqc_compsig_verify(comp_vk, comp_msg, sizeof(comp_msg) - 1u, comp_ctx, sizeof(comp_ctx) - 1u, comp_sig) != 1u) {
+            fprintf(stderr, "compsig verify failed\n");
+            return 1;
+        }
+        comp_sig[0] ^= 0x01u;
+        if (srx_pqc_compsig_verify(comp_vk, comp_msg, sizeof(comp_msg) - 1u, comp_ctx, sizeof(comp_ctx) - 1u, comp_sig) != 0u) {
+            fprintf(stderr, "compsig accepted flipped r\n");
+            return 1;
+        }
+        comp_sig[0] ^= 0x01u;
+        comp_sig[32] ^= 0x01u;
+        if (srx_pqc_compsig_verify(comp_vk, comp_msg, sizeof(comp_msg) - 1u, comp_ctx, sizeof(comp_ctx) - 1u, comp_sig) != 0u) {
+            fprintf(stderr, "compsig accepted flipped mldsa65 byte\n");
+            return 1;
+        }
+        comp_sig[32] ^= 0x01u;
+        comp_sig[32u + SRX_MLDSA65_SIG_BYTES] ^= 0x01u;
+        if (srx_pqc_compsig_verify(comp_vk, comp_msg, sizeof(comp_msg) - 1u, comp_ctx, sizeof(comp_ctx) - 1u, comp_sig) != 0u) {
+            fprintf(stderr, "compsig accepted flipped ed25519 byte\n");
+            return 1;
+        }
+        srx_pqc_zeroize(comp_seed, sizeof(comp_seed));
+        srx_pqc_zeroize(comp_rand, sizeof(comp_rand));
+        srx_pqc_zeroize(comp_sk, sizeof(comp_sk));
+        if (!assert_zeroed_volatile(comp_seed, sizeof(comp_seed), "compsig.seed") ||
+            !assert_zeroed_volatile(comp_rand, sizeof(comp_rand), "compsig.rand") ||
+            !assert_zeroed_volatile(comp_sk, sizeof(comp_sk), "compsig.sk")) {
+            return 1;
+        }
+    }
+
     printf("srx_pqc_sys c_abi_harness ok\n");
     return 0;
 }

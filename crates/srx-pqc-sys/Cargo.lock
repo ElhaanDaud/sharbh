@@ -735,6 +735,7 @@ dependencies = [
  "libcrux-ml-kem",
  "libcrux-sha3",
  "rcgen",
+ "ring",
  "rustls",
 ]
 

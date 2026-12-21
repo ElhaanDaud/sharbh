@@ -1,12 +1,14 @@
 use srx_pqc_sys::{
-    COMPSIG_MLDSA65_ED25519_LABEL, HOST_SLAB_SLOT_BYTES, HostOsSlab, HostSlabError,
-    MLDSA65_KEYGEN_SEED_BYTES, MLDSA65_SIG_BYTES, MLDSA65_SIGN_RAND_BYTES, MLDSA65_SK_BYTES,
-    MLDSA65_VK_BYTES, MLKEM768_CT_BYTES, MLKEM768_DK_BYTES, MLKEM768_EK_BYTES,
-    MLKEM768_ENCAP_SEED_BYTES, MLKEM768_KEYGEN_SEED_BYTES, MLKEM768_SS_BYTES,
-    OID_MLDSA65_ED25519_SHA512, SRX_PQC_ABI_VERSION, SrxPqcSuiteMeta,
+    COMPSIG_KEYGEN_SEED_BYTES, COMPSIG_MLDSA65_ED25519_LABEL, COMPSIG_RAND_BYTES,
+    COMPSIG_SIG_BYTES, COMPSIG_SIGN_RAND_BYTES, COMPSIG_SK_BYTES, COMPSIG_VK_BYTES,
+    HOST_SLAB_SLOT_BYTES, HostOsSlab, HostSlabError, MLDSA65_KEYGEN_SEED_BYTES, MLDSA65_SIG_BYTES,
+    MLDSA65_SIGN_RAND_BYTES, MLDSA65_SK_BYTES, MLDSA65_VK_BYTES, MLKEM768_CT_BYTES,
+    MLKEM768_DK_BYTES, MLKEM768_EK_BYTES, MLKEM768_ENCAP_SEED_BYTES, MLKEM768_KEYGEN_SEED_BYTES,
+    MLKEM768_SS_BYTES, OID_MLDSA65_ED25519_SHA512, SRX_PQC_ABI_VERSION, SrxPqcSuiteMeta,
     X25519MLKEM768_CLIENT_SHARE_BYTES, X25519MLKEM768_SERVER_SHARE_BYTES, XWING_LABEL,
-    ct_eq_slices, mldsa65_keypair, mldsa65_sign, mldsa65_verify, mlkem768_decapsulate,
-    mlkem768_encapsulate, mlkem768_keypair, suite_metadata, xwing_combine, zeroize_slice,
+    compsig_keypair, compsig_sign, compsig_verify, compsig_verify_with_oid, ct_eq_slices,
+    mldsa65_keypair, mldsa65_sign, mldsa65_verify, mlkem768_decapsulate, mlkem768_encapsulate,
+    mlkem768_keypair, suite_metadata, xwing_combine, zeroize_slice,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -270,4 +272,70 @@ fn g17_3_host_os_slab_mlock_revoke_zeroize_and_task_reaper() -> Result<(), HostS
         slab.assert_slot_zeroed_volatile(idx)?;
     }
     Ok(())
+}
+
+#[test]
+fn g17_5_composite_mldsa65_ed25519_strict_and_combiner_and_downgrade_reject() {
+    assert_eq!(COMPSIG_VK_BYTES, 1984);
+    assert_eq!(COMPSIG_SK_BYTES, 4064);
+    assert_eq!(COMPSIG_SIG_BYTES, 3405);
+
+    let seed64 = [0x61u8; COMPSIG_KEYGEN_SEED_BYTES];
+    let rand64 = [0x72u8; COMPSIG_SIGN_RAND_BYTES];
+    let Some((vk, sk)) = compsig_keypair(seed64) else {
+        panic!("expected valid composite keypair");
+    };
+    let msg = b"sharbh-g17-5-release-manifest";
+    let ctx = b"release-manifest";
+    let Some(sig) = compsig_sign(&sk, msg, ctx, rand64) else {
+        panic!("expected valid composite signature");
+    };
+    assert!(compsig_verify(&vk, msg, ctx, &sig));
+    assert!(compsig_verify_with_oid(
+        OID_MLDSA65_ED25519_SHA512,
+        &vk,
+        msg,
+        ctx,
+        &sig
+    ));
+
+    // Empty context also signs and verifies cleanly.
+    let Some(empty_ctx_sig) = compsig_sign(&sk, msg, &[], rand64) else {
+        panic!("expected valid empty-context composite signature");
+    };
+    assert!(compsig_verify(&vk, msg, &[], &empty_ctx_sig));
+
+    // Oversized context fails closed.
+    let long_ctx = [0xAAu8; 256];
+    assert!(compsig_sign(&sk, msg, &long_ctx, rand64).is_none());
+    assert!(!compsig_verify(&vk, msg, &long_ctx, &sig));
+
+    // Flips in r, ML-DSA-65 sig, Ed25519 sig, or message fail closed.
+    let mut bad_r = sig;
+    bad_r[0] ^= 0x01;
+    assert!(!compsig_verify(&vk, msg, ctx, &bad_r));
+
+    let mut bad_mldsa = sig;
+    bad_mldsa[COMPSIG_RAND_BYTES] ^= 0x01;
+    assert!(!compsig_verify(&vk, msg, ctx, &bad_mldsa));
+
+    let mut bad_ed = sig;
+    bad_ed[COMPSIG_RAND_BYTES + MLDSA65_SIG_BYTES] ^= 0x01;
+    assert!(!compsig_verify(&vk, msg, ctx, &bad_ed));
+
+    assert!(!compsig_verify(&vk, b"tampered-manifest", ctx, &sig));
+
+    // Stripped/all-zero ML-DSA-65 or Ed25519 component signatures fail closed.
+    let mut zero_mldsa = sig;
+    zero_mldsa[COMPSIG_RAND_BYTES..COMPSIG_RAND_BYTES + MLDSA65_SIG_BYTES].fill(0);
+    assert!(!compsig_verify(&vk, msg, ctx, &zero_mldsa));
+
+    let mut zero_ed = sig;
+    zero_ed[COMPSIG_RAND_BYTES + MLDSA65_SIG_BYTES..].fill(0);
+    assert!(!compsig_verify(&vk, msg, ctx, &zero_ed));
+
+    // Downgraded single-algorithm OIDs fail closed.
+    for bad_oid in ["1.3.101.112", "2.16.840.1.101.3.4.3.18", ""] {
+        assert!(!compsig_verify_with_oid(bad_oid, &vk, msg, ctx, &sig));
+    }
 }

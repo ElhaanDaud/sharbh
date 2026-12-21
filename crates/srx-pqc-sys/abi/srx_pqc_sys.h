@@ -26,6 +26,11 @@
 #define SRX_XWING_SS_BYTES 32u
 #define SRX_HOST_SLAB_MAX_SLOTS 64u
 #define SRX_HOST_SLAB_SLOT_BYTES 4096u
+#define SRX_COMPSIG_KEYGEN_SEED_BYTES 64u
+#define SRX_COMPSIG_SIGN_RAND_BYTES 64u
+#define SRX_COMPSIG_VK_BYTES 1984u
+#define SRX_COMPSIG_SK_BYTES 4064u
+#define SRX_COMPSIG_SIG_BYTES 3405u
 
 typedef struct srx_pqc_slab srx_pqc_slab_t;
 
@@ -106,5 +111,27 @@ uint8_t srx_pqc_slab_ct_eq(
 uint8_t srx_pqc_slab_revoke_and_zeroize(srx_pqc_slab_t *slab, uint64_t handle);
 uint32_t srx_pqc_slab_reap_task(srx_pqc_slab_t *slab, uint32_t task_id);
 void srx_pqc_slab_destroy(srx_pqc_slab_t *slab);
+uint8_t srx_pqc_compsig_keypair(
+    const uint8_t seed64[SRX_COMPSIG_KEYGEN_SEED_BYTES],
+    uint8_t vk_out[SRX_COMPSIG_VK_BYTES],
+    uint8_t sk_out[SRX_COMPSIG_SK_BYTES]
+);
+uint8_t srx_pqc_compsig_sign(
+    const uint8_t sk[SRX_COMPSIG_SK_BYTES],
+    const uint8_t *msg,
+    size_t msg_len,
+    const uint8_t *ctx,
+    size_t ctx_len,
+    const uint8_t rand64[SRX_COMPSIG_SIGN_RAND_BYTES],
+    uint8_t sig_out[SRX_COMPSIG_SIG_BYTES]
+);
+uint8_t srx_pqc_compsig_verify(
+    const uint8_t vk[SRX_COMPSIG_VK_BYTES],
+    const uint8_t *msg,
+    size_t msg_len,
+    const uint8_t *ctx,
+    size_t ctx_len,
+    const uint8_t sig[SRX_COMPSIG_SIG_BYTES]
+);
 
 #endif /* SRX_PQC_SYS_H */
