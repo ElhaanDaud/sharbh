@@ -5,7 +5,7 @@ id = "01a299a0-0004-7000-8000-000000000403"
 key = "e-v04-debug-wasm"
 kind = "epic"
 title = "DAP Debugger and WASI 0.3 WASM Plugin Host (srx-debug, srx-wasm, srx-wit)"
-status = "todo"
+status = "done"
 priority = "p2"
 
 [ext]
