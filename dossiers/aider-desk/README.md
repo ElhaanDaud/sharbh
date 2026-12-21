@@ -1,7 +1,7 @@
 # AiderDesk
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Source / Distribution:** [hotovo/aider-desk](https://github.com/hotovo/aider-desk)
+* **Source / Distribution:** [magiksoft/aider-desk](https://github.com/magiksoft/aider-desk) (formerly `hotovo/aider-desk`)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** TypeScript (Electron desktop app), Node.js, Git worktrees, MCP client, Python Aider runtime bridge
 * **Sharbh Verdict:** **Supersede**
@@ -58,7 +58,7 @@ flowchart LR
 
 ## Release Notes and Feature Evolution
 
-* **`v1.0.420-beta.185` (`2025-10-21`):** Latest tagged GitHub release on `hotovo/aider-desk`. Key milestones across `2025` beta discussions include AI SDK v7 streaming upgrade, background Python dependency initialization for faster startup, `Updated Files` batch line-comment requests, MCP Skills discovery with OAuth, worktree dependency symlinking, and direct provider support (Mistral, LiteLLM, OpenCode ZEN).
+* **`v1.0.420-beta.185` (`2025-10-21`):** Historical beta tag on formerly named `hotovo/aider-desk` (now `magiksoft/aider-desk`, latest tag `v0.97.0` pushed `2026-12-21`). Key milestones across `2025` beta discussions include AI SDK v7 streaming upgrade, background Python dependency initialization for faster startup, `Updated Files` batch line-comment requests, MCP Skills discovery with OAuth, worktree dependency symlinking, and direct provider support (Mistral, LiteLLM, OpenCode ZEN).
 
 ---
 
@@ -85,7 +85,7 @@ flowchart LR
 ## Empirical Metrics and Benchmarks
 
 * **Idle RSS and cold start:** `Unmeasured` inside Sharbh's harness (Electron + Node.js + Python subprocess stack incurs high baseline RAM compared to pure Rust).
-* **GitHub traction:** `1,502` stars on `hotovo/aider-desk` (`Apache-2.0`).
+* **GitHub traction:** `1,501` stars on `magiksoft/aider-desk` (`Apache-2.0`, formerly `hotovo/aider-desk`).
 
 ---
 
@@ -185,8 +185,8 @@ flowchart LR
 
 ## Primary Sources
 
-* [hotovo/aider-desk Repository](https://github.com/hotovo/aider-desk)
-* [hotovo/aider-desk Releases](https://github.com/hotovo/aider-desk/releases)
+* [magiksoft/aider-desk Repository](https://github.com/magiksoft/aider-desk)
+* [magiksoft/aider-desk Releases](https://github.com/magiksoft/aider-desk/releases)
 * [Hotovo AiderDesk Overview](https://hotovo.com)
 
 ---

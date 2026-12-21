@@ -49,7 +49,7 @@ flowchart LR
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Arbor** | `penso/arbor` | Unstated | Desktop | Native desktop wrapper focused strictly on worktrees, terminals, and diffs. | `awesome-ade.md` |
+| **Arbor** | `penso/arbor` | `MIT` (`ARCHIVED`) | Desktop | Native desktop wrapper focused strictly on worktrees, terminals, and diffs (`20260316.01`, `842` stars). | `awesome-ade.md` |
 | **CodexMonitor** | `dimillian/codexmonitor` | Unstated | Desktop | Monitors multiple local Codex workspaces; last commit noted as 2026-03. | `awesome-ade.md`, `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md` |
 | **Superagent** | `pungme/superagent-desktop` | `MIT` | TypeScript | macOS app adds a real browser, iOS Simulator control, and phone monitor. | `awesome-ade.md`, `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `topic-git-worktree-agent.json` |
 | **wmux** | `openwong2kim/wmux` | `MIT` | TypeScript | macOS and Windows app adds worktree fan-out, fleet board, and phone app. | `awesome-agent-orchestrators.md`, `awesome-cli-coding-agents.md`, `topic-git-worktree-agent.json` |
@@ -163,7 +163,7 @@ flowchart LR
 
 | Milestone | Observed Change | Architectural Impact |
 | :--- | :--- | :--- |
-| **Desktop worktree hubs (`Arbor`, `CodexMonitor`, `jean`, `bb`)** | Bound one linked Git worktree per agent session with terminals and diffs (`bb` `6,912` stars). | Established worktree-per-agent as the dominant ADE pattern. |
+| **Desktop worktree hubs (`Arbor`, `CodexMonitor`, `jean`, `bb`)** | Bound one linked Git worktree per agent session with terminals and diffs (`bb` `6,912` stars; `penso/arbor` `ARCHIVED` at `20260316.01`, `842` stars). | Established worktree-per-agent as the dominant ADE pattern. |
 | **Mobile & chat bridges (`Superagent`, `wmux`, `Afar`, `Octopus`)** | Added iOS/Android companions, notch approvals (`Perch`), and Telegram/Slack relays. | Proved demand for away-from-desk supervision and approvals. |
 | **Voice, screen & multiplayer (`Freefall`, `Opensky`, `qm`)** | Scaled community interest (`Freefall` `34,555` stars, `qm` `16,686` stars) in voice and multiplayer workspaces. | Expanded ADE expectations beyond solo terminal tabs. |
 

@@ -1,7 +1,7 @@
 # ASD-STE100 Linters (`Vale` / `ste_checker` / `HyperSTE`)
 
 * **Category:** Track 14 — Formal Verification, Proof Assistants, and Static Analysis (Domain F)
-* **Source / Distribution:** [ASD-STE100](https://www.asd-ste100.org) | [Vale](https://github.com/errata-ai/vale) | [HyperSTE](https://www.etteplan.com/services/technical-documentation/hyperste/)
+* **Source / Distribution:** [ASD-STE100](https://www.asd-ste100.org) | [Vale](https://github.com/vale-cli/vale) (formerly `errata-ai/vale`) | [HyperSTE](https://www.etteplan.com/services/technical-documentation/hyperste/)
 * **Access & License:** Mixed — ASD-STE100 Issue 9 text/dictionary copyrighted by ASD (EU Trademark `017966390`); `Vale` **MIT** (Go); `ste_checker` **BlueOak-1.0.0** (Rust, excluded from Sharbh Cargo allowlist); `HyperSTE` **Proprietary**
 * **Language / Stack:** Go CLI (`Vale`), Rust crate on `harper-core` (`ste_checker`), commercial enterprise suite (`HyperSTE`, `Acrolinx`)
 * **Sharbh Verdict:** **Supersede**
@@ -196,7 +196,7 @@ flowchart LR
 ## Primary Sources
 
 * [ASD-STE100 Official Site (Issue 9, EU Trademark 017966390)](https://www.asd-ste100.org)
-* [errata-ai/vale Repository](https://github.com/errata-ai/vale)
+* [vale-cli/vale Repository](https://github.com/vale-cli/vale)
 * [Etteplan HyperSTE Overview](https://www.etteplan.com/services/technical-documentation/hyperste/)
 * [Harper Core Dossier](../harper-core/README.md)
 

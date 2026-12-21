@@ -1,13 +1,13 @@
 # Canario
 
 * **Category:** Section 1. Agentic Terminals, Multiplexers and Persistent Session Daemons
-* **Source / Distribution:** [Canario Terminal](https://sourceforge.net/projects/canario/) | [raphamorim/rio (Historical Lineage)](https://github.com/raphamorim/rio)
+* **Source / Distribution:** [Canario Terminal](https://sourceforge.net/projects/canario/) *(historical lineage tracked separately in [Rio Dossier](../rio/README.md))*
 * **Access & License:** **Proprietary** closed-source binary (source closed August 2026; historical snapshots remain in `raphamorim/rio` Git history only)
 * **Language / Stack:** Rust / Rio-derived GPU rendering engine + native macOS AppKit shell (macOS 14 Sonoma+ on Apple Silicon only)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Canario**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `raphamorim/rio` | SPDX `MIT` | release `v0.5.32` | stars `7,837` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** source `sourceforge.net/projects/canario` | license `Proprietary` (closed Aug 2026; historical lineage in `raphamorim/rio`) | verified `2026-12-21` (`manual`)
 <!-- srx:research:end -->
 
 ---

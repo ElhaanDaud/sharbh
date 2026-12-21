@@ -1,13 +1,13 @@
 # Sublime Text
 
 * **Category:** Track 3 — Code Editors and Full IDEs
-* **Source / Distribution:** [Sublime Text](https://www.sublimetext.com) | [sublimelsp/LSP](https://github.com/sublimelsp/LSP)
+* **Source / Distribution:** [Sublime Text](https://www.sublimetext.com) *(open-source LSP plugin cited in Primary Sources)*
 * **Access & License:** **Proprietary** (paid license per three-year upgrade cycle; companion Git client Sublime Merge sold separately)
 * **Language / Stack:** **C++** core, OpenGL/Metal GPU renderer, `.sublime-syntax` DFA grammar engine, embedded Python 3.8 plugin API (`sublimelsp/LSP` and community ACP plugins)
 * **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Sublime Text**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `sublimelsp/LSP` | SPDX `MIT` | release `4070-2.16.0` | stars `1,813` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** source `sublimetext.com` | license `Proprietary` (paid 3-year cycle; companion `sublimelsp/LSP` is `MIT`) | verified `2026-12-21` (`manual`)
 <!-- srx:research:end -->
 
 ---

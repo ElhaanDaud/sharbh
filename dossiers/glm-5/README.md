@@ -2,7 +2,7 @@
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
 * **Source / Distribution:** [Z.ai GLM](https://z.ai) | [zai-org/GLM-5](https://huggingface.co/zai-org/GLM-5) | [THUDM / zai-org GitHub](https://github.com/zai-org)
-* **Access & License:** Model weights **MIT** (`zai-org/GLM-5`; verify SPDX per later release checkpoint such as GLM-5.2/5.3); hosted Z.ai API **Commercial**
+* **Access & License:** GitHub repository (`zai-org/GLM-5`) **Apache-2.0**; Hugging Face model weights **MIT** (verify SPDX per later release checkpoint such as GLM-5.2/5.3); hosted Z.ai API **Commercial**
 * **Language / Stack:** Sparse-attention Mixture-of-Experts (`~744B-750B` total / `40B` active parameters), DeepSeek Sparse Attention (`DSA`), OpenAI/Anthropic-compatible API endpoints, and community ACP adapters
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Zhipu GLM-5 Harnesses**

@@ -2,7 +2,7 @@
 
 * **Category:** Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 * **Source / Distribution:** [storybookjs/mcp](https://github.com/storybookjs/mcp) | [storybookjs/storybook](https://github.com/storybookjs/storybook) | [Storybook MCP Docs](https://storybook.js.org/docs/ai/mcp/overview)
-* **Access & License:** Open-source, **MIT** (`@storybook/addon-mcp`, `@storybook/mcp`, `storybookjs/mcp`, `storybookjs/storybook`)
+* **Access & License:** Open-source, **MIT** (`@storybook/addon-mcp`, `@storybook/mcp`, `storybookjs/mcp` now `ARCHIVED` on GitHub, `storybookjs/storybook` active)
 * **Language / Stack:** TypeScript / JavaScript running inside Storybook's Vite dev server, exposing HTTP MCP at `http://localhost:6006/mcp` (configurable path)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Storybook `@storybook/addon-mcp`**
@@ -65,6 +65,7 @@ flowchart LR
 ## Release Notes and Feature Evolution
 
 * **First-party `addon-mcp` launch (`MIT`):** Consolidated `storybookjs/mcp` tooling inside `storybook dev` at `localhost:6006/mcp`.
+* **Standalone repo archived (`2026-12-21` check):** GitHub marks `storybookjs/mcp` (`@storybook/addon-mcp@0.7.0`, `272` stars, last pushed `2026-09-07`) as `ARCHIVED`; active development continues under `storybookjs/storybook`.
 * **Targeted `test-run` + `a11y` loop:** Paired `Vite` `stories-changed` filtering with `Vitest` and accessibility checks.
 * **Sharbh intake status (verified `2026-12-20`):** Optional loopback **`Interop`** for `Storybook`-enabled web repos only.
 

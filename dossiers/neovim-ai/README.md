@@ -1,7 +1,7 @@
 # Neovim AI (`avante.nvim`, `codecompanion.nvim`)
 
 * **Category:** Section 3. Code Editors & Full IDEs
-* **Source / Distribution:** [yetone/avante.nvim](https://github.com/yetone/avante.nvim) | [olimorris/codecompanion.nvim](https://github.com/olimorris/codecompanion.nvim)
+* **Source / Distribution:** [avante-corp/avante.nvim](https://github.com/avante-corp/avante.nvim) (formerly `yetone/avante.nvim`) | [olimorris/codecompanion.nvim](https://github.com/olimorris/codecompanion.nvim)
 * **Access & License:** Open-source, **Apache-2.0** (both `avante.nvim` and `codecompanion.nvim`)
 * **Language / Stack:** Lua (Neovim APIs, `nui.nvim`, Tree-sitter, LSP diagnostics), optional Rust/Python helper binaries in `avante.nvim`
 * **Sharbh Verdict:** **Supersede**
@@ -60,7 +60,7 @@ flowchart LR
 
 ## Release Notes and Feature Evolution
 
-* **`yetone/avante.nvim` (`Apache-2.0`):** Matured Cursor-style sidebar hunk diffs, `avante.md` repo-root instructions, MCP tool integration, and an optional Rust prompt/diff helper crate.
+* **`avante-corp/avante.nvim` (formerly `yetone/avante.nvim`, `Apache-2.0`):** Matured Cursor-style sidebar hunk diffs, `avante.md` repo-root instructions, MCP tool integration, and an optional Rust prompt/diff helper crate.
 * **`olimorris/codecompanion.nvim` (`Apache-2.0`):** Added buffer-native chat splits, `@lsp` diagnostics/symbol context variables, and ACP adapters (such as `opencode.nvim`) connecting external CLI agents.
 
 ---
@@ -192,7 +192,7 @@ flowchart LR
 
 ## Primary Sources
 
-* [yetone/avante.nvim Repository](https://github.com/yetone/avante.nvim)
+* [avante-corp/avante.nvim Repository](https://github.com/avante-corp/avante.nvim)
 * [olimorris/codecompanion.nvim Repository](https://github.com/olimorris/codecompanion.nvim)
 * [Neovim Official Site](https://neovim.io)
 

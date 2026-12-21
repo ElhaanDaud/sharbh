@@ -1,8 +1,8 @@
 # Prisma
 
 * **Category:** Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
-* **Source / Distribution:** [prisma/prisma](https://github.com/prisma/prisma) | [Prisma Docs](https://www.prisma.io/docs)
-* **Access & License:** Core ORM (`prisma/prisma`) **Apache-2.0**; archived local MCP (`prisma/mcp`) unmaintained; official remote MCP (`https://mcp.prisma.io/mcp`) **Proprietary** hosted cloud service (Prisma Cloud ToS, OAuth 2.1)
+* **Source / Distribution:** [prisma/orm](https://github.com/prisma/orm) (formerly `prisma/prisma`) | [Prisma Docs](https://www.prisma.io/docs)
+* **Access & License:** Core ORM (`prisma/orm`, formerly `prisma/prisma`) **Apache-2.0**; archived local MCP (`prisma/mcp`) unmaintained; official remote MCP (`https://mcp.prisma.io/mcp`) **Proprietary** hosted cloud service (Prisma Cloud ToS, OAuth 2.1)
 * **Language / Stack:** **TypeScript / Node.js** (Prisma ORM v7 removed the bundled Rust query engine binary in favor of a pure TypeScript/WASM query compiler)
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **Prisma**
@@ -197,7 +197,7 @@ flowchart LR
 
 ## Primary Sources
 
-* [prisma/prisma Repository (`Apache-2.0`)](https://github.com/prisma/prisma)
+* [prisma/orm Repository (`Apache-2.0`)](https://github.com/prisma/orm)
 * [Prisma ORM Documentation](https://www.prisma.io/docs)
 * [Prisma Blog: Rust-Free Prisma ORM v7](https://www.prisma.io/blog)
 * [InfoQ: Prisma 7 TypeScript Architecture](https://www.infoq.com)

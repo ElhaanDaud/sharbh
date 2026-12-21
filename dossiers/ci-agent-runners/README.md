@@ -1,7 +1,7 @@
 # CI Agent Runners and Event-Driven Cloud Actions
 
 * **Category:** Section 12. CI/CD, Build, Monorepo, and Release Automation (Domain D)
-* **Access & License:** Official vendor Actions and AWS sample code (exact licenses unverified in harvest metadata)
+* **Access & License:** Mixed — `anthropics/claude-code-action` **MIT** (verified), community runners **MIT** / **Apache-2.0**, other official vendor Action licenses unverified in harvest metadata
 * **Language / Stack:** GitHub Actions YAML, TypeScript, Node.js, AWS Lambda, and EC2 worker orchestration
 * **Sharbh Verdict:** **Interop**
 * **Source / Distribution:** [anthropics/claude-code-action](https://github.com/anthropics/claude-code-action) | [openai/codex-action](https://github.com/openai/codex-action) | [google-github-actions/run-gemini-cli](https://github.com/google-github-actions/run-gemini-cli) | [aws-samples/remote-swe-agents](https://github.com/aws-samples/remote-swe-agents)
@@ -48,7 +48,7 @@ flowchart LR
 
 | Tool | Repository | License | Stack | Distinct Mechanism | Sources |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **claude-code-action** | `anthropics/claude-code-action` | Unverified (not in harvest) | GitHub Actions, TypeScript | Detects whether to answer, review, or implement; authenticates via Anthropic API, Bedrock, Vertex, or Foundry. | `awesome-ade.md`, `awesome-agent-orchestrators.md`, `awesome-claude-code.md` |
+| **claude-code-action** | `anthropics/claude-code-action` | `MIT` | GitHub Actions, TypeScript | Detects whether to answer, review, or implement; authenticates via Anthropic API, Bedrock, Vertex, or Foundry. | `awesome-ade.md`, `awesome-agent-orchestrators.md`, `awesome-claude-code.md` |
 | **codex-action** | `openai/codex-action` | Unverified (not in harvest) | GitHub Actions, TypeScript | Runs Codex CLI headlessly under `drop-sudo`, unprivileged-user, or read-only sandbox modes. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
 | **run-gemini-cli** | `google-github-actions/run-gemini-cli` | Unverified (not in harvest) | GitHub Actions, TypeScript | Triggers on events, schedules, or PR mentions such as `@gemini-cli /review` and `/triage`. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |
 | **remote-swe-agents** | `aws-samples/remote-swe-agents` | Unverified (not in harvest) | AWS Lambda, EC2 | Runs a serverless Lambda control plane that spawns one EC2 worker per issue or PR session. | `awesome-ade.md`, `awesome-agent-orchestrators.md` |

@@ -1,13 +1,13 @@
 # macOS Seatbelt
 
 * **Category:** Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
-* **Source / Distribution:** [Apple App Sandbox Docs](https://developer.apple.com/documentation/security/app_sandbox) | [apple/containerization](https://github.com/apple/containerization)
+* **Source / Distribution:** [Apple App Sandbox Docs](https://developer.apple.com/documentation/security/app_sandbox) *(VM companion tracked separately in [Apple Containerization Dossier](../apple-containerization/README.md))*
 * **Access & License:** **Proprietary** macOS kernel facility (TrustedBSD MAC framework); `sandbox-exec` and `sandbox_init` **deprecated** by Apple with no public un-entitled CLI replacement
 * **Language / Stack:** Scheme-like Sandbox Profile Language (`SBPL`) executed via `/usr/bin/sandbox-exec` on the host XNU kernel
 * **Sharbh Verdict:** **Interop**
 * **Source Entry:** **macOS Seatbelt (`sandbox-exec`)**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `apple/containerization` | SPDX `Apache-2.0` | release `0.61.0` | stars `9,067` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** source `developer.apple.com/documentation/security/app_sandbox` | license `Proprietary` (XNU TrustedBSD MAC; `sandbox-exec` deprecated) | verified `2026-12-21` (`manual`)
 <!-- srx:research:end -->
 
 ---

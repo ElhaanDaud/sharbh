@@ -1,7 +1,7 @@
 # Codebuff
 
 * **Category:** Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
-* **Source / Distribution:** [CodebuffAI/codebuff](https://github.com/CodebuffAI/codebuff)
+* **Source / Distribution:** [CodebuffAI/freebuff](https://github.com/CodebuffAI/freebuff) (formerly `CodebuffAI/codebuff`)
 * **Access & License:** Open-source, **Apache-2.0**
 * **Language / Stack:** TypeScript (desktop, CLI, browser, and full-stack deployment agent platform)
 * **Sharbh Verdict:** **Supersede**
@@ -73,7 +73,7 @@ flowchart LR
 ## Empirical Metrics and Benchmarks
 
 * **Idle RSS and cold start:** `Unmeasured` inside Sharbh's harness (TypeScript/Node.js runtime footprint exceeds pure Rust daemons).
-* **GitHub traction:** `14,945` stars on `CodebuffAI/codebuff` (`Apache-2.0`); vendor states `1M+` developers.
+* **GitHub traction:** `14,995` stars on `CodebuffAI/freebuff` (`Apache-2.0`, formerly `CodebuffAI/codebuff`); vendor states `1M+` developers.
 
 ---
 
@@ -173,7 +173,7 @@ flowchart LR
 
 ## Primary Sources
 
-* [CodebuffAI/codebuff Repository (Apache-2.0)](https://github.com/CodebuffAI/codebuff)
+* [CodebuffAI/freebuff Repository (Apache-2.0)](https://github.com/CodebuffAI/freebuff)
 * [Codebuff Official Site](https://www.codebuff.com)
 * [Codebuff Documentation](https://www.codebuff.com/docs)
 

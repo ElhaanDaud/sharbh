@@ -1,13 +1,13 @@
 # Smithery
 
 * **Category:** Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
-* **Source / Distribution:** [Smithery](https://smithery.ai) | [arcadeai-labs/smithery-cli](https://github.com/arcadeai-labs/smithery-cli)
-* **Access & License:** Companion CLI (`arcadeai-labs/smithery-cli`) **AGPL-3.0**; directory backend proprietary/unverified; managed execution proxy **shut down** in late 2026 (acquired by Arcade.dev in August 2026)
+* **Source / Distribution:** [Smithery](https://smithery.ai) *(companion CLI repository removed; HTTP 404 as of 2026-12-21)*
+* **Access & License:** Companion CLI (`arcadeai-labs/smithery-cli`, HTTP 404 / removed as of 2026-12-21) **AGPL-3.0**; directory backend proprietary/unverified; managed execution proxy **shut down** in late 2026 (acquired by Arcade.dev in August 2026)
 * **Language / Stack:** Hosted SaaS metadata catalog plus TypeScript/Node.js CLI (defunct `server.smithery.ai` proxy plane)
 * **Sharbh Verdict:** **Disqualified**
 * **Source Entry:** **Smithery**
 <!-- srx:research:start -->
-* **Verified Snapshot:** source `smithery.ai` (Arcade.dev acq. Aug 2026; managed proxy shut down) | CLI `AGPL-3.0` | verified `2026-12-20` (`manual`)
+* **Verified Snapshot:** source `smithery.ai` (Arcade.dev acq. Aug 2026; managed proxy shut down; `arcadeai-labs/smithery-cli` returned HTTP 404) | CLI `AGPL-3.0` | verified `2026-12-21` (`manual`)
 <!-- srx:research:end -->
 
 ---
@@ -190,7 +190,7 @@ flowchart LR
 ## Primary Sources
 
 * [Smithery Official Site](https://smithery.ai)
-* [arcadeai-labs/smithery-cli (`AGPL-3.0`, Excluded)](https://github.com/arcadeai-labs/smithery-cli)
+* `arcadeai-labs/smithery-cli` (HTTP 404 / removed as of 2026-12-21; `AGPL-3.0`, Excluded)
 * [Official MCP Registry (`modelcontextprotocol/registry`)](https://github.com/modelcontextprotocol/registry)
 * [GitGuardian: MCP Hosting Supply-Chain Analysis](https://blog.gitguardian.com)
 
