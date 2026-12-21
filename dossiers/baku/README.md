@@ -12,46 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Baku (`v0.7.5`) is Anomaly's agent-first headless Blender 5.3 daemon in Rust, isolating LLM-authored 3D scene edits inside a confined JavaScript VM with millisecond atomic rollbacks and CPU/GPU process separation.
-
-* **Confined `Psychoscript` VM:** Replaces unrestricted Blender Python (`bpy`, full OS/filesystem/network RCE surface) with a strict-mode JavaScript VM exposing `bpy`-equivalent scene handles (such as `D.objects`) with zero ambient filesystem or network access.
-* **Warm CPU-only document daemon:** Keeps each `.blend` document loaded inside a dedicated headless CPU process so iterative agent edits execute without cold-start Blender launches.
-* **Millisecond atomic snapshots and rollbacks:** Wraps scripts in transactional checkpoints that revert broken edits automatically in milliseconds if exceptions occur or explicit revert commands run.
-* **CPU edit / GPU render isolation:** Delegates heavy `Cycles`, `EEVEE`, and texture-bake jobs to separate GPU worker processes so driver hangs, OOMs, or crashes never kill the editing daemon or undo stack.
-* **Dual `ba` CLI and `ba mcp` parity:** Exposes identical document, script, snapshot, rollback, and render operations over both command-line `ba` and `stdio` MCP (`ba mcp`).
-* **Strong copyleft boundary (`GPL-3.0-or-later`):** Because Blender linkage invokes `GPL-3.0-or-later`, Baku cannot link, vendor, or combine into Sharbh's `MIT` codebase.
-* **No-GUI server ergonomics:** Targets headless agent-driven asset generation pipelines across macOS and Linux without launching Blender's full desktop UI.
-* **Structured scene introspection:** Exposes object hierarchies, materials, modifiers, and frame ranges through typed JSON responses so agents inspect state before writing mutations.
-* **Deterministic render handoff:** Serializes `.blend` checkpoints before dispatching isolated GPU render workers (`Cycles` or `EEVEE`), keeping failed bakes isolated from editor history.
-
----
-
 ## Surface Audit
 
 | Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Full | `ba` CLI manages warm document daemons, `Psychoscript` execution, rollbacks, and render dispatch. |
-| TUI | None | Non-interactive CLI output and MCP tool responses; no full-screen TUI. |
-| Desktop GUI | None | Headless-first; users open saved `.blend` outputs separately in Blender Desktop if desired. |
-| IDE | Partial | Integrates with Claude, Cursor, Codex, and MCP hosts via `ba mcp` (`stdio`). |
-| Web | None | No browser studio UI. |
-| Mobile | None | No mobile client. |
-| Tablet | None | No tablet client. |
-| TV | None | No TV surface. |
+| :--- | :--- | :--- |
+| **CLI** | Full | `ba` CLI drives warm document daemons, `Psychoscript` runs, rollbacks, and render dispatch. |
+| **TUI** | None | Non-interactive CLI output and `MCP` responses; no full-screen TUI. |
+| **Desktop GUI** | None | Headless-first; saved `.blend` outputs open separately in Blender Desktop. |
+| **IDE** | Partial | Connects to `Claude`, `Cursor`, `Codex`, and `MCP` hosts through `ba mcp` (`stdio`). |
+| **Web** | None | No browser studio UI. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No TV surface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **MCP server entrypoint:** `ba mcp` exposes warm document control, script evaluation, rollback, and render tools over `stdio` MCP.
-* **Blender 5.3 anchor:** Built around headless Blender 5.3 APIs; requires matching user-installed Blender runtime on host machines.
-* **No-ambient-authority VM:** `Psychoscript` deliberately strips filesystem, subprocess, and network globals from agent scripts.
-* **SPDX caveat:** GitHub API returns `NOASSERTION`, yet repository terms and Blender linkage enforce `GPL-3.0-or-later`.
-* **Snapshot revert CLI:** Supports explicit checkpoint and revert subcommands via `ba` so shell scripts or agent hooks restore clean `.blend` state deterministically after errors.
+* **MCP server entrypoint:** `ba mcp` exposes warm document control, script eval, rollback, and render tools over `stdio` `MCP`.
+* **Blender `5.3` anchor:** Needs a matching user-installed headless Blender `5.3` runtime on the host.
+* **No-ambient-authority VM:** `Psychoscript` strips filesystem, subprocess, and network globals from agent scripts.
+* **SPDX caveat:** GitHub API reports `NOASSERTION`, yet repository terms and Blender linkage enforce `GPL-3.0-or-later`.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+Baku (`v0.7.5`, `GPL-3.0-or-later`) is an agent-first headless `Blender 5.3` daemon in Rust that runs LLM-authored 3D edits inside a confined JS VM with millisecond atomic rollbacks and CPU/GPU process isolation.
+
+* **Confined `Psychoscript` VM:** Replaces unrestricted Python `bpy` (OS/FS/net RCE surface) with a strict-mode JS VM exposing `D.objects` with zero ambient authority.
+* **Warm CPU document daemon:** Keeps each `.blend` file loaded in a headless CPU process to skip cold-start Blender launches.
+* **Atomic rollback checkpoints:** Wraps script runs in transactional snapshots that revert broken mutations in milliseconds.
+* **CPU edit / GPU render split:** Runs `Cycles`, `EEVEE`, and texture bakes in separate GPU workers so crashes never kill the editor daemon.
+* **Dual `ba` CLI and `ba mcp`:** Exposes identical document, script, rollback, and render calls over CLI and `stdio` `MCP`.
+* **Copyleft wall (`GPL-3.0-or-later`):** Blender linkage blocks linking, vendoring, or copying any Baku code into Sharbh's `MIT` workspace.
+* **Headless server ergonomics:** Automates 3D asset pipelines on macOS and Linux without launching Blender's full desktop GUI.
+* **Typed scene introspection:** Returns hierarchies, materials, modifiers, and frame ranges as structured `JSON` before edits.
+* **Deterministic render handoff:** Serializes `.blend` checkpoints before dispatching isolated GPU render workers.
+* **Snapshot revert commands:** Provides explicit checkpoint and revert subcommands inside `ba` for deterministic error recovery.
 
 ```mermaid
 flowchart LR
@@ -62,40 +58,137 @@ flowchart LR
   Doc --> GPU["Separate GPU Render Workers (Cycles / EEVEE / Bakes)"]
 ```
 
-* Communicating strictly over `ba` / `ba mcp` keeps `GPL-3.0-or-later` completely isolated from Sharbh's `MIT` Cargo workspace and binaries.
+---
+
+## Release Notes and Feature Evolution
+
+* **Confined `Psychoscript` + warm daemon design:** Replaced unrestricted `bpy` Python with atomic checkpoint rollbacks and separate GPU workers.
+* **`v0.7.5` (`1,233` stars, pushed `2026-12-20`):** Active release (`SPDX NOASSERTION`, `GPL-3.0-or-later` via Blender linkage) with `ba` and `ba mcp`.
+* **Sharbh intake status (verified `2026-12-20`):** Strict out-of-process wire-only **`Interop`** with zero copyleft code linked into `MIT` core.
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Cmd | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `ba mcp` | IPC | Serves `stdio` `MCP` scene tools | Out-of-process `srx-mcp` |
+| `Psychoscript` sandbox | VM | No FS, net, or subprocess globals | Clean-room concept only |
+| Checkpoint / revert | CLI | Atomic `.blend` undo snapshot | Safe error recovery |
+| `Cycles` / `EEVEE` worker | GPU | Isolated render process | Gated by Lease Broker |
+| `GPL-3.0-or-later` wall | Legal | Strong copyleft boundary | Zero linking or vendoring |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Confirm external install:** User installs headless Blender `5.3` and `ba` outside Sharbh's `MIT` workspace.
+2. **Acquire GPU lease:** Resource Lease Broker reserves VRAM before `Cycles`/`EEVEE` jobs run.
+3. **Call `ba mcp` over `stdio`:** `srx-agent` communicates strictly over wire boundaries behind `AgentPolicyGate`.
+4. **Edit with atomic rollback:** `Psychoscript` applies scene changes inside transactional checkpoints.
+5. **Preserve license wall:** Cargo graphs, release bundles, and templates contain zero `GPL-3.0-or-later` artifacts.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `1,233` GitHub stars, release `v0.7.5`, pushed `2026-12-20`, SPDX `NOASSERTION` (`anomalyco/baku`, `GPL-3.0-or-later`).
-* **Rollback speed claim:** Upstream demos report millisecond-level atomic rollback on failed `Psychoscript` mutations inside warm CPU daemons.
-* **Benchmark note:** Sharbh contains no measured Cycles/EEVEE GPU worker contention benchmark alongside local LLM inference leases.
+* **Rollback speed claim:** Upstream demos report millisecond atomic rollback on failed `Psychoscript` mutations inside warm CPU daemons.
+* **Benchmark note:** Sharbh holds no measured `Cycles`/`EEVEE` GPU contention benchmark beside local LLM inference leases (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **`GPL-3.0-or-later` contamination risk:** Linking, vendoring, or copying any Baku crate, source file, or verbatim schema violates Sharbh's strict `MIT` core license boundary.
-* **Heavy Blender installation:** Requires an external headless Blender 5.3 runtime outside Cargo.
-* **GPU VRAM contention:** Separate render workers (`Cycles`/`EEVEE`) compete directly with local LLM inference engines unless gated by Sharbh's Resource Lease Broker.
-* **Domain specificity:** 3D scene authoring belongs outside Sharbh's core software-engineering kernel.
-* **Script capability limits:** Confining `Psychoscript` blocks arbitrary external Python add-ons that legacy Blender studios depend on.
+* **`GPL-3.0-or-later` contamination risk:** Linking, vendoring, or copying Baku code, crates, or schemas violates Sharbh's `MIT` core license.
+* **Heavy Blender install:** Needs an external headless Blender `5.3` runtime outside Cargo.
+* **GPU VRAM contention:** `Cycles`/`EEVEE` workers compete with local LLM inference unless gated by the Resource Lease Broker.
+* **Domain specificity:** 3D authoring stays outside Sharbh's core software-engineering kernel.
+* **Script capability limits:** Confining `Psychoscript` blocks legacy Python add-ons that some Blender studios need.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `v0.7.5` as of `2026-12-20`; copyleft boundary and GPU OOM contention dominate risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Confined no-ambient-authority `Psychoscript` VM (`1,233` stars, `v0.7.5`); ms atomic rollback; CPU/GPU crash isolation; `ba`/`ba mcp` parity. |
+| **Weaknesses** | `GPL-3.0-or-later` copyleft wall; heavy Blender `5.3` runtime; VRAM contention with LLMs; blocks legacy `bpy` add-ons. |
+| **Opportunities** | Mirror no-ambient-authority VM + worker crash isolation in clean-room `MIT` Rust (`WASI 0.3` / `srx-agent`) (`FF-DSN-001`). |
+| **Threats** | Accidental `GPL-3.0-or-later` linkage into `MIT` Cargo graphs and GPU driver hangs starving local inference. |
+
+### Strategic Takeaways
+
+* **SO:** Invoke user-installed `ba`/`ba mcp` strictly across CLI/`stdio` wire boundaries for 3D teams (`FF-DSN-001`).
+* **WO:** Apply the atomic-checkpoint and worker-isolation pattern cleanly inside `MIT` `srx-agent` + `WASI 0.3` (`ADR-0001`, `ADR-0002`).
+* **ST:** Gate `Cycles`/`EEVEE` render jobs through the Resource Lease Broker so local LLM inference never OOMs (`ADR-0004`, `ADR-0005`).
+* **WT:** Never link, vendor, embed, or copy `GPL-3.0-or-later` Baku code into Sharbh's `MIT` workspace (`ADR-0006`, `ADR-0007`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Baku` (`GPL-3.0` `Interop`) | Raw Blender `bpy` Python | `Sharbh` Clean-Room (`MIT`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `GPL-3.0-or-later` (external) | `GPL-3.0` (Blender) | `MIT` core (`$0`) | Zero copyleft taint |
+| **Idle Footprint** | Warm Blender CPU daemon | Cold Blender GUI/CLI | Zero 3D runtime idle | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Local headless Blender | Local Blender install | Full `AirgapLocal` | Local-first |
+| **Script Safety** | Confined `Psychoscript` VM | Full OS/FS/net RCE | `WASI 0.3` + `Cedar` | Fail-closed |
+| **Sharbh Status** | Wire-only `MCP` `Interop` | Unsafe default | Pattern reused cleanly | Strict `MIT` wall |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **3D Pipeline Eng** | Automate headless `.blend` edits. | Unrestricted `bpy` risks RCE. | Zero; call `ba mcp` externally. | Wire-only + VRAM lease. |
+| **Legal / Compliance** | Keep Sharbh strictly `MIT`. | Blender linkage is `GPL-3.0`. | Low; hard process boundary. | Zero copyleft linkage. |
+| **ADE Architect** | Protect daemon undo stacks. | Crashes kill editing state. | Zero; clean-room Rust pattern. | Disposable workers. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Wrong binary answers `ba mcp`. | Explicit user binary path. | Pin executable path in `srx-mcp`. |
+| **Tampering** | Script breaks `.blend` scene state. | Millisecond atomic rollback. | Verify output checksum before save. |
+| **Repudiation** | Disputed automated asset change. | CLI/MCP command transcript. | Emit `VerificationEnvelope` asset hash. |
+| **Information Disclosure** | Script tries to read host files. | `Psychoscript` strips FS/net. | Wrap external daemon in OS sandbox. |
+| **Denial of Service** | `Cycles` render OOMs shared GPU. | Separate GPU worker process. | Require Resource Lease Broker token. |
+| **Elevation of Privilege** | Legacy `bpy` bypasses sandbox. | Disabled in `Psychoscript`. | Refuse raw `bpy` execution paths. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`GPL-3.0` code enters Cargo graph** | Critical | Low | `MIT` license breach | `cargo-deny` / license CI | Reject PR; keep wire-only boundary. |
+| **GPU render OOMs local LLM** | High | High | Inference/render crash | Lease Broker alert | Serialize heavy GPU leases. |
+| **Blender `5.3` version mismatch** | Medium | Medium | Daemon start failure | Startup probe check | Prompt user for matching runtime. |
+| **Broken script mutates `.blend`** | Low | High | Corrupt working scene | VM exception trap | Auto-revert atomic snapshot. |
+| **Non-3D user pulls Blender bloat** | Low | Medium | Multi-GB unused install | Optional `Interop` gate | Never bundle Blender in Sharbh. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Replaces dangerous arbitrary Python `bpy` execution with a confined, no-ambient-authority VM (`Psychoscript`) and millisecond atomic rollbacks.
+
+* Replaces dangerous arbitrary Python `bpy` runs with a confined, no-ambient-authority VM (`Psychoscript`) and millisecond atomic rollbacks.
 * Protects stateful editing daemons and undo stacks from crash-prone GPU rendering workers.
 
 ### How Sharbh Outperforms or Uses It
-* **Strict `GPL-3.0-or-later` out-of-process `Interop`:** Invokes user-installed `ba` / `ba mcp` strictly across CLI/`stdio` MCP wire boundaries — **never linking, vendoring, embedding, or copying `GPL-3.0-or-later` code into Sharbh's `MIT` workspace**.
-* **Clean-room conceptual adoption:** Applies analogous safety concepts independently using permissive crates: confined `MIT` `psychoscript` / `WASI 0.3` inside `srx-agent`, OS sandboxing (`Landlock`/microVM), `Cedar` policies, and disposable workers protecting `srxd`.
-* **Brokered GPU leases:** Gates `ba` render invocations through Sharbh's Resource Lease Broker so `Cycles`/`EEVEE` workers never OOM local LLM inference or builds.
+
+* **Strict `GPL-3.0-or-later` out-of-process `Interop`:** Calls user-installed `ba` / `ba mcp` strictly across CLI/`stdio` `MCP` wire boundaries—never linking, vendoring, embedding, or copying `GPL-3.0-or-later` code into Sharbh's `MIT` workspace (`ADR-0001`, `ADR-0006`, `FF-DSN-001`).
+* **Clean-room conceptual adoption:** Applies analogous safety independently with permissive crates: confined `MIT` `WASI 0.3` inside `srx-agent`, OS sandboxing (`Landlock`/microVM), `Cedar` policies, and disposable workers protecting `srxd` (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Brokered GPU leases:** Gates `ba` render calls through Sharbh's Resource Lease Broker so `Cycles`/`EEVEE` workers never OOM local LLM inference or builds (`ADR-0004`, `ADR-0005`, `ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
+
 * No `GPL-3.0-or-later` code or crate linkage entering Sharbh's `MIT` license boundary.
 * No unrestricted Python `bpy` execution carrying ambient filesystem or network privileges.
 * No Blender runtime requirement for non-3D workspaces inside `<50 MB` idle `srxd`.

@@ -12,45 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-`xgrammar` (`mlc-ai/xgrammar`) is a C++ structured/constrained-decoding engine using a **stack-based pushdown automaton (`PDA`)** with vocabulary partitioning and persistent schema caching. It serves as a primary constrained-decoding backend inside **vLLM**, **SGLang**, **TensorRT-LLM**, and **MLC-LLM**.
-
-* **Pushdown automaton (`PDA`) CFG engine:** Combines rule-level finite state machines with an execution stack to evaluate recursive JSON, EBNF, Lark, and GBNF grammars strictly.
-* **Vocabulary partitioning:** Splits tokenizer tokens into *context-independent* tokens (prechecked once) and *context-dependent* tokens (evaluated dynamically against the PDA stack).
-* **Core compiler (`GrammarCompiler`):** Compiles raw schemas or grammars tied to `TokenizerInfo` into reusable `CompiledGrammar` artifacts.
-* **Persistent compilation cache:** Caches compiled grammar objects across requests so repeated high-QPS production API schemas pay near-zero compile cost.
-* **Asynchronous prefill overlap:** Runs schema compilation asynchronously alongside LLM prefill passes to avoid stalling serving queues.
-* **CPU bitmask generation (`fill_next_token_bitmask`):** Populates compact allowed-token bitmasks on CPU cores concurrently with GPU forward passes to hide masking latency.
-* **Wide serving-stack adoption:** Embedded directly inside `vLLM` (default backend alongside `llguidance` after `lm-format-enforcer` removal in `v0.35.0`), `SGLang`, `TensorRT-LLM`, and `MLC-LLM`.
-* **Polyglot bindings:** Ships official Python, JavaScript, and Swift wrappers over the native C++ core.
-* **No official Rust binding:** Rust callers rely on unofficial C++ FFI glue rather than a first-party crate.
-* **Static-schema throughput focus:** Tuned for repeated batch-serving schemas rather than turn-by-turn dynamic agent tool sets.
-
----
-
 ## Surface Audit
 
-| Surface | Status | Implementation & Notes |
-| --- | --- | --- |
-| CLI | Not shipped | Embeddable library core consumed inside serving engines (`vLLM`, `SGLang`, `MLC-LLM`). |
-| TUI | Not shipped | No terminal UI. |
-| Desktop GUI | Not shipped | No desktop app. |
-| IDE | Not shipped | No editor extension. |
-| Web | Indirect (JS binding) | Official JavaScript/WASM binding available for browser runtimes like WebLLM. |
-| Mobile | Indirect (Swift binding) | Official Swift binding targets iOS/macOS MLC-LLM deployments. |
-| Tablet | Indirect (Swift binding) | Same library path as mobile. |
-| TV | Not shipped | No TV target. |
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | None | Embeddable library core used inside serving engines (`vLLM`, `SGLang`, `MLC-LLM`). |
+| **TUI** | None | No terminal UI. |
+| **Desktop GUI** | None | No desktop app. |
+| **IDE** | None | No editor extension. |
+| **Web** | Indirect | Official `JS`/`WASM` binding serves browser runtimes like `WebLLM`. |
+| **Mobile** | Indirect | Official `Swift` binding targets iOS/macOS `MLC-LLM` deployments. |
+| **Tablet** | Indirect | Same `Swift` library path as mobile. |
+| **TV** | None | No TV target. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
 * **Core C++/Python API:** `TokenizerInfo`, `GrammarCompiler`, `CompiledGrammar`, and `fill_next_token_bitmask`.
 * **Server activation:** Selected inside `vLLM` via `--structured-outputs-config.backend xgrammar` (or `auto`) and inside `SGLang` grammar flags.
 * **Rust status:** Only unofficial community bindings exist; Sharbh avoids unofficial C++ FFI wrappers.
+* **Schema subset care:** Keep JSON Schemas limited to portable subsets (`additionalProperties: false`) when switching between `xgrammar` and `llguidance`.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+`xgrammar` (`v0.2.9`, `Apache-2.0`) is a `C++` constrained-decoding library built on a stack-based pushdown automaton (`PDA`) with vocabulary partitioning and persistent schema caching inside `vLLM`, `SGLang`, `TensorRT-LLM`, and `MLC-LLM`.
+
+* **`PDA` grammar engine:** Pairs rule-level finite state machines with an execution stack to enforce recursive `JSON`, `EBNF`, `Lark`, and `GBNF` grammars.
+* **Vocabulary partitioning:** Splits tokens into context-independent (prechecked once) and context-dependent (evaluated dynamically on the `PDA` stack).
+* **Core compiler (`GrammarCompiler`):** Compiles raw schemas bound to `TokenizerInfo` into reusable `CompiledGrammar` artifacts.
+* **Persistent compilation cache:** Reuses compiled grammars across high-QPS API requests for near-zero repeat compile delay.
+* **Async prefill overlap:** Runs schema compilation concurrently with LLM prefill passes to prevent queue stalls.
+* **CPU bitmask (`fill_next_token_bitmask`):** Builds allowed-token bitmasks on CPU cores overlapped with GPU forward passes.
+* **Serving-stack adoption:** Embedded inside `vLLM` (default beside `llguidance`), `SGLang`, `TensorRT-LLM`, and `MLC-LLM`.
+* **Polyglot bindings:** Ships official `Python`, `JavaScript`, and `Swift` wrappers atop the `C++` core.
+* **No official Rust crate:** Rust callers face unofficial `C++` FFI glue rather than a first-party binding.
+* **Static-schema bias:** Tuned for repeated batch-serving schemas rather than turn-by-turn dynamic agent `MCP` tool sets.
 
 ```mermaid
 flowchart LR
@@ -63,21 +60,117 @@ flowchart LR
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Release Notes and Feature Evolution
 
-* **Adoption baseline:** Release `v0.2.9` carries `2,062` GitHub stars with active commits pushed `2026-12-17`.
-* **Compilation latency profile:** Cold schema compilation takes roughly `20`–`50 ms`; cached schema hits approach `0` compilation delay; per-token CPU masking operates in the microsecond band overlapped with GPU execution.
-* **Dynamic-schema comparison:** Pure-Rust **`llguidance`** (`MIT`) avoids the `20`–`50 ms` cold compile on turn-by-turn mutating MCP schemas (`~50 µs` single-core per-token masking).
+* **Paper and `vLLM` default integration:** Published the `xgrammar` engine paper ([arXiv:2411.15100](https://arxiv.org/abs/2411.15100)) and replaced older backends in `vLLM` (`v0.35.0` onward beside `llguidance`).
+* **`v0.2.9` (`2,062` stars, pushed `2026-12-17`):** Active `Apache-2.0` release with persistent caching, async prefill overlap, and `Python`/`JS`/`Swift` bindings.
+* **Sharbh intake status (verified `2026-12-20`):** Indirect remote server **`Interop`**; local `srx-llm` standardizes on pure-Rust `llguidance` (`MIT`).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Application Settings, Keybindings, and Configuration Schema
 
-* **C++ FFI & toolchain overhead:** Linking directly into a Rust worker requires C++ compiler/linker toolchains and unofficial FFI wrappers.
-* **Cold-compile penalty on dynamic tools:** Coding agents mutate MCP tool schemas per workspace, turn, and `Cedar` grant—hitting cold `20`–`50 ms` compile paths more often than static SaaS APIs.
-* **Superseded locally by `llguidance`:** `llguidance` (`MIT`) runs in pure Rust with lazy Earley/derivative compilation and zero C++ FFI.
-* **Schema subset mismatches:** Subtle JSON Schema keyword differences between `xgrammar` and `llguidance` require normalization before switching local and remote backends.
-* **No direct Rust maintenance commitment:** Official bindings prioritize Python, JS, and Swift.
+| Control / Key / API | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `--structured-outputs-config.backend` | `vLLM` flag | Picks `xgrammar` or `auto` | External server setting |
+| `GrammarCompiler` | Library API | Compiles schema + `TokenizerInfo` | Handled server-side |
+| `fill_next_token_bitmask` | Library API | CPU bitmask overlapped with GPU | External engine internal |
+| `additionalProperties: false` | Schema rule | Keeps tool JSON strict | Enforced by `srx-llm` |
+| `llguidance` local switch | Sharbh | Zero-FFI pure-Rust local default | Primary in `srx-llm` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Normalize schemas once:** `srx-llm` restricts tool JSON Schemas to portable keywords supported by both `xgrammar` and `llguidance`.
+2. **Decode locally in Rust:** Local workers call pure-Rust `llguidance` (`MIT`, zero C++ FFI) for dynamic per-turn `MCP` schemas.
+3. **Route remote seamlessly:** Requests sent to external `vLLM`/`SGLang` servers use `xgrammar` transparently when selected server-side.
+4. **Avoid cold-compile thrash:** Keep dynamic tool catalogs local on `llguidance` to skip `20-50 ms` cold schema compiles.
+5. **Validate output payloads:** Parse and verify returned tool-call JSON against `Cedar` and schema rules before dispatch.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption baseline:** Release `v0.2.9` carries `2,062` GitHub stars with active commits pushed `2026-12-17`.
+* **Compilation latency profile:** Cold compile takes roughly `20-50 ms`; cached hits approach `0` delay; CPU masking runs in microseconds overlapped with GPU work.
+* **Dynamic-schema comparison:** Pure-Rust `llguidance` (`MIT`) skips the `20-50 ms` cold compile on turn-by-turn mutating `MCP` schemas (`~50 µs` single-core per-token masking).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **`C++` FFI and toolchain overhead:** Linking directly into Rust needs `C++` compilers and unofficial FFI wrappers.
+* **Cold-compile penalty on dynamic tools:** Coding agents mutate `MCP` schemas per workspace, turn, and `Cedar` grant, hitting cold `20-50 ms` paths often.
+* **Superseded locally by `llguidance`:** `llguidance` (`MIT`) runs pure Rust with lazy Earley/derivative compilation and zero `C++` FFI.
+* **Schema subset mismatch:** Subtle JSON Schema differences between `xgrammar` and `llguidance` break tool calls if un-normalized.
+* **No official Rust commitment:** Upstream bindings focus on `Python`, `JS`, and `Swift`.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `v0.2.9` as of `2026-12-20`; `C++` memory-safety surface matters if linked directly.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Production `Apache-2.0` engine (`2,062` stars, `v0.2.9`); powers `vLLM`/`SGLang`/`TensorRT-LLM`/`MLC-LLM`; fast cached schemas; CPU/GPU overlap. |
+| **Weaknesses** | `C++` core with no official Rust crate; `20-50 ms` cold compile on dynamic schemas; subtle JSON Schema subset diffs. |
+| **Opportunities** | Transparent remote `Interop` when calling external `vLLM`/`SGLang` servers with normalized schemas (`FF-LLM-002`). |
+| **Threats** | Memory-safety bugs if unofficial `C++` FFI enters `srx-llm` and silent schema drift between local and remote backends. |
+
+### Strategic Takeaways
+
+* **SO:** Consume `xgrammar` transparently behind external `vLLM`/`SGLang` servers via normalized JSON Schemas (`FF-LLM-002`).
+* **WO:** Standardize local `srx-llm` decoding on pure-Rust `llguidance` (`MIT`) for low TTFT and zero `C++` FFI (`ADR-0001`, `ADR-0002`).
+* **ST:** Validate every model-generated tool JSON on the host before `Cedar` policy evaluation (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Never link unofficial `C++` FFI bindings for `xgrammar` inside Sharbh's pure-Rust workspace (`ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `xgrammar` (`Apache-2.0` `Interop`) | `llguidance` (`MIT` `Foundation`) | `Outlines` (Python) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`$0` OSS) | `MIT` (`$0` OSS) | `Apache-2.0` (`$0` OSS) | Pure-Rust `MIT` |
+| **Idle Footprint** | Embedded inside `vLLM`/`SGLang` | Tiny in-process Rust lib | Heavy Python stack | Low idle RSS |
+| **Offline / Air-Gap** | Remote/local C++ engine | Full local Rust default | Needs Python env | Local-first |
+| **Cold Schema Compile** | `~20-50 ms` cold / `~0` cached | Lazy fast Earley/deriv | Slower cold compile | Fast dynamic tools |
+| **Sharbh Status** | Indirect remote `Interop` | Built-in local choice | Separate dossier | Zero C++ FFI |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Serving Infra Eng** | Serve strict JSON at high QPS. | Cold compile stalls dynamic APIs. | Zero; runs inside `vLLM`. | Schema-normalized `Interop`. |
+| **Rust ADE Dev** | Constrain dynamic `MCP` schemas. | No official `xgrammar` Rust crate. | Zero; use `llguidance` local. | Pure-Rust zero-FFI core. |
+| **Security Engineer** | Avoid `C++` FFI memory risk. | Unofficial FFI wrappers rot fast. | Low; keep remote server-side. | Safe Rust host validation. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Remote server skips grammar flag. | Server config verification. | Re-validate JSON locally on host. |
+| **Tampering** | Schema mismatch drops required field. | Normalized schema subset. | Enforce strict `serde` parse on return. |
+| **Repudiation** | Disputed malformed tool call. | Request/response logs. | Record validation result in receipt. |
+| **Information Disclosure** | Host schema leaks private enum names. | Minimal active `MCP` catalog. | Prune ungranted tools via `Cedar`. |
+| **Denial of Service** | Pathological schema causes `50 ms+` stall. | Persistent cache / async prefill. | Bound schema depth/size pre-send. |
+| **Elevation of Privilege** | Memory bug in `C++` FFI wrapper. | No direct FFI in `srx-llm`. | Keep `xgrammar` external only. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Schema subset mismatch** | Medium | High | Rejected remote tool call | Schema linter / HTTP `400` | Normalize subset inside `srx-llm`. |
+| **Dynamic `MCP` cold-compile stall** | Low | High | Higher agent TTFT | Latency histogram | Use local `llguidance` for dynamic sets. |
+| **Unofficial Rust FFI crash** | High | Medium | Worker abort / UB | Policy ban on FFI | Keep pure-Rust `llguidance` local. |
+| **Unbounded recursive schema DoS** | Medium | Low | Serving thread hang | Schema complexity gate | Reject oversized schemas pre-compile. |
+| **Backend skips strict JSON check** | High | Low | Invalid tool args | Host `serde` validation | Fail closed and request retry. |
 
 ---
 
@@ -85,18 +178,18 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Production-proven `Apache-2.0` constrained decoding powering `vLLM`, `SGLang`, `TensorRT-LLM`, and `MLC-LLM` with fast persistent schema caching and CPU/GPU overlap.
+* Production-proven `Apache-2.0` constrained decoding inside `vLLM`, `SGLang`, `TensorRT-LLM`, and `MLC-LLM` with fast persistent schema caching and CPU/GPU overlap.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Indirect remote `Interop`:** Consumed transparently whenever Sharbh routes inference requests to external `vLLM` or `SGLang` servers running `xgrammar`.
-* **Pure-Rust `llguidance` locally:** Inside `srx-llm`, Sharbh standardizes on **`llguidance`** (`MIT`) for minimal cold TTFT on dynamic per-turn MCP schemas and zero C++ FFI.
-* **Unified schema normalizer:** Enforces compatible JSON Schema subsets (`additionalProperties: false`, supported keywords) once inside `srx-llm` so tool calls behave identically locally and remotely.
+* **Indirect remote `Interop`:** Consumed transparently whenever Sharbh routes requests to external `vLLM` or `SGLang` servers running `xgrammar` (`ADR-0001`, `ADR-0006`, `FF-LLM-002`).
+* **Pure-Rust `llguidance` locally:** Inside `srx-llm`, Sharbh uses `llguidance` (`MIT`) for low cold TTFT on dynamic per-turn `MCP` schemas and zero `C++` FFI (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Unified schema normalizer:** Enforces compatible JSON Schema subsets (`additionalProperties: false`) once inside `srx-llm` so tool calls match locally and remotely (`ADR-0004`, `ADR-0005`, `ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Adding unofficial C++ FFI wrappers inside `srx-llm` to duplicate `llguidance` capabilities.
-* Accepting `20`–`50 ms` cold-compile stalls whenever dynamic `Cedar`-filtered MCP schemas change.
+* Adding unofficial `C++` FFI wrappers inside `srx-llm` to duplicate `llguidance`.
+* Accepting `20-50 ms` cold-compile stalls whenever dynamic `Cedar`-filtered `MCP` schemas change.
 
 ---
 

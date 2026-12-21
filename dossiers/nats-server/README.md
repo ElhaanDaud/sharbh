@@ -12,45 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-`nats-server` is the CNCF Graduated (`Apache-2.0`) Go messaging broker providing low-ops pub/sub, durable **JetStream** streams, Key-Value buckets, Object Stores, and the transport fabric for `wasmCloud` `wRPC` lattices.
-
-* **v2.15 reworked meta-layer (`ADR-62`):** Replaces older consensus scaling paths with desired-state reconciliation for adding, moving, or evacuating stream and consumer peers cleanly.
-* **Reduced multi-tenant lock contention:** v2.15 JetStream accounting lowers lock contention across streams sharing the same account and trims allocations on direct header retrieval.
-* **Optimized `sync: always` replication:** Improves disk-flush latency for synchronously replicated durable streams.
-* **JetStream Key-Value (`KV`) buckets:** Maps keys to compacted JetStream messages under `$KV_<bucket>.<key>` with optional in-memory read caching, TTLs, and history revisions.
-* **JetStream Object Store:** Chunks large binary artifacts across `$OBJ_<bucket>.<chunk>` streams with built-in checksums and manifest tracking.
-* **Single static binary:** Ships clustering, leaf-node bridging, account isolation, JWT/NKey auth, and TLS/mTLS with zero external ZooKeeper or etcd dependency.
-* **Built-in observability endpoints:** Exposes HTTP monitoring paths including `/varz`, `/connz`, and `nats-top` stats for tracking heap, consumers, and slow subscribers.
-* **Subject-based security:** Enforces fine-grained publish/subscribe ACLs per account using decentralized JWTs and `NKey` Ed25519 credentials.
-* **Leaf-node edge bridging:** Connects isolated local clusters or edge runners back to a central hub without opening inbound firewall ports.
-* **Shared `wasmCloud` backbone:** Powers both Sharbh's optional `ClusterEventBus` (`async-nats`) and optional `wasmCloud` lattices with one cluster daemon.
-
----
-
 ## Surface Audit
 
-| Surface | Status | Implementation & Notes |
-| --- | --- | --- |
-| CLI | Primary | `nats-server` daemon plus companion `nats` CLI (`nats kv`, `nats object`, `nats bench`). |
-| TUI | Companion | `nats-top` terminal monitor polls `/varz` and `/connz` stats. |
-| Desktop GUI | Not shipped | No native desktop app. |
-| IDE | Not shipped | No editor plugin or LSP integration. |
-| Web | Monitoring JSON | Built-in HTTP monitoring endpoints (`/varz`, `/connz`, `/jsz`); no full admin SPA. |
-| Mobile | Not shipped | No mobile client. |
-| Tablet | Not shipped | No tablet interface. |
-| TV | Not shipped | No TV interface. |
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `nats-server` daemon plus companion `nats` CLI (`nats kv`, `nats object`, `nats bench`). |
+| **TUI** | Partial | `nats-top` terminal monitor polls `/varz` and `/connz` stats. |
+| **Desktop GUI** | None | No native desktop app. |
+| **IDE** | None | No editor plugin or LSP integration. |
+| **Web** | Partial | Built-in HTTP monitoring JSON endpoints (`/varz`, `/connz`, `/jsz`); no admin SPA. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet interface. |
+| **TV** | None | No TV interface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
 * **Core `nats` CLI commands:** `nats kv add <bucket> --history <n> --replicas <r> --ttl <dur>`, `nats object add/put/get`, and `nats bench <subj> --msgs=<n> --size=<b> --clients=<c>`.
-* **Global CLI flags:** `-s / --server <url>` (defaults to `localhost:4222`), `--context <name>`, `--creds <file>`, and `--nkey <file>`.
-* **Rust client wrapper:** `async-nats` (`Apache-2.0`) connects `srx-cluster` workers over TLS/mTLS without bundling the Go server binary.
+* **Global CLI flags:** `-s` / `--server <url>` (defaults to `localhost:4222`), `--context <name>`, `--creds <file>`, and `--nkey <file>`.
+* **Rust client wrapper:** `async-nats` (`Apache-2.0`) links `srx-cluster` workers over `TLS`/`mTLS` without bundling the `Go` server binary.
+* **Monitoring endpoints:** `/varz`, `/connz`, and `/jsz` expose heap, consumer, and slow-subscriber telemetry over HTTP.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+`nats-server` (`v2.15.4`, CNCF Graduated, `Apache-2.0`) is a single-binary `Go` messaging broker unifying pub/sub, durable `JetStream`, Key-Value buckets, Object Stores, and the fabric behind `wasmCloud` `wRPC` lattices.
+
+* **`v2.15` meta-layer (`ADR-62`):** Replaces older consensus paths with desired-state reconciliation for adding, moving, or evacuating stream peers cleanly.
+* **Lower multi-tenant lock contention:** `v2.15` `JetStream` accounting cuts per-account lock contention and allocations on direct header reads.
+* **Faster `sync: always` writes:** Reduces disk-flush latency for synchronously replicated durable streams.
+* **`JetStream` `KV` buckets:** Maps keys onto compacted streams (`$KV_<bucket>.<key>`) with optional memory cache, TTLs, and history.
+* **`JetStream` `Object Store`:** Chunks large binaries across `$OBJ_<bucket>.<chunk>` streams with checksums and manifests.
+* **Single static binary:** Bundles clustering, leaf nodes, account isolation, `JWT`/`NKey` auth, and `TLS`/`mTLS` with zero `ZooKeeper` or `etcd`.
+* **Built-in observability:** Serves `/varz`, `/connz`, `/jsz`, and `nats-top` metrics for consumer lag and slow subscribers.
+* **Subject-based security:** Applies publish/subscribe ACLs per account using decentralized `JWT`s and `NKey` `Ed25519` keys.
+* **Leaf-node edge bridging:** Links isolated edge runners back to a central hub without inbound firewall ports.
+* **Shared `wasmCloud` backbone:** Feeds both Sharbh's optional `ClusterEventBus` (`async-nats`) and optional `wasmCloud` lattices with one cluster daemon.
 
 ```mermaid
 flowchart LR
@@ -64,21 +61,117 @@ flowchart LR
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Release Notes and Feature Evolution
 
-* **Repository baseline:** `v2.15.4` carries `21,399` GitHub stars with active commits pushed `2026-12-18`.
-* **Built-in benchmark harness:** Operators measure exact throughput and latency on target hardware via `nats bench <subject> --msgs=<n> --size=<bytes> --clients=<n>`.
-* **Overhead trade-off:** Stateful `KV` and `Object Store` operations add revision, manifest, and checksum metadata overhead compared to raw core pub/sub (`unmeasured` exact Sharbh multi-node cluster p99).
+* **`v2.15` meta-layer rework (`ADR-62`):** Introduced desired-state reconciliation, lower multi-tenant lock contention, and faster `sync: always` writes.
+* **`v2.15.4` (`21,399` stars, pushed `2026-12-18`):** Active CNCF Graduated `Apache-2.0` release with `JetStream`, `KV`, `Object Store`, and leaf nodes.
+* **Sharbh intake status (verified `2026-12-20`):** Optional external cluster **`Interop`** via `async-nats`; solo laptops use `UDS` + `SQLite`.
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Application Settings, Keybindings, and Configuration Schema
 
-* **Go server outside pure-Rust core:** Violates Sharbh's bundling policy (`AGENTS.md` Section 17.2) if packaged inside desktop release archives.
-* **Unnecessary overhead on solo laptops:** Running a background broker daemon opens TCP ports (`4222`), consumes RAM/disk logs, and adds auth setup with zero gain over authenticated Unix Domain Sockets.
-* **KV/Object latency vs. raw pub/sub:** Treating JetStream KV or Object Store as a hot relational database adds unnecessary replication and compaction overhead.
-* **Split-brain care before v2.15:** Older cluster topologies faced painful manual peer recovery before `ADR-62` desired-state reconciliation landed.
-* **Port exposure misconfiguration:** Starting `nats-server` without TLS or JWT/NKey auth exposes all subjects on `4222`.
+| Control / Key / Flag | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `-s` / `--server` | CLI flag | Broker URL (`localhost:4222`) | External `srx-cluster` only |
+| `--creds` / `--nkey` | Auth flag | `JWT`/`NKey` `Ed25519` credentials | Mandatory on cluster bus |
+| `nats kv` / `nats object` | CLI | Manages `KV` and blob buckets | External cluster state |
+| `nats bench` | CLI | Measures pub/sub throughput | Operator sizing check |
+| `/varz`, `/connz`, `/jsz` | HTTP | Live JSON monitoring stats | Scraped externally |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Stay brokerless locally:** Solo Sharbh sessions run over authenticated Unix Domain Sockets (`LocalIpcTransport`) and `SQLite` `srx-kernel.db`.
+2. **Start external cluster broker:** Operators deploy `nats-server` `v2.15.4` with `TLS`/`mTLS` and `JWT`/`NKey` auth.
+3. **Connect lazily:** `srx-cluster` connects via `async-nats` (`Apache-2.0`) only during multi-node bursts.
+4. **Scope account subjects:** Decentralized `JWT` ACLs isolate worker subjects and `wasmCloud` `wRPC` namespaces.
+5. **Monitor with `nats-top`:** Operators watch `/varz`, `/connz`, and `/jsz` to tune `JetStream` replication.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Repository baseline:** `v2.15.4` holds `21,399` GitHub stars with active commits pushed `2026-12-18`.
+* **Built-in benchmark harness:** Operators measure throughput and latency on target hardware with `nats bench <subject> --msgs=<n> --size=<bytes> --clients=<n>`.
+* **Overhead trade-off:** Stateful `KV` and `Object Store` add revision, manifest, and checksum metadata over raw pub/sub (`Unmeasured` exact Sharbh multi-node p99).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **`Go` server outside Rust core:** Bundling inside desktop release archives conflicts with Sharbh's pure-Rust posture.
+* **Unnecessary solo-laptop tax:** Background broker opens TCP port `4222`, spends RAM/disk logs, and adds auth setup with zero gain over `UDS`.
+* **`KV`/Object latency vs. pub/sub:** Treating `JetStream` `KV` as a hot relational DB adds replication and compaction delay.
+* **Pre-`v2.15` split-brain pain:** Older topologies needed manual peer fixes before `ADR-62` reconciliation landed.
+* **Plaintext port exposure:** Running without `TLS` or `JWT`/`NKey` exposes all subjects on port `4222`.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `v2.15.4` as of `2026-12-20`; unauthenticated port `4222` exposure remains the top misconfig risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | CNCF Graduated `Apache-2.0` (`21,399` stars, `v2.15.4`); single static binary; `ADR-62` `JetStream`; `KV`/`Object`; `JWT`/`NKey`; leaf nodes. |
+| **Weaknesses** | External `Go` binary; wasteful on solo laptops; `KV` replication tax vs. raw pub/sub; open `4222` risk if unconfigured. |
+| **Opportunities** | Share one operator-managed `nats-server` across `srx-cluster` `ClusterEventBus` and `wasmCloud` bursts (`FF-CLU-002`). |
+| **Threats** | Plaintext TCP misconfigs exposing cluster subjects and accidental bundling inside desktop installers. |
+
+### Strategic Takeaways
+
+* **SO:** Connect lazily spawned `srx-cluster` workers to operator-managed `nats-server` over `async-nats` (`FF-CLU-002`).
+* **WO:** Keep solo laptops on zero-broker `LocalIpcTransport` (`UDS`) and `SQLite` `srx-kernel.db` (`ADR-0001`, `ADR-0002`).
+* **ST:** Refuse plaintext TCP and enforce `mTLS`/`SPIFFE` or `JWT`/`NKey` account ACLs (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Never bundle the `Go` `nats-server` binary inside pure-Rust desktop release archives (`ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `nats-server` (`Apache-2.0` `Interop`) | `Kafka` / `etcd` | `Sharbh Local UDS` (`MIT` Core) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`$0` OSS) | `Apache-2.0` (heavy JVM/ops) | `MIT` core (`$0`) | Zero broker tax |
+| **Idle Footprint** | Single `Go` binary (cluster) | Heavy multi-node JVM | Zero extra daemon (`UDS`) | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Local broker possible | Complex local stack | Full `AirgapLocal` default | Local-first |
+| **Auth Model** | Decentralized `JWT`/`NKey` | SASL / Kerberos / certs | OS `UDS` peer UID | Fail-closed auth |
+| **Sharbh Status** | Optional cluster `Interop` | Excluded from core | Built-in solo transport | Lazy burst only |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cluster Operator** | Run low-ops multi-node bus. | `Kafka` needs heavy JVM tuning. | Low; `async-nats` Rust client. | Shared `wasmCloud` fabric. |
+| **Solo Developer** | Keep local ADE fast and light. | Port `4222` daemon wastes RAM. | Zero; default `UDS` + `SQLite`. | Zero-broker solo UX. |
+| **Security Engineer** | Lock down agent event subjects. | Open `4222` leaks all topics. | Low; enforce `mTLS` + `JWT`. | Fail-closed `TLS` default. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue worker joins cluster bus. | `NKey` `Ed25519` + `mTLS`. | Refuse plaintext/anonymous connects. |
+| **Tampering** | Unauthorized publish to control topic. | Account-scoped `JWT` ACLs. | Bind subjects to worker identity. |
+| **Repudiation** | Disputed cluster dispatch event. | `JetStream` ordered logs. | Record msg seq in `VerificationEnvelope`. |
+| **Information Disclosure** | Cleartext TCP sniff on port `4222`. | `TLS`/`mTLS` support. | Enforce `TLS` inside `srx-cluster`. |
+| **Denial of Service** | Slow subscriber stalls broker. | `JetStream` limits + `/varz`. | Set stream byte/msg caps per account. |
+| **Elevation of Privilege** | Edge node widens hub subjects. | Leaf-node subject imports. | Least-privilege `JWT` export lists. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Plaintext unauth port `4222`** | Critical | Medium | Full subject eavesdrop/inject | Client `TLS` gate | Reject non-`TLS` URLs in `srx-cluster`. |
+| **Broker bundled in desktop app** | High | Low | Violates pure-Rust policy | Release audit CI | Keep `async-nats` client-only. |
+| **`JetStream` disk fills on bursts** | High | Medium | Dropped durable events | `/jsz` storage alert | Set max bytes/TTL retention caps. |
+| **Misused `KV` on hot DB path** | Low | Medium | Higher tail latency | `nats bench` check | Keep hot state inside `SQLite`. |
+| **Network split on edge runner** | Medium | Medium | Delayed event delivery | Leaf-node alert | Resume via `ADR-62` reconciliation. |
 
 ---
 
@@ -86,18 +179,18 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Proven CNCF Graduated single-binary broker uniting pub/sub, JetStream durability, KV, and Object Store under `Apache-2.0`.
-* `v2.15` `ADR-62` meta-layer and reduced per-account lock contention strengthen multi-tenant cluster resilience.
+* Proven CNCF Graduated single-binary broker uniting pub/sub, `JetStream` durability, `KV`, and `Object Store` under `Apache-2.0`.
+* `v2.15` `ADR-62` meta-layer and lower per-account lock contention strengthen multi-tenant cluster resilience.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Verdict: `Interop` (optional external cluster target):** Only the lazily spawned `srx-cluster` binary connects to an operator-managed `nats-server` via `async-nats` (`Apache-2.0`) during multi-node bursts.
-* **Zero solo-laptop tax:** Solo local Sharbh sessions run completely offline over `LocalIpcTransport` (authenticated Unix Domain Sockets) and SQLite `srx-kernel.db` with zero broker installed.
-* **Fail-closed mTLS defaults:** Cluster connectors refuse plaintext TCP and enforce TLS/mTLS (`SPIFFE` or JWT/NKey) with account-scoped subjects.
+* **Optional external cluster `Interop`:** Only lazily spawned `srx-cluster` connects to an operator-managed `nats-server` via `async-nats` (`Apache-2.0`) during multi-node bursts (`ADR-0001`, `ADR-0006`, `FF-CLU-002`).
+* **Zero solo-laptop tax:** Solo local Sharbh sessions run offline over `LocalIpcTransport` (authenticated Unix Domain Sockets) and `SQLite` `srx-kernel.db` with zero broker installed (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Fail-closed `mTLS` defaults:** Cluster connectors refuse plaintext TCP and enforce `TLS`/`mTLS` (`SPIFFE` or `JWT`/`NKey`) with account-scoped subjects (`ADR-0004`, `ADR-0005`, `ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Bundling a separate Go broker binary inside pure-Rust desktop release archives.
+* Bundling a separate `Go` broker binary inside pure-Rust desktop release archives.
 * Opening unauthenticated local TCP ports (`4222`) for single-machine IPC.
 
 ---
