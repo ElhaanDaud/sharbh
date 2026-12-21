@@ -120,6 +120,7 @@ where
     pub fn trigger_emergency_stop(&self) -> Result<(), ComputerError> {
         let mut st = self.lock_state()?;
         st.gate.trigger_emergency_stop();
+        st.chord_guard.release_all_mods();
         Ok(())
     }
 
@@ -164,6 +165,10 @@ where
         target_window_id: u64,
         event: InputEvent,
     ) -> Result<(), ComputerError> {
+        {
+            let st = self.lock_state()?;
+            st.gate.check_active()?;
+        }
         let window = self.backend.lookup_window(target_window_id)?;
         let (ctx, now_ns) = {
             let mut st = self.lock_state()?;
@@ -172,6 +177,7 @@ where
                 Ok(()) => {}
                 Err(ComputerError::EmergencyStopped) => {
                     st.gate.trigger_emergency_stop();
+                    st.chord_guard.release_all_mods();
                     return Err(ComputerError::EmergencyStopped);
                 }
                 Err(err) => return Err(err),
@@ -201,7 +207,14 @@ where
                 max: MAX_CAPTURE_FRAME_BYTES,
             });
         }
-        self.backend.capture_png(max_bytes)
+        let frame = self.backend.capture_png(max_bytes)?;
+        if frame.len() > max_bytes as usize {
+            return Err(ComputerError::CaptureBudgetExceeded {
+                requested: u32::try_from(frame.len()).unwrap_or(u32::MAX),
+                max: max_bytes,
+            });
+        }
+        Ok(frame)
     }
 
     /// Synchronous verified emulator launch (`FF-109`).

@@ -1,7 +1,7 @@
 //! Signed emulator helper verification and runner interfaces (`FF-109`).
 
 use crate::types::{ComputerError, EmulatorKind, MAX_HELPER_BINARY_BYTES, SignedHelperManifest};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 use srx_proto::Sha256Digest;
 use srx_sys::{ConfinedDir, NativeFs, OsFs};
@@ -14,6 +14,8 @@ pub const DEFAULT_ALLOWLISTED_ORIGINS: &[&str] = &[
     "https://github.com/Genymobile/scrcpy/releases",
     "https://github.com/SharbhDev/sharbh/releases",
 ];
+/// Maximum permitted byte length for an emulator helper origin URL.
+pub const MAX_HELPER_ORIGIN_BYTES: usize = 512;
 
 fn push_len_prefixed(out: &mut Vec<u8>, bytes: &[u8]) {
     let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
@@ -71,22 +73,37 @@ fn is_valid_version(version: &str) -> bool {
 
 fn origin_matches_allowlist(origin: &str, allowlist: &[&str]) -> bool {
     if !origin.starts_with("https://")
+        || origin.len() > MAX_HELPER_ORIGIN_BYTES
         || origin.contains('@')
         || origin.contains("..")
         || origin.contains('\\')
+        || origin.contains('?')
+        || origin.contains('#')
         || origin
             .bytes()
             .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
     {
         return false;
     }
+    let lower = origin.to_ascii_lowercase();
+    if ["%2e", "%2f", "%5c", "%00"]
+        .iter()
+        .any(|enc| lower.contains(enc))
+    {
+        return false;
+    }
     allowlist.iter().any(|allowed| {
-        if origin == *allowed {
-            return true;
+        let base = allowed.trim_end_matches('/');
+        let Some(after_scheme) = base.strip_prefix("https://") else {
+            return false;
+        };
+        if after_scheme.is_empty() || after_scheme.starts_with('/') {
+            return false;
         }
-        origin
-            .strip_prefix(allowed)
-            .is_some_and(|rest| rest.starts_with('/'))
+        origin == base
+            || origin
+                .strip_prefix(base)
+                .is_some_and(|rest| rest.starts_with('/'))
     })
 }
 
@@ -110,16 +127,24 @@ pub fn verify_helper_manifest(
             manifest.version
         )));
     }
+    if manifest.sha256.0 == [0u8; 32] {
+        return Err(ComputerError::InvalidHelperManifest(
+            "helper manifest sha256 must not be all-zero".to_owned(),
+        ));
+    }
     if !origin_matches_allowlist(&manifest.allowlisted_origin, allowlisted_origins) {
         return Err(ComputerError::UntrustedHelperOrigin(
             manifest.allowlisted_origin.clone(),
         ));
     }
+    if pinned_verifying_key == &[0u8; 32] {
+        return Err(ComputerError::HelperSignatureInvalid);
+    }
     let key = VerifyingKey::from_bytes(pinned_verifying_key)
         .map_err(|_| ComputerError::HelperSignatureInvalid)?;
     let sig = Signature::from_bytes(&manifest.ed25519_sig);
     let msg = canonical_helper_manifest_bytes(manifest);
-    key.verify(&msg, &sig)
+    key.verify_strict(&msg, &sig)
         .map_err(|_| ComputerError::HelperSignatureInvalid)
 }
 
@@ -130,10 +155,26 @@ pub fn verify_helper_binary_under(
     expected_sha256: &Sha256Digest,
     max_bytes: u64,
 ) -> Result<usize, ComputerError> {
+    if max_bytes == 0 {
+        return Err(ComputerError::HelperBinaryTampered(
+            "helper binary max_bytes must be > 0".to_owned(),
+        ));
+    }
     let cap = max_bytes.min(MAX_HELPER_BINARY_BYTES);
+    let probe_cap = cap.saturating_add(1);
     let bytes = NativeFs
-        .read_capped_under(root, rel_path, cap)
+        .read_capped_under(root, rel_path, probe_cap)
         .map_err(|e| ComputerError::HelperBinaryTampered(e.to_string()))?;
+    if bytes.is_empty() {
+        return Err(ComputerError::HelperBinaryTampered(
+            "helper binary must not be empty".to_owned(),
+        ));
+    }
+    if (bytes.len() as u64) > cap {
+        return Err(ComputerError::HelperBinaryTampered(format!(
+            "helper binary '{rel_path}' exceeds {cap} byte cap"
+        )));
+    }
     let mut hasher = Sha256::new();
     hasher.update(&bytes);
     let actual = hasher.finalize();

@@ -7,6 +7,13 @@ use crate::types::{
 use srx_policy::{PolicyContext, PolicyEngine, PolicyRequest, PolicyVerdict};
 use std::collections::BTreeSet;
 
+/// Maximum permitted byte length for an operator opt-in grant identifier.
+pub const MAX_GRANT_ID_BYTES: usize = 128;
+/// Maximum number of explicit window entries allowed in one [`ComputerSessionGate`].
+pub const MAX_ALLOWLIST_ENTRIES: usize = 256;
+
+const VALID_MODS_MASK: u8 = MOD_SHIFT | MOD_CTRL | MOD_ALT | MOD_META;
+
 fn contains_ci(haystack: &str, needle: &str) -> bool {
     haystack.to_ascii_lowercase().contains(needle)
 }
@@ -21,11 +28,13 @@ fn is_sharbh_owner(owner: &str, bundle_or_class: &str) -> bool {
             let ol = owner.to_ascii_lowercase();
             let bl = bundle_or_class.to_ascii_lowercase();
             if ol == "srx"
+                || ol == "srx.exe"
                 || ol.starts_with("srx-")
                 || ol.starts_with("srx_")
                 || bl == "srx"
                 || bl.contains(".srx")
                 || bl.starts_with("srx-")
+                || bl.starts_with("srx_")
             {
                 return true;
             }
@@ -38,11 +47,18 @@ fn is_os_security_or_tcc_owner(owner: &str, bundle_or_class: &str, title: &str) 
     const PATTERNS: &[&str] = &[
         "usernotificationcenter",
         "coreservicesuiagent",
+        "coreautha",
+        "localauthenticationuiagent",
         "securityagent",
         "system settings",
         "com.apple.systempreferences",
         "consent.exe",
         "credentialuibroker",
+        "lockapp",
+        "winlogon",
+        "pinentry",
+        "ssh-askpass",
+        "gcr-prompter",
         "polkit",
         "policykit",
         "xdg-desktop-portal",
@@ -97,10 +113,14 @@ impl ComputerSessionGate {
         if self.emergency_stopped {
             return Err(ComputerError::EmergencyStopped);
         }
-        if grant_id.trim().is_empty() {
-            return Err(ComputerError::PolicyDenied(
-                "operator grant id must be non-empty".to_owned(),
-            ));
+        let trimmed = grant_id.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > MAX_GRANT_ID_BYTES
+            || trimmed.chars().any(char::is_control)
+        {
+            return Err(ComputerError::PolicyDenied(format!(
+                "operator grant id must be 1..={MAX_GRANT_ID_BYTES} non-control bytes"
+            )));
         }
         self.operator_grant_id = Some(grant_id);
         self.enabled = true;
@@ -137,6 +157,13 @@ impl ComputerSessionGate {
     pub fn allow_window(&mut self, window: &WindowInfo) -> Result<(), ComputerError> {
         if let Some(err) = is_blocked_window(window) {
             return Err(err);
+        }
+        if !self.allowed_windows.contains(&window.window_id)
+            && self.allowed_windows.len() >= MAX_ALLOWLIST_ENTRIES
+        {
+            return Err(ComputerError::PolicyDenied(format!(
+                "window allowlist reached maximum of {MAX_ALLOWLIST_ENTRIES} entries"
+            )));
         }
         self.allowed_windows.insert(window.window_id);
         Ok(())
@@ -183,6 +210,7 @@ impl ComputerSessionGate {
     pub fn trigger_emergency_stop(&mut self) {
         self.emergency_stopped = true;
         self.enabled = false;
+        self.operator_grant_id = None;
     }
 
     /// Clears the emergency stop latch after explicit human intervention.
@@ -231,7 +259,7 @@ impl ChordGuard {
 
     /// Updates currently held modifier bits (Meta/Ctrl/Alt/Shift).
     pub fn set_held_mods(&mut self, mods: u8) {
-        self.held_mods = mods;
+        self.held_mods = mods & VALID_MODS_MASK;
     }
 
     /// Returns currently held modifier bits.
@@ -258,6 +286,9 @@ impl ChordGuard {
         if has_ctrl && has_alt && has_shift && key_code == KEY_ESC {
             return Err(ComputerError::EmergencyStopped);
         }
+        if has_ctrl && has_shift && key_code == KEY_ESC {
+            return Err(ComputerError::DestructiveChordBlocked("Ctrl+Shift+Esc"));
+        }
         if has_meta && has_alt && key_code == KEY_ESC {
             return Err(ComputerError::DestructiveChordBlocked("Cmd+Option+Esc"));
         }
@@ -278,6 +309,9 @@ impl ChordGuard {
         }
         if has_meta && key_code == KEY_R {
             return Err(ComputerError::DestructiveChordBlocked("Win+R"));
+        }
+        if has_meta && key_code == KEY_TAB {
+            return Err(ComputerError::DestructiveChordBlocked("Cmd+Tab"));
         }
         if has_alt && key_code == KEY_TAB {
             return Err(ComputerError::DestructiveChordBlocked("Alt+Tab"));
