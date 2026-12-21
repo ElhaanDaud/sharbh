@@ -4,7 +4,7 @@
 * **Source / Distribution:** [google/git-appraise](https://github.com/google/git-appraise)
 * **Access & License:** Open-source **`Apache-2.0`** (repository **archived** in 2023)
 * **Language / Stack:** **Go** CLI storing distributed code-review metadata inside Git notes (`refs/notes/devtools/*`)
-* **Sharbh Verdict:** **`Supersede`**
+* **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`git-appraise`** (`google/git-appraise`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `google/git-appraise` | SPDX `Apache-2.0` | release `v0.7` | stars `5,332` | pushed `2023-08-12` | status `ARCHIVED` | verified `2026-12-20` (`github-api`)

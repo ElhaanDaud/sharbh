@@ -4,7 +4,7 @@
 * **Source / Distribution:** [yamadashy/repomix](https://github.com/yamadashy/repomix)
 * **Access & License:** Open-source, **`MIT`**
 * **Language / Stack:** **TypeScript / Node.js CLI** + **`tree-sitter`** `--compress` + **`Secretlint`** + **MCP server (SDK v2)**
-* **Sharbh Verdict:** **`Supersede`**
+* **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Repomix** (`yamadashy/repomix`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `yamadashy/repomix` | SPDX `MIT` | release `v1.19.0` | stars `30,024` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)

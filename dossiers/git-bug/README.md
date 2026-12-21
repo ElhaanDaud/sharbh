@@ -4,7 +4,7 @@
 * **Source / Distribution:** [git-bug/git-bug](https://github.com/git-bug/git-bug)
 * **Access & License:** Open-source **`GPL-3.0`** (copyleft — excluded from linking, bundling, or copying; clean-room concept reference only)
 * **Language / Stack:** **Go** CLI, TUI (`termui`), embedded web UI, SQLite FTS5 cache (`v0.12.0`), and Git-ref CRDT object store
-* **Sharbh Verdict:** **`Supersede`**
+* **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`git-bug`** (`git-bug/git-bug`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `git-bug/git-bug` | SPDX `GPL-3.0` | release `v0.12.0` | stars `10,921` | pushed `2026-12-19` | verified `2026-12-20` (`github-api`)

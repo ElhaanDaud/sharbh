@@ -4,7 +4,7 @@
 * **Source Repository:** `https://github.com/headroomlabs-ai/headroom` (also mirrored under `chopratejas/headroom`)
 * **Access and License:** Open-source **`Apache-2.0`**
 * **Language / Stack:** Local HTTP proxy, CLI wrappers (`headroom wrap claude`, `headroom wrap codex`), Python/TS SDKs, MCP server, Rust-accelerated JSON module, and ~500 MB `Kompress` prose model
-* **Sharbh Verdict:** **`Supersede`**
+* **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `headroomlabs-ai/headroom` | SPDX `Apache-2.0` | release `v0.46.0` | stars `82,349` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->

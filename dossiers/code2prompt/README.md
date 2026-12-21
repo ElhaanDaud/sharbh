@@ -4,7 +4,7 @@
 * **Source / Distribution:** [mufeedvh/code2prompt](https://github.com/mufeedvh/code2prompt)
 * **Access & License:** Open-source **`MIT`**
 * **Language / Stack:** **Rust** CLI + library SDK + PyO3 Python bindings + built-in **MCP server** (`Handlebars`, `tiktoken`, `tree-sitter`, `git` diff/log)
-* **Sharbh Verdict:** **`Supersede`**
+* **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **`code2prompt`** (`mufeedvh/code2prompt`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `mufeedvh/code2prompt` | SPDX `MIT` | release `v4.2.0` | stars `7,792` | pushed `2026-12-11` | verified `2026-12-20` (`github-api`)

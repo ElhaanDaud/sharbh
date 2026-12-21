@@ -4,7 +4,7 @@
 * **Source / Distribution:** [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman)
 * **Access & License:** Open-source **`Apache-2.0`** from `v3.0.0` onward (`LICENSING.md`; earlier versions mixed `MIT` and `BSL`)
 * **Language / Stack:** Agent skill files (`SKILL.md`, `caveman-compress`) + local Node.js proxy CLI (`@caveman-ai/cli`), **`Trim-2`** local compressor, **SQLite** recovery store (`caveman_retrieve`)
-* **Sharbh Verdict:** **`Supersede`**
+* **Sharbh Verdict:** **Supersede**
 * **Source Entry:** **Caveman** (`JuliusBrussee/caveman`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `JuliusBrussee/caveman` | SPDX `Apache-2.0` | release `v5.1.0` | stars `127,726` | pushed `2026-12-16` | verified `2026-12-20` (`github-api`)
