@@ -7013,6 +7013,7 @@ name = "srx-index"
 version = "0.1.0-alpha.2"
 dependencies = [
  "async-trait",
+ "proptest",
  "rusqlite",
  "serde",
  "serde_json",

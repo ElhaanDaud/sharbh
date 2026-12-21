@@ -1,9 +1,10 @@
 //! Single-writer SQLite FTS5 + vector RRF store (`srx-index.db`, `specs/agent.md` §3.1).
 
 use crate::types::{
-    CODE_GRAPH_MAX_INLINE_TOKENS, CodeGraphQueryKind, CodeGraphRequest, CodeGraphResponse,
-    CodemapNode, GraphCompleteness, INDEX_SCHEMA_VERSION, IndexError, MAX_GRAPH_TRAVERSAL_NODES,
-    MAX_INDEX_BLOB_BYTES, MAX_SEARCH_LIMIT, RRF_K, SearchHit, SearchIndex, TranscriptImportRecord,
+    CODE_GRAPH_MAX_INLINE_TOKENS, CasSpanStore, CodeGraphQueryKind, CodeGraphRequest,
+    CodeGraphResponse, CodemapNode, GraphCompleteness, INDEX_SCHEMA_VERSION, IndexError,
+    MAX_CAS_BLOB_BYTES, MAX_GRAPH_TRAVERSAL_NODES, MAX_INDEX_BLOB_BYTES, MAX_SEARCH_LIMIT, RRF_K,
+    SearchHit, SearchIndex, TranscriptImportRecord,
 };
 use async_trait::async_trait;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -13,7 +14,7 @@ use srx_index_sys::{
 };
 use srx_onnx::{EmbeddingProvider, OnnxError};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
-use srx_proto::{Oid, RepoHashAlgo, TrustRank};
+use srx_proto::{ContentDigest, Oid, RepoHashAlgo, TrustRank};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -143,6 +144,12 @@ CREATE TRIGGER IF NOT EXISTS transcript_imports_au AFTER UPDATE ON transcript_im
     INSERT INTO transcript_fts(rowid, source_tool, session_key, body)
     VALUES (new.import_id, new.source_tool, new.session_key, new.body);
 END;
+
+CREATE TABLE IF NOT EXISTS cas_blobs (
+    digest   BLOB PRIMARY KEY CHECK (length(digest) = 32),
+    byte_len INTEGER NOT NULL CHECK (byte_len >= 0),
+    body     BLOB NOT NULL
+) STRICT;
 "#;
 
 /// Thread-safe SQLite FTS5 + vector RRF search index (`srx-index.db`).
@@ -278,6 +285,106 @@ impl SqliteSearchIndex {
         conn.execute(
             "UPDATE index_meta SET index_schema_version = ?1 WHERE id = 1",
             params![version],
+        )
+        .map_err(storage_err)?;
+        Ok(())
+    }
+
+    /// Computes canonical BLAKE3 digest and stores raw bytes idempotently in `cas_blobs`.
+    pub fn put_cas_blob_sync(&self, bytes: &[u8]) -> Result<ContentDigest, IndexError> {
+        if bytes.len() > MAX_CAS_BLOB_BYTES {
+            return Err(IndexError::InvalidInput(format!(
+                "cas blob exceeds {MAX_CAS_BLOB_BYTES} bytes"
+            )));
+        }
+        let digest = ContentDigest::compute(bytes);
+        let byte_len = i64::try_from(bytes.len())
+            .map_err(|_| IndexError::InvalidInput("cas blob length exceeds i64".to_owned()))?;
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT OR IGNORE INTO cas_blobs (digest, byte_len, body) VALUES (?1, ?2, ?3)",
+            params![&digest.0[..], byte_len, bytes],
+        )
+        .map_err(storage_err)?;
+        Ok(digest)
+    }
+
+    /// Verifies digest integrity and returns exact raw bytes `[offset, min(offset + len, blob_len))`.
+    pub fn read_cas_span_sync(
+        &self,
+        digest: ContentDigest,
+        offset: u64,
+        len: u32,
+    ) -> Result<Vec<u8>, IndexError> {
+        let row: Option<(i64, Vec<u8>)> = {
+            let conn = self.conn.lock().map_err(|_| lock_err())?;
+            conn.query_row(
+                "SELECT byte_len, body FROM cas_blobs WHERE digest = ?1",
+                params![&digest.0[..]],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(storage_err)?
+        };
+        let Some((byte_len, body)) = row else {
+            return Err(IndexError::CasNotFound);
+        };
+        let stored_len = u64::try_from(byte_len).map_err(|_| IndexError::CasIntegrityMismatch)?;
+        let actual_len = u64::try_from(body.len()).map_err(|_| IndexError::CasIntegrityMismatch)?;
+        if stored_len != actual_len || ContentDigest::compute(&body) != digest {
+            return Err(IndexError::CasIntegrityMismatch);
+        }
+        if offset > actual_len {
+            return Err(IndexError::CasSpanOutOfBounds {
+                offset,
+                blob_len: actual_len,
+            });
+        }
+        let start = usize::try_from(offset).map_err(|_| IndexError::CasSpanOutOfBounds {
+            offset,
+            blob_len: actual_len,
+        })?;
+        let end = start.saturating_add(len as usize).min(body.len());
+        Ok(body[start..end].to_vec())
+    }
+
+    /// Returns the stored byte length of a CAS blob or [`IndexError::CasNotFound`].
+    pub fn cas_blob_len_sync(&self, digest: ContentDigest) -> Result<u64, IndexError> {
+        let row: Option<i64> = {
+            let conn = self.conn.lock().map_err(|_| lock_err())?;
+            conn.query_row(
+                "SELECT byte_len FROM cas_blobs WHERE digest = ?1",
+                params![&digest.0[..]],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(storage_err)?
+        };
+        let Some(byte_len) = row else {
+            return Err(IndexError::CasNotFound);
+        };
+        u64::try_from(byte_len).map_err(|_| IndexError::CasIntegrityMismatch)
+    }
+
+    /// Returns the number of stored blobs in `cas_blobs`.
+    pub fn cas_blob_count(&self) -> Result<u64, IndexError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM cas_blobs", [], |r| r.get(0))
+            .map_err(storage_err)?;
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
+    /// Overwrites the stored bytes of a CAS blob (used by integrity fault tests).
+    pub fn corrupt_cas_blob_for_test(
+        &self,
+        digest: ContentDigest,
+        bad_body: &[u8],
+    ) -> Result<(), IndexError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "UPDATE cas_blobs SET body = ?1 WHERE digest = ?2",
+            params![bad_body, &digest.0[..]],
         )
         .map_err(storage_err)?;
         Ok(())
@@ -748,8 +855,16 @@ impl SearchIndex for SqliteSearchIndex {
         let total_tokens = nodes.iter().map(node_tokens).sum::<usize>()
             + edges.iter().map(edge_tokens).sum::<usize>();
         let mut cas_overflow = false;
+        let mut cas_overflow_digest = None;
         let est_tokens = if total_tokens > CODE_GRAPH_MAX_INLINE_TOKENS {
             cas_overflow = true;
+            let overflow_bytes =
+                serde_json::to_vec(&(&nodes, &edges)).map_err(|e| IndexError::Storage {
+                    detail: format!("serialize code graph overflow: {e}"),
+                })?;
+            if overflow_bytes.len() <= MAX_CAS_BLOB_BYTES {
+                cas_overflow_digest = Some(self.put_cas_blob_sync(&overflow_bytes)?);
+            }
             let mut kept_tokens = 0usize;
             let mut keep_nodes = 0usize;
             for node in &nodes {
@@ -781,6 +896,7 @@ impl SearchIndex for SqliteSearchIndex {
             completeness,
             inline_token_estimate: est_tokens,
             cas_overflow,
+            cas_overflow_digest,
             reachability_unknown,
             nodes,
             edges,
@@ -819,7 +935,8 @@ impl SearchIndex for SqliteSearchIndex {
             "DELETE FROM doc_vec_store;
              DELETE FROM doc_chunks;
              DELETE FROM scip_edges;
-             DELETE FROM transcript_imports;",
+             DELETE FROM transcript_imports;
+             DELETE FROM cas_blobs;",
         )
         .map_err(storage_err)?;
         tx.execute(
@@ -837,6 +954,26 @@ impl SearchIndex for SqliteSearchIndex {
         .map_err(storage_err)?;
         tx.commit().map_err(storage_err)?;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl CasSpanStore for SqliteSearchIndex {
+    async fn put_cas_blob(&self, bytes: &[u8]) -> Result<ContentDigest, IndexError> {
+        self.put_cas_blob_sync(bytes)
+    }
+
+    async fn read_cas_span(
+        &self,
+        digest: ContentDigest,
+        offset: u64,
+        len: u32,
+    ) -> Result<Vec<u8>, IndexError> {
+        self.read_cas_span_sync(digest, offset, len)
+    }
+
+    async fn cas_blob_len(&self, digest: ContentDigest) -> Result<u64, IndexError> {
+        self.cas_blob_len_sync(digest)
     }
 }
 

@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use srx_proto::{Oid, TrustRank};
+use srx_proto::{ContentDigest, Oid, TrustRank};
 use thiserror::Error;
 
 /// Current `srx-index.db` schema version stamped in `index_meta`.
@@ -17,6 +17,8 @@ pub const DEFAULT_LSP_BUDGET_BYTES: u64 = 400 * 1024 * 1024;
 pub const MAX_LSP_BUDGET_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 /// Maximum byte size accepted for one indexed blob or transcript body (`4 MiB`).
 pub const MAX_INDEX_BLOB_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum byte size accepted for one CAS blob (`4 MiB`, `V-AGT-02`).
+pub const MAX_CAS_BLOB_BYTES: usize = MAX_INDEX_BLOB_BYTES;
 /// Maximum result limit accepted by search queries.
 pub const MAX_SEARCH_LIMIT: usize = 1_000;
 /// Maximum node count visited during `Codemap` and `CodeGraph` traversals.
@@ -81,6 +83,8 @@ pub struct CodeGraphResponse {
     pub completeness: GraphCompleteness,
     pub inline_token_estimate: usize,
     pub cas_overflow: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cas_overflow_digest: Option<ContentDigest>,
     /// Always `true` when an unindexed symbol is queried for reachability (`V-IDX-06`).
     pub reachability_unknown: bool,
     pub nodes: Vec<CodemapNode>,
@@ -131,6 +135,21 @@ pub trait SearchIndex: Send + Sync + 'static {
     async fn rebuild_all(&self) -> Result<(), IndexError>;
 }
 
+/// Lossless content-addressed byte-span store (`P-10`, `V-AGT-02`, `specs/agent.md`).
+#[async_trait]
+pub trait CasSpanStore: Send + Sync + 'static {
+    async fn put_cas_blob(&self, bytes: &[u8]) -> Result<ContentDigest, IndexError>;
+
+    async fn read_cas_span(
+        &self,
+        digest: ContentDigest,
+        offset: u64,
+        len: u32,
+    ) -> Result<Vec<u8>, IndexError>;
+
+    async fn cas_blob_len(&self, digest: ContentDigest) -> Result<u64, IndexError>;
+}
+
 /// LRU manager for per-worktree language server processes.
 #[async_trait]
 pub trait LspPool: Send + Sync + 'static {
@@ -153,4 +172,10 @@ pub enum IndexError {
     SecretBlocked,
     #[error("invalid index input: {0}")]
     InvalidInput(String),
+    #[error("cas blob not found")]
+    CasNotFound,
+    #[error("cas span offset {offset} exceeds blob length {blob_len}")]
+    CasSpanOutOfBounds { offset: u64, blob_len: u64 },
+    #[error("cas blob digest mismatch; stored bytes corrupted")]
+    CasIntegrityMismatch,
 }
