@@ -21,7 +21,7 @@ A solo developer owns all code, plans, history, and collaboration data locally o
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-vcs`, `srx-relay`, `srx-store`, `srx-kernel`, plus planned `srx-collab` (`v0.3.0`) and `srx-remote`, `srx-cluster`, `srx-telemetry` (`v0.4.0`).
+* **Owned crates (`>= 2`):** `srx-vcs`, `srx-relay`, `srx-store`, `srx-kernel`, `srx-collab`, plus planned `srx-remote`, `srx-cluster`, and `srx-telemetry` (`v0.4.0`).
 * **Nine local-default traits:** `Principal`, `SandboxProvider`, `LocalIpcTransport`, `ClusterEventBus`, `WorkflowRunner`, `PolicyEngine`, `ArtifactSigner`, `DbBranchProvider`, and `TelemetrySink` ([features/compute.md](../features/compute.md)).
 * **Current bindings:** `loro` (`MIT`, Eg-walker CRDT, [ADR-0002](../adr/0002-crdt.md)), Git 3.0 dual-hash support (`gix` reads, CLI writes), `iroh` QUIC + self-hosted blind-TLS `srx-relay`, and `BEP 52`/`BEP 27` private torrents.
 * **Normative anchors:** [specs/collab.md](../specs/collab.md), [specs/compute.md](../specs/compute.md), and [features/collaboration.md](../features/collaboration.md).
@@ -32,7 +32,7 @@ A solo developer owns all code, plans, history, and collaboration data locally o
 | :--- | :--- | :--- |
 | Zero K8s/NATS/SPIFFE/OpenSSL in core trees | Live | `cargo tree` `K-INV-15` wall in `.github/workflows/ci.yml` |
 | `srx-relay` bounded hub, TTL blind mailbox, and mobile offline guard | Live | `crates/srx-relay/tests/relay.rs` and `crates/srx-mobile/tests/mobile.rs` (`FF-089`–`FF-094`) |
-| `loro` partition convergence and `BEP 27` tests | Planned (`v0.3.0`) | `srx-collab` (`turmoil` partition suite) |
+| `srx-collab` CRDT partition convergence and `BEP 27` tests | Live | `crates/srx-collab/tests/{collab,partition}.rs` (`COL-01`, `COL-02`, `CLB-01`, `CLB-04`, `BEP 27`/`BEP 14`) |
 | Nine-trait `srx-cluster` burst wall | Planned (`v0.4.0`) | `srx-cluster` `--no-default-features` CI gate |
 
 ## 4. Refused Anti-Patterns

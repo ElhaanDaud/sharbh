@@ -5,7 +5,7 @@ id = "01a299a0-0001-7000-8000-000000000301"
 key = "e-v03-collab-web"
 kind = "epic"
 title = "Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web)"
-status = "todo"
+status = "done"
 priority = "p2"
 
 [ext]

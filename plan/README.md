@@ -32,7 +32,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `done` | `p1` | `v0.2.0` | `2/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
 | [`e-v02-platform`](./epics/e-v02-platform.md) | `done` | `p1` | `v0.2.0` | `4/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
-| [`e-v03-collab-web`](./epics/e-v03-collab-web.md) | `todo` | `p2` | `v0.3.0` | `3/3` | Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web) |
+| [`e-v03-collab-web`](./epics/e-v03-collab-web.md) | `done` | `p2` | `v0.3.0` | `3/3` | Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web) |
 | [`e-v04-debug-wasm`](./epics/e-v04-debug-wasm.md) | `todo` | `p2` | `v0.4.0` | `1/2` | DAP Debugger and WASI 0.3 WASM Plugin Host (srx-debug, srx-wasm, srx-wit) |
 | [`e-v04-remote-cluster`](./epics/e-v04-remote-cluster.md) | `done` | `p2` | `v0.4.0` | `3/3` | Remote Hosts, Cluster Scheduler, Telemetry, and Schema v4 |
 | [`e-v04-voice-computer`](./epics/e-v04-voice-computer.md) | `done` | `p2` | `v0.4.0` | `2/2` | Local Voice Dictation and Three-OS Computer Use (srx-voice, srx-computer) |
