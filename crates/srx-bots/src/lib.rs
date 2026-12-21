@@ -17,10 +17,81 @@ pub mod room;
 pub mod templates;
 pub mod webhook;
 
-use std::fs::File;
+use std::fs::{self, OpenOptions};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Component, Path};
 use thiserror::Error;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0;
+
+pub(crate) fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+pub(crate) fn validate_no_symlink_ancestors(path: &Path) -> Result<(), BotError> {
+    if path.as_os_str().is_empty() {
+        return Err(BotError::InvalidInput("path must not be empty".to_owned()));
+    }
+    if path.to_string_lossy().chars().any(char::is_control) {
+        return Err(BotError::InvalidInput(
+            "path contains control characters".to_owned(),
+        ));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(BotError::InvalidInput(format!(
+            "unsafe parent traversal in path '{}'",
+            path.display()
+        )));
+    }
+    for ancestor in path.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        if let Ok(meta) = fs::symlink_metadata(ancestor)
+            && meta.file_type().is_symlink()
+        {
+            return Err(BotError::InvalidInput(format!(
+                "refusing symlink in path '{}'",
+                ancestor.display()
+            )));
+        }
+    }
+    Ok(())
+}
 
 pub use connector::{
     AutomationDecision, AutomationTriggerGate, BrokerTokenRef, IMessageInteropConfig,
@@ -137,7 +208,8 @@ pub(crate) fn read_regular_file_bounded(
     path: &Path,
     max_bytes: usize,
 ) -> Result<Vec<u8>, BotError> {
-    let meta = std::fs::symlink_metadata(path)
+    validate_no_symlink_ancestors(path)?;
+    let meta = fs::symlink_metadata(path)
         .map_err(|e| BotError::Io(format!("stat {}: {e}", path.display())))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return Err(BotError::InvalidInput(format!(
@@ -145,8 +217,31 @@ pub(crate) fn read_regular_file_bounded(
             path.display()
         )));
     }
-    let file =
-        File::open(path).map_err(|e| BotError::Io(format!("open {}: {e}", path.display())))?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| BotError::Io(format!("open {}: {e}", path.display())))?;
+    let open_meta = file
+        .metadata()
+        .map_err(|e| BotError::Io(format!("stat {}: {e}", path.display())))?;
+    if !open_meta.file_type().is_file() {
+        return Err(BotError::InvalidInput(format!(
+            "opened target '{}' is not a regular file",
+            path.display()
+        )));
+    }
+    if open_meta.len() > max_bytes as u64 {
+        return Err(BotError::PayloadTooLarge {
+            actual_bytes: usize::try_from(open_meta.len()).unwrap_or(usize::MAX),
+            max_bytes,
+        });
+    }
     let mut buf = Vec::new();
     let limit = (max_bytes as u64).saturating_add(1);
     file.take(limit)

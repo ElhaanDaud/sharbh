@@ -96,6 +96,35 @@ pub struct LookAroundReport {
     pub min_trust_rank: TrustRank,
 }
 
+fn validate_rel_path(rel_path: &str) -> Result<(), BotError> {
+    if rel_path.is_empty()
+        || rel_path.len() > 512
+        || rel_path.starts_with('/')
+        || rel_path.starts_with('\\')
+        || rel_path.contains('\\')
+        || rel_path.contains(':')
+        || rel_path.chars().any(char::is_control)
+        || rel_path
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err(BotError::InvalidInput(format!(
+            "unsafe bot relative path '{rel_path}'"
+        )));
+    }
+    Ok(())
+}
+
+fn sanitize_memory_line(raw: &str) -> String {
+    raw.chars()
+        .filter_map(|c| match c {
+            '\r' | '\n' | '\t' => Some(' '),
+            c if c.is_control() => None,
+            c => Some(c),
+        })
+        .collect()
+}
+
 /// Executes read-only `Look Around`, enforcing Cedar `Plan` posture and indexing digests.
 pub fn run_look_around(
     req: &LookAroundRequest,
@@ -116,6 +145,7 @@ pub fn run_look_around(
     let mut indexed = 0usize;
 
     for (abs_path, rel_path, origin) in &req.files {
+        validate_rel_path(rel_path)?;
         let doc = load_bot_markdown(abs_path, *origin)?;
         let policy_req = PolicyRequest {
             principal_type: "Agent".to_owned(),
@@ -249,7 +279,8 @@ pub fn run_memory_upkeep(
     let mut secrets_scrubbed = 0u32;
 
     for raw in entries {
-        let (clean, scrubbed) = scrub_bot_secrets(raw.text.trim(), matcher);
+        let flattened = sanitize_memory_line(raw.text.trim());
+        let (clean, scrubbed) = scrub_bot_secrets(flattened.trim(), matcher);
         secrets_scrubbed = secrets_scrubbed.saturating_add(scrubbed);
         if clean.is_empty() {
             continue;

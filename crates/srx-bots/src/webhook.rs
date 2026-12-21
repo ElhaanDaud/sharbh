@@ -18,6 +18,10 @@ pub const DEFAULT_MAX_FUTURE_SKEW_SECS: i64 = 60;
 pub const DEFAULT_MAX_BODY_BYTES: usize = 256 * 1024;
 /// Default maximum nonces held in the replay cache.
 pub const DEFAULT_MAX_SEEN_NONCES: usize = 4096;
+/// Hard ceiling for past replay window in seconds (`24 hours`).
+pub const MAX_REPLAY_WINDOW_SECS: i64 = 86_400;
+/// Hard ceiling for future clock skew tolerance in seconds (`1 hour`).
+pub const MAX_FUTURE_SKEW_SECS: i64 = 3_600;
 
 /// Configuration for [`WebhookVerifier`]. Secret bytes are zeroized on drop and redacted in `Debug`.
 #[derive(Clone)]
@@ -130,6 +134,27 @@ impl WebhookVerifier {
         now_secs: i64,
     ) -> Result<VerifiedWebhook, BotError> {
         validate_ident("nonce", nonce, 128)?;
+        if self.cfg.replay_window_secs < 0 || self.cfg.replay_window_secs > MAX_REPLAY_WINDOW_SECS {
+            return Err(BotError::InvalidInput(format!(
+                "replay_window_secs must be within 0..={MAX_REPLAY_WINDOW_SECS}"
+            )));
+        }
+        if self.cfg.max_future_skew_secs < 0 || self.cfg.max_future_skew_secs > MAX_FUTURE_SKEW_SECS
+        {
+            return Err(BotError::InvalidInput(format!(
+                "max_future_skew_secs must be within 0..={MAX_FUTURE_SKEW_SECS}"
+            )));
+        }
+        if self.cfg.max_seen_nonces == 0 {
+            return Err(BotError::InvalidInput(
+                "max_seen_nonces must be >= 1".to_owned(),
+            ));
+        }
+        if signature_hex.trim().len() != 64 {
+            return Err(BotError::SignatureInvalid(
+                "HMAC-SHA256 signature must be 64 hex characters".to_owned(),
+            ));
+        }
         if body.len() > self.cfg.max_body_bytes {
             return Err(BotError::PayloadTooLarge {
                 actual_bytes: body.len(),

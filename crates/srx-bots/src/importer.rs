@@ -1,11 +1,11 @@
 //! Secret-scrubbing importers for OpenClaw, Hermes, and OpenBot (`FF-101`, `V-AGT-24`).
 
-use crate::{BotError, read_regular_file_bounded};
+use crate::{BotError, read_regular_file_bounded, validate_no_symlink_ancestors};
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 /// Maximum directory recursion depth permitted during bot import.
 pub const MAX_IMPORT_DEPTH: usize = 8;
@@ -108,12 +108,21 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
         "id_rsa",
         "id_ed25519",
         "id_ecdsa",
+        "id_dsa",
+        "authorized_keys",
         "cookies",
         "cookies.sqlite",
         ".env",
+        ".npmrc",
+        ".pypirc",
         "credentials.json",
         "auth.json",
         "token.json",
+        "login data",
+        "web data",
+        "key4.db",
+        "logins.json",
+        "local state",
         ".netrc",
         "netrc",
     ];
@@ -283,12 +292,7 @@ fn redact_secret_assignments(input: &str) -> (String, u32) {
 }
 
 fn validate_safe_dir(dir: &Path, must_exist: bool) -> Result<(), BotError> {
-    if dir.as_os_str().is_empty() || dir.components().any(|c| matches!(c, Component::ParentDir)) {
-        return Err(BotError::InvalidInput(format!(
-            "unsafe directory path '{}'",
-            dir.display()
-        )));
-    }
+    validate_no_symlink_ancestors(dir)?;
     match fs::symlink_metadata(dir) {
         Ok(meta) => {
             if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
@@ -305,20 +309,48 @@ fn validate_safe_dir(dir: &Path, must_exist: bool) -> Result<(), BotError> {
 }
 
 fn write_private_file(path: &Path, contents: &[u8]) -> Result<(), BotError> {
-    if let Some(parent) = path.parent() {
+    validate_no_symlink_ancestors(path)?;
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
         fs::create_dir_all(parent)
             .map_err(|e| BotError::Io(format!("mkdir {}: {e}", parent.display())))?;
+        let pmeta = fs::symlink_metadata(parent)
+            .map_err(|e| BotError::Io(format!("stat {}: {e}", parent.display())))?;
+        if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
+            return Err(BotError::InvalidInput(format!(
+                "destination parent '{}' must be a regular non-symlink directory",
+                parent.display()
+            )));
+        }
     }
     let mut opts = OpenOptions::new();
     opts.write(true).create(true).truncate(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
+        opts.mode(0o600).custom_flags(crate::UNIX_O_NOFOLLOW);
     }
     let mut file = opts
         .open(path)
         .map_err(|e| BotError::Io(format!("open {}: {e}", path.display())))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| BotError::Io(format!("stat {}: {e}", path.display())))?;
+    if !meta.file_type().is_file() {
+        return Err(BotError::InvalidInput(format!(
+            "destination '{}' must be a regular non-symlink file",
+            path.display()
+        )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if (meta.permissions().mode() & 0o077) != 0 {
+            file.set_permissions(fs::Permissions::from_mode(0o600))
+                .map_err(|e| BotError::Io(format!("chmod {}: {e}", path.display())))?;
+        }
+    }
     file.write_all(contents)
         .map_err(|e| BotError::Io(format!("write {}: {e}", path.display())))?;
     Ok(())
@@ -335,6 +367,15 @@ pub fn import_bot_dir(
     validate_safe_dir(dest_dir, false)?;
     fs::create_dir_all(dest_dir)
         .map_err(|e| BotError::Io(format!("mkdir {}: {e}", dest_dir.display())))?;
+    let canon_src = fs::canonicalize(src_dir)
+        .map_err(|e| BotError::Io(format!("canonicalize {}: {e}", src_dir.display())))?;
+    let canon_dest = fs::canonicalize(dest_dir)
+        .map_err(|e| BotError::Io(format!("canonicalize {}: {e}", dest_dir.display())))?;
+    if canon_dest.starts_with(&canon_src) || canon_src.starts_with(&canon_dest) {
+        return Err(BotError::InvalidInput(
+            "import source and destination directories must not overlap".to_owned(),
+        ));
+    }
 
     let mut report = ImportReport {
         format,
