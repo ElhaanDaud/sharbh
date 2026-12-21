@@ -21,6 +21,11 @@ Aqua Security develops Trivy as an all-in-one security scanner for containers, f
 * **Standard outputs:** Trivy outputs JSON, CycloneDX, SPDX, and **`SARIF 2.1.0`** reports for CI and code-scan dashboards.
 * **MCP server and plugins:** Aqua publishes `trivy-mcp` and CLI plugins. `trivy-mcp` exposes scan commands over stdio, streamable HTTP, and SSE transports.
 * **External databases:** Trivy relies on separate artifacts (`trivy-db`, `trivy-java-db`, and `trivy-checks`) published to container registries on a regular schedule.
+* **Subcommand matrix:** Covers `trivy image`, `trivy fs`, `trivy repo`, `trivy config`, `trivy sbom`, and `trivy plugin` from one binary.
+* **SBOM export formats:** Supports `--format sarif`, `--format json`, `--format cyclonedx`, and `--format spdx-json` for downstream pipelines.
+* **Offline deterministic flags:** Accepts `--offline-scan` and `--skip-db-update` to stop HTTPS pulls inside `AirgapLocal` workspaces.
+* **Transport surface:** Runs `trivy-mcp` over `stdio`, streamable HTTP, and SSE; Sharbh blocks non-loopback HTTP/SSE listeners.
+* **Sandboxed `VerifyLane 2` execution:** Launches user-installed `trivy` inside `srx-sandbox` and merges `SARIF 2.1.0` findings into `VerificationEnvelope`.
 
 ```mermaid
 flowchart LR
@@ -103,6 +108,64 @@ flowchart LR
 * **Network cache refreshes:** Default Trivy runs pull `trivy-db` updates over HTTPS unless callers configure `--skip-db-update` or `--offline-scan`.
 * **MCP attack surface:** HTTP or SSE modes on `trivy-mcp` widen local exposure if bound beyond loopback or run unsandboxed.
 * **Coarse IaC scope:** All-in-one scanners overlap with Sharbh native `Lane 0` Rust checks and belong in async `VerifyLane 2` only.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `Apache-2.0` Go CLI (`v0.77.0`, `41,225` stars) scanning containers, filesystems, Git, IaC, CVEs, secrets, licenses, and SBOMs with `SARIF 2.1.0` output. |
+| **Weaknesses** | Separate distribution terms for `trivy-db`, `trivy-java-db`, and `trivy-checks`; hundreds of MB runtime/DB footprint; silent HTTPS updates by default. |
+| **Opportunities** | Run user-installed `trivy` out-of-process in `VerifyLane 2` inside `srx-sandbox`, ingesting `SARIF 2.1.0` beside native `Lane 0` RustSec and OSV checks. |
+| **Threats** | Unconfined `trivy-mcp` HTTP/SSE modes widen attack surfaces; default database pulls break `AirgapLocal` isolation if flags are omitted. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Trivy`** | `Apache-2.0` CLI + separate DB terms (`$0` OSS CLI) | All-in-one container, OS package, IaC, CVE, and SBOM scanner. | Large DB caches and HTTPS refresh rules; `Unmeasured` monorepo scan time in CI. |
+| **`osv-scanner` / RustSec** | Permissive OSS (`$0` software) | Fast native dependency vulnerability checks inside `VerifyLane 0`. | Does not cover container image OS layers or full IaC configs alone. |
+| **`Gitleaks`** | `MIT` core CLI (`$0` software) | Focused linear-time `RE2` secret scanning for Git, dir, and stdin. | Single domain (secrets only), no container or IaC CVE scanning. |
+| **Commercial Aqua Platform** | Proprietary (`Undisclosed` pricing) | Enterprise GUI dashboards and centralized compliance workflows. | Closed SaaS/platform outside Sharbh's local `MIT` core. |
+
+* **Artifact and runtime TCO:** Software binary is free (`Apache-2.0`), while local DB caches and OCI layers consume hundreds of megabytes outside Sharbh's release archive. Exact `VerifyLane 2` monorepo latency remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Cloud-Native DevOps Engineer:** Scans container images, Kubernetes manifests, Terraform plans, and Helm charts with one CLI command.
+* **Compliance / Release Engineer:** Exports CycloneDX and SPDX SBOMs plus `SARIF 2.1.0` reports for release audits.
+* **Sharbh Maintainer (`VerifyLane 2`):** Imports `SARIF 2.1.0` diagnostics into `srx-editor` without bundling Go binaries or restricted DB feeds.
+* **Switching costs:** Low for `SARIF 2.1.0`, CycloneDX, and SPDX consumers; moderate for custom `trivy-checks` plugins and CI cache pipelines.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Trivy` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Rogue registry serves substituted `trivy-db` or `trivy-checks` artifacts. | Disable auto-pulls inside `AirgapLocal` and leave DB trust updates to explicit user workflows. |
+| **Tampering** | Untrusted `trivy plugin` code or modified local DB alters scan findings. | Execute `trivy` inside `srx-sandbox` and label external `VerifyLane 2` results with provenance. |
+| **Repudiation** | Stale or undated `trivy-db` caches hide which vulnerability snapshot produced a pass. | Record binary version and offline/DB flags inside `VerificationEnvelope`. |
+| **Information Disclosure** | Unconfined `trivy-mcp` HTTP or SSE listener exposes filesystem scan results locally or over LAN. | Block unapproved `trivy-mcp` HTTP and SSE listeners via default policy rules. |
+| **Denial of Service** | Massive OCI image pulls or monorepo scans stall developer edit loops. | Restrict Trivy strictly to async `VerifyLane 2` rather than `VerifyLane 0` edit loops. |
+| **Elevation of Privilege** | Compromised CLI plugin executes arbitrary commands with user host privileges. | Isolate `trivy` execution inside `srx-sandbox` with least-privilege filesystem mounts. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Silent HTTPS egress in `AirgapLocal` workspace** | High | Medium | Sandbox network deny log | Force `--offline-scan` and `--skip-db-update` on every managed `VerifyLane 2` invocation. |
+| **Redistribution violation from bundling DB feeds** | High | Low | Archive license audit | Classify Trivy as `Interop`; never bundle `trivy`, `trivy-db`, `trivy-java-db`, or `trivy-checks`. |
+| **Missing local `trivy-db` causes offline scan failure** | Medium | Medium | Non-zero exit code from `trivy` | Report missing local DB clearly and keep native `Lane 0` RustSec/OSV checks green. |
+| **Slow monorepo or container scan blocks feedback** | Medium | High | `VerifyLane 2` timeout threshold | Run Trivy asynchronously outside inner edit loops. |
+| **Unapproved `trivy-mcp` HTTP/SSE socket opens** | High | Low | Default policy check | Block non-loopback HTTP and SSE MCP transports. |
 
 ---
 

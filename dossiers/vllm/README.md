@@ -109,6 +109,64 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `Apache-2.0` engine (`v0.35.0`, `99,175` stars), V1 scheduler, `PagedAttention`, prefix caching, `NCCL` multi-GPU sharding, and built-in `xgrammar`/`llguidance`. |
+| **Weaknesses** | Heavy Python/CUDA container footprint, long cold-boot CUDA graph capture, fast breaking flag churn (`lm-format-enforcer` removed in `v0.35.0`), and cluster ops overhead. |
+| **Opportunities** | Connect team burst pools over `LAN/VPN-Mesh` via `LlmTransport` while pinned Sharbh prompt prefixes maximize vLLM prefix-cache reuse. |
+| **Threats** | Rapid CLI churn breaks hardcoded scripts; unauthenticated server ports expose shared cluster GPUs when deployed without `--api-key` or mTLS. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`vLLM`** | `Apache-2.0` (`$0` software license) | Shared multi-GPU team servers (`CUDA`, `ROCm`, `MI355X`) and parallel agent fleets. | Dedicated Linux GPU infrastructure, containers, and Prometheus ops (`Undisclosed` cloud bill). |
+| **`llama.cpp` (`llama-server`)** | `MIT` (`$0` software license) | Consumer laptop `GGUF` inference across `Metal`, `Vulkan`, `CUDA`, and CPU. | Lower multi-tenant cluster throughput than `PagedAttention`. |
+| **`Ollama`** | `MIT` (`$0` software license) | Fast local developer onboarding with `Modelfile` UX. | Single-node daemon without `NCCL` multi-GPU sharding. |
+| **Cloud Frontier APIs** | Proprietary (per-token billing) | Zero GPU operations and peak reasoning quality. | Recurring egress cost and source-code transmission outside private LAN. |
+
+* **Infrastructure TCO:** Software is free (`Apache-2.0`), while hardware costs depend on dedicated Hopper/Blackwell or `MI355X` nodes (`Undisclosed` cluster pricing). Single-laptop throughput remains `Unmeasured` because vLLM targets servers.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Platform / ML Ops Engineer:** Operates `vllm serve` on multi-GPU Linux nodes with `--tensor-parallel-size`, `--api-key`, and `/metrics` Prometheus alerts.
+* **Parallel Agent Fleet Operator:** Shares identical system prompts and repo maps across agents via `--enable-prefix-caching`.
+* **Enterprise Privacy Team:** Keeps proprietary coding traffic inside private `LAN/VPN-Mesh` segments rather than public cloud APIs.
+* **Switching costs:** Low for Sharbh client configs via OpenAI-compatible `LlmTransport`; moderate for cluster operators migrating flags across releases (`v0.35.0` removed `lm-format-enforcer`).
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `vLLM` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Rogue LAN host impersonates the team `vllm serve` URL. | Require mTLS or verified reverse-proxy endpoints inside the host egress proxy. |
+| **Tampering** | Malicious prompt payload exploits legacy guided-decoding parsers or altered weights. | Restrict `--structured-outputs-config.backend` to `auto`, `xgrammar`, or `guidance` and pin server images. |
+| **Repudiation** | Shared API key obscures which agent or user exhausted cluster tokens. | Tag outbound requests at Sharbh's credential-injecting host egress proxy. |
+| **Information Disclosure** | Missing `--api-key` exposes open inference endpoints across team LANs. | Require bearer auth injection through the egress proxy; never embed raw keys in worktrees. |
+| **Denial of Service** | Oversized `--max-model-len` prompts starve `PagedAttention` KV blocks for peer agents. | Apply per-agent token budgets and monitor queue saturation on `/metrics`. |
+| **Elevation of Privilege** | Container escape or untrusted Python model code (`trust_remote_code`) runs on GPU nodes. | Treat vLLM as external `Interop`; never run unvetted Python model loaders inside Sharbh hosts. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Startup failure from removed `lm-format-enforcer` flag** | Medium | Medium | Config validation and server exit log | Migrate `--structured-outputs-config.backend` to `auto`, `xgrammar`, or `guidance`. |
+| **KV-block exhaustion under burst fleet load** | High | Medium | `/metrics` queue depth and KV utilization alerts | Throttle concurrent `srx-llm` requests and pin static prompt prefixes for cache reuse. |
+| **Cold-boot delay during CUDA graph capture** | Medium | High | Health-check timeout in `LlmTransport` | Keep warm server pools running independently of local ADE restarts. |
+| **Unauthenticated LAN endpoint exposure** | High | Low | Operator audit and proxy policy check | Mandate `--api-key` plus reverse-proxy mTLS on every `LAN/VPN-Mesh` node. |
+| **Client expects vLLM on macOS Apple Silicon** | Low | Medium | `srx doctor` platform probe | Route solo local workloads to `mistral.rs`, `llama-server`, or `mlx-lm`. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

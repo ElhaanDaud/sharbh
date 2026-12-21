@@ -41,6 +41,11 @@
 * **`Learnings` and `.coderabbit.yaml`:** Stores review rules and team conventions inside `AGENTS.md`, `CLAUDE.md`, repository YAML files, and the hosted `Learnings` store.
 * **`Issue Planner`:** Ingests tickets from Jira, Linear, GitHub Issues, or GitLab, queries `CodeGraph`, and emits phased implementation plans.
 * **CI auto-fix loops:** Monitors failing CI steps after review comments post and proposes follow-up patches automatically.
+* **Local pre-push CLI modes:** Ships `coderabbit review --uncommitted`, `--committed`, and `--agent` to feed structured fixes to local coding agents.
+* **Bi-directional MCP hub (`mcp.coderabbit.ai`):** Exposes `150+` OAuth/PKCE operations and connects outbound to Jira, Linear, Confluence, and Datadog.
+* **`CodeGraph` structural tools:** Provides five impact-query tools named `explore`, `node`, `search`, `callers`, and `impact`.
+* **Declarative review filters:** Uses `.coderabbit.yaml` settings such as `reviews.auto_review`, `drafts`, `incremental_reviews`, and `path_filters`.
+* **`CodeRabbit Secure` posture:** Adds blast-radius mapping on the Advanced tier while competing with local zero-token `VerifyLane 0` checks.
 
 ```mermaid
 flowchart LR
@@ -105,6 +110,63 @@ flowchart LR
 * **Closed-source review engine:** Backends, prompt templates, and CLI binaries remain proprietary and unauditable.
 * **Linter-config sensitivity:** Review accuracy falls on repos lacking local linter configs or on very large diffs hitting cloud context ceilings.
 * **Transient comment provenance:** Findings stay tied to forge PR threads or CLI stdout rather than immutable worktree `ChangeId` attestations or merge-queue gates.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Combines `ast-grep`, native linters, and LLM reasoning across CLI (`--agent`), VS Code/Cursor/Windsurf/JetBrains, Web, `Issue Planner`, `Learnings`, and `mcp.coderabbit.ai`. |
+| **Weaknesses** | Proprietary closed-source engine, default cloud source-code egress, rolling hourly quotas, noisy strict policies (`CodeRabbit Secure`), and `150+` MCP tool schemas. |
+| **Opportunities** | Replace cloud round-trips with local pure-Rust `srx-verify` (`VerifyLane 0` `<200 ms`), offline `srx-index` `scip_edges`, and `ChangeId` evidence provenance. |
+| **Threats** | High false-positive noise causes review fatigue; wide outbound MCP credentials expand indirect prompt-injection risk; strong rival PR reviewers compete in public benches. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`CodeRabbit`** | Proprietary (Free `$0`, Essentials/Pro `~$24-28`/dev/mo annual, Team `~$48`/dev/mo, Advanced `~$72`/dev/mo, Enterprise custom; some tiers use "Carrots") | Managed multi-surface PR review with Jira/Linear/Confluence/Datadog context. | Cloud egress by default, hourly caps, and closed backends. |
+| **`Sharbh srx-verify`** | `MIT` (`$0` core software) | Local `<200 ms` zero-token `VerifyLane 0`, offline `srx-index`, and immutable `ChangeId` gates. | Requires local workspace configuration for optional external SaaS links. |
+| **Greptile / Cubic / Kody AI** | Proprietary (`Undisclosed` exact parity in dossier) | Alternative top-5 AI PR review bots cited in Martian's Code Review Bench. | Share similar cloud-review egress trade-offs vs. offline Rust checks. |
+
+* **Total cost note:** Public per-seat pricing applies only to PR-authoring developers as listed above; enterprise self-hosting pricing remains `Undisclosed`. Exact precision/recall and latency deltas vs. `srx-verify` remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **PR Author in Active Team:** Runs `coderabbit review --uncommitted --agent` locally to catch defects before CI round-trips.
+* **Tech Lead / Reviewer:** Uses `Issue Planner`, `Learnings`, and `.coderabbit.yaml` `path_filters` to reduce manual review repetition.
+* **Security-Conscious Team:** Evaluates `CodeRabbit Secure` blast-radius analysis or replaces cloud egress with local `srx-verify` gates.
+* **Switching costs:** Low for `.coderabbit.yaml`, `AGENTS.md`, and `CLAUDE.md` rule ideas; moderate for hosted `Learnings` history and `mcp.coderabbit.ai` OAuth connections.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `CodeRabbit` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Forged OAuth/PKCE token or webhook targets `mcp.coderabbit.ai` integrations. | Eliminate mandatory remote review hubs; enforce local signed `ChangeId` provenance. |
+| **Tampering** | Indirect prompt injection in PR text, Jira tickets, or Confluence pages steers auto-fix patches. | Treat external ticket/comment payloads as untrusted data and isolate auto-fix proposals behind `srx-verify`. |
+| **Repudiation** | Ephemeral PR thread comments lack immutable patch hashes or reproducible gate records. | Bind every `srx-verify` finding to immutable `ChangeId`, patch hash, and `Bucket D`/`Bucket N` evidence. |
+| **Information Disclosure** | Private diffs, repo history, and graph metadata transmit to cloud LLM providers by default. | Keep `VerifyLane 0` and `srx-index` 100% local and offline by default. |
+| **Denial of Service** | Rolling hourly caps and batch CI quotas stall local `--uncommitted` and PR pipelines. | Run local `ast-grep-core` and workspace linters with zero quotas or network dependencies. |
+| **Elevation of Privilege** | `150+` exposed MCP tools plus outbound SaaS connectors widen token blast radius. | Inject concise `SKILL.md` lookup stubs instead of large remote MCP tool manifests. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Review fatigue from noisy `CodeRabbit Secure` alerts** | Medium | High | High dismissed-comment ratio | Calibrate `path_filters` and promote only verified defects into local `ast-grep-core` rules. |
+| **Pre-push stall on hourly SaaS quota** | Medium | Medium | HTTP rate-limit response on CLI | Fall back immediately to zero-token local `VerifyLane 0` checks. |
+| **Reduced accuracy on large diffs or unconfigured repos** | Medium | Medium | Missing linter config warning | Run offline `srx-index` `scip_edges` and baseline workspace linters locally. |
+| **Unintended source-code cloud upload** | High | Medium | Egress policy audit | Keep cloud `coderabbit` CLI strictly optional; never enable cloud review by default. |
+| **Overloaded agent context from `150+` MCP schemas** | Medium | High | Prompt-token budget check | Replace broad remote tool lists with compact `SKILL.md` commands. |
 
 ---
 

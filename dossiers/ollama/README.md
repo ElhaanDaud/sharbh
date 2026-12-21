@@ -110,6 +110,64 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `MIT` Go daemon (`v0.40.25`, `190,800` stars), dual `llama.cpp` and Apple Silicon `MLX` engines, `Modelfile` packaging, `127.0.0.1:11434` OpenAI-compatible HTTP API, and large install base. |
+| **Weaknesses** | Always-on Go daemon allocates VRAM outside Sharbh's `ResourceLeaseBroker`; `OLLAMA_NUM_PARALLEL` multiplies KV-cache RAM; shell `export` misses macOS tray daemons. |
+| **Opportunities** | Auto-discover existing `127.0.0.1:11434` endpoints through `LlmTransport` so developers adopt Sharbh without duplicate weight downloads. |
+| **Threats** | Native `mistral.rs` and direct `llama-server` eliminate the extra Go daemon; implicit remote blob pulls conflict with strict `Airgap-Local` policies. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Ollama`** | `MIT` (`$0` software license) | Zero-friction local model onboarding (`ollama run`, `Modelfile`) on macOS and Linux. | Always-on external Go daemon; `Unmeasured` contention vs. native IDE builds. |
+| **`llama.cpp` (`llama-server`)** | `MIT` (`$0` software license) | Direct `GGUF` control, `--jinja`, and `GBNF`/`llguidance` without a Go wrapper. | Manual weight download and CLI flag management. |
+| **`vLLM`** | `Apache-2.0` (`$0` software license) | Shared multi-GPU server fleets (`PagedAttention`, `NCCL`). | Heavy Python/CUDA deployment unsuitable for laptops. |
+| **`mistral.rs`** | Permissive Rust OSS (`$0` software) | Zero-daemon embedded pure-Rust default inside Sharbh. | Smaller pre-existing user install base than Ollama. |
+
+* **Hardware and memory TCO:** Zero per-token software fees (`$0` `MIT`), but multi-slot KV caches consume `32 GB`–`48 GB` unified memory rapidly unless tuned. Exact cross-process RSS delta versus `srx-index` remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Primary persona — Laptop Developer (macOS / Linux):** Starts local open-weight models in one command (`ollama run`) and shares them across tools on `127.0.0.1:11434`.
+* **Platform Engineer / Local Tool Customizer:** Bundles system prompts, chat templates, and LoRA adapters inside declarative `Modelfile` definitions.
+* **Sharbh Adopter with Existing Weights:** Keeps pre-downloaded `OLLAMA_MODELS` blobs while `srx-llm` connects over `LlmTransport`.
+* **Switching costs:** Low for API clients using `/v1/chat/completions` and `/v1/embeddings`; moderate when migrating custom `Modelfile` layers or OS `launchctl`/`systemd` configs.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Ollama` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Rogue local service answers on `127.0.0.1:11434`. | Probe `/api/ps` and `/v1/models` metadata and warn on unexpected endpoints. |
+| **Tampering** | Unpinned remote pulls from `ollama.com` replace model blobs silently. | Require pre-staged, hash-verified manifests inside `Airgap-Local` sessions. |
+| **Repudiation** | Background tray daemon runs model swaps invisible to IDE transcripts. | Log active model digest returned by Ollama inside `srx-llm` task receipts. |
+| **Information Disclosure** | `OLLAMA_HOST=0.0.0.0:11434` opens an unauthenticated LAN inference API. | Flag non-loopback `OLLAMA_HOST` values in `srx doctor` and refuse remote defaults. |
+| **Denial of Service** | `OLLAMA_MAX_QUEUE=512` saturation triggers HTTP `503 Overloaded`; parallel KV slots cause swap thrashing. | Enforce bounded `srx-llm` queues and warn on high `/api/ps` VRAM residency. |
+| **Elevation of Privilege** | Privileged OS service wrappers (`systemd` / tray app) run outside Sharbh sandbox policy. | Never spawn privileged daemons; interact strictly as an unprivileged HTTP client. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Swap thrashing from `OLLAMA_NUM_PARALLEL` growth** | High | Medium | `/api/ps` residency check and OS memory warning | Advise lower parallel slot count and lower `OLLAMA_KEEP_ALIVE` TTL. |
+| **HTTP `503 Overloaded` above `OLLAMA_MAX_QUEUE=512`** | Medium | Low | HTTP status check in `LlmTransport` | Apply bounded backoff or route burst tasks to an alternate configured backend. |
+| **Ignored shell `export` on macOS tray app** | Low | High | `srx doctor` mismatch between env and active daemon | Document `launchctl setenv` or Linux `systemd` `Environment=` directives. |
+| **Implicit online pull in `Airgap-Local` mode** | High | Medium | Local-only egress check | Block automatic `ollama pull` commands and allow local cached tags only. |
+| **Go daemon absent on clean machine** | Low | Medium | Loopback probe timeout | Skip Ollama cleanly and default to embedded `mistral.rs` or supervised `llama-server`. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

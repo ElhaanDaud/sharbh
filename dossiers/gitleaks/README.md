@@ -25,6 +25,10 @@ Gitleaks finds hard-coded credentials across Git history, staged files, director
   * Core `gitleaks` CLI and native TOML rules stay `MIT`.
   * `gitleaks/gitleaks-action` v2 and later versions require a proprietary EULA and license keys for multi-repo organizations. Personal GitHub accounts remain free.
   * Semgrep distributes a ported `p/gitleaks` ruleset under `Semgrep Rules License v1.0`. That license bars use by rival developer tools.
+* **Legacy and format flags:** Retains legacy `detect` and `protect` aliases alongside `--config`, `--redact`, and `--report-format`.
+* **Inline suppression markers:** Reads `gitleaks:allow` comments, which Sharbh flags under `TrustRank::RepoUnverified` instead of honoring silently.
+* **Offline `AirgapLocal` posture:** Performs zero network calls during scans inside `srx-sandbox`, matching offline laptop security rules.
+* **Unified `srx-verify` ingestion:** Maps `SARIF 2.1.0` reports into `VerificationEnvelope` alongside Sharbh's shared pure-Rust linear-time matcher.
 
 ```mermaid
 flowchart LR
@@ -110,6 +114,64 @@ flowchart LR
 * **License trap outside core:** Developers often confuse `gitleaks-action` v2+ and Semgrep `p/gitleaks` with the `MIT` CLI. Sharbh blocks both non-`MIT` artifacts from core releases.
 * **No live verification:** Gitleaks checks pattern and entropy rules offline. It does not call external APIs, so it respects `AirgapLocal` isolation.
 * **Verdict rationale:** The `MIT` CLI runs offline and emits `SARIF 2.1.0`. It stays an optional external `Interop` target, never a required runtime.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Static `MIT` Go CLI (`v8.30.1`, `31,955` stars), linear-time `RE2` regex safety, zero network calls, `--redact`, and native `SARIF 2.1.0`, JSON, CSV, and JUnit output. |
+| **Weaknesses** | Requires a separate Go binary, `SHA-1` `.gitleaksignore` fingerprints break on Git 3.0 `SHA-256` repos, and untrusted allowlists can hide real leaks. |
+| **Opportunities** | Pair Sharbh's shared pure-Rust linear-time matcher with optional `MIT` `gitleaks` `Interop` inside `srx-sandbox` and hash-agnostic suppression receipts. |
+| **Threats** | License confusion around commercial `gitleaks-action` v2+ and excluded Semgrep `p/gitleaks` (`Semgrep Rules License v1.0`) creates accidental compliance risk. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Gitleaks` CLI** | `MIT` core (`$0` software license) | Offline `git`, `dir`, and `stdin` secret scanning with `SARIF 2.1.0`. | External Go binary; no live credential verification API calls. |
+| **`gitleaks-action` v2+** | Proprietary EULA (free personal; commercial org key, `Undisclosed` price) | GitHub Actions PR scanning wrapper. | Excluded from Sharbh core due to commercial multi-repo EULA. |
+| **Semgrep `p/gitleaks`** | `Semgrep Rules License v1.0` (excluded) | Ported ruleset for Semgrep engines. | License bars use by rival developer tools; strictly excluded. |
+| **`Sharbh` shared matcher** | `MIT` (`$0` core software) | Zero-subprocess pure-Rust secret scan across all six surfaces and telemetry sinks. | Exact throughput parity vs. Go `RE2` remains `Unmeasured`. |
+
+* **Compliance and TCO note:** Core `gitleaks` CLI is free (`MIT`); multi-repo `gitleaks-action` v2+ commercial pricing is `Undisclosed` in the dossier. Exact speed parity vs. Sharbh's Rust matcher remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Local Developer (Pre-Commit):** Scans staged changes and local folders offline with `gitleaks dir --redact` before pushing commits.
+* **Security / AppSec Engineer:** Audits Git commit history (`gitleaks git`) and customizes detectors in `.gitleaks.toml`.
+* **Compliance Reviewer:** Separates `MIT` core CLI usage from proprietary `gitleaks-action` v2+ and excluded Semgrep `p/gitleaks` packs.
+* **Switching costs:** Low for `.gitleaks.toml` regex rules (read-only import) and `SARIF 2.1.0` pipelines; moderate when migrating legacy `SHA-1` `.gitleaksignore` files to hash-agnostic digests.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Gitleaks` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Altered repository rules or wrapper impersonates official `MIT` `gitleaks` binary. | Verify user-installed `gitleaks` via `srx doctor` and isolate out-of-process execution. |
+| **Tampering** | Untrusted `.gitleaksignore` or inline `gitleaks:allow` suppresses real credentials silently. | Mark repository allowlists as `TrustRank::RepoUnverified` and emit audit warnings on every skip. |
+| **Repudiation** | Legacy `SHA-1` `.gitleaksignore` fingerprints lose provenance on Git 3.0 `SHA-256` migrations. | Anchor Sharbh suppression receipts to normalized rule IDs and keyed content digests. |
+| **Information Disclosure** | Omitting `--redact` leaks raw matched secret bytes into terminal logs or `SARIF` reports. | Always invoke `--redact` and block raw secret bytes from logs, `SARIF` snippets, and telemetry. |
+| **Denial of Service** | Adversarial diffs trigger backtracking regex stalls in naive matchers. | Use Go `RE2` (when invoking `gitleaks`) and Sharbh's linear-time Rust matcher natively. |
+| **Elevation of Privilege** | Commercial wrapper or third-party CI action executes with elevated repository token scope. | Exclude `gitleaks-action` v2+ and run only optional offline `MIT` CLI scans in `srx-sandbox`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Real secret masked by untrusted `gitleaks:allow`** | High | Medium | `TrustRank::RepoUnverified` warning count | Never skip findings silently; require explicit trusted suppression receipts. |
+| **Git 3.0 `SHA-256` breaks `.gitleaksignore` matches** | Medium | Medium | Sudden duplicate alerts after hash migration | Re-anchor suppressions to rule IDs and keyed content digests. |
+| **Raw credential printed in stdout or `SARIF`** | High | Low | Secret-redaction sink test | Enforce `--redact` and run Sharbh's shared redactor on all output sinks. |
+| **Non-`MIT` rule pack or action enters release** | High | Low | Cargo/archive license audit | Block `gitleaks-action` v2+ and Semgrep `p/gitleaks` from core Sharbh archives. |
+| **Go `gitleaks` binary absent on host** | Low | Medium | `srx doctor` `PATH` check | Continue with Sharbh's native shared pure-Rust linear-time secret matcher. |
 
 ---
 

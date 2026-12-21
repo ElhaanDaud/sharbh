@@ -46,6 +46,10 @@
 * **Continuous batching and templates:** Shares context memory across `--parallel` slots and applies embedded `GGUF` Jinja templates when started with `--jinja`.
 * **`GGUF` quantization family:** Supports Q4 through Q8, K-quants, and IQ-quants so developers fit large weights inside bounded laptop RAM or VRAM.
 * **Strict loopback posture:** Operates offline with no outbound network access once `GGUF` model weights reside on local storage.
+* **CLI and quantization suite:** Pairs `llama-cli` for prompt runs and `llama-quantize` for offline `GGUF` compression next to `llama-server`.
+* **Context and GPU offload tuning:** Uses `--ctx-size` (`0` reads metadata) and `--n-gpu-layers` (`auto` or `all`) to fit RAM or VRAM limits.
+* **Speculative draft decoding:** Accepts `--model-draft` to pair a small draft `GGUF` file with a larger target model.
+* **Supervised `LlmTransport` facade:** Connects to Sharbh over `127.0.0.1:8080` through `LlmTransport` while `ResourceLeaseBroker` governs idle slots inside `Airgap-Local` mode.
 
 ```mermaid
 flowchart LR
@@ -101,6 +105,64 @@ flowchart LR
 * **LAN exposure hazard:** Passing `--host 0.0.0.0` exposes unauthenticated local inference across untrusted networks.
 * **VRAM OOM contention (pain point):** Unmanaged `llama-server` slots compete directly with Rust builds and headless browsers for unified memory.
 * **Binary packaging policy:** Sharbh keeps `llama-server` outside its core `MIT` Rust release archive to avoid shipping platform-specific CUDA/Vulkan/Metal C++ binaries.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `MIT` C/C++ runtime with `139,924` stars (`v1.2.0`), day-zero `GGUF` coverage, `Metal`/`CUDA`/`Vulkan`/`ROCm`/`SYCL`/SIMD backends, `GBNF`/`llguidance` samplers, and offline `llama-server`. |
+| **Weaknesses** | C/C++ `ggml` memory-corruption exposure on untrusted `GGUF` files, platform-specific GPU binary weight, and no built-in cross-process VRAM lease broker. |
+| **Opportunities** | Supervise user-installed `llama-server` out-of-process behind `LlmTransport` and `ResourceLeaseBroker` for crash-isolated `Airgap-Local` inference across consumer hardware. |
+| **Threats** | Native Rust stacks such as `mistral.rs` narrow the deployment gap on standard models, while OS OOM kills degrade local IDE responsiveness under unmanaged slot growth. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`llama.cpp` (`llama-server`)** | `MIT` (`$0` software license) | Broadest day-zero `GGUF` compatibility across consumer GPUs and CPUs. | External C/C++ binary management; `Unmeasured` VRAM contention vs. `mistral.rs`. |
+| **`Ollama`** | `MIT` (`$0` software license) | Zero-friction `Modelfile` registry UX wrapping `llama.cpp` and `MLX`. | Extra Go daemon layer outside Sharbh memory governance. |
+| **`mistral.rs`** | Permissive Rust OSS (`$0` software) | Default embedded pure-Rust inference inside Sharbh without C++ FFI. | Newer model architectures may lag `llama.cpp` day-zero `GGUF` support. |
+| **`vLLM`** | `Apache-2.0` (`$0` software license) | Multi-GPU team cluster throughput (`PagedAttention`, `FP8`, `NCCL`). | Heavy Python/CUDA stack unsuitable for solo offline laptops. |
+
+* **Hardware and energy TCO:** Exact tokens per watt and RAM-pressure latency versus `mistral.rs` remain `Unmeasured` inside Sharbh CI. Users pay only for local hardware and storage (`$0` per-token API fees).
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Offline Solo Developer:** Runs quantized `GGUF` models locally inside `Airgap-Local` mode with zero cloud egress and strict `127.0.0.1` loopback binding.
+* **Early-Adopter ML Engineer:** Tests new open-weight releases on day zero via `llama-quantize` and `--grammar-file` before other runtimes add kernels.
+* **ADE Systems Integrator:** Routes Sharbh `srx-llm` traffic to `llama-server` through `LlmTransport` without C/C++ FFI linkage inside `srxd`.
+* **Switching costs:** Low on Sharbh because `LlmTransport` abstracts `/v1/chat/completions` and `/v1/embeddings`; moderate for custom `GBNF` scripts or model-specific `--jinja` templates.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `llama.cpp` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Local process binds `127.0.0.1:8080` ahead of `llama-server` or impersonates the endpoint. | `srx-llm` spawns supervised child processes on explicit loopback ports and validates `/v1/models` readiness. |
+| **Tampering** | Malicious `GGUF` metadata corrupts C/C++ `ggml` parsers or alters output templates. | Run `llama-server` out-of-process inside `srx-sandbox` with zero FFI linkage into `srxd`. |
+| **Repudiation** | Unlogged prompt calls obscure which local model produced an automated patch. | Record local model ID, endpoint hash, and slot parameters in `srx-llm` execution logs. |
+| **Information Disclosure** | `--host 0.0.0.0` exposes unauthenticated inference endpoints to local networks. | Reject non-loopback `--host` defaults in `srx doctor` and enforce `Airgap-Local` loopback checks. |
+| **Denial of Service** | Unbounded `--parallel` slots or `--ctx-size` allocations trigger OS OOM kills during builds. | `ResourceLeaseBroker` caps active slots and unloads idle processes before heavy build tasks. |
+| **Elevation of Privilege** | Memory-corruption bug in C/C++ tensor parsing executes arbitrary code in the host process. | Process isolation keeps crash and exploit blast radius outside `srxd`, `srx-pty`, and `srx-ui`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **`llama-server` segfault on malformed `GGUF`** | High | Low | Child exit code monitor in `srx-llm` | Crash-isolate out-of-process; surface diagnostic error and fall back to `mistral.rs` or explicit user prompt. |
+| **VRAM OOM during parallel `cargo check`** | High | Medium | `ResourceLeaseBroker` memory-pressure probe | Cap `--parallel` slots and unload idle weights before builds or browser QA tasks. |
+| **Malformed JSON tool call from template mismatch** | Medium | Medium | Sampler schema validation failure | Enable `--jinja` with `GBNF` or `llguidance` grammar constraints inside the decode loop. |
+| **Accidental `0.0.0.0` LAN bind** | High | Low | `srx doctor` socket-bind audit | Warn and refuse managed launch with non-loopback `--host` values. |
+| **Missing user-installed `llama-server` binary** | Low | Medium | `srx doctor` `PATH` check | Report optional `Interop` absence cleanly and keep native `mistral.rs` available. |
 
 ---
 
