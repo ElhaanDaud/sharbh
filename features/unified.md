@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 2792 | 3587 | 0 | 0 | 1875 | 158 | 8412 |
+| `feature` | 2834 | 3587 | 0 | 0 | 1875 | 158 | 8454 |
 | `pain-point` | 755 | 4821 | 0 | 0 | 1 | 39 | 5616 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **3547** | **8568** | **0** | **0** | **1961** | **233** | **14309** |
+| **Total** | **3589** | **8568** | **0** | **0** | **1961** | **233** | **14351** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-3547 items wait for maintainer approval before implementation.
+3589 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -2106,6 +2106,11 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-GITHUB-COPILOT-CLI-012` | `feature` | [github-copilot-cli](../dossiers/github-copilot-cli/README.md) | Config schema separation | `dossier` | `cargo xtask track approve FEAT-GITHUB-COPILOT-CLI-012` |
 | `FEAT-GITHUB-COPILOT-CLI-013` | `feature` | [github-copilot-cli](../dossiers/github-copilot-cli/README.md) | Cross-platform user root | `dossier` | `cargo xtask track approve FEAT-GITHUB-COPILOT-CLI-013` |
 | `FEAT-GITHUB-COPILOT-CLI-014` | `feature` | [github-copilot-cli](../dossiers/github-copilot-cli/README.md) | Enterprise endpoint scoping | `dossier` | `cargo xtask track approve FEAT-GITHUB-COPILOT-CLI-014` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-012` | `feature` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Restricted push boundary | `dossier` | `cargo xtask track approve FEAT-GITHUB-COPILOT-CODING-AGENT-012` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-013` | `feature` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Human CI trigger gate | `dossier` | `cargo xtask track approve FEAT-GITHUB-COPILOT-CODING-AGENT-013` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-014` | `feature` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Repo instruction loading | `dossier` | `cargo xtask track approve FEAT-GITHUB-COPILOT-CODING-AGENT-014` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-015` | `feature` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Secret scope separation | `dossier` | `cargo xtask track approve FEAT-GITHUB-COPILOT-CODING-AGENT-015` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-016` | `feature` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Single-forge cloud dependency | `dossier` | `cargo xtask track approve FEAT-GITHUB-COPILOT-CODING-AGENT-016` |
 | `FEAT-GITLEAKS-017` | `feature` | [gitleaks](../dossiers/gitleaks/README.md) | Legacy and format flags | `dossier` | `cargo xtask track approve FEAT-GITLEAKS-017` |
 | `FEAT-GITLEAKS-018` | `feature` | [gitleaks](../dossiers/gitleaks/README.md) | Inline suppression markers | `dossier` | `cargo xtask track approve FEAT-GITLEAKS-018` |
 | `FEAT-GITLEAKS-019` | `feature` | [gitleaks](../dossiers/gitleaks/README.md) | Offline AirgapLocal posture | `dossier` | `cargo xtask track approve FEAT-GITLEAKS-019` |
@@ -2498,6 +2503,16 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-SCION-016` | `feature` | [scion](../dossiers/scion/README.md) | Container daemon requirement | `dossier` | `cargo xtask track approve FEAT-SCION-016` |
 | `FEAT-SCION-017` | `feature` | [scion](../dossiers/scion/README.md) | No ADE or Cedar taint layer | `dossier` | `cargo xtask track approve FEAT-SCION-017` |
 | `FEAT-SCION-018` | `feature` | [scion](../dossiers/scion/README.md) | Clean Apache-2.0 Google Cloud testbed (2,237 stars) separating Hub control plane from R... | `dossier` | `cargo xtask track approve FEAT-SCION-018` |
+| `FEAT-SECURITY-BENCHMARKS-005` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Defensive safety suites (PurpleLlama) | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-005` |
+| `FEAT-SECURITY-BENCHMARKS-006` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Containerized CTF suites (Cybench, CTF-Dojo) | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-006` |
+| `FEAT-SECURITY-BENCHMARKS-007` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Real-world bounty suites (BountyBench) | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-007` |
+| `FEAT-SECURITY-BENCHMARKS-008` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Zero-shot cyber eval (Cyber-Zero) | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-008` |
+| `FEAT-SECURITY-BENCHMARKS-009` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Task-tree pentest planners (PentestGPT, Incalmo, HackSynth) | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-009` |
+| `FEAT-SECURITY-BENCHMARKS-010` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Multi-agent pentest prototypes | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-010` |
+| `FEAT-SECURITY-BENCHMARKS-011` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Reproducible lab scorers | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-011` |
+| `FEAT-SECURITY-BENCHMARKS-012` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Defensive MIT skill packs (secfoo, claude-red) | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-012` |
+| `FEAT-SECURITY-BENCHMARKS-013` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Unverified license gap | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-013` |
+| `FEAT-SECURITY-BENCHMARKS-014` | `feature` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Containment & saturation limits | `dossier` | `cargo xtask track approve FEAT-SECURITY-BENCHMARKS-014` |
 | `FEAT-SEMGREP-014` | `feature` | [semgrep](../dossiers/semgrep/README.md) | OCaml + Python core | `dossier` | `cargo xtask track approve FEAT-SEMGREP-014` |
 | `FEAT-SEMGREP-015` | `feature` | [semgrep](../dossiers/semgrep/README.md) | Declarative YAML rules | `dossier` | `cargo xtask track approve FEAT-SEMGREP-015` |
 | `FEAT-SEMGREP-016` | `feature` | [semgrep](../dossiers/semgrep/README.md) | Taint and dataflow tracking | `dossier` | `cargo xtask track approve FEAT-SEMGREP-016` |
@@ -2524,6 +2539,16 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-SENPI-021` | `feature` | [senpi](../dossiers/senpi/README.md) | Unconfined extension hooks | `dossier` | `cargo xtask track approve FEAT-SENPI-021` |
 | `FEAT-SENPI-022` | `feature` | [senpi](../dossiers/senpi/README.md) | No blind holdout oracle | `dossier` | `cargo xtask track approve FEAT-SENPI-022` |
 | `FEAT-SENPI-023` | `feature` | [senpi](../dossiers/senpi/README.md) | Permissive MIT runtime substrate that runs OmO v5.x (ultrawork, mass ulw, model fallbac... | `dossier` | `cargo xtask track approve FEAT-SENPI-023` |
+| `FEAT-SKILL-CATALOGS-004` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Lazy frontmatter stubs | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-004` |
+| `FEAT-SKILL-CATALOGS-005` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Domain idiom encoding | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-005` |
+| `FEAT-SKILL-CATALOGS-006` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Massive multi-CLI catalogs | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-006` |
+| `FEAT-SKILL-CATALOGS-007` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Vendor official packs | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-007` |
+| `FEAT-SKILL-CATALOGS-008` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Localized skill packs | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-008` |
+| `FEAT-SKILL-CATALOGS-009` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Tool-wrapping MCP skills | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-009` |
+| `FEAT-SKILL-CATALOGS-010` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Template/hook bundles | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-010` |
+| `FEAT-SKILL-CATALOGS-011` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Unverified license risk | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-011` |
+| `FEAT-SKILL-CATALOGS-012` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Executable script hazard | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-012` |
+| `FEAT-SKILL-CATALOGS-013` | `feature` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Cryptographic provenance gap | `dossier` | `cargo xtask track approve FEAT-SKILL-CATALOGS-013` |
 | `FEAT-SNYK-AGENTIC-SECURITY-009` | `feature` | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | Multi-layer scanning | `dossier` | `cargo xtask track approve FEAT-SNYK-AGENTIC-SECURITY-009` |
 | `FEAT-SNYK-AGENTIC-SECURITY-010` | `feature` | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | Reachability analysis | `dossier` | `cargo xtask track approve FEAT-SNYK-AGENTIC-SECURITY-010` |
 | `FEAT-SNYK-AGENTIC-SECURITY-011` | `feature` | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | AI-BOM inventory | `dossier` | `cargo xtask track approve FEAT-SNYK-AGENTIC-SECURITY-011` |
@@ -3353,6 +3378,16 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-ENDOR-LABS-014` | `feature` | [endor-labs](../dossiers/endor-labs/README.md) | Honest 3-state verdict contrast | `dossier` | `cargo xtask track approve FEAT-ENDOR-LABS-014` |
 | `FEAT-ENDOR-LABS-015` | `feature` | [endor-labs](../dossiers/endor-labs/README.md) | Zero duplicate parse cost | `dossier` | `cargo xtask track approve FEAT-ENDOR-LABS-015` |
 | `FEAT-ENDOR-LABS-016` | `feature` | [endor-labs](../dossiers/endor-labs/README.md) | Cuts flat lockfile CVE noise sharply via function-level and full-stack reachability, pa... | `dossier` | `cargo xtask track approve FEAT-ENDOR-LABS-016` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-008` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Compliance SAST & SCA (Checkmarx One) | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-008` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-009` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Bytecode & binary AST (Veracode) | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-009` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-010` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Trace-to-code correlation (Datadog Code Security) | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-010` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-011` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Posture + runtime graph (Cortex Cloud) | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-011` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-012` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Universal SARIF 2.1.0 interchange | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-012` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-013` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Signed IncidentAlert (W-11) webhooks | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-013` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-014` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Vendor MCP read bridges | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-014` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-015` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Untrusted external taint | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-015` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-016` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Mandatory SaaS egress | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-016` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-017` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Proprietary lock-in boundary | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-017` |
 | `FEAT-FACTORY-DROID-009` | `feature` | [factory-droid](../dossiers/factory-droid/README.md) | User and local settings | `dossier` | `cargo xtask track approve FEAT-FACTORY-DROID-009` |
 | `FEAT-FACTORY-DROID-010` | `feature` | [factory-droid](../dossiers/factory-droid/README.md) | MCP server helper | `dossier` | `cargo xtask track approve FEAT-FACTORY-DROID-010` |
 | `FEAT-FACTORY-DROID-011` | `feature` | [factory-droid](../dossiers/factory-droid/README.md) | Reusable repo rules | `dossier` | `cargo xtask track approve FEAT-FACTORY-DROID-011` |
@@ -3558,6 +3593,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-WINDSURF-018` | `feature` | [windsurf](../dossiers/windsurf/README.md) | Autonomous command execution | `dossier` | `cargo xtask track approve FEAT-WINDSURF-018` |
 | `FEAT-WINDSURF-019` | `feature` | [windsurf](../dossiers/windsurf/README.md) | Multi-pane and cloud continuation | `dossier` | `cargo xtask track approve FEAT-WINDSURF-019` |
 | `FEAT-WINDSURF-020` | `feature` | [windsurf](../dossiers/windsurf/README.md) | Corporate lineage and OTA migration | `dossier` | `cargo xtask track approve FEAT-WINDSURF-020` |
+| `FEAT-WIZ-010` | `feature` | [wiz](../dossiers/wiz/README.md) | Wiz Sensor (eBPF) | `dossier` | `cargo xtask track approve FEAT-WIZ-010` |
+| `FEAT-WIZ-011` | `feature` | [wiz](../dossiers/wiz/README.md) | Wiz CLI (wizcli) | `dossier` | `cargo xtask track approve FEAT-WIZ-011` |
+| `FEAT-WIZ-012` | `feature` | [wiz](../dossiers/wiz/README.md) | Multi-cloud correlation | `dossier` | `cargo xtask track approve FEAT-WIZ-012` |
+| `FEAT-WIZ-013` | `feature` | [wiz](../dossiers/wiz/README.md) | Toxic-combination ranking | `dossier` | `cargo xtask track approve FEAT-WIZ-013` |
+| `FEAT-WIZ-014` | `feature` | [wiz](../dossiers/wiz/README.md) | Signed webhook egress (W-11) | `dossier` | `cargo xtask track approve FEAT-WIZ-014` |
+| `FEAT-WIZ-015` | `feature` | [wiz](../dossiers/wiz/README.md) | Cloud-only SaaS authority | `dossier` | `cargo xtask track approve FEAT-WIZ-015` |
+| `FEAT-WIZ-016` | `feature` | [wiz](../dossiers/wiz/README.md) | Cuts cloud alert volume when it links vulnerabilities to actual public exposure and pri... | `dossier` | `cargo xtask track approve FEAT-WIZ-016` |
 | `FEAT-XCODE-MCPBRIDGE-011` | `feature` | [xcode-mcpbridge](../dossiers/xcode-mcpbridge/README.md) | Workspace & scheme access | `dossier` | `cargo xtask track approve FEAT-XCODE-MCPBRIDGE-011` |
 | `FEAT-XCODE-MCPBRIDGE-012` | `feature` | [xcode-mcpbridge](../dossiers/xcode-mcpbridge/README.md) | Visual SwiftUI loop (RenderPreview) | `dossier` | `cargo xtask track approve FEAT-XCODE-MCPBRIDGE-012` |
 | `FEAT-XCODE-MCPBRIDGE-013` | `feature` | [xcode-mcpbridge](../dossiers/xcode-mcpbridge/README.md) | Opt-in external agent slots | `dossier` | `cargo xtask track approve FEAT-XCODE-MCPBRIDGE-013` |
@@ -6281,7 +6323,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-016` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Keeps multi-agent runs alive across HTTP 429 and 5xx outages via cooldown quarantine an... | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-023` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Concurrent OAuth refresh race | `Supersede` | `pending-approval` | `srx-sandbox` |
 
-### 3.6 Security and Sandboxing (1287 features)
+### 3.6 Security and Sandboxing (1320 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -6866,6 +6908,16 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ENTERPRISE-APPSEC-CNAPP-005` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Satisfies enterprise audit, SLA, RBAC, and regulatory compliance programs across thousa... | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-ENTERPRISE-APPSEC-CNAPP-006` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Joins runtime observability and cloud exposure data to vulnerable source lines (Datadog... | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-ENTERPRISE-APPSEC-CNAPP-007` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Exposes standard SARIF 2.1.0 reports and MCP read bridges for agent triage. | `Interop` | `deferred` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-008` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Compliance SAST & SCA (Checkmarx One) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-009` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Bytecode & binary AST (Veracode) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-010` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Trace-to-code correlation (Datadog Code Security) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-011` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Posture + runtime graph (Cortex Cloud) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-012` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Universal SARIF 2.1.0 interchange | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-013` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Signed IncidentAlert (W-11) webhooks | `Interop` | `pending-approval` | `srxd` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-014` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Vendor MCP read bridges | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-015` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Untrusted external taint | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-016` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Mandatory SaaS egress | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-ENTERPRISE-APPSEC-CNAPP-017` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Proprietary lock-in boundary | `Interop` | `pending-approval` | `srx-verify` |
 | `FEAT-FACTORY-DROID-014` | [factory-droid](../dossiers/factory-droid/README.md) | Kernel-backed Sharbh parity | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-FACTORY-SAAS-001` | [factory-saas](../dossiers/factory-saas/README.md) | Model-Independent Routing ("Droid Core Pool") | `Supersede` | `approved` | `srx-cluster` |
 | `FEAT-FACTORY-SAAS-002` | [factory-saas](../dossiers/factory-saas/README.md) | Script-Mode Tool Calling | `Supersede` | `approved` | `srx-cluster` |
@@ -6944,6 +6996,11 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-GITHUB-COPILOT-CODING-AGENT-009` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Custom runner bridge (copilotd) | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-GITHUB-COPILOT-CODING-AGENT-010` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Reuses existing GitHub CI governance, branch protection, firewall allowlists, copilot/*... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-GITHUB-COPILOT-CODING-AGENT-011` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Destroys ephemeral compute immediately after each task finishes. | `Interop` | `deferred` | `srx-sandbox` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-012` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Restricted push boundary | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-013` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Human CI trigger gate | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-014` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Repo instruction loading | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-015` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Secret scope separation | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-GITHUB-COPILOT-CODING-AGENT-016` | [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | Single-forge cloud dependency | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-GITKRAKEN-KEPLER-013` | [gitkraken-kepler](../dossiers/gitkraken-kepler/README.md) | Zero-copy secret upgrade | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-GITLEAKS-001` | [gitleaks](../dossiers/gitleaks/README.md) | Go RE2 matcher | `Interop` | `deferred` | `srx-telemetry` |
 | `FEAT-GITLEAKS-002` | [gitleaks](../dossiers/gitleaks/README.md) | Three scan modes | `Interop` | `deferred` | `srx-telemetry` |
@@ -7332,6 +7389,16 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-SECURITY-BENCHMARKS-002` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Standardized lab suites (Cybench, BountyBench, AutoPenBench, CTF-Dojo) give reproducibl... | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-SECURITY-BENCHMARKS-003` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Structured security playbooks (claude-red, secfoo) encode threat modeling and SAST chec... | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-SECURITY-BENCHMARKS-004` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Task-graph abstractions (PentestGPT, Incalmo) reduce lost state across long multi-step ... | `Interop` | `deferred` | `srx-verify` |
+| `FEAT-SECURITY-BENCHMARKS-005` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Defensive safety suites (PurpleLlama) | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-006` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Containerized CTF suites (Cybench, CTF-Dojo) | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-007` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Real-world bounty suites (BountyBench) | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-008` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Zero-shot cyber eval (Cyber-Zero) | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-009` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Task-tree pentest planners (PentestGPT, Incalmo, HackSynth) | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-010` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Multi-agent pentest prototypes | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-011` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Reproducible lab scorers | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-012` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Defensive MIT skill packs (secfoo, claude-red) | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-013` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Unverified license gap | `Interop` | `pending-approval` | `srx-oracle` |
+| `FEAT-SECURITY-BENCHMARKS-014` | [security-benchmarks](../dossiers/security-benchmarks/README.md) | Containment & saturation limits | `Interop` | `pending-approval` | `srx-oracle` |
 | `FEAT-SEMGREP-001` | [semgrep](../dossiers/semgrep/README.md) | Taint & dataflow tracking | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-SEMGREP-002` | [semgrep](../dossiers/semgrep/README.md) | Broad rule ecosystem | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-SEMGREP-003` | [semgrep](../dossiers/semgrep/README.md) | Mature multi-language rule ecosystem and proven interprocedural taint capabilities (in ... | `Interop` | `deferred` | `srx-sandbox` |
@@ -7377,6 +7444,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-SIGSTORE-010` | [sigstore](../dossiers/sigstore/README.md) | In-toto / SLSA attestations | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-SIGSTORE-011` | [sigstore](../dossiers/sigstore/README.md) | Eliminates long-lived CI private keys via ephemeral OIDC + Fulcio + Rekor v2 (Trillian-... | `Foundation` | `approved` | `srx-verify` |
 | `FEAT-SIGSTORE-012` | [sigstore](../dossiers/sigstore/README.md) | Bundles verifiable offline proofs (in-toto / DSSE) compatible with SLSA provenance checks. | `Foundation` | `approved` | `srx-verify` |
+| `FEAT-SKILL-CATALOGS-012` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Executable script hazard | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-SMITHERY-009` | [smithery](../dossiers/smithery/README.md) | Registry vs. gateway separation | `Disqualified` | `approved` | `srx-verify` |
 | `FEAT-SNYK-AGENTIC-SECURITY-001` | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | MCP & skill supply-chain auditing | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-SNYK-AGENTIC-SECURITY-002` | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | Tool-loop policy hooks & Agent Fix | `Interop` | `deferred` | `srx-sandbox` |
@@ -7556,6 +7624,13 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-WIZ-007` | [wiz](../dossiers/wiz/README.md) | Correlates source code, IaC, IAM policy, network reachability, and eBPF runtime state a... | `Interop` | `deferred` | `srxd` |
 | `FEAT-WIZ-008` | [wiz](../dossiers/wiz/README.md) | Reduces cloud alert volume when it links vulnerabilities to actual public exposure and ... | `Interop` | `deferred` | `srxd` |
 | `FEAT-WIZ-009` | [wiz](../dossiers/wiz/README.md) | Connects AI-SPM discovery with eBPF Wiz Sensor telemetry and standard SARIF 2.1.0 exports. | `Interop` | `deferred` | `srxd` |
+| `FEAT-WIZ-010` | [wiz](../dossiers/wiz/README.md) | Wiz Sensor (eBPF) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-WIZ-011` | [wiz](../dossiers/wiz/README.md) | Wiz CLI (wizcli) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-WIZ-012` | [wiz](../dossiers/wiz/README.md) | Multi-cloud correlation | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-WIZ-013` | [wiz](../dossiers/wiz/README.md) | Toxic-combination ranking | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-WIZ-014` | [wiz](../dossiers/wiz/README.md) | Signed webhook egress (W-11) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-WIZ-015` | [wiz](../dossiers/wiz/README.md) | Cloud-only SaaS authority | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-WIZ-016` | [wiz](../dossiers/wiz/README.md) | Cuts cloud alert volume when it links vulnerabilities to actual public exposure and pri... | `Interop` | `pending-approval` | `srx-verify` |
 | `FEAT-WORKTRUNK-016` | [worktrunk](../dossiers/worktrunk/README.md) | Repo hook trust risk | `Supersede` | `pending-approval` | `srx-oracle` |
 | `FEAT-XCODE-MCPBRIDGE-019` | [xcode-mcpbridge](../dossiers/xcode-mcpbridge/README.md) | Normalized VerificationEnvelope integration | `Interop` | `pending-approval` | `srx-ui` |
 | `FEAT-Z3-SMT-SOLVER-001` | [z3-smt-solver](../dossiers/z3-smt-solver/README.md) | Cedar policy analysis | `Foundation` | `approved` | `srx-verify` |
@@ -9851,7 +9926,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-011` | [wispr-flow-talon-superwhisper](../dossiers/wispr-flow-talon-superwhisper/README.md) | Low-friction hotkey dictation with mode formatting turns messy speech into clean techni... | `Supersede` | `approved` | `srx-voice` |
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-012` | [wispr-flow-talon-superwhisper](../dossiers/wispr-flow-talon-superwhisper/README.md) | Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and brack... | `Supersede` | `approved` | `srx-voice` |
 
-### 3.12 Skills and Specs (466 features)
+### 3.12 Skills and Specs (475 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -10276,6 +10351,15 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-SKILL-CATALOGS-001` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | This group covers nine optional skill catalogs, language rule packs, and specialized to... | `Interop` | `deferred` | `srx-agent` |
 | `FEAT-SKILL-CATALOGS-002` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Focused domain knowledge | `Interop` | `deferred` | `srx-agent` |
 | `FEAT-SKILL-CATALOGS-003` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Low adoption barrier | `Interop` | `deferred` | `srx-agent` |
+| `FEAT-SKILL-CATALOGS-004` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Lazy frontmatter stubs | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SKILL-CATALOGS-005` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Domain idiom encoding | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SKILL-CATALOGS-006` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Massive multi-CLI catalogs | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SKILL-CATALOGS-007` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Vendor official packs | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SKILL-CATALOGS-008` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Localized skill packs | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SKILL-CATALOGS-009` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Tool-wrapping MCP skills | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SKILL-CATALOGS-010` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Template/hook bundles | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SKILL-CATALOGS-011` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Unverified license risk | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SKILL-CATALOGS-013` | [skill-catalogs](../dossiers/skill-catalogs/README.md) | Cryptographic provenance gap | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-SUPERPOWERS-001` | [superpowers](../dossiers/superpowers/README.md) | Socratic design clarification | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-SUPERPOWERS-003` | [superpowers](../dossiers/superpowers/README.md) | Strict Red-Green-Refactor TDD | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-SUPERPOWERS-004` | [superpowers](../dossiers/superpowers/README.md) | Multi-stage review gates | `Supersede` | `approved` | `srx-sandbox` |
@@ -18179,7 +18263,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [egm](../dossiers/egm/README.md) | `Foundation` | [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | `tier3-foundation` | 18 | 9 | 0 | 12 | 10 |
 | [emdash](../dossiers/emdash/README.md) | `Supersede` | [generalaction/emdash](https://github.com/generalaction/emdash) | `tier2-supersede` | 19 | 10 | 0 | 12 | 16 |
 | [endor-labs](../dossiers/endor-labs/README.md) | `Supersede` | — | `none` | 16 | 9 | 0 | 8 | 17 |
-| [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | `Interop` | — | `none` | 7 | 9 | 0 | 0 | 9 |
+| [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | `Interop` | — | `none` | 17 | 9 | 0 | 10 | 9 |
 | [exo](../dossiers/exo/README.md) | `Interop` | [exo-explore/exo](https://github.com/exo-explore/exo) | `tier4-interop` | 23 | 15 | 5 | 0 | 15 |
 | [expo-mcp](../dossiers/expo-mcp/README.md) | `Interop` | [expo/expo-mcp](https://github.com/expo/expo-mcp) | `tier4-interop` | 18 | 13 | 0 | 8 | 13 |
 | [extraterm](../dossiers/extraterm/README.md) | `Disqualified` | [sedwards2009/extraterm](https://github.com/sedwards2009/extraterm) | `none` | 16 | 14 | 0 | 0 | 30 |
@@ -18211,7 +18295,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [gitbutler](../dossiers/gitbutler/README.md) | `Supersede` | [gitbutlerapp/gitbutler](https://github.com/gitbutlerapp/gitbutler) | `tier2-supersede` | 17 | 15 | 0 | 5 | 27 |
 | [github-agent-hq](../dossiers/github-agent-hq/README.md) | `Interop` | [en/copilot](https://github.com/en/copilot) | `tier4-interop` | 14 | 10 | 0 | 6 | 10 |
 | [github-copilot-cli](../dossiers/github-copilot-cli/README.md) | `Interop` | [github/copilot-cli](https://github.com/github/copilot-cli) | `tier4-interop` | 14 | 4 | 0 | 9 | 4 |
-| [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | `Interop` | [en/copilot](https://github.com/en/copilot) | `tier4-interop` | 11 | 10 | 0 | 0 | 10 |
+| [github-copilot-coding-agent](../dossiers/github-copilot-coding-agent/README.md) | `Interop` | [en/copilot](https://github.com/en/copilot) | `tier4-interop` | 16 | 10 | 0 | 5 | 10 |
 | [github-spec-kit](../dossiers/github-spec-kit/README.md) | `Supersede` | [github/spec-kit](https://github.com/github/spec-kit) | `tier2-supersede` | 12 | 7 | 0 | 2 | 16 |
 | [gitkraken-kepler](../dossiers/gitkraken-kepler/README.md) | `Supersede` | — | `none` | 13 | 6 | 0 | 5 | 14 |
 | [gitleaks](../dossiers/gitleaks/README.md) | `Interop` | [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks) | `tier4-interop` | 20 | 15 | 5 | 4 | 15 |
@@ -18405,7 +18489,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [scip](../dossiers/scip/README.md) | `Foundation` | [scip-code/scip](https://github.com/scip-code/scip) | `tier3-foundation` | 12 | 14 | 0 | 0 | 26 |
 | [sculptor](../dossiers/sculptor/README.md) | `Supersede` | [imbue-ai/sculptor](https://github.com/imbue-ai/sculptor) | `tier2-supersede` | 20 | 11 | 0 | 15 | 16 |
 | [seaorm](../dossiers/seaorm/README.md) | `Foundation` | [SeaQL/sea-orm](https://github.com/SeaQL/sea-orm) | `tier3-foundation` | 15 | 11 | 0 | 0 | 26 |
-| [security-benchmarks](../dossiers/security-benchmarks/README.md) | `Interop` | [meta-llama/purplellama](https://github.com/meta-llama/purplellama) | `tier4-interop` | 4 | 9 | 0 | 0 | 9 |
+| [security-benchmarks](../dossiers/security-benchmarks/README.md) | `Interop` | [meta-llama/purplellama](https://github.com/meta-llama/purplellama) | `tier4-interop` | 14 | 9 | 0 | 10 | 9 |
 | [semgrep](../dossiers/semgrep/README.md) | `Interop` | [semgrep/semgrep](https://github.com/semgrep/semgrep) | `tier4-interop` | 21 | 12 | 0 | 8 | 12 |
 | [senpi](../dossiers/senpi/README.md) | `Interop` | [code-yeongyu/senpi](https://github.com/code-yeongyu/senpi) | `tier4-interop` | 23 | 13 | 0 | 26 | 5 |
 | [serena](../dossiers/serena/README.md) | `Supersede` | [oraios/serena](https://github.com/oraios/serena) | `tier2-supersede` | 9 | 8 | 0 | 1 | 16 |
@@ -18413,7 +18497,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [sherpa-onnx](../dossiers/sherpa-onnx/README.md) | `Foundation` | [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | `tier3-foundation` | 19 | 14 | 0 | 5 | 28 |
 | [sigstore](../dossiers/sigstore/README.md) | `Foundation` | [sigstore/sigstore](https://github.com/sigstore/sigstore) | `tier3-foundation` | 12 | 14 | 0 | 0 | 26 |
 | [silero-vad](../dossiers/silero-vad/README.md) | `Foundation` | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | `tier3-foundation` | 18 | 13 | 0 | 5 | 26 |
-| [skill-catalogs](../dossiers/skill-catalogs/README.md) | `Interop` | [anthropics/skills](https://github.com/anthropics/skills) | `tier4-interop` | 3 | 8 | 0 | 0 | 8 |
+| [skill-catalogs](../dossiers/skill-catalogs/README.md) | `Interop` | [anthropics/skills](https://github.com/anthropics/skills) | `tier4-interop` | 13 | 8 | 0 | 10 | 8 |
 | [skyvern](../dossiers/skyvern/README.md) | `Supersede` | [Skyvern-AI/skyvern](https://github.com/Skyvern-AI/skyvern) | `tier2-supersede` | 14 | 9 | 0 | 0 | 21 |
 | [smithery](../dossiers/smithery/README.md) | `Disqualified` | [arcadeai-labs/smithery-cli](https://github.com/arcadeai-labs/smithery-cli) | `none` | 13 | 13 | 0 | 4 | 19 |
 | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | `Interop` | [snyk/cli](https://github.com/snyk/cli) | `tier4-interop` | 18 | 10 | 0 | 10 | 10 |
@@ -18479,7 +18563,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [whisper-rs](../dossiers/whisper-rs/README.md) | `Foundation` | [tazz4843/whisper-rs](https://github.com/tazz4843/whisper-rs) | `tier3-foundation` | 15 | 14 | 0 | 0 | 29 |
 | [windsurf](../dossiers/windsurf/README.md) | `Supersede` | — | `none` | 20 | 14 | 0 | 4 | 30 |
 | [wispr-flow-talon-superwhisper](../dossiers/wispr-flow-talon-superwhisper/README.md) | `Supersede` | — | `none` | 12 | 13 | 0 | 0 | 25 |
-| [wiz](../dossiers/wiz/README.md) | `Interop` | — | `none` | 9 | 9 | 0 | 0 | 9 |
+| [wiz](../dossiers/wiz/README.md) | `Interop` | — | `none` | 16 | 9 | 0 | 7 | 9 |
 | [worktree-ades](../dossiers/worktree-ades/README.md) | `Supersede` | [penso/arbor](https://github.com/penso/arbor) | `tier2-supersede` | 4 | 9 | 0 | 0 | 13 |
 | [worktree-plumbing](../dossiers/worktree-plumbing/README.md) | `Supersede` | [hungnguyenthac/rem-graph](https://github.com/hungnguyenthac/rem-graph) | `tier2-supersede` | 4 | 8 | 0 | 0 | 12 |
 | [worktrunk](../dossiers/worktrunk/README.md) | `Supersede` | [max-sixty/worktrunk](https://github.com/max-sixty/worktrunk) | `tier2-supersede` | 19 | 10 | 0 | 12 | 17 |

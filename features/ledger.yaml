@@ -59390,7 +59390,7 @@ items:
     title: "Satisfies enterprise audit, SLA, RBAC, and regulatory compliance programs across thousa..."
     summary: "Satisfies enterprise audit, SLA, RBAC, and regulatory compliance programs across thousands of repositories."
     origin: dossier
-    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L104
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L175
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -59410,7 +59410,7 @@ items:
     title: Joins runtime observability and cloud exposure data to vulnerable source lines (Datadog...
     summary: "Joins runtime observability and cloud exposure data to vulnerable source lines (Datadog, Cortex Cloud)."
     origin: dossier
-    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L105
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L176
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -59430,7 +59430,7 @@ items:
     title: Exposes standard SARIF 2.1.0 reports and MCP read bridges for agent triage.
     summary: Exposes standard SARIF 2.1.0 reports and MCP read bridges for agent triage.
     origin: dossier
-    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L106
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L177
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -59441,6 +59441,206 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 50b81984849a8712
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-008
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Compliance SAST & SCA (Checkmarx One)
+    summary: "Runs multi-language SAST, SCA, IaC, secrets, and API checks joined inside ASPM correlation graphs."
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8acc01dd8b13f935
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-009
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Bytecode & binary AST (Veracode)
+    summary: Pairs source SCA with mature bytecode and binary static analysis for regulated releases.
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a0c4e5a66b5d64b7
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-010
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Trace-to-code correlation (Datadog Code Security)
+    summary: Links APM traces and live service telemetry directly back to vulnerable source functions.
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 960aeb24a13b061e
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-011
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Posture + runtime graph (Cortex Cloud)
+    summary: "Joins Prisma Cloud posture, runtime alerts, and code findings in one risk graph."
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 356c1333b756470a
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-012
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Universal SARIF 2.1.0 interchange
+    summary: Exports standardized OASIS SARIF 2.1.0 reports ingested offline by srx-verify local diff views.
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f9c2b87771a39911
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-013
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Signed IncidentAlert (W-11) webhooks
+    summary: Delivers HMAC- or mTLS-verified runtime alerts into srxd with strict rate limits.
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L45
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 407732f0b9b12fd3
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-014
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Vendor MCP read bridges
+    summary: Exposes read-only finding queries (such as Checkmarx MCP) behind opt-in InternetRelay and McpScopePolicy (U-05).
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 66d17a90f6b7f50a
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-015
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Untrusted external taint
+    summary: "Tags every imported SARIF, webhook, and MCP payload TrustRank::UntrustedExternal so vendor text cannot bypass Cedar."
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 637aed02099a93af
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-016
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Mandatory SaaS egress
+    summary: "Core scan engines run in vendor clouds or require tenant license pings, conflicting with AirgapLocal defaults."
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a97e8b02717390e
+  - id: FEAT-ENTERPRISE-APPSEC-CNAPP-017
+    kind: feature
+    source_slug: enterprise-appsec-cnapp
+    source_name: Enterprise AppSec & CNAPP Suites
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Proprietary lock-in boundary
+    summary: "Keeps custom query languages, score formulas, and triage databases strictly outside Sharbh's MIT core."
+    origin: dossier
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L49
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dfbc091891013df1
   - id: FEAT-EXO-001
     kind: feature
     source_slug: exo
@@ -71290,7 +71490,7 @@ items:
     title: Ephemeral Actions runner isolation
     summary: "Spawns a fresh GitHub Actions runner (ubuntu-latest, larger, self-hosted, or Windows) per task and destroys the compute instance immediately after completion."
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L41
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L43
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -71308,9 +71508,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Firewall allowlist + audit trail
-    summary: Confines outbound network traffic via configurable firewall allowlists (copilot-setup-steps.yml) and records co-authored commit attribution.
+    summary: Confines outbound network traffic via configurable firewall allowlists (.github/copilot-setup-steps.yml) and records co-authored commit attribution.
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L42
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L44
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -71330,7 +71530,7 @@ items:
     title: Existing CI governance reuse
     summary: "Inherits repository branch protections, required reviewers, CODEOWNERS, and CodeQL rules directly without external RBAC sync."
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L43
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L45
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -71350,7 +71550,7 @@ items:
     title: Draft-PR feedback loop
     summary: Posts iterative commits onto one copilot/* draft PR so human reviewers comment inline and steer follow-up revisions.
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L44
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L46
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -71370,7 +71570,7 @@ items:
     title: Custom runner bridge (copilotd)
     summary: Routes specialized jobs onto registered Linux hosts when default hosted Actions images lack GPU or internal-network access.
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L45
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L47
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -71390,7 +71590,7 @@ items:
     title: "Reuses existing GitHub CI governance, branch protection, firewall allowlists, copilot/*..."
     summary: "Reuses existing GitHub CI governance, branch protection, firewall allowlists, copilot/* draft PR restrictions, and human CI approval gates cleanly."
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L89
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L178
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -71410,7 +71610,7 @@ items:
     title: Destroys ephemeral compute immediately after each task finishes.
     summary: Destroys ephemeral compute immediately after each task finishes.
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L90
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L179
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -71421,6 +71621,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 53fb10b6ced3f028
+  - id: FEAT-GITHUB-COPILOT-CODING-AGENT-012
+    kind: feature
+    source_slug: github-copilot-coding-agent
+    source_name: GitHub Copilot Coding Agent
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Restricted push boundary
+    summary: "Blocks direct pushes to main or protected branches, enforcing draft-PR review on every task."
+    origin: dossier
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bdebf71483c67f4d
+  - id: FEAT-GITHUB-COPILOT-CODING-AGENT-013
+    kind: feature
+    source_slug: github-copilot-coding-agent
+    source_name: GitHub Copilot Coding Agent
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Human CI trigger gate
+    summary: Holds downstream Actions workflows until a maintainer clicks approval on agent-authored commits.
+    origin: dossier
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L49
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7a9dc47b7af76ac
+  - id: FEAT-GITHUB-COPILOT-CODING-AGENT-014
+    kind: feature
+    source_slug: github-copilot-coding-agent
+    source_name: GitHub Copilot Coding Agent
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Repo instruction loading
+    summary: Automatically reads .github/copilot-instructions.md and AGENTS.md during task initialization.
+    origin: dossier
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L50
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 961bc0a7afc5e506
+  - id: FEAT-GITHUB-COPILOT-CODING-AGENT-015
+    kind: feature
+    source_slug: github-copilot-coding-agent
+    source_name: GitHub Copilot Coding Agent
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Secret scope separation
+    summary: Keeps Copilot-environment secrets isolated from production deployment environments.
+    origin: dossier
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L51
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa056abd9c890cfa
+  - id: FEAT-GITHUB-COPILOT-CODING-AGENT-016
+    kind: feature
+    source_slug: github-copilot-coding-agent
+    source_name: GitHub Copilot Coding Agent
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Single-forge cloud dependency
+    summary: "Stores execution logs, issue assignments, and draft PR state exclusively inside proprietary GitHub SaaS."
+    origin: dossier
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L52
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f62afe8eb4ac6299
   - id: FEAT-GITHUB-SPEC-KIT-001
     kind: feature
     source_slug: github-spec-kit
@@ -142590,7 +142890,7 @@ items:
     title: "Standardized lab suites (Cybench, BountyBench, AutoPenBench, CTF-Dojo) give reproducibl..."
     summary: "Standardized lab suites (Cybench, BountyBench, AutoPenBench, CTF-Dojo) give reproducible baselines for security agent regression tests."
     origin: dossier
-    origin_ref: dossiers/security-benchmarks/README.md#L107
+    origin_ref: dossiers/security-benchmarks/README.md#L198
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -142610,7 +142910,7 @@ items:
     title: "Structured security playbooks (claude-red, secfoo) encode threat modeling and SAST chec..."
     summary: "Structured security playbooks (claude-red, secfoo) encode threat modeling and SAST checks in portable formats."
     origin: dossier
-    origin_ref: dossiers/security-benchmarks/README.md#L108
+    origin_ref: dossiers/security-benchmarks/README.md#L199
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -142630,7 +142930,7 @@ items:
     title: "Task-graph abstractions (PentestGPT, Incalmo) reduce lost state across long multi-step ..."
     summary: "Task-graph abstractions (PentestGPT, Incalmo) reduce lost state across long multi-step security audits."
     origin: dossier
-    origin_ref: dossiers/security-benchmarks/README.md#L109
+    origin_ref: dossiers/security-benchmarks/README.md#L200
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -142641,6 +142941,206 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 035f5d5a1a0cf940
+  - id: FEAT-SECURITY-BENCHMARKS-005
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Defensive safety suites (PurpleLlama)
+    summary: "Evaluates LLM threat detection, prompt-injection resistance, and defensive security refusal rates."
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L41
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5eb12240455125ed
+  - id: FEAT-SECURITY-BENCHMARKS-006
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Containerized CTF suites (Cybench, CTF-Dojo)"
+    summary: "Runs professional CTF tasks inside reproducible Docker compose lab targets (ICLR 2025, NeurIPS Workshop 2025)."
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L42
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2930bd9116d062a4
+  - id: FEAT-SECURITY-BENCHMARKS-007
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Real-world bounty suites (BountyBench)
+    summary: Scores both vulnerability discovery and verified exploit/patch tasks against real bugs (NeurIPS 2026).
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L43
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f0c0888ac40a3537
+  - id: FEAT-SECURITY-BENCHMARKS-008
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Zero-shot cyber eval (Cyber-Zero)
+    summary: Measures zero-shot offensive security agents across standardized cyber tasks (ICLR 2026).
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1c77a14bb3aa8320
+  - id: FEAT-SECURITY-BENCHMARKS-009
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Task-tree pentest planners (PentestGPT, Incalmo, HackSynth)"
+    summary: "Abstract multi-step or multi-host attack paths into structured graphs (USENIX Security 2024, dual planner/summarizer)."
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 91b84d0c0ab6fcf7
+  - id: FEAT-SECURITY-BENCHMARKS-010
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Multi-agent pentest prototypes
+    summary: "PentestAgent, VulnBot, Aracne, Cochise, RedTeamLLM, AutoPentester, AutoPentest, and dark-moon explore autonomous exploit/recon loops."
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 88e6c4357082bbfa
+  - id: FEAT-SECURITY-BENCHMARKS-011
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Reproducible lab scorers
+    summary: AutoPenBench and AI Pentest Benchmark compare generative agent success rates on standardized target environments.
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L47
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 21bceec56830b236
+  - id: FEAT-SECURITY-BENCHMARKS-012
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Defensive MIT skill packs (secfoo, claude-red)"
+    summary: "Curate structured design review, threat modeling, SAST/SCA, and offensive methodology SKILL.md guides (MIT)."
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L48
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dda09bf4845de830
+  - id: FEAT-SECURITY-BENCHMARKS-013
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Unverified license gap
+    summary: "18 of 20 repositories lack verified SPDX headers in harvest data, barring bundling inside MIT binaries."
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L49
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a73b32039f4d5af8
+  - id: FEAT-SECURITY-BENCHMARKS-014
+    kind: feature
+    source_slug: security-benchmarks
+    source_name: Security Benchmarks and Red-Team Harnesses
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Containment & saturation limits
+    summary: Live exploit targets require air-gapped lab networks; static CTF flags leak into training sets without blind holdouts (srx-oracle).
+    origin: dossier
+    origin_ref: dossiers/security-benchmarks/README.md#L50
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da0ec37ad63f1b1c
   - id: FEAT-SEMGREP-001
     kind: feature
     source_slug: semgrep
@@ -145090,7 +145590,7 @@ items:
     title: Focused domain knowledge
     summary: "Packs like BeautifulRust, Go Modern Guidelines, and FFmpeg Skill encode concrete idioms and machine-readable contracts."
     origin: dossier
-    origin_ref: dossiers/skill-catalogs/README.md#L94
+    origin_ref: dossiers/skill-catalogs/README.md#L186
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: deferred
@@ -145110,7 +145610,7 @@ items:
     title: Low adoption barrier
     summary: Standard SKILL.md directories transfer across many coding CLIs with minimal setup.
     origin: dossier
-    origin_ref: dossiers/skill-catalogs/README.md#L95
+    origin_ref: dossiers/skill-catalogs/README.md#L187
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: deferred
@@ -145121,6 +145621,206 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 21ae5e6caf3cb7fc
+  - id: FEAT-SKILL-CATALOGS-004
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Lazy frontmatter stubs
+    summary: Keeps idle system prompts tiny by indexing name + description metadata before loading full SKILL.md bodies on match.
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f63c91bcba78a66c
+  - id: FEAT-SKILL-CATALOGS-005
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Domain idiom encoding
+    summary: "beautifulrust (MIT, 2,364 stars) and go-modern-guidelines (Apache-2.0, 4,051 stars) teach agents tested Clippy and modern Go idioms."
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ae0c491d406b7c5a
+  - id: FEAT-SKILL-CATALOGS-006
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Massive multi-CLI catalogs
+    summary: "alirezarezvani/claude-skills (MIT, 31,448 stars) packages 410+ skills and 120+ agent roles across multiple coding CLIs."
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b48d63ce77f08eda
+  - id: FEAT-SKILL-CATALOGS-007
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Vendor official packs
+    summary: "anthropics/skills ships official skills (such as frontend-design) while google/agents-cli (Apache-2.0, 6,615 stars) targets Google Cloud agent deployment."
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 83c3d1f09bc6370a
+  - id: FEAT-SKILL-CATALOGS-008
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Localized skill packs
+    summary: "superpowers-zh (MIT, 8,753 stars) translates Superpowers into Chinese and adds 4 original skills for 26 tools."
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7d0d298aaba87269
+  - id: FEAT-SKILL-CATALOGS-009
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Tool-wrapping MCP skills
+    summary: "kajisho5/ffmpeg-skill (MIT, 17,964 stars) exposes 41 local FFmpeg tools over MCP for cuts, captions, and loudness."
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c8b20dcbfe4d6621
+  - id: FEAT-SKILL-CATALOGS-010
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Template/hook bundles
+    summary: "davila7/claude-code-templates installs pre-built commands, hooks, MCP configs, and settings."
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7bbfc594b1d9aa1b
+  - id: FEAT-SKILL-CATALOGS-011
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Unverified license risk
+    summary: "davila7/claude-code-templates, dipoleml/dipoleml-catalog (NOASSERTION), and per-folder anthropics/skills require per-file license review before reuse."
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2600a7333d5bf86c
+  - id: FEAT-SKILL-CATALOGS-012
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Executable script hazard
+    summary: Helper Python/JS/shell scripts inside community skill packs run arbitrary code unless isolated by srx-sandbox and Cedar.
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L49
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d55c468fc3ed8668
+  - id: FEAT-SKILL-CATALOGS-013
+    kind: feature
+    source_slug: skill-catalogs
+    source_name: Skill Catalogs and Domain Guideline Packs
+    verdict: Interop
+    domain: Skills and Specs
+    title: Cryptographic provenance gap
+    summary: "Git-cloned skill folders lack sigstore attestations, requiring hash pinning inside srx-skill."
+    origin: dossier
+    origin_ref: dossiers/skill-catalogs/README.md#L50
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 831f259065d832ff
   - id: FEAT-SKYVERN-001
     kind: feature
     source_slug: skyvern
@@ -168368,9 +169068,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Agentless Security Graph
-    summary: "Connects through cloud read APIs to inspect compute, IAM, network paths, and container images. Links toxic combinations into one graph without host agents."
+    summary: "Connects through cloud read APIs to inspect compute, IAM, network paths, and container images, linking toxic combinations into one graph without host agents."
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L19
+    origin_ref: dossiers/wiz/README.md#L41
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -168388,9 +169088,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Wiz Code
-    summary: "Extends cloud context into repositories, pull requests, CI pipelines, and IDEs. Ties source findings to live exposure paths in production accounts."
+    summary: "Extends cloud context into repositories, pull requests, CI pipelines, and IDEs, tying source findings to live exposure paths in production accounts."
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L20
+    origin_ref: dossiers/wiz/README.md#L42
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -168408,9 +169108,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: AI-SPM
-    summary: "Discovers shadow AI services, hosted model endpoints, model pipelines, and vector stores. Flags weak IAM access, public buckets, and sensitive data links."
+    summary: "Discovers shadow AI services, hosted model endpoints, model pipelines, and vector stores, flagging weak IAM access, public buckets, and sensitive data links."
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L21
+    origin_ref: dossiers/wiz/README.md#L43
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -168448,9 +169148,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Wiz MCP Server
-    summary: "Exposes Security Graph queries, blast-radius lookups, and remediation context to MCP clients. Lets AI code agents query cloud exposure over authenticated endpoints."
+    summary: "Exposes Security Graph queries, blast-radius lookups, and remediation context to authenticated MCP clients."
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L23
+    origin_ref: dossiers/wiz/README.md#L45
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -168490,7 +169190,7 @@ items:
     title: "Correlates source code, IaC, IAM policy, network reachability, and eBPF runtime state a..."
     summary: "Correlates source code, IaC, IAM policy, network reachability, and eBPF runtime state across AWS, Azure, GCP, and OCI."
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L85
+    origin_ref: dossiers/wiz/README.md#L177
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -168530,7 +169230,7 @@ items:
     title: Connects AI-SPM discovery with eBPF Wiz Sensor telemetry and standard SARIF 2.1.0 exports.
     summary: Connects AI-SPM discovery with eBPF Wiz Sensor telemetry and standard SARIF 2.1.0 exports.
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L87
+    origin_ref: dossiers/wiz/README.md#L179
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -168541,6 +169241,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: ddb31c415d31196d
+  - id: FEAT-WIZ-010
+    kind: feature
+    source_slug: wiz
+    source_name: Wiz
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Wiz Sensor (eBPF)
+    summary: Runs an eBPF Linux kernel probe on Kubernetes nodes and cloud hosts to validate active runtime packages and stream threat alerts to Wiz Defend.
+    origin: dossier
+    origin_ref: dossiers/wiz/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8c25983455cba29e
+  - id: FEAT-WIZ-011
+    kind: feature
+    source_slug: wiz
+    source_name: Wiz
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Wiz CLI (wizcli)
+    summary: "Scans container images, IaC templates, directories, and secrets before deploy, emitting SARIF 2.1.0 reports for CI gates."
+    origin: dossier
+    origin_ref: dossiers/wiz/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 637d9907ff3dd081
+  - id: FEAT-WIZ-012
+    kind: feature
+    source_slug: wiz
+    source_name: Wiz
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Multi-cloud correlation
+    summary: "Preserves cross-cloud visibility across AWS, Azure, GCP, and OCI post-acquisition."
+    origin: dossier
+    origin_ref: dossiers/wiz/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c7e8b343fec07837
+  - id: FEAT-WIZ-013
+    kind: feature
+    source_slug: wiz
+    source_name: Wiz
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Toxic-combination ranking
+    summary: Suppresses isolated low-risk noise by prioritizing reachable vulnerabilities joined to privileged identities.
+    origin: dossier
+    origin_ref: dossiers/wiz/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c9513bb4b7802099
+  - id: FEAT-WIZ-014
+    kind: feature
+    source_slug: wiz
+    source_name: Wiz
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Signed webhook egress (W-11)
+    summary: Pushes structured IncidentAlert events toward external automation pipelines.
+    origin: dossier
+    origin_ref: dossiers/wiz/README.md#L49
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1fd66088efc102dc
+  - id: FEAT-WIZ-015
+    kind: feature
+    source_slug: wiz
+    source_name: Wiz
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Cloud-only SaaS authority
+    summary: "Keeps graph schema, correlation rules, sensor code, and Wiz Code engine strictly closed on vendor infrastructure."
+    origin: dossier
+    origin_ref: dossiers/wiz/README.md#L50
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4869a51ed64a2895
+  - id: FEAT-WIZ-016
+    kind: feature
+    source_slug: wiz
+    source_name: Wiz
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Cuts cloud alert volume when it links vulnerabilities to actual public exposure and pri...
+    summary: Cuts cloud alert volume when it links vulnerabilities to actual public exposure and privileged identities.
+    origin: dossier
+    origin_ref: dossiers/wiz/README.md#L178
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 01f975ce8ba0aea2
   - id: FEAT-WORKTREE-ADES-001
     kind: feature
     source_slug: worktree-ades
@@ -208370,7 +209210,7 @@ items:
     title: "Never requires a proprietary SaaS subscription, tenant token, or cloud upload for core ..."
     summary: "Never requires a proprietary SaaS subscription, tenant token, or cloud upload for core Sharbh security checks."
     origin: dossier
-    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L117
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L187
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -208390,7 +209230,7 @@ items:
     title: "Never bundles proprietary vendor scanners, CLI wrappers, or rule packs inside Sharbh di..."
     summary: "Never bundles proprietary vendor scanners, CLI wrappers, or rule packs inside Sharbh distributions."
     origin: dossier
-    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L118
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L188
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -208410,7 +209250,7 @@ items:
     title: Never forwards raw code snippets or secrets from AirgapLocal workspaces to vendor cloud...
     summary: Never forwards raw code snippets or secrets from AirgapLocal workspaces to vendor cloud APIs.
     origin: dossier
-    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L119
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L189
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -208430,7 +209270,7 @@ items:
     title: Never executes vendor MCP suggestions or webhook payloads without TrustRank::UntrustedE...
     summary: Never executes vendor MCP suggestions or webhook payloads without TrustRank::UntrustedExternal checks.
     origin: dossier
-    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L120
+    origin_ref: dossiers/enterprise-appsec-cnapp/README.md#L190
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -215950,7 +216790,7 @@ items:
     title: Never lock autonomous branch workflows to one proprietary forge or metered Actions pool.
     summary: Never lock autonomous branch workflows to one proprietary forge or metered Actions pool.
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L100
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -215970,7 +216810,7 @@ items:
     title: Never let untrusted issue text bypass TrustRank tagging or human CI approval gates.
     summary: Never let untrusted issue text bypass TrustRank tagging or human CI approval gates.
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L101
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -215990,7 +216830,7 @@ items:
     title: Never require cold remote VMs for quick local edits and test loops.
     summary: Never require cold remote VMs for quick local edits and test loops.
     origin: dossier
-    origin_ref: dossiers/github-copilot-coding-agent/README.md#L102
+    origin_ref: dossiers/github-copilot-coding-agent/README.md#L191
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -261890,7 +262730,7 @@ items:
     title: Unverified academic exploit scripts or copyrighted benchmark data bundled inside the co...
     summary: Unverified academic exploit scripts or copyrighted benchmark data bundled inside the core MIT binary.
     origin: dossier
-    origin_ref: dossiers/security-benchmarks/README.md#L120
+    origin_ref: dossiers/security-benchmarks/README.md#L210
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -261910,7 +262750,7 @@ items:
     title: Unscoped offensive tooling capable of active network scans without explicit lab authori...
     summary: Unscoped offensive tooling capable of active network scans without explicit lab authorization.
     origin: dossier
-    origin_ref: dossiers/security-benchmarks/README.md#L121
+    origin_ref: dossiers/security-benchmarks/README.md#L211
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -261930,7 +262770,7 @@ items:
     title: "Flag-capture scores substituted for clean, tested defensive patches."
     summary: "Flag-capture scores substituted for clean, tested defensive patches."
     origin: dossier
-    origin_ref: dossiers/security-benchmarks/README.md#L122
+    origin_ref: dossiers/security-benchmarks/README.md#L212
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -261950,7 +262790,7 @@ items:
     title: "Flaky Python runners required to run Sharbh's daily developer workflow."
     summary: "Flaky Python runners required to run Sharbh's daily developer workflow."
     origin: dossier
-    origin_ref: dossiers/security-benchmarks/README.md#L123
+    origin_ref: dossiers/security-benchmarks/README.md#L213
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -263810,7 +264650,7 @@ items:
     title: Zero unpinned auto-execution of scripts inside community skill repositories.
     summary: Zero unpinned auto-execution of scripts inside community skill repositories.
     origin: dossier
-    origin_ref: dossiers/skill-catalogs/README.md#L106
+    origin_ref: dossiers/skill-catalogs/README.md#L197
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -263830,7 +264670,7 @@ items:
     title: Zero bulk bundling of third-party catalogs inside the Sharbh core binary or MIT source ...
     summary: Zero bulk bundling of third-party catalogs inside the Sharbh core binary or MIT source tree.
     origin: dossier
-    origin_ref: dossiers/skill-catalogs/README.md#L107
+    origin_ref: dossiers/skill-catalogs/README.md#L198
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -263850,7 +264690,7 @@ items:
     title: Zero mixed-license contamination from repositories with per-file or unverified licenses.
     summary: Zero mixed-license contamination from repositories with per-file or unverified licenses.
     origin: dossier
-    origin_ref: dossiers/skill-catalogs/README.md#L108
+    origin_ref: dossiers/skill-catalogs/README.md#L199
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -263870,7 +264710,7 @@ items:
     title: Zero token waste from unconditional injection of hundreds of unrelated persona files.
     summary: Zero token waste from unconditional injection of hundreds of unrelated persona files.
     origin: dossier
-    origin_ref: dossiers/skill-catalogs/README.md#L109
+    origin_ref: dossiers/skill-catalogs/README.md#L200
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -282330,7 +283170,7 @@ items:
     title: Never bundles cloud snapshot infrastructure or proprietary SaaS agents inside srxd.
     summary: Never bundles cloud snapshot infrastructure or proprietary SaaS agents inside srxd.
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L102
+    origin_ref: dossiers/wiz/README.md#L189
     sharbh_owner: srxd
     sharbh_spec: ""
     status: approved
@@ -282350,7 +283190,7 @@ items:
     title: Never trusts external webhook alerts or SARIF 2.1.0 text fields as privileged agent ins...
     summary: Never trusts external webhook alerts or SARIF 2.1.0 text fields as privileged agent instructions.
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L103
+    origin_ref: dossiers/wiz/README.md#L190
     sharbh_owner: srxd
     sharbh_spec: ""
     status: approved
@@ -282370,7 +283210,7 @@ items:
     title: Never sends local repository secrets or raw API tokens through MCP proxy logs.
     summary: Never sends local repository secrets or raw API tokens through MCP proxy logs.
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L104
+    origin_ref: dossiers/wiz/README.md#L191
     sharbh_owner: srxd
     sharbh_spec: ""
     status: approved
@@ -282390,7 +283230,7 @@ items:
     title: Never locks solo developer checks behind enterprise cloud tenant contracts.
     summary: Never locks solo developer checks behind enterprise cloud tenant contracts.
     origin: dossier
-    origin_ref: dossiers/wiz/README.md#L105
+    origin_ref: dossiers/wiz/README.md#L192
     sharbh_owner: srxd
     sharbh_spec: ""
     status: approved
