@@ -242,6 +242,123 @@ mod unix_e2e_tests {
             "mermaid={mermaid}"
         );
 
+        // 3c. Live PLAN_LIST and PLAN_MUTATE REST routes with cycle and TV kiosk guards.
+        let (pi_head, pi_body) = http_get(port, "/api/v1/plan/items", Some(root_token)).await;
+        assert!(
+            pi_head.starts_with("HTTP/1.1 200 OK"),
+            "plan items head={pi_head} body={pi_body}"
+        );
+        assert!(pi_body.contains("t-alpha"), "body={pi_body}");
+        assert!(pi_body.contains("t-beta"), "body={pi_body}");
+
+        let (pc_head, pc_body) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            root_token,
+            r#"{"op":"create_task","key":"t-gamma","title":"Gamma task","priority":"p2","depends_on":["t-beta"]}"#,
+        )
+        .await;
+        assert!(
+            pc_head.starts_with("HTTP/1.1 200 OK"),
+            "plan create head={pc_head} body={pc_body}"
+        );
+        assert!(pc_body.contains("\"key\":\"t-gamma\""), "body={pc_body}");
+
+        let (ps_head, ps_body) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            root_token,
+            r#"{"op":"set_status","key":"t-gamma","status":"in_progress"}"#,
+        )
+        .await;
+        assert!(
+            ps_head.starts_with("HTTP/1.1 200 OK"),
+            "plan status head={ps_head} body={ps_body}"
+        );
+        assert!(
+            ps_body.contains("\"status\":\"in_progress\""),
+            "body={ps_body}"
+        );
+
+        // Reject cyclic dependency t-alpha -> t-gamma (already t-alpha -> t-beta -> t-gamma).
+        let (cyc_head, cyc_body) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            root_token,
+            r#"{"op":"add_dep","key":"t-alpha","blocker_key":"t-gamma"}"#,
+        )
+        .await;
+        assert!(
+            cyc_head.starts_with("HTTP/1.1 502 Bad Gateway"),
+            "expected cycle reject 502, got={cyc_head} body={cyc_body}"
+        );
+
+        let (rmd_head, rmd_body) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            root_token,
+            r#"{"op":"remove_dep","key":"t-gamma","blocker_key":"t-beta"}"#,
+        )
+        .await;
+        assert!(
+            rmd_head.starts_with("HTTP/1.1 200 OK"),
+            "plan remove_dep head={rmd_head} body={rmd_body}"
+        );
+
+        let (add_head, add_body) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            root_token,
+            r#"{"op":"add_dep","key":"t-gamma","blocker_key":"t-alpha"}"#,
+        )
+        .await;
+        assert!(
+            add_head.starts_with("HTTP/1.1 200 OK"),
+            "plan add_dep head={add_head} body={add_body}"
+        );
+
+        let (pg2_head, pg2_body) = http_get(port, "/api/v1/plan/graph", Some(root_token)).await;
+        assert!(
+            pg2_head.starts_with("HTTP/1.1 200 OK"),
+            "pg2 head={pg2_head}"
+        );
+        assert!(
+            pg2_body.contains("n_t_alpha --> n_t_gamma"),
+            "pg2={pg2_body}"
+        );
+
+        // Paired TV kiosk token can read /api/v1/plan/items but gets 403 on mutate.
+        let (tv_head, tv_body) = http_post(
+            port,
+            "/api/v1/pairs",
+            root_token,
+            r#"{"surface":"tv","ttl_secs":120}"#,
+        )
+        .await;
+        assert!(
+            tv_head.starts_with("HTTP/1.1 200 OK"),
+            "tv pair head={tv_head} body={tv_body}"
+        );
+        let tv_json: Value = serde_json::from_str(&tv_body).unwrap_or_else(|e| panic!("{e}"));
+        let tv_token = tv_json["ticket_code"].as_str().unwrap_or("");
+        assert!(!tv_token.is_empty(), "empty tv token: {tv_body}");
+        let (tk_get, _) = http_get(port, "/api/v1/plan/items", Some(tv_token)).await;
+        assert!(
+            tk_get.starts_with("HTTP/1.1 200 OK"),
+            "kiosk GET items={tk_get}"
+        );
+        let (tk_post, _) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            tv_token,
+            r#"{"op":"set_status","key":"t-gamma","status":"done"}"#,
+        )
+        .await;
+        assert!(
+            tk_post.starts_with("HTTP/1.1 403 Forbidden"),
+            "kiosk POST mutate={tk_post}"
+        );
+
         // 4. Worktree create, list, and card-state update.
         let (wt_head, wt_body) = http_post(
             port,

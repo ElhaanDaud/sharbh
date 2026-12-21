@@ -1012,3 +1012,38 @@ fn ff135_ff136_work_dag_planner_concurrency_attempts_and_preset_switching() {
         Err(KernelError::ConfigWeakenDenied(_))
     ));
 }
+
+#[test]
+fn apply_key_dep_edit_adds_dedups_removes_checks_digest_and_preserves_body() {
+    let raw = b"<!-- srx:plan:meta -->\r\n```toml\r\nschema_version = 1\r\nid = \"01a293eb-aab7-74c2-b52d-bb1fa1741002\"\r\nkey = \"t-beta\"\r\nkind = \"task\"\r\ntitle = \"Beta\"\r\nstatus = \"todo\"\r\npriority = \"p1\"\r\ndepends_on = [\"t-alpha\"]\r\nlabels = []\r\n```\r\n\r\n# Body preserved\r\nLine two.\r\n";
+    let digest = ContentDigest::compute(raw);
+
+    // Stale digest rejected.
+    let stale = ContentDigest([0xAAu8; 32]);
+    assert!(apply_key_dep_edit(raw, Some(stale), "t-gamma", true).is_err());
+
+    // Invalid blocker key rejected.
+    assert!(apply_key_dep_edit(raw, Some(digest), "BAD KEY", true).is_err());
+
+    // Add new blocker key and preserve CRLF + body.
+    let added = apply_key_dep_edit(raw, Some(digest), "t-gamma", true)
+        .unwrap_or_else(|e| panic!("add dep failed: {e}"));
+    let added_str = std::str::from_utf8(&added).unwrap_or("");
+    assert!(added_str.contains("\"t-alpha\""));
+    assert!(added_str.contains("\"t-gamma\""));
+    assert!(added_str.ends_with("\r\n\r\n# Body preserved\r\nLine two.\r\n"));
+
+    // Duplicate add is idempotent.
+    let deduped = apply_key_dep_edit(&added, None, "t-gamma", true)
+        .unwrap_or_else(|e| panic!("dedup add failed: {e}"));
+    let deduped_str = std::str::from_utf8(&deduped).unwrap_or("");
+    assert_eq!(deduped_str.matches("\"t-gamma\"").count(), 1);
+
+    // Remove blocker key and preserve body.
+    let removed = apply_key_dep_edit(&deduped, None, "t-alpha", false)
+        .unwrap_or_else(|e| panic!("remove dep failed: {e}"));
+    let removed_str = std::str::from_utf8(&removed).unwrap_or("");
+    assert!(!removed_str.contains("\"t-alpha\""));
+    assert!(removed_str.contains("\"t-gamma\""));
+    assert!(removed_str.ends_with("\r\n\r\n# Body preserved\r\nLine two.\r\n"));
+}

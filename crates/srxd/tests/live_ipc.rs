@@ -1706,4 +1706,214 @@ mod unix_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn live_uds_plan_list_and_mutate_with_cycle_digest_secret_and_plane_guards() {
+        use srx_proto::{PlanListResponse, PlanMutationOp, PlanMutationResponse, rpc_kind};
+
+        let state_dir = temp_dir("plm-s");
+        let work_dir = temp_dir("plm-w");
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let rt_t = Arc::clone(&rt);
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let work_dir_t = work_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            // 1. Create t-alpha and t-beta depending on t-alpha.
+            let c1: PlanMutationResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&PlanMutationOp::CreateTask {
+                            key: "t-alpha".to_owned(),
+                            title: "Alpha foundation".to_owned(),
+                            kind: None,
+                            status: None,
+                            priority: Some("p0".to_owned()),
+                            epic: None,
+                            depends_on: Vec::new(),
+                            labels: vec!["phase9".to_owned()],
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("create alpha: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode c1: {e}"));
+            assert!(c1.readme_synced);
+            assert_eq!(c1.item.key, "t-alpha");
+
+            let c2: PlanMutationResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&PlanMutationOp::CreateTask {
+                            key: "t-beta".to_owned(),
+                            title: "Beta wiring".to_owned(),
+                            kind: None,
+                            status: Some("todo".to_owned()),
+                            priority: Some("p1".to_owned()),
+                            epic: None,
+                            depends_on: vec!["t-alpha".to_owned()],
+                            labels: Vec::new(),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("create beta: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode c2: {e}"));
+            assert_eq!(c2.item.depends_on, vec!["t-alpha".to_owned()]);
+
+            // 2. PLAN_LIST returns both sorted items and zero diagnostics.
+            let list: PlanListResponse = serde_json::from_slice(
+                &client
+                    .call_raw(rpc_kind::PLAN_LIST, Vec::new())
+                    .unwrap_or_else(|e| panic!("plan list: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode list: {e}"));
+            assert_eq!(list.items.len(), 2);
+            assert!(list.diagnostics.is_empty());
+
+            // 3. Stale digest rejected.
+            let stale_err = client.call_raw(
+                rpc_kind::PLAN_MUTATE,
+                serde_json::to_vec(&PlanMutationOp::SetStatus {
+                    key: "t-alpha".to_owned(),
+                    status: "done".to_owned(),
+                    expected_blake3_hex: Some("0".repeat(64)),
+                })
+                .unwrap_or_default(),
+            );
+            assert!(stale_err.is_err(), "expected stale digest rejection");
+
+            // 4. Secret in title rejected.
+            let secret_err = client.call_raw(
+                rpc_kind::PLAN_MUTATE,
+                serde_json::to_vec(&PlanMutationOp::CreateTask {
+                    key: "t-leak".to_owned(),
+                    title: "ghp_1234567890abcdef1234567890abcdef1234".to_owned(),
+                    kind: None,
+                    status: None,
+                    priority: None,
+                    epic: None,
+                    depends_on: Vec::new(),
+                    labels: Vec::new(),
+                })
+                .unwrap_or_default(),
+            );
+            assert!(secret_err.is_err(), "expected secret rejection");
+
+            // 5. Status transition with matching digest succeeds.
+            let st: PlanMutationResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&PlanMutationOp::SetStatus {
+                            key: "t-alpha".to_owned(),
+                            status: "done".to_owned(),
+                            expected_blake3_hex: Some(c1.item.content_blake3_hex.clone()),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("set status: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode st: {e}"));
+            assert_eq!(st.item.status, "done");
+
+            // 6. Cyclic dependency rejected before writing.
+            let cyc_err = client.call_raw(
+                rpc_kind::PLAN_MUTATE,
+                serde_json::to_vec(&PlanMutationOp::AddDep {
+                    key: "t-alpha".to_owned(),
+                    blocker_key: "t-beta".to_owned(),
+                    expected_blake3_hex: None,
+                })
+                .unwrap_or_default(),
+            );
+            assert!(cyc_err.is_err(), "expected cycle rejection");
+
+            // 7. RemoveDep and AddDep succeed and sync plan/README.md.
+            let rm: PlanMutationResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&PlanMutationOp::RemoveDep {
+                            key: "t-beta".to_owned(),
+                            blocker_key: "t-alpha".to_owned(),
+                            expected_blake3_hex: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("remove dep: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode rm: {e}"));
+            assert!(rm.item.depends_on.is_empty());
+
+            let add: PlanMutationResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&PlanMutationOp::AddDep {
+                            key: "t-beta".to_owned(),
+                            blocker_key: "t-alpha".to_owned(),
+                            expected_blake3_hex: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("add dep: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode add: {e}"));
+            assert_eq!(add.item.depends_on, vec!["t-alpha".to_owned()]);
+            let readme = std::fs::read_to_string(work_dir_t.join("plan/README.md"))
+                .unwrap_or_else(|e| panic!("read plan README: {e}"));
+            assert!(readme.contains("n_t_alpha --> n_t_beta"));
+
+            // 8. Worker plane is denied PLAN_MUTATE.
+            let worker_env = srx_proto::RpcEnvelope {
+                proto_version: srx_proto::ProtoVersion::CURRENT,
+                kind: rpc_kind::PLAN_MUTATE,
+                body_bytes: serde_json::to_vec(&PlanMutationOp::SetStatus {
+                    key: "t-alpha".to_owned(),
+                    status: "todo".to_owned(),
+                    expected_blake3_hex: None,
+                })
+                .unwrap_or_default(),
+                ext_bytes: Vec::new(),
+            };
+            assert!(matches!(
+                rt_t.handle_rpc(SocketPlane::Worker, &worker_env),
+                Err(srxd::DaemonError::UnauthorizedPlane(k)) if k == rpc_kind::PLAN_MUTATE
+            ));
+
+            let mut admin = LocalRpcClient::connect(&admin_sock, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("blocking join: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

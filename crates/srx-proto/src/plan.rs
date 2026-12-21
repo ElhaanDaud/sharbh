@@ -552,3 +552,78 @@ pub struct SwarmPushEvent {
     pub summary: String,
     pub timestamp_ns: i64,
 }
+
+/// JSON-friendly summary of one `plan/tasks/*.md` item for `rpc_kind::PLAN_LIST` (`0x0130`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanListItem {
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub status: String,
+    pub priority: String,
+    #[serde(default)]
+    pub epic: Option<String>,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    pub content_blake3_hex: String,
+}
+
+/// Live RPC response for `rpc_kind::PLAN_LIST` (`0x0130`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanListResponse {
+    pub items: Vec<PlanListItem>,
+    pub diagnostics: Vec<PlanDiagnostic>,
+}
+
+/// Key-based mutation request for `rpc_kind::PLAN_MUTATE` (`0x0132`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+pub enum PlanMutationOp {
+    CreateTask {
+        key: String,
+        title: String,
+        #[serde(default)]
+        kind: Option<String>,
+        #[serde(default)]
+        status: Option<String>,
+        #[serde(default)]
+        priority: Option<String>,
+        #[serde(default)]
+        epic: Option<String>,
+        #[serde(default)]
+        depends_on: Vec<String>,
+        #[serde(default)]
+        labels: Vec<String>,
+    },
+    SetStatus {
+        key: String,
+        status: String,
+        #[serde(default)]
+        expected_blake3_hex: Option<String>,
+    },
+    AddDep {
+        key: String,
+        blocker_key: String,
+        #[serde(default)]
+        expected_blake3_hex: Option<String>,
+    },
+    RemoveDep {
+        key: String,
+        blocker_key: String,
+        #[serde(default)]
+        expected_blake3_hex: Option<String>,
+    },
+}
+
+/// Live RPC response for `rpc_kind::PLAN_MUTATE` (`0x0132`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanMutationResponse {
+    pub item: PlanListItem,
+    pub diagnostics: Vec<PlanDiagnostic>,
+    pub readme_synced: bool,
+}

@@ -17,11 +17,16 @@ use srx_kernel::{
     LlmConfig, MAX_LOOP_GENERATIONS, MAX_TITLE_BYTES, MemoryPressureSample, MicroUsd, OutboxRelay,
     OutboxSeq, PlanEngine, PressureLevel, ResourceGrant, ResourceLeaseBroker, ResourcePriority,
     ResourceRequest, SecurityAxes, Sha256Digest, Sha384Digest, SwarmComputeReceiptInput,
-    SwarmVerifyReceiptInput, TaskId, WORK_ATTEMPT_CAP, WorkDagPlanner, WorkerId, build_plan_edges,
-    canonicalize_json_str, classify_pressure, compute_work_concurrency_cap, is_valid_plan_key,
+    SwarmVerifyReceiptInput, TaskId, WORK_ATTEMPT_CAP, WorkDagPlanner, WorkerId,
+    apply_key_dep_edit, build_plan_edges, canonicalize_json_str, classify_pressure,
+    compute_work_concurrency_cap, is_valid_plan_key, parse_plan_kind_str, parse_plan_priority_str,
+    parse_plan_status_str, plan_kind_str, plan_priority_str, plan_status_str,
     set_llm_engine_in_toml, sync_readme_guarded_blocks, to_jcs, toml_to_jcs,
 };
-use srx_policy::{CedarPolicyEngine, PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict};
+use srx_policy::{
+    CedarPolicyEngine, LinearSecretMatcher, PolicyDecision, PolicyEngine, PolicyRequest,
+    PolicyVerdict, ScrubStatus, SecretMatcher,
+};
 use srx_proto::rpc_kind::{
     CMD_AUDIT_ENVELOPE, CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LEASE_STATUS, CMD_LLM_POOL_SYNC,
     CMD_PRESSURE_UPDATE,
@@ -32,9 +37,10 @@ use srx_proto::{
     HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse,
     LoopTickWorkerRequest, LoopTickWorkerResponse, MailboxCheckReq, MailboxSendReq, MapRpcNode,
     MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanItemId, PlanItemSummary,
-    PlanKind, PlanOp, PlanPriority, PlanProposalApplyRequest, PlanProposalApplyResponse,
-    PlanProposalBatch, PlanProposalConflict, PlanProposalEntry, PlanProposeRequest,
-    PlanProposeResponse, ProtoVersion, Ready, ResetQuarantineRequest, ResourceGrantDto,
+    PlanKind, PlanListItem, PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanOp,
+    PlanPriority, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch,
+    PlanProposalConflict, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse,
+    PlanScalarField, PlanStatus, ProtoVersion, Ready, ResetQuarantineRequest, ResourceGrantDto,
     ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq, RunUpdateReq, SandboxTier,
     ServerHello, SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq,
     SessionWriteReq, SocketPlane, SwarmPushEvent, TaskCreateReq, TaskListReq, TaskUpdateReq,
@@ -598,6 +604,14 @@ impl DaemonRuntime {
                 self.orch.pair_revoke(&req)?;
                 Ok((b"{\"revoked\":true}".to_vec(), false))
             }
+            rpc_kind::PLAN_LIST => encode_json(&self.handle_plan_list()?),
+            rpc_kind::PLAN_MUTATE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLAN_MUTATE));
+                }
+                let req: PlanMutationOp = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plan_mutate(&req)?)
+            }
             rpc_kind::PLAN_PROPOSE => {
                 let req: PlanProposeRequest = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_plan_propose(&req)?)
@@ -1024,6 +1038,298 @@ impl DaemonRuntime {
         })
     }
 
+    /// Handles `rpc_kind::PLAN_LIST` (`0x0130`) across confined `plan/tasks/*.md`.
+    pub fn handle_plan_list(&self) -> Result<PlanListResponse, DaemonError> {
+        let mut items = load_confined_plan_items(&self.config.workspace_root)?;
+        items.sort_by(|a, b| a.key.cmp(&b.key));
+        let edges = build_plan_edges(&items);
+        let diagnostics = DefaultPlanEngine.validate_graph(&items, &edges);
+        Ok(PlanListResponse {
+            items: items.iter().map(plan_summary_to_list_item).collect(),
+            diagnostics,
+        })
+    }
+
+    /// Handles `rpc_kind::PLAN_MUTATE` (`0x0132`) atomically under `plan/.plan.lock`.
+    pub fn handle_plan_mutate(
+        &self,
+        op: &PlanMutationOp,
+    ) -> Result<PlanMutationResponse, DaemonError> {
+        let plan_dir = self.config.workspace_root.join("plan");
+        let tasks_dir = plan_dir.join("tasks");
+        reject_symlink_path(&plan_dir)?;
+        reject_symlink_path(&tasks_dir)?;
+        let secret_matcher = LinearSecretMatcher::new();
+
+        let validate_clean_str = |val: &str, label: &str, max_bytes: usize| {
+            if val.trim().is_empty() || val.len() > max_bytes || val.chars().any(char::is_control) {
+                return Err(DaemonError::BadRequest(format!(
+                    "Invalid {label}: must be 1..={max_bytes} bytes with no control chars."
+                )));
+            }
+            if secret_matcher.scan(val.as_bytes()) != ScrubStatus::Clean {
+                return Err(DaemonError::BadRequest(format!(
+                    "Secret detected in {label}; mutation refused."
+                )));
+            }
+            Ok(())
+        };
+
+        std::fs::create_dir_all(&tasks_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let lock_path = plan_dir.join(".plan.lock");
+        reject_symlink_path(&lock_path)?;
+        let lock = AdvisoryFileLock::new();
+        let locked = lock
+            .try_lock_exclusive(&lock_path.to_string_lossy())
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        if !locked {
+            return Err(DaemonError::BadRequest(
+                "plan/.plan.lock is currently held.".to_owned(),
+            ));
+        }
+
+        let existing = load_confined_plan_items(&self.config.workspace_root)?;
+        let target_key = match op {
+            PlanMutationOp::CreateTask {
+                key,
+                title,
+                kind,
+                status,
+                priority,
+                epic,
+                depends_on,
+                labels,
+            } => {
+                if !is_valid_plan_key(key) {
+                    return Err(DaemonError::BadRequest(format!(
+                        "Invalid plan key `{key}`."
+                    )));
+                }
+                validate_clean_str(title, "title", MAX_TITLE_BYTES)?;
+                let parsed_kind = match kind.as_deref() {
+                    Some(raw) => parse_plan_kind_str(raw)
+                        .map_err(|e| DaemonError::BadRequest(e.to_string()))?,
+                    None => PlanKind::Task,
+                };
+                let parsed_status = match status.as_deref() {
+                    Some(raw) => parse_plan_status_str(raw)
+                        .map_err(|e| DaemonError::BadRequest(e.to_string()))?,
+                    None => PlanStatus::Todo,
+                };
+                let parsed_priority = match priority.as_deref() {
+                    Some(raw) => parse_plan_priority_str(raw)
+                        .map_err(|e| DaemonError::BadRequest(e.to_string()))?,
+                    None => PlanPriority::P2,
+                };
+                if let Some(ep) = epic.as_deref()
+                    && !is_valid_plan_key(ep)
+                {
+                    return Err(DaemonError::BadRequest(format!("Invalid epic key `{ep}`.")));
+                }
+                if depends_on.len() > srx_kernel::MAX_DEPENDS_ON {
+                    return Err(DaemonError::BadRequest(
+                        "depends_on exceeds 64 entries.".to_owned(),
+                    ));
+                }
+                for dep in depends_on {
+                    if dep == key {
+                        return Err(DaemonError::BadRequest(
+                            "Task cannot depend on itself.".to_owned(),
+                        ));
+                    }
+                    if !is_valid_plan_key(dep) || !existing.iter().any(|i| &i.key == dep) {
+                        return Err(DaemonError::BadRequest(format!(
+                            "Dependency `{dep}` does not exist."
+                        )));
+                    }
+                }
+                if labels.len() > srx_kernel::MAX_LABELS {
+                    return Err(DaemonError::BadRequest(
+                        "labels exceeds 16 entries.".to_owned(),
+                    ));
+                }
+                for label in labels {
+                    validate_clean_str(label, "label", srx_kernel::MAX_LABEL_BYTES)?;
+                }
+                let dest = tasks_dir.join(format!("{key}.md"));
+                if std::fs::symlink_metadata(&dest).is_ok() {
+                    return Err(DaemonError::BadRequest(format!(
+                        "Task `{key}` already exists."
+                    )));
+                }
+                let id = PlanItemId(*uuid::Uuid::now_v7().as_bytes());
+                let doc = render_task_markdown(
+                    id,
+                    key,
+                    parsed_kind,
+                    title.trim(),
+                    parsed_status,
+                    parsed_priority,
+                    epic.as_deref(),
+                    depends_on,
+                    labels,
+                );
+                atomic_write_bytes(&dest, doc.as_bytes())?;
+                key.clone()
+            }
+            PlanMutationOp::SetStatus {
+                key,
+                status,
+                expected_blake3_hex,
+            } => {
+                if !is_valid_plan_key(key) {
+                    return Err(DaemonError::BadRequest(format!(
+                        "Invalid plan key `{key}`."
+                    )));
+                }
+                let _ = parse_plan_status_str(status)
+                    .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                let Some(target) = existing.iter().find(|i| &i.key == key) else {
+                    return Err(DaemonError::BadRequest(format!("Task `{key}` not found.")));
+                };
+                let root = ConfinedDir::open(&self.config.workspace_root)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?;
+                let rel = format!("plan/tasks/{key}.md");
+                let raw = NativeFs
+                    .read_capped_under(&root, &rel, srx_kernel::MAX_PLAN_DOC_BYTES as u64)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?;
+                let expected = match expected_blake3_hex.as_deref() {
+                    Some(hex) => srx_proto::ContentDigest(decode_hex_32(hex)?),
+                    None => srx_proto::ContentDigest::compute(&raw),
+                };
+                let value_json = serde_json::to_string(status)
+                    .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                let patched = DefaultPlanEngine
+                    .apply_plan_op(
+                        &raw,
+                        expected,
+                        &PlanOp::SetScalarField {
+                            id: target.id,
+                            field: PlanScalarField::Status,
+                            value_json,
+                        },
+                    )
+                    .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                let dest = tasks_dir.join(format!("{key}.md"));
+                atomic_write_bytes(&dest, &patched)?;
+                key.clone()
+            }
+            PlanMutationOp::AddDep {
+                key,
+                blocker_key,
+                expected_blake3_hex,
+            } => {
+                if !is_valid_plan_key(key) || !is_valid_plan_key(blocker_key) {
+                    return Err(DaemonError::BadRequest("Invalid plan key.".to_owned()));
+                }
+                if key == blocker_key {
+                    return Err(DaemonError::BadRequest(
+                        "Task cannot depend on itself.".to_owned(),
+                    ));
+                }
+                if !existing.iter().any(|i| &i.key == blocker_key) {
+                    return Err(DaemonError::BadRequest(format!(
+                        "Blocker `{blocker_key}` does not exist."
+                    )));
+                }
+                if !existing.iter().any(|i| &i.key == key) {
+                    return Err(DaemonError::BadRequest(format!("Task `{key}` not found.")));
+                }
+                // Simulate edge insertion and refuse cycles before writing.
+                let mut simulated = existing.clone();
+                if let Some(sim_target) = simulated.iter_mut().find(|i| &i.key == key)
+                    && !sim_target.depends_on.contains(blocker_key)
+                {
+                    sim_target.depends_on.push(blocker_key.clone());
+                }
+                let sim_edges = build_plan_edges(&simulated);
+                let sim_diags = DefaultPlanEngine.validate_graph(&simulated, &sim_edges);
+                if sim_diags.iter().any(|d| d.code == "PLAN_CYCLE") {
+                    return Err(DaemonError::BadRequest(format!(
+                        "Adding dependency {blocker_key} -> {key} creates a cycle."
+                    )));
+                }
+                let root = ConfinedDir::open(&self.config.workspace_root)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?;
+                let rel = format!("plan/tasks/{key}.md");
+                let raw = NativeFs
+                    .read_capped_under(&root, &rel, srx_kernel::MAX_PLAN_DOC_BYTES as u64)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?;
+                let expected = match expected_blake3_hex.as_deref() {
+                    Some(hex) => Some(srx_proto::ContentDigest(decode_hex_32(hex)?)),
+                    None => None,
+                };
+                let patched = apply_key_dep_edit(&raw, expected, blocker_key, true)
+                    .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                let dest = tasks_dir.join(format!("{key}.md"));
+                atomic_write_bytes(&dest, &patched)?;
+                key.clone()
+            }
+            PlanMutationOp::RemoveDep {
+                key,
+                blocker_key,
+                expected_blake3_hex,
+            } => {
+                if !is_valid_plan_key(key) || !is_valid_plan_key(blocker_key) {
+                    return Err(DaemonError::BadRequest("Invalid plan key.".to_owned()));
+                }
+                if !existing.iter().any(|i| &i.key == key) {
+                    return Err(DaemonError::BadRequest(format!("Task `{key}` not found.")));
+                }
+                let root = ConfinedDir::open(&self.config.workspace_root)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?;
+                let rel = format!("plan/tasks/{key}.md");
+                let raw = NativeFs
+                    .read_capped_under(&root, &rel, srx_kernel::MAX_PLAN_DOC_BYTES as u64)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?;
+                let expected = match expected_blake3_hex.as_deref() {
+                    Some(hex) => Some(srx_proto::ContentDigest(decode_hex_32(hex)?)),
+                    None => None,
+                };
+                let patched = apply_key_dep_edit(&raw, expected, blocker_key, false)
+                    .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                let dest = tasks_dir.join(format!("{key}.md"));
+                atomic_write_bytes(&dest, &patched)?;
+                key.clone()
+            }
+        };
+
+        let mut updated_items = load_confined_plan_items(&self.config.workspace_root)?;
+        updated_items.sort_by(|a, b| a.key.cmp(&b.key));
+        let edges = build_plan_edges(&updated_items);
+        let diagnostics = DefaultPlanEngine.validate_graph(&updated_items, &edges);
+
+        let readme_path = plan_dir.join("README.md");
+        reject_symlink_path(&readme_path)?;
+        let existing_readme = if readme_path.is_file() {
+            Some(
+                std::fs::read_to_string(&readme_path)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        let readme_synced =
+            match sync_readme_guarded_blocks(existing_readme.as_deref(), &updated_items, &edges) {
+                Ok(synced) => {
+                    atomic_write_bytes(&readme_path, synced.as_bytes())?;
+                    true
+                }
+                Err(_) => false,
+            };
+
+        let item = updated_items
+            .iter()
+            .find(|i| i.key == target_key)
+            .map(plan_summary_to_list_item)
+            .ok_or_else(|| DaemonError::Io("mutated task missing after reload".to_owned()))?;
+        Ok(PlanMutationResponse {
+            item,
+            diagnostics,
+            readme_synced,
+        })
+    }
+
     /// Handles `rpc_kind::PLAN_PROPOSE_APPLY` (`0x0137`) atomically under `plan/.plan.lock`.
     pub fn handle_plan_propose_apply(
         &self,
@@ -1114,6 +1420,7 @@ impl DaemonRuntime {
                         key,
                         *kind,
                         title,
+                        PlanStatus::Todo,
                         priority.unwrap_or(PlanPriority::P2),
                         epic.as_deref(),
                         depends_on,
@@ -2810,23 +3117,15 @@ fn render_task_markdown(
     key: &str,
     kind: PlanKind,
     title: &str,
+    status: PlanStatus,
     priority: PlanPriority,
     epic: Option<&str>,
     depends_on: &[String],
     labels: &[String],
 ) -> String {
-    let kind_str = match kind {
-        PlanKind::Epic => "epic",
-        PlanKind::Task => "task",
-        PlanKind::Bug => "bug",
-        PlanKind::Chore => "chore",
-    };
-    let prio_str = match priority {
-        PlanPriority::P0 => "p0",
-        PlanPriority::P1 => "p1",
-        PlanPriority::P2 => "p2",
-        PlanPriority::P3 => "p3",
-    };
+    let kind_str = plan_kind_str(kind);
+    let status_str = plan_status_str(status);
+    let prio_str = plan_priority_str(priority);
     let deps_list = depends_on
         .iter()
         .map(|d| toml_basic_string(d))
@@ -2838,11 +3137,12 @@ fn render_task_markdown(
         .collect::<Vec<_>>()
         .join(", ");
     let mut out = format!(
-        "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = {}\nkey = {}\nkind = {}\ntitle = {}\nstatus = \"todo\"\npriority = {}\n",
+        "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = {}\nkey = {}\nkind = {}\ntitle = {}\nstatus = {}\npriority = {}\n",
         toml_basic_string(&uuid::Uuid::from_bytes(id.0).to_string()),
         toml_basic_string(key),
         toml_basic_string(kind_str),
         toml_basic_string(title),
+        toml_basic_string(status_str),
         toml_basic_string(prio_str),
     );
     if let Some(ep) = epic {
@@ -2852,6 +3152,48 @@ fn render_task_markdown(
         "depends_on = [{deps_list}]\nlabels = [{labels_list}]\n```\n\n# {title}\n"
     ));
     out
+}
+
+fn plan_summary_to_list_item(item: &PlanItemSummary) -> PlanListItem {
+    PlanListItem {
+        key: item.key.clone(),
+        kind: plan_kind_str(item.kind).to_owned(),
+        title: item.title.clone(),
+        status: plan_status_str(item.git_status).to_owned(),
+        priority: plan_priority_str(item.priority).to_owned(),
+        epic: item.epic.clone(),
+        depends_on: item.depends_on.clone(),
+        labels: item.labels.clone(),
+        content_blake3_hex: digest_hex(&item.content_blake3.0),
+    }
+}
+
+fn decode_hex_32(hex: &str) -> Result<[u8; 32], DaemonError> {
+    let trimmed = hex.trim();
+    if trimmed.len() != 64 {
+        return Err(DaemonError::BadRequest(
+            "expected_blake3_hex must be 64 hex chars.".to_owned(),
+        ));
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = [0u8; 32];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let hi = hex_nibble(bytes[i * 2])?;
+        let lo = hex_nibble(bytes[i * 2 + 1])?;
+        *slot = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
+fn hex_nibble(b: u8) -> Result<u8, DaemonError> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err(DaemonError::BadRequest(
+            "invalid hex digit in expected_blake3_hex.".to_owned(),
+        )),
+    }
 }
 
 fn digest_hex(bytes: &[u8; 32]) -> String {

@@ -295,6 +295,114 @@ fn sha256_bytes(bytes: &[u8]) -> Sha256Digest {
     Sha256Digest(out)
 }
 
+/// Parses a canonical `plan/` kind slug (`epic`, `task`, `bug`, `chore`).
+pub fn parse_plan_kind_str(s: &str) -> Result<PlanKind, KernelError> {
+    parse_kind(s)
+}
+
+/// Parses a canonical `plan/` status slug (`backlog`..`cancelled`).
+pub fn parse_plan_status_str(s: &str) -> Result<PlanStatus, KernelError> {
+    parse_status(s)
+}
+
+/// Parses a canonical `plan/` priority slug (`p0`..`p3`).
+pub fn parse_plan_priority_str(s: &str) -> Result<PlanPriority, KernelError> {
+    parse_priority(s)
+}
+
+/// Formats a [`PlanKind`] as its canonical TOML slug.
+pub const fn plan_kind_str(kind: PlanKind) -> &'static str {
+    match kind {
+        PlanKind::Epic => "epic",
+        PlanKind::Task => "task",
+        PlanKind::Bug => "bug",
+        PlanKind::Chore => "chore",
+    }
+}
+
+/// Formats a [`PlanStatus`] as its canonical TOML slug.
+pub const fn plan_status_str(status: PlanStatus) -> &'static str {
+    match status {
+        PlanStatus::Backlog => "backlog",
+        PlanStatus::Todo => "todo",
+        PlanStatus::InProgress => "in_progress",
+        PlanStatus::InReview => "in_review",
+        PlanStatus::Blocked => "blocked",
+        PlanStatus::Done => "done",
+        PlanStatus::Cancelled => "cancelled",
+    }
+}
+
+/// Formats a [`PlanPriority`] as its canonical TOML slug.
+pub const fn plan_priority_str(priority: PlanPriority) -> &'static str {
+    match priority {
+        PlanPriority::P0 => "p0",
+        PlanPriority::P1 => "p1",
+        PlanPriority::P2 => "p2",
+        PlanPriority::P3 => "p3",
+    }
+}
+
+/// Adds or removes a human-readable `blocker_key` in `depends_on`, preserving body and line endings.
+pub fn apply_key_dep_edit(
+    raw_doc: &[u8],
+    expected_blake3: Option<ContentDigest>,
+    blocker_key: &str,
+    add: bool,
+) -> Result<Vec<u8>, KernelError> {
+    if !is_valid_plan_key(blocker_key) {
+        return Err(KernelError::PlanInvalid(format!(
+            "invalid blocker key `{blocker_key}`"
+        )));
+    }
+    if let Some(expected) = expected_blake3 {
+        let actual = ContentDigest::compute(raw_doc);
+        if actual != expected {
+            return Err(KernelError::PlanInvalid(
+                "stale expected_blake3 digest".into(),
+            ));
+        }
+    }
+    let (start, end, is_crlf) = find_meta_block(raw_doc)?;
+    let toml_text = std::str::from_utf8(&raw_doc[start..end])
+        .map_err(|e| KernelError::PlanInvalid(format!("non-utf8 metadata: {e}")))?;
+    let mut doc: toml_edit::DocumentMut = toml_text
+        .parse()
+        .map_err(|e| KernelError::PlanInvalid(format!("toml_edit parse failed: {e}")))?;
+
+    if add {
+        let mut arr = doc
+            .get("depends_on")
+            .and_then(toml_edit::Item::as_array)
+            .cloned()
+            .unwrap_or_default();
+        if !arr.iter().any(|v| v.as_str() == Some(blocker_key)) {
+            if arr.len() >= MAX_DEPENDS_ON {
+                return Err(KernelError::PlanInvalid(
+                    "depends_on exceeds 64 entries cap".into(),
+                ));
+            }
+            arr.push(blocker_key);
+        }
+        doc["depends_on"] = toml_edit::value(arr);
+    } else if let Some(arr) = doc
+        .get_mut("depends_on")
+        .and_then(toml_edit::Item::as_array_mut)
+    {
+        arr.retain(|v| v.as_str() != Some(blocker_key));
+    }
+
+    let mut patched = doc.to_string();
+    if is_crlf {
+        patched = patched.replace("\r\n", "\n").replace('\n', "\r\n");
+    }
+    let mut out = Vec::with_capacity(start + patched.len() + (raw_doc.len() - end));
+    out.extend_from_slice(&raw_doc[..start]);
+    out.extend_from_slice(patched.as_bytes());
+    out.extend_from_slice(&raw_doc[end..]);
+    Ok(out)
+}
+
 fn parse_kind(s: &str) -> Result<PlanKind, KernelError> {
     match s {
         "epic" => Ok(PlanKind::Epic),
