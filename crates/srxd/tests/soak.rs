@@ -7,6 +7,7 @@ mod unix_soak_tests {
     use srx_store::AuditStore;
     use srxd::{DaemonConfig, DaemonRuntime, DaemonStatus, server::serve_daemon};
     use std::path::PathBuf;
+    #[cfg(not(target_os = "linux"))]
     use std::process::Command;
     use std::sync::Arc;
     use std::time::{Duration, SystemTime, UNIX_EPOCH};

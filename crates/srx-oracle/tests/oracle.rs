@@ -577,6 +577,7 @@ fn cli_hash_budget_status_eval_ro_violation_and_exhaustion() {
     assert!(st_out.status.success());
     let sj: serde_json::Value =
         serde_json::from_slice(&st_out.stdout).unwrap_or_else(|e| panic!("status json: {e}"));
+    assert!(sj.is_object());
     #[cfg(unix)]
     {
         assert_eq!(sj["probes_consumed"], 2);
