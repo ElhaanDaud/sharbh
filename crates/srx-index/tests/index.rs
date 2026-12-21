@@ -362,3 +362,27 @@ async fn transcript_fts_triggers_bounds_codegraph_cap_and_lsp_hardening() {
         .unwrap_or_else(|e| panic!("run srx-index smoke --extra: {e}"));
     assert!(!bad.status.success());
 }
+
+#[tokio::test]
+async fn v_swm_04_offline_code_graph_partial_completeness() {
+    let idx = SqliteSearchIndex::open_in_memory(Arc::new(OfflineEmbedder::unavailable()))
+        .unwrap_or_else(|e| panic!("open offline index: {e}"));
+    let tree_oid = Oid {
+        algo: RepoHashAlgo::Sha256,
+        bytes: [7u8; 32],
+    };
+    idx.set_graph_stamp(tree_oid, GraphCompleteness::Partial)
+        .unwrap_or_else(|e| panic!("stamp partial: {e}"));
+    let resp = idx
+        .query_code_graph(&CodeGraphRequest {
+            kind: CodeGraphQueryKind::GraphReachability,
+            symbol: Some("entry::main".to_owned()),
+            target: Some("unindexed::leaf".to_owned()),
+            max_depth: 2,
+            expected_tree_oid: Some(tree_oid),
+        })
+        .await
+        .unwrap_or_else(|e| panic!("offline query_code_graph: {e}"));
+    assert_eq!(resp.completeness, GraphCompleteness::Partial);
+    assert!(resp.reachability_unknown);
+}

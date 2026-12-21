@@ -223,3 +223,118 @@ fn hash_strings(items: &[String]) -> [u8; 32] {
     out.copy_from_slice(&d);
     out
 }
+
+/// Operator action on an interactive `PlanProposalBatch` diff review.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProposalReviewAction {
+    ApplyAll,
+    SelectIndices(Vec<usize>),
+    Discard,
+}
+
+/// Headless diff-review controller for `PlanProposalBatch` across TUI and Desktop surfaces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanProposalReviewModel {
+    pub batch: srx_proto::PlanProposalBatch,
+    pub selected: Vec<bool>,
+    pub expanded_alias: Option<(String, String)>,
+    pub declassification: Option<srx_proto::DeclassificationReceipt>,
+}
+
+impl PlanProposalReviewModel {
+    /// Initializes review state with every proposal entry selected by default.
+    pub fn new(
+        batch: srx_proto::PlanProposalBatch,
+        expanded_alias: Option<(String, String)>,
+    ) -> Self {
+        let count = batch.entries.len();
+        Self {
+            batch,
+            selected: vec![true; count],
+            expanded_alias,
+            declassification: None,
+        }
+    }
+
+    /// Toggles selection for `index` and returns the new selection state.
+    pub fn toggle_entry(&mut self, index: usize) -> bool {
+        if let Some(flag) = self.selected.get_mut(index) {
+            *flag = !*flag;
+            *flag
+        } else {
+            false
+        }
+    }
+
+    /// Returns `true` when any proposal input originated from a tainted external scout.
+    pub fn has_tainted_sources(&self) -> bool {
+        !self.batch.tainted_sources.is_empty()
+    }
+
+    /// Returns `true` when tainted sources still require a [`srx_proto::DeclassificationReceipt`].
+    pub fn requires_declassification(&self) -> bool {
+        self.has_tainted_sources() && self.declassification.is_none()
+    }
+
+    /// Records operator confirmation for tainted external inputs.
+    pub fn confirm_declassification(&mut self, receipt: srx_proto::DeclassificationReceipt) {
+        self.declassification = Some(receipt);
+    }
+
+    /// Returns all currently selected proposal entries.
+    pub fn selected_entries(&self) -> Vec<srx_proto::PlanProposalEntry> {
+        self.batch
+            .entries
+            .iter()
+            .zip(&self.selected)
+            .filter_map(|(entry, &sel)| if sel { Some(entry.clone()) } else { None })
+            .collect()
+    }
+
+    /// Builds a validated apply request, failing closed if declassification or re-hashing is missing.
+    pub fn build_apply_request(
+        &self,
+        refreshed_batch: Option<srx_proto::PlanProposalBatch>,
+    ) -> Result<srx_proto::PlanProposalApplyRequest, SurfaceError> {
+        if self.requires_declassification() {
+            return Err(SurfaceError::Platform(
+                "declassification receipt required for tainted_sources".to_owned(),
+            ));
+        }
+        let all_selected = self.selected.iter().all(|&s| s);
+        let batch = match refreshed_batch {
+            Some(b) => b,
+            None if all_selected => self.batch.clone(),
+            None => {
+                return Err(SurfaceError::Platform(
+                    "recomputed batch required after selection edit".to_owned(),
+                ));
+            }
+        };
+        Ok(srx_proto::PlanProposalApplyRequest {
+            batch,
+            declassification: self.declassification.clone(),
+        })
+    }
+
+    /// Renders a deterministic ASD-STE100 summary for diff-review headers.
+    pub fn render_diff_summary(&self) -> String {
+        let total = self.batch.entries.len();
+        let selected = self.selected.iter().filter(|&&s| s).count();
+        let tainted = self.batch.tainted_sources.len();
+        let declass_state = if !self.has_tainted_sources() {
+            "not-required"
+        } else if self.declassification.is_some() {
+            "confirmed"
+        } else {
+            "required"
+        };
+        let mut lines = vec![format!(
+            "Proposal review: selected={selected}/{total} tainted_sources={tainted} declassification={declass_state}"
+        )];
+        if let Some((alias, expanded)) = &self.expanded_alias {
+            lines.push(format!("Expanded alias: /{alias} -> {expanded}"));
+        }
+        lines.join("\n")
+    }
+}

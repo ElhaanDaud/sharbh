@@ -24,6 +24,28 @@ pub enum InstructionPayload {
 pub struct SkillStub {
     pub name: String,
     pub summary: String,
+    /// Manual-only door/skill stubs consume zero Zone 0 tokens and zero overflow slots.
+    pub manual_only: bool,
+}
+
+impl SkillStub {
+    /// Creates an auto-discoverable inline skill stub.
+    pub fn new(name: impl Into<String>, summary: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            summary: summary.into(),
+            manual_only: false,
+        }
+    }
+
+    /// Creates a manual-invocation-only skill stub excluded from Zone 0 assembly.
+    pub fn manual(name: impl Into<String>, summary: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            summary: summary.into(),
+            manual_only: true,
+        }
+    }
 }
 
 /// Assembled Zone 0 prompt snapshot verifying hello-tax and prefix freeze (`V-AGT-01, 06, 14`).
@@ -71,9 +93,10 @@ impl PromptAssembler {
         skills: &[SkillStub],
         instruction_body: &str,
     ) -> Result<AssembledPrompt, AgentError> {
+        let auto_skills: Vec<&SkillStub> = skills.iter().filter(|s| !s.manual_only).collect();
         let mut inline_skills = Vec::new();
         let mut skill_tokens: u32 = 0;
-        for skill in skills {
+        for skill in &auto_skills {
             let cost = approx_tokens(&skill.name) + approx_tokens(&skill.summary);
             if inline_skills.len() >= MAX_INLINE_SKILL_STUBS
                 || skill_tokens.saturating_add(cost) > MAX_INLINE_SKILL_TOKENS
@@ -81,9 +104,9 @@ impl PromptAssembler {
                 break;
             }
             skill_tokens = skill_tokens.saturating_add(cost);
-            inline_skills.push(skill.clone());
+            inline_skills.push((*skill).clone());
         }
-        let overflow_skill_count = skills.len().saturating_sub(inline_skills.len());
+        let overflow_skill_count = auto_skills.len().saturating_sub(inline_skills.len());
 
         let digest = sha256_blob(instruction_body.as_bytes());
         let already_seen = self.seen_instruction_digests.contains(&digest);

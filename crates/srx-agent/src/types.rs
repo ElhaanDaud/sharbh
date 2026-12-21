@@ -409,3 +409,190 @@ pub struct ToolExecRecord {
     pub tool_name: String,
     pub state: ToolExecState,
 }
+
+/// Closed `6 + 2` functional swarm role identifiers (`Observer` and `Council` default off).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SwarmRoleId {
+    Coordinator,
+    Planner,
+    Explorer,
+    Builder,
+    Verifier,
+    Reviewer,
+    Observer,
+    Council,
+}
+
+/// Descriptor for one built-in or opt-in functional swarm role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SwarmRoleDescriptor {
+    pub id: SwarmRoleId,
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub opt_in: bool,
+    pub read_only: bool,
+    pub enabled: bool,
+}
+
+/// Registry holding the 6 built-in functional roles plus 2 disabled-by-default opt-ins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SwarmRoleRegistry {
+    roles: Vec<SwarmRoleDescriptor>,
+}
+
+impl Default for SwarmRoleRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl SwarmRoleRegistry {
+    /// Creates the default registry with 6 built-in roles enabled and opt-ins disabled.
+    pub fn new() -> Self {
+        Self::with_toggles(false, false)
+    }
+
+    /// Creates a registry applying `UserGlobalSwarmConfig` opt-in toggles.
+    pub fn with_toggles(observer: bool, council: bool) -> Self {
+        let roles = vec![
+            SwarmRoleDescriptor {
+                id: SwarmRoleId::Coordinator,
+                name: "Coordinator",
+                summary: "Sequences tasks, budgets, and human approval gates.",
+                opt_in: false,
+                read_only: false,
+                enabled: true,
+            },
+            SwarmRoleDescriptor {
+                id: SwarmRoleId::Planner,
+                name: "Planner",
+                summary: "Produces read-only PlanProposalBatch DAGs.",
+                opt_in: false,
+                read_only: true,
+                enabled: true,
+            },
+            SwarmRoleDescriptor {
+                id: SwarmRoleId::Explorer,
+                name: "Explorer",
+                summary: "Gathers bounded local or public scouting briefs.",
+                opt_in: false,
+                read_only: true,
+                enabled: true,
+            },
+            SwarmRoleDescriptor {
+                id: SwarmRoleId::Builder,
+                name: "Builder",
+                summary: "Applies isolated worktree edits within assigned globs.",
+                opt_in: false,
+                read_only: false,
+                enabled: true,
+            },
+            SwarmRoleDescriptor {
+                id: SwarmRoleId::Verifier,
+                name: "Verifier",
+                summary: "Runs deterministic build, test, and negative-detector checks.",
+                opt_in: false,
+                read_only: true,
+                enabled: true,
+            },
+            SwarmRoleDescriptor {
+                id: SwarmRoleId::Reviewer,
+                name: "Reviewer",
+                summary: "Performs blind cold audit against sanitized briefs and diffs.",
+                opt_in: false,
+                read_only: true,
+                enabled: true,
+            },
+            SwarmRoleDescriptor {
+                id: SwarmRoleId::Observer,
+                name: "Observer",
+                summary: "Optional read-only telemetry watcher (disabled by default).",
+                opt_in: true,
+                read_only: true,
+                enabled: observer,
+            },
+            SwarmRoleDescriptor {
+                id: SwarmRoleId::Council,
+                name: "Council",
+                summary: "Optional bounded multi-round critique (v0.2.0, disabled by default).",
+                opt_in: true,
+                read_only: true,
+                enabled: council,
+            },
+        ];
+        Self { roles }
+    }
+
+    /// Returns all currently enabled roles.
+    pub fn active_roles(&self) -> Vec<&SwarmRoleDescriptor> {
+        self.roles.iter().filter(|r| r.enabled).collect()
+    }
+
+    /// Returns extra Zone 0 token cost contributed by enabled opt-in roles (`0` when disabled).
+    pub fn zone0_role_tokens(&self) -> u32 {
+        self.roles
+            .iter()
+            .filter(|r| r.opt_in && r.enabled)
+            .map(|r| crate::approx_tokens(r.name) + crate::approx_tokens(r.summary))
+            .sum()
+    }
+
+    /// Looks up one role descriptor by identifier.
+    pub fn get(&self, id: SwarmRoleId) -> Option<&SwarmRoleDescriptor> {
+        self.roles.iter().find(|r| r.id == id)
+    }
+}
+
+/// Mirror completeness state returned over IPC from `0F` `srx-index` (`0x0800..=0x08FF`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MapCompleteness {
+    Complete,
+    Partial,
+    Stale,
+}
+
+/// IPC request envelope forwarded to `srx-index` without linking `srx-index` or `tree-sitter`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapQueryRequest {
+    pub rpc_kind: u16,
+    pub query: String,
+    pub symbol: Option<String>,
+    pub max_depth: u8,
+}
+
+impl MapQueryRequest {
+    /// Constructs a canonical read-only `/map` query targeting `INDEX_RANGE_START` (`0x0800`).
+    pub fn new(query: impl Into<String>) -> Self {
+        Self {
+            rpc_kind: srx_proto::rpc_kind::INDEX_RANGE_START,
+            query: query.into(),
+            symbol: None,
+            max_depth: 2,
+        }
+    }
+}
+
+/// Compact symbol node returned over the `MapProvider` IPC seam.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapNodeSummary {
+    pub symbol_id: String,
+    pub kind: String,
+    pub file_id: String,
+    pub line: u32,
+}
+
+/// IPC response returned by [`MapProvider`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapQueryResponse {
+    pub completeness: MapCompleteness,
+    pub nodes: Vec<MapNodeSummary>,
+    pub edges: Vec<(String, String, String)>,
+    pub cas_overflow: bool,
+    pub offline_capable: bool,
+}
+
+/// Zero-dependency IPC seam to `0F` `srx-index` (`0x0800..=0x08FF`).
+#[async_trait]
+pub trait MapProvider: Send + Sync + 'static {
+    async fn query_map(&self, req: &MapQueryRequest) -> Result<MapQueryResponse, AgentError>;
+}

@@ -1,9 +1,10 @@
 //! Compaction guard, inbox steer/queue, tool journal, `/goal`, loop thrash, forge, and `/report`.
 
 use crate::{
-    AgentError, ForgeKind, InboxMode, PreCompressHook, PreCompressSnapshot, ToolExecRecord,
-    ToolExecState,
+    AgentError, ForgeKind, InboxMode, MemoryCasStore, PreCompressHook, PreCompressSnapshot,
+    ToolExecRecord, ToolExecState,
 };
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, ReportDraft, SessionId, Sha256Digest};
@@ -168,7 +169,7 @@ impl ToolExecJournal {
 }
 
 /// `/goal` autonomous loop guard (`V-AGT-22`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GoalLoopGuard {
     pub max_rounds: u32,
     pub max_stalls: u32,
@@ -188,6 +189,16 @@ impl Default for GoalLoopGuard {
 }
 
 impl GoalLoopGuard {
+    /// Returns a durable snapshot suitable for persisting across daemon restarts.
+    pub fn snapshot(&self) -> Self {
+        self.clone()
+    }
+
+    /// Restores a durable `/goal` loop guard snapshot.
+    pub fn from_snapshot(snap: Self) -> Self {
+        snap
+    }
+
     /// Advances one loop round and halts on round cap or stall cap.
     pub fn record_round(&mut self, made_progress: bool) -> Result<(), AgentError> {
         self.rounds = self.rounds.saturating_add(1);
@@ -210,6 +221,14 @@ impl GoalLoopGuard {
     }
 }
 
+/// Durable snapshot for [`LoopThrashGuard`] persisted across restarts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LoopThrashSnapshot {
+    pub last_error_hash: Option<[u8; 32]>,
+    pub identical_error_count: u32,
+    pub edit_revert_cycles: u32,
+}
+
 /// Intra-task loop-thrash detector (`V-AGT-25`).
 #[derive(Debug, Default)]
 pub struct LoopThrashGuard {
@@ -222,6 +241,24 @@ impl LoopThrashGuard {
     /// Creates an empty loop-thrash detector.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Captures a durable snapshot of error and edit-revert counters.
+    pub fn snapshot(&self) -> LoopThrashSnapshot {
+        LoopThrashSnapshot {
+            last_error_hash: self.last_error_hash,
+            identical_error_count: self.identical_error_count,
+            edit_revert_cycles: self.edit_revert_cycles,
+        }
+    }
+
+    /// Restores a [`LoopThrashGuard`] from a persisted snapshot.
+    pub fn from_snapshot(snap: LoopThrashSnapshot) -> Self {
+        Self {
+            last_error_hash: snap.last_error_hash,
+            identical_error_count: snap.identical_error_count,
+            edit_revert_cycles: snap.edit_revert_cycles,
+        }
     }
 
     /// Records one error digest and halts after `3` consecutive identical hashes.
@@ -397,4 +434,182 @@ impl ReportDraftGuard {
             })
         }
     }
+}
+
+/// Input specification for one `v0.1.0` two-stage blind `/hyperplan` run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HyperplanRequest {
+    pub topic: String,
+    pub epic: Option<String>,
+    pub egress_tier: EgressTier,
+    pub private_repo_snippets: Vec<String>,
+    pub external_query: Option<String>,
+    pub dry_run: bool,
+}
+
+/// Stage 1 scout output pairing raw transcript with sanitized Stage 1b brief.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScoutArtifact {
+    pub scout_id: String,
+    pub external: bool,
+    pub raw_transcript: String,
+    pub sanitized_brief: String,
+}
+
+/// Blind Stage 2 cold audit input constructed strictly from sanitized briefs.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stage2AuditInput {
+    pub topic: String,
+    pub brief_cas_digests: Vec<ContentDigest>,
+    pub sanitized_briefs: Vec<String>,
+}
+
+/// Deterministic output produced by [`HyperplanRuntime::execute`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HyperplanOutcome {
+    pub stage1_raw_cas_digests: Vec<ContentDigest>,
+    pub stage1b_brief_cas_digests: Vec<ContentDigest>,
+    pub stage2_prompt: String,
+    pub verify_receipt_ext_jcs: String,
+    pub availability_hold: bool,
+    pub systemic_fault_increment: bool,
+    pub tainted_sources: Vec<ContentDigest>,
+}
+
+/// Clean-room two-stage blind `/hyperplan` runtime (`V-SWM-02`, `V-SWM-04`, `V-SWM-06`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HyperplanRuntime;
+
+impl HyperplanRuntime {
+    /// Builds an outbound query for External Scouts excluding all private repository context.
+    pub fn build_external_scout_prompt(req: &HyperplanRequest) -> Result<String, AgentError> {
+        let query = req
+            .external_query
+            .as_deref()
+            .unwrap_or(req.topic.as_str())
+            .trim();
+        let matcher = LinearSecretMatcher::new();
+        if matcher.scan(query.as_bytes()) != ScrubStatus::Clean {
+            return Err(AgentError::SecretBlocked);
+        }
+        Ok(format!(
+            "Public literature and specification research query (zero private repo context): {query}"
+        ))
+    }
+
+    /// Executes the two-stage blind firewall pipeline storing raw transcripts only in CAS.
+    pub fn execute(
+        req: &HyperplanRequest,
+        cas: &MemoryCasStore,
+        scouts: &[ScoutArtifact],
+    ) -> Result<HyperplanOutcome, AgentError> {
+        let matcher = LinearSecretMatcher::new();
+        let airgap = req.egress_tier == EgressTier::AirgapLocal;
+        let mut availability_hold = airgap;
+
+        if !airgap && scouts.iter().any(|s| s.external) {
+            let _ = Self::build_external_scout_prompt(req)?;
+        }
+
+        let mut stage1_raw_cas_digests = Vec::new();
+        let mut stage1b_brief_cas_digests = Vec::new();
+        let mut sanitized_briefs = Vec::new();
+        let mut tainted_sources = Vec::new();
+
+        for scout in scouts {
+            if airgap && scout.external {
+                availability_hold = true;
+                continue;
+            }
+            let raw_digest = cas.put_sync(scout.raw_transcript.as_bytes())?.0;
+            stage1_raw_cas_digests.push(raw_digest);
+
+            if matcher.scan(scout.sanitized_brief.as_bytes()) != ScrubStatus::Clean {
+                return Err(AgentError::SecretBlocked);
+            }
+            let brief_digest = cas.put_sync(scout.sanitized_brief.as_bytes())?.0;
+            stage1b_brief_cas_digests.push(brief_digest);
+            if scout.external {
+                tainted_sources.push(brief_digest);
+            }
+            sanitized_briefs.push(format!("[{}] {}", scout.scout_id, scout.sanitized_brief));
+        }
+
+        let audit_input = Stage2AuditInput {
+            topic: req.topic.clone(),
+            brief_cas_digests: stage1b_brief_cas_digests.clone(),
+            sanitized_briefs,
+        };
+
+        let mut stage2_prompt = format!(
+            "Stage 2 blind cold audit\nTopic: {}\nBriefs:\n",
+            audit_input.topic
+        );
+        for brief in &audit_input.sanitized_briefs {
+            stage2_prompt.push_str("- ");
+            stage2_prompt.push_str(brief);
+            stage2_prompt.push('\n');
+        }
+
+        let brief_hex: Vec<String> = audit_input
+            .brief_cas_digests
+            .iter()
+            .map(|d| digest_hex(&d.0))
+            .collect();
+        let verify_receipt_ext_jcs = srx_kernel::to_jcs(&serde_json::json!({
+            "stage": "stage2",
+            "blind_firewall": true,
+            "input_cas_digests": brief_hex,
+            "availability_hold": availability_hold,
+        }))
+        .map_err(|e| AgentError::PolicyDenied {
+            reason: format!("jcs serialize failed: {e}"),
+        })?;
+
+        Ok(HyperplanOutcome {
+            stage1_raw_cas_digests,
+            stage1b_brief_cas_digests,
+            stage2_prompt,
+            verify_receipt_ext_jcs,
+            availability_hold,
+            systemic_fault_increment: false,
+            tainted_sources,
+        })
+    }
+
+    /// Verifies that no raw Stage 1 transcript or raw CAS digest leaked into Stage 2 outputs.
+    pub fn assert_blind_firewall_intact(
+        outcome: &HyperplanOutcome,
+        raw_transcripts: &[&str],
+    ) -> Result<(), AgentError> {
+        for raw in raw_transcripts {
+            if !raw.is_empty()
+                && (outcome.stage2_prompt.contains(raw)
+                    || outcome.verify_receipt_ext_jcs.contains(raw))
+            {
+                return Err(AgentError::PolicyDenied {
+                    reason: "raw stage1 transcript leaked into stage2".to_owned(),
+                });
+            }
+        }
+        for raw_digest in &outcome.stage1_raw_cas_digests {
+            let hex = digest_hex(&raw_digest.0);
+            if outcome.verify_receipt_ext_jcs.contains(&hex) {
+                return Err(AgentError::PolicyDenied {
+                    reason: "raw stage1 CAS digest leaked into verify receipt".to_owned(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+fn digest_hex(bytes: &[u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
 }

@@ -696,3 +696,56 @@ fn tui_hardening_theme_control_chars_and_strict_report_invalidation() {
     assert!(modal.confirmed_sha256.is_none());
     assert!(modal.last_bundle.is_none());
 }
+
+#[test]
+fn tui_dispatches_swarm_slash_commands_and_manages_proposal_review() {
+    use srx_kernel::{PathRedactionContext, UserGlobalSwarmConfig};
+    use srx_proto::{PlanItemId, PlanKind, PlanOp, PlanProposalBatch, PlanProposalEntry};
+
+    let ctx = PathRedactionContext::default();
+    let mut app = TuiApp::new();
+    let res = app.handle_slash_command("/hyperplan --dry-run --epic e-1 test", ctx.clone());
+    match res {
+        srx_tui::SlashCommandResult::SwarmDispatch(env) => {
+            assert_eq!(env.rpc_kind, srx_proto::rpc_kind::PLAN_PROPOSE);
+            assert!(env.args.dry_run);
+            assert_eq!(env.args.epic.as_deref(), Some("e-1"));
+            assert_eq!(env.args.topic, "test");
+        }
+        other => panic!("expected SwarmDispatch, got {other:?}"),
+    }
+
+    let mut cfg = UserGlobalSwarmConfig::default();
+    cfg.aliases
+        .insert("hp".to_owned(), "/hyperplan --dry-run".to_owned());
+    match app.handle_slash_command_with_config("/hp auth", ctx, Some(&cfg), false) {
+        srx_tui::SlashCommandResult::SwarmDispatch(env) => {
+            assert_eq!(env.args.topic, "auth");
+            assert!(env.expanded_from_alias.is_some());
+        }
+        other => panic!("expected aliased SwarmDispatch, got {other:?}"),
+    }
+
+    let batch = PlanProposalBatch {
+        entries: vec![PlanProposalEntry {
+            expected_blake3: None,
+            op: PlanOp::CreateTask {
+                id: PlanItemId([1u8; 16]),
+                key: "t-a".to_owned(),
+                kind: PlanKind::Task,
+                title: "A".to_owned(),
+                priority: None,
+                epic: None,
+                depends_on: vec![],
+                labels: vec![],
+                body_cas: None,
+            },
+        }],
+        tainted_sources: vec![],
+        bundle_blake3: ContentDigest([0x11; 32]),
+    };
+    app.open_proposal_review(batch, None);
+    assert!(app.proposal_review.is_some());
+    app.discard_proposal_review();
+    assert!(app.proposal_review.is_none());
+}

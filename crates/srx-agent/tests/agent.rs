@@ -51,7 +51,9 @@ async fn v_agt_01_06_14_prompt_budget_dedup_and_frozen_tools() {
         .map(|i| SkillStub {
             name: format!("skill-{i}"),
             summary: "Short helper summary.".to_owned(),
+            manual_only: false,
         })
+        .chain([SkillStub::manual("hyperplan", "Manual door excluded.")])
         .collect();
     let p1 = assembler
         .assemble(
@@ -63,7 +65,8 @@ async fn v_agt_01_06_14_prompt_budget_dedup_and_frozen_tools() {
         .unwrap_or_else(|e| panic!("assemble 1: {e}"));
     assert!(p1.estimated_tokens < 1_000);
     assert!(p1.inline_skills.len() <= 8);
-    assert!(p1.overflow_skill_count >= 4);
+    assert_eq!(p1.overflow_skill_count, 4);
+    assert!(!p1.inline_skills.iter().any(|s| s.manual_only));
     assert!(matches!(p1.instruction, InstructionPayload::Full { .. }));
 
     let p2 = assembler
@@ -378,4 +381,170 @@ fn hardening_origin_glob_prompt_discovery_and_edit_delete() {
     let out = apply_hash_anchored_edit(src, &del, 0)
         .unwrap_or_else(|_| panic!("expected delete to succeed"));
     assert_eq!(out.updated_content, "");
+}
+
+#[test]
+fn v_swm_02_hyperplan_blind_stage2_zero_canary_leak() {
+    use srx_agent::{
+        HyperplanRequest, HyperplanRuntime, ScoutArtifact, SwarmRoleId, SwarmRoleRegistry,
+    };
+
+    let canary = "CANARY-RAW-STAGE1-998877";
+    let private_snippet = "SECRET_INTERNAL_AUTH_FORMULA_XYZ";
+    let cas = MemoryCasStore::new();
+    let req = HyperplanRequest {
+        topic: "Design auth token rotation".to_owned(),
+        epic: Some("e-auth".to_owned()),
+        egress_tier: EgressTier::InternetRelay,
+        private_repo_snippets: vec![private_snippet.to_owned()],
+        external_query: Some("RFC 9700 token rotation".to_owned()),
+        dry_run: false,
+    };
+
+    // External scout prompt excludes private repo snippets and blocks secrets.
+    let ext_prompt = HyperplanRuntime::build_external_scout_prompt(&req)
+        .unwrap_or_else(|e| panic!("external prompt: {e}"));
+    assert!(!ext_prompt.contains(private_snippet));
+
+    let bad_ext = HyperplanRequest {
+        external_query: Some("token=ghp_1234567890abcdef123456".to_owned()),
+        ..req.clone()
+    };
+    assert!(matches!(
+        HyperplanRuntime::build_external_scout_prompt(&bad_ext),
+        Err(AgentError::SecretBlocked)
+    ));
+
+    let scouts = vec![
+        ScoutArtifact {
+            scout_id: "local-1".to_owned(),
+            external: false,
+            raw_transcript: format!("tool dump {canary}"),
+            sanitized_brief: "Current session uses opaque tokens.".to_owned(),
+        },
+        ScoutArtifact {
+            scout_id: "ext-1".to_owned(),
+            external: true,
+            raw_transcript: "raw external response".to_owned(),
+            sanitized_brief: "RFC 9700 recommends sender-constrained tokens.".to_owned(),
+        },
+    ];
+    let outcome = HyperplanRuntime::execute(&req, &cas, &scouts)
+        .unwrap_or_else(|e| panic!("hyperplan execute: {e}"));
+    assert!(!outcome.stage2_prompt.contains(canary));
+    assert!(!outcome.verify_receipt_ext_jcs.contains(canary));
+    assert_eq!(outcome.stage1_raw_cas_digests.len(), 2);
+    assert_eq!(outcome.stage1b_brief_cas_digests.len(), 2);
+    assert_eq!(outcome.tainted_sources.len(), 1);
+    assert!(HyperplanRuntime::assert_blind_firewall_intact(&outcome, &[canary]).is_ok());
+
+    // Role registry defaults to 6 built-ins + 2 disabled opt-ins (0 extra Zone 0 tokens).
+    let roles = SwarmRoleRegistry::default();
+    assert_eq!(roles.active_roles().len(), 6);
+    assert_eq!(roles.zone0_role_tokens(), 0);
+    assert!(
+        !roles
+            .get(SwarmRoleId::Observer)
+            .map(|r| r.enabled)
+            .unwrap_or(true)
+    );
+    assert!(
+        !roles
+            .get(SwarmRoleId::Council)
+            .map(|r| r.enabled)
+            .unwrap_or(true)
+    );
+}
+
+struct OfflineMapProvider;
+
+#[async_trait]
+impl srx_agent::MapProvider for OfflineMapProvider {
+    async fn query_map(
+        &self,
+        req: &srx_agent::MapQueryRequest,
+    ) -> Result<srx_agent::MapQueryResponse, AgentError> {
+        assert_eq!(req.rpc_kind, srx_proto::rpc_kind::INDEX_RANGE_START);
+        Ok(srx_agent::MapQueryResponse {
+            completeness: srx_agent::MapCompleteness::Partial,
+            nodes: vec![srx_agent::MapNodeSummary {
+                symbol_id: "srx_kernel::plan".to_owned(),
+                kind: "module".to_owned(),
+                file_id: "crates/srx-kernel/src/plan.rs".to_owned(),
+                line: 1,
+            }],
+            edges: vec![],
+            cas_overflow: false,
+            offline_capable: true,
+        })
+    }
+}
+
+#[tokio::test]
+async fn v_swm_04_airgap_map_and_hyperplan_availability_hold() {
+    use srx_agent::{
+        HyperplanRequest, HyperplanRuntime, MapCompleteness, MapProvider, MapQueryRequest,
+        ScoutArtifact,
+    };
+
+    let map = OfflineMapProvider;
+    let map_res = map
+        .query_map(&MapQueryRequest::new("srx-kernel"))
+        .await
+        .unwrap_or_else(|e| panic!("map query: {e}"));
+    assert_eq!(map_res.completeness, MapCompleteness::Partial);
+    assert!(map_res.offline_capable);
+
+    let cas = MemoryCasStore::new();
+    let req = HyperplanRequest {
+        topic: "Offline planning".to_owned(),
+        epic: None,
+        egress_tier: EgressTier::AirgapLocal,
+        private_repo_snippets: vec![],
+        external_query: None,
+        dry_run: false,
+    };
+    let scouts = vec![
+        ScoutArtifact {
+            scout_id: "local-1".to_owned(),
+            external: false,
+            raw_transcript: "local trace".to_owned(),
+            sanitized_brief: "Local findings.".to_owned(),
+        },
+        ScoutArtifact {
+            scout_id: "ext-skipped".to_owned(),
+            external: true,
+            raw_transcript: "should be skipped".to_owned(),
+            sanitized_brief: "skipped".to_owned(),
+        },
+    ];
+    let outcome = HyperplanRuntime::execute(&req, &cas, &scouts)
+        .unwrap_or_else(|e| panic!("airgap hyperplan: {e}"));
+    assert!(outcome.availability_hold);
+    assert!(!outcome.systemic_fault_increment);
+    assert_eq!(outcome.stage1b_brief_cas_digests.len(), 1);
+    assert!(outcome.tainted_sources.is_empty());
+
+    // Durable snapshot/restore preserves GoalLoopGuard and LoopThrashGuard counters.
+    let mut goal = GoalLoopGuard::default();
+    assert!(goal.record_round(false).is_ok());
+    assert!(goal.record_round(false).is_ok());
+    let mut goal_restored = GoalLoopGuard::from_snapshot(goal.snapshot());
+    assert_eq!(goal_restored.rounds, 2);
+    assert_eq!(goal_restored.consecutive_stalls, 2);
+    assert!(matches!(
+        goal_restored.record_round(false),
+        Err(AgentError::GoalHalted { .. })
+    ));
+
+    let mut thrash = LoopThrashGuard::new();
+    let err_hash = sha256_blob(b"same error").0.0;
+    assert!(thrash.record_error(err_hash).is_ok());
+    assert!(thrash.record_error(err_hash).is_ok());
+    let mut thrash_restored = LoopThrashGuard::from_snapshot(thrash.snapshot());
+    assert_eq!(thrash_restored.snapshot().identical_error_count, 2);
+    assert!(matches!(
+        thrash_restored.record_error(err_hash),
+        Err(AgentError::LoopThrash { .. })
+    ));
 }

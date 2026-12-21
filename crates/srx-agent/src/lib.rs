@@ -25,16 +25,18 @@ pub use prompt::{
     PromptAssembler, RuleLoader, ScopedRule, SkillStub, TaintLane, TaintTracker, approx_tokens,
 };
 pub use runtime::{
-    CompactionGuard, ForgeOriginPolicy, GoalLoopGuard, InboxMessage, LoopThrashGuard,
-    MAX_EDIT_REVERT_CYCLES, MAX_IDENTICAL_ERRORS, OVERFLOW_RETRY_FACTORS, ReportDraftGuard,
-    ReportRoute, SessionInbox, ToolExecJournal, V01_GOAL_MAX_ROUNDS, V01_GOAL_MAX_STALLS,
+    CompactionGuard, ForgeOriginPolicy, GoalLoopGuard, HyperplanOutcome, HyperplanRequest,
+    HyperplanRuntime, InboxMessage, LoopThrashGuard, LoopThrashSnapshot, MAX_EDIT_REVERT_CYCLES,
+    MAX_IDENTICAL_ERRORS, OVERFLOW_RETRY_FACTORS, ReportDraftGuard, ReportRoute, ScoutArtifact,
+    SessionInbox, Stage2AuditInput, ToolExecJournal, V01_GOAL_MAX_ROUNDS, V01_GOAL_MAX_STALLS,
 };
 pub use types::{
     AccountHandle, AccountProfileStore, AccountProvider, AcpClient, AcpEvent, AgentError,
     BlobDigest, BrowserSnapshotRef, ByoExecutionTier, CacheRetention, CasStore, CreatedIssue,
     FencedSessionPivot, ForgeKind, ForgeProvider, InboxMode, IssueSummary, IssueTrackerProvider,
-    McpBridge, McpScopePolicy, OSC7501_FALLBACK_WINDOW_MS, OnnxProvider, PivotSource,
-    PreCompressHook, PreCompressSnapshot, PromptBudget, PullRequestSummary, QuotaTracker,
-    QuotaWindow, RedactedSessionId, RepoInspector, RuleApplyMode, ToolExecRecord, ToolExecState,
-    ToolProvider, ToolResult, ToolStub,
+    MapCompleteness, MapNodeSummary, MapProvider, MapQueryRequest, MapQueryResponse, McpBridge,
+    McpScopePolicy, OSC7501_FALLBACK_WINDOW_MS, OnnxProvider, PivotSource, PreCompressHook,
+    PreCompressSnapshot, PromptBudget, PullRequestSummary, QuotaTracker, QuotaWindow,
+    RedactedSessionId, RepoInspector, RuleApplyMode, SwarmRoleDescriptor, SwarmRoleId,
+    SwarmRoleRegistry, ToolExecRecord, ToolExecState, ToolProvider, ToolResult, ToolStub,
 };

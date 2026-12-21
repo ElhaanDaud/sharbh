@@ -674,3 +674,135 @@ impl WebGpuFailoverState {
         self.fallback_reason = Some(WebGpuFallbackReason::UserForced);
     }
 }
+
+/// Swarm slash commands dispatched over IPC without linking `srx-agent`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SwarmSlashCommand {
+    Hyperplan,
+    Brainstorm,
+    Map,
+    Scout,
+    PlanReview,
+}
+
+/// Parsed flags and positional topic for a swarm slash command.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlashCommandArgs {
+    pub topic: String,
+    pub dry_run: bool,
+    pub json: bool,
+    pub epic: Option<String>,
+    pub budget_micro_usd: Option<u64>,
+    pub max_rounds: Option<u32>,
+}
+
+/// IPC dispatch envelope produced by `srx-kit` for CLI, TUI, and Desktop surfaces.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlashDispatchEnvelope {
+    pub command: SwarmSlashCommand,
+    pub rpc_kind: u16,
+    pub args: SlashCommandArgs,
+    pub expanded_from_alias: Option<(String, String)>,
+}
+
+const FORBIDDEN_SLASH_FLAGS: &[&str] = &[
+    "--sandbox",
+    "--autonomy",
+    "--egress",
+    "--tier3-override",
+    "--tier3_override",
+];
+
+/// Parses `/hyperplan`, `/brainstorm`, `/map`, and `/scout` into an IPC dispatch envelope.
+/// Returns `Ok(None)` when `input` does not invoke one of these commands.
+pub fn parse_swarm_slash_command(
+    input: &str,
+    expanded_from_alias: Option<(String, String)>,
+) -> Result<Option<SlashDispatchEnvelope>, SurfaceError> {
+    let trimmed = input.trim();
+    if !trimmed.starts_with('/') {
+        return Ok(None);
+    }
+    let mut tokens = trimmed.split_whitespace();
+    let Some(cmd_tok) = tokens.next() else {
+        return Ok(None);
+    };
+    let (command, rpc_kind) = match cmd_tok {
+        "/hyperplan" => (
+            SwarmSlashCommand::Hyperplan,
+            srx_proto::rpc_kind::PLAN_PROPOSE,
+        ),
+        "/brainstorm" => (
+            SwarmSlashCommand::Brainstorm,
+            srx_proto::rpc_kind::PLAN_PROPOSE,
+        ),
+        "/map" => (
+            SwarmSlashCommand::Map,
+            srx_proto::rpc_kind::INDEX_RANGE_START,
+        ),
+        "/scout" => (
+            SwarmSlashCommand::Scout,
+            srx_proto::rpc_kind::INDEX_RANGE_START,
+        ),
+        _ => return Ok(None),
+    };
+
+    let mut args = SlashCommandArgs::default();
+    let mut topic_parts = Vec::new();
+    while let Some(tok) = tokens.next() {
+        let flag_name = tok.split('=').next().unwrap_or(tok);
+        if FORBIDDEN_SLASH_FLAGS.contains(&flag_name) {
+            return Err(SurfaceError::Platform(format!(
+                "forbidden privilege flag `{flag_name}` in slash command"
+            )));
+        }
+        if tok == "--dry-run" {
+            args.dry_run = true;
+        } else if tok == "--json" {
+            args.json = true;
+        } else if let Some(val) = tok.strip_prefix("--epic=") {
+            args.epic = Some(val.to_owned());
+        } else if tok == "--epic" {
+            let val = tokens
+                .next()
+                .ok_or_else(|| SurfaceError::Platform("missing value for --epic".to_owned()))?;
+            args.epic = Some(val.to_owned());
+        } else if let Some(val) = tok.strip_prefix("--budget=") {
+            let parsed = val
+                .parse::<u64>()
+                .map_err(|_| SurfaceError::Platform(format!("invalid --budget value `{val}`")))?;
+            args.budget_micro_usd = Some(parsed);
+        } else if tok == "--budget" {
+            let val = tokens
+                .next()
+                .ok_or_else(|| SurfaceError::Platform("missing value for --budget".to_owned()))?;
+            let parsed = val
+                .parse::<u64>()
+                .map_err(|_| SurfaceError::Platform(format!("invalid --budget value `{val}`")))?;
+            args.budget_micro_usd = Some(parsed);
+        } else if let Some(val) = tok.strip_prefix("--max-rounds=") {
+            let parsed = val.parse::<u32>().map_err(|_| {
+                SurfaceError::Platform(format!("invalid --max-rounds value `{val}`"))
+            })?;
+            args.max_rounds = Some(parsed);
+        } else if tok == "--max-rounds" {
+            let val = tokens.next().ok_or_else(|| {
+                SurfaceError::Platform("missing value for --max-rounds".to_owned())
+            })?;
+            let parsed = val.parse::<u32>().map_err(|_| {
+                SurfaceError::Platform(format!("invalid --max-rounds value `{val}`"))
+            })?;
+            args.max_rounds = Some(parsed);
+        } else {
+            topic_parts.push(tok);
+        }
+    }
+    args.topic = topic_parts.join(" ");
+
+    Ok(Some(SlashDispatchEnvelope {
+        command,
+        rpc_kind,
+        args,
+        expanded_from_alias,
+    }))
+}

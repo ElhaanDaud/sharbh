@@ -153,6 +153,48 @@ enum Commands {
         #[command(subcommand)]
         action: ThemeAction,
     },
+    /// Run a read-only two-stage blind hyperplan over IPC (zero srx-agent linkage).
+    Hyperplan {
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        epic: Option<String>,
+        #[arg(long)]
+        budget: Option<u64>,
+        #[arg(long)]
+        max_rounds: Option<u32>,
+        topic: Vec<String>,
+    },
+    /// Run a read-only brainstorm sweep over IPC (zero srx-agent linkage).
+    Brainstorm {
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        epic: Option<String>,
+        #[arg(long)]
+        budget: Option<u64>,
+        #[arg(long)]
+        max_rounds: Option<u32>,
+        topic: Vec<String>,
+    },
+    /// Query the offline code map over IPC (0x0800..=0x08FF).
+    Map {
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        epic: Option<String>,
+        #[arg(long)]
+        budget: Option<u64>,
+        #[arg(long)]
+        max_rounds: Option<u32>,
+        topic: Vec<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -489,7 +531,89 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Commands::Theme { action } => cmd_theme(action, &theme_ctx),
+        Commands::Hyperplan {
+            dry_run,
+            json,
+            epic,
+            budget,
+            max_rounds,
+            topic,
+        } => cmd_swarm_slash(
+            "/hyperplan",
+            dry_run,
+            json,
+            epic,
+            budget,
+            max_rounds,
+            &topic,
+        ),
+        Commands::Brainstorm {
+            dry_run,
+            json,
+            epic,
+            budget,
+            max_rounds,
+            topic,
+        } => cmd_swarm_slash(
+            "/brainstorm",
+            dry_run,
+            json,
+            epic,
+            budget,
+            max_rounds,
+            &topic,
+        ),
+        Commands::Map {
+            dry_run,
+            json,
+            epic,
+            budget,
+            max_rounds,
+            topic,
+        } => cmd_swarm_slash("/map", dry_run, json, epic, budget, max_rounds, &topic),
     }
+}
+
+fn cmd_swarm_slash(
+    slash: &str,
+    dry_run: bool,
+    json: bool,
+    epic: Option<String>,
+    budget: Option<u64>,
+    max_rounds: Option<u32>,
+    topic: &[String],
+) -> Result<ExitCode, String> {
+    let mut parts = vec![slash.to_owned()];
+    if dry_run {
+        parts.push("--dry-run".to_owned());
+    }
+    if json {
+        parts.push("--json".to_owned());
+    }
+    if let Some(ep) = epic {
+        parts.push(format!("--epic={ep}"));
+    }
+    if let Some(b) = budget {
+        parts.push(format!("--budget={b}"));
+    }
+    if let Some(r) = max_rounds {
+        parts.push(format!("--max-rounds={r}"));
+    }
+    parts.extend(topic.iter().cloned());
+    let line = parts.join(" ");
+    let env = srx_kit::parse_swarm_slash_command(&line, None)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| format!("unsupported swarm command `{slash}`"))?;
+    if json {
+        let out = serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?;
+        println!("{out}");
+    } else {
+        println!(
+            "Dispatched {} (rpc_kind=0x{:04x}, dry_run={}): {}",
+            slash, env.rpc_kind, env.args.dry_run, env.args.topic
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn closest_theme_slug(query: &str) -> &'static str {

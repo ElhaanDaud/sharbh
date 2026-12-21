@@ -24,7 +24,7 @@ pub use overlay::{
 };
 pub use plan::{
     LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES, PlanBoardModel, PlanDagLayout, PlanEdge,
-    PlanNode, sanitize_mermaid_block,
+    PlanNode, PlanProposalReviewModel, ProposalReviewAction, sanitize_mermaid_block,
 };
 pub use tv::{
     DpadDir, NormalizedTileGrid, SafeViewportRect, TV_OVERSCAN_PERCENT, TV_STALE_THRESHOLD_SECS,
@@ -37,7 +37,8 @@ pub use types::{
     MAX_NAV_HISTORY_ENTRIES, MAX_UI_STATE_BYTES, MIN_MERMAID_CONTRAST_PCT, MentionKind,
     MermaidThemeTokens, NavHistory, PaneId, PaneKind, PreviewPinAnnotation, ResourceMetricKind,
     ResourceSparkline, ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel,
-    SparklineProvider, StreamLayoutBudget, SurfaceChoice, SurfaceError, SurfaceSelector,
-    ThreadCardKind, UiStateStore, UndoToast, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState,
-    WebGpuFallbackReason, WebRenderBackend, WorkspaceMode,
+    SlashCommandArgs, SlashDispatchEnvelope, SparklineProvider, StreamLayoutBudget, SurfaceChoice,
+    SurfaceError, SurfaceSelector, SwarmSlashCommand, ThreadCardKind, UiStateStore, UndoToast,
+    WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
+    WorkspaceMode, parse_swarm_slash_command,
 };

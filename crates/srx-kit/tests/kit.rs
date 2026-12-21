@@ -839,3 +839,102 @@ fn adaptive_frame_pacer_enforces_four_tiers_and_zero_hz_dormant() {
     assert!(!pacer.should_wake(499_999, PacingTier::TvWallboard2Hz));
     assert!(pacer.should_wake(500_000, PacingTier::TvWallboard2Hz));
 }
+
+#[test]
+fn swarm_slash_parse_and_proposal_review_declassification_gate() {
+    use srx_kit::{PlanProposalReviewModel, SwarmSlashCommand, parse_swarm_slash_command};
+    use srx_proto::{
+        ActionRisk, ContentDigest, DeclassificationReceipt, PlanItemId, PlanKind, PlanOp,
+        PlanProposalBatch, PlanProposalEntry,
+    };
+
+    let env = parse_swarm_slash_command(
+        "/hyperplan --dry-run --json --epic e-swarm --budget 500000 --max-rounds 3 plan auth",
+        Some(("hp".to_owned(), "/hyperplan --dry-run".to_owned())),
+    )
+    .unwrap_or_else(|e| panic!("parse ok: {e}"))
+    .unwrap_or_else(|| panic!("expected envelope"));
+    assert_eq!(env.command, SwarmSlashCommand::Hyperplan);
+    assert_eq!(env.rpc_kind, srx_proto::rpc_kind::PLAN_PROPOSE);
+    assert!(env.args.dry_run);
+    assert!(env.args.json);
+    assert_eq!(env.args.epic.as_deref(), Some("e-swarm"));
+    assert_eq!(env.args.budget_micro_usd, Some(500_000));
+    assert_eq!(env.args.max_rounds, Some(3));
+    assert_eq!(env.args.topic, "plan auth");
+
+    let map_env = parse_swarm_slash_command("/map srx-kernel", None)
+        .unwrap_or_else(|e| panic!("map parse ok: {e}"))
+        .unwrap_or_else(|| panic!("expected map envelope"));
+    assert_eq!(map_env.command, SwarmSlashCommand::Map);
+    assert_eq!(map_env.rpc_kind, srx_proto::rpc_kind::INDEX_RANGE_START);
+
+    assert!(parse_swarm_slash_command("/hyperplan --sandbox=Tier3WorktreeOnly x", None).is_err());
+
+    let batch = PlanProposalBatch {
+        entries: vec![
+            PlanProposalEntry {
+                expected_blake3: None,
+                op: PlanOp::CreateTask {
+                    id: PlanItemId([1u8; 16]),
+                    key: "t-a".to_owned(),
+                    kind: PlanKind::Task,
+                    title: "A".to_owned(),
+                    priority: None,
+                    epic: None,
+                    depends_on: vec![],
+                    labels: vec![],
+                    body_cas: None,
+                },
+            },
+            PlanProposalEntry {
+                expected_blake3: None,
+                op: PlanOp::CreateTask {
+                    id: PlanItemId([2u8; 16]),
+                    key: "t-b".to_owned(),
+                    kind: PlanKind::Task,
+                    title: "B".to_owned(),
+                    priority: None,
+                    epic: None,
+                    depends_on: vec![],
+                    labels: vec![],
+                    body_cas: None,
+                },
+            },
+        ],
+        tainted_sources: vec![ContentDigest([0xAA; 32])],
+        bundle_blake3: ContentDigest([0xBB; 32]),
+    };
+
+    let mut review = PlanProposalReviewModel::new(
+        batch.clone(),
+        Some(("hp".to_owned(), "/hyperplan --dry-run".to_owned())),
+    );
+    assert!(review.requires_declassification());
+    assert!(review.build_apply_request(None).is_err());
+    let summary = review.render_diff_summary();
+    assert!(summary.contains("tainted_sources=1"));
+    assert!(summary.contains("Expanded alias: /hp -> /hyperplan --dry-run"));
+
+    review.confirm_declassification(DeclassificationReceipt {
+        receipt_id: [1u8; 16],
+        source_digest: ContentDigest([0xAA; 32]),
+        destination_scope: "plan/".to_owned(),
+        action_risk: ActionRisk::LocalStateWrite,
+        approved_by: "sarvex".to_owned(),
+        expires_ns: 9_999_999_999,
+        signature: [0x33; 64],
+    });
+    assert!(!review.requires_declassification());
+    assert!(review.build_apply_request(None).is_ok());
+
+    // Deselecting an entry forces caller to supply a recomputed batch with fresh bundle_blake3.
+    assert!(!review.toggle_entry(1));
+    assert_eq!(review.selected_entries().len(), 1);
+    assert!(review.build_apply_request(None).is_err());
+    let refreshed = PlanProposalBatch {
+        entries: review.selected_entries(),
+        ..batch
+    };
+    assert!(review.build_apply_request(Some(refreshed)).is_ok());
+}

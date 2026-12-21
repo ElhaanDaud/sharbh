@@ -12,12 +12,15 @@ use srx_kit::{
     AdaptiveFramePacer, DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController,
     HeadlessDiffReview, IntentEffect, KeybindingResolver, LayoutTree, MAX_SRXCAP_DIR_BYTES,
     McpAppHost, McpAppManifest, NormalizedTileGrid, OverlayDispatcher, PacingTier, PaneId,
-    PaneKind, PlanBoardModel, RenderBudget, RenderGuard, SrxCapRing, SurfaceError, TileSlot,
-    TuiFallbackNode, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
-    WebGpuFailoverState, WorkspaceMode,
+    PaneKind, PlanBoardModel, PlanProposalReviewModel, RenderBudget, RenderGuard,
+    SlashDispatchEnvelope, SrxCapRing, SurfaceError, SwarmSlashCommand, TileSlot, TuiFallbackNode,
+    UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink, WebGpuFailoverState, WorkspaceMode,
+    parse_swarm_slash_command,
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
-use srx_proto::{ProtoVersion, ReportDraft, ReportValidationResult, SurfaceKind};
+use srx_proto::{
+    PlanProposalBatch, ProtoVersion, ReportDraft, ReportValidationResult, SurfaceKind,
+};
 use std::path::{Path, PathBuf};
 
 /// Structured output emitted by `srx-ui --smoke-render`.
@@ -44,6 +47,7 @@ pub struct DesktopShell {
     pub icons: DefaultIconRegistry,
     pub diff_review: HeadlessDiffReview,
     pub plan_board: PlanBoardModel,
+    pub proposal_review: Option<PlanProposalReviewModel>,
     pub keymap_mode: KeymapMode,
     pub render_guard: DefaultRenderGuard,
     pub tv_grid: NormalizedTileGrid,
@@ -122,6 +126,7 @@ impl DesktopShell {
             icons: DefaultIconRegistry::new(),
             diff_review: HeadlessDiffReview::default(),
             plan_board: PlanBoardModel::default(),
+            proposal_review: None,
             keymap_mode: KeymapMode::Cua,
             render_guard: DefaultRenderGuard::default(),
             tv_grid: default_tv_grid(),
@@ -349,6 +354,41 @@ impl DesktopShell {
             ReportPolicyError::SecretDetected { .. } => SurfaceError::SecretBlocked,
             other => SurfaceError::Platform(other.to_string()),
         })
+    }
+
+    /// Dispatches a read-only swarm slash command over IPC (blocks mutations on TV kiosk).
+    pub fn dispatch_slash_command(
+        &mut self,
+        input: &str,
+        expanded_alias: Option<(String, String)>,
+    ) -> Result<Option<SlashDispatchEnvelope>, SurfaceError> {
+        let Some(env) = parse_swarm_slash_command(input, expanded_alias)? else {
+            return Ok(None);
+        };
+        if self.kiosk_tv
+            && matches!(
+                env.command,
+                SwarmSlashCommand::Hyperplan | SwarmSlashCommand::Brainstorm
+            )
+            && !env.args.dry_run
+        {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        Ok(Some(env))
+    }
+
+    /// Opens an interactive `PlanProposalBatch` diff review inside `DesktopShell`.
+    pub fn open_proposal_review(
+        &mut self,
+        batch: PlanProposalBatch,
+        expanded_alias: Option<(String, String)>,
+    ) {
+        self.proposal_review = Some(PlanProposalReviewModel::new(batch, expanded_alias));
+    }
+
+    /// Discards any active `PlanProposalBatch` diff review.
+    pub fn discard_proposal_review(&mut self) {
+        self.proposal_review = None;
     }
 
     /// Renders one frame via the active [`SurfaceBackend`].

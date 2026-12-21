@@ -61,6 +61,7 @@ pub enum SlashCommandResult {
     ToggledContext,
     ToggledMini(LayoutMode),
     ThemeChanged(String),
+    SwarmDispatch(srx_kit::SlashDispatchEnvelope),
 }
 
 /// Five canonical `srx-tui` panes.
@@ -391,6 +392,7 @@ pub struct TuiApp {
     pub composer: ComposerState,
     pub approval_modal: Option<ApprovalModal>,
     pub report_modal: Option<ReportComposerModal>,
+    pub proposal_review: Option<srx_kit::PlanProposalReviewModel>,
     pub context_overlay: ContextAuditOverlay,
     pub sparkline: Option<ResourceSparkline>,
     pub theme: ResolvedTheme,
@@ -428,6 +430,7 @@ impl TuiApp {
             composer: ComposerState::default(),
             approval_modal: None,
             report_modal: None,
+            proposal_review: None,
             context_overlay: ContextAuditOverlay::default(),
             sparkline: Some(ResourceSparkline {
                 kind: ResourceMetricKind::RamBytes,
@@ -555,13 +558,56 @@ impl TuiApp {
         }
     }
 
-    /// Dispatches TUI slash commands (`/report`, `/bug`, `/feature`, `/mini`, `/context`, `/theme`).
+    /// Opens an interactive `PlanProposalBatch` diff review in `srx-tui`.
+    pub fn open_proposal_review(
+        &mut self,
+        batch: srx_proto::PlanProposalBatch,
+        expanded_alias: Option<(String, String)>,
+    ) {
+        self.proposal_review = Some(srx_kit::PlanProposalReviewModel::new(batch, expanded_alias));
+    }
+
+    /// Discards any active `PlanProposalBatch` diff review.
+    pub fn discard_proposal_review(&mut self) {
+        self.proposal_review = None;
+    }
+
+    /// Dispatches TUI slash commands including optional `UserGlobalSwarmConfig` alias expansion.
+    pub fn handle_slash_command_with_config(
+        &mut self,
+        input: &str,
+        ctx: PathRedactionContext,
+        swarm_cfg: Option<&srx_kernel::UserGlobalSwarmConfig>,
+        org_mdm_locks_aliases: bool,
+    ) -> SlashCommandResult {
+        let mut expanded_alias = None;
+        let effective = if let Some(cfg) = swarm_cfg {
+            match srx_kernel::expand_user_alias(input, cfg, org_mdm_locks_aliases) {
+                Ok(Some((alias, exp))) => {
+                    expanded_alias = Some((alias, exp.clone()));
+                    exp
+                }
+                Ok(None) | Err(_) => input.trim().to_owned(),
+            }
+        } else {
+            input.trim().to_owned()
+        };
+        if let Ok(Some(env)) = srx_kit::parse_swarm_slash_command(&effective, expanded_alias) {
+            return SlashCommandResult::SwarmDispatch(env);
+        }
+        self.handle_slash_command(&effective, ctx)
+    }
+
+    /// Dispatches TUI slash commands (`/report`, `/bug`, `/feature`, `/mini`, `/context`, `/theme`, `/hyperplan`, `/brainstorm`, `/map`, `/scout`).
     pub fn handle_slash_command(
         &mut self,
         input: &str,
         ctx: PathRedactionContext,
     ) -> SlashCommandResult {
         let trimmed = input.trim();
+        if let Ok(Some(env)) = srx_kit::parse_swarm_slash_command(trimmed, None) {
+            return SlashCommandResult::SwarmDispatch(env);
+        }
         let (cmd, rest) = match trimmed.split_once(char::is_whitespace) {
             Some((c, r)) => (c, r.trim()),
             None => (trimmed, ""),

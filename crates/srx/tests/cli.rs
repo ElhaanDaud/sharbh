@@ -1382,3 +1382,53 @@ fn plan_check_passes_on_live_sharbh_repo() -> Result<(), Box<dyn std::error::Err
     assert!(json["edge_count"].as_u64().unwrap_or(0) >= 1);
     Ok(())
 }
+
+#[test]
+fn swarm_hyperplan_and_map_cli_dispatch_json_over_ipc() -> Result<(), Box<dyn std::error::Error>> {
+    let hp = srx_cmd()
+        .args([
+            "hyperplan",
+            "--dry-run",
+            "--json",
+            "--epic",
+            "e-swarm",
+            "--budget",
+            "500000",
+            "--max-rounds",
+            "3",
+            "plan auth",
+        ])
+        .output()?;
+    assert!(
+        hp.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&hp.stderr)
+    );
+    let hp_json: serde_json::Value = serde_json::from_slice(&hp.stdout)?;
+    assert_eq!(hp_json["command"], "Hyperplan");
+    assert_eq!(
+        hp_json["rpc_kind"],
+        u64::from(srx_proto::rpc_kind::PLAN_PROPOSE)
+    );
+    assert_eq!(hp_json["args"]["dry_run"], true);
+    assert_eq!(hp_json["args"]["epic"], "e-swarm");
+    assert_eq!(hp_json["args"]["budget_micro_usd"], 500_000);
+    assert_eq!(hp_json["args"]["max_rounds"], 3);
+    assert_eq!(hp_json["args"]["topic"], "plan auth");
+
+    let map = srx_cmd()
+        .args(["map", "--dry-run", "--json", "srx-kernel"])
+        .output()?;
+    assert!(
+        map.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&map.stderr)
+    );
+    let map_json: serde_json::Value = serde_json::from_slice(&map.stdout)?;
+    assert_eq!(map_json["command"], "Map");
+    assert_eq!(
+        map_json["rpc_kind"],
+        u64::from(srx_proto::rpc_kind::INDEX_RANGE_START)
+    );
+    Ok(())
+}

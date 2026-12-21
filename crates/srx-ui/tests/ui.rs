@@ -807,3 +807,65 @@ fn trinity_v2_theme_slugs_and_family_switching() {
         ThemeId::PatraLight
     );
 }
+
+#[test]
+fn desktop_shell_swarm_slash_dispatch_and_proposal_review() {
+    use srx_proto::{
+        ContentDigest, PlanItemId, PlanKind, PlanOp, PlanProposalBatch, PlanProposalEntry,
+    };
+
+    let mut desktop = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    let env = desktop
+        .dispatch_slash_command("/hyperplan --dry-run --epic e-ui review", None)
+        .unwrap_or_else(|e| panic!("dispatch ok: {e}"))
+        .unwrap_or_else(|| panic!("expected envelope"));
+    assert_eq!(env.rpc_kind, srx_proto::rpc_kind::PLAN_PROPOSE);
+
+    let mut kiosk = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        true,
+        ThemeId::SharbhDark,
+    );
+    assert_eq!(
+        kiosk.dispatch_slash_command("/hyperplan plan", None),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+    assert!(
+        kiosk
+            .dispatch_slash_command("/map srx-kernel", None)
+            .unwrap_or_else(|e| panic!("kiosk map ok: {e}"))
+            .is_some()
+    );
+
+    let batch = PlanProposalBatch {
+        entries: vec![PlanProposalEntry {
+            expected_blake3: None,
+            op: PlanOp::CreateTask {
+                id: PlanItemId([1u8; 16]),
+                key: "t-a".to_owned(),
+                kind: PlanKind::Task,
+                title: "A".to_owned(),
+                priority: None,
+                epic: None,
+                depends_on: vec![],
+                labels: vec![],
+                body_cas: None,
+            },
+        }],
+        tainted_sources: vec![ContentDigest([0xCC; 32])],
+        bundle_blake3: ContentDigest([0xDD; 32]),
+    };
+    desktop.open_proposal_review(batch, None);
+    let rev = desktop
+        .proposal_review
+        .as_ref()
+        .unwrap_or_else(|| panic!("expected proposal_review"));
+    assert!(rev.requires_declassification());
+    assert!(rev.build_apply_request(None).is_err());
+    desktop.discard_proposal_review();
+    assert!(desktop.proposal_review.is_none());
+}
