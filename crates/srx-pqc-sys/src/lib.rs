@@ -333,14 +333,15 @@ pub fn mlkem768_encapsulate(
     let mut ss = [0u8; MLKEM768_SS_BYTES];
     // SAFETY: Fixed-size arrays match the C-ABI buffer lengths exactly.
     let rc = unsafe {
-        srx_pqc_mlkem768_encapsulate(ek.as_ptr(), seed32.as_ptr(), ct.as_mut_ptr(), ss.as_mut_ptr())
+        srx_pqc_mlkem768_encapsulate(
+            ek.as_ptr(),
+            seed32.as_ptr(),
+            ct.as_mut_ptr(),
+            ss.as_mut_ptr(),
+        )
     };
     zeroize_slice(&mut seed32);
-    if rc == 1 {
-        Some((ct, ss))
-    } else {
-        None
-    }
+    if rc == 1 { Some((ct, ss)) } else { None }
 }
 
 /// Safe Rust wrapper for FIPS 203 `ML-KEM-768` decapsulation with implicit rejection.
@@ -575,11 +576,7 @@ pub fn mldsa65_sign(
         )
     };
     zeroize_slice(&mut rand32);
-    if rc == 1 {
-        Some(sig)
-    } else {
-        None
-    }
+    if rc == 1 { Some(sig) } else { None }
 }
 
 /// Safe Rust wrapper for FIPS 204 `ML-DSA-65` signature verification.
@@ -630,7 +627,7 @@ pub unsafe extern "C" fn srx_pqc_slab_alloc(
     secret: *const u8,
     len: usize,
 ) -> u64 {
-    if slab.is_null() || secret.is_null() || len == 0 {
+    if slab.is_null() || secret.is_null() || len == 0 || len > HOST_SLAB_SLOT_BYTES {
         return 0;
     }
     // SAFETY: Caller guarantees valid `slab` and readable `secret[..len]`.
@@ -656,7 +653,7 @@ pub unsafe extern "C" fn srx_pqc_slab_ct_eq(
     probe: *const u8,
     len: usize,
 ) -> u8 {
-    if slab.is_null() || probe.is_null() || len == 0 {
+    if slab.is_null() || probe.is_null() || len == 0 || len > HOST_SLAB_SLOT_BYTES {
         return 0;
     }
     // SAFETY: Caller guarantees valid `slab` and readable `probe[..len]`.
@@ -673,10 +670,7 @@ pub unsafe extern "C" fn srx_pqc_slab_ct_eq(
 #[inline(never)]
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn srx_pqc_slab_revoke_and_zeroize(
-    slab: *mut SrxPqcSlab,
-    handle: u64,
-) -> u8 {
+pub unsafe extern "C" fn srx_pqc_slab_revoke_and_zeroize(slab: *mut SrxPqcSlab, handle: u64) -> u8 {
     if slab.is_null() {
         return 0;
     }

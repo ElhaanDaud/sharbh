@@ -156,7 +156,12 @@ fn g17_1_mldsa65_sign_verify_context_and_tamper_reject() {
     assert!(mldsa65_verify(&vk, msg, ctx, &sig));
 
     // Reject tampered message, tampered signature, and mismatched context.
-    assert!(!mldsa65_verify(&vk, b"sharbh-v2-release-manifesT", ctx, &sig));
+    assert!(!mldsa65_verify(
+        &vk,
+        b"sharbh-v2-release-manifesT",
+        ctx,
+        &sig
+    ));
     let mut bad_sig = sig;
     bad_sig[0] ^= 0x01;
     assert!(!mldsa65_verify(&vk, msg, ctx, &bad_sig));
@@ -192,16 +197,28 @@ fn g17_1_xwing_combiner_matches_draft_label_and_sensitivity() {
     assert!(ct_eq_slices(&got, &expected));
 
     ss_m[0] ^= 0x01;
-    assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
+    assert!(!ct_eq_slices(
+        &got,
+        &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)
+    ));
     ss_m[0] ^= 0x01;
     ss_x[0] ^= 0x01;
-    assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
+    assert!(!ct_eq_slices(
+        &got,
+        &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)
+    ));
     ss_x[0] ^= 0x01;
     ct_x[0] ^= 0x01;
-    assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
+    assert!(!ct_eq_slices(
+        &got,
+        &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)
+    ));
     ct_x[0] ^= 0x01;
     pk_x[0] ^= 0x01;
-    assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
+    assert!(!ct_eq_slices(
+        &got,
+        &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)
+    ));
 }
 
 #[test]
@@ -337,5 +354,61 @@ fn g17_5_composite_mldsa65_ed25519_strict_and_combiner_and_downgrade_reject() {
     // Downgraded single-algorithm OIDs fail closed.
     for bad_oid in ["1.3.101.112", "2.16.840.1.101.3.4.3.18", ""] {
         assert!(!compsig_verify_with_oid(bad_oid, &vk, msg, ctx, &sig));
+    }
+}
+
+#[allow(unsafe_code)]
+#[test]
+fn g17_3_c_abi_rejects_oversized_and_null_slab_inputs() {
+    use srx_pqc_sys::{
+        srx_pqc_slab_alloc, srx_pqc_slab_create, srx_pqc_slab_ct_eq, srx_pqc_slab_destroy,
+    };
+
+    let slab = srx_pqc_slab_create(2);
+    assert!(!slab.is_null(), "srx_pqc_slab_create returned null");
+
+    let one_byte = [0x42u8; 1];
+    let valid_secret = [0xABu8; 32];
+
+    // SAFETY: Null pointers and oversized lengths must be rejected before slice creation.
+    unsafe {
+        assert_eq!(
+            srx_pqc_slab_alloc(std::ptr::null_mut(), 1, valid_secret.as_ptr(), 32),
+            0
+        );
+        assert_eq!(srx_pqc_slab_alloc(slab, 1, std::ptr::null(), 32), 0);
+        assert_eq!(srx_pqc_slab_alloc(slab, 1, one_byte.as_ptr(), 0), 0);
+        assert_eq!(
+            srx_pqc_slab_alloc(slab, 1, one_byte.as_ptr(), HOST_SLAB_SLOT_BYTES + 1),
+            0
+        );
+        assert_eq!(
+            srx_pqc_slab_alloc(slab, 1, one_byte.as_ptr(), usize::MAX),
+            0
+        );
+
+        let handle = srx_pqc_slab_alloc(slab, 1, valid_secret.as_ptr(), valid_secret.len());
+        assert_ne!(handle, 0);
+
+        assert_eq!(
+            srx_pqc_slab_ct_eq(std::ptr::null(), handle, valid_secret.as_ptr(), 32),
+            0
+        );
+        assert_eq!(srx_pqc_slab_ct_eq(slab, handle, std::ptr::null(), 32), 0);
+        assert_eq!(srx_pqc_slab_ct_eq(slab, handle, one_byte.as_ptr(), 0), 0);
+        assert_eq!(
+            srx_pqc_slab_ct_eq(slab, handle, one_byte.as_ptr(), HOST_SLAB_SLOT_BYTES + 1),
+            0
+        );
+        assert_eq!(
+            srx_pqc_slab_ct_eq(slab, handle, one_byte.as_ptr(), usize::MAX),
+            0
+        );
+        assert_eq!(
+            srx_pqc_slab_ct_eq(slab, handle, valid_secret.as_ptr(), valid_secret.len()),
+            1
+        );
+
+        srx_pqc_slab_destroy(slab);
     }
 }

@@ -222,7 +222,14 @@ impl HostOsSlab {
 
     /// Stores `secret` into a free pinned slot owned by `task_id` and returns an affine handle.
     #[allow(unsafe_code)]
-    pub fn alloc_secret(&mut self, task_id: u32, secret: &[u8]) -> Result<SecretHandle, HostSlabError> {
+    pub fn alloc_secret(
+        &mut self,
+        task_id: u32,
+        secret: &[u8],
+    ) -> Result<SecretHandle, HostSlabError> {
+        if self.base.is_null() {
+            return Err(HostSlabError::StaleOrRevokedHandle);
+        }
         if secret.is_empty() || secret.len() > HOST_SLAB_SLOT_BYTES {
             return Err(HostSlabError::InvalidSecretLength);
         }
@@ -233,7 +240,12 @@ impl HostOsSlab {
         else {
             return Err(HostSlabError::SlabFull);
         };
-        let generation = self.bump_generation();
+        let idx_u32 = u32::try_from(idx).map_err(|_| HostSlabError::SlabFull)?;
+        let prev_gen = self.slots[idx].generation;
+        let mut generation = self.bump_generation();
+        if generation == prev_gen {
+            generation = self.bump_generation();
+        }
         let slot_ptr = self.slot_ptr_mut(idx);
         // SAFETY: `idx < self.slots.len()` and `secret.len() <= HOST_SLAB_SLOT_BYTES`.
         unsafe {
@@ -247,7 +259,6 @@ impl HostOsSlab {
                 len: secret.len(),
             },
         };
-        let idx_u32 = u32::try_from(idx).map_err(|_| HostSlabError::SlabFull)?;
         Ok(SecretHandle::from_parts(idx_u32, generation))
     }
 
@@ -257,6 +268,9 @@ impl HostOsSlab {
     where
         F: FnOnce(&[u8]) -> R,
     {
+        if self.base.is_null() {
+            return Err(HostSlabError::StaleOrRevokedHandle);
+        }
         let idx = handle.index() as usize;
         let meta = self
             .slots
@@ -276,6 +290,9 @@ impl HostOsSlab {
     /// Compares a live slot against `probe` in constant time using `srx_pqc_ct_eq`.
     #[allow(unsafe_code)]
     pub fn ct_eq_raw(&self, raw_handle: u64, probe: &[u8]) -> bool {
+        if self.base.is_null() || probe.is_empty() || probe.len() > HOST_SLAB_SLOT_BYTES {
+            return false;
+        }
         let handle = SecretHandle::from_raw(raw_handle);
         let idx = handle.index() as usize;
         let Some(meta) = self.slots.get(idx) else {
@@ -437,6 +454,8 @@ impl Drop for HostOsSlab {
             let _ = Box::from_raw(slice);
         }
         self.base = ptr::null_mut();
+        self.total_bytes = 0;
+        self.locked = false;
     }
 }
 
@@ -446,6 +465,7 @@ fn harden_core_dumps(mapped: *mut libc::c_void, total_bytes: usize) {
     // SAFETY: `mapped` is valid memory of length `total_bytes`; best-effort hardening.
     unsafe {
         let _ = libc::madvise(mapped, total_bytes, libc::MADV_DONTDUMP);
+        let _ = libc::madvise(mapped, total_bytes, libc::MADV_WIPEONFORK);
         let _ = libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
     }
 }
