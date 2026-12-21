@@ -573,6 +573,40 @@ enum PlanAction {
         #[command(subcommand)]
         action: PlanDepAction,
     },
+    /// Show one plan task metadata and redacted Markdown body via live srxd.
+    Show {
+        key: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Edit one plan task title, priority, or Markdown body via live srxd.
+    Edit {
+        key: String,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        priority: Option<String>,
+        #[arg(long)]
+        body: Option<String>,
+        #[arg(long)]
+        expected_blake3: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Delete one unblocked plan task via live srxd.
+    Delete {
+        key: String,
+        #[arg(long)]
+        expected_blake3: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
     /// Validate plan items and dependency graph under plan/.
     Check {
         #[arg(long, default_value = ".")]
@@ -2142,6 +2176,103 @@ fn cmd_plan_inner(action: PlanAction) -> Result<ExitCode, String> {
                     resp.item.key,
                     resp.item.depends_on.join(",")
                 );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        PlanAction::Show {
+            key,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: srx_proto::PlanGetResponse = client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::PLAN_GET,
+                &srx_proto::PlanGetRequest { key },
+            )
+            .map_err(|e| e.message)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "{} [{}] ({}) {}",
+                    resp.item.key, resp.item.status, resp.item.priority, resp.item.title
+                );
+                if !resp.body_markdown.is_empty() {
+                    println!("{}", resp.body_markdown);
+                }
+                if resp.truncated {
+                    println!("... [truncated]");
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        PlanAction::Edit {
+            key,
+            title,
+            priority,
+            body,
+            expected_blake3,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let op = srx_proto::PlanMutationOp::UpdateTask {
+                key,
+                title,
+                priority,
+                body_markdown: body,
+                expected_blake3_hex: expected_blake3,
+            };
+            let resp: srx_proto::PlanMutationResponse = client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::PLAN_MUTATE,
+                &op,
+            )
+            .map_err(|e| e.message)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "edited {} [{}] ({}) {}",
+                    resp.item.key, resp.item.status, resp.item.priority, resp.item.title
+                );
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        PlanAction::Delete {
+            key,
+            expected_blake3,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let op = srx_proto::PlanMutationOp::DeleteTask {
+                key,
+                expected_blake3_hex: expected_blake3,
+            };
+            let resp: srx_proto::PlanMutationResponse = client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::PLAN_MUTATE,
+                &op,
+            )
+            .map_err(|e| e.message)?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("deleted {} (deleted={})", resp.item.key, resp.deleted);
             }
             Ok(ExitCode::SUCCESS)
         }

@@ -285,9 +285,40 @@ impl DaemonBridge {
         Ok(count)
     }
 
-    /// Dispatches `/plan-create`, `/plan-status`, or `/plan-dep` slash commands against `srxd`.
+    /// Fetches one plan task metadata and redacted Markdown body (`rpc_kind::PLAN_GET`).
+    #[cfg(unix)]
+    pub fn get_plan_item(&self, key: &str) -> Result<srx_proto::PlanGetResponse, String> {
+        self.call_json(
+            rpc_kind::PLAN_GET,
+            &srx_proto::PlanGetRequest {
+                key: key.to_owned(),
+            },
+        )
+    }
+
+    #[cfg(not(unix))]
+    pub fn get_plan_item(&self, _key: &str) -> Result<srx_proto::PlanGetResponse, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Dispatches `/plan-create`, `/plan-status`, `/plan-dep`, `/plan-show`, `/plan-edit`, or `/plan-delete`.
     pub fn dispatch_plan_slash(&self, app: &mut TuiApp, line: &str) -> Result<String, String> {
         let parts: Vec<&str> = line.split_whitespace().collect();
+        if let ["/plan-show", key] = parts.as_slice() {
+            let detail = self.get_plan_item(key)?;
+            let header = format!(
+                "[srxd] plan {} [{}] ({}) {}",
+                detail.item.key, detail.item.status, detail.item.priority, detail.item.title
+            );
+            app.chat_lines.push(header.clone());
+            for body_line in detail.body_markdown.lines().take(24) {
+                app.chat_lines.push(format!("  {body_line}"));
+            }
+            if detail.truncated {
+                app.chat_lines.push("  ... [truncated]".to_owned());
+            }
+            return Ok(header);
+        }
         let op = match parts.as_slice() {
             ["/plan-create", key, rest @ ..] if !rest.is_empty() => PlanMutationOp::CreateTask {
                 key: (*key).to_owned(),
@@ -314,19 +345,34 @@ impl DaemonBridge {
                 blocker_key: (*blocker).to_owned(),
                 expected_blake3_hex: None,
             },
+            ["/plan-edit", key, rest @ ..] if !rest.is_empty() => PlanMutationOp::UpdateTask {
+                key: (*key).to_owned(),
+                title: Some(rest.join(" ")),
+                priority: None,
+                body_markdown: None,
+                expected_blake3_hex: None,
+            },
+            ["/plan-delete", key] => PlanMutationOp::DeleteTask {
+                key: (*key).to_owned(),
+                expected_blake3_hex: None,
+            },
             _ => {
                 return Err(
-                    "usage: /plan-create <key> <title>, /plan-status <key> <status>, or /plan-dep add|remove <key> <blocker>".to_owned(),
+                    "usage: /plan-create <key> <title>, /plan-status <key> <status>, /plan-dep add|remove <key> <blocker>, /plan-show <key>, /plan-edit <key> <title>, or /plan-delete <key>".to_owned(),
                 );
             }
         };
         let resp = self.mutate_plan(&op)?;
-        let summary = format!(
-            "[srxd] plan {} [{}] deps={}",
-            resp.item.key,
-            resp.item.status,
-            resp.item.depends_on.join(",")
-        );
+        let summary = if resp.deleted {
+            format!("[srxd] plan deleted {}", resp.item.key)
+        } else {
+            format!(
+                "[srxd] plan {} [{}] deps={}",
+                resp.item.key,
+                resp.item.status,
+                resp.item.depends_on.join(",")
+            )
+        };
         app.chat_lines.push(summary.clone());
         let _ = self.sync_plan_roadmap(app);
         Ok(summary)

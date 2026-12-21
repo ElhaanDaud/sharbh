@@ -1408,6 +1408,7 @@ fn daemon_bridge_plan_list_mutate_roadmap_and_slash_commands() {
                             let mut guard = items
                                 .lock()
                                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            let mut deleted = false;
                             let item = match op {
                                 PlanMutationOp::CreateTask { key, title, .. } => {
                                     let rec = PlanListItem {
@@ -1454,11 +1455,58 @@ fn daemon_bridge_plan_list_mutate_roadmap_and_slash_commands() {
                                         break;
                                     }
                                 }
+                                PlanMutationOp::UpdateTask {
+                                    key,
+                                    title,
+                                    priority,
+                                    ..
+                                } => {
+                                    if let Some(it) = guard.iter_mut().find(|i| i.key == key) {
+                                        if let Some(t) = title {
+                                            it.title = t;
+                                        }
+                                        if let Some(p) = priority {
+                                            it.priority = p;
+                                        }
+                                        it.clone()
+                                    } else {
+                                        break;
+                                    }
+                                }
+                                PlanMutationOp::DeleteTask { key, .. } => {
+                                    let Some(pos) = guard.iter().position(|i| i.key == key) else {
+                                        break;
+                                    };
+                                    deleted = true;
+                                    guard.remove(pos)
+                                }
                             };
                             serde_json::to_vec(&PlanMutationResponse {
                                 item,
                                 diagnostics: Vec::new(),
                                 readme_synced: true,
+                                deleted,
+                            })
+                            .unwrap_or_default()
+                        }
+                        rpc_kind::PLAN_GET => {
+                            let req: srx_proto::PlanGetRequest = serde_json::from_slice(
+                                &env.body_bytes,
+                            )
+                            .unwrap_or(srx_proto::PlanGetRequest {
+                                key: "t-alpha".to_owned(),
+                            });
+                            let guard = items
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            let Some(item) = guard.iter().find(|i| i.key == req.key).cloned()
+                            else {
+                                break;
+                            };
+                            serde_json::to_vec(&srx_proto::PlanGetResponse {
+                                item,
+                                body_markdown: "# TUI Preview\nBody from mock.".to_owned(),
+                                truncated: false,
                             })
                             .unwrap_or_default()
                         }
@@ -1522,6 +1570,27 @@ fn daemon_bridge_plan_list_mutate_roadmap_and_slash_commands() {
         .plan_graph()
         .unwrap_or_else(|e| panic!("plan_graph: {e}"));
     assert!(graph.contains("flowchart TD"));
+
+    let s_show = bridge
+        .dispatch_plan_slash(&mut app, "/plan-show t-alpha")
+        .unwrap_or_else(|e| panic!("plan-show: {e}"));
+    assert!(s_show.contains("t-alpha"));
+    assert!(app.chat_lines.iter().any(|l| l.contains("Body from mock.")));
+
+    let s_edit = bridge
+        .dispatch_plan_slash(&mut app, "/plan-edit t-alpha Alpha Renamed")
+        .unwrap_or_else(|e| panic!("plan-edit: {e}"));
+    assert!(s_edit.contains("t-alpha"));
+    assert!(app.dag_lines.iter().any(|l| l.contains("Alpha Renamed")));
+
+    let s_del = bridge
+        .dispatch_plan_slash(&mut app, "/plan-delete t-beta")
+        .unwrap_or_else(|e| panic!("plan-delete: {e}"));
+    assert!(s_del.contains("deleted t-beta"));
+    let after_del = bridge
+        .list_plan_items()
+        .unwrap_or_else(|e| panic!("list after del: {e}"));
+    assert_eq!(after_del.items.len(), 1);
 
     let _ = std::fs::remove_dir_all(&dir);
 }
