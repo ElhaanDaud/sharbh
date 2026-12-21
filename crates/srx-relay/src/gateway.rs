@@ -11,14 +11,16 @@ use srx_proto::{
     CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START,
     CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
     CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq, PairedDeviceRecord, SessionReadReq,
-    SessionReadResp, SessionResizeReq, SessionWriteReq, TaskListReq, rpc_kind,
+    SessionReadResp, SessionResizeReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent,
+    TaskListReq, rpc_kind,
 };
 #[cfg(unix)]
 use srx_proto::{LocalRpcClient, SocketPlane};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -47,6 +49,9 @@ fn sanitize_gateway_error(raw: &str) -> String {
 const MAX_WS_CONTROL_PAYLOAD: usize = 125;
 const MAX_WS_READ_BUF_BYTES: usize = MAX_WS_FRAME_BYTES + 14;
 const MAX_CONCURRENT_GATEWAY_CONNS: usize = 128;
+const MAX_SSE_SWARM_EVENTS: usize = 32;
+const MAX_PLAN_ITEMS_SNAPSHOT: usize = 250;
+const MAX_PLAN_MERMAID_BYTES: usize = 32 * 1024;
 const HTTP_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const HTTP_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const DAEMON_RPC_TIMEOUT: Duration = Duration::from_secs(10);
@@ -612,6 +617,108 @@ fn constant_time_str_eq(a: &str, b: &str) -> bool {
     bool::from(da.as_ref().ct_eq(db.as_ref()))
 }
 
+struct StopFlagGuard(Arc<AtomicBool>);
+
+impl Drop for StopFlagGuard {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
+#[cfg(unix)]
+fn spawn_swarm_event_bridge(
+    state_dir: PathBuf,
+    stop: Arc<AtomicBool>,
+) -> tokio::sync::mpsc::Receiver<SwarmPushEvent> {
+    use tokio::sync::mpsc::error::TrySendError;
+
+    let (tx, rx) = tokio::sync::mpsc::channel(64);
+    tokio::task::spawn_blocking(move || {
+        let sock = state_dir.join("client.sock");
+        let Ok(mut client) = LocalRpcClient::connect(&sock, SocketPlane::Client) else {
+            return;
+        };
+        let Ok(body) = serde_json::to_vec(&SwarmEventSubscribeRequest {
+            run_id: None,
+            max_events: 0,
+        }) else {
+            return;
+        };
+        if client
+            .call_raw(rpc_kind::SWARM_EVENT_SUBSCRIBE, body)
+            .is_err()
+        {
+            return;
+        }
+        if client
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .is_err()
+        {
+            return;
+        }
+        while !stop.load(Ordering::Acquire) && !tx.is_closed() {
+            match client.try_recv_push() {
+                Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
+                    if let Ok(ev) = serde_json::from_slice::<SwarmPushEvent>(&env.body_bytes) {
+                        match tx.try_send(ev) {
+                            Ok(()) | Err(TrySendError::Full(_)) => {}
+                            Err(TrySendError::Closed(_)) => break,
+                        }
+                    }
+                }
+                Ok(Some(_)) | Ok(None) => continue,
+                Err(_) => break,
+            }
+        }
+    });
+    rx
+}
+
+#[cfg(not(unix))]
+fn spawn_swarm_event_bridge(
+    _state_dir: PathBuf,
+    _stop: Arc<AtomicBool>,
+) -> tokio::sync::mpsc::Receiver<SwarmPushEvent> {
+    let (_tx, rx) = tokio::sync::mpsc::channel(1);
+    rx
+}
+
+fn push_bounded_swarm_event(
+    ring: &mut VecDeque<SwarmPushEvent>,
+    max_seq: &mut u64,
+    ev: SwarmPushEvent,
+) -> bool {
+    if ev.seq > 0 && ev.seq <= *max_seq {
+        return false;
+    }
+    *max_seq = (*max_seq).max(ev.seq);
+    while ring.len() >= MAX_SSE_SWARM_EVENTS {
+        ring.pop_front();
+    }
+    ring.push_back(ev);
+    true
+}
+
+async fn recv_swarm_opt(
+    rx: &mut Option<tokio::sync::mpsc::Receiver<SwarmPushEvent>>,
+) -> Option<SwarmPushEvent> {
+    match rx.as_mut() {
+        Some(r) => r.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+fn cap_utf8_bytes(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 async fn handle_sse(
     mut stream: TcpStream,
     config: Arc<GatewayConfig>,
@@ -627,7 +734,32 @@ async fn handle_sse(
     );
     write_all_timeout(&mut stream, headers.as_bytes()).await?;
 
-    let mut last_snapshot = build_snapshot(&config.state_dir).await;
+    let stop = Arc::new(AtomicBool::new(false));
+    let _stop_guard = StopFlagGuard(Arc::clone(&stop));
+    let mut swarm_rx = Some(spawn_swarm_event_bridge(config.state_dir.clone(), stop));
+    let mut swarm_ring: VecDeque<SwarmPushEvent> = VecDeque::new();
+    let mut max_seq = 0u64;
+
+    if let Some(rx) = swarm_rx.as_mut()
+        && let Ok(opt_ev) = tokio::time::timeout(Duration::from_millis(80), rx.recv()).await
+    {
+        match opt_ev {
+            Some(first_ev) => {
+                let _ = push_bounded_swarm_event(&mut swarm_ring, &mut max_seq, first_ev);
+                for _ in 0..MAX_SSE_SWARM_EVENTS {
+                    let Ok(ev) = rx.try_recv() else {
+                        break;
+                    };
+                    let _ = push_bounded_swarm_event(&mut swarm_ring, &mut max_seq, ev);
+                }
+            }
+            None => {
+                swarm_rx = None;
+            }
+        }
+    }
+
+    let mut last_snapshot = build_snapshot(&config.state_dir, &swarm_ring).await;
     let first = format!("event: snapshot\ndata: {last_snapshot}\n\n");
     write_all_timeout(&mut stream, first.as_bytes()).await?;
 
@@ -637,12 +769,53 @@ async fn handle_sse(
     loop {
         tokio::select! {
             _ = shutdown.notified() => break,
+            ev_opt = recv_swarm_opt(&mut swarm_rx) => {
+                match ev_opt {
+                    None => {
+                        swarm_rx = None;
+                    }
+                    Some(first_ev) => {
+                        let mut batch = Vec::with_capacity(8);
+                        batch.push(first_ev);
+                        if let Some(rx) = swarm_rx.as_mut() {
+                            for _ in 0..MAX_SSE_SWARM_EVENTS {
+                                let Ok(next_ev) = rx.try_recv() else {
+                                    break;
+                                };
+                                batch.push(next_ev);
+                            }
+                        }
+                        let mut saw_new = false;
+                        for ev in batch {
+                            if push_bounded_swarm_event(&mut swarm_ring, &mut max_seq, ev.clone()) {
+                                saw_new = true;
+                                if let Ok(json_ev) = serde_json::to_string(&ev) {
+                                    let frame = format!("event: swarm\ndata: {json_ev}\n\n");
+                                    if write_all_timeout(&mut stream, frame.as_bytes()).await.is_err() {
+                                        return Ok(());
+                                    }
+                                }
+                            }
+                        }
+                        if saw_new {
+                            let snap = build_snapshot(&config.state_dir, &swarm_ring).await;
+                            if snap != last_snapshot {
+                                let frame = format!("event: snapshot\ndata: {snap}\n\n");
+                                if write_all_timeout(&mut stream, frame.as_bytes()).await.is_err() {
+                                    break;
+                                }
+                                last_snapshot = snap;
+                            }
+                        }
+                    }
+                }
+            }
             _ = interval.tick() => {
                 tick_count = tick_count.saturating_add(1);
                 if tick_count.is_multiple_of(15) && authorize_token(&config, &token).await.is_none() {
                     break;
                 }
-                let snap = build_snapshot(&config.state_dir).await;
+                let snap = build_snapshot(&config.state_dir, &swarm_ring).await;
                 if snap != last_snapshot {
                     let frame = format!("event: snapshot\ndata: {snap}\n\n");
                     if write_all_timeout(&mut stream, frame.as_bytes()).await.is_err() {
@@ -660,7 +833,7 @@ async fn handle_sse(
     Ok(())
 }
 
-async fn build_snapshot(state_dir: &Path) -> String {
+async fn build_snapshot(state_dir: &Path, swarm_events: &VecDeque<SwarmPushEvent>) -> String {
     let worktrees = daemon_rpc(state_dir.to_path_buf(), CMD_WORKTREE_LIST, Vec::new())
         .await
         .ok()
@@ -681,11 +854,34 @@ async fn build_snapshot(state_dir: &Path) -> String {
         .ok()
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
         .unwrap_or_else(|| serde_json::json!([]));
+    let plan_items = daemon_rpc(state_dir.to_path_buf(), rpc_kind::PLAN_LIST, Vec::new())
+        .await
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .and_then(|v| v.get("items").and_then(|i| i.as_array()).cloned())
+        .map(|mut arr| {
+            arr.truncate(MAX_PLAN_ITEMS_SNAPSHOT);
+            serde_json::Value::Array(arr)
+        })
+        .unwrap_or_else(|| serde_json::json!([]));
+    let plan_mermaid = daemon_rpc(state_dir.to_path_buf(), CMD_PLAN_GRAPH, Vec::new())
+        .await
+        .ok()
+        .and_then(|b| String::from_utf8(b).ok())
+        .map(|md| {
+            let fence = extract_mermaid_fence(&md);
+            cap_utf8_bytes(&fence, MAX_PLAN_MERMAID_BYTES).to_owned()
+        })
+        .unwrap_or_default();
+    let swarm_json = serde_json::to_value(swarm_events).unwrap_or_else(|_| serde_json::json!([]));
     serde_json::json!({
         "worktrees": worktrees,
         "runs": runs,
         "sessions": sessions,
         "approvals": approvals,
+        "plan_items": plan_items,
+        "plan_mermaid": plan_mermaid,
+        "swarm_events": swarm_json,
     })
     .to_string()
 }

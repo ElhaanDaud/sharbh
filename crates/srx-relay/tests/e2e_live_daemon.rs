@@ -527,7 +527,7 @@ mod unix_e2e_tests {
             .unwrap_or_else(|| panic!("missing session_id: {sess_body}"))
             .to_owned();
 
-        // 8. SSE snapshot includes live worktree, run, and spawned PTY session.
+        // 8. SSE snapshot includes live worktree, run, PTY session, plan DAG, and swarm events.
         let mut sse = TcpStream::connect(("127.0.0.1", port))
             .await
             .unwrap_or_else(|e| panic!("sse connect: {e}"));
@@ -537,12 +537,18 @@ mod unix_e2e_tests {
         sse.write_all(sse_req.as_bytes())
             .await
             .unwrap_or_else(|e| panic!("sse write: {e}"));
-        let mut sse_buf = [0u8; 2048];
+        let mut sse_buf = [0u8; 4096];
         let mut sse_text = String::new();
         while !sse_text.contains("event: snapshot")
             || !sse_text.contains("e2e-wt")
             || !sse_text.contains("e2e-run")
             || !sse_text.contains(&session_id)
+            || !sse_text.contains("\"plan_items\"")
+            || !sse_text.contains("t-gamma")
+            || !sse_text.contains("\"plan_mermaid\"")
+            || !sse_text.contains("n_t_alpha --> n_t_gamma")
+            || !sse_text.contains("\"swarm_events\"")
+            || !sse_text.contains("plan_task_created")
         {
             let n = tokio::time::timeout(Duration::from_secs(3), sse.read(&mut sse_buf))
                 .await
@@ -551,6 +557,38 @@ mod unix_e2e_tests {
             assert!(n > 0, "sse closed early; got={sse_text}");
             sse_text.push_str(&String::from_utf8_lossy(&sse_buf[..n]));
         }
+
+        // Trigger a live plan mutation while SSE is open and verify instant push delivery.
+        let (pm_head, pm_body) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            root_token,
+            r#"{"op":"set_status","key":"t-gamma","status":"done"}"#,
+        )
+        .await;
+        assert!(
+            pm_head.starts_with("HTTP/1.1 200 OK"),
+            "live sse mutate head={pm_head} body={pm_body}"
+        );
+        let live_deadline = Instant::now() + Duration::from_secs(3);
+        while (!sse_text.contains("event: swarm")
+            || !sse_text.contains("plan_status_changed")
+            || !sse_text.contains("\"status\":\"done\""))
+            && Instant::now() < live_deadline
+        {
+            let n = tokio::time::timeout(Duration::from_secs(3), sse.read(&mut sse_buf))
+                .await
+                .unwrap_or_else(|_| panic!("live sse swarm timeout; got={sse_text}"))
+                .unwrap_or_else(|e| panic!("live sse read: {e}"));
+            assert!(n > 0, "sse closed early waiting for swarm; got={sse_text}");
+            sse_text.push_str(&String::from_utf8_lossy(&sse_buf[..n]));
+        }
+        assert!(
+            sse_text.contains("event: swarm")
+                && sse_text.contains("plan_status_changed")
+                && sse_text.contains("\"status\":\"done\""),
+            "missing live plan_status_changed swarm event in SSE: {sse_text}"
+        );
         drop(sse);
 
         // 9. RFC 6455 WebSocket upgrade streams real /bin/sh PTY I/O.

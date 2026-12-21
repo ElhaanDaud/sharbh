@@ -1372,6 +1372,37 @@ impl DaemonRuntime {
             .find(|i| i.key == target_key)
             .map(plan_summary_to_list_item)
             .ok_or_else(|| DaemonError::Io("mutated task missing after reload".to_owned()))?;
+        let (event_kind, event_summary) = match op {
+            PlanMutationOp::CreateTask { .. } => (
+                "plan_task_created",
+                format!("Created task {} ({})", item.key, item.title),
+            ),
+            PlanMutationOp::SetStatus { .. } => (
+                "plan_status_changed",
+                format!("Set {} status to {}", item.key, item.status),
+            ),
+            PlanMutationOp::AddDep { blocker_key, .. } => (
+                "plan_dep_added",
+                format!("Added dep {blocker_key} -> {}", item.key),
+            ),
+            PlanMutationOp::RemoveDep { blocker_key, .. } => (
+                "plan_dep_removed",
+                format!("Removed dep {blocker_key} -> {}", item.key),
+            ),
+        };
+        self.publish_swarm_event(SwarmPushEvent {
+            seq: 0,
+            run_id: [0u8; 16],
+            kind: event_kind.to_owned(),
+            task_key: item.key.clone(),
+            wave_index: 0,
+            generation: 0,
+            attempt: 0,
+            status: item.status.clone(),
+            exit_code: None,
+            summary: event_summary,
+            timestamp_ns: SystemClock.now_ns(),
+        });
         Ok(PlanMutationResponse {
             item,
             diagnostics,
@@ -1582,6 +1613,20 @@ impl DaemonRuntime {
         audit
             .append_event_with_ext(&entry, &ext_jcs)
             .map_err(|e| DaemonError::Store(e.to_string()))?;
+
+        self.publish_swarm_event(SwarmPushEvent {
+            seq: 0,
+            run_id: [0u8; 16],
+            kind: "plan_proposal_applied".to_owned(),
+            task_key: "plan".to_owned(),
+            wave_index: 0,
+            generation: 0,
+            attempt: 0,
+            status: "applied".to_owned(),
+            exit_code: None,
+            summary: format!("Applied {applied_count} plan proposal entry(s)"),
+            timestamp_ns: now_ns,
+        });
 
         Ok(PlanProposalApplyResponse::Applied {
             applied_count,

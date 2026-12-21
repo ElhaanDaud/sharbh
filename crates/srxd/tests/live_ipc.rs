@@ -2041,4 +2041,179 @@ mod unix_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn plan_mutate_and_propose_apply_publish_live_swarm_events() {
+        use srx_proto::{
+            PlanMutationOp, PlanProposalApplyRequest, PlanProposalApplyResponse,
+            PlanProposeRequest, PlanProposeResponse, SwarmEventSubscribeRequest, SwarmPushEvent,
+            rpc_kind,
+        };
+
+        let state_dir = temp_dir("plv-s");
+        let work_dir = temp_dir("plv-w");
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        tokio::task::spawn_blocking(move || {
+            let mut sub_client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect sub: {e}"));
+            sub_client
+                .call_raw(
+                    rpc_kind::SWARM_EVENT_SUBSCRIBE,
+                    serde_json::to_vec(&SwarmEventSubscribeRequest {
+                        run_id: None,
+                        max_events: 16,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("subscribe: {e}"));
+            sub_client
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap_or_else(|e| panic!("set timeout: {e}"));
+
+            let mut client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            for op in [
+                PlanMutationOp::CreateTask {
+                    key: "t-live-a".to_owned(),
+                    title: "Live A".to_owned(),
+                    kind: None,
+                    status: None,
+                    priority: Some("p0".to_owned()),
+                    epic: None,
+                    depends_on: Vec::new(),
+                    labels: Vec::new(),
+                },
+                PlanMutationOp::CreateTask {
+                    key: "t-live-b".to_owned(),
+                    title: "Live B".to_owned(),
+                    kind: None,
+                    status: None,
+                    priority: Some("p1".to_owned()),
+                    epic: None,
+                    depends_on: Vec::new(),
+                    labels: Vec::new(),
+                },
+                PlanMutationOp::SetStatus {
+                    key: "t-live-b".to_owned(),
+                    status: "in_progress".to_owned(),
+                    expected_blake3_hex: None,
+                },
+                PlanMutationOp::AddDep {
+                    key: "t-live-b".to_owned(),
+                    blocker_key: "t-live-a".to_owned(),
+                    expected_blake3_hex: None,
+                },
+                PlanMutationOp::RemoveDep {
+                    key: "t-live-b".to_owned(),
+                    blocker_key: "t-live-a".to_owned(),
+                    expected_blake3_hex: None,
+                },
+            ] {
+                let _ = client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&op).unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("plan mutate: {e}"));
+            }
+
+            let prop: PlanProposeResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_PROPOSE,
+                        serde_json::to_vec(&PlanProposeRequest {
+                            topic: "Live C proposal".to_owned(),
+                            epic: None,
+                            budget_micro_usd: Some(500_000),
+                            max_rounds: Some(2),
+                            dry_run: false,
+                            council: false,
+                            batch: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("plan propose: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode prop resp: {e}"));
+            assert!(prop.valid, "conflicts: {:?}", prop.conflicts);
+
+            let apply_req = PlanProposalApplyRequest {
+                batch: prop.batch,
+                declassification: None,
+            };
+            let apply_resp: PlanProposalApplyResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_PROPOSE_APPLY,
+                        serde_json::to_vec(&apply_req).unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("plan propose apply: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode apply resp: {e}"));
+            assert!(
+                matches!(
+                    apply_resp,
+                    PlanProposalApplyResponse::Applied {
+                        applied_count: 1,
+                        ..
+                    }
+                ),
+                "unexpected apply_resp: {apply_resp:?}"
+            );
+
+            let mut events = Vec::new();
+            while events.len() < 6 {
+                match sub_client.try_recv_push() {
+                    Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
+                        let ev: SwarmPushEvent = serde_json::from_slice(&env.body_bytes)
+                            .unwrap_or_else(|e| panic!("decode push event: {e}"));
+                        events.push(ev);
+                    }
+                    Ok(Some(_)) => continue,
+                    Ok(None) => break,
+                    Err(e) => panic!("recv push failed: {e}"),
+                }
+            }
+            assert_eq!(events.len(), 6, "expected 6 live events, got {events:?}");
+            for pair in events.windows(2) {
+                assert!(pair[1].seq > pair[0].seq, "non-monotonic seq: {pair:?}");
+            }
+            assert!(events.iter().any(|e| e.kind == "plan_task_created"));
+            assert!(events.iter().any(|e| e.kind == "plan_status_changed"));
+            assert!(events.iter().any(|e| e.kind == "plan_dep_added"));
+            assert!(events.iter().any(|e| e.kind == "plan_dep_removed"));
+            assert!(events.iter().any(|e| e.kind == "plan_proposal_applied"));
+
+            let mut admin = LocalRpcClient::connect(&admin_sock, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("blocking join: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }
