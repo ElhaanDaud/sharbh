@@ -1,0 +1,335 @@
+//! Fail-closed OS root-owned `OrgMdm` policy loader (`ConfigLayer::OrgMdm = 4`, `FF-011`).
+
+use crate::config::MdmPolicyLoader;
+use crate::dag::KernelError;
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
+
+/// Maximum accepted byte size for one `OrgMdm` policy file (`256 KiB`).
+pub const MAX_ORG_MDM_POLICY_BYTES: usize = 256 * 1024;
+/// Maximum accepted byte size for one detached `OrgMdm` Ed25519 signature file.
+const MAX_ORG_MDM_SIG_BYTES: usize = 256;
+/// Domain-separation prefix bound into detached `OrgMdm` Ed25519 signatures.
+pub const MDM_SIGNATURE_DOMAIN: &[u8] = b"sharbh-org-mdm-v1\n";
+
+/// Platform `O_NOFOLLOW` flag for symlink-safe opens with `#![forbid(unsafe_code)]`.
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+/// Returns the default OS root-owned `OrgMdm` policy path.
+pub fn default_os_mdm_path() -> &'static Path {
+    #[cfg(target_os = "macos")]
+    {
+        Path::new("/Library/Managed Preferences/dev.sharbh.policy.json")
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Path::new("/etc/sharbh/org-mdm.json")
+    }
+    #[cfg(windows)]
+    {
+        Path::new(r"C:\ProgramData\Sharbh\org-mdm.json")
+    }
+}
+
+/// Signs raw `OrgMdm` policy bytes with the canonical domain-separation prefix.
+pub fn sign_mdm_policy_payload(payload: &[u8], signing_key: &SigningKey) -> [u8; 64] {
+    let mut msg = Vec::with_capacity(MDM_SIGNATURE_DOMAIN.len() + payload.len());
+    msg.extend_from_slice(MDM_SIGNATURE_DOMAIN);
+    msg.extend_from_slice(payload);
+    signing_key.sign(&msg).to_bytes()
+}
+
+/// Filesystem `OrgMdm` policy loader enforcing `O_NOFOLLOW`, owner UID, non-writable mode,
+/// bounded reads, and optional detached Ed25519 signature verification (`FF-011`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FsMdmPolicyLoader {
+    path: PathBuf,
+    sig_path: Option<PathBuf>,
+    pinned_verifying_key: Option<[u8; 32]>,
+    required_uid: Option<u32>,
+    max_bytes: usize,
+}
+
+impl FsMdmPolicyLoader {
+    /// Constructs a loader targeting the default OS root-owned `OrgMdm` path.
+    pub fn os_default() -> Self {
+        Self::new(default_os_mdm_path())
+    }
+
+    /// Constructs a loader for `path` requiring root UID (`0`) on Unix and safe modes.
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        #[cfg(unix)]
+        let required_uid = Some(0);
+        #[cfg(not(unix))]
+        let required_uid = None;
+        Self {
+            path: path.into(),
+            sig_path: None,
+            pinned_verifying_key: None,
+            required_uid,
+            max_bytes: MAX_ORG_MDM_POLICY_BYTES,
+        }
+    }
+
+    /// Requires a detached Ed25519 signature at `sig_path` verified against `verifying_key_bytes`.
+    pub fn with_ed25519_pin(
+        mut self,
+        sig_path: impl Into<PathBuf>,
+        verifying_key_bytes: [u8; 32],
+    ) -> Self {
+        self.sig_path = Some(sig_path.into());
+        self.pinned_verifying_key = Some(verifying_key_bytes);
+        self
+    }
+
+    /// Overrides the expected Unix owner UID (for example in isolated non-root tests).
+    pub fn with_required_uid(mut self, uid: u32) -> Self {
+        self.required_uid = Some(uid);
+        self
+    }
+
+    /// Sets the maximum accepted policy file size, clamped to `1..=MAX_ORG_MDM_POLICY_BYTES`.
+    pub fn with_max_bytes(mut self, max_bytes: usize) -> Self {
+        self.max_bytes = max_bytes.clamp(1, MAX_ORG_MDM_POLICY_BYTES);
+        self
+    }
+
+    /// Returns the configured policy file path.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+fn validate_mdm_path(path: &Path, label: &str) -> Result<(), KernelError> {
+    if !path.is_absolute() {
+        return Err(KernelError::PolicyDenied(format!(
+            "{label} path must be absolute"
+        )));
+    }
+    if path.to_string_lossy().chars().any(char::is_control) {
+        return Err(KernelError::PolicyDenied(format!(
+            "{label} path must not contain control characters"
+        )));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(KernelError::PolicyDenied(format!(
+            "{label} path must not contain parent traversal"
+        )));
+    }
+    if let Some(parent) = path.parent()
+        && let Ok(meta) = std::fs::symlink_metadata(parent)
+        && meta.file_type().is_symlink()
+    {
+        return Err(KernelError::PolicyDenied(format!(
+            "{label} parent directory must not be a symlink"
+        )));
+    }
+    Ok(())
+}
+
+fn open_mdm_nofollow(path: &Path, label: &str) -> Result<Option<File>, KernelError> {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    if UNIX_O_NOFOLLOW != 0 {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    match opts.open(path) {
+        Ok(file) => Ok(Some(file)),
+        Err(err) => {
+            if let Ok(meta) = std::fs::symlink_metadata(path)
+                && meta.file_type().is_symlink()
+            {
+                return Err(KernelError::PolicyDenied(format!(
+                    "{label} path must not be a symlink"
+                )));
+            }
+            if err.kind() == io::ErrorKind::NotFound {
+                return Ok(None);
+            }
+            Err(KernelError::PolicyDenied(format!(
+                "failed to open {label}: {err}"
+            )))
+        }
+    }
+}
+
+fn read_confined_mdm_file(
+    path: &Path,
+    required_uid: Option<u32>,
+    max_bytes: usize,
+    label: &str,
+) -> Result<Option<Vec<u8>>, KernelError> {
+    validate_mdm_path(path, label)?;
+    let Some(file) = open_mdm_nofollow(path, label)? else {
+        return Ok(None);
+    };
+    let meta = file
+        .metadata()
+        .map_err(|e| KernelError::PolicyDenied(format!("failed to stat {label}: {e}")))?;
+    if !meta.file_type().is_file() {
+        return Err(KernelError::PolicyDenied(format!(
+            "{label} must be a regular file"
+        )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let Some(expected_uid) = required_uid
+            && meta.uid() != expected_uid
+        {
+            return Err(KernelError::PolicyDenied(format!(
+                "{label} owner uid {} does not match required uid {expected_uid}",
+                meta.uid()
+            )));
+        }
+        if (meta.mode() & 0o022) != 0 {
+            return Err(KernelError::PolicyDenied(format!(
+                "{label} mode {:04o} must not be group or world writable",
+                meta.mode() & 0o7777
+            )));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = required_uid;
+
+    if meta.len() > max_bytes as u64 {
+        return Err(KernelError::PolicyDenied(format!(
+            "{label} exceeds {max_bytes} byte limit"
+        )));
+    }
+
+    let mut bytes = Vec::new();
+    file.take(max_bytes as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| KernelError::PolicyDenied(format!("failed to read {label}: {e}")))?;
+    if bytes.len() > max_bytes {
+        return Err(KernelError::PolicyDenied(format!(
+            "{label} exceeds {max_bytes} byte limit"
+        )));
+    }
+    Ok(Some(bytes))
+}
+
+fn decode_hex_64(hex: &str) -> Result<[u8; 64], KernelError> {
+    let raw = hex.as_bytes();
+    if raw.len() != 128 {
+        return Err(KernelError::PolicyDenied(
+            "org mdm hex signature must be 128 characters".to_owned(),
+        ));
+    }
+    let mut out = [0u8; 64];
+    for (idx, pair) in raw.as_chunks::<2>().0.iter().enumerate() {
+        let hi = hex_nibble(pair[0])?;
+        let lo = hex_nibble(pair[1])?;
+        out[idx] = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
+fn hex_nibble(b: u8) -> Result<u8, KernelError> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err(KernelError::PolicyDenied(
+            "invalid hex character in org mdm signature".to_owned(),
+        )),
+    }
+}
+
+fn parse_ed25519_signature(raw: &[u8]) -> Result<Signature, KernelError> {
+    let sig_bytes: [u8; 64] = if raw.len() == 64 {
+        let mut arr = [0u8; 64];
+        arr.copy_from_slice(raw);
+        arr
+    } else {
+        let text = std::str::from_utf8(raw).map_err(|_| {
+            KernelError::PolicyDenied("org mdm signature must be 64 raw bytes or hex".to_owned())
+        })?;
+        decode_hex_64(text.trim())?
+    };
+    Ok(Signature::from_bytes(&sig_bytes))
+}
+
+impl MdmPolicyLoader for FsMdmPolicyLoader {
+    fn load_org_policy(&self) -> Result<Option<String>, KernelError> {
+        let Some(bytes) = read_confined_mdm_file(
+            &self.path,
+            self.required_uid,
+            self.max_bytes,
+            "org mdm policy",
+        )?
+        else {
+            return Ok(None);
+        };
+
+        if let (Some(sig_path), Some(pk_bytes)) = (&self.sig_path, &self.pinned_verifying_key) {
+            let Some(sig_raw) = read_confined_mdm_file(
+                sig_path,
+                self.required_uid,
+                MAX_ORG_MDM_SIG_BYTES,
+                "org mdm signature",
+            )?
+            else {
+                return Err(KernelError::PolicyDenied(
+                    "missing org mdm signature file".to_owned(),
+                ));
+            };
+            let sig = parse_ed25519_signature(&sig_raw)?;
+            let vk = VerifyingKey::from_bytes(pk_bytes).map_err(|e| {
+                KernelError::PolicyDenied(format!("invalid pinned org mdm verifying key: {e}"))
+            })?;
+            let mut msg = Vec::with_capacity(MDM_SIGNATURE_DOMAIN.len() + bytes.len());
+            msg.extend_from_slice(MDM_SIGNATURE_DOMAIN);
+            msg.extend_from_slice(&bytes);
+            vk.verify_strict(&msg, &sig).map_err(|_| {
+                KernelError::PolicyDenied(
+                    "org mdm ed25519 signature verification failed".to_owned(),
+                )
+            })?;
+        }
+
+        let raw = String::from_utf8(bytes).map_err(|_| {
+            KernelError::ConfigWeakenDenied("org mdm policy must be valid UTF-8".to_owned())
+        })?;
+        let parsed: serde_json::Value = serde_json::from_str(&raw).map_err(|e| {
+            KernelError::ConfigWeakenDenied(format!("malformed org mdm policy json: {e}"))
+        })?;
+        if !parsed.is_object() {
+            return Err(KernelError::ConfigWeakenDenied(
+                "org mdm policy json must be an object".to_owned(),
+            ));
+        }
+        Ok(Some(raw))
+    }
+}

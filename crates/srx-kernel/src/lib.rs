@@ -10,6 +10,7 @@ mod config;
 mod dag;
 mod jcs;
 mod lease;
+mod mdm;
 mod plan;
 mod report;
 
@@ -58,5 +59,6 @@ pub use config::*;
 pub use dag::*;
 pub use jcs::{canonicalize_json_str, to_jcs};
 pub use lease::*;
+pub use mdm::*;
 pub use plan::*;
 pub use report::*;

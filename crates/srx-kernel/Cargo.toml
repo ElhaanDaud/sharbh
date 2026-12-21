@@ -15,6 +15,7 @@ workspace = true
 srx-proto.workspace = true
 srx-policy.workspace = true
 blake3.workspace = true
+ed25519-dalek.workspace = true
 serde.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2.workspace = true
