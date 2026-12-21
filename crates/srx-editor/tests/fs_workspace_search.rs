@@ -184,3 +184,58 @@ fn fs_workspace_source_blocks_symlinks_traversal_and_truncates_deterministically
     let _ = fs::remove_dir_all(&root);
     let _ = fs::remove_dir_all(&outside);
 }
+
+#[test]
+fn fs_workspace_source_hardening_rejects_symlink_gitignore_ctrl_root_and_bad_rel_paths() {
+    assert!(FsWorkspaceSource::new("bad\nroot").is_err());
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root = std::env::temp_dir().join(format!("sx-ed-h-r-{nanos}"));
+    let outside = std::env::temp_dir().join(format!("sx-ed-h-o-{nanos}"));
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&outside);
+    fs::create_dir_all(&root).unwrap_or_else(|e| panic!("mkdir root: {e}"));
+    fs::create_dir_all(&outside).unwrap_or_else(|e| panic!("mkdir outside: {e}"));
+
+    write_file(&root.join("a.txt"), b"alpha");
+    let ext_gi = outside.join("ext.gitignore");
+    write_file(&ext_gi, b"*.txt\n");
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&ext_gi, root.join(".gitignore"))
+            .unwrap_or_else(|e| panic!("symlink gitignore: {e}"));
+    }
+
+    let source = FsWorkspaceSource::new(&root).unwrap_or_else(|e| panic!("new source: {e}"));
+
+    // Zero max_files truncates immediately on a non-empty workspace.
+    let zero_walk = source
+        .walk_candidates(0)
+        .unwrap_or_else(|e| panic!("walk 0: {e}"));
+    assert!(zero_walk.truncated_files);
+    assert!(zero_walk.candidates.is_empty());
+
+    #[cfg(unix)]
+    {
+        let full = source
+            .walk_candidates(10)
+            .unwrap_or_else(|e| panic!("walk 10: {e}"));
+        assert!(full.skipped_symlinks >= 1);
+        assert!(full.gitignore_files.is_empty());
+    }
+
+    for bad in ["C:a.txt", "sub\\a.txt", "./a.txt", "a//b.txt"] {
+        assert_eq!(
+            source.read_file_capped(bad, 1024),
+            WorkspaceFileRead::NotFoundOrDenied,
+            "bad={bad:?}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&root);
+    let _ = fs::remove_dir_all(&outside);
+}

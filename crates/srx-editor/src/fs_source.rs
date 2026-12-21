@@ -11,6 +11,10 @@ use std::path::{Path, PathBuf};
 
 /// Default maximum directory traversal depth for [`FsWorkspaceSource`].
 pub const DEFAULT_MAX_WALK_DEPTH: usize = 64;
+/// Maximum number of directories visited during a single [`FsWorkspaceSource`] walk.
+pub const MAX_WALK_DIRS: usize = 32_768;
+/// Maximum number of `.gitignore` files loaded during a single [`FsWorkspaceSource`] walk.
+pub const MAX_GITIGNORE_FILES: usize = 4_096;
 
 /// Host filesystem [`WorkspaceSearchSource`] confined to one canonical non-symlink root directory.
 #[derive(Debug, Clone)]
@@ -25,6 +29,11 @@ impl FsWorkspaceSource {
     /// Rejects missing paths, symlink roots, and non-directory paths.
     pub fn new(root: impl Into<PathBuf>) -> Result<Self, WorkspaceSearchError> {
         let raw = root.into();
+        if raw.as_os_str().is_empty() || raw.to_string_lossy().chars().any(char::is_control) {
+            return Err(WorkspaceSearchError::Source(
+                "workspace root is empty or contains control characters".to_owned(),
+            ));
+        }
         let meta = fs::symlink_metadata(&raw).map_err(|e| {
             WorkspaceSearchError::Source(format!("cannot stat workspace root: {e}"))
         })?;
@@ -87,10 +96,24 @@ fn join_rel(dir: &str, name: &str) -> String {
 }
 
 fn read_gitignore_capped(path: &Path) -> Option<String> {
+    let link_meta = fs::symlink_metadata(path).ok()?;
+    if link_meta.file_type().is_symlink()
+        || !link_meta.file_type().is_file()
+        || link_meta.len() > MAX_GITIGNORE_BYTES as u64
+    {
+        return None;
+    }
     let file = File::open(path).ok()?;
     let meta = file.metadata().ok()?;
     if !meta.file_type().is_file() || meta.len() > MAX_GITIGNORE_BYTES as u64 {
         return None;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (meta.dev(), meta.ino()) != (link_meta.dev(), link_meta.ino()) {
+            return None;
+        }
     }
     let mut buf = Vec::new();
     let limit = (MAX_GITIGNORE_BYTES as u64).saturating_add(1);
@@ -108,8 +131,26 @@ impl WorkspaceSearchSource for FsWorkspaceSource {
     ) -> Result<WorkspaceWalkResult, WorkspaceSearchError> {
         let mut result = WorkspaceWalkResult::default();
         let mut stack: Vec<(PathBuf, String, usize)> = vec![(self.root.clone(), String::new(), 0)];
+        let mut visited_dirs = 0usize;
 
         while let Some((dir_path, rel_dir, depth)) = stack.pop() {
+            visited_dirs = visited_dirs.saturating_add(1);
+            if visited_dirs > MAX_WALK_DIRS {
+                result.truncated_files = true;
+                return Ok(result);
+            }
+            if depth > 0 {
+                let Ok(dir_meta) = fs::symlink_metadata(&dir_path) else {
+                    continue;
+                };
+                if dir_meta.file_type().is_symlink() {
+                    result.skipped_symlinks = result.skipped_symlinks.saturating_add(1);
+                    continue;
+                }
+                if !dir_meta.file_type().is_dir() {
+                    continue;
+                }
+            }
             let Ok(read_dir) = fs::read_dir(&dir_path) else {
                 continue;
             };
@@ -149,7 +190,9 @@ impl WorkspaceSearchSource for FsWorkspaceSource {
                     continue;
                 }
                 if name == ".gitignore" {
-                    if let Some(content) = read_gitignore_capped(&entry_path) {
+                    if result.gitignore_files.len() < MAX_GITIGNORE_FILES
+                        && let Some(content) = read_gitignore_capped(&entry_path)
+                    {
                         result.gitignore_files.push((rel_dir.clone(), content));
                     }
                     continue;
@@ -180,6 +223,7 @@ impl WorkspaceSearchSource for FsWorkspaceSource {
         };
         let mut cur = self.root.clone();
         let last_idx = segments.len().saturating_sub(1);
+        let mut leaf_meta: Option<fs::Metadata> = None;
 
         for (idx, seg) in segments.iter().enumerate() {
             cur.push(seg);
@@ -201,6 +245,7 @@ impl WorkspaceSearchSource for FsWorkspaceSource {
                 if meta.len() > max_bytes {
                     return WorkspaceFileRead::Oversize;
                 }
+                leaf_meta = Some(meta);
             }
         }
 
@@ -220,6 +265,15 @@ impl WorkspaceSearchSource for FsWorkspaceSource {
         if !open_meta.file_type().is_file() {
             return WorkspaceFileRead::SkippedNonRegular;
         }
+        #[cfg(unix)]
+        if let Some(ref expected) = leaf_meta {
+            use std::os::unix::fs::MetadataExt;
+            if (open_meta.dev(), open_meta.ino()) != (expected.dev(), expected.ino()) {
+                return WorkspaceFileRead::NotFoundOrDenied;
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = &leaf_meta;
         if open_meta.len() > max_bytes {
             return WorkspaceFileRead::Oversize;
         }
