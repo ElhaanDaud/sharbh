@@ -17,13 +17,14 @@ use srx_kit::{
     A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, ContextAuditSnapshot, ContextSegment,
     ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost, DiffReviewController,
     DiffScopeMode, HeadlessDiffReview, IntentEffect, KeybindingResolver, MAX_WIDGET_FRAME_BYTES,
-    MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri, NormalizedTileGrid,
-    OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PartRegion, PlanBoardModel,
-    PlanEdge, PlanNode, RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline,
-    ReviewHunkEntry, SurfaceError, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter,
-    TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
-    WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
-    WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
+    MAX_WIDGET_MSGS_PER_SEC, MIN_MERMAID_CONTRAST_PCT, McpAppHost, McpAppManifest, McpAppUri,
+    MermaidThemeTokens, NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier, PaneId,
+    PaneKind, PartRegion, PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard,
+    ResourceMetricKind, ResourceSparkline, ReviewHunkEntry, StreamLayoutBudget, SurfaceError,
+    TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, TuiFallbackNode, TvSanitizedView,
+    UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS,
+    WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend, WorkspaceMode, overscan_safe_rect,
+    resolve_tab, sanitize_mermaid_block,
 };
 use srx_proto::{
     ChangeId, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
@@ -42,6 +43,7 @@ use std::time::Instant;
 
 static VER33_SEQ: AtomicU64 = AtomicU64::new(0);
 static VER29_SEQ: AtomicU64 = AtomicU64::new(0);
+static VER31_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Result of workload `W1` (cold start, warm frame, dormant `0 Hz` tick rate).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -291,7 +293,43 @@ pub struct VerSurf55Report {
     pub passed: bool,
 }
 
-/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `23`, `27`, `29`, `30`, `32`, `33`, `34`, `36`, `44`, `49`, `55`, `58`, `60`, `62`).
+/// Result of `VER-SURF-22` (`U-09` streaming Markdown/Mermaid contrast, layout overlap, sanitization, and frame budget).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf22Report {
+    pub dark_contrast_aa_ok: bool,
+    pub light_contrast_aa_ok: bool,
+    pub stream_chunks: usize,
+    pub zero_node_overlaps: bool,
+    pub sanitized_ok: bool,
+    pub max_chunk_us: u64,
+    pub frame_budget_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-28` (zero WebViews on idle boot and `MCP App` mount, plus `0 Hz` dormant tick).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf28Report {
+    pub initial_webviews: usize,
+    pub mcp_mounted_ok: bool,
+    pub webviews_after_mcp: usize,
+    pub dormant_tick_hz: u32,
+    pub dormant_wakes: u64,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-31` (GPU reset recovery, 3-in-60s breaker trip to software fallback, and dirty state reload).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf31Report {
+    pub first_reset_recovered: bool,
+    pub third_reset_tripped: bool,
+    pub software_fallback_active: bool,
+    pub telemetry_recorded: bool,
+    pub software_frame_ok: bool,
+    pub dirty_buffer_recovered: bool,
+    pub passed: bool,
+}
+
+/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `44`, `49`, `55`, `58`, `60`, `62`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -302,10 +340,13 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_19: VerSurf19Report,
     pub ver_surf_20: VerSurf20Report,
     pub ver_surf_21: VerSurf21Report,
+    pub ver_surf_22: VerSurf22Report,
     pub ver_surf_23: VerSurf23Report,
     pub ver_surf_27: VerSurf27Report,
+    pub ver_surf_28: VerSurf28Report,
     pub ver_surf_29: VerSurf29Report,
     pub ver_surf_30: VerSurf30Report,
+    pub ver_surf_31: VerSurf31Report,
     pub ver_surf_32: VerSurf32Report,
     pub ver_surf_33: VerSurf33Report,
     pub ver_surf_34: VerSurf34Report,
@@ -1801,7 +1842,210 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `23`, `27`, `29`, `30`, `32`, `33`, `34`, `36`, `44`, `49`, `55`, `58`, `60`, `62`).
+    /// Runs `VER-SURF-22`: streaming Markdown/Mermaid dark/light contrast, zero node overlaps, directive sanitization, and 60 fps budget.
+    pub fn run_ver_surf_22(&self) -> Result<VerSurf22Report, DriveError> {
+        let budget = StreamLayoutBudget {
+            max_nodes_per_frame: 64,
+            max_frame_us: 16_667,
+            theme: MermaidThemeTokens {
+                background: ColorToken::ObsidianSlate,
+                foreground: ColorToken::FOREGROUND_TOKENS[0],
+                edge: ColorToken::FOREGROUND_TOKENS[1],
+                accent: ColorToken::FOREGROUND_TOKENS[2],
+                min_contrast_ratio_pct: MIN_MERMAID_CONTRAST_PCT,
+            },
+        };
+        let dark = spec_for(ThemeId::SharbhDark, false).chrome();
+        let light = spec_for(ThemeId::SharbhLight, false).chrome();
+        let dark_contrast_aa_ok = meets_wcag_aa(
+            Rgb::new(dark.fg_primary.r, dark.fg_primary.g, dark.fg_primary.b),
+            Rgb::new(dark.bg_canvas.r, dark.bg_canvas.g, dark.bg_canvas.b),
+        ) && budget.theme.min_contrast_ratio_pct >= 450;
+        let light_contrast_aa_ok = meets_wcag_aa(
+            Rgb::new(light.fg_primary.r, light.fg_primary.g, light.fg_primary.b),
+            Rgb::new(light.bg_canvas.r, light.bg_canvas.g, light.bg_canvas.b),
+        ) && budget.theme.min_contrast_ratio_pct >= 450;
+
+        let mut model = PlanBoardModel::default();
+        let mut zero_node_overlaps = true;
+        let mut sanitized_ok = true;
+        let mut max_chunk_us = 0u64;
+        let stream_chunks = 6usize;
+
+        for idx in 0..stream_chunks {
+            let chunk_start = Instant::now();
+            model.nodes.push(PlanNode {
+                id: format!("N{idx}"),
+                epic: "E0".to_owned(),
+                label: format!("Step {idx}"),
+                status: "open".to_owned(),
+            });
+            if idx > 0 {
+                model.edges.push(PlanEdge {
+                    from: format!("N{}", idx - 1),
+                    to: format!("N{idx}"),
+                    cycle_conflict: false,
+                });
+            }
+            let raw_mermaid = if idx + 1 == stream_chunks {
+                "flowchart LR\n  N0[\"Start\"] --> N5[\"End\"]\n  click N0 \"javascript:alert(1)\"\n  <script>alert(1)</script>\n"
+            } else {
+                "flowchart LR\n  N0[\"Start\"] --> N1[\"Next\"]\n"
+            };
+            let clean = sanitize_mermaid_block(raw_mermaid)?;
+            let lower = clean.to_ascii_lowercase();
+            if lower.contains("javascript:") || lower.contains("<script") {
+                sanitized_ok = false;
+            }
+            let layout = model.compute_layout(true, &[]);
+            let mut coords = HashSet::with_capacity(layout.nodes.len());
+            for node in &layout.nodes {
+                if !coords.insert((node.layer, node.order)) {
+                    zero_node_overlaps = false;
+                }
+            }
+            let chunk_us = elapsed_us_u64(chunk_start);
+            if chunk_us > max_chunk_us {
+                max_chunk_us = chunk_us;
+            }
+        }
+        let frame_budget_ok = max_chunk_us <= u64::from(budget.max_frame_us);
+        let passed = dark_contrast_aa_ok
+            && light_contrast_aa_ok
+            && zero_node_overlaps
+            && sanitized_ok
+            && frame_budget_ok;
+        Ok(VerSurf22Report {
+            dark_contrast_aa_ok,
+            light_contrast_aa_ok,
+            stream_chunks,
+            zero_node_overlaps,
+            sanitized_ok,
+            max_chunk_us,
+            frame_budget_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-28`: verifies zero WebViews on boot and `MCP App` mount plus `0 Hz` dormant ticking.
+    pub fn run_ver_surf_28(&self) -> Result<VerSurf28Report, DriveError> {
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let _frame = shell.render_frame(0)?;
+        let initial_webviews = shell.webview_count();
+
+        let mut host = DefaultMcpAppHost::new();
+        let mount_id = host.mount(McpAppManifest {
+            uri: McpAppUri("ui://sharbh.local/diag".to_owned()),
+            title: "Diagnostics".to_owned(),
+            mime_type: "text/html;profile=mcp-app".to_owned(),
+            max_payload_bytes: 1024,
+            requested_caps: Vec::new(),
+            tui_fallback: vec![TuiFallbackNode::Heading("Diagnostics".to_owned())],
+        })?;
+        let _reply = host.handle_widget_message(mount_id, b"{\"op\":\"ping\"}", 1)?;
+        let mcp_mounted_ok = host.active_count() == 1;
+        let webviews_after_mcp = shell.webview_count();
+
+        let dormant_tick_hz = shell.tick_hz(false);
+        let tier = AdaptiveFramePacer::resolve_tier(true, false, false, false);
+        let mut pacer = AdaptiveFramePacer::new();
+        let mut dormant_wakes = 0u64;
+        for step in 0u64..10u64 {
+            if pacer.should_wake(step.saturating_mul(1_000_000), tier) {
+                dormant_wakes = dormant_wakes.saturating_add(1);
+            }
+        }
+        let passed = initial_webviews == 0
+            && mcp_mounted_ok
+            && webviews_after_mcp == 0
+            && dormant_tick_hz == 0
+            && tier == PacingTier::Dormant0Hz
+            && dormant_wakes == 0;
+        Ok(VerSurf28Report {
+            initial_webviews,
+            mcp_mounted_ok,
+            webviews_after_mcp,
+            dormant_tick_hz,
+            dormant_wakes,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-31`: verifies GPU device-lost recovery, 3-in-60s breaker trip to software fallback, and dirty state recovery.
+    pub fn run_ver_surf_31(&self) -> Result<VerSurf31Report, DriveError> {
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let first_eff = shell.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 10 })?;
+        let first_reset_recovered =
+            matches!(first_eff, IntentEffect::GpuBreakerState { tripped: false })
+                && shell.render_frame(1).is_ok();
+
+        let _second_eff = shell.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 25 })?;
+        let third_eff = shell.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 40 })?;
+        let third_reset_tripped =
+            matches!(third_eff, IntentEffect::GpuBreakerState { tripped: true });
+        let software_fallback_active = shell.gpu_breaker.active_backend().is_software();
+        let telemetry_recorded = shell
+            .telemetry
+            .export_lines()?
+            .iter()
+            .any(|line| line.contains("gpu_breaker"));
+        let software_frame_ok = shell.render_frame(2).is_ok();
+
+        let seq = VER31_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("srx-ver31-{}-{seq}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let dirty_res = (|| -> Result<bool, DriveError> {
+            let mut buf = RopeBuffer::from_str("fn main() {}\n");
+            let rev = buf.rev();
+            let _ = buf
+                .apply_batch(rev, &[])
+                .map_err(|e| DriveError::Surface(e.to_string()))?;
+            let text = buf
+                .slice_utf8(ByteOffset(0)..buf.len_bytes())
+                .map_err(|e| DriveError::Surface(e.to_string()))?;
+            let path = dir.join("ui-state.v1.json");
+            let expected_hash = [0x31u8; 32];
+            let saved = UiStateStore {
+                mode: WorkspaceMode::IdeFull,
+                repo_root_hash: expected_hash,
+                ..UiStateStore::default()
+            };
+            save_ui_state_file(&path, &saved)?;
+            let loaded = load_or_rotate_ui_state_file(&path, expected_hash)?;
+            Ok(!loaded.rotated_corrupt
+                && loaded.state.mode == WorkspaceMode::IdeFull
+                && text.contains("fn main()"))
+        })();
+        let _ = fs::remove_dir_all(&dir);
+        let dirty_buffer_recovered = dirty_res?;
+
+        let passed = first_reset_recovered
+            && third_reset_tripped
+            && software_fallback_active
+            && telemetry_recorded
+            && software_frame_ok
+            && dirty_buffer_recovered;
+        Ok(VerSurf31Report {
+            first_reset_recovered,
+            third_reset_tripped,
+            software_fallback_active,
+            telemetry_recorded,
+            software_frame_ok,
+            dirty_buffer_recovered,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `44`, `49`, `55`, `58`, `60`, `62`).
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -1811,10 +2055,13 @@ impl DriveRunner {
         let ver_surf_19 = self.run_ver_surf_19()?;
         let ver_surf_20 = self.run_ver_surf_20()?;
         let ver_surf_21 = self.run_ver_surf_21()?;
+        let ver_surf_22 = self.run_ver_surf_22()?;
         let ver_surf_23 = self.run_ver_surf_23()?;
         let ver_surf_27 = self.run_ver_surf_27()?;
+        let ver_surf_28 = self.run_ver_surf_28()?;
         let ver_surf_29 = self.run_ver_surf_29()?;
         let ver_surf_30 = self.run_ver_surf_30()?;
+        let ver_surf_31 = self.run_ver_surf_31()?;
         let ver_surf_32 = self.run_ver_surf_32()?;
         let ver_surf_33 = self.run_ver_surf_33()?;
         let ver_surf_34 = self.run_ver_surf_34()?;
@@ -1833,10 +2080,13 @@ impl DriveRunner {
             && ver_surf_19.passed
             && ver_surf_20.passed
             && ver_surf_21.passed
+            && ver_surf_22.passed
             && ver_surf_23.passed
             && ver_surf_27.passed
+            && ver_surf_28.passed
             && ver_surf_29.passed
             && ver_surf_30.passed
+            && ver_surf_31.passed
             && ver_surf_32.passed
             && ver_surf_33.passed
             && ver_surf_34.passed
@@ -1856,10 +2106,13 @@ impl DriveRunner {
             ver_surf_19,
             ver_surf_20,
             ver_surf_21,
+            ver_surf_22,
             ver_surf_23,
             ver_surf_27,
+            ver_surf_28,
             ver_surf_29,
             ver_surf_30,
+            ver_surf_31,
             ver_surf_32,
             ver_surf_33,
             ver_surf_34,

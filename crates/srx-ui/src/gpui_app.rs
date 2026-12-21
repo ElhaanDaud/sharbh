@@ -24,7 +24,8 @@ use srx_proto::{
     ProtoVersion, ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult, RunCreateReq,
     RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq,
     SurfaceKind, WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
-    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq,
+    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -807,10 +808,7 @@ impl SharbhDesktopView {
             .ok_or_else(|| SurfaceError::Platform("no worktree available for diff".to_owned()))?;
         let wt_path = Path::new(&wt.path);
         if !wt_path.is_dir() {
-            return Err(SurfaceError::Platform(format!(
-                "worktree path missing: {}",
-                wt.path
-            )));
+            return self.load_selected_worktree_diff_via_daemon(false);
         }
         let output = Command::new("git")
             .arg("-C")
@@ -842,6 +840,42 @@ impl SharbhDesktopView {
         }
         let text = String::from_utf8_lossy(&output.stdout);
         Ok(self.load_unified_diff(&text))
+    }
+
+    /// Loads a read-only unified diff (`working tree` or `staged`) over live `srxd` `CMD_WORKTREE_DIFF`.
+    pub fn load_selected_worktree_diff_via_daemon(
+        &mut self,
+        cached: bool,
+    ) -> Result<usize, SurfaceError> {
+        let wt_id = self
+            .selected_worktree
+            .clone()
+            .or_else(|| {
+                self.shell
+                    .live_state()
+                    .worktrees
+                    .first()
+                    .map(|w| w.id.clone())
+            })
+            .ok_or_else(|| SurfaceError::Platform("no worktree available for diff".to_owned()))?;
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::WorktreeDiff(WorktreeDiffReq {
+                id: wt_id,
+                cached,
+            }))?;
+        match result {
+            DesktopLiveResult::WorktreeDiff(resp) => {
+                let count = self.load_unified_diff(&resp.diff_utf8);
+                let kind = if cached { "staged" } else { "working tree" };
+                let suffix = if resp.truncated { ", truncated" } else { "" };
+                self.status_message = format!("Loaded {count} {kind} diff hunk(s){suffix}.");
+                Ok(count)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
     }
 
     /// Toggles diff scope between `LastTurnOnly` and `CumulativeUnreviewed`.
@@ -2245,6 +2279,48 @@ impl SharbhDesktopView {
                                 cx.notify();
                             }))
                             .child("Load Worktree Diff"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-daemon-diff")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this
+                                    .load_selected_worktree_diff_via_daemon(false)
+                                    .map(|_| ());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Daemon Diff"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-daemon-diff-cached")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this
+                                    .load_selected_worktree_diff_via_daemon(true)
+                                    .map(|_| ());
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Staged Diff"),
                     )
                     .when(!kiosk, |el| {
                         el.child(

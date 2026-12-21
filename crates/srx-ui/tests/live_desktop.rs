@@ -6,15 +6,16 @@ mod unix_desktop_tests {
         ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PAIR_CREATE, CMD_PAIR_LIST,
         CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
         CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_WORKTREE_CREATE,
-        CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, ContentDigest,
-        FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, LiveSessionInfo, MapRpcNode,
-        MapRpcRequest, MapRpcResponse, PairCreateReq, PairedDeviceRecord, PendingApprovalRecord,
-        PlanItemId, PlanKind, PlanOp, PlanProposalApplyResponse, PlanProposalBatch,
-        PlanProposalEntry, PlanProposeRequest, PlanProposeResponse, ProtoVersion, RpcEnvelope,
-        RunCreateReq, RunRecord, RunUpdateReq, ServerHello, SessionKillReq, SessionReadReq,
-        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker,
-        WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord,
-        WorktreeRemoveReq, read_wire_frame, rpc_kind, write_wire_frame,
+        CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
+        ContentDigest, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, LiveSessionInfo,
+        MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq, PairedDeviceRecord,
+        PendingApprovalRecord, PlanItemId, PlanKind, PlanOp, PlanProposalApplyResponse,
+        PlanProposalBatch, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse,
+        ProtoVersion, RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq, ServerHello,
+        SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
+        SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq,
+        WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq, read_wire_frame,
+        rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
@@ -344,6 +345,24 @@ mod unix_desktop_tests {
                                     .unwrap_or_else(std::sync::PoisonError::into_inner);
                                 guard.alive = false;
                                 b"{}".to_vec()
+                            }
+                            CMD_WORKTREE_DIFF => {
+                                let req: WorktreeDiffReq = serde_json::from_slice(&env.body_bytes)
+                                    .unwrap_or(WorktreeDiffReq {
+                                        id: "wt-1".to_owned(),
+                                        cached: false,
+                                    });
+                                let diff_utf8 = if req.cached {
+                                    "diff --git a/src/staged_diff.rs b/src/staged_diff.rs\n--- a/src/staged_diff.rs\n+++ b/src/staged_diff.rs\n@@ -1,2 +1,2 @@\n-old_staged\n+new_staged_line\n ctx\n".to_owned()
+                                } else {
+                                    "diff --git a/src/daemon_diff.rs b/src/daemon_diff.rs\n--- a/src/daemon_diff.rs\n+++ b/src/daemon_diff.rs\n@@ -1,2 +1,2 @@\n-old_line\n+new_daemon_line\n ctx\n".to_owned()
+                                };
+                                serde_json::to_vec(&WorktreeDiffResp {
+                                    worktree_id: req.id,
+                                    diff_utf8,
+                                    truncated: false,
+                                })
+                                .unwrap_or_default()
                             }
                             CMD_APPROVAL_LIST => {
                                 let ap = PendingApprovalRecord {
@@ -768,6 +787,20 @@ mod unix_desktop_tests {
             Err(SurfaceError::TvKioskReadOnly)
         ));
 
+        // Read-only WorktreeDiff succeeds on both desktop and TV kiosk shells.
+        let diff_req = WorktreeDiffReq {
+            id: "wt-1".to_owned(),
+            cached: false,
+        };
+        assert!(matches!(
+            shell.dispatch_live_action(DesktopLiveAction::WorktreeDiff(diff_req.clone())),
+            Ok(DesktopLiveResult::WorktreeDiff(r)) if r.diff_utf8.contains("+new_daemon_line") && !r.truncated
+        ));
+        assert!(matches!(
+            kiosk.dispatch_live_action(DesktopLiveAction::WorktreeDiff(diff_req)),
+            Ok(DesktopLiveResult::WorktreeDiff(r)) if r.diff_utf8.contains("+new_daemon_line")
+        ));
+
         let lp_req = srx_proto::LoopStartRequest {
             task_key: "t-ui".to_owned(),
             config: srx_proto::LoopConfigDto {
@@ -1143,6 +1176,46 @@ mod unix_desktop_tests {
                 .is_ok()
         );
         assert!(kiosk.dispatch_swarm_slash("/goal --dry-run t-goal").is_ok());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_loads_worktree_diff_and_staged_diff_over_live_ipc() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gwtd");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Diff);
+
+        let unstaged = view
+            .load_selected_worktree_diff_via_daemon(false)
+            .unwrap_or_else(|e| panic!("daemon diff: {e}"));
+        assert_eq!(unstaged, 1);
+        assert_eq!(view.shell.diff_review.hunks[0].path, "src/daemon_diff.rs");
+        assert!(
+            view.shell.diff_review.hunks[0]
+                .text
+                .contains("+new_daemon_line")
+        );
+
+        let staged = view
+            .load_selected_worktree_diff_via_daemon(true)
+            .unwrap_or_else(|e| panic!("staged diff: {e}"));
+        assert_eq!(staged, 1);
+        assert_eq!(view.shell.diff_review.hunks[0].path, "src/staged_diff.rs");
+        assert!(
+            view.shell.diff_review.hunks[0]
+                .text
+                .contains("+new_staged_line")
+        );
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(kiosk.load_selected_worktree_diff_via_daemon(false), Ok(1));
+        assert_eq!(kiosk.load_selected_worktree_diff_via_daemon(true), Ok(1));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

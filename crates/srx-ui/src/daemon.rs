@@ -10,16 +10,16 @@ use srx_proto::{
     PlanProposeRequest, PlanProposeResponse, ProtoVersion, RunCreateReq, RunRecord, RunUpdateReq,
     SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
     SessionWriteReq, TaskCreateReq, TaskListReq, TaskRecord, WorkDispatchRequest,
-    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord,
-    WorktreeRemoveReq,
+    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_PAIR_CREATE, CMD_PAIR_LIST,
     CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
     CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -139,6 +139,7 @@ pub enum DesktopLiveAction {
     CreateWorktree(WorktreeCreateReq),
     UpdateWorktreeCard(WorktreeCardUpdateReq),
     RemoveWorktree(WorktreeRemoveReq),
+    WorktreeDiff(WorktreeDiffReq),
     CreateRun(RunCreateReq),
     UpdateRun(RunUpdateReq),
     CreateTask(TaskCreateReq),
@@ -163,7 +164,11 @@ impl DesktopLiveAction {
     /// Returns `true` for actions that mutate daemon, workspace, or session state.
     pub const fn is_mutating(&self) -> bool {
         match self {
-            Self::Refresh | Self::ListTasks(_) | Self::ReadSession(_) | Self::QueryMap(_) => false,
+            Self::Refresh
+            | Self::ListTasks(_)
+            | Self::ReadSession(_)
+            | Self::QueryMap(_)
+            | Self::WorktreeDiff(_) => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -191,6 +196,7 @@ impl DesktopLiveAction {
 pub enum DesktopLiveResult {
     Snapshot(DesktopLiveState),
     Worktree(WorktreeRecord),
+    WorktreeDiff(WorktreeDiffResp),
     Run(RunRecord),
     Task(TaskRecord),
     Tasks(Vec<TaskRecord>),
@@ -278,6 +284,11 @@ impl DesktopDaemonClient {
                 call_ack(&mut client, CMD_WORKTREE_REMOVE, &req)?;
                 Ok(DesktopLiveResult::Ack)
             }
+            DesktopLiveAction::WorktreeDiff(req) => Ok(DesktopLiveResult::WorktreeDiff(call_json(
+                &mut client,
+                CMD_WORKTREE_DIFF,
+                &req,
+            )?)),
             DesktopLiveAction::CreateRun(req) => Ok(DesktopLiveResult::Run(call_json(
                 &mut client,
                 CMD_RUN_CREATE,

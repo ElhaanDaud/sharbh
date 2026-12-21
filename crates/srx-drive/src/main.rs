@@ -13,7 +13,7 @@ fn print_help() {
     println!("  srx-drive swatches [--cvd-safe]");
     println!("  srx-drive bench [--frames <N>]");
     println!(
-        "  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-07|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-23|ver-surf-27|ver-surf-29|ver-surf-30|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-44|ver-surf-49|ver-surf-55|ver-surf-58|ver-surf-60|ver-surf-62|all] [--json]"
+        "  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-07|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-44|ver-surf-49|ver-surf-55|ver-surf-58|ver-surf-60|ver-surf-62|all] [--json]"
     );
     println!(
         "  srx-drive send --sock <path> <ping|render|morph|swatches|bench|workloads|telemetry>"
@@ -485,6 +485,29 @@ fn run() -> Result<(), String> {
                         Err("workload ver-surf-21 failed".to_owned())
                     }
                 }
+                "ver-surf-22" => {
+                    let r = runner.run_ver_surf_22().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-22: dark_aa={} light_aa={} chunks={} no_overlap={} sanitized={} max_us={} budget={} passed={}",
+                            r.dark_contrast_aa_ok,
+                            r.light_contrast_aa_ok,
+                            r.stream_chunks,
+                            r.zero_node_overlaps,
+                            r.sanitized_ok,
+                            r.max_chunk_us,
+                            r.frame_budget_ok,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-22 failed".to_owned())
+                    }
+                }
                 "ver-surf-23" => {
                     let r = runner.run_ver_surf_23().map_err(|e| e.to_string())?;
                     if json {
@@ -528,6 +551,27 @@ fn run() -> Result<(), String> {
                         Err("workload ver-surf-27 failed".to_owned())
                     }
                 }
+                "ver-surf-28" => {
+                    let r = runner.run_ver_surf_28().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-28: init_wv={} mcp_ok={} after_wv={} dormant_hz={} wakes={} passed={}",
+                            r.initial_webviews,
+                            r.mcp_mounted_ok,
+                            r.webviews_after_mcp,
+                            r.dormant_tick_hz,
+                            r.dormant_wakes,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-28 failed".to_owned())
+                    }
+                }
                 "ver-surf-29" => {
                     let r = runner.run_ver_surf_29().map_err(|e| e.to_string())?;
                     if json {
@@ -546,6 +590,28 @@ fn run() -> Result<(), String> {
                         Ok(())
                     } else {
                         Err("workload ver-surf-29 failed".to_owned())
+                    }
+                }
+                "ver-surf-31" => {
+                    let r = runner.run_ver_surf_31().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-31: first_ok={} tripped={} sw={} telemetry={} sw_frame={} dirty_ok={} passed={}",
+                            r.first_reset_recovered,
+                            r.third_reset_tripped,
+                            r.software_fallback_active,
+                            r.telemetry_recorded,
+                            r.software_frame_ok,
+                            r.dirty_buffer_recovered,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-31 failed".to_owned())
                     }
                 }
                 "ver-surf-32" => {
@@ -575,7 +641,7 @@ fn run() -> Result<(), String> {
                         println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
                     } else {
                         println!(
-                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_07={} ver_surf_19={} ver_surf_20={} ver_surf_21={} ver_surf_23={} ver_surf_27={} ver_surf_29={} ver_surf_30={} ver_surf_32={} ver_surf_33={} ver_surf_34={} ver_surf_36={} ver_surf_44={} ver_surf_49={} ver_surf_55={} ver_surf_58={} ver_surf_60={} ver_surf_62={} all_passed={}",
+                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_07={} ver_surf_19={} ver_surf_20={} ver_surf_21={} ver_surf_22={} ver_surf_23={} ver_surf_27={} ver_surf_28={} ver_surf_29={} ver_surf_30={} ver_surf_31={} ver_surf_32={} ver_surf_33={} ver_surf_34={} ver_surf_36={} ver_surf_44={} ver_surf_49={} ver_surf_55={} ver_surf_58={} ver_surf_60={} ver_surf_62={} all_passed={}",
                             r.w1.passed,
                             r.w2.passed,
                             r.w3.passed,
@@ -584,10 +650,13 @@ fn run() -> Result<(), String> {
                             r.ver_surf_19.passed,
                             r.ver_surf_20.passed,
                             r.ver_surf_21.passed,
+                            r.ver_surf_22.passed,
                             r.ver_surf_23.passed,
                             r.ver_surf_27.passed,
+                            r.ver_surf_28.passed,
                             r.ver_surf_29.passed,
                             r.ver_surf_30.passed,
+                            r.ver_surf_31.passed,
                             r.ver_surf_32.passed,
                             r.ver_surf_33.passed,
                             r.ver_surf_34.passed,
@@ -608,7 +677,7 @@ fn run() -> Result<(), String> {
                     }
                 }
                 other => Err(format!(
-                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-07|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-23|ver-surf-27|ver-surf-29|ver-surf-30|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-44|ver-surf-49|ver-surf-55|ver-surf-58|ver-surf-60|ver-surf-62|all)"
+                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-07|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-44|ver-surf-49|ver-surf-55|ver-surf-58|ver-surf-60|ver-surf-62|all)"
                 )),
             }
         }
