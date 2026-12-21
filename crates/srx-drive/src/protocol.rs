@@ -100,25 +100,37 @@ pub struct DriveRequest {
 }
 
 impl DriveRequest {
-    /// Encodes the request into `postcard` bytes after checking the payload size ceiling.
+    /// Encodes the request into `postcard` bytes after checking the payload and frame size ceiling.
     pub fn encode(&self) -> Result<Vec<u8>, DriveError> {
         if self.payload.len() > MAX_DRIVE_REQUEST_BYTES {
             return Err(DriveError::Codec(format!(
                 "drive payload exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
             )));
         }
-        postcard::to_stdvec(self).map_err(|e| DriveError::Codec(e.to_string()))
+        let bytes = postcard::to_stdvec(self).map_err(|e| DriveError::Codec(e.to_string()))?;
+        if bytes.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive frame exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
+            )));
+        }
+        Ok(bytes)
     }
 
-    /// Decodes a request from `postcard` bytes and verifies size, opcode, and security bounds.
+    /// Decodes a request from `postcard` bytes and verifies size, trailing bytes, opcode, and security bounds.
     pub fn decode(bytes: &[u8]) -> Result<Self, DriveError> {
         if bytes.len() > MAX_DRIVE_REQUEST_BYTES {
             return Err(DriveError::Codec(format!(
                 "drive frame exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
             )));
         }
-        let req: Self =
-            postcard::from_bytes(bytes).map_err(|e| DriveError::Codec(e.to_string()))?;
+        let (req, rem): (Self, &[u8]) =
+            postcard::take_from_bytes(bytes).map_err(|e| DriveError::Codec(e.to_string()))?;
+        if !rem.is_empty() {
+            return Err(DriveError::Codec(format!(
+                "drive request has {} trailing byte(s)",
+                rem.len()
+            )));
+        }
         let Some(opcode) = DriveOpcode::from_u16(req.opcode) else {
             return Err(DriveError::InvalidOpcode(req.opcode));
         };
@@ -153,12 +165,13 @@ impl DriveTransportGuard {
             return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
         }
         let path = endpoint.strip_prefix("unix://").unwrap_or(endpoint);
-        if !path.starts_with('/')
+        if path.contains("://")
+            || !path.starts_with('/')
             || path.starts_with("//")
             || path.ends_with('/')
             || path.len() < 2
             || path.len() > 104
-            || path.split('/').any(|seg| seg == "..")
+            || path.split('/').any(|seg| seg == ".." || seg == ".")
         {
             return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
         }
@@ -329,14 +342,30 @@ impl DriveResponse {
         Ok(bytes)
     }
 
-    /// Decodes a bounded `postcard` response envelope.
+    /// Decodes a bounded `postcard` response envelope and rejects trailing bytes or invalid opcodes.
     pub fn decode(bytes: &[u8]) -> Result<Self, DriveError> {
         if bytes.len() > MAX_DRIVE_REQUEST_BYTES {
             return Err(DriveError::Codec(format!(
                 "drive response exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
             )));
         }
-        postcard::from_bytes(bytes).map_err(|e| DriveError::Codec(e.to_string()))
+        let (resp, rem): (Self, &[u8]) =
+            postcard::take_from_bytes(bytes).map_err(|e| DriveError::Codec(e.to_string()))?;
+        if !rem.is_empty() {
+            return Err(DriveError::Codec(format!(
+                "drive response has {} trailing byte(s)",
+                rem.len()
+            )));
+        }
+        if resp.payload.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive response payload exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
+            )));
+        }
+        if resp.opcode != 0 && DriveOpcode::from_u16(resp.opcode).is_none() {
+            return Err(DriveError::InvalidOpcode(resp.opcode));
+        }
+        Ok(resp)
     }
 }
 
@@ -347,10 +376,11 @@ mod uds {
         MAX_DRIVE_REQUEST_BYTES, REQUIRED_UNIX_SOCKET_MODE,
     };
     use srx_icons::theme::ThemeId;
+    use srx_proto::{LocalIpcTransport, PeerEvidence, UnixUdsTransport};
     use srx_ui::DesktopShell;
     use std::fs::{self, Permissions};
-    use std::io::{Read, Write};
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::io::{ErrorKind, Read, Write};
+    use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -395,26 +425,55 @@ mod uds {
     pub struct DriveUdsServer {
         listener: UnixListener,
         path: PathBuf,
+        owner_uid: u32,
     }
 
     impl DriveUdsServer {
-        /// Validates, binds, enforces `0o600` permissions, and verifies a local Unix socket.
+        /// Validates parent dir, refuses non-socket overwrite, binds, enforces `0o600`, and records owner UID.
         pub fn bind(endpoint: &str) -> Result<Self, DriveError> {
             let guard = DriveTransportGuard::new();
             guard.validate_endpoint(endpoint)?;
             let raw_path = endpoint.strip_prefix("unix://").unwrap_or(endpoint);
             let path = PathBuf::from(raw_path);
-            if path.exists() {
-                let _ = fs::remove_file(&path);
+            let parent = path
+                .parent()
+                .ok_or_else(|| DriveError::ForbiddenTransport(endpoint.to_owned()))?;
+            UnixUdsTransport::verify_private_dir(parent)
+                .map_err(|e| DriveError::ForbiddenTransport(e.to_string()))?;
+
+            match fs::symlink_metadata(&path) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+                        return Err(DriveError::ForbiddenTransport(format!(
+                            "refusing to unlink non-socket path {}",
+                            path.display()
+                        )));
+                    }
+                    fs::remove_file(&path).map_err(|e| {
+                        DriveError::Surface(format!("stale UDS remove failed: {e}"))
+                    })?;
+                }
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                Err(e) => {
+                    return Err(DriveError::Surface(format!("UDS stat failed: {e}")));
+                }
             }
+
             let listener = UnixListener::bind(&path)
                 .map_err(|e| DriveError::Surface(format!("UDS bind failed: {e}")))?;
             fs::set_permissions(&path, Permissions::from_mode(REQUIRED_UNIX_SOCKET_MODE))
                 .map_err(|e| DriveError::Surface(format!("UDS chmod 0600 failed: {e}")))?;
             let meta = fs::symlink_metadata(&path)
                 .map_err(|e| DriveError::Surface(format!("UDS stat failed: {e}")))?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+                return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
+            }
             guard.validate_unix_mode(meta.mode())?;
-            Ok(Self { listener, path })
+            Ok(Self {
+                listener,
+                path,
+                owner_uid: meta.uid(),
+            })
         }
 
         /// Returns the bound filesystem socket path.
@@ -422,14 +481,30 @@ mod uds {
             &self.path
         }
 
-        /// Accepts and handles exactly one `srx-drive` request frame.
+        /// Accepts and handles exactly one `srx-drive` request frame from the owning UID.
         pub fn serve_one(&self, shell: &mut DesktopShell) -> Result<DriveOpcode, DriveError> {
             let (mut stream, _addr) = self
                 .listener
                 .accept()
                 .map_err(|e| DriveError::Surface(format!("UDS accept failed: {e}")))?;
-            let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
-            let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+            let peer = UnixUdsTransport
+                .query_peer_evidence(&stream)
+                .map_err(|e| DriveError::ForbiddenTransport(e.to_string()))?;
+            match peer {
+                PeerEvidence::Linux { uid, .. } | PeerEvidence::MacOs { uid, .. }
+                    if uid == self.owner_uid => {}
+                _ => {
+                    return Err(DriveError::ForbiddenTransport(
+                        "UDS peer UID does not match socket owner".to_owned(),
+                    ));
+                }
+            }
+            stream
+                .set_read_timeout(Some(IO_TIMEOUT))
+                .map_err(|e| DriveError::Surface(format!("UDS read timeout setup failed: {e}")))?;
+            stream
+                .set_write_timeout(Some(IO_TIMEOUT))
+                .map_err(|e| DriveError::Surface(format!("UDS write timeout setup failed: {e}")))?;
 
             let raw = read_framed(&mut stream)?;
             let request = match DriveRequest::decode(&raw) {
@@ -536,7 +611,9 @@ mod uds {
 
     impl Drop for DriveUdsServer {
         fn drop(&mut self) {
-            let _ = fs::remove_file(&self.path);
+            if fs::symlink_metadata(&self.path).is_ok_and(|m| m.file_type().is_socket()) {
+                let _ = fs::remove_file(&self.path);
+            }
         }
     }
 
@@ -545,27 +622,51 @@ mod uds {
     pub struct DriveUdsClient;
 
     impl DriveUdsClient {
-        /// Verifies non-symlink `0o600` socket metadata before connecting and sending one frame.
+        /// Verifies private parent dir, non-symlink socket, `0o600` mode, and matching owner UID.
         pub fn send(endpoint: &str, request: &DriveRequest) -> Result<DriveResponse, DriveError> {
             let guard = DriveTransportGuard::new();
             guard.validate_endpoint(endpoint)?;
             let raw_path = endpoint.strip_prefix("unix://").unwrap_or(endpoint);
-            let meta = fs::symlink_metadata(raw_path)
+            let path = Path::new(raw_path);
+            let parent = path
+                .parent()
+                .ok_or_else(|| DriveError::ForbiddenTransport(endpoint.to_owned()))?;
+            UnixUdsTransport::verify_private_dir(parent)
+                .map_err(|e| DriveError::ForbiddenTransport(e.to_string()))?;
+            let parent_meta = fs::symlink_metadata(parent)
+                .map_err(|e| DriveError::Surface(format!("UDS parent stat failed: {e}")))?;
+            let meta = fs::symlink_metadata(path)
                 .map_err(|e| DriveError::Surface(format!("UDS stat failed: {e}")))?;
-            if meta.file_type().is_symlink() {
+            if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
                 return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
             }
             guard.validate_unix_mode(meta.mode())?;
+            if meta.uid() != parent_meta.uid() {
+                return Err(DriveError::ForbiddenTransport(
+                    "UDS socket owner UID does not match parent directory".to_owned(),
+                ));
+            }
 
-            let mut stream = UnixStream::connect(raw_path)
+            let mut stream = UnixStream::connect(path)
                 .map_err(|e| DriveError::Surface(format!("UDS connect failed: {e}")))?;
-            let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
-            let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
+            stream
+                .set_read_timeout(Some(IO_TIMEOUT))
+                .map_err(|e| DriveError::Surface(format!("UDS read timeout setup failed: {e}")))?;
+            stream
+                .set_write_timeout(Some(IO_TIMEOUT))
+                .map_err(|e| DriveError::Surface(format!("UDS write timeout setup failed: {e}")))?;
 
             let req_bytes = request.encode()?;
             write_framed(&mut stream, &req_bytes)?;
             let resp_bytes = read_framed(&mut stream)?;
-            DriveResponse::decode(&resp_bytes)
+            let resp = DriveResponse::decode(&resp_bytes)?;
+            if resp.opcode != request.opcode && !(!resp.ok && resp.opcode == 0) {
+                return Err(DriveError::Codec(format!(
+                    "mismatched response opcode {:#06x} for request {:#06x}",
+                    resp.opcode, request.opcode
+                )));
+            }
+            Ok(resp)
         }
     }
 }

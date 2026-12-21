@@ -452,3 +452,92 @@ fn cli_serve_and_send_roundtrip_over_0600_uds() {
         "expected handled=3 in serve stdout: {serve_stdout}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn drive_uds_and_codec_hardening_private_dir_non_socket_and_trailing_bytes() {
+    use srx_drive::DriveResponse;
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    // Trailing smuggled bytes rejected on DriveRequest::decode and DriveResponse::decode.
+    let req = DriveRequest {
+        opcode: DriveOpcode::Ping.as_u16(),
+        payload: vec![1, 2],
+    };
+    let mut req_bytes = req.encode().unwrap_or_else(|e| panic!("encode req: {e}"));
+    req_bytes.push(0xFF);
+    assert!(DriveRequest::decode(&req_bytes).is_err());
+
+    let resp = DriveResponse {
+        opcode: DriveOpcode::Ping.as_u16(),
+        ok: true,
+        payload: b"pong".to_vec(),
+        error: None,
+    };
+    let mut resp_bytes = resp.encode().unwrap_or_else(|e| panic!("encode resp: {e}"));
+    resp_bytes.push(0xAA);
+    assert!(DriveResponse::decode(&resp_bytes).is_err());
+
+    // DriveRequest::encode rejects payload whose postcard-encoded frame exceeds cap.
+    let near_cap = DriveRequest {
+        opcode: DriveOpcode::Ping.as_u16(),
+        payload: vec![0u8; MAX_DRIVE_REQUEST_BYTES],
+    };
+    assert!(near_cap.encode().is_err());
+
+    // Endpoint guard rejects '.' segments and nested unix:// schemes.
+    let guard = DriveTransportGuard::new();
+    assert!(guard.validate_endpoint("/tmp/./drive.sock").is_err());
+    assert!(
+        guard
+            .validate_endpoint("unix://unix:///tmp/a.sock")
+            .is_err()
+    );
+
+    // World/group-readable parent directory (0o755) is refused by bind.
+    let base = format!("/tmp/srx-drv-harden-{}", std::process::id());
+    let _ = fs::remove_dir_all(&base);
+    let open_dir = format!("{base}/open");
+    fs::create_dir_all(&open_dir).unwrap_or_else(|e| panic!("mkdir open: {e}"));
+    fs::set_permissions(&open_dir, Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("chmod open: {e}"));
+    let open_sock = format!("{open_dir}/d.sock");
+    assert!(matches!(
+        DriveUdsServer::bind(&open_sock),
+        Err(DriveError::ForbiddenTransport(_))
+    ));
+
+    // Private directory (0o700): bind refuses to unlink an existing regular file or symlink.
+    let priv_dir = format!("{base}/priv");
+    fs::create_dir_all(&priv_dir).unwrap_or_else(|e| panic!("mkdir priv: {e}"));
+    fs::set_permissions(&priv_dir, Permissions::from_mode(0o700))
+        .unwrap_or_else(|e| panic!("chmod priv: {e}"));
+    let reg_file = format!("{priv_dir}/file.sock");
+    fs::write(&reg_file, b"keep-me").unwrap_or_else(|e| panic!("write reg: {e}"));
+    fs::set_permissions(&reg_file, Permissions::from_mode(0o600))
+        .unwrap_or_else(|e| panic!("chmod reg: {e}"));
+    assert!(matches!(
+        DriveUdsServer::bind(&reg_file),
+        Err(DriveError::ForbiddenTransport(_))
+    ));
+    assert_eq!(
+        fs::read(&reg_file).unwrap_or_else(|e| panic!("read reg: {e}")),
+        b"keep-me"
+    );
+
+    let sym_path = format!("{priv_dir}/sym.sock");
+    symlink(&reg_file, &sym_path).unwrap_or_else(|e| panic!("symlink: {e}"));
+    assert!(matches!(
+        DriveUdsServer::bind(&sym_path),
+        Err(DriveError::ForbiddenTransport(_))
+    ));
+
+    // Client refuses a 0o600 regular file (non-socket) at target path.
+    assert!(matches!(
+        DriveUdsClient::send(&reg_file, &req),
+        Err(DriveError::ForbiddenTransport(_))
+    ));
+
+    let _ = fs::remove_dir_all(&base);
+}
