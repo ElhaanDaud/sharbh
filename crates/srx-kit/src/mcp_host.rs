@@ -198,6 +198,7 @@ impl McpAppHost for DefaultMcpAppHost {
                 | "application/json"
                 | "application/vnd.mcp-app+html"
                 | "application/vnd.mcp-app+json"
+                | "application/vnd.srx.fallback+json"
         ) {
             return Err(SurfaceError::Platform(
                 "widget manifest mime_type rejected".to_owned(),

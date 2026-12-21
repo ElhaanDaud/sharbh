@@ -1485,6 +1485,17 @@ fn kit_term_import_mcp_host_and_mermaid_hardening() -> Result<(), Box<dyn std::e
             Err(SurfaceError::InvalidWidgetUri { .. })
         ));
     }
+    assert!(
+        host.mount(McpAppManifest {
+            uri: McpAppUri("ui://panel/fallback".to_owned()),
+            title: "Widget".to_owned(),
+            mime_type: "application/vnd.srx.fallback+json".to_owned(),
+            max_payload_bytes: 128,
+            requested_caps: Vec::new(),
+            tui_fallback: Vec::new(),
+        })
+        .is_ok()
+    );
     for bad_mime in [
         "application/javascript",
         "application/x-sh",
