@@ -756,3 +756,149 @@ async fn relay_v2_x25519_challenges_clear_v2_sni_and_bridge_hardening()
     assert!(ttl_hub.is_cleared(ttl_box_id).await);
     Ok(())
 }
+
+fn count_tls_handshake_records(wire: &[u8]) -> usize {
+    let mut rec_count = 0usize;
+    let mut pos = 0usize;
+    while pos + 5 <= wire.len() {
+        assert_eq!(wire[pos], 0x16);
+        let len = usize::from(u16::from_be_bytes([wire[pos + 3], wire[pos + 4]]));
+        pos += 5 + len;
+        rec_count += 1;
+    }
+    assert_eq!(pos, wire.len());
+    rec_count
+}
+
+#[tokio::test]
+async fn g17_7_mtu_1280_and_1500_multi_segment_and_multi_record_pqc_relay()
+-> Result<(), Box<dyn std::error::Error>> {
+    let single = build_test_pqc_client_hello("pqc-mtu.srx.local", 1216, 4096);
+    assert!(single.len() > 1280 && single.len() <= 4096);
+    assert_eq!(count_tls_handshake_records(&single), 1);
+
+    let multi = build_test_pqc_client_hello("pqc-mtu.srx.local", 1216, 512);
+    assert!(multi.len() > 1280 && multi.len() <= 4096);
+    assert!(count_tls_handshake_records(&multi) >= 3);
+
+    let post_hs: Vec<u8> = (0..2800usize).map(|i| ((i * 5 + 3) % 251) as u8).collect();
+    let cases = [
+        (&single, 1220usize, false, "ipv6-1280-single-record"),
+        (&single, 1448usize, false, "eth-1500-single-record"),
+        (&multi, 1220usize, true, "ipv6-1280-multi-record-512"),
+        (&multi, 1448usize, true, "eth-1500-multi-record-512"),
+    ];
+
+    for (hello, mss, send_app, label) in cases {
+        let mut expected = hello.clone();
+        if send_app {
+            expected.extend_from_slice(&post_hs);
+        }
+        let expected_len = expected.len();
+
+        let echo_listener = TcpListener::bind("127.0.0.1:0").await?;
+        let echo_addr = echo_listener.local_addr()?;
+        let echo_task = tokio::spawn(async move {
+            if let Ok((mut s, _)) = echo_listener.accept().await {
+                let mut buf = vec![0u8; expected_len];
+                if s.read_exact(&mut buf).await.is_ok() {
+                    let _ = s.write_all(&buf).await;
+                }
+            }
+        });
+
+        let cfg = RelayConfig {
+            handshake_timeout_ms: 500,
+            ..RelayConfig::default()
+        };
+        let relay = BlindTlsRelayServer::new(cfg)?;
+        relay.register_route("pqc-mtu.srx.local", echo_addr).await?;
+
+        let relay_listener = TcpListener::bind("127.0.0.1:0").await?;
+        let relay_addr = relay_listener.local_addr()?;
+        let relay_srv = relay.clone();
+        let relay_task = tokio::spawn(async move {
+            let (inbound, _) = relay_listener
+                .accept()
+                .await
+                .map_err(|e| RelayError::Io(e.to_string()))?;
+            relay_srv.handle_stream(inbound).await
+        });
+
+        let mut client = TcpStream::connect(relay_addr).await?;
+        let mut segs = 0usize;
+        for seg in expected.chunks(mss) {
+            client.write_all(seg).await?;
+            client.flush().await?;
+            tokio::task::yield_now().await;
+            segs += 1;
+        }
+        if send_app {
+            assert!(
+                segs >= 3,
+                "{label}: expected >= 3 TCP segments at MSS {mss}, got {segs}"
+            );
+        }
+
+        let mut echoed = vec![0u8; expected_len];
+        client.read_exact(&mut echoed).await?;
+        assert_eq!(echoed, expected, "{label}: relayed bytes mismatch");
+        drop(client);
+
+        let relay_res = relay_task.await?;
+        assert!(relay_res.is_ok(), "{label}: relay error: {relay_res:?}");
+        echo_task.await?;
+    }
+
+    // Fail-closed over live TCP: oversized > 4,096 B multi-record ClientHello never forwards.
+    let oversized = build_test_pqc_client_hello("pqc-mtu.srx.local", 4000, 1024);
+    assert!(oversized.len() > 4096);
+    let backend_hit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let backend_hit_srv = Arc::clone(&backend_hit);
+    let never_listener = TcpListener::bind("127.0.0.1:0").await?;
+    let never_addr = never_listener.local_addr()?;
+    let never_task = tokio::spawn(async move {
+        if never_listener.accept().await.is_ok() {
+            backend_hit_srv.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    });
+
+    let cfg = RelayConfig {
+        handshake_timeout_ms: 500,
+        ..RelayConfig::default()
+    };
+    let relay = BlindTlsRelayServer::new(cfg)?;
+    relay
+        .register_route("pqc-mtu.srx.local", never_addr)
+        .await?;
+    let relay_listener = TcpListener::bind("127.0.0.1:0").await?;
+    let relay_addr = relay_listener.local_addr()?;
+    let relay_srv = relay.clone();
+    let relay_task = tokio::spawn(async move {
+        let (inbound, _) = relay_listener
+            .accept()
+            .await
+            .map_err(|e| RelayError::Io(e.to_string()))?;
+        relay_srv.handle_stream(inbound).await
+    });
+
+    let mut client = TcpStream::connect(relay_addr).await?;
+    for seg in oversized.chunks(1220) {
+        if client.write_all(seg).await.is_err() {
+            break;
+        }
+        let _ = client.flush().await;
+        tokio::task::yield_now().await;
+    }
+    let res = relay_task.await?;
+    assert!(
+        matches!(res, Err(RelayError::ConfigInvalid { .. })),
+        "expected ConfigInvalid for oversized ClientHello, got {res:?}"
+    );
+    assert!(
+        !backend_hit.load(std::sync::atomic::Ordering::SeqCst),
+        "oversized ClientHello must never be forwarded to backend"
+    );
+    never_task.abort();
+    Ok(())
+}
