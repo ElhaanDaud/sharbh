@@ -10,6 +10,14 @@ pub const MAX_WIDGET_FRAME_BYTES: usize = 64 * 1024;
 pub const MAX_WIDGET_MSGS_PER_SEC: u32 = 30;
 /// Maximum simultaneously mounted `MCP Apps` widgets.
 pub const MAX_ACTIVE_WIDGET_MOUNTS: usize = 64;
+/// Maximum widget title byte length.
+pub const MAX_WIDGET_TITLE_BYTES: usize = 128;
+/// Maximum widget MIME type byte length.
+pub const MAX_WIDGET_MIME_BYTES: usize = 128;
+/// Maximum TUI fallback nodes permitted in one widget manifest.
+pub const MAX_WIDGET_FALLBACK_NODES: usize = 256;
+/// Maximum requested capabilities permitted in one widget manifest.
+pub const MAX_WIDGET_CAPABILITIES: usize = 16;
 /// Maximum `.srxcap` rotating ring size (`4 MiB`, `INV-GUI-11`).
 pub const MAX_SRXCAP_RING_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum `.srxcap` directory retention cap (`50 MiB`, `INV-GUI-11`).
@@ -78,6 +86,13 @@ struct MountedWidget {
     msg_count: u32,
 }
 
+fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn validate_widget_uri(uri: &str) -> Result<(), SurfaceError> {
     let invalid = || SurfaceError::InvalidWidgetUri {
         uri: uri.to_owned(),
@@ -92,9 +107,17 @@ fn validate_widget_uri(uri: &str) -> Result<(), SurfaceError> {
         return Err(invalid());
     }
     if uri
-        .bytes()
-        .any(|b| b < 0x20 || b == 0x7f || b == b'\\' || b == b'?' || b == b'#')
-        || uri.chars().any(char::is_whitespace)
+        .chars()
+        .any(|c| c.is_control() || is_bidi_override(c) || c.is_whitespace())
+        || uri.bytes().any(|b| matches!(b, b'\\' | b'?' | b'#'))
+    {
+        return Err(invalid());
+    }
+    let lower = uri.to_ascii_lowercase();
+    if lower.contains("%2e")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
+        || lower.contains("%00")
     {
         return Err(invalid());
     }
@@ -134,17 +157,48 @@ impl DefaultMcpAppHost {
 impl McpAppHost for DefaultMcpAppHost {
     fn mount(&mut self, manifest: McpAppManifest) -> Result<u64, SurfaceError> {
         validate_widget_uri(&manifest.uri.0)?;
-        if manifest.title.trim().is_empty() || manifest.title.bytes().any(|b| b < 0x20 || b == 0x7f)
+        if manifest.title.trim().is_empty()
+            || manifest.title.len() > MAX_WIDGET_TITLE_BYTES
+            || manifest
+                .title
+                .chars()
+                .any(|c| c.is_control() || is_bidi_override(c))
         {
             return Err(SurfaceError::Platform(
                 "widget manifest title invalid".to_owned(),
             ));
         }
+        if manifest.tui_fallback.len() > MAX_WIDGET_FALLBACK_NODES
+            || manifest.requested_caps.len() > MAX_WIDGET_CAPABILITIES
+        {
+            return Err(SurfaceError::Platform(
+                "widget manifest exceeds node or capability cap".to_owned(),
+            ));
+        }
         let mime = manifest.mime_type.as_str();
         if mime.trim().is_empty()
-            || mime.bytes().any(|b| b < 0x20 || b == 0x7f)
-            || !(mime.starts_with("text/html") || mime.starts_with("application/"))
+            || mime.len() > MAX_WIDGET_MIME_BYTES
+            || mime
+                .chars()
+                .any(|c| c.is_control() || is_bidi_override(c) || c == '<' || c == '>')
         {
+            return Err(SurfaceError::Platform(
+                "widget manifest mime_type rejected".to_owned(),
+            ));
+        }
+        let essence = mime
+            .split(';')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        if !matches!(
+            essence.as_str(),
+            "text/html"
+                | "application/json"
+                | "application/vnd.mcp-app+html"
+                | "application/vnd.mcp-app+json"
+        ) {
             return Err(SurfaceError::Platform(
                 "widget manifest mime_type rejected".to_owned(),
             ));
@@ -304,7 +358,7 @@ fn sanitize_single_line(s: &str) -> String {
     for ch in s.chars() {
         if ch == '\r' || ch == '\n' {
             out.push(' ');
-        } else if !ch.is_control() {
+        } else if !ch.is_control() && !is_bidi_override(ch) {
             out.push(ch);
         }
     }

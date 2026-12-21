@@ -1425,3 +1425,131 @@ fn plan_dag_manhattan_culling_kanban_and_term_importers() {
         Err(TerminalImportError::TooLarge)
     ));
 }
+
+#[test]
+fn kit_term_import_mcp_host_and_mermaid_hardening() -> Result<(), Box<dyn std::error::Error>> {
+    use srx_kit::mcp_host::{MAX_WIDGET_FALLBACK_NODES, MAX_WIDGET_TITLE_BYTES};
+    use srx_kit::term_import::MAX_IGNORED_UNSAFE_KEYS;
+    use srx_kit::{TerminalImportFormat, import_terminal_config};
+
+    // Terminal importer: shell subst, expanded unsafe keys, BiDi reject, quoted scrollback, cap.
+    let imported = import_terminal_config(
+        TerminalImportFormat::Ghostty,
+        "font-family = \"Bad\u{202E}Font\"\ntheme = \"Bad\u{200F}Theme\"\nscrollback-limit = \"1200\"\ninitial-command = id\nallow_remote_control = yes\nenv = FOO=bar\nfont_family = \"${HOME}/evil\"\ncursor-style = \"bar | id\"\n",
+    )?;
+    assert_eq!(imported.font_family, None);
+    assert_eq!(imported.theme_name, None);
+    assert_eq!(imported.scrollback_lines, Some(1200));
+    assert!(
+        imported
+            .ignored_unsafe_keys
+            .contains(&"initial-command".to_owned())
+    );
+    assert!(
+        imported
+            .ignored_unsafe_keys
+            .contains(&"allow_remote_control".to_owned())
+    );
+    assert!(imported.ignored_unsafe_keys.contains(&"env".to_owned()));
+    assert!(
+        imported
+            .ignored_unsafe_keys
+            .contains(&"font_family".to_owned())
+    );
+    assert!(
+        imported
+            .ignored_unsafe_keys
+            .contains(&"cursor-style".to_owned())
+    );
+
+    let flood = (0..400).map(|_| "command = /bin/sh\n").collect::<String>();
+    let capped = import_terminal_config(TerminalImportFormat::Ghostty, &flood)?;
+    assert_eq!(capped.ignored_unsafe_keys.len(), MAX_IGNORED_UNSAFE_KEYS);
+
+    // MCP Apps host: encoded traversal, BiDi, MIME allowlist, title/fallback caps.
+    let mut host = DefaultMcpAppHost::new();
+    for bad_uri in [
+        "ui://panel/%2e%2e/secret",
+        "ui://panel%2fsub",
+        "ui://panel/\u{202E}txt",
+    ] {
+        assert!(matches!(
+            host.mount(McpAppManifest {
+                uri: McpAppUri(bad_uri.to_owned()),
+                title: "Widget".to_owned(),
+                mime_type: "text/html".to_owned(),
+                max_payload_bytes: 128,
+                requested_caps: Vec::new(),
+                tui_fallback: Vec::new(),
+            }),
+            Err(SurfaceError::InvalidWidgetUri { .. })
+        ));
+    }
+    for bad_mime in [
+        "application/javascript",
+        "application/x-sh",
+        "text/html-evil",
+        "text/html;x=<script>",
+    ] {
+        assert!(
+            host.mount(McpAppManifest {
+                uri: McpAppUri("ui://panel".to_owned()),
+                title: "Widget".to_owned(),
+                mime_type: bad_mime.to_owned(),
+                max_payload_bytes: 128,
+                requested_caps: Vec::new(),
+                tui_fallback: Vec::new(),
+            })
+            .is_err()
+        );
+    }
+    assert!(
+        host.mount(McpAppManifest {
+            uri: McpAppUri("ui://panel".to_owned()),
+            title: "t".repeat(MAX_WIDGET_TITLE_BYTES + 1),
+            mime_type: "text/html".to_owned(),
+            max_payload_bytes: 128,
+            requested_caps: Vec::new(),
+            tui_fallback: Vec::new(),
+        })
+        .is_err()
+    );
+    assert!(
+        host.mount(McpAppManifest {
+            uri: McpAppUri("ui://panel".to_owned()),
+            title: "Widget".to_owned(),
+            mime_type: "text/html".to_owned(),
+            max_payload_bytes: 128,
+            requested_caps: Vec::new(),
+            tui_fallback: (0..=MAX_WIDGET_FALLBACK_NODES)
+                .map(|_| TuiFallbackNode::Text("x".to_owned()))
+                .collect(),
+        })
+        .is_err()
+    );
+    let ok_id = host.mount(McpAppManifest {
+        uri: McpAppUri("ui://panel".to_owned()),
+        title: "Panel".to_owned(),
+        mime_type: "text/html;profile=mcp-app".to_owned(),
+        max_payload_bytes: 128,
+        requested_caps: Vec::new(),
+        tui_fallback: Vec::new(),
+    })?;
+    assert!(ok_id > 0);
+
+    // Mermaid sanitizer: whitespace-obfuscated schemes, inline directives, entities, C1/BiDi.
+    let raw = [
+        "flowchart TD",
+        "A --> B",
+        "C[javascript :alert(1)]",
+        "D[data :text/html,hi]",
+        "E --> F %%{init: {}}%%",
+        "G[&lt;script&gt;]",
+        "H[\u{0085}ctrl]",
+        "I[\u{202E}bidi]",
+    ]
+    .join("\n");
+    let sanitized = sanitize_mermaid_block(&raw)?;
+    assert_eq!(sanitized, "flowchart TD\nA --> B");
+    Ok(())
+}

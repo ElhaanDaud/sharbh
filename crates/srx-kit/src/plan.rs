@@ -408,6 +408,13 @@ impl PlanBoardModel {
     }
 }
 
+fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 /// Strips dangerous Mermaid directives (`click`, `href`, `%%{init}%%`, URLs, raw HTML) (`VER-SURF-60`).
 pub fn sanitize_mermaid_block(raw: &str) -> Result<String, SurfaceError> {
     if raw.len() > MAX_PLAN_DAG_BYTES {
@@ -417,7 +424,10 @@ pub fn sanitize_mermaid_block(raw: &str) -> Result<String, SurfaceError> {
     }
     let mut kept = Vec::new();
     for line in raw.lines() {
-        if line.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f) {
+        if line
+            .chars()
+            .any(|c| (c.is_control() && c != '\t') || is_bidi_override(c))
+        {
             continue;
         }
         let trimmed = line.trim();
@@ -643,6 +653,7 @@ pub fn parse_mermaid_flowchart_to_board(raw: &str) -> Result<PlanBoardModel, Sur
 
 fn is_dangerous_mermaid_segment(segment: &str) -> bool {
     let lower = segment.to_ascii_lowercase();
+    let compact: String = lower.chars().filter(|c| !c.is_ascii_whitespace()).collect();
     let stripped_arrows = segment
         .replace("-.->", "")
         .replace("-->", "")
@@ -651,18 +662,24 @@ fn is_dangerous_mermaid_segment(segment: &str) -> bool {
     lower == "click"
         || lower.starts_with("click ")
         || lower.starts_with("click\t")
-        || lower.starts_with("%%{")
+        || compact.contains("%%{")
         || lower.contains("href")
-        || lower.contains("javascript:")
-        || lower.contains("vbscript:")
-        || lower.contains("data:")
-        || lower.contains("url(")
+        || compact.contains("javascript:")
+        || compact.contains("vbscript:")
+        || compact.contains("data:")
+        || compact.contains("file:")
+        || compact.contains("url(")
+        || compact.contains("expression(")
+        || compact.contains("@import")
+        || compact.contains("xlink:")
         || lower.contains("callback")
-        || lower.contains("&#")
+        || compact.contains("&#")
+        || compact.contains("&lt;")
+        || compact.contains("&gt;")
         || ((lower.starts_with("classdef")
             || lower.starts_with("style")
             || lower.starts_with("linkstyle"))
-            && (lower.contains("http") || lower.contains("url(")))
+            && (lower.contains("http") || compact.contains("url(")))
         || segment.contains('<')
         || stripped_arrows.contains('>')
 }

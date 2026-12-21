@@ -8,6 +8,8 @@ use thiserror::Error;
 
 /// Maximum accepted terminal config import size (`256 KiB`).
 pub const MAX_TERMINAL_CONFIG_BYTES: usize = 256 * 1024;
+/// Maximum number of unsafe keys recorded during one terminal config import.
+pub const MAX_IGNORED_UNSAFE_KEYS: usize = 256;
 
 /// Supported external terminal config formats (`FF-075`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,21 +45,52 @@ pub enum TerminalImportError {
 
 const UNSAFE_KEYS: &[&str] = &[
     "command",
+    "initial-command",
+    "initial_command",
     "shell",
     "exec",
     "startup_script",
     "startup-script",
+    "startup_session",
     "watcher",
     "include",
+    "config-file",
+    "config_file",
+    "env",
     "env_script",
+    "editor",
+    "open_url_with",
+    "open-url-with",
+    "remote_control_password",
+    "allow_remote_control",
+    "listen_on",
+    "action_alias",
+    "kitten",
+    "script",
+    "pre_command",
+    "post_command",
+    "init_command",
+    "launch",
+    "working-directory",
+    "working_directory",
+    "auto-update",
+    "auto_update",
     "hooks",
     "hook",
     "on_start",
     "on-start",
     "custom-shader",
     "shell-integration",
+    "shell_integration",
     "map",
 ];
+
+fn is_bidi_or_invisible(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}'
+    )
+}
 
 fn is_unsafe_key(key: &str) -> bool {
     let lower = key.trim().to_ascii_lowercase();
@@ -65,7 +98,14 @@ fn is_unsafe_key(key: &str) -> bool {
 }
 
 fn contains_shell_subst(val: &str) -> bool {
-    val.contains("$(") || val.contains('`')
+    val.contains("$(")
+        || val.contains('`')
+        || val.contains("${")
+        || val.contains(';')
+        || val.contains('|')
+        || val.contains("&&")
+        || val.contains("||")
+        || val.contains(['\r', '\n', '\0'])
 }
 
 fn normalize_hex(val: &str) -> Option<String> {
@@ -80,7 +120,11 @@ fn normalize_hex(val: &str) -> Option<String> {
 
 fn clean_str(val: &str) -> Option<String> {
     let trimmed = val.trim().trim_matches(|c| c == '"' || c == '\'').trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+    if trimmed.is_empty()
+        || trimmed
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible(c))
+    {
         None
     } else {
         Some(trimmed.chars().take(64).collect())
@@ -120,7 +164,14 @@ pub fn import_terminal_config(
         let val = raw_val.trim();
 
         if is_unsafe_key(&key) || contains_shell_subst(val) {
-            cfg.ignored_unsafe_keys.push(key);
+            if cfg.ignored_unsafe_keys.len() < MAX_IGNORED_UNSAFE_KEYS {
+                let sanitized: String = key
+                    .chars()
+                    .filter(|c| !c.is_control() && !is_bidi_or_invisible(*c))
+                    .take(64)
+                    .collect();
+                cfg.ignored_unsafe_keys.push(sanitized);
+            }
             continue;
         }
 
@@ -147,7 +198,8 @@ pub fn import_terminal_config(
                 cfg.cursor_style = clean_str(val);
             }
             "scrollback-limit" | "scrollback_lines" | "scrollback" => {
-                if let Ok(n) = val.parse::<u32>() {
+                let num = val.trim_matches(|c| c == '"' || c == '\'');
+                if let Ok(n) = num.parse::<u32>() {
                     cfg.scrollback_lines = Some(n.min(500_000));
                 }
             }
