@@ -35,11 +35,12 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Dual screen rendering modes:** Lets users pick between fullscreen alternate-screen TUI and inline native terminal scrollback.
-* **Worktree-isolated PR sessions:** Opens pull requests inside isolated Git worktrees for interactive coding and review sessions.
-* **Built-in branch/PR review:** Audits branches and PRs directly for bugs, security issues, and style violations from the CLI.
-* **Community-collective governance:** Positions itself explicitly as a vendor-neutral open-source agent with local (`Ollama`) and router (`OpenRouter`) provider parity.
-* **Extensible recipe library:** Ships tested `examples/` covering skill bundles, custom tools, hooks, plugins, CI, and local provider configs.
+* **Dual screen rendering modes:** Lets users pick between fullscreen alternate-screen TUI and inline native terminal scrollback mode.
+* **Worktree-isolated PR sessions:** Opens pull requests inside isolated Git worktrees via `.nanocoder/` config for interactive coding and review sessions.
+* **Built-in branch/PR review:** Audits branches and PRs directly for bugs, security issues, and style violations from the CLI (`nanocoder run`).
+* **Community-collective governance:** Positions itself explicitly as a vendor-neutral open-source agent with `Ollama` (`--provider ollama`) and `OpenRouter` (`--provider openrouter`) parity.
+* **Extensible recipe library:** Ships tested `examples/` covering skill bundles, `.mcp.example.json`, custom tools, hooks, plugins, CI, and `.semgrepignore` rules.
+* **Five direct boot modes:** Launches straight into `normal`, `auto-accept`, `yolo`, `plan`, or `architect` mode with order-independent `--provider` and `--model` flags.
 
 ```mermaid
 flowchart LR
@@ -126,9 +127,9 @@ flowchart LR
 
 ## Jobs-to-be-Done, Personas, and Switching Costs
 
-* **Terminal purist:** Wants inline native scrollback so terminal history and copy/paste work naturally.
-* **Open-source maintainer:** Wants PR review and isolated worktree fix sessions inside one vendor-neutral tool.
-* **Local-model user:** Wants zero-friction `Ollama` and `OpenRouter` setup without vendor subscriptions.
+* **Terminal engineer:** Wants inline native scrollback so terminal history and copy/paste work naturally.
+* **Open-source team maintainer:** Wants PR review and isolated worktree fix sessions inside one vendor-neutral tool.
+* **Local-model operator:** Wants zero-friction `Ollama` and `OpenRouter` setup without vendor subscriptions.
 * **Switching costs:** Low; `AGENTS.md`, `.mcp.json`, and Git worktree workflows map cleanly onto Sharbh.
 
 ---

@@ -38,7 +38,9 @@
 * **Canonical vendor plugin anatomy:** Standardizes each plugin directory around `.claude-plugin/plugin.json` (required metadata), optional `.mcp.json` (MCP server declarations), and optional `agents/` (agent definitions).
 * **Auto-migrating rename ledger:** Tracks renamed plugin IDs inside a top-level `renames` map in `.claude-plugin/marketplace.json` so existing installs migrate automatically.
 * **Decoupled display vs slug identity:** Keeps stable immutable plugin IDs for lockfiles and scripts while letting `displayName` evolve for human UIs.
-* **Hosted curation pivot:** Shifts third-party review and distribution from open GitHub PRs to the hosted `claude.ai/directory/manage` portal.
+* **Hosted curation pivot:** Shifts third-party review and distribution from open GitHub PRs to `claude.ai/directory/manage` while keeping Anthropic's own `plugins/` directory inside Git.
+* **Legacy external migration path:** Retains `external_plugins/` temporarily during the shift away from `.claude-plugin/marketplace.json` third-party entries.
+* **Built-in discovery command:** Installs and browses official packages inside Claude Code via `/plugin install` and `/plugin > Discover`.
 
 ```mermaid
 flowchart LR
@@ -127,9 +129,9 @@ flowchart LR
 
 ## Jobs-to-be-Done, Personas, and Switching Costs
 
-* **Plugin consumer:** Wants one-command discovery and reliable updates that survive upstream plugin renames.
-* **Plugin author:** Wants clear minimal packaging rules (`plugin.json`, `.mcp.json`, `agents/`) and immutable IDs.
-* **Enterprise security lead:** Wants signed, pinned, auditable plugin artifacts instead of rolling `main` branches.
+* **Plugin operator:** Wants one-command discovery and reliable updates that survive upstream plugin renames.
+* **Plugin engineer:** Wants clear minimal packaging rules (`plugin.json`, `.mcp.json`, `agents/`) and immutable IDs.
+* **Enterprise security team:** Wants signed, pinned, auditable plugin artifacts instead of rolling `main` branches.
 * **Switching costs:** Low; `.mcp.json` and Markdown agent definitions convert cleanly to Sharbh `SKILL.md` and `srx-mcp` manifests.
 
 ---

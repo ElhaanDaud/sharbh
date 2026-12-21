@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 2950 | 3587 | 0 | 0 | 1875 | 158 | 8570 |
+| `feature` | 2953 | 3587 | 0 | 0 | 1875 | 158 | 8573 |
 | `pain-point` | 851 | 4821 | 0 | 0 | 1 | 39 | 5712 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **3801** | **8568** | **0** | **0** | **1961** | **233** | **14563** |
+| **Total** | **3804** | **8568** | **0** | **0** | **1961** | **233** | **14566** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-3801 items wait for maintainer approval before implementation.
+3804 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -636,6 +636,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-NANOCODER-005` | `feature` | [nanocoder](../dossiers/nanocoder/README.md) | Extensible recipe library | `dossier` | `cargo xtask track approve FEAT-NANOCODER-005` |
 | `FEAT-NANOCODER-006` | `feature` | [nanocoder](../dossiers/nanocoder/README.md) | Offers thoughtful terminal UX choices | `dossier` | `cargo xtask track approve FEAT-NANOCODER-006` |
 | `FEAT-NANOCODER-007` | `feature` | [nanocoder](../dossiers/nanocoder/README.md) | Maintains clean vendor-neutral MIT collective governance with npm, Homebrew, and Nix Fl... | `dossier` | `cargo xtask track approve FEAT-NANOCODER-007` |
+| `FEAT-NANOCODER-008` | `feature` | [nanocoder](../dossiers/nanocoder/README.md) | Five direct boot modes | `dossier` | `cargo xtask track approve FEAT-NANOCODER-008` |
 | `FEAT-NEOVIM-011` | `feature` | [neovim](../dossiers/neovim/README.md) | Native LSP wiring (v0.11+–v0.13.0) | `dossier` | `cargo xtask track approve FEAT-NEOVIM-011` |
 | `FEAT-NEOVIM-012` | `feature` | [neovim](../dossiers/neovim/README.md) | Buffer-local LspAttach hooks | `dossier` | `cargo xtask track approve FEAT-NEOVIM-012` |
 | `FEAT-NEOVIM-013` | `feature` | [neovim](../dossiers/neovim/README.md) | Data-only community specs | `dossier` | `cargo xtask track approve FEAT-NEOVIM-013` |
@@ -1941,6 +1942,8 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-004` | `feature` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Hosted curation pivot | `dossier` | `cargo xtask track approve FEAT-CLAUDE-PLUGINS-OFFICIAL-004` |
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-005` | `feature` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Sets the de facto plugin packaging baseline (plugin.json, .mcp.json, agents/) across a ... | `dossier` | `cargo xtask track approve FEAT-CLAUDE-PLUGINS-OFFICIAL-005` |
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-006` | `feature` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Solves long-term maintenance cleanly through immutable plugin slugs, displayName separa... | `dossier` | `cargo xtask track approve FEAT-CLAUDE-PLUGINS-OFFICIAL-006` |
+| `FEAT-CLAUDE-PLUGINS-OFFICIAL-007` | `feature` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Legacy external migration path | `dossier` | `cargo xtask track approve FEAT-CLAUDE-PLUGINS-OFFICIAL-007` |
+| `FEAT-CLAUDE-PLUGINS-OFFICIAL-008` | `feature` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Built-in discovery command | `dossier` | `cargo xtask track approve FEAT-CLAUDE-PLUGINS-OFFICIAL-008` |
 | `FEAT-CLOUDFLARE-OS-008` | `feature` | [cloudflare-os](../dossiers/cloudflare-os/README.md) | Durable Objects (state & identity) | `dossier` | `cargo xtask track approve FEAT-CLOUDFLARE-OS-008` |
 | `FEAT-CLOUDFLARE-OS-009` | `feature` | [cloudflare-os](../dossiers/cloudflare-os/README.md) | Dynamic Workers (lightweight app code) | `dossier` | `cargo xtask track approve FEAT-CLOUDFLARE-OS-009` |
 | `FEAT-CLOUDFLARE-OS-010` | `feature` | [cloudflare-os](../dossiers/cloudflare-os/README.md) | Cloudflare Containers / microVMs | `dossier` | `cargo xtask track approve FEAT-CLOUDFLARE-OS-010` |
@@ -3869,7 +3872,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 
 Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
-### 3.1 Terminal and Multiplexer (1141 features)
+### 3.1 Terminal and Multiplexer (1142 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -4554,6 +4557,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-NANOCODER-004` | [nanocoder](../dossiers/nanocoder/README.md) | Community-collective governance | `Supersede` | `pending-approval` | `srxd` |
 | `FEAT-NANOCODER-005` | [nanocoder](../dossiers/nanocoder/README.md) | Extensible recipe library | `Supersede` | `pending-approval` | `srxd` |
 | `FEAT-NANOCODER-007` | [nanocoder](../dossiers/nanocoder/README.md) | Maintains clean vendor-neutral MIT collective governance with npm, Homebrew, and Nix Fl... | `Supersede` | `pending-approval` | `srxd` |
+| `FEAT-NANOCODER-008` | [nanocoder](../dossiers/nanocoder/README.md) | Five direct boot modes | `Supersede` | `pending-approval` | `srxd` |
 | `FEAT-OMP-001` | [omp](../dossiers/omp/README.md) | Replaces brittle whole-file rewrites and line-number search/replace blocks with content... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-OMP-002` | [omp](../dossiers/omp/README.md) | Models address target lines by explicit short content hash rather than fragile line num... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-OMP-003` | [omp](../dossiers/omp/README.md) | LSP-wired editing | `Supersede` | `approved` | `srx-sandbox` |
@@ -10243,7 +10247,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-011` | [wispr-flow-talon-superwhisper](../dossiers/wispr-flow-talon-superwhisper/README.md) | Low-friction hotkey dictation with mode formatting turns messy speech into clean techni... | `Supersede` | `approved` | `srx-voice` |
 | `FEAT-WISPR-FLOW-TALON-SUPERWHISPER-012` | [wispr-flow-talon-superwhisper](../dossiers/wispr-flow-talon-superwhisper/README.md) | Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and brack... | `Supersede` | `approved` | `srx-voice` |
 
-### 3.12 Skills and Specs (483 features)
+### 3.12 Skills and Specs (485 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -10373,6 +10377,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-004` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Hosted curation pivot | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-005` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Sets the de facto plugin packaging baseline (plugin.json, .mcp.json, agents/) across a ... | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-006` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Solves long-term maintenance cleanly through immutable plugin slugs, displayName separa... | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-CLAUDE-PLUGINS-OFFICIAL-007` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Legacy external migration path | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-CLAUDE-PLUGINS-OFFICIAL-008` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Built-in discovery command | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CODE2PROMPT-001` | [code2prompt](../dossiers/code2prompt/README.md) | Fast Rust traversal | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CODE2PROMPT-002` | [code2prompt](../dossiers/code2prompt/README.md) | Handlebars templates | `Supersede` | `approved` | `srx-index` |
 | `FEAT-CODE2PROMPT-004` | [code2prompt](../dossiers/code2prompt/README.md) | Git integration | `Supersede` | `approved` | `srx-index` |
@@ -18627,7 +18633,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [claude-code-web](../dossiers/claude-code-web/README.md) | `Interop` | — | `none` | 21 | 12 | 0 | 13 | 10 |
 | [claude-desktop-cowork](../dossiers/claude-desktop-cowork/README.md) | `Supersede` | — | `none` | 15 | 14 | 0 | 5 | 24 |
 | [claude-flow](../dossiers/claude-flow/README.md) | `Disqualified` | [ruvnet/ruflo](https://github.com/ruvnet/ruflo) | `none` | 13 | 11 | 0 | 0 | 24 |
-| [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | `Interop` | [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | `tier4-interop` | 6 | 6 | 0 | 12 | 0 |
+| [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | `Interop` | [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | `tier4-interop` | 8 | 6 | 0 | 14 | 0 |
 | [claude-squad](../dossiers/claude-squad/README.md) | `Supersede` | [smtg-ai/claude-squad](https://github.com/smtg-ai/claude-squad) | `tier2-supersede` | 20 | 17 | 0 | 0 | 36 |
 | [claurst](../dossiers/claurst/README.md) | `Disqualified` | [Kuberwastaken/claurst](https://github.com/Kuberwastaken/claurst) | `none` | 8 | 6 | 0 | 14 | 0 |
 | [claw-code](../dossiers/claw-code/README.md) | `Supersede` | [ultraworkers/claw-code](https://github.com/ultraworkers/claw-code) | `tier2-supersede` | 6 | 6 | 0 | 0 | 12 |
@@ -18828,7 +18834,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [multica](../dossiers/multica/README.md) | `Supersede` | [multica-ai/multica](https://github.com/multica-ai/multica) | `tier2-supersede` | 9 | 7 | 0 | 2 | 13 |
 | [myagents](../dossiers/myagents/README.md) | `Supersede` | [hAcKlyc/MyAgents](https://github.com/hAcKlyc/MyAgents) | `tier2-supersede` | 12 | 3 | 0 | 15 | 0 |
 | [nanoclaw](../dossiers/nanoclaw/README.md) | `Supersede` | [nanocoai/nanoclaw](https://github.com/nanocoai/nanoclaw) | `tier2-supersede` | 24 | 6 | 0 | 11 | 19 |
-| [nanocoder](../dossiers/nanocoder/README.md) | `Supersede` | [Nano-Collective/nanocoder](https://github.com/Nano-Collective/nanocoder) | `tier2-supersede` | 7 | 6 | 0 | 13 | 0 |
+| [nanocoder](../dossiers/nanocoder/README.md) | `Supersede` | [Nano-Collective/nanocoder](https://github.com/Nano-Collective/nanocoder) | `tier2-supersede` | 8 | 6 | 0 | 14 | 0 |
 | [nats-server](../dossiers/nats-server/README.md) | `Interop` | [nats-io/nats-server](https://github.com/nats-io/nats-server) | `tier4-interop` | 22 | 13 | 0 | 6 | 13 |
 | [neon](../dossiers/neon/README.md) | `Interop` | [neondatabase/neon](https://github.com/neondatabase/neon) | `tier4-interop` | 27 | 13 | 0 | 10 | 13 |
 | [neovim](../dossiers/neovim/README.md) | `Supersede` | [neovim/neovim](https://github.com/neovim/neovim) | `tier2-supersede` | 15 | 7 | 0 | 5 | 13 |

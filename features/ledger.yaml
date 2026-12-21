@@ -36400,7 +36400,7 @@ items:
     verdict: Interop
     domain: Skills and Specs
     title: Hosted curation pivot
-    summary: Shifts third-party review and distribution from open GitHub PRs to the hosted claude.ai/directory/manage portal.
+    summary: "Shifts third-party review and distribution from open GitHub PRs to claude.ai/directory/manage while keeping Anthropic's own plugins/ directory inside Git."
     origin: dossier
     origin_ref: dossiers/claude-plugins-official/README.md#L41
     sharbh_owner: srx-sandbox
@@ -36422,7 +36422,7 @@ items:
     title: "Sets the de facto plugin packaging baseline (plugin.json, .mcp.json, agents/) across a ..."
     summary: "Sets the de facto plugin packaging baseline (plugin.json, .mcp.json, agents/) across a 50K+-star ecosystem."
     origin: dossier
-    origin_ref: dossiers/claude-plugins-official/README.md#L165
+    origin_ref: dossiers/claude-plugins-official/README.md#L167
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -36442,7 +36442,7 @@ items:
     title: "Solves long-term maintenance cleanly through immutable plugin slugs, displayName separa..."
     summary: "Solves long-term maintenance cleanly through immutable plugin slugs, displayName separation, and a top-level renames auto-migration map."
     origin: dossier
-    origin_ref: dossiers/claude-plugins-official/README.md#L166
+    origin_ref: dossiers/claude-plugins-official/README.md#L168
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -36453,6 +36453,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: be0ab23e5554e69a
+  - id: FEAT-CLAUDE-PLUGINS-OFFICIAL-007
+    kind: feature
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Legacy external migration path
+    summary: Retains external_plugins/ temporarily during the shift away from .claude-plugin/marketplace.json third-party entries.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 811a35caf7c587b7
+  - id: FEAT-CLAUDE-PLUGINS-OFFICIAL-008
+    kind: feature
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Built-in discovery command
+    summary: Installs and browses official packages inside Claude Code via /plugin install and /plugin > Discover.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 99728a0061392c2a
   - id: FEAT-CLAUDE-SQUAD-001
     kind: feature
     source_slug: claude-squad
@@ -90960,7 +91000,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Hierarchical AGENTS.md discovery
-    summary: "Walks repository directories preferring AGENTS.override.md over AGENTS.md, matching Codex precedence rules cleanly."
+    summary: "Walks repository directories preferring AGENTS.override.md over AGENTS.md, matching Codex precedence rules cleanly (1 active file per directory)."
     origin: dossier
     origin_ref: dossiers/kode-cli/README.md#L38
     sharbh_owner: srx-pty
@@ -90980,7 +91020,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Multi-standard compatibility
-    summary: Preserves .claude workflow compatibility alongside open AGENTS.md instruction files.
+    summary: Preserves .claude workflow compatibility alongside open AGENTS.md instruction files and AGENTS.override.md overrides.
     origin: dossier
     origin_ref: dossiers/kode-cli/README.md#L39
     sharbh_owner: srx-pty
@@ -91000,7 +91040,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Subagent delegation system
-    summary: Splits complex tasks across delegated subagents inside one terminal harness.
+    summary: "Splits complex tasks across delegated subagents inside one TypeScript/Bun terminal harness (apps/, packages/)."
     origin: dossier
     origin_ref: dossiers/kode-cli/README.md#L40
     sharbh_owner: srx-pty
@@ -91020,7 +91060,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Multi-provider routing
-    summary: Connects 20+ AI model providers through one unified CLI configuration.
+    summary: Connects 20+ AI model providers through one unified CLI configuration and .env.example template.
     origin: dossier
     origin_ref: dossiers/kode-cli/README.md#L41
     sharbh_owner: srx-pty
@@ -91040,7 +91080,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Auto-generated repo context
-    summary: "Maintains project instructions via the # <request> shorthand command."
+    summary: "Maintains project instructions via the # request shorthand command and docs/ examples."
     origin: dossier
     origin_ref: dossiers/kode-cli/README.md#L42
     sharbh_owner: srx-pty
@@ -108380,7 +108420,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Dual screen rendering modes
-    summary: Lets users pick between fullscreen alternate-screen TUI and inline native terminal scrollback.
+    summary: Lets users pick between fullscreen alternate-screen TUI and inline native terminal scrollback mode.
     origin: dossier
     origin_ref: dossiers/nanocoder/README.md#L38
     sharbh_owner: srxd
@@ -108400,7 +108440,7 @@ items:
     verdict: Supersede
     domain: VCS and Worktrees
     title: Worktree-isolated PR sessions
-    summary: Opens pull requests inside isolated Git worktrees for interactive coding and review sessions.
+    summary: Opens pull requests inside isolated Git worktrees via .nanocoder/ config for interactive coding and review sessions.
     origin: dossier
     origin_ref: dossiers/nanocoder/README.md#L39
     sharbh_owner: srxd
@@ -108420,7 +108460,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Built-in branch/PR review
-    summary: "Audits branches and PRs directly for bugs, security issues, and style violations from the CLI."
+    summary: "Audits branches and PRs directly for bugs, security issues, and style violations from the CLI (nanocoder run)."
     origin: dossier
     origin_ref: dossiers/nanocoder/README.md#L40
     sharbh_owner: srxd
@@ -108440,7 +108480,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Community-collective governance
-    summary: Positions itself explicitly as a vendor-neutral open-source agent with local (Ollama) and router (OpenRouter) provider parity.
+    summary: Positions itself explicitly as a vendor-neutral open-source agent with Ollama (--provider ollama) and OpenRouter (--provider openrouter) parity.
     origin: dossier
     origin_ref: dossiers/nanocoder/README.md#L41
     sharbh_owner: srxd
@@ -108460,7 +108500,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Extensible recipe library
-    summary: "Ships tested examples/ covering skill bundles, custom tools, hooks, plugins, CI, and local provider configs."
+    summary: "Ships tested examples/ covering skill bundles, .mcp.example.json, custom tools, hooks, plugins, CI, and .semgrepignore rules."
     origin: dossier
     origin_ref: dossiers/nanocoder/README.md#L42
     sharbh_owner: srxd
@@ -108482,7 +108522,7 @@ items:
     title: Offers thoughtful terminal UX choices
     summary: "inline native scrollback vs fullscreen TUI, order-independent CLI flags, five direct boot modes, and isolated worktree PR sessions (v1.32.0)."
     origin: dossier
-    origin_ref: dossiers/nanocoder/README.md#L164
+    origin_ref: dossiers/nanocoder/README.md#L165
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -108502,7 +108542,7 @@ items:
     title: "Maintains clean vendor-neutral MIT collective governance with npm, Homebrew, and Nix Fl..."
     summary: "Maintains clean vendor-neutral MIT collective governance with npm, Homebrew, and Nix Flakes packaging."
     origin: dossier
-    origin_ref: dossiers/nanocoder/README.md#L165
+    origin_ref: dossiers/nanocoder/README.md#L166
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -108513,6 +108553,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 0de8e8d3bf783080
+  - id: FEAT-NANOCODER-008
+    kind: feature
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Five direct boot modes
+    summary: "Launches straight into normal, auto-accept, yolo, plan, or architect mode with order-independent --provider and --model flags."
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L43
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f03bf5ef5fdd67cd
   - id: FEAT-NATS-SERVER-001
     kind: feature
     source_slug: nats-server
@@ -196982,7 +197042,7 @@ items:
     title: Vendor-scoped format
     summary: Ties plugin packaging tightly to .claude-plugin/ filenames and Claude Code slash commands rather than open WASI components.
     origin: dossier
-    origin_ref: dossiers/claude-plugins-official/README.md#L98
+    origin_ref: dossiers/claude-plugins-official/README.md#L100
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -197002,7 +197062,7 @@ items:
     title: No runtime capability sandbox
     summary: .mcp.json launches arbitrary external commands unless the host harness applies OS sandboxing and policy gates.
     origin: dossier
-    origin_ref: dossiers/claude-plugins-official/README.md#L99
+    origin_ref: dossiers/claude-plugins-official/README.md#L101
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -197022,7 +197082,7 @@ items:
     title: Centralized portal lock-in
     summary: Third-party marketplace visibility depends on a proprietary vendor review portal.
     origin: dossier
-    origin_ref: dossiers/claude-plugins-official/README.md#L100
+    origin_ref: dossiers/claude-plugins-official/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -197042,7 +197102,7 @@ items:
     title: Closing third-party submission transparency inside a proprietary hosted portal.
     summary: Closing third-party submission transparency inside a proprietary hosted portal.
     origin: dossier
-    origin_ref: dossiers/claude-plugins-official/README.md#L176
+    origin_ref: dossiers/claude-plugins-official/README.md#L178
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -197062,7 +197122,7 @@ items:
     title: "Installing rolling, untagged main plugin branches without cryptographic verification."
     summary: "Installing rolling, untagged main plugin branches without cryptographic verification."
     origin: dossier
-    origin_ref: dossiers/claude-plugins-official/README.md#L177
+    origin_ref: dossiers/claude-plugins-official/README.md#L179
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -197082,7 +197142,7 @@ items:
     title: Treating .mcp.json subprocess commands as trusted by default.
     summary: Treating .mcp.json subprocess commands as trusted by default.
     origin: dossier
-    origin_ref: dossiers/claude-plugins-official/README.md#L178
+    origin_ref: dossiers/claude-plugins-official/README.md#L180
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -243462,7 +243522,7 @@ items:
     title: Node.js runtime overhead
     summary: Heavier cold start and RSS than a single pure-Rust daemon (srxd).
     origin: dossier
-    origin_ref: dossiers/nanocoder/README.md#L97
+    origin_ref: dossiers/nanocoder/README.md#L98
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -243482,7 +243542,7 @@ items:
     title: Single-agent worktree flow
     summary: Opens individual PR worktrees without orchestrating multi-agent DAG fleets or Refinery merge validation.
     origin: dossier
-    origin_ref: dossiers/nanocoder/README.md#L98
+    origin_ref: dossiers/nanocoder/README.md#L99
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -243502,7 +243562,7 @@ items:
     title: Terminal-only UX
     summary: "Offers no Desktop GUI, Web workbench, or Mobile approval surface."
     origin: dossier
-    origin_ref: dossiers/nanocoder/README.md#L99
+    origin_ref: dossiers/nanocoder/README.md#L100
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -243522,7 +243582,7 @@ items:
     title: Exposing bare yolo execution modes on the developer host without OS confinement.
     summary: Exposing bare yolo execution modes on the developer host without OS confinement.
     origin: dossier
-    origin_ref: dossiers/nanocoder/README.md#L175
+    origin_ref: dossiers/nanocoder/README.md#L176
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -243542,7 +243602,7 @@ items:
     title: Node.js/npm runtime overhead for core terminal coding workflows.
     summary: Node.js/npm runtime overhead for core terminal coding workflows.
     origin: dossier
-    origin_ref: dossiers/nanocoder/README.md#L176
+    origin_ref: dossiers/nanocoder/README.md#L177
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -243562,7 +243622,7 @@ items:
     title: Markdown-wrapped LICENSE.md headings that obscure automated SPDX detection.
     summary: Markdown-wrapped LICENSE.md headings that obscure automated SPDX detection.
     origin: dossier
-    origin_ref: dossiers/nanocoder/README.md#L177
+    origin_ref: dossiers/nanocoder/README.md#L178
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval

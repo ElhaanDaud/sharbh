@@ -35,19 +35,19 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Hierarchical `AGENTS.md` discovery:** Walks repository directories preferring `AGENTS.override.md` over `AGENTS.md`, matching `Codex` precedence rules cleanly.
-* **Multi-standard compatibility:** Preserves `.claude` workflow compatibility alongside open `AGENTS.md` instruction files.
-* **Subagent delegation system:** Splits complex tasks across delegated subagents inside one terminal harness.
-* **Multi-provider routing:** Connects `20+` AI model providers through one unified CLI configuration.
-* **Auto-generated repo context:** Maintains project instructions via the `# <request>` shorthand command.
+* **Hierarchical `AGENTS.md` discovery:** Walks repository directories preferring `AGENTS.override.md` over `AGENTS.md`, matching `Codex` precedence rules cleanly (`1` active file per directory).
+* **Multi-standard compatibility:** Preserves `.claude` workflow compatibility alongside open `AGENTS.md` instruction files and `AGENTS.override.md` overrides.
+* **Subagent delegation system:** Splits complex tasks across delegated subagents inside one `TypeScript`/`Bun` terminal harness (`apps/`, `packages/`).
+* **Multi-provider routing:** Connects `20+` AI model providers through one unified CLI configuration and `.env.example` template.
+* **Auto-generated repo context:** Maintains project instructions via the `# request` shorthand command and `docs/` examples.
 
 ```mermaid
 flowchart LR
-    Cli["Kode CLI (Bun / TS)"] --> Disc["Directory Discovery (AGENTS.override.md > AGENTS.md)"]
+    Cli["Kode CLI (Bun / TS)"] --> Disc["Directory Discovery (AGENTS.override.md over AGENTS.md)"]
     Disc --> Compat[".claude Workflow Compatibility"]
     Cli --> Sub["Subagent Task Delegation"]
     Cli --> Prov["20+ Model Providers"]
-    Cli --> Doc["# <request> Auto-AGENTS.md Update"]
+    Cli --> Doc["# request Auto-AGENTS.md Update"]
 ```
 
 ---
