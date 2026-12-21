@@ -66758,7 +66758,7 @@ items:
     title: Reliable atomic multi-selection Transaction and ChangeSet editing atop a rope buffer.
     summary: Reliable atomic multi-selection Transaction and ChangeSet editing atop a rope buffer.
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L115
+    origin_ref: dossiers/helix/README.md#L185
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -66778,7 +66778,7 @@ items:
     title: Zero-config Tree-sitter text objects and built-in LSP ergonomics inside a compact Rust ...
     summary: Zero-config Tree-sitter text objects and built-in LSP ergonomics inside a compact Rust binary.
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L116
+    origin_ref: dossiers/helix/README.md#L186
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -66798,7 +66798,7 @@ items:
     title: Clean separation between pure text/transaction logic and terminal UI rendering.
     summary: Clean separation between pure text/transaction logic and terminal UI rendering.
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L117
+    origin_ref: dossiers/helix/README.md#L187
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -66809,6 +66809,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 7b430cea331c29d4
+  - id: FEAT-HELIX-015
+    kind: feature
+    source_slug: helix
+    source_name: Helix
+    verdict: Supersede
+    domain: Editor and UI
+    title: Tree-house syntax upgrade (25.07.1)
+    summary: Replaced the prior Tree-sitter binding layer with Tree-house while keeping structural text objects and incremental highlighting.
+    origin: dossier
+    origin_ref: dossiers/helix/README.md#L44
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1013684a6d95f35b
+  - id: FEAT-HELIX-016
+    kind: feature
+    source_slug: helix
+    source_name: Helix
+    verdict: Supersede
+    domain: Editor and UI
+    title: Built-in File Explorer and swatches
+    summary: Added the hierarchical <space> e File Explorer picker alongside recursive <space> f fuzzy search and LSP textDocument/documentColor swatches.
+    origin: dossier
+    origin_ref: dossiers/helix/README.md#L45
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 41f88523c4c466ec
+  - id: FEAT-HELIX-017
+    kind: feature
+    source_slug: helix
+    source_name: Helix
+    verdict: Supersede
+    domain: Editor and UI
+    title: Direct shell pipe shorthands
+    summary: Introduced :! command execution and :/ selection piping directly inside helix-term without plugins.
+    origin: dossier
+    origin_ref: dossiers/helix/README.md#L46
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e5424f0422234d3c
+  - id: FEAT-HELIX-018
+    kind: feature
+    source_slug: helix
+    source_name: Helix
+    verdict: Supersede
+    domain: Editor and UI
+    title: Multi-LSP declarative config
+    summary: "Configures concurrent language servers, formatters, and grammar pins inside ~/.config/helix/config.toml and .helix/languages.toml."
+    origin: dossier
+    origin_ref: dossiers/helix/README.md#L47
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18b5e247c4d17fab
+  - id: FEAT-HELIX-019
+    kind: feature
+    source_slug: helix
+    source_name: Helix
+    verdict: Supersede
+    domain: Editor and UI
+    title: Built-in health diagnostics (hx --health)
+    summary: "Inspects active LSP servers, formatters, DAP adapters, and compiled syntax grammars per language from one CLI flag."
+    origin: dossier
+    origin_ref: dossiers/helix/README.md#L48
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 37d22df9490f64d4
   - id: FEAT-HERDR-001
     kind: feature
     source_slug: herdr
@@ -71138,7 +71238,7 @@ items:
     title: Auto-detects installed ACP agents with zero vendor-plan lock-in and BYO keys or subscri...
     summary: Auto-detects installed ACP agents with zero vendor-plan lock-in and BYO keys or subscriptions.
     origin: dossier
-    origin_ref: dossiers/jetbrains-air/README.md#L111
+    origin_ref: dossiers/jetbrains-air/README.md#L181
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -71158,7 +71258,7 @@ items:
     title: Combines line-anchored diff comments with mobile Queue vs. Send now follow-up controls ...
     summary: Combines line-anchored diff comments with mobile Queue vs. Send now follow-up controls and one Agent Hosts kill switch.
     origin: dossier
-    origin_ref: dossiers/jetbrains-air/README.md#L112
+    origin_ref: dossiers/jetbrains-air/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -71169,6 +71269,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: ad6c57000ac900f1
+  - id: FEAT-JETBRAINS-AIR-009
+    kind: feature
+    source_slug: jetbrains-air
+    source_name: JetBrains Air
+    verdict: Supersede
+    domain: Editor and UI
+    title: Local CLI auto-detection
+    summary: "Scans PATH automatically to register 1-click ACP connectors for Claude Code, Codex, Gemini, and OpenCode."
+    origin: dossier
+    origin_ref: dossiers/jetbrains-air/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7bdd133c125f7bbd
+  - id: FEAT-JETBRAINS-AIR-010
+    kind: feature
+    source_slug: jetbrains-air
+    source_name: JetBrains Air
+    verdict: Supersede
+    domain: Editor and UI
+    title: Zero-config Junie Lite fallback
+    summary: Bundles a free built-in tier so developers start agent tasks without a JetBrains AI subscription.
+    origin: dossier
+    origin_ref: dossiers/jetbrains-air/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 77a0c890ea705543
+  - id: FEAT-JETBRAINS-AIR-011
+    kind: feature
+    source_slug: jetbrains-air
+    source_name: JetBrains Air
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Remote mobile controls (iOS/Android)
+    summary: "Exposes Queue vs. Send now follow-up behavior, Soft-wraps, Show line numbers, and theme toggles (System default, Light, Dark)."
+    origin: dossier
+    origin_ref: dossiers/jetbrains-air/README.md#L44
+    sharbh_owner: srx-mobile
+    sharbh_spec: features/surfaces.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9f8c1a4e185662b6
+  - id: FEAT-JETBRAINS-AIR-012
+    kind: feature
+    source_slug: jetbrains-air
+    source_name: JetBrains Air
+    verdict: Supersede
+    domain: Editor and UI
+    title: One-switch Agent Hosts disconnect
+    summary: "Provides a master toggle to detach mobile clients from desktop IDE hosts, hiding the Remote tab and muting notifications cleanly."
+    origin: dossier
+    origin_ref: dossiers/jetbrains-air/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3fe851ecb81de6fe
+  - id: FEAT-JETBRAINS-AIR-013
+    kind: feature
+    source_slug: jetbrains-air
+    source_name: JetBrains Air
+    verdict: Supersede
+    domain: Editor and UI
+    title: BYO provider flexibility
+    summary: "Accepts custom base URLs, external API keys, and existing CLI subscriptions alongside personal/org credit dashboards."
+    origin: dossier
+    origin_ref: dossiers/jetbrains-air/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aff95d5f4c7c2842
   - id: FEAT-JETBRAINS-JUNIE-001
     kind: feature
     source_slug: jetbrains-junie
@@ -77418,7 +77618,7 @@ items:
     title: Cleanly isolates untrusted extensions inside sandboxed WASI WebAssembly instances rathe...
     summary: Cleanly isolates untrusted extensions inside sandboxed WASI WebAssembly instances rather than unrestricted Node.js scripts.
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L109
+    origin_ref: dossiers/lapce-floem/README.md#L179
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -77438,7 +77638,7 @@ items:
     title: Uses a single local/remote proxy executable pattern (lapce-proxy) to decouple heavy I/O...
     summary: Uses a single local/remote proxy executable pattern (lapce-proxy) to decouple heavy I/O and LSP processes from the UI render loop.
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L110
+    origin_ref: dossiers/lapce-floem/README.md#L180
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -77498,7 +77698,7 @@ items:
     title: Shows a permissive MIT Rust reactive UI toolkit (floem) using Taffy layout and wgpu.
     summary: Shows a permissive MIT Rust reactive UI toolkit (floem) using Taffy layout and wgpu.
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L108
+    origin_ref: dossiers/lapce-floem/README.md#L178
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: pending-approval
@@ -77509,6 +77709,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 2fcaa3846a6cec12
+  - id: FEAT-LAPCE-FLOEM-010
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: UI crate decoupling (lapce/floem)
+    summary: Ships the MIT Floem reactive toolkit (wgpu + Taffy) independently from maintenance-mode lapce/lapce (Apache-2.0).
+    origin: dossier
+    origin_ref: dossiers/lapce-floem/README.md#L44
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5e86976cf69c44ef
+  - id: FEAT-LAPCE-FLOEM-011
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: Unified local/SSH backend
+    summary: "Runs the same lapce-proxy binary locally or over remote SSH for FS watching, terminals, and language servers."
+    origin: dossier
+    origin_ref: dossiers/lapce-floem/README.md#L45
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e5b4d37ed61b86af
+  - id: FEAT-LAPCE-FLOEM-012
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: Multi-language WASI guests
+    summary: "Compiles plugin manifests from Rust, C, or AssemblyScript to WebAssembly communicating over typed LSP, diagnostics, and terminal messages."
+    origin: dossier
+    origin_ref: dossiers/lapce-floem/README.md#L46
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e3794cc7b179f8a0
+  - id: FEAT-LAPCE-FLOEM-013
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: Maintenance-mode reality (v0.4.6)
+    summary: Focused primarily on bug fixes and dependency bumps through 2025–2026 while floem evolved faster separately.
+    origin: dossier
+    origin_ref: dossiers/lapce-floem/README.md#L47
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 95f6b1331a502832
+  - id: FEAT-LAPCE-FLOEM-014
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: Async proxy latency lesson
+    summary: "Highlights xi-editor-style coordinate drift risks if synchronous buffer, cursor, and viewport math cross an async proxy hop."
+    origin: dossier
+    origin_ref: dossiers/lapce-floem/README.md#L48
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ffba5d4c9f761056
   - id: FEAT-LAZYVIM-001
     kind: feature
     source_slug: lazyvim
@@ -91318,7 +91618,7 @@ items:
     title: "Sets the standard for composable modal text editing, keyboard macros, and headless clie..."
     summary: "Sets the standard for composable modal text editing, keyboard macros, and headless client-server RPC separation."
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L110
+    origin_ref: dossiers/neovim/README.md#L180
     sharbh_owner: srx-proto
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -91338,7 +91638,7 @@ items:
     title: Delivers sub-20 ms SSH launch speed with first-class Tree-sitter and LSP integration.
     summary: Delivers sub-20 ms SSH launch speed with first-class Tree-sitter and LSP integration.
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L111
+    origin_ref: dossiers/neovim/README.md#L181
     sharbh_owner: srx-index
     sharbh_spec: features/editor.md
     status: approved
@@ -91429,6 +91729,106 @@ items:
     approved_at: 2026-12-20
     decision_note: "Upstream tag stub, dependency bump, or release boilerplate; not a product feature."
     fingerprint: 2f9f98594b2c882b
+  - id: FEAT-NEOVIM-011
+    kind: feature
+    source_slug: neovim
+    source_name: Neovim (neovim/neovim)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Native LSP wiring (v0.11+–v0.13.0)
+    summary: "Configures servers directly with vim.lsp.config() and vim.lsp.enable() (cmd, filetypes, root_markers, settings) instead of legacy lspconfig setup boilerplate."
+    origin: dossier
+    origin_ref: dossiers/neovim/README.md#L43
+    sharbh_owner: srx-proto
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 09f1d330d8eed7a1
+  - id: FEAT-NEOVIM-012
+    kind: feature
+    source_slug: neovim
+    source_name: Neovim (neovim/neovim)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Buffer-local LspAttach hooks
+    summary: "Binds completion, diagnostics, and navigation keymaps cleanly per buffer when language servers attach."
+    origin: dossier
+    origin_ref: dossiers/neovim/README.md#L44
+    sharbh_owner: srx-proto
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 79671a5e0a43fc58
+  - id: FEAT-NEOVIM-013
+    kind: feature
+    source_slug: neovim
+    source_name: Neovim (neovim/neovim)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Data-only community specs
+    summary: Reads declarative server metadata from nvim-lspconfig without running heavy setup wrappers.
+    origin: dossier
+    origin_ref: dossiers/neovim/README.md#L45
+    sharbh_owner: srx-proto
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b72b5050690dbf6e
+  - id: FEAT-NEOVIM-014
+    kind: feature
+    source_slug: neovim
+    source_name: Neovim (neovim/neovim)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Headless automation flags
+    summary: "Drives tests, scripts, and remote GUIs (Neovide, Goneovim) through --headless --listen <addr>."
+    origin: dossier
+    origin_ref: dossiers/neovim/README.md#L46
+    sharbh_owner: srx-proto
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1cc97ea06f667780
+  - id: FEAT-NEOVIM-015
+    kind: feature
+    source_slug: neovim
+    source_name: Neovim (neovim/neovim)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Async IO loop (libuv)
+    summary: "Decouples terminal IO, timers, and RPC sockets atop libuv even though synchronous LuaJIT calls still run on the main thread."
+    origin: dossier
+    origin_ref: dossiers/neovim/README.md#L47
+    sharbh_owner: srx-proto
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc68cf331c0f0d1b
   - id: FEAT-NEOVIM-AI-001
     kind: feature
     source_slug: neovim-ai
@@ -133538,7 +133938,7 @@ items:
     title: Clean UX transition between hands-on editing (IDE Mode) and higher-autonomy task execut...
     summary: Clean UX transition between hands-on editing (IDE Mode) and higher-autonomy task execution (SOLO Mode).
     origin: dossier
-    origin_ref: dossiers/trae/README.md#L112
+    origin_ref: dossiers/trae/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -133558,7 +133958,7 @@ items:
     title: Aggressive entry pricing and broad model selection inside a familiar VS Code layout.
     summary: Aggressive entry pricing and broad model selection inside a familiar VS Code layout.
     origin: dossier
-    origin_ref: dossiers/trae/README.md#L113
+    origin_ref: dossiers/trae/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: rejected
@@ -133569,6 +133969,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Vendor promotional pricing note and VS Code layout outside Sharbh architecture.
     fingerprint: afbd86e6fd85a94b
+  - id: FEAT-TRAE-013
+    kind: feature
+    source_slug: trae
+    source_name: Trae (ByteDance)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Dual IDE and SOLO mode switching
+    summary: Adapts pane chrome between hands-on editing (IDE Mode) and higher-autonomy multi-file execution (SOLO Mode).
+    origin: dossier
+    origin_ref: dossiers/trae/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d348d03a8476b7a4
+  - id: FEAT-TRAE-014
+    kind: feature
+    source_slug: trae
+    source_name: Trae (ByteDance)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Tiered concurrent cloud caps
+    summary: "Limits parallel cloud tasks across Free (2), Pro (10), Pro+ (15), and Ultra (20) tiers alongside 5,000 Free monthly autocompletions."
+    origin: dossier
+    origin_ref: dossiers/trae/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a1876751d23d2c19
+  - id: FEAT-TRAE-015
+    kind: feature
+    source_slug: trae
+    source_name: Trae (ByteDance)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Multi-provider closed routing
+    summary: "Proxies completions and SOLO Mode turns across GPT, Gemini, DeepSeek, and ByteDance Seed models through ByteDance cloud servers."
+    origin: dossier
+    origin_ref: dossiers/trae/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 091cebfa9accf103
+  - id: FEAT-TRAE-016
+    kind: feature
+    source_slug: trae
+    source_name: Trae (ByteDance)
+    verdict: Supersede
+    domain: Editor and UI
+    title: VS Code fork reuse (Code - OSS)
+    summary: "Inherits existing VS Code extensions, LSP servers, terminals, and debuggers on macOS and Windows while omitting any open headless CLI."
+    origin: dossier
+    origin_ref: dossiers/trae/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9f87d403c1556465
+  - id: FEAT-TRAE-017
+    kind: feature
+    source_slug: trae
+    source_name: Trae (ByteDance)
+    verdict: Supersede
+    domain: Editor and UI
+    title: Regional entry pricing (Lite)
+    summary: "Pairs a regional $3/mo Lite tier with Pro ($20/mo), Pro+ ($60/mo), and Ultra ($200/mo) subscriptions."
+    origin: dossier
+    origin_ref: dossiers/trae/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7f09a1602aa0412
   - id: FEAT-TRAYCER-001
     kind: feature
     source_slug: traycer
@@ -140418,7 +140918,7 @@ items:
     title: "Sharing one tool-calling state machine across Ask, Edit, and Agent modes avoids duplica..."
     summary: "Sharing one tool-calling state machine across Ask, Edit, and Agent modes avoids duplicating patch and context plumbing."
     origin: dossier
-    origin_ref: dossiers/vscode-copilot-agent/README.md#L120
+    origin_ref: dossiers/vscode-copilot-agent/README.md#L185
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -140698,7 +141198,7 @@ items:
     title: Automatic lint/compiler diagnostic self-correction cuts manual fix-up turns sharply.
     summary: Automatic lint/compiler diagnostic self-correction cuts manual fix-up turns sharply.
     origin: dossier
-    origin_ref: dossiers/vscode-copilot-agent/README.md#L121
+    origin_ref: dossiers/vscode-copilot-agent/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -140718,7 +141218,7 @@ items:
     title: Open-sourcing client logic under MIT enabled transparent inspection of prompt engineeri...
     summary: Open-sourcing client logic under MIT enabled transparent inspection of prompt engineering and MCP integration.
     origin: dossier
-    origin_ref: dossiers/vscode-copilot-agent/README.md#L122
+    origin_ref: dossiers/vscode-copilot-agent/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -194058,7 +194558,7 @@ items:
     title: TUI-only scope
     summary: "Lacks a GPU canvas for side-by-side DAG graphs, live browser previews, voice controls, and rich multimedia diff reviews."
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L105
+    origin_ref: dossiers/helix/README.md#L110
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -194078,7 +194578,7 @@ items:
     title: Single-language extension bet
     summary: "Scheme narrows contributor adoption compared to multi-language WASI 0.3 components, MCP tools, and SKILL.md packs."
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L106
+    origin_ref: dossiers/helix/README.md#L111
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -194098,7 +194598,7 @@ items:
     title: No agent control plane
     summary: "Ships without isolated CoW worktrees, OS sandboxing, Cedar authorization, VerificationEnvelope holdouts, or daemon/PTY handover."
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L107
+    origin_ref: dossiers/helix/README.md#L112
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194118,7 +194618,7 @@ items:
     title: "Never copy or link MPL-2.0 editor source files inside Sharbh's MIT core workspace."
     summary: "Never copy or link MPL-2.0 editor source files inside Sharbh's MIT core workspace."
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L127
+    origin_ref: dossiers/helix/README.md#L197
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -194138,7 +194638,7 @@ items:
     title: "Never restrict core editing to TUI-only layouts without DAG, preview, and visual review..."
     summary: "Never restrict core editing to TUI-only layouts without DAG, preview, and visual review canvases."
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L128
+    origin_ref: dossiers/helix/README.md#L198
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -194158,7 +194658,7 @@ items:
     title: Never rely on an unmerged single-language interpreter branch lacking capability attenua...
     summary: Never rely on an unmerged single-language interpreter branch lacking capability attenuation.
     origin: dossier
-    origin_ref: dossiers/helix/README.md#L129
+    origin_ref: dossiers/helix/README.md#L199
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196938,7 +197438,7 @@ items:
     title: Heavy JVM baseline
     summary: Requires IntelliJ Platform desktop memory even when users want fast terminal or headless orchestration.
     origin: dossier
-    origin_ref: dossiers/jetbrains-air/README.md#L101
+    origin_ref: dossiers/jetbrains-air/README.md#L106
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196958,7 +197458,7 @@ items:
     title: Proprietary control plane
     summary: "Air hub, Eco Modes, and cloud hand-off cannot be audited or embedded inside an MIT ADE."
     origin: dossier
-    origin_ref: dossiers/jetbrains-air/README.md#L102
+    origin_ref: dossiers/jetbrains-air/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196978,7 +197478,7 @@ items:
     title: Fragmented confinement
     summary: External CLI agents bring inconsistent OS sandbox policies.
     origin: dossier
-    origin_ref: dossiers/jetbrains-air/README.md#L103
+    origin_ref: dossiers/jetbrains-air/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -196998,7 +197498,7 @@ items:
     title: Mandatory JVM desktop IDE footprint for parallel agent orchestration.
     summary: Mandatory JVM desktop IDE footprint for parallel agent orchestration.
     origin: dossier
-    origin_ref: dossiers/jetbrains-air/README.md#L122
+    origin_ref: dossiers/jetbrains-air/README.md#L192
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -197018,7 +197518,7 @@ items:
     title: Vendor-account dependency for background cloud task hand-off.
     summary: Vendor-account dependency for background cloud task hand-off.
     origin: dossier
-    origin_ref: dossiers/jetbrains-air/README.md#L123
+    origin_ref: dossiers/jetbrains-air/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -197038,7 +197538,7 @@ items:
     title: "Heterogeneous, agent-defined security boundaries across connected CLIs."
     summary: "Heterogeneous, agent-defined security boundaries across connected CLIs."
     origin: dossier
-    origin_ref: dossiers/jetbrains-air/README.md#L124
+    origin_ref: dossiers/jetbrains-air/README.md#L194
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -202058,7 +202558,7 @@ items:
     title: Maintenance-mode upstream
     summary: "lapce/lapce shifted primarily to bug fixes and dependency updates through 2025–2026, making direct adoption of the full editor a maintenance risk."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L98
+    origin_ref: dossiers/lapce-floem/README.md#L103
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202078,7 +202578,7 @@ items:
     title: Small plugin catalog
     summary: "The WASI extension ecosystem remains far smaller than Open VSX or VS Code's marketplace."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L99
+    origin_ref: dossiers/lapce-floem/README.md#L104
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202098,7 +202598,7 @@ items:
     title: Proxy-versus-buffer latency risk
     summary: "Moving too much editor-local parsing across an async proxy boundary can reintroduce the coordinate lag documented in xi-editor unless the buffer, cursor, and viewport remain syn..."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L100
+    origin_ref: dossiers/lapce-floem/README.md#L105
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202118,7 +202618,7 @@ items:
     title: No agentic control plane
     summary: "Lacks multi-agent worktree orchestration, Cedar policy authorization, OS sandboxing for shell tools, blind holdout evaluation, or Git 3.0 ChangeId provenance."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L101
+    origin_ref: dossiers/lapce-floem/README.md#L106
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202138,7 +202638,7 @@ items:
     title: Building a product core on a maintenance-mode upstream editor (lapce/lapce).
     summary: Building a product core on a maintenance-mode upstream editor (lapce/lapce).
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L118
+    origin_ref: dossiers/lapce-floem/README.md#L188
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202158,7 +202658,7 @@ items:
     title: "Allowing proxy IPC latency or eventual-consistency caches to drift keystrokes, selectio..."
     summary: "Allowing proxy IPC latency or eventual-consistency caches to drift keystrokes, selections, or scrollbars on local files."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L119
+    origin_ref: dossiers/lapce-floem/README.md#L189
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202178,7 +202678,7 @@ items:
     title: "Running un-metered or unsigned plugins without fuel bounds, sigstore attestation, or Ce..."
     summary: "Running un-metered or unsigned plugins without fuel bounds, sigstore attestation, or Cedar policy gates."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L120
+    origin_ref: dossiers/lapce-floem/README.md#L190
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -212178,7 +212678,7 @@ items:
     title: C memory-safety debt
     summary: Retains a large legacy C codebase vulnerable to pointer and buffer bugs compared with pure Rust.
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L99
+    origin_ref: dossiers/neovim/README.md#L104
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -212198,7 +212698,7 @@ items:
     title: Single-threaded LuaJIT loop
     summary: Blocking plugin calls stall UI frames and input responsiveness.
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L100
+    origin_ref: dossiers/neovim/README.md#L105
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -212218,7 +212718,7 @@ items:
     title: Unsandboxed plugins
     summary: "Arbitrary Lua and Vimscript plugins inherit full user filesystem, process, and network access with zero Cedar or WASI 0.3 guards."
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L101
+    origin_ref: dossiers/neovim/README.md#L106
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -212238,7 +212738,7 @@ items:
     title: No built-in ADE plane
     summary: "Lacks native Task DAG orchestration, local LLM routing, srx-oracle blind holdouts, persistent PTY mux, or built-in P2P A/V collaboration."
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L102
+    origin_ref: dossiers/neovim/README.md#L107
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -212258,7 +212758,7 @@ items:
     title: Legacy C editor core and Vimscript compatibility weight.
     summary: Legacy C editor core and Vimscript compatibility weight.
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L121
+    origin_ref: dossiers/neovim/README.md#L191
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -212278,7 +212778,7 @@ items:
     title: Unsandboxed Lua plugins sharing the main UI thread and host credentials.
     summary: Unsandboxed Lua plugins sharing the main UI thread and host credentials.
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L122
+    origin_ref: dossiers/neovim/README.md#L192
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -212298,7 +212798,7 @@ items:
     title: "Absence of policy gates, blind holdouts, and persistent terminal multiplexing."
     summary: "Absence of policy gates, blind holdouts, and persistent terminal multiplexing."
     origin: dossier
-    origin_ref: dossiers/neovim/README.md#L123
+    origin_ref: dossiers/neovim/README.md#L193
     sharbh_owner: srx-proto
     sharbh_spec: ""
     status: approved
@@ -243878,7 +244378,7 @@ items:
     title: Zero offline local-first mode
     summary: Core AI features depend on closed cloud infrastructure.
     origin: dossier
-    origin_ref: dossiers/trae/README.md#L102
+    origin_ref: dossiers/trae/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -243898,7 +244398,7 @@ items:
     title: Electron fork maintenance tax
     summary: Mirrors VS Code upstream churn while shipping zero pure-Rust primitives.
     origin: dossier
-    origin_ref: dossiers/trae/README.md#L103
+    origin_ref: dossiers/trae/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -243918,7 +244418,7 @@ items:
     title: No formal Cedar or blind-holdout kernel
     summary: "Lacks local Landlock/seccomp sandboxing, ChangeId provenance, and sequential Refinery merge queues."
     origin: dossier
-    origin_ref: dossiers/trae/README.md#L104
+    origin_ref: dossiers/trae/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -243938,7 +244438,7 @@ items:
     title: Never route private developer code through a closed third-party cloud proxy by default.
     summary: Never route private developer code through a closed third-party cloud proxy by default.
     origin: dossier
-    origin_ref: dossiers/trae/README.md#L123
+    origin_ref: dossiers/trae/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -243958,7 +244458,7 @@ items:
     title: Never wrap Code - OSS / Electron when pure Rust delivers lower idle RSS and faster late...
     summary: Never wrap Code - OSS / Electron when pure Rust delivers lower idle RSS and faster latency.
     origin: dossier
-    origin_ref: dossiers/trae/README.md#L124
+    origin_ref: dossiers/trae/README.md#L194
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -243978,7 +244478,7 @@ items:
     title: Never lock autonomous multi-file workflows behind opaque monthly credit tiers.
     summary: Never lock autonomous multi-file workflows behind opaque monthly credit tiers.
     origin: dossier
-    origin_ref: dossiers/trae/README.md#L125
+    origin_ref: dossiers/trae/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -249398,7 +249898,7 @@ items:
     title: "No coupling of core agent loops to proprietary VS Code builds, cloud inference billing,..."
     summary: "No coupling of core agent loops to proprietary VS Code builds, cloud inference billing, or telemetry services."
     origin: dossier
-    origin_ref: dossiers/vscode-copilot-agent/README.md#L130
+    origin_ref: dossiers/vscode-copilot-agent/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -249418,7 +249918,7 @@ items:
     title: No Electron/Node.js memory overhead duplicated per workspace window.
     summary: No Electron/Node.js memory overhead duplicated per workspace window.
     origin: dossier
-    origin_ref: dossiers/vscode-copilot-agent/README.md#L131
+    origin_ref: dossiers/vscode-copilot-agent/README.md#L196
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -249438,7 +249938,7 @@ items:
     title: No dialog-only safety replacing kernel sandboxing and non-rewindable audit ledgers.
     summary: No dialog-only safety replacing kernel sandboxing and non-rewindable audit ledgers.
     origin: dossier
-    origin_ref: dossiers/vscode-copilot-agent/README.md#L132
+    origin_ref: dossiers/vscode-copilot-agent/README.md#L197
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved

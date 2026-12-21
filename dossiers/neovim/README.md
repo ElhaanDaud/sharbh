@@ -40,6 +40,11 @@ Neovim modernized modal Vim editing with asynchronous IO (`libuv`), embedded `Lu
 * **Headless MessagePack-RPC:** Separates the editor engine from UI clients so terminals, GUIs, and test harnesses attach over one protocol.
 * **Built-in `Tree-sitter` and `LSP`:** Ships incremental syntax parsing, structural queries, diagnostics, and native `vim.lsp.config` / `vim.lsp.enable` wiring in core.
 * **Fast terminal launch:** Starts in under `20 ms` in SSH and headless sessions with low RAM use.
+* **Native LSP wiring (`v0.11+`–`v0.13.0`):** Configures servers directly with `vim.lsp.config()` and `vim.lsp.enable()` (`cmd`, `filetypes`, `root_markers`, `settings`) instead of legacy `lspconfig` setup boilerplate.
+* **Buffer-local `LspAttach` hooks:** Binds completion, diagnostics, and navigation keymaps cleanly per buffer when language servers attach.
+* **Data-only community specs:** Reads declarative server metadata from `nvim-lspconfig` without running heavy setup wrappers.
+* **Headless automation flags:** Drives tests, scripts, and remote GUIs (`Neovide`, `Goneovim`) through `--headless --listen <addr>`.
+* **Async IO loop (`libuv`):** Decouples terminal IO, timers, and RPC sockets atop `libuv` even though synchronous `LuaJIT` calls still run on the main thread.
 
 ```mermaid
 flowchart LR
@@ -100,6 +105,71 @@ flowchart LR
 * **Single-threaded LuaJIT loop:** Blocking plugin calls stall UI frames and input responsiveness.
 * **Unsandboxed plugins:** Arbitrary Lua and Vimscript plugins inherit full user filesystem, process, and network access with zero `Cedar` or `WASI 0.3` guards.
 * **No built-in ADE plane:** Lacks native Task DAG orchestration, local LLM routing, `srx-oracle` blind holdouts, persistent PTY mux, or built-in P2P A/V collaboration.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Iconic `Apache-2.0` modal editor (`104,488` stars, `v0.13.0`) launching in under `20 ms` over SSH. | Large legacy C core carries higher pointer/buffer memory-safety risk than pure Rust. |
+| Composable operators, motions, marks, registers, macros, and headless MessagePack-RPC (`--listen`). | Unsandboxed `LuaJIT` and Vimscript plugins inherit full user filesystem, process, and network access. |
+| Built-in `Tree-sitter`, `LSP`, native `vim.lsp.config()`, `vim.lsp.enable()`, and `LspAttach` hooks. | Blocking synchronous `LuaJIT` plugin calls run on the main thread and freeze UI frames. |
+| Headless client-server split lets `Neovide`, `Goneovim`, tests, and scripts drive one engine. | Lacks Task DAG orchestration, local LLM routing, `srx-oracle` holdouts, PTY mux, and P2P collab. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Reimplement composable modal grammar cleanly in pure-Rust `srx-editor` atop `MIT` `ropey` (`ADR-0004`). | AI-native ADEs pull developers seeking integrated diffs, worktrees, and agent supervision. |
+| Extend the headless-engine principle across CLI/TUI, GPU desktop, `wasm32`, mobile, and tablet via `srx-proto`. | Supply-chain compromise in any single third-party Lua plugin exposes full host credentials. |
+| Replace unsandboxed `LuaJIT` plugins with capability-scoped `WASI 0.3` and confined `psychoscript` PTC. | Legacy Vimscript compatibility debt slows modernization and deep multi-threading. |
+| Attract SSH-first power users wanting `<20 ms` launch speed paired with native agent guardrails. | Unbounded plugin-stack RSS (`Unmeasured`) erodes clean-config startup advantages. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Reimplement Neovim's modal grammar, macros, and headless split inside pure-Rust `MIT` `srx-editor` + `srx-proto` across five surfaces.
+* **WO (Weaknesses + Opportunities):** Replace legacy C core and unsandboxed `LuaJIT` with `ropey`, typed `.srx/config.toml`, and `WASI 0.3` (`srx-wasm`) plugins.
+* **ST (Strengths + Threats):** Match sub-`20 ms` SSH responsiveness inside `srx-tui` while adding Task DAGs, CoW worktrees, and blind `srx-oracle` gates.
+* **WT (Weaknesses + Threats):** Never run arbitrary third-party plugins on the main UI thread or with ambient host credentials.
+
+## Competitive Positioning and TCO
+
+| Dimension | Neovim (`v0.13.0`) | Direct Rivals (`helix` / `vscode-copilot-agent`) | Sharbh (`srx-editor` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` + charityware portions; \$0 license with DIY plugin upkeep. | `helix`: `MPL-2.0`. `vscode-copilot`: `MIT` client (archived) + paid cloud. | `MIT` pure-Rust core; zero license fee and built-in ADE stack. |
+| **Idle Footprint** | `<20 ms` clean SSH launch; full plugin-stack RSS `Unmeasured`. | `helix`: Rust TUI (`Unmeasured` RSS). VS Code: heavy Electron. | `<16 ms` keystroke budget + `<50 MB` idle `srxd` across surfaces. |
+| **Offline / Air-Gap** | 100% offline local and SSH editing. | `helix`: 100% offline. Copilot: cloud-bound inference. | 100% offline editing plus local `srx-llm` and `srx-index`. |
+| **Extensibility** | `LuaJIT` (`init.lua`), Vimscript, MessagePack-RPC, `nvim-lspconfig`. | `helix`: Steel fork only. VS Code: Node extensions. | Capability-scoped `WASI 0.3` (`srx-wasm`), `MCP`, and `SKILL.md`. |
+| **Governance / License** | `Apache-2.0` + legacy Vim charityware (`neovim/neovim`, `104,488` stars). | `helix`: `MPL-2.0`. VS Code binary: proprietary. | `MIT` core repo with zero C Vim core or copyleft linkage. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **SSH Modal Power User** | Edit fast over SSH in `<20 ms` using operators, motions, marks, registers, and macros. | Must glue `tmux`, AI plugins, and diff reviewers manually with no sandbox. | Medium: custom `init.lua` configs and muscle-memory macros. | Pure-Rust `srx-editor` modal mode + `<15 MB` `srx-pty` + built-in ADE. |
+| **Plugin-Heavy Developer** | Customize LSP, completion, and workflows cleanly without frame freezes. | Blocking Lua calls stall main thread and plugins share host creds. | Medium: plugin ecosystem breadth slows switching away from Lua. | Async `WASI 0.3` `srx-wasm` plugins + typed `.srx/config.toml`. |
+| **Security-Focused Team** | Allow terminal editing on sensitive repos without unrestricted plugin code execution. | Zero `Cedar` or `WASI` boundary around third-party Lua/Vimscript plugins. | Low: standard LSP servers and `.agents/` rules move cleanly. | Fail-closed `Cedar` + `WASI 0.3` capability gates + `srx-sandbox`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Neovim | Current Mitigation (`v0.13.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious repo supplies project config or hijacks `--listen` TCP/RPC socket. | Explicit opt-in flags (`--listen`) and local socket setup. | Authenticated permissioned `UDS` `srx-proto` IPC; fail-closed repo trust gate. |
+| **Tampering** | Compromised `LuaJIT` plugin alters source files or editor mappings silently. | No built-in plugin capability wall; trusts user-installed plugins. | `WASI 0.3` capability grants (`srx-wasm`) + pinned `CAS` digests. |
+| **Repudiation** | Unattended headless RPC script edits buffers with zero audit lineage. | Undo history inside local session only. | Hash-chained `srx-audit` WAL binding IPC mutations and `ChangeId`s. |
+| **Information Disclosure** | Third-party plugin reads `.env`, SSH keys, or exfiltrates buffers directly. | None; plugins inherit full host user privileges. | Deny ambient secrets/network by default inside `srx-wasm` and `srx-sandbox`. |
+| **Denial of Service** | Blocking synchronous Lua plugin call freezes UI frame and input loop. | Async `libuv` IO for core sockets, single-threaded Lua execution. | Out-of-process `srx-wasm` workers with CPU `fuel` and memory ceilings. |
+| **Elevation of Privilege** | Legacy C memory bug or malicious Vimscript/Lua executes host commands. | Ongoing upstream C fixes; plugins run unsandboxed as user. | Pure-Rust `ropey` core + `Tier2OsSandbox` + `Cedar` policy gates. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Malicious Lua plugin exfiltrates host keys** | Critical | Medium | SSH keys, `.env` secrets, and repo files compromised. | Outbound egress monitor or plugin audit finding. | Isolate extensions inside `srx-wasm` (`WASI 0.3`) with default-deny net. |
+| **Synchronous Lua plugin freezes UI thread** | Medium | High | Missed keystrokes and sluggish editing during heavy tasks. | Frame-time spike over `16 ms` budget. | Execute extensions out of process with `fuel`/timeout preemption. |
+| **Legacy C memory bug crashes editor** | High | Low | Lost unsaved buffer edits inside active session. | Crash signal / segfault log. | Build core natively in memory-safe Rust (`ropey` + `srx-editor`). |
+| **Exposed `--listen` RPC accepts local hijack** | High | Low | Unauthenticated local process runs arbitrary editor commands. | Unexpected socket bind or open-port check. | Bind strictly to permissioned `0600` `UDS` / Named Pipe (`srx-proto`). |
+| **Plugin-stack drift breaks `init.lua` on bump** | Medium | High | Broken LSP or completion after Neovim minor update. | Startup Lua error traceback. | Ship batteries-included typed `.srx/config.toml` + `srx-index` LSP. |
+| **Missing agent control plane slows reviews** | Low | High | Manual switching between terminal, Git, and external agents. | Workflow friction across separate tools. | Unify modal editor, CoW worktrees, `srx-pty`, and `Refinery` in one ADE. |
 
 ---
 

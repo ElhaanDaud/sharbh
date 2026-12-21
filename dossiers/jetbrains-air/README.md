@@ -39,6 +39,11 @@
 * **IDE semantic tools over MCP:** Exposes semantic search, debugger, and database tools directly to connected agents via `MCP`.
 * **Dual `Remote` and `Cloud` mobile tabs:** Pairs E2E encrypted remote steering of desktop sessions (`Remote`) with laptop-closed cloud execution (`Cloud`).
 * **Eco Modes:** Adds token-saving model profiles to cut credit burn on routine steps.
+* **Local CLI auto-detection:** Scans `PATH` automatically to register 1-click `ACP` connectors for `Claude Code`, `Codex`, `Gemini`, and `OpenCode`.
+* **Zero-config `Junie Lite` fallback:** Bundles a free built-in tier so developers start agent tasks without a JetBrains AI subscription.
+* **Remote mobile controls (`iOS`/`Android`):** Exposes `Queue` vs. `Send now` follow-up behavior, `Soft-wraps`, `Show line numbers`, and theme toggles (`System default`, `Light`, `Dark`).
+* **One-switch `Agent Hosts` disconnect:** Provides a master toggle to detach mobile clients from desktop IDE hosts, hiding the `Remote` tab and muting notifications cleanly.
+* **BYO provider flexibility:** Accepts custom base URLs, external API keys, and existing CLI subscriptions alongside personal/org credit dashboards.
 
 ```mermaid
 flowchart LR
@@ -101,6 +106,71 @@ flowchart LR
 * **Heavy JVM baseline:** Requires IntelliJ Platform desktop memory even when users want fast terminal or headless orchestration.
 * **Proprietary control plane:** Air hub, Eco Modes, and cloud hand-off cannot be audited or embedded inside an `MIT` ADE.
 * **Fragmented confinement:** External CLI agents bring inconsistent OS sandbox policies.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Native unified multi-agent hub inside JetBrains `2026.3` with 1-click `ACP` auto-detection. | Heavy JVM / IntelliJ Platform baseline (`>1 GiB` typical footprint vs. `<50 MB` `srxd`). |
+| Supports BYO API keys, custom base URLs, external subscriptions, and free `Junie Lite` fallback. | Proprietary closed-source hub, `Eco Modes`, and cloud hand-off block independent auditing. |
+| Line-anchored diff feedback, parallel Git worktrees, and IDE semantic `MCP` tools (search, debug, DB). | Delegates sandboxing to each external CLI — inconsistent OS confinement across agents. |
+| Polished `iOS`/`Android` companion with E2E `Remote`, `Cloud` tab, `Queue`/`Send now`, and kill switch. | Routes background `Cloud` tasks through JetBrains cloud accounts; token savings `Undisclosed`. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Replicate line-anchored diff notes, `Queue`/`Send now`, and `Agent Hosts` kill switch in `MIT` `srx-ui`/`srx-mobile`. | JVM memory overhead slows multi-repo orchestration and competes with local LLMs/builds. |
+| Enforce uniform `srx-sandbox` + `Cedar` confinement across every connected `ACP` agent and `MCP` tool. | Cloud account requirements deter air-gapped and zero-SaaS enterprise teams. |
+| Replace proprietary cloud hand-off with self-hosted E2E `QUIC`/`MLS` (`srx-relay` + `iroh`). | Heterogeneous external CLI sandboxes create uneven blast-radius exposure on developer laptops. |
+| Keep BYO-key and existing-subscription openness without tying headless orchestration to a full IDE. | Native lightweight Rust orchestrators (`orca`, Sharbh) undercut JVM desktop startup speed. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt Air's best UX patterns (`Queue`/`Send now`, line-anchored diff notes, `Agent Hosts` disconnect) inside pure-Rust `srx-ui` and `srx-mobile`.
+* **WO (Weaknesses + Opportunities):** Drop mandatory JVM IDE weight and vendor cloud accounts via `<50 MB` `srxd`, CoW worktrees, and self-hosted `srx-relay`.
+* **ST (Strengths + Threats):** Keep BYO-key and `ACP` flexibility while enforcing one uniform `Cedar` + `Tier2OsSandbox` wall across every CLI.
+* **WT (Weaknesses + Threats):** Never trust closed cloud runners or heterogeneous per-CLI sandboxes for sensitive enterprise repositories.
+
+## Competitive Positioning and TCO
+
+| Dimension | JetBrains Air (`2026.3`) | Direct Rivals (`cursor` / `vscode-copilot-agent`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Bundled with JetBrains `2026.3` IDEs; free `Junie Lite`, BYO keys, or AI credits. | `cursor`: seat + usage tiers. Copilot: seat billing. | `MIT` pure-Rust core; \$0 IDE license with local `srx-llm` or BYO keys. |
+| **Idle Footprint** | Exact RSS `Unmeasured` in Sharbh (JVM IntelliJ typically `>1 GiB`). | Both Electron / Chromium desktop hosts. | `<50 MB` idle `srxd` daemon + native `gpui` / `Ratatui` / `srx-mobile`. |
+| **Offline / Air-Gap** | Local `ACP` works offline with local CLIs; `Cloud` tab requires JetBrains cloud. | Cloud-bound primary inference loops. | 100% air-gapped local + self-hosted `iroh`/`srx-relay` mobile sync. |
+| **Extensibility** | `ACP` auto-detection, IDE `MCP` (search, debug, DB), custom base URLs. | `.cursor/` rules or `.vscode/mcp.json`. | `ACP` v2, `MCP`, `.agents/` rules, `SKILL.md`, and `WASI 0.3`. |
+| **Governance / License** | Proprietary closed-source JetBrains product (`2026.3`). | Both proprietary closed-source IDEs. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **IntelliJ Enterprise Dev** | Orchestrate `Claude Code`, `Codex`, and `OpenCode` in parallel worktrees with line-anchored diffs. | Heavy JVM footprint and vendor-specific `Cloud` task accounts. | Low: BYO keys, `ACP` agents, and Git worktrees transfer cleanly. | Lightweight `<50 MB` `srxd` + CoW worktrees + `Refinery` + `srx-oracle`. |
+| **Commuting Mobile Operator** | Approve commands and toggle `Queue` vs. `Send now` remotely with one disconnect switch. | Mobile `Cloud` tab depends on JetBrains cloud infrastructure. | Low: zero proprietary agent config locked inside Air mobile app. | Self-hosted E2E `srx-mobile` over `iroh` `QUIC`/`MLS` with kill switch. |
+| **AppSec Architect** | Confirm every connected CLI agent shares one auditable OS sandbox and egress policy. | Confinement varies per external CLI rather than one host sandbox. | Low: wrap existing `ACP` CLIs behind uniform `srx-sandbox`. | Single fail-closed `Cedar` + `Tier2OsSandbox` gate across all agents. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in JetBrains Air | Current Mitigation (`2026.3`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious binary placed earlier on `PATH` hijacks 1-click CLI auto-detection. | Scans `PATH` for known CLI executables. | Pin expected absolute paths and binary digests before `ACP` registration. |
+| **Tampering** | Compromised `ACP` agent or mobile relay alters queued follow-up commands. | E2E encrypted `Remote` mobile channel; closed internals. | Mutual Ed25519 `iroh` pairing, `MLS`, and signed `ApprovalReceipt` checks. |
+| **Repudiation** | Parallel worktree agents apply line-anchored edits with fragmented CLI logs. | Workspace diff view and account credit history. | Hash-chained `srx-audit` WAL binding lease IDs, diffs, and `OTLP` spans. |
+| **Information Disclosure** | Connected IDE `MCP` tools expose debugger/DB secrets or `Cloud` syncs repo data. | Master `Agent Hosts` toggle disables `Remote` tab cleanly. | Default `AirgapLocal` mode + `ByoProxyInjected` secret redaction + kill switch. |
+| **Denial of Service** | Unbounded parallel CLI agents + JVM IDE exhaust laptop RAM and AI credits. | `Eco Modes` target credit reduction (`Undisclosed` benchmark). | `ResourceLeaseBroker` RAM/CPU caps + `5` hard SQLite cost circuit breakers. |
+| **Elevation of Privilege** | One loosely sandboxed external `ACP` CLI accesses host files outside its worktree. | Confinement depends on each wrapped external CLI. | Uniform `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm` per CLI. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **JVM IDE + parallel worktrees exhaust RAM** | Medium | High | Swapping slows builds, debugging, and agent loops. | OS memory pressure alert across IntelliJ PIDs. | Replace JVM orchestration hub with `<50 MB` pure-Rust `srxd`. |
+| **Weakest external CLI breaks uniform sandbox** | Critical | Medium | One agent reads host creds or escapes assigned worktree. | `Cedar` audit alert or out-of-tree file write. | Confine every external `ACP` CLI inside `srx-sandbox` identically. |
+| **`PATH` hijack swaps auto-detected CLI binary** | Critical | Low | Fake agent steals prompts and executes arbitrary commands. | Binary digest mismatch during `ACP` discovery. | Prompt explicit trust approval with pinned absolute path. |
+| **Cloud outage pauses mobile `Cloud` tab jobs** | Medium | Medium | Commute tasks stall awaiting JetBrains cloud runner. | Cloud task timeout inside mobile companion. | Run background jobs locally/on private host via `srx-relay` (`QUIC`). |
+| **`Eco Modes` downgrade misses complex bug** | Medium | Medium | Subtle logic regression passes cheap model routing. | Failed test suite or diff inspection error. | Gate merges with blind `srx-oracle` holdout tests regardless of model. |
+| **Stolen phone retains `Remote` approval access** | Critical | Low | Attacker approves destructive shell commands remotely. | Unknown session approval in `srx-audit` WAL. | Flip `Agent Hosts` kill switch and revoke paired `NodeId`/`MLS` key. |
 
 ---
 

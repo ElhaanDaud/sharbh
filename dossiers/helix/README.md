@@ -41,6 +41,11 @@
 * **Selection-first modal grammar:** Follows Kakoune ordering (select noun first, then apply verb) so visual feedback precedes destructive edits.
 * **Batteries-included Tree-sitter and LSP:** Ships syntax highlighting, structural text objects, indentation, diagnostics, hover, and completion out of the box.
 * **Steel Scheme embedding (experimental):** Bridges synchronous bytecode-evaluated Scheme plugins onto editor events via an external branch (`PR #8675`).
+* **Tree-house syntax upgrade (`25.07.1`):** Replaced the prior Tree-sitter binding layer with **Tree-house** while keeping structural text objects and incremental highlighting.
+* **Built-in File Explorer and swatches:** Added the hierarchical `<space> e` File Explorer picker alongside recursive `<space> f` fuzzy search and LSP `textDocument/documentColor` swatches.
+* **Direct shell pipe shorthands:** Introduced `:!` command execution and `:|` selection piping directly inside `helix-term` without plugins.
+* **Multi-LSP declarative config:** Configures concurrent language servers, formatters, and grammar pins inside `~/.config/helix/config.toml` and `.helix/languages.toml`.
+* **Built-in health diagnostics (`hx --health`):** Inspects active LSP servers, formatters, DAP adapters, and compiled syntax grammars per language from one CLI flag.
 
 ```mermaid
 flowchart LR
@@ -105,6 +110,71 @@ flowchart LR
 * **TUI-only scope:** Lacks a GPU canvas for side-by-side DAG graphs, live browser previews, voice controls, and rich multimedia diff reviews.
 * **Single-language extension bet:** Scheme narrows contributor adoption compared to multi-language `WASI 0.3` components, `MCP` tools, and `SKILL.md` packs.
 * **No agent control plane:** Ships without isolated CoW worktrees, OS sandboxing, `Cedar` authorization, `VerificationEnvelope` holdouts, or daemon/PTY handover.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Clean Rust workspace (`helix-core`, `helix-view`, `helix-lsp`, `helix-term`) with `47,333` stars (`25.07.1`). | `MPL-2.0` file-level copyleft blocks copying or modifying Helix files inside `MIT` Sharbh core. |
+| Atomic multi-selection `Transaction`/`ChangeSet` editing atop a rope buffer and selection-first grammar. | Official `25.07.1` omits a stable runtime plugin system (Steel Scheme remains unmerged on PR `#8675`). |
+| Batteries-included Tree-house, multi-LSP, `documentColor` swatches, `<space> e` Explorer, and `hx --health`. | TUI-only scope lacks GPU canvas for DAG graphs, browser previews, voice, and visual diff reviews. |
+| Zero-config declarative `config.toml` and `languages.toml` with `:!` / `:|` shell shorthands. | Single-language Scheme bet narrows contributor pool vs. multi-language `WASI 0.3` / `MCP`. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Clean-room implement atomic multi-selection transactions atop `MIT` `ropey` and `tree-sitter` in `srx-editor`. | `MPL-2.0` propagation accidentally contaminates permissive workspaces if code is copied verbatim. |
+| Embed one `srx-editor` core in-process across both Ratatui SSH TUI and GPU desktop (`srx-ui`). | Years of waiting on PR `#8675` push power users toward extensible rivals (`neovim`, `zed`, Sharbh). |
+| Replace Scheme fork limits with capability-bounded `WASI 0.3`, `MCP`, `ACP`, `SKILL.md`, and `psychoscript` PTC. | Async threading friction inside synchronous Scheme hurts heavy concurrent extensions. |
+| Ship full agentic control planes (CoW worktrees, `Cedar`, `srx-oracle`, `srx-pty`) missing in Helix. | Sparse `.scm` plugin documentation forces authors to read raw PR diffs. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Clean-room recreate Helix's selection-first UX and atomic `Transaction`/`ChangeSet` model inside `MIT` `srx-editor` across TUI and GPU desktop.
+* **WO (Weaknesses + Opportunities):** Eliminate `MPL-2.0` restrictions and unmerged plugin wait times with `MIT` `ropey` and `WASI 0.3` (`srx-wasm`) multi-language plugins.
+* **ST (Strengths + Threats):** Keep declarative `languages.toml`-style simplicity (`srx doctor`) while adding visual DAG, preview, and voice canvases.
+* **WT (Weaknesses + Threats):** Never copy `MPL-2.0` Helix source files into `MIT` crates or embed an un-attenuated synchronous Scheme fork.
+
+## Competitive Positioning and TCO
+
+| Dimension | Helix (`25.07.1`) | Direct Rivals (`neovim` / `zed`) | Sharbh (`srx-editor` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MPL-2.0` open-source TUI; \$0 license with minimal config upkeep. | `neovim`: `Apache-2.0`. `zed`: `GPL-3.0`/`AGPL-3.0` core. | `MIT` pure-Rust core; zero copyleft or plugin maintenance drag. |
+| **Idle Footprint** | p99 latency on `50 MB` files & RSS remain `Unmeasured` in Sharbh. | `neovim`: `<20 ms` clean SSH launch. `zed`: GPU desktop. | `<16 ms` keystroke budget + `<50 MB` idle `srxd` across TUI/GUI. |
+| **Offline / Air-Gap** | 100% offline local and SSH modal editing. | Both operate offline locally. | 100% offline editing plus local `srx-llm` and `srx-index`. |
+| **Extensibility** | Experimental Steel Scheme fork (`PR #8675`); none in `25.07.1`. | `neovim`: `LuaJIT`. `zed`: WASM extensions. | `WASI 0.3` (`srx-wasm`), `MCP`, `ACP`, `SKILL.md`, `psychoscript`. |
+| **Governance / License** | `MPL-2.0` (`helix-editor/helix`, `47,333` stars). | `neovim`: `Apache-2.0`. `zed`: copyleft. | `MIT` core repo with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Zero-Config Rust User** | Open code immediately with LSP, syntax objects, and multi-cursor editing over SSH. | Lacks official stable plugins, visual diff review, and agent worktrees. | Low: declarative TOML keymaps and LSP configs port cleanly. | Batteries-included `MIT` `srx-editor` with built-in ADE workflows. |
+| **Extension Developer** | Build async, multi-language editor plugins against a stable documented API. | Steel Scheme PR `#8675` stays unmerged and relies on Scheme only. | Low: zero production plugin ecosystem lock-in on stable `25.07.1`. | Documented `WASI 0.3` `srx:plugin` WIT + `MCP` + `SKILL.md`. |
+| **GPU-Desktop + SSH User** | Switch seamlessly between remote SSH TUI and local GPU desktop with identical undo/keys. | TUI-only scope omits visual DAGs, browser previews, and voice UI. | Low: selection-first muscle memory transfers cleanly. | Single in-process `srx-editor` embedded in both `srx-tui` and `srx-ui`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Helix | Current Mitigation (`25.07.1`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Untrusted `.helix/languages.toml` configures rogue LSP binary path. | Explicit project config file; no repo trust gate documented. | Fail-closed repo trust gate before spawning project-configured LSPs. |
+| **Tampering** | Piped `:!` / `:|` shell command or malicious LSP mutates files unexpectedly. | Interactive user command invocation inside terminal session. | Route command/pipe actions inside `Cedar` + `Tier2OsSandbox` when agent-driven. |
+| **Repudiation** | Shell pipe transforms or LSP edits leave minimal cross-tool audit trail. | Local buffer undo tree inside editor session only. | Hash-chained `srx-audit` WAL binding edits, LSP actions, and `ChangeId`s. |
+| **Information Disclosure** | Spawned project LSP server reads host secrets or sends telemetry externally. | Subprocess runs with user environment and permissions. | Strip ambient host secrets and confine untrusted LSPs inside `srx-sandbox`. |
+| **Denial of Service** | Heavy synchronous Steel plugin (`PR #8675`) blocks async Rust event loop. | Official `25.07.1` ships without runtime plugin execution. | Isolate `srx-wasm` plugins out of process with `fuel` and memory limits. |
+| **Elevation of Privilege** | Untrusted repo LSP binary executes arbitrary commands as local user. | Inherits user UID when spawned by `helix-lsp`. | Mandatory repo trust prompt + `Tier2OsSandbox` around untrusted LSPs. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`MPL-2.0` Helix code copied into `MIT` crate** | Critical | Low | License contamination blocking `MIT` core distribution. | `cargo-deny` / legal provenance audit failure. | Replace with clean-room `MIT` `ropey` implementation immediately. |
+| **Untrusted `.helix/languages.toml` runs rogue LSP** | Critical | Medium | Arbitrary host execution when opening cloned repo. | Repo trust prompt / `Cedar` spawn policy check. | Fail closed until user approves repo-local LSP executables. |
+| **Unmerged plugin branch breaks on release bump** | Medium | High | Users on `helix-steel-git` / `steelix` lose plugins/build. | Fork rebase conflict or `.scm` API breakage. | Provide stable versioned `WASI 0.3` `srx-wasm` plugin ABI. |
+| **Sync Scheme plugin stalls async background task** | Medium | Medium | Sluggish UI or dropped LSP responses in forked builds. | Event-loop latency spike above `16 ms`. | Run plugins asynchronously out of process with preemption. |
+| **TUI-only UX blocks visual DAG/preview review** | Low | High | Developers switch constantly to browser/desktop tools. | Manual context-switch friction across windows. | Embed identical `srx-editor` inside both `srx-tui` and `srx-ui`. |
+| **Large `50 MB` file degrades multi-cursor editing** | Medium | Medium | Slow frame updates under massive AST highlights. | Input-to-frame p99 exceeds `16 ms` budget. | Apply range-bounded queries and file-size fallbacks in `srx-editor`. |
 
 ---
 

@@ -39,6 +39,11 @@
 * **Morphing autonomy UX:** Adapts pane chrome dynamically between hands-on editing and hands-off agent orchestration so developers monitor specs, diffs, and previews cleanly.
 * **Bundled VS Code extension compatibility:** Reuses `Code - OSS` ecosystem tooling, LSP extensions, and debuggers without rebuilding language support from scratch.
 * **Cloud-pooled model billing:** Abstracts multi-vendor API keys behind monthly credit allotments (`$20`/`$60`/`$200`) and fast queues.
+* **Dual `IDE` and `SOLO` mode switching:** Adapts pane chrome between hands-on editing (`IDE Mode`) and higher-autonomy multi-file execution (`SOLO Mode`).
+* **Tiered concurrent cloud caps:** Limits parallel cloud tasks across Free (`2`), Pro (`10`), Pro+ (`15`), and Ultra (`20`) tiers alongside `5,000` Free monthly autocompletions.
+* **Multi-provider closed routing:** Proxies completions and `SOLO Mode` turns across `GPT`, `Gemini`, `DeepSeek`, and ByteDance `Seed` models through ByteDance cloud servers.
+* **VS Code fork reuse (`Code - OSS`):** Inherits existing VS Code extensions, LSP servers, terminals, and debuggers on macOS and Windows while omitting any open headless CLI.
+* **Regional entry pricing (`Lite`):** Pairs a regional `$3`/mo `Lite` tier with Pro (`$20`/mo), Pro+ (`$60`/mo), and Ultra (`$200`/mo) subscriptions.
 
 ```mermaid
 flowchart LR
@@ -102,6 +107,71 @@ flowchart LR
 * **Zero offline local-first mode:** Core AI features depend on closed cloud infrastructure.
 * **Electron fork maintenance tax:** Mirrors VS Code upstream churn while shipping zero pure-Rust primitives.
 * **No formal `Cedar` or blind-holdout kernel:** Lacks local `Landlock`/`seccomp` sandboxing, `ChangeId` provenance, and sequential Refinery merge queues.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Clean UX morphing between hands-on `IDE Mode` and autonomous `SOLO Mode` task supervision. | Closed-source proprietary ByteDance cloud proxy blocks independent security and telemetry audits. |
+| Aggressive entry pricing (Free `$0`, Lite `$3`/mo regional, Pro `$20`, Pro+ `$60`, Ultra `$200`/mo). | Prompts, repo snippets, and `SOLO Mode` context route off-machine to ByteDance cloud servers. |
+| Bundles `Code - OSS` extensions, terminals, and debuggers across `GPT`, `Gemini`, `DeepSeek`, and `Seed`. | Zero offline local-first mode and zero standalone headless CLI or SSH TUI surface. |
+| Scales concurrent cloud tasks cleanly (`2` on Free up to `20` on Ultra). | Heavy `Electron`/Chromium RAM overhead and no `Cedar`, OS sandbox, or blind oracle. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Replicate progressive-disclosure `IDE` <-> `SOLO` morphing inside pure-Rust `srx-ui` + `srx-editor`. | Enterprise data-residency policies block source-code egress through third-party closed proxies. |
+| Offer local-first zero-egress privacy (`srx-llm` + BYOK) beating bundled monthly credit lock-in. | Heavy `SOLO Mode` runs exhaust monthly credit allowances fast, triggering pricing churn. |
+| Deliver Linux, SSH TUI, Web, Mobile, Tablet, and TV parity beyond Trae's macOS/Windows desktop. | `Code - OSS` fork maintenance tax grows as upstream VS Code evolves rapidly. |
+| Add local `Resource Lease Broker`, SQLite circuit breakers, `Refinery`, and `srx-oracle` holdouts. | Proprietary cloud outages or regional policy restrictions disrupt active engineering teams. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Build smooth progressive-disclosure editing-to-DAG morphing inside `MIT` pure-Rust `srx-ui` without `Electron` bloat.
+* **WO (Weaknesses + Opportunities):** Replace closed ByteDance cloud proxying and monthly credit caps with local `srx-llm` weights, BYOK keys, and hard SQLite breakers.
+* **ST (Strengths + Threats):** Deliver transparent multi-provider routing directly to user-configured endpoints to satisfy enterprise data-residency reviews.
+* **WT (Weaknesses + Threats):** Never route private developer code through closed third-party proxies or wrap `Code - OSS`/`Electron` for core ADE surfaces.
+
+## Competitive Positioning and TCO
+
+| Dimension | Trae (ByteDance) | Direct Rivals (`cursor` / `windsurf`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free `$0` (`5k` comp, `2` tasks), Lite `$3`, Pro `$20` (`10`), Pro+ `$60` (`15`), Ultra `$200` (`20`). | `cursor`/`windsurf`: proprietary seat + usage tiers. | `MIT` pure-Rust core; \$0 IDE license with local `srx-llm` or BYOK. |
+| **Idle Footprint** | `Electron` + extension-host RSS `Unmeasured` inside Sharbh CI. | Both ship Electron / VS Code-derived desktop shells. | `<50 MB` idle `srxd` + `<16 ms` keystroke budget (`srx-ui`). |
+| **Offline / Air-Gap** | Zero offline local-first mode; core AI requires cloud proxy. | Cloud-bound primary inference loops. | 100% air-gapped local `srx-llm`, `srx-index`, and CoW worktrees. |
+| **Extensibility** | `Code - OSS` extensions, LSPs, debuggers; no open headless CLI. | `.cursor/` or Windsurf rules, `MCP`, extensions. | `.agents/`, `SKILL.md`, `MCP`, `ACP` v2, and `WASI 0.3`. |
+| **Governance / License** | Proprietary closed ByteDance product (`trae.ai`). | Both proprietary closed-source products. | `MIT` core repo with zero third-party cloud proxy lock-in. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Budget-Sensitive Builder** | Access multi-model completions and autonomous tasks cheaply inside a familiar VS Code UI. | Heavy `SOLO Mode` runs burn credit tiers fast; no local model routing. | Low: standard `Code - OSS` configs and Git repos port cleanly. | \$0 `MIT` core + local `srx-llm` models + transparent BYOK billing. |
+| **Regulated Enterprise Team** | Adopt multi-file AI editing without sending private code through third-party proxies. | Data-residency concerns over closed ByteDance cloud routing and telemetry. | Low: zero proprietary agent config files locking repos to Trae. | Default `AirgapLocal` mode + auditable `MIT` Rust egress proxy. |
+| **Linux / SSH Engineer** | Run dual editing-and-autonomy workflows across Linux laptops and remote devboxes. | Trae targets macOS/Windows desktop only with no TUI or headless CLI. | Low: standard Git and LSP toolchains migrate effortlessly. | Native six-surface parity across macOS, Linux, Windows, TUI, Web, Mobile. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Trae | Current Mitigation | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Closed cloud proxy or extension update alters endpoint identity silently. | Proprietary desktop packaging (`Undisclosed` internals). | Pinned TLS / Ed25519 certs and explicit direct BYOK endpoint configs. |
+| **Tampering** | Autonomous `SOLO Mode` applies unreviewed multi-file edits inside repo. | Diff review inside Electron desktop shell before apply. | Isolated CoW worktrees + `Refinery` merge queue + blind `srx-oracle`. |
+| **Repudiation** | Closed telemetry and cloud task logs hide exact prompt-to-diff lineage. | Account-level cloud task history (`Undisclosed` schema). | Local hash-chained `srx-audit` WAL binding prompts, diffs, and receipts. |
+| **Information Disclosure** | Prompts, repo snippets, and `SOLO Mode` context transit closed third-party proxy. | Commercial privacy policy only; closed client telemetry. | Zero third-party cloud proxy; default `AirgapLocal` + secret redaction. |
+| **Denial of Service** | Cloud queue limits (`2`–`20` tasks) or exhausted credits stall active work. | Tiered monthly quotas (`$0`–`$200`/mo). | Local `ResourceLeaseBroker` concurrency caps + `5` SQLite cost breakers. |
+| **Elevation of Privilege** | Unsandboxed `Code - OSS` extensions or `SOLO Mode` commands run as host user. | Standard VS Code extension host; no `Cedar`/microVM wall. | Mandatory `Tier2OsSandbox` (`Landlock`/`Seatbelt`) + `Cedar` rules. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Enterprise blocks Trae cloud egress** | High | High | Entire team barred from AI features due to residency rules. | Corporate firewall/compliance review rejection. | Run local `AirgapLocal` `srx-llm` or direct approved enterprise BYOK. |
+| **Heavy `SOLO Mode` exhausts monthly credits** | Medium | High | Autonomous tasks throttle midway through sprint. | Monthly allowance alert inside desktop UI. | Route routine steps to local `srx-llm` + hard SQLite cost breakers. |
+| **Cloud outage halts all AI editing** | Medium | Medium | Zero offline fallback when cloud proxy goes down. | Timeout / HTTP error on cloud task queue. | Keep local `srx-llm` + `srx-index` 100% functional offline. |
+| **Electron RAM starves compilers and Docker** | Medium | High | Sluggish builds and swapping during active tasks. | OS memory pressure across renderer processes. | Native `gpui` desktop + `<50 MB` idle `srxd` with zero Electron. |
+| **Benchmark opacity hides weak task quality** | Medium | Medium | Unverified `SOLO Mode` edits introduce subtle bugs. | `Unmeasured` SWE-bench; failed tests after apply. | Require blind `srx-oracle` holdout tests before any merge lands. |
+| **Closed fork delays upstream VS Code fixes** | Low | Medium | Security/LSP updates lag upstream releases. | Version lag vs. `Code - OSS` releases. | Maintain pure-Rust `srx-editor` independent of Electron forks. |
 
 ---
 

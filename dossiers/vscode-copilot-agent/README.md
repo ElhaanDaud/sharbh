@@ -114,6 +114,71 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Clean unified Ask / Edit / Agent state machine sharing patch, context, and diagnostic loops. | Standalone `vscode-copilot-chat` repo archived `2026-05-20` (`v0.43.0`), moving into `microsoft/vscode`. |
+| Automatic compiler/linter/test diagnostic self-correction cuts manual fix-up turns sharply. | Heavy `Electron` / `Node.js` extension host duplicates Chromium RAM per workspace window. |
+| `MIT` open client source exposed system prompts, telemetry hooks, and `.vscode/mcp.json` plumbing. | Official VS Code binary, semantic search, billing, and cloud inference remain proprietary. |
+| Supports Next Edit Suggestions, inline `Ctrl+I`/`Cmd+I` chat, and multi-harness routing (`Claude`, `Codex`). | Extension-level confirmation dialogs lack `Landlock`/`Seatbelt`/microVM or `Cedar` sandboxing. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Build a pure-Rust Ask/Edit/Agent loop inside `srx-agent` wired directly to `srx-index` LSP and `ast-grep-core`. | Relying on proprietary Copilot cloud inference locks teams into seat billing and cloud telemetry. |
+| Pair local-first routing (`srx-llm`: `mistral.rs`, `Candle`, `mlx-lm`, `Ollama`) with KV-cache prefix stability. | Dialog-only auto-approve prompts invite prompt-injection escapes inside unsandboxed terminals. |
+| Confine every `MCP` server (`.vscode/mcp.json`-style) inside `srx-sandbox` under single-hop `AgentPolicyGate`. | Tracking an archived standalone repo freezes features unless upstreamed into monolithic `microsoft/vscode`. |
+| Add blind holdout `srx-oracle` verification alongside automatic linter/compiler self-correction loops. | Per-window `Electron` memory bloat starves local builds, Docker stacks, and local LLM RAM. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Recreate the unified Ask/Edit/Agent loop and automatic diagnostic self-correction inside pure-Rust `srx-agent` with `srx-verify` Tier 0 (`<200 ms`).
+* **WO (Weaknesses + Opportunities):** Eliminate `Electron`/`Node.js` overhead and proprietary cloud coupling using `srx-llm` local inference and optional BYOK keys.
+* **ST (Strengths + Threats):** Keep `.vscode/mcp.json`-style transparency while upgrading dialog-only prompts to `Cedar` + `Tier2OsSandbox` confinement.
+* **WT (Weaknesses + Threats):** Never couple core agent execution to archived extension repos, closed IDE binaries, or unsandboxed extension hosts.
+
+## Competitive Positioning and TCO
+
+| Dimension | VS Code Copilot (`v0.43.0`, archived) | Direct Rivals (`cursor` / `jetbrains-air`) | Sharbh (`srx-agent` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` client (archived); Copilot cloud seat billing and official VS Code proprietary. | `cursor`: seat + usage tiers. `air`: JetBrains `2026.3` + BYO/credits. | `MIT` pure-Rust core; zero seat fee with local `srx-llm` or BYOK. |
+| **Idle Footprint** | `Electron` + extension-host RSS `unmeasured` inside Sharbh CI. | `cursor`: Electron. `air`: JVM IntelliJ Platform. | `<50 MB` idle `srxd` + zero `Electron`/`Node.js` extension host. |
+| **Offline / Air-Gap** | Cloud-bound Copilot inference, semantic search, and telemetry. | `cursor`: cloud-bound. `air`: BYO local ACP possible. | 100% air-gapped local inference + `srx-index` + `ast-grep-core`. |
+| **Extensibility** | `.vscode/mcp.json`, `.github/copilot-instructions.md`, VS Code extensions. | `.cursor/` rules or `ACP` + `MCP`. | `.agents/` rules, `SKILL.md`, `MCP`, `ACP` v2, and `WASI 0.3`. |
+| **Governance / License** | Client `MIT` (archived `2026-05-20`); VS Code binary & cloud proprietary. | Proprietary closed-source products. | `MIT` core repo with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **VS Code Power User** | Run Ask/Edit/Agent loops with automatic compiler/lint repair and `MCP` tools. | Dialog-only approvals, cloud lock-in, and heavy per-window `Electron` RAM. | Low: `.vscode/mcp.json` and `.github/copilot-instructions.md` migrate cleanly. | Native `srx-agent` + `srx-index` LSP + Tier 0 `<200 ms` self-repair. |
+| **Multi-Harness Developer** | Switch cleanly between `Copilot`, `Claude`, and `Codex` inside one workspace. | Standalone extension archived; core code folded into monolithic `microsoft/vscode`. | Low: `MCP` servers and open instructions transfer across ADEs. | Vendor-neutral `srx-agent` + optional `ACP` v2 escape hatches. |
+| **Security-Conscious Org** | Audit prompt construction and enforce hard OS sandboxes around agent terminals. | Unsandboxed extension host relies on UI dialogs rather than kernel jails. | Medium: enterprise Copilot seat contracts and telemetry policies. | Open `MIT` Rust core + `Cedar` + `Landlock`/`Seatbelt`/microVM. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in VS Code Copilot | Current Mitigation (`v0.43.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Untrusted `.vscode/mcp.json` registers rogue local `stdio` or HTTP MCP server. | Workspace UI confirmation prompts. | Fail-closed repo trust gate + pinned absolute binary paths in `srx-mcp`. |
+| **Tampering** | Prompt injection in repo or MCP output approves unintended terminal edits. | Extension-level UI auto-approve confirmation dialogs. | Enforce `Cedar` deny-wins policies + `TrustRank::ToolOutput` taint rules. |
+| **Repudiation** | Multi-step autonomous edits run across terminal/files with fragmented logs. | Editor history and cloud telemetry hooks. | Hash-chained `srx-audit` WAL binding prompts, tool spans, and diffs. |
+| **Information Disclosure** | Repo snippets and prompts upload to proprietary Copilot cloud endpoints. | Enterprise policy toggles; cloud inference remains default. | Default `AirgapLocal` routing via `srx-llm` + secret-redacting egress proxy. |
+| **Denial of Service** | Diagnostic self-correction loops spin infinitely on flaky tests or lint errors. | Manual user stop inside chat panel. | Five hard `srx-flow` circuit breakers cap retries, tokens, spend, and time. |
+| **Elevation of Privilege** | Child terminal command executes with full unsandboxed extension-host UID. | UI dialog confirmation only; zero OS sandbox boundary. | Mandatory `Tier2OsSandbox` (`Landlock`/`Seatbelt`) or `Tier1MicroVm` jail. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Archived repo freezes standalone updates** | Medium | High | Security/spec fixes diverge from `microsoft/vscode`. | GitHub `ARCHIVED` status (`2026-05-20`). | Track `microsoft/vscode` only; keep Sharbh independent in pure Rust. |
+| **Dialog-only approval bypassed by prompt fatigue** | Critical | High | User clicks approve on malicious shell or MCP call. | Unexpected write outside repo or egress alert. | Replace dialogs with `Cedar` + `srx-sandbox` fail-closed confinement. |
+| **Self-correction loop burns quota on flaky test** | Medium | High | Repeated patch-test retries exhaust API allowance. | Retry counter spike inside Agent panel. | Trip `srx-flow` retry/dollar circuit breaker and escalate cleanly. |
+| **Per-window `Electron` bloat exhausts laptop RAM** | Medium | High | Slow builds and sluggish editor typing on multi-repo work. | High OS memory pressure across renderer PIDs. | Replace `Electron` with native `gpui` desktop and `<50 MB` `srxd`. |
+| **Untrusted `.vscode/mcp.json` runs hostile binary** | Critical | Medium | Arbitrary host execution on opening cloned workspace. | Repo trust check blocking unapproved MCP server. | Quarantine repo config; spawn approved servers strictly in sandbox. |
+| **Cloud outage halts core coding assistance** | Medium | Medium | Loss of Ask/Edit/Agent turns during service disruption. | HTTP `5xx` / timeout errors from Copilot API. | Fall back seamlessly to local `srx-llm` weights (`mistral.rs`/`llama-server`). |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
