@@ -7,8 +7,8 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 459 (7 manual source-level audits + 452 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 194 | `Foundation`: 60 | `Interop`: 158 | `Disqualified`: 47
+* **Total Tool Dossiers:** 460 (7 manual source-level audits + 453 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 195 | `Foundation`: 60 | `Interop`: 158 | `Disqualified`: 47
 * **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 11 ADRs | 20 feature docs (16 subsystem) | 144 papers
 <!-- srx:sync:end:design_index_stats -->
@@ -171,6 +171,7 @@
 | CLI Agent Orchestrator (CAO) | [aws-cao](./aws-cao/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Worktree ADE Cluster (107 repos) | [worktree-ades](./worktree-ades/README.md) | Mixed *(grouped cluster)* | **Supersede** |
 | Fleet Swarms & Loops Cluster (114 repos) | [fleet-swarms](./fleet-swarms/README.md) | Mixed *(grouped cluster)* | **Supersede** |
+| MyAgents | [myagents](./myagents/README.md) | Open-source, **Apache-2.0** *(since v0.6.0)* | **Supersede** |
 | OpenChamber | [openchamber](./openchamber/README.md) | Open-source, **MIT** | **Supersede** |
 | Nimbalyst | [nimbalyst](./nimbalyst/README.md) | Open-source, **MIT** | **Supersede** |
 | Emdash | [emdash](./emdash/README.md) | Open-source, **Apache-2.0** | **Supersede** |
