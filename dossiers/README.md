@@ -193,6 +193,9 @@
 | Bernstein | [bernstein](./bernstein/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Berd | [berd](./berd/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Moltis | [moltis](./moltis/README.md) | Open-source, **MIT** | **Supersede** |
+| OpenBitFun | [openbitfun](./openbitfun/README.md) | Open-source, **MIT** | **Supersede** |
+| 5ire | [5ire](./5ire/README.md) | Source-available, **Modified Apache-2.0** | **Disqualified** |
+| CodeMachine CLI | [codemachine](./codemachine/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -267,6 +270,8 @@
 | MiMo Code | [mimo-code](./mimo-code/README.md) | Open-source, **MIT** *(+ `USE_RESTRICTIONS.md`)* | **Supersede** |
 | Trae Agent | [trae-agent](./trae-agent/README.md) | Open-source, **MIT** | **Supersede** |
 | AutoCodeRover | [auto-code-rover](./auto-code-rover/README.md) | Source-available, **SONAR Source-Available v1.0** | **Disqualified** |
+| Kode CLI | [kode-cli](./kode-cli/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Nanocoder | [nanocoder](./nanocoder/README.md) | Open-source, **MIT** *(GitHub SPDX `NOASSERTION`)* | **Supersede** |
 
 ### 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 
@@ -343,6 +348,8 @@
 | Plannotator | [plannotator](./plannotator/README.md) | Open-source, **MIT** | **Supersede** |
 | dsh-super-agent | [dsh-super-agent](./dsh-super-agent/README.md) | Open-source, **MIT** | **Supersede** |
 | Copyleft Audit & Design Cluster (14 repos) | [copyleft-audit-tools](./copyleft-audit-tools/README.md) | **AGPL-3.0 / Custom / CC-BY-4.0 / CC-BY-SA / Archived** | **Disqualified** |
+| CyberGym | [cybergym](./cybergym/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| ARTEMIS (Stanford Trinity) | [artemis](./artemis/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 
@@ -378,6 +385,7 @@
 | Planning Harnesses Cluster (20 repos) | [planning-harnesses](./planning-harnesses/README.md) | Mixed *(grouped cluster)* | **Supersede** |
 | Skill & Template Catalogs Cluster (9 repos) | [skill-catalogs](./skill-catalogs/README.md) | Mixed *(grouped cluster)* | **Interop** |
 | LeanCTX | [lean-ctx](./lean-ctx/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Claude Plugins Official | [claude-plugins-official](./claude-plugins-official/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 8A. Local LLM Inference Engines
 

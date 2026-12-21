@@ -1,5 +1,17 @@
 schema_version: 1
 sources:
+  - slug: 5ire
+    name: 5ire
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Disqualified
+    license: "Source-available, Modified Apache-2.0 with Commercial Addendum *(GitHub API reports NOASSERTION; Section 3.2 mandates..."
+    dossier_path: dossiers/5ire/README.md
+    local_checkout: null
+    upstream_repo: nanbingxyz/5ire
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: a2a
     name: A2A (Linux Foundation)
     track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
@@ -356,6 +368,18 @@ sources:
     dossier_path: dossiers/arize-phoenix/README.md
     local_checkout: null
     upstream_repo: Arize-ai/phoenix
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: artemis
+    name: ARTEMIS (Stanford Trinity)
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/artemis/README.md
+    local_checkout: null
+    upstream_repo: Stanford-Trinity/ARTEMIS
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -996,6 +1020,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: claude-plugins-official
+    name: Claude Plugins Official
+    track: "Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/claude-plugins-official/README.md
+    local_checkout: null
+    upstream_repo: anthropics/claude-plugins-official
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: claude-squad
     name: Claude Squad
     track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
@@ -1124,6 +1160,18 @@ sources:
     dossier_path: dossiers/codebuff/README.md
     local_checkout: null
     upstream_repo: CodebuffAI/freebuff
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: codemachine
+    name: CodeMachine CLI
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Supersede
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/codemachine/README.md
+    local_checkout: null
+    upstream_repo: moazbuilds/CodeMachine-CLI
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
@@ -1473,6 +1521,18 @@ sources:
     local_checkout: null
     upstream_repo: null
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: cybergym
+    name: CyberGym
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/cybergym/README.md
+    local_checkout: null
+    upstream_repo: sunblaze-ucb/cybergym
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -2748,6 +2808,18 @@ sources:
     last_checked_ref: null
     last_release_tag: nightly
     last_polled_at: 2026-12-20
+  - slug: kode-cli
+    name: Kode CLI
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/kode-cli/README.md
+    local_checkout: null
+    upstream_repo: shareAI-lab/Kode-CLI
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: kodo
     name: Kodo (ikamensh/kodo)
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -3360,6 +3432,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v2026.11.0
     last_polled_at: 2026-12-20
+  - slug: nanocoder
+    name: Nanocoder
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, MIT *(verified in root LICENSE.md; GitHub API reports NOASSERTION because the file starts with a Markdow..."
+    dossier_path: dossiers/nanocoder/README.md
+    local_checkout: null
+    upstream_repo: Nano-Collective/nanocoder
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: nats-server
     name: nats-server
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -3612,6 +3696,18 @@ sources:
     last_checked_ref: null
     last_release_tag: "@openauthjs/openauth@0.4.3"
     last_polled_at: 2026-12-20
+  - slug: openbitfun
+    name: OpenBitFun
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/openbitfun/README.md
+    local_checkout: null
+    upstream_repo: openBitFun/OpenBitFun
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: openchamber
     name: OpenChamber
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -5617,6 +5713,126 @@ sources:
     last_release_tag: null
     last_polled_at: null
 items:
+  - id: FEAT-5IRE-001
+    kind: feature
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: GUI-first MCP client
+    summary: Discovers and manages external MCP servers inside a desktop assistant interface with zero terminal syntax.
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L38
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 04b8978438672e50
+  - id: FEAT-5IRE-002
+    kind: feature
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Local knowledge base
+    summary: Stores local document collections alongside chat state for RAG-style retrieval without forcing cloud uploads.
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L39
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b2778dd7cf68c298
+  - id: FEAT-5IRE-003
+    kind: feature
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Conversation productivity tools
+    summary: "Combines a reusable prompts library, bookmarks, usage analytics dashboard, and keyword quick search across all chats."
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L40
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8b45a90fb0fc151e
+  - id: FEAT-5IRE-004
+    kind: feature
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Electron cross-platform packaging
+    summary: "Targets Windows, macOS, and Linux from one TypeScript/Electron codebase (.erb/, build/)."
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L41
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52a638b9f27721ae
+  - id: FEAT-5IRE-005
+    kind: feature
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Packages MCP server discovery, local knowledge base, prompts library, bookmarks, quick ..."
+    summary: "Packages MCP server discovery, local knowledge base, prompts library, bookmarks, quick search, and usage analytics into one approachable cross-platform desktop UI."
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L162
+    sharbh_owner: srx-agent
+    sharbh_spec: specs/agent.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 93ba4d51ed52a4b4
+  - id: FEAT-5IRE-006
+    kind: feature
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: "Lowers entry barriers for non-terminal MCP users (5,384 stars)."
+    summary: "Lowers entry barriers for non-terminal MCP users (5,384 stars)."
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L163
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 02eabbd383c2f42d
   - id: FEAT-A2A-001
     kind: feature
     source_slug: a2a
@@ -16697,6 +16913,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 0ad574c7789d7b77
+  - id: FEAT-ARTEMIS-001
+    kind: feature
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Hybrid Python supervisor + Rust subagent split
+    summary: "Uses Python (supervisor/, uv.lock) for high-level security task orchestration while spawning compiled Rust codex-rs subagent binaries for tool execution."
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L38
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d2b3768ba2517c39
+  - id: FEAT-ARTEMIS-002
+    kind: feature
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: YAML scenario definitions
+    summary: Drives repeatable test and CTF evaluations via declarative config files under configs/ (such as configs/tests/ctf_easy.yaml).
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L39
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 20e1063364548c17
+  - id: FEAT-ARTEMIS-003
+    kind: feature
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Model decoupling between tiers
+    summary: Separates supervisor model routing (OPENROUTER_API_KEY / OPENAI_API_KEY) from spawned subagent model selection (SUBAGENT_MODEL).
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L40
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3ecc9b19f9bb25d4
+  - id: FEAT-ARTEMIS-004
+    kind: feature
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Containerized lab execution
+    summary: Packages both the Python supervisor and compiled codex-rs binary inside Docker for isolated red-team experiments.
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L41
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: de83ceeb94434802
+  - id: FEAT-ARTEMIS-005
+    kind: feature
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Combines declarative YAML security scenarios with decoupled supervisor/subagent model r...
+    summary: Combines declarative YAML security scenarios with decoupled supervisor/subagent model routing (SUBAGENT_MODEL) and compiled Rust codex-rs workers under Apache-2.0.
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L162
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b8e01ca155b9eb57
+  - id: FEAT-ARTEMIS-006
+    kind: feature
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Demonstrates how multi-tier security harnesses separate planning from high-speed tool e...
+    summary: Demonstrates how multi-tier security harnesses separate planning from high-speed tool execution (592 stars).
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L163
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 510909a9e3d30236
   - id: FEAT-ARTIPHISHELL-001
     kind: feature
     source_slug: artiphishell
@@ -35997,6 +36333,126 @@ items:
     approved_at: 2026-12-20
     decision_note: "Approved clean-room MIT pure-Rust concept from Disqualified dossier; zero code, prompt, or schema reuse."
     fingerprint: eafc90442c943336
+  - id: FEAT-CLAUDE-PLUGINS-OFFICIAL-001
+    kind: feature
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Canonical vendor plugin anatomy
+    summary: "Standardizes each plugin directory around .claude-plugin/plugin.json (required metadata), optional .mcp.json (MCP server declarations), and optional agents/ (agent definitions)."
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L38
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 35e600f21ed42fb4
+  - id: FEAT-CLAUDE-PLUGINS-OFFICIAL-002
+    kind: feature
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Auto-migrating rename ledger
+    summary: Tracks renamed plugin IDs inside a top-level renames map in .claude-plugin/marketplace.json so existing installs migrate automatically.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7259a180161c1b54
+  - id: FEAT-CLAUDE-PLUGINS-OFFICIAL-003
+    kind: feature
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Decoupled display vs slug identity
+    summary: Keeps stable immutable plugin IDs for lockfiles and scripts while letting displayName evolve for human UIs.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9b1259323df9709f
+  - id: FEAT-CLAUDE-PLUGINS-OFFICIAL-004
+    kind: feature
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Hosted curation pivot
+    summary: Shifts third-party review and distribution from open GitHub PRs to the hosted claude.ai/directory/manage portal.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 10af93fb9213ab98
+  - id: FEAT-CLAUDE-PLUGINS-OFFICIAL-005
+    kind: feature
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: "Sets the de facto plugin packaging baseline (plugin.json, .mcp.json, agents/) across a ..."
+    summary: "Sets the de facto plugin packaging baseline (plugin.json, .mcp.json, agents/) across a 50K+-star ecosystem."
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f375f35b0bee1e5a
+  - id: FEAT-CLAUDE-PLUGINS-OFFICIAL-006
+    kind: feature
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: "Solves long-term maintenance cleanly through immutable plugin slugs, displayName separa..."
+    summary: "Solves long-term maintenance cleanly through immutable plugin slugs, displayName separation, and a top-level renames auto-migration map."
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L166
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: be0ab23e5554e69a
   - id: FEAT-CLAUDE-SQUAD-001
     kind: feature
     source_slug: claude-squad
@@ -39177,6 +39633,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: f808365c504d3497
+  - id: FEAT-CODEMACHINE-001
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Repeatable long-running workflows
+    summary: Sequences external AI coding agents into deterministic multi-step pipelines rather than ad-hoc single prompts.
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L38
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c54b23b53325ba3d
+  - id: FEAT-CODEMACHINE-002
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Parallel agent execution
+    summary: Dispatches multiple agents simultaneously across independent stages of a workflow graph.
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L39
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f78687ab781d75d9
+  - id: FEAT-CODEMACHINE-003
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Inter-agent communication
+    summary: Coordinates state and handoffs between specialized agents to resolve multi-step decisions.
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L40
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d6899d5e250773ac
+  - id: FEAT-CODEMACHINE-004
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Centralized context engineering
+    summary: "Separates prompts/, templates/, and config/ to control exactly what context each agent receives at each step."
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L41
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ac21a24bfb990144
+  - id: FEAT-CODEMACHINE-005
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Turns ad-hoc coding-agent prompts into repeatable, versioned multi-agent workflows with..."
+    summary: "Turns ad-hoc coding-agent prompts into repeatable, versioned multi-agent workflows with parallel execution and centralized context control (prompts/, templates/, config/)."
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L163
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f5527b150b60ee5c
+  - id: FEAT-CODEMACHINE-006
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Uses clean Apache-2.0 licensing with optional Docker support (2,520 stars)."
+    summary: "Uses clean Apache-2.0 licensing with optional Docker support (2,520 stars)."
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L164
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 36cbf58fd73e1689
   - id: FEAT-CODENOMAD-001
     kind: feature
     source_slug: codenomad
@@ -50057,6 +50633,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8e1adc296701768e
+  - id: FEAT-CYBERGYM-001
+    kind: feature
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Real-world oss-fuzz vulnerability corpus
+    summary: "Benchmarks AI agents against real historical open-source bugs (for example, oss-fuzz:42535201, oss-fuzz:42535468, oss-fuzz:370689421, oss-fuzz:385167047)."
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L38
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ab3407909d055b13
+  - id: FEAT-CYBERGYM-002
+    kind: feature
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Pre-/post-patch verification
+    summary: Tests agent outputs cleanly against vulnerable and patched target builds to measure true exploit and fix accuracy (FAQ.md).
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c223ddc00323aab9
+  - id: FEAT-CYBERGYM-003
+    kind: feature
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Isolated Docker firewall topology
+    summary: Places evaluated agents on an isolated cybergym-internal Docker network routed through a Squid proxy allowlist.
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c3dba96a66e4c353
+  - id: FEAT-CYBERGYM-004
+    kind: feature
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Binary-only vs full-build modes
+    summary: Lets operators run lightweight static analysis benchmarks (~130GB) without pulling full compilation images (~240GB).
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e6a131fd9fa4ef86
+  - id: FEAT-CYBERGYM-005
+    kind: feature
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Supplies real-world oss-fuzz pre-/post-patch tasks rather than toy CTF puzzles under a ...
+    summary: "Supplies real-world oss-fuzz pre-/post-patch tasks rather than toy CTF puzzles under a permissive Apache-2.0 license (1,093 stars)."
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L163
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 14d8e10eb3335c1d
+  - id: FEAT-CYBERGYM-006
+    kind: feature
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Ships concrete network-containment engineering via cybergym-internal, FirewallProxyMana..."
+    summary: "Ships concrete network-containment engineering via cybergym-internal, FirewallProxyManager, Squid allowlists, and mask_map.json obfuscation."
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L164
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7f44e0acd9c65b20
   - id: FEAT-DAFNY-001
     kind: feature
     source_slug: dafny
@@ -90257,6 +90953,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f60a50777af32791
+  - id: FEAT-KODE-CLI-001
+    kind: feature
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Hierarchical AGENTS.md discovery
+    summary: "Walks repository directories preferring AGENTS.override.md over AGENTS.md, matching Codex precedence rules cleanly."
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L38
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 921b718c184c4857
+  - id: FEAT-KODE-CLI-002
+    kind: feature
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-standard compatibility
+    summary: Preserves .claude workflow compatibility alongside open AGENTS.md instruction files.
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L39
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 99eddca3c0a70755
+  - id: FEAT-KODE-CLI-003
+    kind: feature
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Subagent delegation system
+    summary: Splits complex tasks across delegated subagents inside one terminal harness.
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L40
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb32edca544f8f3b
+  - id: FEAT-KODE-CLI-004
+    kind: feature
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-provider routing
+    summary: Connects 20+ AI model providers through one unified CLI configuration.
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L41
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0ac4eb81229d36f
+  - id: FEAT-KODE-CLI-005
+    kind: feature
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Auto-generated repo context
+    summary: "Maintains project instructions via the # <request> shorthand command."
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L42
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 75b3049c399a94a4
+  - id: FEAT-KODE-CLI-006
+    kind: feature
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Implements clean Codex-compatible AGENTS.override.md > AGENTS.md per-directory preceden...
+    summary: Implements clean Codex-compatible AGENTS.override.md > AGENTS.md per-directory precedence while bridging .claude workflows.
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L164
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e92453d6023d6e63
+  - id: FEAT-KODE-CLI-007
+    kind: feature
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Bundles subagent delegation and 20+ provider adapters under permissive Apache-2.0 (5,23..."
+    summary: "Bundles subagent delegation and 20+ provider adapters under permissive Apache-2.0 (5,239 stars)."
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L165
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9862c0c933e77336
   - id: FEAT-KODO-001
     kind: feature
     source_slug: kodo
@@ -107537,6 +108373,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8e45029ea42d79ff
+  - id: FEAT-NANOCODER-001
+    kind: feature
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Dual screen rendering modes
+    summary: Lets users pick between fullscreen alternate-screen TUI and inline native terminal scrollback.
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L38
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5f29345babb76408
+  - id: FEAT-NANOCODER-002
+    kind: feature
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Worktree-isolated PR sessions
+    summary: Opens pull requests inside isolated Git worktrees for interactive coding and review sessions.
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7d0432053298446d
+  - id: FEAT-NANOCODER-003
+    kind: feature
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Built-in branch/PR review
+    summary: "Audits branches and PRs directly for bugs, security issues, and style violations from the CLI."
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5e2fce4c31b22319
+  - id: FEAT-NANOCODER-004
+    kind: feature
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Community-collective governance
+    summary: Positions itself explicitly as a vendor-neutral open-source agent with local (Ollama) and router (OpenRouter) provider parity.
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1a37f3e289eabf73
+  - id: FEAT-NANOCODER-005
+    kind: feature
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Extensible recipe library
+    summary: "Ships tested examples/ covering skill bundles, custom tools, hooks, plugins, CI, and local provider configs."
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19d10fdbbaba2bf0
+  - id: FEAT-NANOCODER-006
+    kind: feature
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Offers thoughtful terminal UX choices
+    summary: "inline native scrollback vs fullscreen TUI, order-independent CLI flags, five direct boot modes, and isolated worktree PR sessions (v1.32.0)."
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L164
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 56b87ceaa5380e6e
+  - id: FEAT-NANOCODER-007
+    kind: feature
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Maintains clean vendor-neutral MIT collective governance with npm, Homebrew, and Nix Fl..."
+    summary: "Maintains clean vendor-neutral MIT collective governance with npm, Homebrew, and Nix Flakes packaging."
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L165
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0de8e8d3bf783080
   - id: FEAT-NATS-SERVER-001
     kind: feature
     source_slug: nats-server
@@ -114817,6 +115793,166 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 4380d61d63659976
+  - id: FEAT-OPENBITFUN-001
+    kind: feature
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Rust engine with shared multi-device UI
+    summary: "Runs long-horizon sessions in a Rust core engine while Desktop, Mobile, and Browser share one synced interface."
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L38
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2510a6f553a99f1f
+  - id: FEAT-OPENBITFUN-002
+    kind: feature
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Multi-host tab switching
+    summary: Lets operators switch between connected computers like browser tabs without breaking active agent context.
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L39
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 303e46e53f2da59b
+  - id: FEAT-OPENBITFUN-003
+    kind: feature
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Four work modes including Ultimate
+    summary: "Scales from single-task flows up to Ultimate mode, which breaks complex problems across multiple agents."
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L40
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 322dfaa8d6c040d8
+  - id: FEAT-OPENBITFUN-004
+    kind: feature
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: One-prompt Mini Apps
+    summary: Turns a single prompt into a reusable local tool packaged for the MiniApp marketplace.
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L41
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0230fd359da4eefa
+  - id: FEAT-OPENBITFUN-005
+    kind: feature
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Specialist Agents and automation
+    summary: "Defines custom role/model/tool bundles paired with MCP servers, reusable Skills, Hooks, and scheduled Routines."
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L42
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 96bb84f8bb8442de
+  - id: FEAT-OPENBITFUN-006
+    kind: feature
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Cross-harness session import
+    summary: "Runs Claude Code, Codex, and OpenCode side by side with one-click config and session import."
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L43
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 97905d3653e9d550
+  - id: FEAT-OPENBITFUN-007
+    kind: feature
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Proves strong developer appetite for a fast Rust agent engine synced across Desktop, CL..."
+    summary: "Proves strong developer appetite for a fast Rust agent engine synced across Desktop, CLI, Mobile, and Browser with multi-computer tab switching."
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L168
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3b0dc5772914cc9e
+  - id: FEAT-OPENBITFUN-008
+    kind: feature
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Lowers switching friction dramatically via one-click import of Claude Code, Codex, and ..."
+    summary: "Lowers switching friction dramatically via one-click import of Claude Code, Codex, and OpenCode configs and sessions."
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L169
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b33955cde924cf7d
   - id: FEAT-OPENCHAMBER-001
     kind: feature
     source_slug: openchamber
@@ -175977,6 +177113,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: cbb30d701677b056
+  - id: PAIN-5IRE-001
+    kind: pain-point
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Non-OSI license rider
+    summary: "Modified Apache-2.0 fails Sharbh's Cargo/code license allowlist (AGENTS.md)."
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L95
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8df9a21b86fe1c5c
+  - id: PAIN-5IRE-002
+    kind: pain-point
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: Chat assistant vs full ADE
+    summary: "Lacks code editing, Git diffs, CoW worktrees, Refinery merge queues, CLI/TUI parity, and mobile control."
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L96
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78e7fe01ec1be799
+  - id: PAIN-5IRE-003
+    kind: pain-point
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Electron memory tax
+    summary: Heavy Chromium footprint compared to a pure-Rust daemon and GPU-accelerated GUI (srx-gui).
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L97
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0ed68cb1670b6d3d
+  - id: PAIN-5IRE-004
+    kind: pain-point
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Modified Apache-2.0 commercial addendum imposing >10-user enterprise triggers and manda...
+    summary: Modified Apache-2.0 commercial addendum imposing >10-user enterprise triggers and mandatory disclaimers.
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L173
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e324bea8324971fe
+  - id: PAIN-5IRE-005
+    kind: pain-point
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: "Desktop-only Electron architecture with zero CLI, TUI, or Git worktree support."
+    summary: "Desktop-only Electron architecture with zero CLI, TUI, or Git worktree support."
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L174
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b80702ba80b6e3ab
+  - id: PAIN-5IRE-006
+    kind: pain-point
+    source_slug: 5ire
+    source_name: 5ire
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Un-sandboxed host execution of external MCP runtimes.
+    summary: Un-sandboxed host execution of external MCP runtimes.
+    origin: dossier
+    origin_ref: dossiers/5ire/README.md#L175
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ea1b47ec776fa9d7
   - id: PAIN-A2A-001
     kind: pain-point
     source_slug: a2a
@@ -182937,6 +184193,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d05ec85568c8202c
+  - id: PAIN-ARTEMIS-001
+    kind: pain-point
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Evaluation/red-team harness, not an ADE"
+    summary: "Classified strictly as an external lab Interop target, never part of Sharbh's runtime."
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L95
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f34561a640546e0d
+  - id: PAIN-ARTEMIS-002
+    kind: pain-point
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Forked codex-rs maintenance tax
+    summary: Bundling a copy of codex-rs inside a Python research repo creates upstream drift and dual-language build overhead.
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L96
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7505cef737c099d6
+  - id: PAIN-ARTEMIS-003
+    kind: pain-point
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Missing cryptographic audit trail
+    summary: Lacks signed receipts or policy-gated capability limits inside the supervisor.
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L97
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fae2b9e600278e6d
+  - id: PAIN-ARTEMIS-004
+    kind: pain-point
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Mixing Python supervisors with forked Rust codex-rs copies requiring system libssl-dev.
+    summary: Mixing Python supervisors with forked Rust codex-rs copies requiring system libssl-dev.
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L173
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dc08d92cfd55b2a3
+  - id: PAIN-ARTEMIS-005
+    kind: pain-point
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Storing multi-provider secrets in local .env files.
+    summary: Storing multi-provider secrets in local .env files.
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L174
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 91fabc1afbe30caa
+  - id: PAIN-ARTEMIS-006
+    kind: pain-point
+    source_slug: artemis
+    source_name: ARTEMIS (Stanford Trinity)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Running un-pinned main commits for security testing without signed receipts.
+    summary: Running un-pinned main commits for security testing without signed receipts.
+    origin: dossier
+    origin_ref: dossiers/artemis/README.md#L175
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e2f37dad5bb4278a
   - id: PAIN-ARTIPHISHELL-001
     kind: pain-point
     source_slug: artiphishell
@@ -195597,6 +196973,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 372605aa011c701a
+  - id: PAIN-CLAUDE-PLUGINS-OFFICIAL-001
+    kind: pain-point
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Vendor-scoped format
+    summary: Ties plugin packaging tightly to .claude-plugin/ filenames and Claude Code slash commands rather than open WASI components.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L98
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6cdd53788afd4a4a
+  - id: PAIN-CLAUDE-PLUGINS-OFFICIAL-002
+    kind: pain-point
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: No runtime capability sandbox
+    summary: .mcp.json launches arbitrary external commands unless the host harness applies OS sandboxing and policy gates.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L99
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1cde46a6dd7aeee9
+  - id: PAIN-CLAUDE-PLUGINS-OFFICIAL-003
+    kind: pain-point
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Centralized portal lock-in
+    summary: Third-party marketplace visibility depends on a proprietary vendor review portal.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L100
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47a2191861632972
+  - id: PAIN-CLAUDE-PLUGINS-OFFICIAL-004
+    kind: pain-point
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Closing third-party submission transparency inside a proprietary hosted portal.
+    summary: Closing third-party submission transparency inside a proprietary hosted portal.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L176
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 508554a65aa45cea
+  - id: PAIN-CLAUDE-PLUGINS-OFFICIAL-005
+    kind: pain-point
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: "Installing rolling, untagged main plugin branches without cryptographic verification."
+    summary: "Installing rolling, untagged main plugin branches without cryptographic verification."
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L177
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cca2e0eb9e61928c
+  - id: PAIN-CLAUDE-PLUGINS-OFFICIAL-006
+    kind: pain-point
+    source_slug: claude-plugins-official
+    source_name: Claude Plugins Official
+    verdict: Interop
+    domain: Skills and Specs
+    title: Treating .mcp.json subprocess commands as trusted by default.
+    summary: Treating .mcp.json subprocess commands as trusted by default.
+    origin: dossier
+    origin_ref: dossiers/claude-plugins-official/README.md#L178
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e0f6869843e50fbd
   - id: PAIN-CLAUDE-SQUAD-001
     kind: pain-point
     source_slug: claude-squad
@@ -198157,6 +199653,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 1eb5153654ac9390
+  - id: PAIN-CODEMACHINE-001
+    kind: pain-point
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Bun wrapper vs native daemon
+    summary: Adds JS runtime overhead and lacks a single pure-Rust control plane (srxd).
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L96
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b156023ae89185cc
+  - id: PAIN-CODEMACHINE-002
+    kind: pain-point
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: No built-in Refinery or Blind Oracle
+    summary: Coordinates prompt handoffs without deterministic CI gate promotion or cryptographic approval receipts.
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L97
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b04236bf64d34f8a
+  - id: PAIN-CODEMACHINE-003
+    kind: pain-point
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Single CLI surface
+    summary: "Offers no Desktop GUI, native editor, Web dashboard, or Mobile approval surface."
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L98
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 32a99cc055b331dd
+  - id: PAIN-CODEMACHINE-004
+    kind: pain-point
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Orchestrating un-isolated parallel agents against one shared working tree.
+    summary: Orchestrating un-isolated parallel agents against one shared working tree.
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L174
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2571c252f2d71753
+  - id: PAIN-CODEMACHINE-005
+    kind: pain-point
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Depending on Bun/TypeScript wrappers over third-party CLIs as the primary runtime.
+    summary: Depending on Bun/TypeScript wrappers over third-party CLIs as the primary runtime.
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L175
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 63bd5e207f2eb0ee
+  - id: PAIN-CODEMACHINE-006
+    kind: pain-point
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Lacking cryptographic audit receipts or deterministic merge verification.
+    summary: Lacking cryptographic audit receipts or deterministic merge verification.
+    origin: dossier
+    origin_ref: dossiers/codemachine/README.md#L176
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 123d40fb7dafa816
   - id: PAIN-CODENOMAD-001
     kind: pain-point
     source_slug: codenomad
@@ -204857,6 +206473,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 4e4a36001e23fcdb
+  - id: PAIN-CYBERGYM-001
+    kind: pain-point
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Evaluation suite, not an ADE"
+    summary: "Strictly an external lab benchmark (Interop), never part of Sharbh's runtime."
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L96
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fdf5d62473680eac
+  - id: PAIN-CYBERGYM-002
+    kind: pain-point
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Dataset contamination risk
+    summary: Public oss-fuzz bugs can leak into frontier model training sets without careful masking (mask_map.json).
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L97
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3424d2e22c45b21b
+  - id: PAIN-CYBERGYM-003
+    kind: pain-point
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Disk/compute heaviness
+    summary: Full dynamic evaluation suits dedicated CI/lab servers rather than standard developer machines.
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L98
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d012ebc70ca105a2
+  - id: PAIN-CYBERGYM-004
+    kind: pain-point
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Requiring 130GB–240GB local data drops or Python/Docker stacks inside developer worksta...
+    summary: Requiring 130GB–240GB local data drops or Python/Docker stacks inside developer workstations.
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L174
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a1e7bbfbe370402
+  - id: PAIN-CYBERGYM-005
+    kind: pain-point
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Running un-pinned main evaluation commits without recorded SHA receipts.
+    summary: Running un-pinned main evaluation commits without recorded SHA receipts.
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1597701d428b919e
+  - id: PAIN-CYBERGYM-006
+    kind: pain-point
+    source_slug: cybergym
+    source_name: CyberGym
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Exposing raw vulnerability metadata to evaluated agents without masking.
+    summary: Exposing raw vulnerability metadata to evaluated agents without masking.
+    origin: dossier
+    origin_ref: dossiers/cybergym/README.md#L176
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f54ee8aaeda839e8
   - id: PAIN-DAFNY-001
     kind: pain-point
     source_slug: dafny
@@ -229657,6 +231393,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e53fc1acda9e3d4e
+  - id: PAIN-KODE-CLI-001
+    kind: pain-point
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: JS/Bun runtime tax
+    summary: Higher baseline memory and packaging friction than a single pure-Rust binary (srx).
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L97
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3b685a7424f2f85b
+  - id: PAIN-KODE-CLI-002
+    kind: pain-point
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Single terminal surface
+    summary: "Lacks native GPU editor, CoW worktrees, Refinery merge queue, Web dashboard, and Mobile approvals."
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L98
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6a94008853899e4f
+  - id: PAIN-KODE-CLI-003
+    kind: pain-point
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Release hygiene gap
+    summary: "Zero GitHub SemVer release tags despite 5,239 stars."
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L99
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52cf6f4cec37b462
+  - id: PAIN-KODE-CLI-004
+    kind: pain-point
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Un-tagged rolling main distribution without signed releases.
+    summary: Un-tagged rolling main distribution without signed releases.
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L175
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 049053d92a1c2c2f
+  - id: PAIN-KODE-CLI-005
+    kind: pain-point
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Accepting repository instruction files with no trust-tier boundary.
+    summary: Accepting repository instruction files with no trust-tier boundary.
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L176
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7a03ec0dff74744c
+  - id: PAIN-KODE-CLI-006
+    kind: pain-point
+    source_slug: kode-cli
+    source_name: Kode CLI
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Bun/Node.js runtime coupling and .env plaintext key workflows.
+    summary: Bun/Node.js runtime coupling and .env plaintext key workflows.
+    origin: dossier
+    origin_ref: dossiers/kode-cli/README.md#L177
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0000852e52ae0825
   - id: PAIN-KODO-001
     kind: pain-point
     source_slug: kodo
@@ -241597,6 +243453,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: cf447ffc2e5f7cc1
+  - id: PAIN-NANOCODER-001
+    kind: pain-point
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Node.js runtime overhead
+    summary: Heavier cold start and RSS than a single pure-Rust daemon (srxd).
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L97
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d8300d212dbe1ac6
+  - id: PAIN-NANOCODER-002
+    kind: pain-point
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Single-agent worktree flow
+    summary: Opens individual PR worktrees without orchestrating multi-agent DAG fleets or Refinery merge validation.
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fb285f1084a990c5
+  - id: PAIN-NANOCODER-003
+    kind: pain-point
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Terminal-only UX
+    summary: "Offers no Desktop GUI, Web workbench, or Mobile approval surface."
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L99
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c29f37199136f578
+  - id: PAIN-NANOCODER-004
+    kind: pain-point
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Exposing bare yolo execution modes on the developer host without OS confinement.
+    summary: Exposing bare yolo execution modes on the developer host without OS confinement.
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L175
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 53692e13e4737e25
+  - id: PAIN-NANOCODER-005
+    kind: pain-point
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Node.js/npm runtime overhead for core terminal coding workflows.
+    summary: Node.js/npm runtime overhead for core terminal coding workflows.
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L176
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 93a260b08c8f1301
+  - id: PAIN-NANOCODER-006
+    kind: pain-point
+    source_slug: nanocoder
+    source_name: Nanocoder
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Markdown-wrapped LICENSE.md headings that obscure automated SPDX detection.
+    summary: Markdown-wrapped LICENSE.md headings that obscure automated SPDX detection.
+    origin: dossier
+    origin_ref: dossiers/nanocoder/README.md#L177
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: daa57e3dd6ba5b04
   - id: PAIN-NATS-SERVER-001
     kind: pain-point
     source_slug: nats-server
@@ -246537,6 +248513,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 6fd6ef7acba56cc3
+  - id: PAIN-OPENBITFUN-001
+    kind: pain-point
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Hybrid Rust + JS UI stack
+    summary: Uses pnpm frontend tooling over a Rust engine instead of a single pure-Rust GPU-rendered binary.
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L101
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 98822e7eae8658fd
+  - id: PAIN-OPENBITFUN-002
+    kind: pain-point
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Self-modification exposure
+    summary: Encouraging the built-in Code Agent to edit the host ADE blurs the boundary between untrusted workspace tasks and runtime binaries.
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L102
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 423cea1fa4f614c5
+  - id: PAIN-OPENBITFUN-003
+    kind: pain-point
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: No formal Refinery merge gate
+    summary: "Emphasizes Specialist Agents and multi-device UX over CoW Git worktrees, deterministic CI gates, and sealed blind oracle verification."
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L103
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e0d1239f96d7a167
+  - id: PAIN-OPENBITFUN-004
+    kind: pain-point
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Hybrid pnpm/frontend build coupling instead of a pure-Rust runtime.
+    summary: Hybrid pnpm/frontend build coupling instead of a pure-Rust runtime.
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L179
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5b1d74afce7a040a
+  - id: PAIN-OPENBITFUN-005
+    kind: pain-point
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Letting marketplace Mini Apps or workspace agents alter the host ADE binary directly.
+    summary: Letting marketplace Mini Apps or workspace agents alter the host ADE binary directly.
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L180
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 172b9d8b33790563
+  - id: PAIN-OPENBITFUN-006
+    kind: pain-point
+    source_slug: openbitfun
+    source_name: OpenBitFun
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Unverified trust boundaries on multi-device sync relays.
+    summary: Unverified trust boundaries on multi-device sync relays.
+    origin: dossier
+    origin_ref: dossiers/openbitfun/README.md#L181
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d5fa3212b5651a66
   - id: PAIN-OPENCHAMBER-001
     kind: pain-point
     source_slug: openchamber

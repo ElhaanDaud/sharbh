@@ -104,6 +104,8 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `letta-ai/letta-code` | [letta](./letta/README.md) | Official coding CLI sibling covered in `letta` dossier |
 | `gavrielc/nanoclaw` | [nanoclaw](./nanoclaw/README.md) | Transferred to `nanocoai/nanoclaw` (verified 2026-12-21) |
 | `anthropics/claude-code` | [claude-code](./claude-code/README.md) | Official Claude Code repo (dossier header tracks Apache-2.0 ACP wrapper) |
+| `GCWing/BitFun` | [openbitfun](./openbitfun/README.md) | Renamed to `openBitFun/OpenBitFun` (verified 2026-12-21) |
+| `anomalyco/opencode-sdk-js`, `anomalyco/opencode-sdk-go`, `anomalyco/opencode-sdk-python` | [opencode](./opencode/README.md) | Official OpenCode language SDK repositories |
 
 ---
 
@@ -140,6 +142,14 @@ Excluded noise repositories receive zero dossier prose and do not alter catalog 
 | `proliferate-ai/proliferate` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
 | `thefrederiksen/devthrottle` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
 | `arcadeai-labs/smithery-cli` | `GONE` | Repository returned HTTP 404 or was removed (live check 2026-12-21) |
+| `user-attachments/assets` | `NOISE` | GitHub attachment URL artifact parsed from awesome-list Markdown |
+| `sindresorhus/awesome` | `LIST` | Meta awesome-list manifesto badge link |
+| `zebbern/claude-code-guide` | `GUIDE` | Static guide repository, not an ADE runtime |
+| `wesammustafa/Claude-Code-Everything-You-Need-to-Know` | `GUIDE` | Reference guide repository, not an ADE runtime |
+| `luongnv89/claude-howto` | `GUIDE` | Tutorial guide repository, not an ADE runtime |
+| `LukeRenton/explore-claude-code` | `GUIDE` | Reference notes repository, not an ADE runtime |
+| `shareAI-lab/learn-claude-code` | `COURSE` | Educational walkthrough repository, not an ADE runtime |
+| `danielrosehill/Claude-Code-Repos-Index` | `LIST` | Curated repository index |
 
 ---
 
