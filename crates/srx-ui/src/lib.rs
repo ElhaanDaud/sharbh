@@ -11,6 +11,7 @@ pub mod security;
 pub mod shell;
 pub mod shm;
 pub mod state;
+pub mod workspace;
 
 pub use backend::{
     ACTIVE_TICK_HZ, GPU_RESET_TRIP_COUNT, GPU_RESET_WINDOW_SECS, GpuBackend, GpuCircuitBreaker,
@@ -39,4 +40,10 @@ pub use srx_kit::{
 pub use state::{
     SrxCapWriteReport, UiStateLoadOutcome, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
     save_ui_state_file,
+};
+pub use workspace::{
+    DEFAULT_EDITOR_PAGE_LINES, EditorDocument, FilePreviewKind, MAX_EDITOR_FILE_BYTES,
+    MAX_PREVIEW_FILE_BYTES, MAX_SCAN_DEPTH, MAX_WORKSPACE_FILES, WorkspaceExplorer,
+    WorkspaceFileEntry, WorkspacePreviewPayload, WorkspaceWorkbenchState, classify_extension,
+    is_protected_write_path, preview_confined, resolve_confined_path,
 };

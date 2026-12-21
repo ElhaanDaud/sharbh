@@ -14,12 +14,17 @@ fn print_help() {
     println!("srx-ui - Sharbh desktop and TV kiosk shell");
     println!("Usage:");
     println!(
+        "  srx-ui [--window] [--workspace <path>] [--state-dir <path>] [--theme <slug>] [--cvd-safe] [--kiosk-tv]"
+    );
+    println!(
         "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--cvd-safe] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
     );
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
     println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
-    println!("  srx-ui --window [--state-dir <path>] [--theme <slug>] [--cvd-safe] [--kiosk-tv]");
     println!("  srx-ui --version | --help");
+    println!(
+        "Note: opens the native GPUI window by default when built with --features gpui-native."
+    );
 }
 
 fn run() -> Result<(), String> {
@@ -30,6 +35,7 @@ fn run() -> Result<(), String> {
     let mut open_window = false;
     let mut as_json = false;
     let mut state_dir: Option<PathBuf> = None;
+    let mut workspace_root: Option<PathBuf> = None;
     let mut kiosk_tv = false;
     let mut frames: u64 = 1000;
     let mut cli_theme: Option<String> = None;
@@ -59,6 +65,13 @@ fn run() -> Result<(), String> {
                     return Err("missing value for --state-dir".to_owned());
                 };
                 state_dir = Some(PathBuf::from(raw));
+                i += 1;
+            }
+            "--workspace" => {
+                let Some(raw) = args.get(i + 1) else {
+                    return Err("missing value for --workspace".to_owned());
+                };
+                workspace_root = Some(PathBuf::from(raw));
                 i += 1;
             }
             "--frames" => {
@@ -116,24 +129,33 @@ fn run() -> Result<(), String> {
     let theme_id = resolved.selection.id;
     let resolved_cvd_safe = resolved.selection.cvd_safe;
 
-    if open_window {
-        #[cfg(feature = "gpui-native")]
-        {
-            return srx_ui::gpui_app::run_native_window(
-                state_dir,
-                kiosk_tv,
-                theme_id,
-                resolved_cvd_safe,
-            );
-        }
-        #[cfg(not(feature = "gpui-native"))]
-        {
-            let _ = (state_dir, kiosk_tv, theme_id, resolved_cvd_safe);
-            return Err(
-                "native window mode requires srx-ui built with --features gpui-native".to_owned(),
-            );
-        }
+    let explicit_headless = smoke_render || headless_bench || live_status;
+    #[cfg(feature = "gpui-native")]
+    if open_window || !explicit_headless {
+        let ws = workspace_root.or_else(|| std::env::current_dir().ok());
+        return srx_ui::gpui_app::run_native_window(
+            state_dir,
+            ws,
+            kiosk_tv,
+            theme_id,
+            resolved_cvd_safe,
+        );
     }
+    #[cfg(not(feature = "gpui-native"))]
+    if open_window {
+        let _ = (
+            state_dir,
+            workspace_root,
+            kiosk_tv,
+            theme_id,
+            resolved_cvd_safe,
+            explicit_headless,
+        );
+        return Err(
+            "native window mode requires srx-ui built with --features gpui-native".to_owned(),
+        );
+    }
+    let _ = (workspace_root, explicit_headless);
 
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);

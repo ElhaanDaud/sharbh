@@ -1048,3 +1048,207 @@ fn desktop_shell_parts_focus_ring_live_region_hc_border_and_kiosk_guards() {
         Err(SurfaceError::TvKioskReadOnly)
     );
 }
+
+#[test]
+fn workspace_explorer_filters_gitignore_symlinks_and_scores_fuzzy() {
+    use srx_ui::{FilePreviewKind, WorkspaceExplorer};
+
+    let dir = std::env::temp_dir().join(format!("srx-ui-ws-scan-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+    std::fs::create_dir_all(dir.join("target")).unwrap_or_else(|e| panic!("mkdir target: {e}"));
+    std::fs::create_dir_all(dir.join(".git")).unwrap_or_else(|e| panic!("mkdir .git: {e}"));
+    std::fs::write(dir.join(".gitignore"), "ignored.log\n").unwrap_or_else(|e| panic!("gi: {e}"));
+    std::fs::write(dir.join("src/main.rs"), "fn main() {}\n")
+        .unwrap_or_else(|e| panic!("main.rs: {e}"));
+    std::fs::write(dir.join("README.md"), "# Demo\n").unwrap_or_else(|e| panic!("README: {e}"));
+    std::fs::write(dir.join("ignored.log"), "secret\n").unwrap_or_else(|e| panic!("log: {e}"));
+    std::fs::write(dir.join(".env"), "KEY=1\n").unwrap_or_else(|e| panic!(".env: {e}"));
+    std::fs::write(dir.join("target/out.bin"), [0u8, 1, 2])
+        .unwrap_or_else(|e| panic!("target: {e}"));
+    std::fs::write(dir.join(".git/config"), "[core]\n").unwrap_or_else(|e| panic!("git: {e}"));
+
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(dir.join("src/main.rs"), dir.join("link.rs"));
+    }
+
+    let entries =
+        WorkspaceExplorer::scan_dir(&dir).unwrap_or_else(|e| panic!("scan_dir failed: {e}"));
+    let paths: Vec<&str> = entries.iter().map(|e| e.rel_path.as_str()).collect();
+    assert!(paths.contains(&"src/main.rs"));
+    assert!(paths.contains(&"README.md"));
+    assert!(!paths.contains(&"ignored.log"));
+    assert!(!paths.contains(&".env"));
+    assert!(!paths.contains(&"target/out.bin"));
+    assert!(!paths.contains(&".git/config"));
+    assert!(!paths.contains(&"link.rs"));
+
+    let readme_entry = entries
+        .iter()
+        .find(|e| e.rel_path == "README.md")
+        .unwrap_or_else(|| panic!("expected README.md"));
+    assert_eq!(readme_entry.preview_kind, FilePreviewKind::Markdown);
+
+    let ranked = WorkspaceExplorer::quick_open(&entries, "mnrs", 5);
+    assert_eq!(ranked[0].0.rel_path, "src/main.rs");
+    assert!(ranked[0].1 > 0);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn editor_document_enforces_confinement_protected_paths_secrets_and_kiosk() {
+    use srx_ui::{EditorDocument, is_protected_write_path, resolve_confined_path};
+
+    let dir = std::env::temp_dir().join(format!("srx-ui-ws-edit-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join(".srx")).unwrap_or_else(|e| panic!("mkdir .srx: {e}"));
+    std::fs::write(dir.join("notes.txt"), "alpha\nbeta\n").unwrap_or_else(|e| panic!("notes: {e}"));
+    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"x\"\n")
+        .unwrap_or_else(|e| panic!("cargo: {e}"));
+    std::fs::write(dir.join(".srx/config.toml"), "mode = \"strict\"\n")
+        .unwrap_or_else(|e| panic!("srx cfg: {e}"));
+    std::fs::write(dir.join("bin.dat"), [0u8, 1, 2, 3]).unwrap_or_else(|e| panic!("bin.dat: {e}"));
+
+    assert!(resolve_confined_path(&dir, "../escape").is_err());
+    assert!(resolve_confined_path(&dir, ".git/config").is_err());
+    assert!(resolve_confined_path(&dir, ".env").is_err());
+    assert!(resolve_confined_path(&dir, "/etc/passwd").is_err());
+    assert!(is_protected_write_path("Cargo.toml"));
+    assert!(is_protected_write_path(".srx/config.toml"));
+    assert!(is_protected_write_path(".github/workflows/ci.yml"));
+    assert!(is_protected_write_path("deny.toml"));
+    assert!(!is_protected_write_path("notes.txt"));
+
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(dir.join("notes.txt"), dir.join("sym.txt"));
+        assert!(resolve_confined_path(&dir, "sym.txt").is_err());
+    }
+
+    assert!(EditorDocument::open_confined(&dir, "bin.dat").is_err());
+
+    let mut doc = EditorDocument::open_confined(&dir, "notes.txt")
+        .unwrap_or_else(|e| panic!("open notes: {e}"));
+    assert_eq!(doc.line_count(), 3); // "alpha\nbeta\n" has trailing empty line slot in ropey
+    assert_eq!(doc.encoding_label(), "UTF-8 LF");
+    assert_eq!(doc.rev(), 0);
+    assert_eq!(doc.search("beta"), 1);
+
+    // TV kiosk blocks edits, revert, and save.
+    assert_eq!(
+        doc.append_line("gamma", true),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+    assert_eq!(doc.revert(true), Err(SurfaceError::TvKioskReadOnly));
+    assert_eq!(
+        doc.save_confined(&dir, true),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+
+    doc.append_line("gamma", false)
+        .unwrap_or_else(|e| panic!("append: {e}"));
+    assert!(doc.dirty);
+    assert_eq!(doc.rev(), 1);
+    doc.revert(false).unwrap_or_else(|e| panic!("revert: {e}"));
+    assert!(!doc.dirty);
+
+    doc.append_line("delta", false)
+        .unwrap_or_else(|e| panic!("append delta: {e}"));
+    let saved = doc
+        .save_confined(&dir, false)
+        .unwrap_or_else(|e| panic!("save delta: {e}"));
+    assert!(saved > 0);
+    assert!(!doc.dirty);
+    let on_disk = std::fs::read_to_string(dir.join("notes.txt")).unwrap_or_default();
+    assert!(on_disk.contains("delta"));
+
+    // Secret canary blocks save.
+    doc.append_line("token=ghp_1234567890abcdef1234567890abcdef1234", false)
+        .unwrap_or_else(|e| panic!("append secret: {e}"));
+    assert_eq!(
+        doc.save_confined(&dir, false),
+        Err(SurfaceError::SecretBlocked)
+    );
+
+    // Protected path blocks save.
+    let mut cargo_doc = EditorDocument::open_confined(&dir, "Cargo.toml")
+        .unwrap_or_else(|e| panic!("open Cargo.toml: {e}"));
+    cargo_doc
+        .append_line("# edit", false)
+        .unwrap_or_else(|e| panic!("append cargo: {e}"));
+    assert!(cargo_doc.save_confined(&dir, false).is_err());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn preview_confined_handles_markdown_mermaid_raw_fallback_png_and_pdf() {
+    use srx_ui::{FilePreviewKind, PreviewRenderOutput, preview_confined};
+
+    let dir = std::env::temp_dir().join(format!("srx-ui-ws-prev-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+
+    std::fs::write(
+        dir.join("doc.md"),
+        "# Hello\n<script>alert(1)</script>Safe\n```mermaid\nflowchart LR\n  A --> B\n```\n",
+    )
+    .unwrap_or_else(|e| panic!("doc.md: {e}"));
+    let md = preview_confined(&dir, "doc.md").unwrap_or_else(|e| panic!("md preview: {e}"));
+    assert_eq!(md.kind, FilePreviewKind::Markdown);
+    match md.output {
+        PreviewRenderOutput::Markdown {
+            safe_text,
+            mermaid_blocks,
+        } => {
+            assert!(!safe_text.contains("<script>"));
+            assert!(safe_text.contains("Safe"));
+            assert_eq!(mermaid_blocks.len(), 1);
+            assert!(mermaid_blocks[0].contains("flowchart LR"));
+        }
+        other => panic!("unexpected markdown output: {other:?}"),
+    }
+
+    // Oversized markdown triggers RawFallback.
+    let big = "a".repeat(601 * 1024);
+    std::fs::write(dir.join("big.md"), big).unwrap_or_else(|e| panic!("big.md: {e}"));
+    let big_prev = preview_confined(&dir, "big.md").unwrap_or_else(|e| panic!("big preview: {e}"));
+    assert!(matches!(
+        big_prev.output,
+        PreviewRenderOutput::RawFallback { .. }
+    ));
+
+    // Minimal valid PNG signature + IHDR (32x16).
+    let mut png = Vec::new();
+    png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+    png.extend_from_slice(&13u32.to_be_bytes());
+    png.extend_from_slice(b"IHDR");
+    png.extend_from_slice(&32u32.to_be_bytes());
+    png.extend_from_slice(&16u32.to_be_bytes());
+    png.extend_from_slice(&[8, 6, 0, 0, 0]);
+    std::fs::write(dir.join("pic.png"), png).unwrap_or_else(|e| panic!("pic.png: {e}"));
+    let img = preview_confined(&dir, "pic.png").unwrap_or_else(|e| panic!("img preview: {e}"));
+    assert_eq!(
+        img.output,
+        PreviewRenderOutput::ImageMeta {
+            width: 32,
+            height: 16,
+            format: "png",
+        }
+    );
+
+    std::fs::write(dir.join("spec.pdf"), b"%PDF-1.7\n%demo\n")
+        .unwrap_or_else(|e| panic!("spec.pdf: {e}"));
+    let pdf = preview_confined(&dir, "spec.pdf").unwrap_or_else(|e| panic!("pdf preview: {e}"));
+    assert_eq!(
+        pdf.output,
+        PreviewRenderOutput::PdfHeader {
+            version: "1.7".to_owned(),
+            bytes_len: 15,
+        }
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

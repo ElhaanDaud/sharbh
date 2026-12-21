@@ -6,8 +6,10 @@
 
 use crate::backend::HeadlessDesktopBackend;
 use crate::daemon::{DesktopLiveAction, DesktopLiveResult};
+use crate::security::PreviewRenderOutput;
 use crate::shell::DesktopShell;
 use crate::state::SrxCapWriteReport;
+use crate::workspace::{DEFAULT_EDITOR_PAGE_LINES, FilePreviewKind, WorkspaceWorkbenchState};
 use gpui::{
     App, AsyncApp, Bounds, Context, Rgba, SharedString, WeakEntity, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, size,
@@ -45,6 +47,8 @@ pub const MAX_PARSED_HUNKS: usize = 512;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DesktopTab {
     Board,
+    Editor,
+    Preview,
     Sessions,
     Diff,
     Proposals,
@@ -58,6 +62,8 @@ impl DesktopTab {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Board => "Board",
+            Self::Editor => "Editor",
+            Self::Preview => "Preview",
             Self::Sessions => "Sessions",
             Self::Diff => "Diff",
             Self::Proposals => "Proposals",
@@ -296,6 +302,7 @@ pub struct SharbhDesktopView {
     pub last_loop_start: Option<LoopStartResponse>,
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
+    pub workspace: WorkspaceWorkbenchState,
     pub status_message: String,
     worktree_counter: u32,
     run_counter: u32,
@@ -309,11 +316,22 @@ impl SharbhDesktopView {
         theme_id: ThemeId,
         cvd_safe: bool,
     ) -> Self {
+        Self::with_workspace(state_dir, None, kiosk_tv, theme_id, cvd_safe)
+    }
+
+    /// Creates a native desktop view with optional daemon `state_dir` and `workspace_root`.
+    pub fn with_workspace(
+        state_dir: Option<PathBuf>,
+        workspace_root: Option<PathBuf>,
+        kiosk_tv: bool,
+        theme_id: ThemeId,
+        cvd_safe: bool,
+    ) -> Self {
         let backend = Box::new(HeadlessDesktopBackend::default());
         let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
         shell.set_theme(theme_id, cvd_safe);
         let has_state_dir = state_dir.is_some();
-        let status_message = if let Some(dir) = state_dir {
+        let mut status_message = if let Some(dir) = state_dir {
             shell.attach_daemon(dir);
             match shell.sync_daemon() {
                 Ok(state) => format!(
@@ -326,6 +344,20 @@ impl SharbhDesktopView {
         } else {
             "No daemon path set. Pass --state-dir to connect.".to_owned()
         };
+
+        let mut workspace = WorkspaceWorkbenchState::new(workspace_root);
+        if workspace.root.is_some() {
+            match workspace.rescan() {
+                Ok(count) => {
+                    if status_message.starts_with("No daemon path set.") {
+                        status_message = format!("Indexed {count} workspace files.");
+                    }
+                }
+                Err(err) => {
+                    status_message = format!("Workspace scan failed: {err}");
+                }
+            }
+        }
 
         let selected_worktree = shell.live_state().worktrees.first().map(|w| w.id.clone());
         let selected_run = shell.live_state().runs.first().map(|r| r.id.clone());
@@ -354,6 +386,7 @@ impl SharbhDesktopView {
             last_loop_start: None,
             active_report_draft: None,
             active_report_validation: None,
+            workspace,
             status_message,
             worktree_counter: 1,
             run_counter: 1,
@@ -1349,6 +1382,104 @@ impl SharbhDesktopView {
         Ok(report)
     }
 
+    /// Rescans the bound workspace directory and updates the status footer.
+    pub fn rescan_workspace(&mut self) -> Result<usize, SurfaceError> {
+        let count = self.workspace.rescan()?;
+        self.status_message = format!("Scanned {count} workspace files.");
+        Ok(count)
+    }
+
+    /// Updates the fuzzy quick-open query used in the sidebar and Editor tab.
+    pub fn set_quick_open_query(&mut self, query: String) {
+        self.workspace.quick_open_query = query;
+    }
+
+    /// Opens a confined workspace file and switches to `Editor` or `Preview`.
+    pub fn open_workspace_file(&mut self, rel_path: &str) -> Result<(), SurfaceError> {
+        let kind = self.workspace.open_file(rel_path)?;
+        self.active_tab = match kind {
+            FilePreviewKind::Image | FilePreviewKind::Pdf | FilePreviewKind::Binary => {
+                DesktopTab::Preview
+            }
+            FilePreviewKind::Code | FilePreviewKind::Markdown => DesktopTab::Editor,
+        };
+        self.status_message = format!("Opened {rel_path} ({}).", kind.label());
+        Ok(())
+    }
+
+    /// Opens the currently loaded editor document inside the safe `Preview` tab.
+    pub fn open_active_in_preview(&mut self) -> Result<(), SurfaceError> {
+        let Some(rel_path) = self
+            .workspace
+            .active_doc
+            .as_ref()
+            .map(|d| d.rel_path.clone())
+        else {
+            return Err(SurfaceError::Platform(
+                "no active editor document".to_owned(),
+            ));
+        };
+        self.workspace.open_preview(&rel_path)?;
+        self.active_tab = DesktopTab::Preview;
+        self.status_message = format!("Previewing {rel_path}.");
+        Ok(())
+    }
+
+    /// Appends a line to the active editor document (blocked in TV kiosk mode).
+    pub fn append_editor_note(&mut self, line: &str) -> Result<(), SurfaceError> {
+        let kiosk = self.shell.is_kiosk_tv();
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            return Err(SurfaceError::Platform(
+                "no active editor document".to_owned(),
+            ));
+        };
+        doc.append_line(line, kiosk)?;
+        self.status_message = format!("Edited {} (rev {}).", doc.rel_path, doc.rev());
+        Ok(())
+    }
+
+    /// Saves the active editor document atomically (blocked on kiosk, protected paths, and secrets).
+    pub fn save_active_document(&mut self) -> Result<usize, SurfaceError> {
+        let kiosk = self.shell.is_kiosk_tv();
+        let Some(root) = self.workspace.root.clone() else {
+            return Err(SurfaceError::Platform(
+                "no workspace directory configured".to_owned(),
+            ));
+        };
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            return Err(SurfaceError::Platform(
+                "no active editor document".to_owned(),
+            ));
+        };
+        let written = doc.save_confined(&root, kiosk)?;
+        self.status_message = format!("Saved {} ({written} B).", doc.rel_path);
+        Ok(written)
+    }
+
+    /// Discards unsaved changes in the active editor document (blocked in TV kiosk mode).
+    pub fn revert_active_document(&mut self) -> Result<(), SurfaceError> {
+        let kiosk = self.shell.is_kiosk_tv();
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            return Err(SurfaceError::Platform(
+                "no active editor document".to_owned(),
+            ));
+        };
+        doc.revert(kiosk)?;
+        self.workspace.editor_scroll_line = 0;
+        self.status_message = format!("Reverted {}.", doc.rel_path);
+        Ok(())
+    }
+
+    /// Searches the active editor document and returns the match count.
+    pub fn search_active_document(&mut self, query: &str) -> usize {
+        let Some(doc) = self.workspace.active_doc.as_mut() else {
+            return 0;
+        };
+        let hits = doc.search(query);
+        self.status_message = format!("Search '{query}': {hits} match(es) in {}.", doc.rel_path);
+        hits
+    }
+
     fn apply_action_status(&mut self, res: Result<(), SurfaceError>) {
         if let Err(err) = res {
             self.status_message = format!("Action failed: {err}");
@@ -1634,6 +1765,105 @@ impl SharbhDesktopView {
             }
         }
 
+        let root_label = self
+            .workspace
+            .root
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .unwrap_or("none");
+        let file_count = self.workspace.files.len();
+        let quick_matches = self.workspace.quick_open_results(18);
+        let active_rel = self
+            .workspace
+            .active_doc
+            .as_ref()
+            .map(|d| d.rel_path.clone());
+
+        let mut filter_row = div().flex().flex_row().gap_1();
+        for (label, query) in [
+            ("All", ""),
+            (".rs", ".rs"),
+            (".md", ".md"),
+            ("Cargo", "Cargo"),
+        ] {
+            let active = self.workspace.quick_open_query == query;
+            let bg = if active {
+                rgba8_to_gpui(chrome.accent_primary)
+            } else {
+                rgba8_to_gpui(chrome.bg_elevated)
+            };
+            let fg = if active {
+                rgba8_to_gpui(chrome.accent_on_primary)
+            } else {
+                rgba8_to_gpui(chrome.fg_secondary)
+            };
+            let q = query.to_owned();
+            filter_row = filter_row.child(
+                div()
+                    .id(SharedString::from(format!("file-filter-{label}")))
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(bg)
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(fg)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.set_quick_open_query(q.clone());
+                        cx.notify();
+                    }))
+                    .child(label),
+            );
+        }
+
+        let mut file_list = div().flex().flex_col().gap_1();
+        if quick_matches.is_empty() {
+            let empty_msg = if self.workspace.root.is_none() {
+                "Pass --workspace <dir>."
+            } else {
+                "No matching files."
+            };
+            file_list = file_list.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child(empty_msg),
+            );
+        } else {
+            for (entry, _score) in quick_matches {
+                let rel = entry.rel_path.clone();
+                let is_active = active_rel.as_deref() == Some(entry.rel_path.as_str());
+                let bg = if is_active {
+                    rgba8_to_gpui(chrome.bg_selection)
+                } else {
+                    rgba8_to_gpui(chrome.bg_elevated)
+                };
+                let label = format!("[{}] {}", entry.preview_kind.label(), entry.rel_path);
+                file_list = file_list.child(
+                    div()
+                        .id(SharedString::from(format!("file-{}", entry.rel_path)))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(bg)
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let res = this.open_workspace_file(&rel);
+                            this.apply_action_status(res);
+                            cx.notify();
+                        }))
+                        .child(label),
+                );
+            }
+        }
+
         div()
             .flex()
             .flex_col()
@@ -1755,6 +1985,496 @@ impl SharbhDesktopView {
                     )
                     .child(run_list),
             )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(format!("Files ({root_label}: {file_count})")),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-rescan-files")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res = this.rescan_workspace().map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Rescan"),
+                            ),
+                    )
+                    .child(filter_row)
+                    .child(file_list),
+            )
+    }
+
+    fn render_editor_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let chrome = self.shell.active_theme().chrome();
+        let kiosk = self.shell.is_kiosk_tv();
+        let quick_pills = self.workspace.quick_open_results(8);
+
+        let mut quick_strip = div().flex().flex_row().gap_2();
+        for (entry, score) in quick_pills {
+            let rel = entry.rel_path.clone();
+            quick_strip = quick_strip.child(
+                div()
+                    .id(SharedString::from(format!("quick-{}", entry.rel_path)))
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let res = this.open_workspace_file(&rel);
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child(if score > 0 {
+                        format!("{} ({score})", entry.rel_path)
+                    } else {
+                        entry.rel_path
+                    }),
+            );
+        }
+
+        let body = match &self.workspace.active_doc {
+            Some(doc) => {
+                let dirty_mark = if doc.dirty { " *" } else { "" };
+                let meta = format!(
+                    "{}{dirty_mark} | rev={} | lines={} | {}",
+                    doc.rel_path,
+                    doc.rev(),
+                    doc.line_count(),
+                    doc.encoding_label()
+                );
+                let lines =
+                    doc.visible_lines(self.workspace.editor_scroll_line, DEFAULT_EDITOR_PAGE_LINES);
+                let mut viewport = div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .gap_1()
+                    .p_3()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle));
+                for (line_no, text) in lines {
+                    viewport = viewport.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .gap_3()
+                            .text_xs()
+                            .child(
+                                div()
+                                    .w(px(40.0))
+                                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                    .child(format!("{line_no:>4}")),
+                            )
+                            .child(
+                                div()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(text),
+                            ),
+                    );
+                }
+
+                let mut toolbar = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .child(meta),
+                    );
+                let mut actions = div().flex().flex_row().gap_2();
+                actions = actions
+                    .child(
+                        div()
+                            .id("btn-editor-prev")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.workspace
+                                    .scroll_editor(-(DEFAULT_EDITOR_PAGE_LINES as isize));
+                                cx.notify();
+                            }))
+                            .child("Prev Page"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-editor-next")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.workspace
+                                    .scroll_editor(DEFAULT_EDITOR_PAGE_LINES as isize);
+                                cx.notify();
+                            }))
+                            .child("Next Page"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-editor-preview")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.open_active_in_preview();
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Preview"),
+                    );
+                if kiosk {
+                    actions = actions.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.status_warn))
+                            .child("Read-only (TV Kiosk)"),
+                    );
+                } else {
+                    actions = actions
+                        .child(
+                            div()
+                                .id("btn-editor-revert")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.revert_active_document();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Revert"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-editor-save")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.accent_primary))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.save_active_document().map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Save"),
+                        );
+                }
+                toolbar = toolbar.child(actions);
+
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .gap_2()
+                    .child(toolbar)
+                    .child(viewport)
+            }
+            None => div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .gap_2()
+                .p_3()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .text_xs()
+                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                .child("No file open. Click a file in the sidebar or pass --workspace <dir>."),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap_3()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child("Jump Anywhere (fuzzy matches)"),
+                    )
+                    .child(quick_strip),
+            )
+            .child(body)
+    }
+
+    fn render_preview_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let chrome = self.shell.active_theme().chrome();
+        let Some(payload) = &self.workspace.active_preview else {
+            return div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .p_3()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .text_xs()
+                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                .child("No active preview. Select a Markdown, image, PDF, or code file.");
+        };
+
+        let can_open_editor = matches!(
+            payload.kind,
+            FilePreviewKind::Code | FilePreviewKind::Markdown
+        );
+        let open_rel = payload.rel_path.clone();
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .child(format!(
+                        "{} | {} | {} B",
+                        payload.rel_path,
+                        payload.kind.label(),
+                        payload.size_bytes
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .when(can_open_editor, |el| {
+                        el.child(
+                            div()
+                                .id("btn-preview-open-editor")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let res = this.open_workspace_file(&open_rel);
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Open in Editor"),
+                        )
+                    })
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.status_pass))
+                            .child("Zero WebViews"),
+                    ),
+            );
+
+        let content = match &payload.output {
+            PreviewRenderOutput::Markdown {
+                safe_text,
+                mermaid_blocks,
+            } => {
+                let mut text_panel = div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_3()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle));
+                for line in safe_text.lines().take(60) {
+                    text_panel = text_panel.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .child(line.to_owned()),
+                    );
+                }
+                let mut wrap = div().flex().flex_col().flex_1().gap_2().child(text_panel);
+                for (idx, block) in mermaid_blocks.iter().enumerate() {
+                    wrap = wrap.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .p_3()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                    .child(format!("Mermaid Diagram #{}", idx + 1)),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                    .child(block.clone()),
+                            ),
+                    );
+                }
+                wrap
+            }
+            PreviewRenderOutput::ImageMeta {
+                width,
+                height,
+                format,
+            } => div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!("Image Preview ({format})")),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .child(format!(
+                            "Dimensions: {width}x{height} | Size: {} B",
+                            payload.size_bytes
+                        )),
+                ),
+            PreviewRenderOutput::PdfHeader { version, bytes_len } => div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!("PDF Metadata (%PDF-{version})")),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .child(format!(
+                            "Size: {bytes_len} B | Pure-Rust header inspection (no mupdf). Use system viewer for full page rendering."
+                        )),
+                ),
+            PreviewRenderOutput::RawFallback { reason, bytes_len } => div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(rgba8_to_gpui(chrome.status_warn))
+                        .child(format!("Raw Fallback: {reason}")),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .child(format!("Payload size: {bytes_len} B")),
+                ),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap_3()
+            .child(header)
+            .child(content)
     }
 
     fn render_board_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -3103,6 +3823,8 @@ impl Render for SharbhDesktopView {
         let chrome = self.shell.active_theme().chrome();
         let tabs = [
             DesktopTab::Board,
+            DesktopTab::Editor,
+            DesktopTab::Preview,
             DesktopTab::Sessions,
             DesktopTab::Diff,
             DesktopTab::Proposals,
@@ -3146,6 +3868,8 @@ impl Render for SharbhDesktopView {
 
         let body = match self.active_tab {
             DesktopTab::Board => self.render_board_tab(cx).into_any_element(),
+            DesktopTab::Editor => self.render_editor_tab(cx).into_any_element(),
+            DesktopTab::Preview => self.render_preview_tab(cx).into_any_element(),
             DesktopTab::Sessions => self.render_sessions_tab(cx).into_any_element(),
             DesktopTab::Diff => self.render_diff_tab(cx).into_any_element(),
             DesktopTab::Proposals => self.render_proposals_tab(cx).into_any_element(),
@@ -3182,9 +3906,10 @@ impl Render for SharbhDesktopView {
     }
 }
 
-/// Launches the native GPUI desktop window connected to optional `state_dir`.
+/// Launches the native GPUI desktop window connected to optional `state_dir` and `workspace_root`.
 pub fn run_native_window(
     state_dir: Option<PathBuf>,
+    workspace_root: Option<PathBuf>,
     kiosk_tv: bool,
     theme_id: ThemeId,
     cvd_safe: bool,
@@ -3194,6 +3919,7 @@ pub fn run_native_window(
         .run(move |cx: &mut App| {
             let bounds = Bounds::centered(None, size(px(1280.0), px(820.0)), cx);
             let dir = state_dir.clone();
+            let ws = workspace_root.clone();
             let opening = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -3201,7 +3927,9 @@ pub fn run_native_window(
                 },
                 move |_, cx| {
                     cx.new(|cx| {
-                        let view = SharbhDesktopView::new(dir, kiosk_tv, theme_id, cvd_safe);
+                        let view = SharbhDesktopView::with_workspace(
+                            dir, ws, kiosk_tv, theme_id, cvd_safe,
+                        );
                         view.start_live_stream_loop(cx);
                         view
                     })
@@ -3452,6 +4180,85 @@ diff --git a/src/main.rs b/src/main.rs
             .unwrap_or_else(|e| panic!("export srxcap failed: {e}"));
         assert!(report.bytes_written > 0);
         assert!(dir.join("desktop.srxcap").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_view_workspace_explorer_editor_preview_and_kiosk() {
+        let dir = std::env::temp_dir().join(format!("srx-gpui-ws-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+        std::fs::write(dir.join("src/lib.rs"), "pub fn hi() {}\n")
+            .unwrap_or_else(|e| panic!("write lib.rs: {e}"));
+        std::fs::write(dir.join("README.md"), "# Title\nHello\n")
+            .unwrap_or_else(|e| panic!("write README.md: {e}"));
+        std::fs::write(dir.join("doc.pdf"), b"%PDF-2.0\n")
+            .unwrap_or_else(|e| panic!("write doc.pdf: {e}"));
+
+        let mut view = SharbhDesktopView::with_workspace(
+            None,
+            Some(dir.clone()),
+            false,
+            ThemeId::SharbhDark,
+            false,
+        );
+        assert_eq!(view.workspace.files.len(), 3);
+        view.set_quick_open_query("lib".to_owned());
+        assert_eq!(
+            view.workspace.quick_open_results(5)[0].0.rel_path,
+            "src/lib.rs"
+        );
+
+        view.open_workspace_file("src/lib.rs")
+            .unwrap_or_else(|e| panic!("open lib.rs: {e}"));
+        assert_eq!(view.active_tab, DesktopTab::Editor);
+        assert_eq!(view.search_active_document("hi"), 1);
+        view.append_editor_note("// note")
+            .unwrap_or_else(|e| panic!("append note: {e}"));
+        let saved = view
+            .save_active_document()
+            .unwrap_or_else(|e| panic!("save: {e}"));
+        assert!(saved > 0);
+        assert!(
+            std::fs::read_to_string(dir.join("src/lib.rs"))
+                .unwrap_or_default()
+                .contains("// note")
+        );
+
+        view.open_workspace_file("README.md")
+            .unwrap_or_else(|e| panic!("open README.md: {e}"));
+        assert_eq!(view.active_tab, DesktopTab::Editor);
+        view.open_active_in_preview()
+            .unwrap_or_else(|e| panic!("preview README.md: {e}"));
+        assert_eq!(view.active_tab, DesktopTab::Preview);
+
+        view.open_workspace_file("doc.pdf")
+            .unwrap_or_else(|e| panic!("open doc.pdf: {e}"));
+        assert_eq!(view.active_tab, DesktopTab::Preview);
+
+        let mut kiosk = SharbhDesktopView::with_workspace(
+            None,
+            Some(dir.clone()),
+            true,
+            ThemeId::SharbhDark,
+            false,
+        );
+        kiosk
+            .open_workspace_file("src/lib.rs")
+            .unwrap_or_else(|e| panic!("kiosk open: {e}"));
+        assert_eq!(
+            kiosk.append_editor_note("// blocked"),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.save_active_document(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.revert_active_document(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
