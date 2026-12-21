@@ -17,7 +17,7 @@ use srx_proto::{
     EvidenceTier, Oid, ProtoVersion, Sha384Digest, Verdict, VerificationEnvelope,
     VerificationStatus, VerifyLane,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Schema identifier for detached hybrid PQC release manifests (`ADR-0010`).
 pub const PQC_RELEASE_MANIFEST_SCHEMA_V1: &str = "sharbh.pqc-release-manifest/v1";
@@ -54,6 +54,42 @@ pub const G17_4_RP2350_MIN_SOAK_SECS: u64 = 3_600;
 
 const COMPOSITE_PREFIX: &[u8] = b"CompositeAlgorithmSignatures2025";
 const MAX_CTX_BYTES: usize = 255;
+const MAX_MANIFEST_REL_PATH_BYTES: usize = 1_024;
+const MAX_MANIFEST_VERSION_BYTES: usize = 128;
+const MAX_MANIFEST_ID_BYTES: usize = 256;
+const MAX_SLH_PARAM_SET_BYTES: usize = 64;
+
+fn validate_manifest_text(
+    field: &str,
+    value: &str,
+    max_len: usize,
+    allow_empty: bool,
+) -> Result<(), SupplyChainError> {
+    if !allow_empty && value.is_empty() {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "manifest field '{field}' must not be empty"
+        )));
+    }
+    if value.len() > max_len {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "manifest field '{field}' exceeds {max_len} bytes"
+        )));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "manifest field '{field}' contains control characters"
+        )));
+    }
+    Ok(())
+}
+
+fn is_all_zero_bytes(bytes: &[u8]) -> bool {
+    let mut acc = 0u8;
+    for &b in bytes {
+        acc |= b;
+    }
+    core::hint::black_box(acc) == 0
+}
 
 /// Clean-room verifier trait decoupling `srx-verify` from excluded `srx-pqc-sys`.
 pub trait MlDsa65Verifier: Send + Sync {
@@ -200,18 +236,20 @@ pub fn composite_mldsa65_ed25519_prehash(
     Ok(out)
 }
 
-fn validate_artifact_rel_path(path: &str) -> Result<(), SupplyChainError> {
+fn validate_artifact_rel_path(path: &str) -> Result<String, SupplyChainError> {
     if path.is_empty()
+        || path.len() > MAX_MANIFEST_REL_PATH_BYTES
         || path.chars().any(char::is_control)
         || path.starts_with('/')
         || path.starts_with('\\')
+        || path.contains(':')
     {
         return Err(SupplyChainError::SignatureInvalid(format!(
             "invalid artifact path '{path}'"
         )));
     }
     let normalized = path.replace('\\', "/");
-    let mut has_segment = false;
+    let mut clean_segments = Vec::new();
     for seg in normalized.split('/') {
         if seg == ".." {
             return Err(SupplyChainError::SignatureInvalid(format!(
@@ -219,15 +257,15 @@ fn validate_artifact_rel_path(path: &str) -> Result<(), SupplyChainError> {
             )));
         }
         if !seg.is_empty() && seg != "." {
-            has_segment = true;
+            clean_segments.push(seg);
         }
     }
-    if !has_segment {
+    if clean_segments.is_empty() {
         return Err(SupplyChainError::SignatureInvalid(format!(
             "artifact path has no file segment: '{path}'"
         )));
     }
-    Ok(())
+    Ok(clean_segments.join("/"))
 }
 
 fn push_len_prefixed(buf: &mut Vec<u8>, data: &[u8]) {
@@ -249,6 +287,15 @@ pub fn canonical_manifest_signing_bytes(
             "hybrid release manifest exceeds {MAX_MANIFEST_ARTIFACTS} artifacts"
         )));
     }
+    validate_manifest_text(
+        "release_version",
+        &manifest.release_version,
+        MAX_MANIFEST_VERSION_BYTES,
+        false,
+    )?;
+    validate_manifest_text("nonce", &manifest.nonce, MAX_MANIFEST_ID_BYTES, false)?;
+    validate_manifest_text("context", &manifest.context, MAX_CTX_BYTES, true)?;
+    validate_manifest_text("key_id", &manifest.key_id, MAX_MANIFEST_ID_BYTES, false)?;
 
     let mut out = Vec::new();
     out.extend_from_slice(b"srx.pqc.release-manifest/v1\0");
@@ -262,8 +309,14 @@ pub fn canonical_manifest_signing_bytes(
     push_len_prefixed(&mut out, manifest.context.as_bytes());
     push_len_prefixed(&mut out, manifest.key_id.as_bytes());
     out.extend_from_slice(&(manifest.artifacts.len() as u64).to_be_bytes());
+    let mut seen_paths = BTreeSet::new();
     for artifact in &manifest.artifacts {
-        validate_artifact_rel_path(&artifact.rel_path)?;
+        let canonical_path = validate_artifact_rel_path(&artifact.rel_path)?;
+        if !seen_paths.insert(canonical_path.clone()) {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "duplicate artifact path '{canonical_path}'"
+            )));
+        }
         if artifact.sha256.iter().all(|&b| b == 0) {
             return Err(SupplyChainError::SignatureInvalid(format!(
                 "artifact '{}' has zero sha256 digest",
@@ -347,6 +400,11 @@ pub fn verify_hybrid_release_manifest(
                 signer_key.mldsa65_vk.len()
             ))
         })?;
+    if is_all_zero_bytes(&signer_key.ed25519_vk) || is_all_zero_bytes(&mldsa_vk_arr) {
+        return Err(SupplyChainError::SignatureInvalid(
+            "hybrid verification key component must not be all zeros".to_owned(),
+        ));
+    }
 
     verify_trust_root(
         trust_root,
@@ -383,6 +441,11 @@ pub fn verify_hybrid_release_manifest(
             "ML-DSA-65 signature must be {MLDSA65_SIG_BYTES} bytes"
         ))
     })?;
+    if is_all_zero_bytes(&ed_sig_arr) || is_all_zero_bytes(&mldsa_sig_arr) {
+        return Err(SupplyChainError::SignatureInvalid(
+            "hybrid signature component must not be all zeros".to_owned(),
+        ));
+    }
 
     let canonical = canonical_manifest_signing_bytes(manifest)?;
     let m_prime = composite_mldsa65_ed25519_prehash(manifest.context.as_bytes(), &canonical)?;
@@ -412,16 +475,19 @@ pub fn verify_hybrid_release_manifest(
         let verifier = slh_verifier.ok_or_else(|| {
             SupplyChainError::SignatureInvalid("SLH-DSA verifier backend unavailable".to_owned())
         })?;
-        if !slh.parameter_set.starts_with("SLH-DSA-") {
+        if !slh.parameter_set.starts_with("SLH-DSA-")
+            || slh.parameter_set.len() > MAX_SLH_PARAM_SET_BYTES
+            || slh.parameter_set.chars().any(char::is_control)
+        {
             return Err(SupplyChainError::SignatureInvalid(format!(
                 "invalid SLH-DSA parameter set '{}'",
                 slh.parameter_set
             )));
         }
         let slh_vk = decode_base64_strict(&slh.vk_b64)?;
-        if slh_vk.is_empty() {
+        if slh_vk.is_empty() || is_all_zero_bytes(&slh_vk) {
             return Err(SupplyChainError::SignatureInvalid(
-                "detached SLH-DSA verification key is empty".to_owned(),
+                "detached SLH-DSA verification key is empty or all zeros".to_owned(),
             ));
         }
         let slh_sig = decode_base64_strict(&slh.sig_b64)?;
@@ -430,6 +496,11 @@ pub fn verify_hybrid_release_manifest(
                 "detached SLH-DSA signature length {} below minimum {SLH_DSA_MIN_SIG_BYTES}",
                 slh_sig.len()
             )));
+        }
+        if is_all_zero_bytes(&slh_sig) {
+            return Err(SupplyChainError::SignatureInvalid(
+                "detached SLH-DSA signature must not be all zeros".to_owned(),
+            ));
         }
         if !verifier.verify_slh_dsa(&slh_vk, &m_prime, &slh_sig) {
             return Err(SupplyChainError::SignatureInvalid(

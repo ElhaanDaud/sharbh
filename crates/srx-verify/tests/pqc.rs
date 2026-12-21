@@ -433,3 +433,158 @@ fn g17_2_constant_time_and_g17_4_rp2350_evaluators_and_cache() {
     assert!(cache.insert(&m33_pass, 2).unwrap_or(false));
     assert_eq!(cache.count().unwrap_or(0), 2);
 }
+
+#[test]
+fn hybrid_manifest_rejects_duplicate_paths_drive_prefix_control_chars_and_zero_keys() {
+    let (base, key, root, sk) = fixture("nonce-hardening-1");
+    let mut replay = NonceReplayStore::new(16);
+
+    // Duplicate artifact paths (after normalization) rejected.
+    let mut dup_norm = base.clone();
+    dup_norm.artifacts.push(HybridManifestArtifact {
+        rel_path: "./bin\\srx".to_owned(),
+        sha256: [9u8; 32],
+        sha384: Sha384Digest([8u8; 48]),
+        size_bytes: 128,
+    });
+    assert!(matches!(
+        canonical_manifest_signing_bytes(&dup_norm),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    // Windows drive prefix rejected.
+    let mut drive_prefix = base.clone();
+    drive_prefix.artifacts[0].rel_path = "C:bin/srx".to_owned();
+    assert!(matches!(
+        canonical_manifest_signing_bytes(&drive_prefix),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    // Empty nonce rejected.
+    let mut empty_nonce = base.clone();
+    empty_nonce.nonce = String::new();
+    assert!(matches!(
+        canonical_manifest_signing_bytes(&empty_nonce),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    // Control characters in release_version and context rejected.
+    let mut ctrl_ver = base.clone();
+    ctrl_ver.release_version = "0.0.1\n".to_owned();
+    assert!(matches!(
+        canonical_manifest_signing_bytes(&ctrl_ver),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+    let mut ctrl_ctx = base.clone();
+    ctrl_ctx.context = "ctx\x07bad".to_owned();
+    assert!(matches!(
+        canonical_manifest_signing_bytes(&ctrl_ctx),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    // All-zero ML-DSA-65 verification key rejected.
+    let mut zero_mldsa_key = key.clone();
+    zero_mldsa_key.mldsa65_vk.fill(0);
+    assert!(matches!(
+        verify_hybrid_release_manifest(
+            &base,
+            &zero_mldsa_key,
+            "0.0.1",
+            500,
+            &root,
+            2,
+            false,
+            &StubMlDsa(true),
+            None,
+            &mut replay,
+        ),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    // All-zero ML-DSA-65 signature rejected even with permissive stub verifier.
+    let mut zero_mldsa_sig = base.clone();
+    zero_mldsa_sig.mldsa65_sig_b64 = encode_base64(&vec![0u8; MLDSA65_SIG_BYTES]);
+    sign_ed25519(&mut zero_mldsa_sig, &sk);
+    assert!(matches!(
+        verify_hybrid_release_manifest(
+            &zero_mldsa_sig,
+            &key,
+            "0.0.1",
+            500,
+            &root,
+            2,
+            false,
+            &StubMlDsa(true),
+            None,
+            &mut replay,
+        ),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    // All-zero SLH-DSA vk, all-zero SLH-DSA sig, and control-char parameter_set rejected.
+    let mut zero_slh_vk = base.clone();
+    zero_slh_vk.slh_dsa = Some(DetachedSlhDsaSig {
+        parameter_set: "SLH-DSA-SHA2-128s".to_owned(),
+        vk_b64: encode_base64(&[0u8; 32]),
+        sig_b64: encode_base64(&vec![0x22u8; SLH_DSA_MIN_SIG_BYTES]),
+    });
+    assert!(matches!(
+        verify_hybrid_release_manifest(
+            &zero_slh_vk,
+            &key,
+            "0.0.1",
+            500,
+            &root,
+            2,
+            true,
+            &StubMlDsa(true),
+            Some(&StubSlhDsa(true)),
+            &mut replay,
+        ),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    let mut zero_slh_sig = base.clone();
+    zero_slh_sig.slh_dsa = Some(DetachedSlhDsaSig {
+        parameter_set: "SLH-DSA-SHA2-128s".to_owned(),
+        vk_b64: encode_base64(&[0x11u8; 32]),
+        sig_b64: encode_base64(&vec![0u8; SLH_DSA_MIN_SIG_BYTES]),
+    });
+    assert!(matches!(
+        verify_hybrid_release_manifest(
+            &zero_slh_sig,
+            &key,
+            "0.0.1",
+            500,
+            &root,
+            2,
+            true,
+            &StubMlDsa(true),
+            Some(&StubSlhDsa(true)),
+            &mut replay,
+        ),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+
+    let mut ctrl_slh_param = base;
+    ctrl_slh_param.slh_dsa = Some(DetachedSlhDsaSig {
+        parameter_set: "SLH-DSA-SHA2-128s\x1b".to_owned(),
+        vk_b64: encode_base64(&[0x11u8; 32]),
+        sig_b64: encode_base64(&vec![0x22u8; SLH_DSA_MIN_SIG_BYTES]),
+    });
+    assert!(matches!(
+        verify_hybrid_release_manifest(
+            &ctrl_slh_param,
+            &key,
+            "0.0.1",
+            500,
+            &root,
+            2,
+            true,
+            &StubMlDsa(true),
+            Some(&StubSlhDsa(true)),
+            &mut replay,
+        ),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ));
+}

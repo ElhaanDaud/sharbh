@@ -3,8 +3,8 @@
 use ed25519_dalek::{Signer, SigningKey};
 use srx_proto::{EgressTier, PairingTicket, PeerRole, SurfaceKind};
 use srx_relay::{
-    BridgeConfig, BridgeRequest, BridgeResponse, RelayError, pairing_ticket_signing_bytes,
-    parse_host_port, serve_bridge,
+    BridgeConfig, BridgeRequest, BridgeResponse, MAX_BRIDGE_FRAME_BYTES, RelayError, UpstreamProxy,
+    pairing_ticket_signing_bytes, parse_host_port, serve_bridge,
 };
 use std::process::Command;
 use std::sync::Arc;
@@ -156,4 +156,107 @@ fn cli_bridge_dry_run_preserves_srxd_contract_and_blocks_airgap_live() {
         .unwrap_or_else(|e| panic!("airgap live spawn: {e}"));
     assert!(!airgap_live.status.success());
     assert!(String::from_utf8_lossy(&airgap_live.stderr).contains("airgap"));
+}
+
+#[test]
+fn bridge_config_rejects_traversal_symlink_state_dir_and_port_zero_proxy() {
+    use std::path::PathBuf;
+
+    let mut trav_cfg = BridgeConfig::loopback(EgressTier::LanVpnMesh);
+    trav_cfg.state_dir = Some(PathBuf::from("/tmp/../etc"));
+    assert!(trav_cfg.validate().is_err());
+
+    let zero_addr: std::net::SocketAddr = "127.0.0.1:0"
+        .parse()
+        .unwrap_or_else(|e| panic!("parse addr: {e}"));
+    let mut http_cfg = BridgeConfig::loopback(EgressTier::LanVpnMesh);
+    http_cfg.upstream_proxy = UpstreamProxy::HttpConnect(zero_addr);
+    assert!(http_cfg.validate().is_err());
+
+    let mut socks_cfg = BridgeConfig::loopback(EgressTier::LanVpnMesh);
+    socks_cfg.upstream_proxy = UpstreamProxy::Socks5(zero_addr);
+    assert!(socks_cfg.validate().is_err());
+
+    #[cfg(unix)]
+    {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("sx-relay-sym-{nanos}"));
+        let real_dir = dir.join("real");
+        let link_dir = dir.join("link");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&real_dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        std::os::unix::fs::symlink(&real_dir, &link_dir).unwrap_or_else(|e| panic!("symlink: {e}"));
+
+        let mut sym_cfg = BridgeConfig::loopback(EgressTier::LanVpnMesh);
+        sym_cfg.state_dir = Some(link_dir);
+        assert!(sym_cfg.validate().is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test]
+async fn live_bridge_rejects_oversized_frame_and_sanitizes_control_chars_in_error() {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind bridge: {e}"));
+    let bridge_addr = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("bridge addr: {e}"));
+    let cfg = BridgeConfig::loopback(EgressTier::LanVpnMesh);
+    let shutdown = Arc::new(Notify::new());
+    let shutdown_c = Arc::clone(&shutdown);
+    let server = tokio::spawn(async move { serve_bridge(cfg, listener, shutdown_c).await });
+
+    // 1. Oversized frame rejected cleanly.
+    let mut big_stream = TcpStream::connect(bridge_addr)
+        .await
+        .unwrap_or_else(|e| panic!("connect oversized: {e}"));
+    let mut big_payload = vec![b'a'; MAX_BRIDGE_FRAME_BYTES + 64];
+    big_payload.push(b'\n');
+    big_stream
+        .write_all(&big_payload)
+        .await
+        .unwrap_or_else(|e| panic!("write oversized: {e}"));
+    let mut line = String::new();
+    let mut reader = BufReader::new(big_stream);
+    let _ = reader
+        .read_line(&mut line)
+        .await
+        .unwrap_or_else(|e| panic!("read oversized resp: {e}"));
+    let resp: BridgeResponse =
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("decode resp '{line}': {e}"));
+    assert!(!resp.ok);
+
+    // 2. Malformed JSON with control characters produces sanitized bounded error.
+    let mut bad_stream = TcpStream::connect(bridge_addr)
+        .await
+        .unwrap_or_else(|e| panic!("connect malformed: {e}"));
+    let bad_payload = format!("bad\x1b[31m\x07{}\n", "z".repeat(400));
+    bad_stream
+        .write_all(bad_payload.as_bytes())
+        .await
+        .unwrap_or_else(|e| panic!("write malformed: {e}"));
+    line.clear();
+    let mut bad_reader = BufReader::new(bad_stream);
+    let _ = bad_reader
+        .read_line(&mut line)
+        .await
+        .unwrap_or_else(|e| panic!("read malformed resp: {e}"));
+    let bad_resp: BridgeResponse =
+        serde_json::from_str(&line).unwrap_or_else(|e| panic!("decode bad resp '{line}': {e}"));
+    assert!(!bad_resp.ok);
+    let err = bad_resp.error.unwrap_or_default();
+    assert!(err.len() <= 256, "error exceeded 256 bytes: {}", err.len());
+    assert!(
+        !err.chars().any(char::is_control),
+        "error contained control chars: {err:?}"
+    );
+
+    shutdown.notify_waiters();
+    let res = server.await.unwrap_or_else(|e| panic!("join server: {e}"));
+    assert!(res.is_ok());
 }

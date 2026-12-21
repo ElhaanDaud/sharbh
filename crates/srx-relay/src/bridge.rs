@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use srx_proto::{CMD_PING, LocalRpcClient, SocketPlane};
 use srx_proto::{EgressTier, PairingTicket};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -21,6 +21,10 @@ pub const MAX_BRIDGE_FRAME_BYTES: usize = 16 * 1024;
 pub const MAX_BRIDGE_CONNS: usize = 64;
 /// Per-connection read timeout for bridge requests.
 pub const BRIDGE_READ_TIMEOUT: Duration = Duration::from_secs(10);
+/// Per-connection write timeout for bridge responses.
+pub const BRIDGE_WRITE_TIMEOUT: Duration = Duration::from_secs(10);
+const DAEMON_PROBE_TIMEOUT: Duration = Duration::from_secs(2);
+const MAX_BRIDGE_ERROR_BYTES: usize = 256;
 
 /// Upstream proxy mode used by the bridge when probing `--relay-upstream`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -68,6 +72,19 @@ impl BridgeConfig {
             return Err(RelayError::ConfigInvalid {
                 detail: "non-loopback bridge bind requires --allow-lan".to_owned(),
             });
+        }
+        if let Some(ref dir) = self.state_dir {
+            validate_state_dir(dir)?;
+        }
+        match self.upstream_proxy {
+            UpstreamProxy::Direct => {}
+            UpstreamProxy::HttpConnect(proxy_addr) | UpstreamProxy::Socks5(proxy_addr) => {
+                if proxy_addr.port() == 0 {
+                    return Err(RelayError::ConfigInvalid {
+                        detail: format!("invalid upstream_proxy port 0 in '{proxy_addr}'"),
+                    });
+                }
+            }
         }
         if let Some((ref host, port)) = self.relay_upstream
             && (port == 0
@@ -158,12 +175,64 @@ fn now_unix_ns() -> i64 {
         .unwrap_or(0)
 }
 
+fn validate_state_dir(dir: &Path) -> Result<(), RelayError> {
+    if dir.as_os_str().is_empty() {
+        return Err(RelayError::ConfigInvalid {
+            detail: "state_dir must not be empty".to_owned(),
+        });
+    }
+    if dir.to_string_lossy().chars().any(char::is_control) {
+        return Err(RelayError::ConfigInvalid {
+            detail: "state_dir contains control characters".to_owned(),
+        });
+    }
+    if dir.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(RelayError::ConfigInvalid {
+            detail: "state_dir must not contain parent traversal segments".to_owned(),
+        });
+    }
+    if let Ok(meta) = std::fs::symlink_metadata(dir)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+    {
+        return Err(RelayError::ConfigInvalid {
+            detail: "state_dir must be a real non-symlink directory".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn sanitize_bridge_error(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(MAX_BRIDGE_ERROR_BYTES));
+    for ch in raw.chars() {
+        let mapped = match ch {
+            '\r' | '\n' | '\t' => ' ',
+            c if c.is_control() => continue,
+            c => c,
+        };
+        if out.len().saturating_add(mapped.len_utf8()) > MAX_BRIDGE_ERROR_BYTES {
+            break;
+        }
+        out.push(mapped);
+    }
+    out
+}
+
 #[cfg(unix)]
 fn probe_daemon_connected(state_dir: Option<&PathBuf>) -> bool {
+    use std::os::unix::fs::FileTypeExt;
     let Some(dir) = state_dir else {
         return false;
     };
+    if validate_state_dir(dir).is_err() {
+        return false;
+    }
     let sock = dir.join("client.sock");
+    let Ok(meta) = std::fs::symlink_metadata(&sock) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+        return false;
+    }
     let Ok(mut client) = LocalRpcClient::connect(&sock, SocketPlane::Client) else {
         return false;
     };
@@ -173,6 +242,20 @@ fn probe_daemon_connected(state_dir: Option<&PathBuf>) -> bool {
 #[cfg(not(unix))]
 fn probe_daemon_connected(_state_dir: Option<&PathBuf>) -> bool {
     false
+}
+
+async fn probe_daemon_connected_async(state_dir: Option<PathBuf>) -> bool {
+    if state_dir.is_none() {
+        return false;
+    }
+    matches!(
+        tokio::time::timeout(
+            DAEMON_PROBE_TIMEOUT,
+            tokio::task::spawn_blocking(move || probe_daemon_connected(state_dir.as_ref())),
+        )
+        .await,
+        Ok(Ok(true))
+    )
 }
 
 /// Serves the live `srx-relay bridge` control loop until `shutdown` fires.
@@ -240,7 +323,7 @@ async fn handle_bridge_conn(
     }
 
     let egress_str = egress_label(cfg.egress).to_owned();
-    let daemon_connected = probe_daemon_connected(cfg.state_dir.as_ref());
+    let daemon_connected = probe_daemon_connected_async(cfg.state_dir.clone()).await;
 
     let resp = if line.len() > MAX_BRIDGE_FRAME_BYTES {
         let accepted = state.lock().await.accepted_tickets;
@@ -262,7 +345,9 @@ async fn handle_bridge_conn(
                     daemon_connected,
                     accepted_tickets: accepted,
                     upstream: None,
-                    error: Some(format!("invalid bridge request: {e}")),
+                    error: Some(sanitize_bridge_error(&format!(
+                        "invalid bridge request: {e}"
+                    ))),
                 }
             }
             Ok(BridgeRequest::Ping) => {
@@ -297,7 +382,7 @@ async fn handle_bridge_conn(
                         daemon_connected,
                         accepted_tickets: guard.accepted_tickets,
                         upstream: None,
-                        error: Some(e.to_string()),
+                        error: Some(sanitize_bridge_error(&e.to_string())),
                     },
                 }
             }
@@ -344,7 +429,7 @@ async fn handle_bridge_conn(
                                 daemon_connected,
                                 accepted_tickets: accepted,
                                 upstream: Some(target),
-                                error: Some(e.to_string()),
+                                error: Some(sanitize_bridge_error(&e.to_string())),
                             },
                         }
                     }
@@ -355,9 +440,12 @@ async fn handle_bridge_conn(
 
     let mut encoded = serde_json::to_vec(&resp).map_err(|e| RelayError::Io(e.to_string()))?;
     encoded.push(b'\n');
-    write_half
-        .write_all(&encoded)
-        .await
-        .map_err(|e| RelayError::Io(format!("bridge write failed: {e}")))?;
+    let write_res = tokio::time::timeout(BRIDGE_WRITE_TIMEOUT, async {
+        write_half.write_all(&encoded).await?;
+        write_half.flush().await
+    })
+    .await
+    .map_err(|_| RelayError::Io("bridge write timeout".to_owned()))?;
+    write_res.map_err(|e| RelayError::Io(format!("bridge write failed: {e}")))?;
     Ok(())
 }
