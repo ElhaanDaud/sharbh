@@ -41,7 +41,7 @@ Manifest (`mnfst/llm-gateway`, renamed from `mnfst/manifest`) is an `MIT`, self-
 * **Local-first SQLite ownership:** Stores token counts, model latency, error rates, routing rules, and call costs in local SQLite (`TypeORM`) keeping telemetry off vendor SaaS.
 * **OpenAI & Anthropic-compatible proxy:** Abstracts vendor keys behind one HTTP base URL covering cloud providers and local endpoints (`llama.cpp`, `LM Studio`).
 * **Complexity-tier routing:** Scores prompts (length, code/math blocks, tool intent) into `simple`, `standard`, `complex`, `reasoning`, or `coding` tiers to cut flagship token waste.
-* **Automatic failover & `Autofix`:** Fails over seamlessly on `429` / `529` overload errors and retries malformed requests so long agent runs stay alive.
+* **Automatic failover & `Autofix`:** Fails over automatically on `429` / `529` overload errors and retries malformed requests so long agent runs stay alive.
 * **`OTLP` trace ingestion:** Accepts OpenTelemetry Protocol (`OTLP`) traces and GenAI semantic attributes (`gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`).
 * **Real-time cost attribution:** Computes per-call spend inside response metadata/usage blocks tagged by `project`, `user`, or `client`.
 * **Budget alerts & hard limits:** Notifies operators or blocks requests before runaway agent loops drain monthly API quotas.
@@ -168,7 +168,7 @@ flowchart LR
 | **Secret written to unredacted body log** | Critical | High | Leaked API keys/code on disk | Pre-write secret matcher | Redact before write; encrypt traces at rest. |
 | **TypeORM SQLite write-lock stall** | Medium | High | Dropped spans or slow proxy calls | Latency / lock errors | Use batched single-writer Rust WAL collector. |
 | **Wrong complexity tier breaks coding task** | Medium | Medium | Weak model fails subtle refactor | `srx-oracle` test failure | Escalate tier automatically on failed verification. |
-| **Provider `529` / `429` overload** | Low | High | Interrupted agent turn | HTTP status check | Seamless failover chain + jittered backoff. |
+| **Provider `529` / `429` overload** | Low | High | Interrupted agent turn | HTTP status check | Automatic failover chain + jittered backoff. |
 | **Gateway crash stops all local agents** | High | Low | Total LLM traffic outage | Healthcheck | Native in-daemon `srx-llm` eliminates extra hop. |
 
 ---

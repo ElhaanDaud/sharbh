@@ -28,7 +28,7 @@
 
 * **Single-fabric JetStream primitives:** Combines core pub/sub, durable **JetStream** streams/workqueues, revision-guarded **Key-Value (KV)** buckets, and chunked **Object Store** blobs over one TCP/TLS/WebSocket connection.
 * **NKey & JWT multi-tenancy:** Supports account-scoped subject isolation with Ed25519 NKeys and decentralized JWT operator chains.
-* **Leaf-node edge bridging:** Connects air-gapped local clusters seamlessly to central NATS superclusters with subject remapping.
+* **Leaf-node edge bridging:** Connects air-gapped local clusters directly to central NATS superclusters with subject remapping.
 
 ---
 

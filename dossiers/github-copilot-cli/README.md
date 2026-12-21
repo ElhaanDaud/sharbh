@@ -164,7 +164,7 @@ flowchart LR
 | Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Prompt fatigue approves unsafe shell command** | Critical | High | Host files or secrets mutated under user UID. | Unexpected file write outside repo or egress alert. | Confine execution inside disposable CoW worktrees + `srx-sandbox`. |
-| **GitHub cloud outage halts local CLI work** | Medium | Medium | Complete loss of terminal agent assistance. | Cloud API timeout / HTTP `5xx` error. | Switch seamlessly to offline local `srx-llm` (`mistral.rs`/`llama-server`). |
+| **GitHub cloud outage halts local CLI work** | Medium | Medium | Complete loss of terminal agent assistance. | Cloud API timeout / HTTP `5xx` error. | Switch directly to offline local `srx-llm` (`mistral.rs`/`llama-server`). |
 | **Untrusted `.mcp.json` runs hostile `stdio` tool** | Critical | Medium | Arbitrary host execution in cloned workspace. | `trustedFolders` / signed trust receipt denial. | Fail closed until approved; spawn inside `srx-sandbox`. |
 | **Closed binary blocks independent CVE audit** | High | Medium | Undisclosed bugs remain invisible to security teams. | Missing open source code / `NOASSERTION` SPDX. | Keep primary runtime on auditable `MIT` pure-Rust `srx-agent`. |
 | **Unbounded `--json` CI script stalls pipeline** | Medium | Medium | Hung CI job consuming runner minutes. | Pipeline timeout or missing exit status. | Enforce hard `srx-flow` wall-clock and retry circuit breakers. |

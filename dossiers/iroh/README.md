@@ -21,7 +21,7 @@
 | **IDE** | Library | Embeds inside collaborative ADEs for P2P session sync and pairing. |
 | **Web** | Library | Connects browser peers via WebSocket-over-TLS relays and WebTransport-compatible paths. |
 | **Mobile** | Library | Compiles cleanly for iOS and Android (`srx-mobile` pairing). |
-| **Tablet** | Library | Shares mobile builds seamlessly. |
+| **Tablet** | Library | Shares mobile builds directly. |
 | **TV** | Library | Supports low-footprint wallboard pairing and ESP32-class targets. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
@@ -37,7 +37,7 @@
 
 * **"Dial keys, not IPs":** Identifies every endpoint cryptographically by an Ed25519 `NodeId` instead of static IP addresses or DNS names. Connections survive Wi-Fi/cellular roaming and IP changes.
 * **Custom `noq` QUIC Multipath stack:** Replaced upstream `quinn` forks with `noq` (`1.7.0`), a pure-Rust QUIC implementation built with native **QUIC Multipath** and NAT traversal visibility.
-* **Relay-as-a-Path (Magic Socket):** Treats WebSocket-over-TLS relay tunnels as *just another path* inside QUIC Multipath alongside direct hole-punched UDP paths. Seamless fallback drops zero application streams across symmetric NATs.
+* **Relay-as-a-Path (Magic Socket):** Treats WebSocket-over-TLS relay tunnels as *just another path* inside QUIC Multipath alongside direct hole-punched UDP paths. Automatic fallback drops zero application streams across symmetric NATs.
 * **QUIC-bit=`0` hole-punching trick:** Distinguishes coordination/hole-punching datagrams from standard QUIC v1 packets (`QUIC bit = 1`) by clearing the first-byte QUIC bit to `0` inside Magic Socket.
 * **Modular `1.x` footprint:** Replaced heavy DNS resolvers with `n0-dns-resolver`, cutting binary sizes by over `10%` — enabling embedded deployments on ESP32 (`4 MiB` flash).
 * **End-to-end encrypted relays:** Relays forward opaque TLS 1.3 / QUIC ciphertext only and never decrypt application payloads.
@@ -70,7 +70,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | **Endpoint identity** | Ed25519 `NodeId` | Dials cryptographic keys, not static IPs or DNS names | QR device pairing (`srx-relay`) |
 | **Protocol muxing** | `ALPN` (e.g., `b"sharbh/collab/1"`) | Negotiates sub-protocols inside TLS 1.3 + PQ handshake | `srx-collab` stream multiplexing |
-| **Magic Socket paths** | Direct UDP (QUIC-bit=`0` probes) + WS-over-TLS relay | Seamless multipath failover across symmetric NATs | Roaming Wi-Fi/cellular transport |
+| **Magic Socket paths** | Direct UDP (QUIC-bit=`0` probes) + WS-over-TLS relay | Automatic multipath failover across symmetric NATs | Roaming Wi-Fi/cellular transport |
 | **Relay deployment** | `iroh-relay` / `Containerfile.relay` | Opaque TLS 1.3 ciphertext forwarding over HTTPS | Self-hosted `srx-relay` (`cargo xtask package --target relay`) |
 | **License isolation** | `webpki-roots` (`CDLA-Permissive-2.0`) | Scoped strictly to `iroh` / `rustls` crates | Excluded from minimal `srxd` binary |
 
@@ -168,7 +168,7 @@ flowchart LR
 
 | Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Corporate firewall blocks direct UDP hole-punching** | Medium | High | Direct P2P fails until relay path engages. | Magic Socket path telemetry shows relay-only mode. | Fail over seamlessly over WebSocket-over-TLS via private `srx-relay`. |
+| **Corporate firewall blocks direct UDP hole-punching** | Medium | High | Direct P2P fails until relay path engages. | Magic Socket path telemetry shows relay-only mode. | Fail over automatically over WebSocket-over-TLS via private `srx-relay`. |
 | **Relay DoS via ping-flood or reset-stream (`v1.4.x`)** | High | Low | Relay latency spikes or OOM crashes remote pairing. | Memory/CPU alert and dropped QUIC stream counters. | Pin patched `>= 1.7.0` and enforce per-client rate limits at `srx-relay`. |
 | **`webpki-roots` leaks globally in `deny.toml`** | Medium | Medium | CI license gate fails across unrelated core crates. | `cargo deny` / `cargo xtask` license audit error. | Keep `iroh`/`rustls` isolated to `srx-relay`/`srx-collab` with scoped exception. |
 | **Fast `1.x` upgrade breaks `ALPN` or `noq` API** | Medium | High | Compile error or wire incompatibility across clients. | CI build failure or version-skew handshake error. | Pin crate versions, wrap behind `srx-collab` trait, and test `N-1` skew. |

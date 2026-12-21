@@ -149,7 +149,7 @@ flowchart LR
 
 | Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
 | :--- | :--- | :--- | :--- | :--- |
-| **Polyglot CI Owner** | Scan Cargo, npm, PyPI, Go, Maven, and container layers with one exact advisory schema. | Default online mode leaks private package names to `osv.dev` / `deps.dev`. | Low: open OSV JSON and CycloneDX SBOMs migrate seamlessly. | Offline-by-default `srx-advisory.db` mirror + `SARIF 2.1.0` integration. |
+| **Polyglot CI Owner** | Scan Cargo, npm, PyPI, Go, Maven, and container layers with one exact advisory schema. | Default online mode leaks private package names to `osv.dev` / `deps.dev`. | Low: open OSV JSON and CycloneDX SBOMs migrate cleanly. | Offline-by-default `srx-advisory.db` mirror + `SARIF 2.1.0` integration. |
 | **AppSec Triage Lead** | Separate reachable hot-path CVEs from unused transitive library noise. | Reachability accuracy varies by language; untrusted ignore files mute risks. | Low: `osv-scanner.toml` rules map cleanly to declarative policies. | `Cedar`-guarded suppressions + risk-tiered `srx-verify` reporting. |
 | **Rust Maintainer** | Verify compiled release binaries (`cargo-auditable`) and lockfiles without embedding Go. | Cannot link Go `osv-scanner` into Cargo crates directly. | Low: native `rustsec` + `cargo-deny` cover Rust while CLI stays optional. | Lean Rust-first checks with optional out-of-process `osv-scanner`. |
 

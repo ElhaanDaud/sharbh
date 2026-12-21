@@ -115,7 +115,7 @@ flowchart LR
 | :--- | :--- |
 | **Strengths** | Turnkey model browser, hardware-fit estimator, headless `llmster`/`lms`, and instant `127.0.0.1:1234` OpenAI-compat API. |
 | **Weaknesses** | Closed proprietary wrapper; redistribution banned; `Electron` RAM tax; unauthenticated `--bind 0.0.0.0` risk; no Lease Broker. |
-| **Opportunities** | Auto-discover existing `127.0.0.1:1234` servers inside `srx-llm` so laptop users switch seamlessly (`FF-LLM-001`). |
+| **Opportunities** | Auto-discover existing `127.0.0.1:1234` servers inside `srx-llm` so laptop users switch directly (`FF-LLM-001`). |
 | **Threats** | Accidental `0.0.0.0` exposure, un-auditable updater behavior, and `UMA`/`VRAM` `OOM` thrash during builds. |
 
 ### Strategic Takeaways

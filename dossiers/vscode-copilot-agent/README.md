@@ -175,7 +175,7 @@ flowchart LR
 | **Self-correction loop burns quota on flaky test** | Medium | High | Repeated patch-test retries exhaust API allowance. | Retry counter spike inside Agent panel. | Trip `srx-flow` retry/dollar circuit breaker and escalate cleanly. |
 | **Per-window `Electron` bloat exhausts laptop RAM** | Medium | High | Slow builds and sluggish editor typing on multi-repo work. | High OS memory pressure across renderer PIDs. | Replace `Electron` with native `gpui` desktop and `<50 MB` `srxd`. |
 | **Untrusted `.vscode/mcp.json` runs hostile binary** | Critical | Medium | Arbitrary host execution on opening cloned workspace. | Repo trust check blocking unapproved MCP server. | Quarantine repo config; spawn approved servers strictly in sandbox. |
-| **Cloud outage halts core coding assistance** | Medium | Medium | Loss of Ask/Edit/Agent turns during service disruption. | HTTP `5xx` / timeout errors from Copilot API. | Fall back seamlessly to local `srx-llm` weights (`mistral.rs`/`llama-server`). |
+| **Cloud outage halts core coding assistance** | Medium | Medium | Loss of Ask/Edit/Agent turns during service disruption. | HTTP `5xx` / timeout errors from Copilot API. | Fall back directly to local `srx-llm` weights (`mistral.rs`/`llama-server`). |
 
 ---
 

@@ -170,7 +170,7 @@ flowchart LR
 
 | Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **UI or OpenGL crash kills all running shells** | High | Medium | Active builds, SSH tunnels, and coding agents terminate abruptly. | OS crash dialog or missing window on Wayland/Optimus. | Run `alacritty_terminal` headless inside `srx-pty` daemon; reattach UI seamlessly. |
+| **UI or OpenGL crash kills all running shells** | High | Medium | Active builds, SSH tunnels, and coding agents terminate abruptly. | OS crash dialog or missing window on Wayland/Optimus. | Run `alacritty_terminal` headless inside `srx-pty` daemon; reattach UI without losing shells. |
 | **Hybrid GPU driver triggers flicker or context loss** | Medium | High | Unusable terminal rendering until `LIBGL_ALWAYS_SOFTWARE` set. | OpenGL context error on startup or visual tearing. | Use native `wgpu`/Metal/Vulkan/DX12 renderer with automatic software/TUI fallback. |
 | **Missing Kitty/Sixel blocks inline agent visuals** | Low | High | Screenshots and diagrams fall back to external image viewers. | Missing image output from CLI agent tools. | Layer Kitty `t=d` and `OSC 1337` image peek above `VtBackend` grid in `srx-ui`. |
 | **Unfiltered `OSC 52` overwrites host clipboard** | Medium | Medium | Remote hostile output injects unintended paste payload. | Unexpected clipboard content after SSH/log `cat`. | Default `OSC 52` read-deny and explicit `Cedar`-gated clipboard write notices. |

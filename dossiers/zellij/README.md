@@ -27,7 +27,7 @@
 ### Hidden Flags, Environment Variables, and Wrappers
 
 * **IPC automation:** `zellij pipe` streams structured data directly into named WASM plugins; `zellij events` streams JSON lifecycle events for headless scripts.
-* **Nested sessions & Zen mode:** `v0.46.x` supports seamless nested Zellij-in-Zellij, "No-UI Fullscreen" (Zen mode), `FocusLastPane`, stacked window resizing, and pinned floating panes.
+* **Nested sessions & Zen mode:** `v0.46.x` supports nested Zellij-in-Zellij, "No-UI Fullscreen" (Zen mode), `FocusLastPane`, stacked window resizing, and pinned floating panes.
 * **Plugin loading:** Loads WASM plugins from local paths or remote web URLs behind explicit permission approval prompts.
 
 ---
@@ -43,7 +43,7 @@
 * **Unlock-first keybind preset (`0.41.0+`):** Avoids default modal `Ctrl+o` collisions with Vim and Neovim chords while offering an interactive wizard via `Ctrl+o` then `c`.
 * **Pinned floating panes and stacking (`0.42.0+`):** Pins floating panes above tiled layouts (`Ctrl+p` then `i`), resizes stacked panes, and toggles Zen mode fullscreen.
 * **Token-authenticated browser client (`0.43.0+`):** Serves multiplayer web sessions over HTTPS with bookmarkable auto-resurrecting session URLs and live `config.kdl` reload.
-* **Hardened session cleanup (`v0.46.0`+):** Patched `CVE-2026-138334` path traversal in `delete_dead_session_and_reply` inside `zellij_exports.rs` while adding seamless nested sessions and `FocusLastPane`.
+* **Hardened session cleanup (`v0.46.0`+):** Patched `CVE-2026-138334` path traversal in `delete_dead_session_and_reply` inside `zellij_exports.rs` while adding nested sessions and `FocusLastPane`.
 
 ```mermaid
 flowchart LR
@@ -60,7 +60,7 @@ flowchart LR
 * **`0.41.0` (Nov 2024):** Shipped the non-colliding unlock-first keybind preset, live `config.kdl` reload, Kitty keyboard protocol support, and a built-in plugin manager.
 * **`0.42.0` (Mar 2025):** Added stacked pane resize, pinned floating panes (`Ctrl+p` then `i`), and the refactored KDL theme specification.
 * **`0.43.0` (Aug 2025):** Introduced the browser web client, token-authenticated multiplayer, bookmarkable auto-resurrecting session URLs, bulk multi-pane actions, compact-bar tooltips, and the `stack` action.
-* **`v0.46.0`–`v0.46.1` (Dec 2026):** Delivered seamless nested sessions, Zen mode ("No-UI Fullscreen"), `FocusLastPane`, and the `CVE-2026-138334` path-traversal fix.
+* **`v0.46.0`–`v0.46.1` (Dec 2026):** Delivered nested sessions, Zen mode ("No-UI Fullscreen"), `FocusLastPane`, and the `CVE-2026-138334` path-traversal fix.
 
 ---
 
@@ -120,7 +120,7 @@ flowchart LR
 | Mature `MIT` pure-Rust multiplexer (`36,729` stars, `v0.46.1`) with discoverable UX, floating/stacked panes, and Zen mode. | Embedding `wasmtime` inside the core server for built-in bars raises baseline RSS and startup latency. |
 | `zellij pipe`, `zellij events` JSON streaming, KDL layouts, and auto-resurrecting HTTPS web sessions. | `CVE-2026-138334` (`zellij_exports.rs` path traversal, fixed in `v0.46.0`) exposed host-export validation risk. |
 | Permission-gated `wasm32-wasip1` plugin system (`zellij-tile`) with strong ABI backwards compatibility. | Default modal keybindings collide with Neovim/Emacs chords unless users select unlock-first presets. |
-| Seamless nested sessions, Kitty/Sixel image scaling, and multi-client independent viewports. | No integrated code editor, CoW worktrees, `Cedar` policy engine, native mobile app, or blind oracle. |
+| Nested sessions, Kitty/Sixel image scaling, and multi-client independent viewports. | No integrated code editor, CoW worktrees, `Cedar` policy engine, native mobile app, or blind oracle. |
 
 | Opportunities | Threats |
 | :--- | :--- |

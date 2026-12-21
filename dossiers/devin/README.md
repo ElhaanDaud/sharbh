@@ -27,7 +27,7 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Bidirectional `/handoff`:** Moves live coding sessions back and forth between local machines (`Devin Local` ACP) and remote cloud microVMs seamlessly.
+* **Bidirectional `/handoff`:** Moves live coding sessions back and forth between local machines (`Devin Local` ACP) and remote cloud microVMs directly.
 * **DeepWiki shortcut (`deepwiki.com`):** Replacing `github.com` with `deepwiki.com` opens an auto-indexed repository architecture wiki, component map, and MCP server (`DeepWiki` also reports ACU cost breakdowns inside Devin).
 * **SWE-2 / Fusion cost optimization:** Newer Devin model/routing tiers cut per-task ACU burn compared to early Devin releases.
 * **Unlicensed `blockdiff` companion:** `CognitionAI/blockdiff` publishes block-level diff tooling without an explicit OSI license (effectively all-rights-reserved).
@@ -150,7 +150,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | **Engineering Manager** | Delegate parallel backlog PRs across isolated environments with visible cost tracking. | ACU burn varies sharply with retries and repo size; private code lives on vendor cloud. | Medium: team workflows and private `DeepWiki` indexes lock into paid plans. | Local Task DAGs + `5` SQLite cost breakers + offline `srx-index`. |
 | **Onboarding Developer** | Map an unfamiliar repo's architecture quickly before planning edits. | Private `DeepWiki` indexing requires paid cloud accounts and uploads code externally. | Low: standard Git repos and `MCP` servers migrate cleanly. | Offline `srx-index` (`tree-sitter` + `SCIP` + PageRank + RRF `k=60`). |
-| **Hybrid Local/Cloud Builder** | Plan locally and burst heavy parallel runs to isolated microVMs seamlessly. | Cannot self-host `otterlink` hypervisor or audit closed desktop extensions. | Low: `Devin Local` uses open `ACP` patterns directly. | `FencedSessionPivot` + `Firecracker` / `srx-cluster` burst targets. |
+| **Hybrid Local/Cloud Builder** | Plan locally and burst heavy parallel runs to isolated microVMs directly. | Cannot self-host `otterlink` hypervisor or audit closed desktop extensions. | Low: `Devin Local` uses open `ACP` patterns directly. | `FencedSessionPivot` + `Firecracker` / `srx-cluster` burst targets. |
 
 ## STRIDE Threat Model
 

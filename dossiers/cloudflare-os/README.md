@@ -102,7 +102,7 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Strong capability model:** Zero default outbound egress and Gatekeeper OAuth mediation mirror best-in-class zero-trust design.
+* **Strong capability model:** Zero default outbound egress and Gatekeeper OAuth mediation follow strict zero-trust design.
 * **CVEs and advisories:** No major NVD CVE entries disclosed specifically for `cloudflare/cloudflare-os` as of `2026-12-20`; track Worker isolate, V8, and Container microVM advisories.
 * **Single-cloud vendor lock-in (pain point):** Architecture binds tightly to proprietary Cloudflare edge primitives (Durable Objects, Dynamic Workers, Containers, AI Gateway).
 * **Incompatible with `AirgapLocal` (pain point):** Cloud-hosted organizational context and SaaS APIs fail offline laptop or air-gapped requirements.

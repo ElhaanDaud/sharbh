@@ -61,7 +61,7 @@ flowchart LR
 
 ## Release Notes and Feature Evolution
 
-* **2026 Desktop App Evolution:** Expanded into a multi-agent command center synchronizing user quotas across CLI, IDE extensions, desktop threads, and Codex Cloud containers. Added Linux `.deb`/`.rpm` preview builds alongside macOS and Windows PowerShell/WSL2, `GPT-Live` voice steering (`F8`), and streamlined `Handoff` merging from linked worktrees.
+* **2026 Desktop App Evolution:** Expanded into a multi-agent command center synchronizing user quotas across CLI, IDE extensions, desktop threads, and Codex Cloud containers. Added Linux `.deb`/`.rpm` preview builds alongside macOS and Windows PowerShell/WSL2, `GPT-Live` voice steering (`F8`), and simplified `Handoff` merging from linked worktrees.
 
 ---
 

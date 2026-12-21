@@ -38,7 +38,7 @@
 * **Decoupled client-server architecture:** Unlike `tmux` (nested inside a host terminal) or window-bound emulators, the Rex Server runs as a standalone daemon on macOS, Linux, Windows, or FreeBSD. Clients attach, disconnect, and reattach across laptop lid closes, app restarts, or mobile handoffs without terminating running shells.
 * **Embedded `libghostty` core:** Built by Superlogical (founded by Mitchell Hashimoto with Jack Pearkes, Alasdair Monk, and Hector Simpson) directly on top of MIT-licensed `libghostty`, inheriting SIMD VT parsing, GPU rendering, and smooth split animations.
 * **First-class remote transport:** Routes remote server attachments natively over **SSH** and **Tailscale** so remote dev boxes and homelabs appear alongside local sessions in one window.
-* **Cross-device clipboard and staging:** Shares clipboard state and stages dropped local assets onto remote servers seamlessly.
+* **Cross-device clipboard and staging:** Shares clipboard state and stages dropped local assets onto remote servers directly.
 * **Non-opinionated agent integration:** Avoids bundling a proprietary LLM chat loop; instead tracks external CLI coding agents via `OSC 7501` badges and exposes `rex` CLI verbs for orchestration.
 * **Account-free distribution:** Removed the preview waitlist with no mandatory account login or invite code required for individual downloads.
 * **Scriptable process control (`rex` CLI):** Spawns named splits via `rex run`, blocks on completion via `rex wait`, reads scrollback via `rex capture`, and streams structured JSON events.

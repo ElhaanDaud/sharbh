@@ -144,7 +144,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | **BYO-Plan Engineer** | Offload async bug-fix PRs. | Laptop battery/RAM drain. | Zero; pull PRs into `Refinery`. | Local verify on return. |
 | **Security Engineer** | Keep repos inside own infra. | Cloud custody blocks adoption. | Zero; use local + `srx-cluster`. | Self-hosted parity. |
-| **Solo Developer** | Code offline on flights/LAN. | `0%` offline cloud mode. | Zero; `Local-Full` kernel. | Seamless local loops. |
+| **Solo Developer** | Code offline on flights/LAN. | `0%` offline cloud mode. | Zero; `Local-Full` kernel. | Direct offline loops. |
 
 ---
 

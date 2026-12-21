@@ -179,7 +179,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Tagged OID schema day one (`srx-vcs` + `srx-audit.db`):** Stores `(oid_algo: u8, oid_bytes: BLOB)` alongside immutable `ChangeId` so `SHA-1` and `SHA-256` repos work seamlessly without schema migrations (`ADR-0001`, `ADR-0003`, `FF-VCS-001`).
+* **Tagged OID schema day one (`srx-vcs` + `srx-audit.db`):** Stores `(oid_algo: u8, oid_bytes: BLOB)` alongside immutable `ChangeId` so `SHA-1` and `SHA-256` repos work without schema migrations (`ADR-0001`, `ADR-0003`, `FF-VCS-001`).
 * **Zero direct `.git/refs/` assumptions:** Uses pure-Rust `gix` (`Foundation`) and out-of-process `git` plumbing (`Interop`) cleanly with `reftable` support (`ADR-0002`, `ADR-0006`).
 * **Hookless sandbox-safe invocation (`srx-sandbox`):** Runs external `git` strictly with `GIT_CONFIG_NOSYSTEM=1`, empty hooks path, refspec allowlists, and host-injected credentials (`ADR-0004`, `ADR-0005`, `ADR-0007`, `ADR-0008`).
 

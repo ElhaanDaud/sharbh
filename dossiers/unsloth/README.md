@@ -176,14 +176,14 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Best-in-class single-GPU VRAM savings and fast `GRPO` + `QLoRA` customization exporting directly to `GGUF`/`safetensors`.
+* High single-GPU VRAM savings and fast `GRPO` + `QLoRA` customization exporting directly to `GGUF`/`safetensors`.
 * `Apache-2.0` core library paths allow clean optional out-of-process `Interop`.
 
 ### How Sharbh Outperforms or Uses It
 
 * **Core-only `Interop` boundary (`srx-cluster`):** Permits optional user-invoked `unsloth/*` (`Apache-2.0`) scripts on isolated GPU hosts while **explicitly excluding `AGPL-3.0` `studio/*` and `unsloth_cli/*`** (`ADR-0001`, `ADR-0006`, `FF-TRN-001`).
 * **Redaction + `safetensors` + sandbox gates:** Scrubs secrets/PII before dataset creation and runs `GRPO` reward checks strictly inside `srx-sandbox` (`ADR-0004`, `ADR-0007`).
-* **Seamless `mistral.rs` serving:** Imports exported `GGUF`/`safetensors` weights into `srx-llm` with explicit non-Cargo SBOM license tags (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0008`).
+* **Direct `mistral.rs` serving:** Imports exported `GGUF`/`safetensors` weights into `srx-llm` with explicit non-Cargo SBOM license tags (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

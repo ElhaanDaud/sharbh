@@ -153,7 +153,7 @@ flowchart LR
 | Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
 | :--- | :--- | :--- | :--- | :--- |
 | **Linux CI / Fleet Operator** | Isolate thousands of untrusted agent tasks with hardware virtualization and `<125 ms` cold boot. | Must maintain guest kernels, rootfs images, `tap` networking, and `CVE-2026-5747` version floors. | Low: standard Linux KVM + `UDS` REST API with zero proprietary lock-in. | `srx-sandbox` wraps `firecracker` (`>= 1.15.1`), `virtio-mmio`, and `Cedar` `vsock` proxy. |
-| **Cross-OS Developer Team** | Give macOS, Windows, and Linux engineers uniform zero-config isolation around coding agents. | Firecracker provides `0` native KVM support on macOS or Windows desktops. | Low: unified sandbox policy schema decouples rules from runtime backend. | Seamless 3-OS fallback ladder (`Tier1MicroVm` on KVM, `Tier2OsSandbox` elsewhere). |
+| **Cross-OS Developer Team** | Give macOS, Windows, and Linux engineers uniform zero-config isolation around coding agents. | Firecracker provides `0` native KVM support on macOS or Windows desktops. | Low: unified sandbox policy schema decouples rules from runtime backend. | Automatic 3-OS fallback ladder (`Tier1MicroVm` on KVM, `Tier2OsSandbox` elsewhere). |
 | **Security / AppSec Lead** | Run untrusted repo hooks and `srx-oracle` evaluations with zero host-token exposure. | Firecracker isolates compute only — does not decide *which* egress hosts are allowed. | Low: guest `virtio-vsock` routes cleanly through host `AgentPolicyGate`. | Combine KVM hardware boundary with `Cedar` policy + zero-token guest env. |
 
 ## STRIDE Threat Model

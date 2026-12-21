@@ -152,7 +152,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | **Zero-Config Rust User** | Open code immediately with LSP, syntax objects, and multi-cursor editing over SSH. | Lacks official stable plugins, visual diff review, and agent worktrees. | Low: declarative TOML keymaps and LSP configs port cleanly. | Batteries-included `MIT` `srx-editor` with built-in ADE workflows. |
 | **Extension Developer** | Build async, multi-language editor plugins against a stable documented API. | Steel Scheme PR `#8675` stays unmerged and relies on Scheme only. | Low: zero production plugin ecosystem lock-in on stable `25.07.1`. | Documented `WASI 0.3` `srx:plugin` WIT + `MCP` + `SKILL.md`. |
-| **GPU-Desktop + SSH User** | Switch seamlessly between remote SSH TUI and local GPU desktop with identical undo/keys. | TUI-only scope omits visual DAGs, browser previews, and voice UI. | Low: selection-first muscle memory transfers cleanly. | Single in-process `srx-editor` embedded in both `srx-tui` and `srx-ui`. |
+| **GPU-Desktop + SSH User** | Switch directly between remote SSH TUI and local GPU desktop with identical undo/keys. | TUI-only scope omits visual DAGs, browser previews, and voice UI. | Low: selection-first muscle memory transfers cleanly. | Single in-process `srx-editor` embedded in both `srx-tui` and `srx-ui`. |
 
 ## STRIDE Threat Model
 

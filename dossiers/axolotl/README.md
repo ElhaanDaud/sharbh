@@ -183,7 +183,7 @@ flowchart LR
 
 * **Optional out-of-process `Interop` only (`srx-cluster`):** Runs user-triggered Axolotl training jobs exclusively on isolated GPU hosts or containers — zero Python/PyTorch enters `srxd` (`ADR-0001`, `ADR-0006`, `FF-TRN-001`).
 * **Strict redaction & `safetensors` gates:** Scrubs secrets/PII before dataset export, forbids legacy pickle checkpoints, and sandboxes `GRPO` reward evaluators inside `srx-sandbox` (`ADR-0004`, `ADR-0007`).
-* **Seamless `srx-llm` handoff:** Registers resulting verified `safetensors`/`GGUF` weights directly in `mistral.rs` (`ISQ`) with non-Cargo SBOM license tags (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0008`).
+* **Direct `srx-llm` handoff:** Registers resulting verified `safetensors`/`GGUF` weights directly in `mistral.rs` (`ISQ`) with non-Cargo SBOM license tags (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

@@ -170,7 +170,7 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Best-in-class brownfield delta-spec model (`ADDED` / `MODIFIED` / `REMOVED`), clean `v2.4` `preset` sharing, and compact diffable Markdown proposals.
+* Focused brownfield delta-spec model (`ADDED` / `MODIFIED` / `REMOVED`), clean `v2.4` `preset` sharing, and compact diffable Markdown proposals.
 
 ### How Sharbh Outperforms or Uses It
 

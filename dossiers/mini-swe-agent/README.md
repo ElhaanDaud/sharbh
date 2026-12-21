@@ -184,7 +184,7 @@ flowchart LR
 * **Native pure-Rust minimal mode:** Ships opt-in linear-history bash mode inside `srx-agent` (`<40 MB` idle worker RSS, zero Python/Node/`LiteLLM` exposure) for headless CI, evals, and local-model loops.
 * **Grammar-constrained tool emission:** Replaces triple-backtick regex extraction with native JSON tool-calling or `llguidance` CFG/FSM masks, plus optional persistent PTY turns through `srx-pty`.
 * **Built-in OS isolation and taint scrubbing:** Runs every shell turn inside `srx-sandbox` and exports trajectories through a scrubbed JSONL pipeline dropping `holdout_derived`, `secret_detected`, and `pii_detected` entries.
-* **Seamless DAG escalation:** Lets operators upgrade any minimal node to full LSP/SCIP/`ast-grep-core` editing and `srx-oracle` blind holdouts inside the same `Task DAG IR`.
+* **Direct DAG escalation:** Lets operators upgrade any minimal node to full LSP/SCIP/`ast-grep-core` editing and `srx-oracle` blind holdouts inside the same `Task DAG IR`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * No Python + unpinned `uvx`/`LiteLLM` supply-chain stack in core eval or headless loops.

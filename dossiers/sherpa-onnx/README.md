@@ -169,7 +169,7 @@ flowchart LR
 | Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Prebuilt TTS archive bundles `GPL-3.0` `espeak-ng`** | Critical | Medium | Violates `MIT` redistribution compliance across releases. | CI non-Cargo SBOM license check failure. | Strip `espeak-ng` archive immediately; use permissive G2P or user-supplied path. |
-| **ONNX Runtime crash faults voice worker** | Medium | Low | Active dictation stops; core IDE/daemon keeps running. | Non-zero exit code from `srx-voice` worker. | Restart lazy worker cleanly and fall back to keyboard input seamlessly. |
+| **ONNX Runtime crash faults voice worker** | Medium | Low | Active dictation stops; core IDE/daemon keeps running. | Non-zero exit code from `srx-voice` worker. | Restart lazy worker cleanly and fall back to keyboard input directly. |
 | **Base installer bloats from bundled ONNX libs** | Low | High | Larger downloads for users who never use voice. | CI installer artifact size budget check. | Ship `srx-voice` and model weights as optional lazy downloads. |
 | **Tampered model file fails load or alters text** | High | Low | Corrupted transcripts or worker crash on startup. | SHA-256 checksum mismatch before `ort` load. | Quarantine bad cache entry and re-fetch verified digest explicitly. |
 | **Wrong execution provider stalls on laptop** | Low | Medium | High latency or failed NPU init on unsupported GPU. | Provider initialization error in worker logs. | Fall back cleanly from `coreml`/`cuda`/`openvino` to CPU provider. |

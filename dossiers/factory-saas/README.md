@@ -96,7 +96,7 @@ flowchart LR
 
 * **No published CVEs verified:** Proprietary runtime and cloud infrastructure prevent independent source or binary audit.
 * **Remote source-code and secret custody:** Running persistent Droid Computers requires hosting private repositories, CI tokens, and tool credentials inside vendor cloud infrastructure.
-* **Subscription and platform lock-in:** Deep workflow coupling to Factory's proprietary Droid 1.0 harness and managed cloud blocks seamless migration to self-hosted or air-gapped runners.
+* **Subscription and platform lock-in:** Deep workflow coupling to Factory's proprietary Droid 1.0 harness and managed cloud blocks direct migration to self-hosted or air-gapped runners.
 * **High recurring cost for teams:** Multi-tier SaaS seats (`$100-200`/mo) compound total spend relative to pure local execution plus BYOK/local weights.
 * **Closed mission IR:** Teams cannot inspect, diff, or replay proprietary mission DAG graphs outside Factory's UI.
 

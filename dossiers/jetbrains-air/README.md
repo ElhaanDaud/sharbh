@@ -61,7 +61,7 @@ flowchart LR
 ## Release Notes and Feature Evolution
 
 * **`2026.3` (2026):** Introduced JetBrains Air natively across the JetBrains IDE lineup as a unified multi-agent hub with 1-click local CLI auto-detection, BYO API keys and custom base URLs, `Junie Lite` zero-config tier, line-anchored diff notes, Eco Modes, and parallel Git worktree sessions.
-* **Air Mobile Companion (`iOS` / `Android`, 2026):** Shipped E2E encrypted remote approvals, command confirmations, follow-up queuing, and seamless mobile-to-desktop cloud task hand-off.
+* **Air Mobile Companion (`iOS` / `Android`, 2026):** Shipped E2E encrypted remote approvals, command confirmations, follow-up queuing, and direct mobile-to-desktop cloud task hand-off.
 
 ---
 

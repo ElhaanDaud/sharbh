@@ -102,7 +102,7 @@ flowchart LR
 * **Brittle `.tsg` rule maintenance (pain point):** Authoring and debugging language-specific stack-graph rules scales poorly as language syntax evolves.
 * **Incomplete semantic accuracy:** Misses proc-macros, trait dispatch, generics, and type-directed resolution compared to compiler-backed `SCIP`/`LSP`.
 * **`~8x` storage & ingestion waste (`LSIF`):** Bloats local caches and slows cold indexing on monorepos.
-* **No unified live/offline story:** Static `LSIF` cannot reflect unsaved buffer edits seamlessly alongside compiler diagnostics.
+* **No unified live/offline story:** Static `LSIF` cannot reflect unsaved buffer edits directly alongside compiler diagnostics.
 * **CVEs and advisories:** Archived read-only upstream; no post-`2025-09-09` security patches will ship.
 
 ---

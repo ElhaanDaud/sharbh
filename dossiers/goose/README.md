@@ -59,7 +59,7 @@ flowchart LR
 
 ## Release Notes and Feature Evolution
 
-* **`v1.61.0` – `v1.64.0` (Dec 2026, AAIF Governance):** Following transfer from `block/goose` to Linux Foundation **AAIF** (`aaif-goose/goose`), added robust **ACP** server support (hosting inside Zed, JetBrains, and VS Code), declarative YAML provider specs for custom gateways, improved session imports and compaction, refined tool-approval states, and Databricks/OAuth token fixes.
+* **`v1.61.0` – `v1.64.0` (Dec 2026, AAIF Governance):** Following transfer from `block/goose` to Linux Foundation **AAIF** (`aaif-goose/goose`), added complete **ACP** server support (hosting inside Zed, JetBrains, and VS Code), declarative YAML provider specs for custom gateways, improved session imports and compaction, refined tool-approval states, and Databricks/OAuth token fixes.
 
 ---
 

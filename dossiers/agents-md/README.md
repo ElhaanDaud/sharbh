@@ -176,7 +176,7 @@ flowchart LR
 ### What Makes `AGENTS.md` Effective Today
 
 * Universal `MIT` vendor-neutral convention (`26k+` stars) unifying build, test, and style instructions across competing coding agents.
-* Simple plain-Markdown nesting works seamlessly inside Git version control and diffs.
+* Simple plain-Markdown nesting works directly inside Git version control and diffs.
 
 ### How Sharbh Outperforms or Uses It
 

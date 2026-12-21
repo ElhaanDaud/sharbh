@@ -143,7 +143,7 @@ flowchart LR
 | Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
 | :--- | :--- | :--- | :--- | :--- |
 | **Enterprise ML Eng** | Self-host strong coding `MoE` privately. | Multi-GPU stack + license audits. | Low; OpenAI-compat wire `API`. | `srx-llm` + SBOM gate. |
-| **Solo Developer** | Code offline on a `16-32 GB` laptop. | `744B` weights exceed laptop RAM. | Zero; auto-select local model. | Seamless `mistral.rs` tier. |
+| **Solo Developer** | Code offline on a `16-32 GB` laptop. | `744B` weights exceed laptop RAM. | Zero; auto-select local model. | Direct `mistral.rs` tier. |
 | **Security Architect** | Guard `1M`-token agentic prompts. | Long context hides injections. | Low; enforce `TrustRank` + proxy. | Fail-closed egress + taint. |
 
 ---

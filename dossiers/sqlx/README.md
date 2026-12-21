@@ -173,7 +173,7 @@ flowchart LR
 
 ### What Makes SQLx Effective Today
 
-* Best-in-class `MIT OR Apache-2.0` pure-Rust async SQL toolkit (`17.8k+` stars, `v0.9.1`) with compile-time query verification, offline `.sqlx/` mode, and checksummed migrations.
+* Mature `MIT OR Apache-2.0` pure-Rust async SQL toolkit (`17.8k+` stars, `v0.9.1`) with compile-time query verification, offline `.sqlx/` mode, and checksummed migrations.
 
 ### How Sharbh Outperforms or Uses It
 

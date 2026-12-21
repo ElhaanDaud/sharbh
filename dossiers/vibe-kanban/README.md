@@ -117,7 +117,7 @@ flowchart LR
 | :--- | :--- |
 | Clean `Apache-2.0` Rust (`Axum` + `Tokio`) + React Kanban UX with `29,060` stars and simple `npx vibe-kanban@latest` start. | Bloop company shut down April 10, 2026, leaving ongoing maintenance dependent on community volunteers. |
 | Proven SQLite metadata + filesystem append-only log split eliminates database bloat and WAL contention under heavy logs. | Localhost HTTP/browser control architecture produced four 2026 security advisories (XSS, proxy bleed, DNS rebinding, unsigned tunnel). |
-| Per-task Git worktree isolation and Playwright MCP preview proxies streamline parallel web-app QA. | Cross-compiling `musl` and Windows binaries required vendoring OpenSSL instead of pure-Rust `rustls`. |
+| Per-task Git worktree isolation and Playwright MCP preview proxies simplify parallel web-app QA. | Cross-compiling `musl` and Windows binaries required vendoring OpenSSL instead of pure-Rust `rustls`. |
 | `v0.1.47`–`v0.1.48` removed defunct cloud defaults and fixed eager `OpenCode` spawning and DOM freezes. | No native desktop binary, SSH TUI, LSP editor, `Cedar` sandbox, `Refinery` merge queue, or blind oracle. |
 
 | Opportunities | Threats |

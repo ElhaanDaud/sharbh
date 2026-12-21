@@ -84,7 +84,7 @@ flowchart LR
 
 1. **Normalize schemas once:** `srx-llm` restricts tool JSON Schemas to portable keywords supported by both `xgrammar` and `llguidance`.
 2. **Decode locally in Rust:** Local workers call pure-Rust `llguidance` (`MIT`, zero C++ FFI) for dynamic per-turn `MCP` schemas.
-3. **Route remote seamlessly:** Requests sent to external `vLLM`/`SGLang` servers use `xgrammar` transparently when selected server-side.
+3. **Route remote directly:** Requests sent to external `vLLM`/`SGLang` servers use `xgrammar` transparently when selected server-side.
 4. **Avoid cold-compile thrash:** Keep dynamic tool catalogs local on `llguidance` to skip `20-50 ms` cold schema compiles.
 5. **Validate output payloads:** Parse and verify returned tool-call JSON against `Cedar` and schema rules before dispatch.
 

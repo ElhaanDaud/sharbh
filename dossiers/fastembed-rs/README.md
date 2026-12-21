@@ -179,7 +179,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Optional `Foundation` inside lazy `srx-onnx` (`srx-index`):** Wraps `fastembed-rs` behind Sharbh's `EmbeddingEngine` trait (`ADR-0002`, `FF-014`). Pure FTS5/BM25 + `SCIP` + `tree-sitter` PageRank works 100% offline with zero ONNX needed; users opt into local vector/rerank acceleration seamlessly.
+* **Optional `Foundation` inside lazy `srx-onnx` (`srx-index`):** Wraps `fastembed-rs` behind Sharbh's `EmbeddingEngine` trait (`ADR-0002`, `FF-014`). Pure FTS5/BM25 + `SCIP` + `tree-sitter` PageRank works 100% offline with zero ONNX needed; users opt into local vector/rerank acceleration cleanly.
 * **Digest-pinned weight cache:** Verifies SHA-256 digests and weight licenses before loading any model into user cache. Core Sharbh code stays `MIT`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

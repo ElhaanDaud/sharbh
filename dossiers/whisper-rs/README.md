@@ -138,7 +138,7 @@ flowchart LR
 
 | Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
 | :--- | :--- | :--- | :--- | :--- |
-| **Offline Dictation User** | Transcribe speech locally on Metal/CPU | Archived FFI breaks on LLVM/Rust bumps | Low behind `SttEngine` trait | Seamless move to `sherpa-onnx` |
+| **Offline Dictation User** | Transcribe speech locally on Metal/CPU | Archived FFI breaks on LLVM/Rust bumps | Low behind `SttEngine` trait | Direct move to `sherpa-onnx` |
 | **Maintainer / Packager** | Avoid `cmake`/`bindgen`/`libclang` breakages | Heavy native C++ toolchain on 3 OSes | Low; disabled in default build | Optional lazy worker feature |
 | **Security Auditor** | Eliminate unmaintained C++ FFI dependencies | `2025-07-30` archival leaves CVEs stale | Low; swap via `SttEngine` | Non-Cargo SBOM + active default |
 

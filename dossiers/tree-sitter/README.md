@@ -28,7 +28,7 @@
 
 * **Query dialects (`v0.26+`–`v0.27+`):** Lets minor language variants share base query files cleanly without duplicating highlight/tag definitions.
 * **Range-bounded cursors:** `QueryCursor` restricts matches to visible viewport byte ranges to keep large-file highlighting bounded per frame.
-* **CLI refactor (`v0.26`–`v0.27`):** Removed legacy flags such as `--build` and `--emit=lib` in favor of streamlined build pipelines.
+* **CLI refactor (`v0.26`–`v0.27`):** Removed legacy flags such as `--build` and `--emit=lib` in favor of simplified build pipelines.
 * **Rust binding crate:** Official `tree-sitter` Rust crate wraps the C11 runtime with `Input` callbacks reading directly from `ropey` chunks without copying whole files.
 
 ---
@@ -60,7 +60,7 @@ flowchart LR
 
 ## Release Notes and Feature Evolution
 
-* **`v0.27.3` (`pushed 2026-12-20`, `27,809` stars, `MIT`):** Delivers query dialects (`v0.26+`–`v0.27+`), streamlined CLI build pipelines (removing legacy `--build` and `--emit=lib`), and reverse cursor traversal plus terminal error-node bounds hardening.
+* **`v0.27.3` (`pushed 2026-12-20`, `27,809` stars, `MIT`):** Delivers query dialects (`v0.26+`–`v0.27+`), simplified CLI build pipelines (removing legacy `--build` and `--emit=lib`), and reverse cursor traversal plus terminal error-node bounds hardening.
 
 ---
 

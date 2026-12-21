@@ -44,7 +44,7 @@ WaveTerm (`v0.14.5`) merges a persistent terminal multiplexer, inline rich file 
 * **Config home override:** `WAVETERM_HOME` relocates `waveterm.db`, `waveterm.authkey`, and `config/widgets.json` from `~/.waveterm/`.
 * **Loopback header auth:** `X-AuthKey` carries the UUID stored inside `waveterm.authkey` (`0600`) for every HTTP and WebSocket RPC sent to `wavesrv`.
 * **Pipe-to-AI shortcut:** `ls -la | wsh ai - "analyze these files"` feeds live shell stdout straight into WaveTerm's AI pane.
-* **Cross-host file URI:** `wsh file` transfers files seamlessly across local and SSH targets using `wsh://local/~/` path prefixes.
+* **Cross-host file URI:** `wsh file` transfers files directly across local and SSH targets using `wsh://local/~/` path prefixes.
 
 ---
 

@@ -96,7 +96,7 @@ flowchart LR
 * **CVEs and advisories:** Inherits standard upstream Electron/`Code - OSS` advisories patched via OTA updates. No single catastrophic RCE CVE unique to `SWE-1.5` dominated public NVD listings as of `2026-12-20`, though closed source blocks independent auditing.
 * **Corporate churn anxiety (pain point):** Rapid succession of OpenAI bid, Google reverse-acquihire, Cognition buyout, and June 2026 rebrand to *Devin Desktop* created enterprise roadmap uncertainty.
 * **Free-tier privacy boundary (pain point):** SOC 2 and strict enterprise privacy controls are gated behind paid Pro/Enterprise plans.
-* **Mid-stream Cascade recovery (pain point):** Complex multi-file loops lack seamless transactional rollback when an agent drifts mid-task, sometimes forcing full task restarts.
+* **Mid-stream Cascade recovery (pain point):** Complex multi-file loops lack transactional rollback when an agent drifts mid-task, sometimes forcing full task restarts.
 
 ---
 

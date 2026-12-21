@@ -40,7 +40,7 @@ Agent Duel (`bottomless/agent-duel`) is an `AGPL-3.0-or-later` TypeScript deskto
 
 * **Blind A/B worktree duels:** Dispatches one prompt to two masked models inside separate Git worktrees so reviewers judge diffs free of brand bias.
 * **Vote-before-reveal UX:** Locks model names behind anonymous labels until the user selects a winner.
-* **Seamless winner continuation:** Keeps the winning Git worktree intact so development continues directly from the chosen patch.
+* **Direct winner continuation:** Keeps the winning Git worktree intact so development continues directly from the chosen patch.
 * **Bundled `OpenCode` runner:** Relies on `OpenCode` for model execution rather than an engine-agnostic pure-Rust daemon.
 * **External public leaderboard:** Sends anonymized vote outcomes upward to `agentduel.com` rankings.
 * **Dual execution modes:** Switches between blind head-to-head battles and single-agent task execution.

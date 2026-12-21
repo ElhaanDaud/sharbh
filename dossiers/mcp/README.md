@@ -154,7 +154,7 @@ flowchart LR
 
 | Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
 | :--- | :--- | :--- | :--- | :--- |
-| **Tooling / Integration Engineer** | Build one connector exposing DB, CI, or browser tools to every IDE and coding agent. | Must maintain adapter shims across legacy `2025` HTTP+SSE and `2026-07-28` stateless clients. | Low: open JSON-RPC 2.0 schemas port seamlessly across compliant hosts. | Dual-mode pure-Rust `srx-mcp` with `MCP Apps` + automatic `tui_fallback` generation. |
+| **Tooling / Integration Engineer** | Build one connector exposing DB, CI, or browser tools to every IDE and coding agent. | Must maintain adapter shims across legacy `2025` HTTP+SSE and `2026-07-28` stateless clients. | Low: open JSON-RPC 2.0 schemas port directly across compliant hosts. | Dual-mode pure-Rust `srx-mcp` with `MCP Apps` + automatic `tui_fallback` generation. |
 | **Enterprise Security Architect** | Connect internal SaaS tools over OAuth 2.1 without confused-deputy leaks or host-shell escapes. | Reference SDK CVEs (`CVE-2026-115563`, `CVE-2026-119025`) and unsandboxed `stdio` servers. | Low: standard `RFC 8707` / `RFC 9728` metadata works with any IAM provider. | Mandatory `srx-sandbox`, explicit issuer pinning, host token proxy, and `TrustRank::ToolOutput`. |
 | **Context-Constrained Agent User** | Keep dozens of MCP connectors available without burning prompt budgets on unused schemas. | Eager injection of 50+ tool definitions slows turns and degrades model accuracy. | Low: zero connector rewrite needed when hosts index catalogs lazily. | Lazy `srx-mcp` tool lookup keeping baseline Zone 0 under `1,000` tokens. |
 

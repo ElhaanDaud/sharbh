@@ -26,7 +26,7 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Default colocation:** Colocated repositories maintain `.jj/` and `.git/` in sync so standard Git hooks, CI tools, and IDEs interoperate seamlessly (extended across multiple Git worktrees in recent releases).
+* **Default colocation:** Colocated repositories maintain `.jj/` and `.git/` in sync so standard Git hooks, CI tools, and IDEs interoperate cleanly (extended across multiple Git worktrees in recent releases).
 * **Virtual filesystem experiments:** JJ Con 2026 (Lisbon) showcased `jj-vfs-poc` (FUSE-backed virtual checkouts) and commit clouds for multi-machine sync.
 * **Safety guards (`v0.48.0`):** Tightened checks on immutable commits during `jj git push`, improved workspace creation, and added graph-line coloring across `jj log`, `jj op log`, and `jj evolog`.
 
@@ -41,7 +41,7 @@
 * **Immutable operation log (`op-log`) & `jj undo`:** Versions every repository metadata transition (`view`). `jj op log` shows history-of-history; `jj undo` reverses *any* rebase, abandon, or botched edit safely.
 * **Revset query language:** Selects arbitrary commit subgraphs concisely (for example `@`, `::`, `mutable()`, `mine()`) using composable functional expressions.
 * **Storage-agnostic Git compatibility:** Uses standard Git object storage natively so teams adopt `jj` locally with zero remote forge migration.
-* **Colocated `.jj/` and `.git/` sync:** Keeps `git.colocate = true` by default so Git hooks, CI tools, and IDEs keep reading `.git/` across multiple worktrees seamlessly.
+* **Colocated `.jj/` and `.git/` sync:** Keeps `git.colocate = true` by default so Git hooks, CI tools, and IDEs keep reading `.git/` across multiple worktrees cleanly.
 * **Snapshot size guard (`snapshot.max-new-file-size`):** Caps untracked file ingestion (for example `"10MiB"`) so large build artifacts do not bloat working-copy snapshots.
 * **Immutable commit safety checks (`v0.48.0`):** Blocks accidental history rewrites of shared commits during `jj git push` while adding graph-line coloring across `jj log`, `jj op log`, and `jj evolog`.
 * **Virtual filesystem experiments (`jj-vfs-poc`):** Explores FUSE-backed virtual checkouts and commit clouds (shown at JJ Con 2026) for multi-machine monorepo sync.

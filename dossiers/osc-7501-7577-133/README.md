@@ -20,7 +20,7 @@
 | **TUI** | Full | Parsed natively by `srx-pty` and Ratatui clients for jump-to-prompt, block copy, and status badges. |
 | **Desktop GUI** | Full | Drives `srx-ui` pane badges (`working`, `blocked`, `idle`), progress bars, and session restore. |
 | **IDE** | Full | Powers integrated terminal prompt marks and agent attention counters inside Sharbh panes. |
-| **Web** | Full | Streamed seamlessly over WebTransport / WebSocket PTY mirrors to browser clients. |
+| **Web** | Full | Streamed directly over WebTransport / WebSocket PTY mirrors to browser clients. |
 | **Mobile** | Partial | Surfacing compact `OSC 7501` attention badges (`blocked` / `done`) without rendering full scrollback. |
 | **Tablet** | Partial | Same structured state badges and command-output folding. |
 | **TV** | Indirect | Clean wallboard fleet status strips without fragile regex scraping. |

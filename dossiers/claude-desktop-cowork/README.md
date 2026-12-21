@@ -107,7 +107,7 @@ flowchart LR
 
 * **Coarse VM granularity:** Always-on VM isolation consumes gigabytes of RAM even for trivial read-only edits where Tier 2 OS namespaces suffice.
 * **No open orchestration IR:** Lacks reusable multi-agent Task DAG specifications, `ChangeId` provenance logs, or sequential Refinery merge queues.
-* **Zero offline local inference:** Cannot swap seamlessly to local quantized weights or alternate BYOK providers when disconnected.
+* **Zero offline local inference:** Cannot switch directly to local quantized weights or alternate BYOK providers when disconnected.
 * **Opaque desktop runtime:** Proprietary Swift addons, Electron packaging, and cloud session routers block independent security verification.
 
 ---
@@ -119,7 +119,7 @@ flowchart LR
 | Strong defense-in-depth pattern: lightweight Linux VM + guest `bubblewrap` + `seccomp` + egress allowlists. | Always-on `4–8 GB` RAM Linux VM plus Electron Chromium heavily pressures `16 GB` laptops. |
 | Folder-scoped `VirtioFS` mounts restrict guest access strictly to user-approved directories. | Retired local Dispatch relay (`Dec 7–11, 2026`) without auto-migrating memory, chats, or schedules. |
 | Cohesive chat, structured side-pane artifacts, and recurring scheduled task UX across surfaces. | Zero offline local-inference support; locked to Claude models and Anthropic cloud accounts. |
-| Mobile/web monitoring covers cloud-backed Cowork sessions and Projects seamlessly. | Proprietary Swift addons, Electron shell, and cloud routers block independent security audits. |
+| Mobile/web monitoring covers cloud-backed Cowork sessions and Projects continuously. | Proprietary Swift addons, Electron shell, and cloud routers block independent security audits. |
 
 | Opportunities | Threats |
 | :--- | :--- |

@@ -46,7 +46,7 @@ Buttercup (`trailofbits/buttercup`) is Trail of Bits' **DARPA AIxCC 2nd-place Cy
 * **Crash & sanitizer triage:** Validates triggered crashes against concrete sanitizer violations before advancing candidates to repair agents.
 * **Multi-agent patcher:** Generates candidate fixes from localized crash inputs and iteratively refines patches against compiler feedback.
 * **Automated regression verification:** Replays generated patches against both the `PoV` input and functional test suites to block broken fixes.
-* **Standalone local mode (post-AIxCC):** Added streamlined local deployment profiles running on developer laptops under bounded LLM API budgets alongside full `Kubernetes` clusters.
+* **Standalone local mode (post-AIxCC):** Added compact local deployment profiles running on developer laptops under bounded LLM API budgets alongside full `Kubernetes` clusters.
 
 ```mermaid
 flowchart LR
@@ -63,7 +63,7 @@ flowchart LR
 ## Release Notes and Feature Evolution
 
 * **DARPA `AIxCC` Finals (`DEF CON 33`):** Won 2nd place (`$3M` prize), identifying `28` vulnerabilities across `20` CWE categories using non-reasoning LLMs ([arXiv:2509.10459](https://arxiv.org/abs/2509.10459)).
-* **`v1.0` (pushed `2026-11-02`, `1,784` stars):** Active `AGPL-3.0` release adding streamlined local laptop profiles with bounded LLM API budgets.
+* **`v1.0` (pushed `2026-11-02`, `1,784` stars):** Active `AGPL-3.0` release adding compact local laptop profiles with bounded LLM API budgets.
 * **Sharbh intake status (verified `2026-12-20`):** Permanently `Disqualified` due to strong network copyleft (`AGPL-3.0`).
 
 ---
