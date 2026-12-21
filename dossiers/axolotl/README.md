@@ -19,7 +19,7 @@
 | **CLI** | Full | `axolotl train config.yml`, `preprocess`, and `merge-lora` drive reproducible training runs. |
 | **TUI** | None | Rich terminal progress logs only. |
 | **Desktop GUI** | None | Headless GPU/cluster training toolchain. |
-| **IDE** | Indirect | YAML configs and custom reward functions edited in standard IDEs. |
+| **IDE** | Partial | YAML configs and custom reward functions edited in standard IDEs. |
 | **Web** | None | Optional experiment tracking exports to W&B / MLflow / Opik. |
 | **Mobile** | None | Not applicable. |
 | **Tablet** | None | Not applicable. |
@@ -34,11 +34,20 @@
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Multi-GPU scalable fine-tuning:** Bridges single-GPU QLoRA experiments cleanly up to multi-node `FSDP`/`DeepSpeed` training clusters without rewriting PyTorch loops.
-* **Verifiable-reward RL (`GRPO`):** Eliminates separate heavy critic models by scoring groups of completions directly against deterministic unit tests or compilers.
-* **Broad architecture coverage:** Tracks newly released open-weight model families rapidly under one unified `Apache-2.0` YAML interface.
+Axolotl (`axolotl-ai-cloud/axolotl`, `v0.22.0`) is an `Apache-2.0` `Python`/`PyTorch` fine-tuning toolchain driving `SFT`, `LoRA`/`QLoRA`, `DPO`, `ORPO`, and `GRPO` training from declarative `YAML` manifests up to multi-node `FSDP`/`DeepSpeed` clusters.
+
+* **Declarative `YAML` manifests:** Pins base model, dataset mixture, chat template, sequence packing, `LoRA`/`QLoRA` ranks, and distributed backend in one file.
+* **Multi-GPU scalable fine-tuning:** Bridges single-GPU `QLoRA` experiments cleanly up to multi-node `FSDP` and `DeepSpeed` clusters without rewriting `PyTorch` loops.
+* **Verifiable-reward `RL` (`GRPO`):** Eliminates separate critic models by scoring groups of completions directly against unit tests or compilers.
+* **`SFT` / `DPO` / `ORPO` coverage:** Unifies supervised fine-tuning and preference optimization pipelines under one `axolotl train` `CLI`.
+* **Kernel acceleration stack:** Auto-wires `FlashAttention-2/3`, `Triton`, `Liger Kernel`, and sample packing to cut `VRAM` and idle `GPU` padding.
+* **Broad architecture coverage:** Tracks newly released open-weight model families rapidly under one `Apache-2.0` interface.
+* **`safetensors` / `GGUF` export:** Outputs merged weights via `merge-lora` feeding straight into `srx-llm` (`mistral.rs` `ISQ`) offline serving.
+* **Experiment tracker hooks:** Exports metrics optionally to `W&B`, `MLflow`, or `Opik` without locking local training runs.
+* **Linux `CUDA` cluster orientation:** Optimized for `NVIDIA` `Linux` nodes rather than `Apple Silicon` laptops.
+* **Out-of-process `srx-cluster` boundary:** Runs strictly on isolated `GPU` hosts or containers — zero `Python`/`PyTorch` enters `srxd`.
 
 ```mermaid
 flowchart LR
@@ -48,6 +57,35 @@ flowchart LR
     Accel --> Out["Merged Safetensors / GGUF Weights"]
     Out --> Srx["srx-llm (mistral.rs Offline Inference)"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v0.22.0` (`12,804` stars, pushed `2026-12-18`):** Active `Apache-2.0` release unifying `SFT`, `LoRA`/`QLoRA`, `DPO`, `ORPO`, and `GRPO` with `FlashAttention-2/3`, `Triton`, `Liger Kernel`, `FSDP`, and `DeepSpeed`.
+* **Inference handoff alignment:** Clean `safetensors`/`GGUF` exports integrate smoothly with `mistral.rs` `ISQ` in `srx-llm`.
+* **Sharbh intake status (verified `2026-12-20`):** Permanent optional out-of-process **`Interop`** via `srx-cluster` on isolated `GPU` hosts.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Command | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `axolotl train config.yml` | CLI | Reproducible `YAML`-driven training run | Dispatched via `srx-cluster` `Interop` |
+| `axolotl preprocess` | Data prep | Tokenizes & packs dataset mixtures | Require `srx-redact` pre-export |
+| `axolotl merge-lora` | Export | Merges adapter into `safetensors` | Non-Cargo SBOM + `srx-llm` import |
+| `FSDP` / `DeepSpeed` | Distributed | Multi-GPU / multi-node scaling | Isolated `Linux` `CUDA` nodes |
+| `GRPO` reward funcs | RL | Scores completions against tests | Sandboxed inside `srx-sandbox` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Redact dataset:** Sharbh scrubs secrets and `PII` via `srx-redact` before exporting local training JSONL.
+2. **Launch isolated job:** `srx-cluster` dispatches `axolotl train config.yml` on an isolated `Linux` `CUDA` host/container — zero `Python`/`PyTorch` enters `srxd`.
+3. **Sandbox RL rewards:** Any `GRPO` reward verifier runs inside `srx-sandbox` so untrusted completions cannot hit the host OS.
+4. **Serve merged weights:** `axolotl merge-lora` emits verified `safetensors`/`GGUF` registered in `srx-llm` (`mistral.rs`) with non-Cargo SBOM license tags.
 
 ---
 
@@ -61,18 +99,76 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Training-data secret/PII memorization:** Fine-tuning on unredacted agent transcripts bakes API keys, emails, or proprietary tokens permanently into model weights!
-* **Python/PyTorch supply-chain & `pickle` risks:** Loading untrusted checkpoints (`*.bin` pickle vs. `safetensors`) executes arbitrary host code during deserialization.
-* **Heavy CUDA dependency drift:** Coordinating PyTorch, Triton, FlashAttention, and CUDA wheel versions remains fragile on developer laptops.
+* **Training-data secret/`PII` memorization (pain point):** Fine-tuning on unredacted agent transcripts bakes API keys, emails, or proprietary tokens permanently into model weights.
+* **`Python`/`PyTorch` supply-chain & `pickle` risks:** Loading untrusted checkpoints (`*.bin` `pickle` vs. `safetensors`) executes arbitrary host code during deserialization.
+* **Heavy `CUDA` dependency drift (pain point):** Coordinating `PyTorch`, `Triton`, `FlashAttention`, and `CUDA` wheel versions remains fragile on developer laptops.
 * **Untrusted custom reward code (`GRPO`):** Running LLM-generated completions inside unsandboxed reward functions creates immediate RCE exposure.
+* **CVEs and advisories:** Inherits `Python`/`PyTorch`/`pickle` ecosystem advisories; enforce `safetensors`-only checkpoints and pinned containers.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **External Python/CUDA stack:** Never embedded inside Sharbh's pure-Rust `MIT` desktop or CLI binaries.
-* **NVIDIA Linux bias:** Multi-GPU FSDP/FlashAttention pipelines assume Linux CUDA nodes rather than Apple Silicon laptops.
-* **Weight provenance burden:** Fine-tuned checkpoints require explicit SPDX license tracking under Section 17.2 non-Cargo SBOM checks.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Reproducible `Apache-2.0` `YAML` manifests (`12,804` stars, `v0.22.0`); scales from single GPU to multi-node `FSDP`/`DeepSpeed`; `GRPO` + `FlashAttention`/`Liger`. |
+| **Weaknesses** | Heavy multi-GB `Python`/`PyTorch`/`CUDA` stack; `NVIDIA` `Linux` bias; `CUDA`/wheel drift; `pickle` and `GRPO` RCE hazards if unguarded. |
+| **Opportunities** | Orchestrating redacted `srx-cluster` training jobs feeding `safetensors`/`GGUF` straight into offline `srx-llm` (`mistral.rs` `ISQ`). |
+| **Threats** | Permanent secret memorization from unredacted transcripts and host RCE from `pickle` weights or unsandboxed `GRPO` reward scripts. |
+
+### Strategic Takeaways
+
+* **SO:** Dispatch optional Axolotl runs solely on isolated `srx-cluster` `GPU` hosts exporting `safetensors`/`GGUF` to `srx-llm` (`FF-TRN-001`).
+* **WO:** Scrub secrets/`PII` via `srx-redact` before export and forbid legacy `pickle` (`*.bin`) checkpoints.
+* **ST:** Keep `Python`, `PyTorch`, and `CUDA` completely out of Sharbh's `MIT` desktop and CLI binaries (`ADR-0001`, `ADR-0006`).
+* **WT:** Execute every `GRPO` completion-scoring reward function inside `srx-sandbox`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Axolotl` (`Apache-2.0` `Interop`) | `Unsloth` (`Core` `Interop`) | `Sharbh` (`srx-llm` + `srx-cluster`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`$0` OSS) | `Apache-2.0` core / `AGPL` UI | `MIT` core (`$0`) | Pure permissive |
+| **Idle Footprint** | Multi-GB `Python`/`CUDA` | Multi-GB `Python`/`Triton` | `<50 MB` local `srxd` | Zero laptop tax |
+| **Offline / Air-Gap** | Local `GPU` cluster | Local single `GPU` | Full `AirgapLocal` inference | Local-first |
+| **Scale Sweet Spot** | Multi-GPU `FSDP`/`DeepSpeed` | Single consumer `GPU` | Orchestrates either | Clean handoff |
+| **Sharbh Status** | Optional `Interop` | Optional core `Interop` | Built-in `srx-llm` serving | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **ML Engineer** | Fine-tune coding models on clusters. | `CUDA` dependency & `YAML` churn. | Low; standard `safetensors`/`GGUF`. | `srx-cluster` + `mistral.rs` handoff. |
+| **Security Lead** | Prevent secret memorization & RCE. | Unredacted logs / `pickle` / `GRPO`. | Zero; fail-closed export gates. | `srx-redact` + `srx-sandbox`. |
+| **Solo Laptop Dev** | Serve custom weights offline. | No `CUDA` cluster locally. | Zero; import merged `GGUF`. | Local `srx-llm` (`ISQ`). |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Tampered base model mimics official repo. | Pinned `YAML` model IDs. | Verify digests in non-Cargo SBOM. |
+| **Tampering** | Poisoned `pickle` checkpoint runs code. | Prefer `safetensors`. | Reject `*.bin` `pickle` strictly. |
+| **Repudiation** | Disputed training dataset / license origin. | `YAML` config in Git. | Record dataset + weight SPDX in SBOM. |
+| **Information Disclosure** | Unredacted transcripts bake keys in weights. | Manual dataset cleaning. | Mandatory `srx-redact` before export. |
+| **Denial of Service** | Infinite `GRPO` test hangs `GPU` cluster. | Job timeouts. | `srx-sandbox` CPU/wall-clock caps. |
+| **Elevation of Privilege** | LLM completion escapes `GRPO` reward script. | Container isolation. | Strict `srx-sandbox` isolation. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Secrets memorized in fine-tuned weights** | Critical | High | Permanent credential leak | `srx-redact` audit | Discard weights; rotate keys; re-train. |
+| **Arbitrary RCE via `pickle` checkpoint** | Critical | Medium | Compromised `GPU` host | Format check | Allow `safetensors`/`GGUF` only. |
+| **Untrusted `GRPO` reward code escape** | Critical | Medium | `GPU` node takeover | Sandbox audit | Run reward code inside `srx-sandbox`. |
+| **`CUDA`/`Triton`/`PyTorch` wheel conflict** | Medium | High | Broken training build | Import error | Run in pinned container images. |
+| **Missing SPDX tag on base/output weight** | High | Medium | Redistribution risk | SBOM check | Enforce Section 17.2 non-Cargo SBOM. |
 
 ---
 

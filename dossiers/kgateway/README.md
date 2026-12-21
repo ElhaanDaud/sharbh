@@ -12,34 +12,20 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-`kgateway` (`v2.5.3`, CNCF Sandbox, `Apache-2.0`, evolved from Solo.io's Gloo Gateway lineage) implements the Kubernetes Gateway API alongside an AI-native data plane embedding Rust `agentgateway` v2.1+.
-
-* **Dual data-plane split:** Uses Envoy (C++) for traditional HTTP/gRPC microservice ingress and east-west traffic while delegating stateful streaming AI traffic to Rust `agentgateway`.
-* **Native `MCP` federation:** Understands stateful bidirectional `MCP` streams to authenticate, route, filter, and federate external tool servers across cluster namespaces.
-* **Native `A2A` protocol routing:** Governs policy-checked Agent-to-Agent (`A2A`) communications between independent cluster agents across trust boundaries.
-* **Gateway API CRD surface:** Reuses standard `GatewayClass`, `Gateway`, and `HTTPRoute` resources paired with AI-specific `AgentgatewayPolicy` and `AgentgatewayBackend` CRDs.
-* **Centralized LLM egress control:** Enforces provider credentials, failover, budget/spend caps, rate limiting, PII masking, and compliance telemetry at the cluster edge.
-* **Single-hop marking:** Coordinates with upstream agent gateways through explicit `srx.policy_applied=true` markers to prevent double masking and double token counting.
-* **Cluster-only posture:** Runs strictly outside developer laptops inside Kubernetes clusters, never embedded inside Sharbh's local binary graph.
-
----
-
 ## Surface Audit
 
 | Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Partial | Managed via `kubectl`, `helm`, and Gateway API manifests rather than a standalone developer IDE CLI. |
-| TUI | None | No TUI interface. |
-| Desktop GUI | None | No desktop app. |
-| IDE | None | No IDE extension; YAML/CRD schema editing uses standard Kubernetes tooling. |
-| Web | Partial | External observability dashboards (`Prometheus`, `Grafana`, `OTel`); no bundled IDE web workspace. |
-| Mobile | None | No mobile client. |
-| Tablet | None | No tablet client. |
-| TV | None | No TV surface. |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Managed via `kubectl`, `helm`, and Gateway API manifests rather than a standalone developer IDE CLI. |
+| **TUI** | None | No TUI interface. |
+| **Desktop GUI** | None | No desktop app. |
+| **IDE** | None | No IDE extension; YAML/CRD schema editing uses standard Kubernetes tooling. |
+| **Web** | Partial | External observability dashboards (`Prometheus`, `Grafana`, `OTel`); no bundled IDE web workspace. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No TV surface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
 * **GatewayClass selection:** Distinct `GatewayClass` objects route standard L7 traffic to Envoy pods and AI/MCP/A2A traffic to `agentgateway` pods.
 * **Policy attachment CRDs:** `AgentgatewayPolicy` and `AgentgatewayBackend` attach LLM keys, rate limits, RBAC, and MCP federation rules declaratively per route.
@@ -48,7 +34,20 @@
 
 ---
 
-## Architecture
+## Core Concepts & Technical Mechanisms
+
+`kgateway` (`v2.5.3`, `CNCF` Sandbox, `Apache-2.0`, evolved from Solo.io's `Gloo Gateway` lineage) implements the `Kubernetes Gateway API` alongside an AI-native data plane embedding `Rust` `agentgateway` v2.1+.
+
+* **Dual data-plane split:** Uses `Envoy` (`C++`) for traditional `HTTP`/`gRPC` ingress and east-west traffic while delegating stateful streaming AI traffic to `Rust` `agentgateway`.
+* **Native `MCP` federation:** Authenticates, routes, filters, and federates stateful bidirectional `MCP` streams across cluster namespaces.
+* **Native `A2A` protocol routing:** Governs policy-checked Agent-to-Agent (`A2A`) communications between cluster agents across trust boundaries.
+* **`Gateway API` `CRD` surface:** Reuses standard `GatewayClass`, `Gateway`, and `HTTPRoute` resources paired with `AgentgatewayPolicy` and `AgentgatewayBackend`.
+* **Centralized `LLM` egress control:** Enforces provider credentials, failover, spend caps, rate limits, `PII` masking, and audit telemetry at the cluster edge.
+* **Single-hop marking (`srx.policy_applied=true`):** Prevents double `PII` masking and double `OTel` token counting between local `srxd` and cluster proxies.
+* **`SPIFFE` / `cert-manager` `mTLS`:** Terminates encrypted identity-verified tunnels between `srx-cluster` workers and external endpoints.
+* **`Helm` / `kubectl` operations:** Declarative cluster lifecycle outside solo developer laptops.
+* **Observability exports:** Publishes metrics and traces to `Prometheus`, `Grafana`, and `OpenTelemetry` (`OTel`).
+* **Cluster-only posture:** Runs strictly inside `Kubernetes` clusters — never embedded inside Sharbh's `MIT` pure-Rust binary graph.
 
 ```mermaid
 flowchart LR
@@ -59,43 +58,139 @@ flowchart LR
   AGW --> Ext["External LLM Providers and Remote MCP Fleet"]
 ```
 
-* Explicit single-hop signaling avoids double-wrapping PII placeholders or double-counting OTel token metrics across local and cluster gateways.
+---
+
+## Release Notes and Feature Evolution
+
+* **`Gloo Gateway` -> `kgateway` (`CNCF` Sandbox):** Transitioned into `CNCF` Sandbox governance under `Apache-2.0`, embedding `Rust` `agentgateway` v2.1+.
+* **`v2.5.3` (`5,781` stars, pushed `2026-12-18`):** Active release combining `Envoy` `Gateway API` management with `AgentgatewayPolicy` / `AgentgatewayBackend` AI routing.
+* **Sharbh intake status (verified `2026-12-20`):** Permanent optional cluster-edge **`Interop`** target for `srx-cluster` burst workers.
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / CRD / Header | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `GatewayClass` | K8s CRD | Routes L7 to `Envoy`, AI to `agentgateway` | Cluster ingress split |
+| `AgentgatewayPolicy` | K8s CRD | Keys, rate limits, `RBAC`, `MCP` rules | Align with local `Cedar` |
+| `AgentgatewayBackend` | K8s CRD | Declares `LLM`/`MCP`/`A2A` targets | Remote `Interop` endpoints |
+| `srx.policy_applied=true` | Header | Deduplicates masking & token metrics | Emitted by `AgentPolicyGate` |
+| `SPIFFE` / `cert-manager` | mTLS | Secures worker-to-gateway hops | Authenticated `srx-cluster` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Solo laptop bypass:** Developer laptops skip `Kubernetes` and `Envoy` completely, running `srxd`'s built-in credential-injecting egress proxy offline.
+2. **Cluster burst opt-in:** `srx-cluster` workers route external `LLM`/`MCP`/`A2A` calls through operator-managed `kgateway` (`GatewayClass` -> `agentgateway`).
+3. **Send single-hop header:** `srxd` injects `srx.policy_applied=true` so `PII` masking and `OTel` token accounting run once.
+4. **Preserve `Cedar` semantics:** Authorization stays anchored in `Z3`-analyzable `Cedar` policies inside `AgentPolicyGate`.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `5,781` GitHub stars, release `v2.5.3`, pushed `2026-12-18`, SPDX license `Apache-2.0` (`kgateway-dev/kgateway`).
-* **Maturity tier:** CNCF Sandbox project combining Envoy Gateway API management with the Rust `agentgateway` data plane.
-* **Operational footprint:** Requires Kubernetes, Envoy, and controller pods; far exceeds solo-laptop `<50 MB` idle RSS targets.
+* **Maturity tier:** `CNCF` Sandbox project combining `Envoy` `Gateway API` management with the `Rust` `agentgateway` data plane.
+* **Operational footprint:** Requires `Kubernetes`, `Envoy`, and controller pods; far exceeds solo-laptop `<50 MB` idle RSS targets (`Unmeasured` cluster-edge latency inside Sharbh CI).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **Heavy cluster dependency:** Requires Kubernetes, Gateway API CRDs, and Envoy pods, making it unsuitable for solo offline development.
-* **Double-masking hazard:** Stacking `AgentPolicyGate` (`rmcp` + `Cedar`) in front of uncoordinated `kgateway`/`agentgateway` policies double-wraps PII placeholders and doubles OTel token counts.
-* **Envoy streaming limits:** Traditional Envoy filters struggle with stateful bidirectional `MCP`/`A2A` framing, requiring operators to manage two distinct data planes (Envoy plus `agentgateway`).
-* **CRD version sprawl:** Tracking rapid Gateway API, `kgateway`, and `AgentgatewayPolicy` schema updates raises cluster upgrade burden.
-* **Central secret concentration:** Storing all team LLM provider keys in one cluster edge expands blast radius if gateway RBAC or secrets stores are misconfigured.
+* **Heavy cluster dependency (pain point):** Requires `Kubernetes`, `Gateway API` `CRDs`, and `Envoy` pods, making it unsuitable for solo offline development.
+* **Double-masking hazard (pain point):** Stacking `AgentPolicyGate` (`rmcp` + `Cedar`) in front of uncoordinated `kgateway`/`agentgateway` policies double-wraps `PII` placeholders and doubles `OTel` token counts.
+* **`Envoy` streaming limits:** Traditional `Envoy` filters struggle with stateful bidirectional `MCP`/`A2A` framing, requiring two distinct data planes (`Envoy` plus `agentgateway`).
+* **`CRD` version sprawl:** Tracking rapid `Gateway API`, `kgateway`, and `AgentgatewayPolicy` schema updates raises cluster upgrade burden.
+* **Central secret concentration:** Storing all team `LLM` provider keys in one cluster edge expands blast radius if gateway `RBAC` or secrets stores are misconfigured.
+* **CVEs and advisories:** Inherits `Envoy`/`Go` controller patch cadence; cluster operators track upstream advisories separately from Sharbh.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Extends standard `K8s Gateway API` to `LLM`/`MCP`/`A2A` (`5,781` stars, `v2.5.3`, `Apache-2.0`, `CNCF` Sandbox); embeds zero-GC `agentgateway`. |
+| **Weaknesses** | Requires `Kubernetes` + `Envoy` + two data planes; `CRD` version sprawl; double-masking hazard if uncoordinated; central key concentration. |
+| **Opportunities** | Integrating `srx-cluster` cleanly via `srx.policy_applied=true` single-hop handoff while keeping solo laptops completely daemonless. |
+| **Threats** | Misconfigured cluster `RBAC`/secrets exposing all team provider keys and double-counted `OTel`/corrupted `PII` placeholders across stacked proxies. |
+
+### Strategic Takeaways
+
+* **SO:** Route `srx-cluster` egress through `kgateway` using `srx.policy_applied=true` so masking and counting execute once (`FF-MCP-003`).
+* **WO:** Keep solo laptops completely free of `Kubernetes` and `Envoy`, using `srxd`'s built-in credential-injecting egress proxy.
+* **ST:** Never embed `Envoy` `C++` or `Go` `K8s` controllers inside Sharbh's `MIT` pure-Rust workspace (`ADR-0001`, `ADR-0006`).
+* **WT:** Keep local authorization anchored in `Z3`-analyzable `Cedar` policies rather than forcing cluster `CRDs` onto local runs.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `kgateway` (`K8s` `Interop`) | Plain `Envoy` Ingress | `Sharbh` Local Proxy | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`CNCF` Sandbox) | `Apache-2.0` (`CNCF`) | `MIT` core (`$0`) | Pure permissive |
+| **Idle Footprint** | `K8s` + `Envoy` + `agentgateway` | `K8s` + `Envoy` pods | Inside `<50 MB` `srxd` | Zero laptop `K8s` |
+| **Offline / Air-Gap** | Cluster-bound | Cluster-bound | Full `AirgapLocal` default | Local-first |
+| **AI Streaming** | Native (`agentgateway`) | Weak stateful `MCP` | Native `rmcp` + `Cedar` | Single-hop |
+| **Sharbh Status** | Optional cluster `Interop` | L4/L7 only | Built-in local default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cluster Platform Eng** | Govern `LLM`/`MCP`/`A2A` in `K8s`. | Two data planes + `CRD` churn. | Low; standard `Gateway API`. | `srx.policy_applied=true` handoff. |
+| **Solo Developer** | Run agents offline without `K8s`. | Cluster stack dwarfs laptop RAM. | Zero; built-in `srxd` proxy. | `<50 MB` local-first daemon. |
+| **Security Architect** | Protect centralized team API keys. | Misconfigured `RBAC` leaks keys. | Low; scoped `SPIFFE` `mTLS`. | Deny-wins `Cedar` + `mTLS`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Untrusted caller spoofs `srx.policy_applied`. | `SPIFFE` / `cert-manager` `mTLS`. | Trust marker only from verified peers. |
+| **Tampering** | Misaligned `CRD` weakens local `Cedar` deny. | Deny-wins policy check. | Automated cross-layer policy tests. |
+| **Repudiation** | Double-counted `OTel` token/cost metrics. | Single-hop header contract. | Trace ID correlation in `srx-audit.db`. |
+| **Information Disclosure** | Cluster `RBAC` flaw exposes all `LLM` keys. | Least-privilege secrets store. | Per-namespace scoped creds + rotation. |
+| **Denial of Service** | `CRD` upgrade skew breaks cluster routes. | Staged `Helm` rollouts. | Pin `Gateway API` + `kgateway` versions. |
+| **Elevation of Privilege** | Compromised worker bypasses edge gateway. | `mTLS` + `NetworkPolicy`. | Enforce egress-only via `kgateway`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Double `PII` masking / `OTel` count** | Medium | High | Corrupt payloads & billing | Trace inspection | Emit `srx.policy_applied=true` once. |
+| **Central gateway secret exposure** | Critical | Low | All team `LLM` keys leaked | `RBAC`/secret audit | Rotate keys; scope per namespace. |
+| **`CRD` schema drift breaks cluster egress** | High | Medium | Outbound worker outage | `Helm` diff / CI | Pin `CRD` versions; stage upgrades. |
+| **`Envoy` mishandles stateful `MCP` stream** | Medium | Medium | Dropped tool calls | Stream error | Route `MCP`/`A2A` to `agentgateway`. |
+| **Unneeded `K8s` requirement on laptops** | Low | High | Heavy developer setup | Onboarding drag | Built-in `srxd` egress proxy locally. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Extends standard Kubernetes Gateway API primitives to `LLM`, `MCP`, and `A2A` traffic via the embedded Rust `agentgateway` data plane.
-* Centralizes cluster-boundary provider failover, spend limits, rate limiting, and audit logs under CNCF Sandbox `Apache-2.0` governance.
+
+* Extends standard `Kubernetes Gateway API` primitives to `LLM`, `MCP`, and `A2A` traffic via the embedded `Rust` `agentgateway` data plane.
+* Centralizes cluster-boundary provider failover, spend limits, rate limiting, and audit logs under `CNCF` Sandbox `Apache-2.0` governance.
 
 ### How Sharbh Outperforms or Uses It
-* **Single-hop contract (`srx.policy_applied=true`):** When `srx-cluster` or burst workers route through `kgateway`, Sharbh sends `srx.policy_applied=true` so PII masking, rate limits, and token accounting execute once across the trust boundary.
-* **Lightweight local default:** Solo laptops bypass Kubernetes and Envoy completely, using `srxd`'s built-in credential-injecting egress proxy offline.
-* **Consistent `Cedar` policy semantics:** Keeps local authorization anchored in Z3-analyzable `Cedar` policies inside `AgentPolicyGate` rather than forcing cluster-side CRDs onto local tasks.
+
+* **Single-hop contract (`srx.policy_applied=true`):** When `srx-cluster` or burst workers route through `kgateway`, Sharbh sends `srx.policy_applied=true` so `PII` masking, rate limits, and token accounting execute once across the trust boundary (`ADR-0001`, `ADR-0004`, `ADR-0006`, `FF-MCP-003`).
+* **Lightweight local default:** Solo laptops bypass `Kubernetes` and `Envoy` completely, using `srxd`'s built-in credential-injecting egress proxy offline (`ADR-0002`, `ADR-0003`, `ADR-0005`).
+* **Consistent `Cedar` policy semantics:** Keeps local authorization anchored in `Z3`-analyzable `Cedar` policies inside `AgentPolicyGate` rather than forcing cluster-side `CRDs` onto local tasks (`ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* No Envoy or Kubernetes Gateway API stack required on solo developer laptops.
-* No uncoordinated stacked proxies causing double PII masking or double-counted OTel spans.
-* No Envoy C++ proxy embedded or packaged inside Sharbh's `MIT` pure-Rust workspace.
+
+* No `Envoy` or `Kubernetes Gateway API` stack required on solo developer laptops.
+* No uncoordinated stacked proxies causing double `PII` masking or double-counted `OTel` spans.
+* No `Envoy` `C++` proxy embedded or packaged inside Sharbh's `MIT` pure-Rust workspace.
 
 ---
 
