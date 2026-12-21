@@ -334,7 +334,7 @@ fn audit_repo_citations_flags_uncataloged_urls() {
     assert_eq!(checked2, 1);
     assert!(violations2.is_empty());
 
-    // Principles dir, design/principles.md, OpenAlex, RFC, and parenthesized DOIs.
+    // Principles dir, all design/*.md files, OpenAlex, RFC, and parenthesized DOIs.
     fs::create_dir_all(dir.join("principles")).ok();
     fs::create_dir_all(dir.join("design")).ok();
     fs::write(
@@ -347,10 +347,15 @@ fn audit_repo_citations_flags_uncataloged_urls() {
         "# Brief\n\n[Missing](https://doi.org/10.1234/missing)\n",
     )
     .ok();
+    fs::write(
+        dir.join("design/architecture.md"),
+        "# Arch\n\n[GhostArch](https://arxiv.org/abs/9999.88888v1)\n",
+    )
+    .ok();
     let (checked3, violations3) =
         audit_repo_citations(&dir).unwrap_or_else(|e| panic!("audit3 failed: {e}"));
-    assert_eq!(checked3, 5);
-    assert_eq!(violations3.len(), 4);
+    assert_eq!(checked3, 6);
+    assert_eq!(violations3.len(), 5);
     assert!(
         violations3
             .iter()
@@ -366,6 +371,11 @@ fn audit_repo_citations_flags_uncataloged_urls() {
         violations3
             .iter()
             .any(|v| v.file == "design/principles.md" && v.message.contains("10.1234/missing"))
+    );
+    assert!(
+        violations3
+            .iter()
+            .any(|v| v.file == "design/architecture.md" && v.message.contains("9999.88888"))
     );
 
     let _ = fs::remove_dir_all(&dir);

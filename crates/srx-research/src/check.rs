@@ -597,7 +597,7 @@ pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), Stri
     let mut violations = Vec::new();
     let mut files = Vec::new();
 
-    for dir_name in ["adr", "specs", "features", "principles"] {
+    for dir_name in ["adr", "specs", "features", "principles", "design"] {
         let dir = root.join(dir_name);
         if !dir.is_dir() {
             continue;
@@ -619,11 +619,6 @@ pub fn audit_repo_citations(root: &Path) -> Result<(usize, Vec<Violation>), Stri
         }
         dir_files.sort();
         files.extend(dir_files);
-    }
-
-    let design_principles = root.join("design/principles.md");
-    if design_principles.is_file() {
-        files.push(design_principles);
     }
 
     for path in files {
