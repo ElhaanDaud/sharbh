@@ -3,13 +3,15 @@ mod unix_tests {
     use srx_proto::{
         CMD_GATE_CREATE, CMD_GATE_RESOLVE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE,
         CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_SESSION_KILL,
-        CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_TASK_CREATE,
-        CMD_TASK_LIST, CMD_WORKER_DONE, CMD_WORKER_START, DispatchRecord, GateCreateReq,
-        GateRecord, GateResolveReq, GateResolveResp, LiveSessionInfo, LocalRpcClient,
-        MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus, PairCreateReq,
-        PairRevokeReq, PairedDeviceRecord, RunCreateReq, RunRecord, SessionKillReq, SessionReadReq,
-        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq,
-        TaskRecord, WorkerDoneReq, WorkerStartReq,
+        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN,
+        CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKER_DONE, CMD_WORKER_START, ClientHello,
+        DispatchRecord, FrameFlags, GateCreateReq, GateRecord, GateResolveReq, GateResolveResp,
+        HandshakeAuth, KIND_CLIENT_HELLO, LiveSessionInfo, LocalRpcClient, MailboxCheckReq,
+        MailboxMessage, MailboxSendReq, OrchTaskStatus, PairCreateReq, PairRevokeReq,
+        PairedDeviceRecord, ProtoVersion, RpcEnvelope, RunCreateReq, RunRecord, SessionKillReq,
+        SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane,
+        StreamSeqTracker, TaskCreateReq, TaskListReq, TaskRecord, WorkerDoneReq, WorkerStartReq,
+        WorktreeCreateReq, WorktreeRemoveReq, read_wire_frame, write_wire_frame,
     };
     use srxd::{DaemonConfig, DaemonRuntime, DaemonStatus, server::serve_daemon};
     use std::sync::Arc;
@@ -366,6 +368,315 @@ mod unix_tests {
             assert!(pairs.iter().any(|p| p.id == pair.id && p.revoked));
 
             // Admin plane shuts daemon down cleanly.
+            let mut admin = LocalRpcClient::connect(&admin_sock_t, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("join blocking: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
+
+    #[tokio::test]
+    async fn plane_spoof_worker_leak_double_settle_ticket_and_git_ref_hardening() {
+        let state_dir = temp_dir("hard-state");
+        let work_dir = temp_dir("hard-work");
+
+        // Initialize a real git repo in work_dir for dirty worktree removal test.
+        let init_ok = std::process::Command::new("git")
+            .args(["-C", &work_dir.to_string_lossy(), "init"])
+            .output()
+            .unwrap_or_else(|e| panic!("git init: {e}"));
+        assert!(init_ok.status.success());
+        let _ = std::process::Command::new("git")
+            .args([
+                "-C",
+                &work_dir.to_string_lossy(),
+                "config",
+                "user.name",
+                "Test",
+            ])
+            .output();
+        let _ = std::process::Command::new("git")
+            .args([
+                "-C",
+                &work_dir.to_string_lossy(),
+                "config",
+                "user.email",
+                "test@example.com",
+            ])
+            .output();
+        let _ = std::process::Command::new("git")
+            .args([
+                "-C",
+                &work_dir.to_string_lossy(),
+                "config",
+                "commit.gpgsign",
+                "false",
+            ])
+            .output();
+        std::fs::write(work_dir.join("README.md"), b"seed\n")
+            .unwrap_or_else(|e| panic!("write seed: {e}"));
+        let add_ok = std::process::Command::new("git")
+            .args(["-C", &work_dir.to_string_lossy(), "add", "README.md"])
+            .output()
+            .unwrap_or_else(|e| panic!("git add: {e}"));
+        assert!(add_ok.status.success());
+        let commit_ok = std::process::Command::new("git")
+            .args(["-C", &work_dir.to_string_lossy(), "commit", "-m", "initial"])
+            .output()
+            .unwrap_or_else(|e| panic!("git commit: {e}"));
+        assert!(commit_ok.status.success());
+
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let client_sock_t = client_sock.clone();
+        let admin_sock_t = admin_sock.clone();
+        let rt_t = Arc::clone(&rt);
+        tokio::task::spawn_blocking(move || {
+            // 1. Cross-plane ClientHello spoofing rejected on client.sock.
+            let mut raw = std::os::unix::net::UnixStream::connect(&client_sock_t)
+                .unwrap_or_else(|e| panic!("raw connect: {e}"));
+            let bad_hello = ClientHello {
+                min_ver: ProtoVersion::CURRENT,
+                max_ver: ProtoVersion::CURRENT,
+                plane: SocketPlane::Admin,
+                client_nonce: [7u8; 32],
+                client_caps: 0,
+                auth: HandshakeAuth::OsPeerCredOnly,
+            };
+            let env = RpcEnvelope {
+                proto_version: ProtoVersion::CURRENT,
+                kind: KIND_CLIENT_HELLO,
+                body_bytes: postcard::to_allocvec(&bad_hello).unwrap_or_default(),
+                ext_bytes: Vec::new(),
+            };
+            let _ = write_wire_frame(
+                &mut raw,
+                SocketPlane::Client,
+                FrameFlags::empty(),
+                0,
+                &env,
+                true,
+            );
+            let mut seq = StreamSeqTracker::new();
+            assert!(read_wire_frame(&mut raw, true, &mut seq).is_err());
+
+            let mut client = LocalRpcClient::connect(&client_sock_t, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            // 2. task_create rejects nonexistent / cross-run depends_on.
+            let run: RunRecord = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        CMD_RUN_CREATE,
+                        serde_json::to_vec(&RunCreateReq {
+                            name: "hard-run".to_owned(),
+                            worktree_id: None,
+                            max_depth: Some(1),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("run_create: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            assert!(
+                client
+                    .call_raw(
+                        CMD_TASK_CREATE,
+                        serde_json::to_vec(&TaskCreateReq {
+                            run_id: run.id.clone(),
+                            title: "Bad dep".to_owned(),
+                            spec: "x".to_owned(),
+                            depends_on: vec!["nonexistent-task".to_owned()],
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .is_err()
+            );
+
+            let task: TaskRecord = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        CMD_TASK_CREATE,
+                        serde_json::to_vec(&TaskCreateReq {
+                            run_id: run.id.clone(),
+                            title: "Real task".to_owned(),
+                            spec: "ok".to_owned(),
+                            depends_on: vec![],
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("task_create: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+
+            // 3. Failed CMD_WORKER_START (depth overflow) cleans up spawned PTY session.
+            assert!(
+                client
+                    .call_raw(
+                        CMD_WORKER_START,
+                        serde_json::to_vec(&WorkerStartReq {
+                            run_id: run.id.clone(),
+                            task_id: task.id.clone(),
+                            worktree_id: None,
+                            agent: "claude".to_owned(),
+                            command: vec![
+                                "/bin/sh".to_owned(),
+                                "-c".to_owned(),
+                                "sleep 30".to_owned()
+                            ],
+                            parent_depth: 1,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .is_err()
+            );
+            let sessions: Vec<LiveSessionInfo> = serde_json::from_slice(
+                &client
+                    .call_raw(CMD_SESSION_LIST, Vec::new())
+                    .unwrap_or_else(|e| panic!("session_list: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            assert!(sessions.is_empty(), "expected leaked PTY cleanup");
+
+            // 4. Double worker_done rejected fail-closed.
+            let disp: DispatchRecord = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        CMD_WORKER_START,
+                        serde_json::to_vec(&WorkerStartReq {
+                            run_id: run.id,
+                            task_id: task.id.clone(),
+                            worktree_id: None,
+                            agent: "claude".to_owned(),
+                            command: vec![],
+                            parent_depth: 0,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("worker_start: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            assert!(
+                client
+                    .call_raw(
+                        CMD_WORKER_DONE,
+                        serde_json::to_vec(&WorkerDoneReq {
+                            task_id: task.id.clone(),
+                            dispatch_id: disp.dispatch_id.clone(),
+                            outcome: OrchTaskStatus::Completed,
+                            summary: "done".to_owned(),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .is_ok()
+            );
+            assert!(
+                client
+                    .call_raw(
+                        CMD_WORKER_DONE,
+                        serde_json::to_vec(&WorkerDoneReq {
+                            task_id: task.id,
+                            dispatch_id: disp.dispatch_id,
+                            outcome: OrchTaskStatus::Failed,
+                            summary: "replay".to_owned(),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .is_err()
+            );
+
+            // 5. pair_create ticket code uses random bytes, not UUIDv7 timestamp prefix.
+            let pair: PairedDeviceRecord = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        CMD_PAIR_CREATE,
+                        serde_json::to_vec(&PairCreateReq {
+                            surface: "mobile".to_owned(),
+                            ttl_secs: Some(60),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("pair_create: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("{e}"));
+            let ts_prefix = pair.id.split('-').next().unwrap_or("").to_ascii_uppercase();
+            assert!(!pair.ticket_code.starts_with(&format!("SRX-{ts_prefix}")));
+            assert_eq!(pair.ticket_code.len(), 16);
+
+            // 6. worktree_create validates git refs and worktree_remove protects dirty git worktrees.
+            for bad_branch in ["bad ref", "a..b", "x.lock"] {
+                assert!(
+                    rt_t.orch
+                        .worktree_create(&WorktreeCreateReq {
+                            slug: "bad-wt".to_owned(),
+                            branch: Some(bad_branch.to_owned()),
+                            base_ref: None,
+                            cow_seed: false,
+                        })
+                        .is_err(),
+                    "should reject branch {bad_branch}"
+                );
+            }
+            let wt = rt_t
+                .orch
+                .worktree_create(&WorktreeCreateReq {
+                    slug: "dirty-wt".to_owned(),
+                    branch: Some("task/dirty-wt".to_owned()),
+                    base_ref: Some("HEAD".to_owned()),
+                    cow_seed: false,
+                })
+                .unwrap_or_else(|e| panic!("wt create: {e}"));
+            std::fs::write(std::path::Path::new(&wt.path).join("untracked.txt"), b"wip")
+                .unwrap_or_else(|e| panic!("write wip: {e}"));
+            assert!(
+                rt_t.orch
+                    .worktree_remove(&WorktreeRemoveReq {
+                        id: wt.id.clone(),
+                        force: false,
+                    })
+                    .is_err()
+            );
+            assert!(std::path::Path::new(&wt.path).exists());
+            assert!(
+                rt_t.orch
+                    .worktree_remove(&WorktreeRemoveReq {
+                        id: wt.id,
+                        force: true,
+                    })
+                    .is_ok()
+            );
+
+            // 7. Unknown CLI flag exits non-zero.
+            let bad_cli = std::process::Command::new(env!("CARGO_BIN_EXE_srxd"))
+                .arg("--bogus-flag")
+                .output()
+                .unwrap_or_else(|e| panic!("run srxd --bogus-flag: {e}"));
+            assert!(!bad_cli.status.success());
+
             let mut admin = LocalRpcClient::connect(&admin_sock_t, SocketPlane::Admin)
                 .unwrap_or_else(|e| panic!("connect admin: {e}"));
             let _ = admin

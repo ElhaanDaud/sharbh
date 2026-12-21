@@ -13,6 +13,12 @@ use std::sync::{Arc, Mutex};
 const MAX_RING_BYTES: usize = 4 * 1024 * 1024;
 /// Default max bytes returned by one `CMD_SESSION_READ` poll (`64 KiB`).
 const DEFAULT_READ_BYTES: usize = 64 * 1024;
+/// Maximum live PTY sessions tracked concurrently by `srxd`.
+pub const MAX_LIVE_SESSIONS: usize = 64;
+/// Maximum argument count accepted when spawning a PTY session.
+pub const MAX_PTY_ARGS: usize = 256;
+/// Maximum byte length accepted per `CMD_SESSION_WRITE` call (`1 MiB`).
+pub const MAX_PTY_WRITE_BYTES: usize = 1024 * 1024;
 
 #[derive(Default)]
 struct SessionBuffer {
@@ -96,6 +102,33 @@ impl LivePtyManager {
             .clone()
             .filter(|p| !p.is_empty())
             .unwrap_or_else(|| std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".to_owned()));
+        if program.trim().is_empty() || program.chars().any(char::is_control) {
+            return Err(DaemonError::BadRequest(
+                "program must be non-empty and free of control characters".to_owned(),
+            ));
+        }
+        if cwd.contains('\0') {
+            return Err(DaemonError::BadRequest("cwd cannot contain NUL".to_owned()));
+        }
+        if req.args.len() > MAX_PTY_ARGS {
+            return Err(DaemonError::BadRequest(format!(
+                "PTY args count {} exceeds cap {MAX_PTY_ARGS}",
+                req.args.len()
+            )));
+        }
+        if req.args.iter().any(|a| a.contains('\0')) {
+            return Err(DaemonError::BadRequest(
+                "PTY arguments cannot contain NUL".to_owned(),
+            ));
+        }
+        {
+            let guard = self.sessions.lock().map_err(|_| lock_err())?;
+            if guard.len() >= MAX_LIVE_SESSIONS {
+                return Err(DaemonError::BadRequest(
+                    "live PTY session cap reached".to_owned(),
+                ));
+            }
+        }
         let session_id = uuid::Uuid::now_v7().to_string();
         let now_ns = SystemClock.now_ns();
 
@@ -181,6 +214,13 @@ impl LivePtyManager {
                 created_ns: now_ns,
             };
             let mut guard = self.sessions.lock().map_err(|_| lock_err())?;
+            if guard.len() >= MAX_LIVE_SESSIONS {
+                drop(guard);
+                let _ = srx_pty_sys::terminate_group(pgid, 100);
+                return Err(DaemonError::BadRequest(
+                    "live PTY session cap reached".to_owned(),
+                ));
+            }
             guard.insert(
                 session_id,
                 ManagedPty {
@@ -220,20 +260,33 @@ impl LivePtyManager {
 
     /// Writes UTF-8 bytes to a live PTY session's master input descriptor.
     pub fn write(&self, req: &SessionWriteReq) -> Result<(), DaemonError> {
+        if req.session_id.is_empty() {
+            return Err(DaemonError::BadRequest(
+                "session_id cannot be empty".to_owned(),
+            ));
+        }
+        if req.data_utf8.len() > MAX_PTY_WRITE_BYTES {
+            return Err(DaemonError::BadRequest(format!(
+                "write payload exceeds {MAX_PTY_WRITE_BYTES} bytes"
+            )));
+        }
         #[cfg(unix)]
         {
             use std::io::Write;
-            let guard = self.sessions.lock().map_err(|_| lock_err())?;
-            let entry = guard.get(&req.session_id).ok_or_else(|| {
-                DaemonError::BadRequest(format!("session not found: {}", req.session_id))
-            })?;
-            let mut writer_ref = &entry.writer;
-            writer_ref
+            let mut writer = {
+                let guard = self.sessions.lock().map_err(|_| lock_err())?;
+                let entry = guard.get(&req.session_id).ok_or_else(|| {
+                    DaemonError::BadRequest(format!("session not found: {}", req.session_id))
+                })?;
+                entry
+                    .writer
+                    .try_clone()
+                    .map_err(|e| DaemonError::Io(e.to_string()))?
+            };
+            writer
                 .write_all(req.data_utf8.as_bytes())
                 .map_err(|e| DaemonError::Io(e.to_string()))?;
-            writer_ref
-                .flush()
-                .map_err(|e| DaemonError::Io(e.to_string()))?;
+            writer.flush().map_err(|e| DaemonError::Io(e.to_string()))?;
             Ok(())
         }
         #[cfg(not(unix))]
@@ -268,21 +321,26 @@ impl LivePtyManager {
     pub fn resize(&self, req: &SessionResizeReq) -> Result<(), DaemonError> {
         #[cfg(unix)]
         {
-            let mut guard = self.sessions.lock().map_err(|_| lock_err())?;
-            let entry = guard.get_mut(&req.session_id).ok_or_else(|| {
-                DaemonError::BadRequest(format!("session not found: {}", req.session_id))
-            })?;
             let cols = req.cols.clamp(20, 400);
             let rows = req.rows.clamp(5, 200);
-            let cloned_fd: std::os::fd::OwnedFd = entry
-                .writer
-                .try_clone()
-                .map_err(|e| DaemonError::Io(e.to_string()))?
-                .into();
+            let cloned_fd: std::os::fd::OwnedFd = {
+                let guard = self.sessions.lock().map_err(|_| lock_err())?;
+                let entry = guard.get(&req.session_id).ok_or_else(|| {
+                    DaemonError::BadRequest(format!("session not found: {}", req.session_id))
+                })?;
+                entry
+                    .writer
+                    .try_clone()
+                    .map_err(|e| DaemonError::Io(e.to_string()))?
+                    .into()
+            };
             srx_pty_sys::resize_pty(&cloned_fd, cols, rows, 8, 16)
                 .map_err(|e| DaemonError::Io(e.to_string()))?;
-            entry.info.cols = cols;
-            entry.info.rows = rows;
+            let mut guard = self.sessions.lock().map_err(|_| lock_err())?;
+            if let Some(entry) = guard.get_mut(&req.session_id) {
+                entry.info.cols = cols;
+                entry.info.rows = rows;
+            }
             Ok(())
         }
         #[cfg(not(unix))]
@@ -296,10 +354,12 @@ impl LivePtyManager {
     pub fn kill(&self, req: &SessionKillReq) -> Result<(), DaemonError> {
         #[cfg(unix)]
         {
-            let mut guard = self.sessions.lock().map_err(|_| lock_err())?;
-            let entry = guard.remove(&req.session_id).ok_or_else(|| {
-                DaemonError::BadRequest(format!("session not found: {}", req.session_id))
-            })?;
+            let entry = {
+                let mut guard = self.sessions.lock().map_err(|_| lock_err())?;
+                guard.remove(&req.session_id).ok_or_else(|| {
+                    DaemonError::BadRequest(format!("session not found: {}", req.session_id))
+                })?
+            };
             let _ = srx_pty_sys::terminate_group(entry.pgid, 200);
             Ok(())
         }
@@ -313,8 +373,12 @@ impl LivePtyManager {
     /// Terminates all active PTY sessions on daemon shutdown.
     pub fn kill_all(&self) {
         #[cfg(unix)]
-        if let Ok(mut guard) = self.sessions.lock() {
-            for (_, entry) in std::mem::take(&mut *guard) {
+        {
+            let entries = match self.sessions.lock() {
+                Ok(mut guard) => std::mem::take(&mut *guard),
+                Err(_) => return,
+            };
+            for (_, entry) in entries {
                 let _ = srx_pty_sys::terminate_group(entry.pgid, 100);
             }
         }

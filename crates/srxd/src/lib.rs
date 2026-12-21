@@ -144,6 +144,11 @@ impl DaemonRuntime {
         }
 
         let lock_path = config.state_dir.join("srxd.lock");
+        if let Ok(meta) = std::fs::symlink_metadata(&lock_path)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        {
+            return Err(DaemonError::Io("lock path cannot be a symlink".to_owned()));
+        }
         let lock = AdvisoryFileLock::new();
         let acquired = lock
             .try_lock_exclusive(&lock_path.to_string_lossy())
@@ -363,12 +368,15 @@ impl DaemonRuntime {
             CMD_WORKER_START => {
                 let req: WorkerStartReq = decode_json(&env.body_bytes)?;
                 let session_id = if !req.command.is_empty() {
-                    let cwd = req.worktree_id.as_deref().and_then(|id| {
-                        self.orch
-                            .worktree_status(&WorktreeStatusReq { id: id.to_owned() })
-                            .ok()
-                            .map(|s| s.record.path)
-                    });
+                    let cwd = match req.worktree_id.as_deref() {
+                        Some(id) => Some(
+                            self.orch
+                                .worktree_status(&WorktreeStatusReq { id: id.to_owned() })?
+                                .record
+                                .path,
+                        ),
+                        None => None,
+                    };
                     let spawned = self.pty_mgr.spawn(
                         &SessionSpawnReq {
                             worktree_id: req.worktree_id.clone(),
@@ -384,7 +392,15 @@ impl DaemonRuntime {
                 } else {
                     None
                 };
-                encode_json(&self.orch.worker_start(&req, session_id)?)
+                match self.orch.worker_start(&req, session_id.clone()) {
+                    Ok(rec) => encode_json(&rec),
+                    Err(err) => {
+                        if let Some(sid) = session_id {
+                            let _ = self.pty_mgr.kill(&SessionKillReq { session_id: sid });
+                        }
+                        Err(err)
+                    }
+                }
             }
             CMD_WORKER_DONE => {
                 let req: WorkerDoneReq = decode_json(&env.body_bytes)?;

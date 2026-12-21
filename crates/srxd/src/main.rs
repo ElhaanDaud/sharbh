@@ -12,18 +12,59 @@ use tokio::sync::Notify;
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--version" || a == "-V") {
-        println!("srxd {}", env!("CARGO_PKG_VERSION"));
-        return ExitCode::SUCCESS;
+    let mut state_dir_opt: Option<PathBuf> = None;
+    let mut workspace_opt: Option<PathBuf> = None;
+    let mut once_ready_print = false;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--version" | "-V" => {
+                if args.len() != 1 {
+                    eprintln!("ERROR: unexpected arguments with --version");
+                    return ExitCode::FAILURE;
+                }
+                println!("srxd {}", env!("CARGO_PKG_VERSION"));
+                return ExitCode::SUCCESS;
+            }
+            "--help" | "-h" => {
+                if args.len() != 1 {
+                    eprintln!("ERROR: unexpected arguments with --help");
+                    return ExitCode::FAILURE;
+                }
+                println!(
+                    "srxd - Resident control-plane daemon\nUSAGE: srxd [--state-dir <path>] [--workspace <path>] [--once-ready-print]"
+                );
+                return ExitCode::SUCCESS;
+            }
+            "--state-dir" => {
+                let Some(val) = args.get(i + 1).filter(|v| !v.is_empty()) else {
+                    eprintln!("ERROR: missing value for --state-dir");
+                    return ExitCode::FAILURE;
+                };
+                state_dir_opt = Some(PathBuf::from(val));
+                i += 2;
+            }
+            "--workspace" => {
+                let Some(val) = args.get(i + 1).filter(|v| !v.is_empty()) else {
+                    eprintln!("ERROR: missing value for --workspace");
+                    return ExitCode::FAILURE;
+                };
+                workspace_opt = Some(PathBuf::from(val));
+                i += 2;
+            }
+            "--once-ready-print" => {
+                once_ready_print = true;
+                i += 1;
+            }
+            other => {
+                eprintln!("ERROR: unknown flag: {other}");
+                return ExitCode::FAILURE;
+            }
+        }
     }
 
-    let state_dir = parse_flag(&args, "--state-dir")
-        .map(PathBuf::from)
-        .unwrap_or_else(default_state_dir);
-    let workspace_root = parse_flag(&args, "--workspace")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let once_ready_print = args.iter().any(|a| a == "--once-ready-print");
+    let state_dir = state_dir_opt.unwrap_or_else(default_state_dir);
+    let workspace_root = workspace_opt.unwrap_or_else(|| PathBuf::from("."));
 
     let runtime = match DaemonRuntime::open(DaemonConfig::zero_config(state_dir, workspace_root)) {
         Ok(rt) => Arc::new(rt),
@@ -85,15 +126,4 @@ fn default_state_dir() -> PathBuf {
         return PathBuf::from(home).join(".local/state/srx/daemon");
     }
     std::env::temp_dir().join("srx-daemon")
-}
-
-fn parse_flag(args: &[String], flag: &str) -> Option<String> {
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == flag {
-            return args.get(i + 1).cloned();
-        }
-        i += 1;
-    }
-    None
 }
