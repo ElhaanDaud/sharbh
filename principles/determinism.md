@@ -42,6 +42,8 @@ Code correctness is established by deterministic checks, never by an agent gradi
 | Offline `srx-dream` `Bucket D` self-refine and oracle barrier (`FF-040`, `V-INV-08`) | Live | `crates/srx-dream/tests/dream.rs` and `srx-dream --self-test` (`ci.yml`) |
 | `srx-kernel.db` `user_version = 3 -> 4` backup migration and rollback (`FF-120`) | Live | `crates/srx-store/tests/v4_migration.rs` (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`) |
 | `MutationRunner` and `Lean 4`/`Verus` `VerifyLane 2` gates (`V-TEST-13`, `V-TEST-14`, `V-TEST-29`) | Live | `crates/srx-verify/tests/{formal,lanes}.rs`, `srx-verify lane2`, and `srx-verify --self-test` (`ci.yml`) |
+| `v1.0.0` fuzz targets, corpus proptests, and pure-logic `Miri` checks | Live | `crates/srx-proto/tests/fuzz_wire.rs`, `fuzz/`, and `.github/workflows/miri.yml` |
+| `v1.0.0` wire protocol `1.0` golden frames and rebuildable cache DB checks | Live | `crates/srx-proto/tests/wire_freeze.rs` and `crates/srx-verify/tests/cache_rebuild.rs` |
 
 ## 4. Refused Anti-Patterns
 

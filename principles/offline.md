@@ -34,6 +34,7 @@ A solo developer owns all code, plans, history, and collaboration data locally o
 | `srx-relay` bounded hub, TTL blind mailbox, and mobile offline guard | Live | `crates/srx-relay/tests/relay.rs` and `crates/srx-mobile/tests/mobile.rs` (`FF-089`–`FF-094`) |
 | `srx-collab` CRDT partition convergence and `BEP 27` tests | Live | `crates/srx-collab/tests/{collab,partition}.rs` (`COL-01`, `COL-02`, `CLB-01`, `CLB-04`, `BEP 27`/`BEP 14`) |
 | Nine-trait `srx-cluster` burst wall | Live | `crates/srx-cluster/tests/cluster.rs` and `srx-cluster` `--no-default-features` `K-INV-15` CI gate |
+| `v1.0.0` primary SQLite schema freeze across all five primary DBs | Live | `crates/srx-{store,index,oracle,collab}/tests/schema_freeze.rs` |
 
 ## 4. Refused Anti-Patterns
 

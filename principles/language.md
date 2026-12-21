@@ -37,7 +37,7 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 | Bounded verification cache and anti-spoofing | Live | `crates/srx-verify/tests/verify.rs` and `crates/srx-oracle/tests/oracle.rs` |
 | Formal `cvc5` proof cache entries | Live | `crates/srx-verify/tests/cedar_smt.rs` (`DEF-004` closed) |
 | `WASI` guest sandbox execution | Live | `crates/srx-wasm/tests/wasm_host.rs`, `srx-wasm --self-test`, and `K-INV-15` CI gate ([adr/0007-sandbox.md](../adr/0007-sandbox.md)) |
-| Track B Wave 0–2 isolation, C11 conformance, `G3` `srx-lint`, `G7` trap lookup, `G17.6` `SN-INV-01` tests, and `srx-sbc` parity | Live | `shulni/crates/srx-sn/tests/conformance.rs`, `prangri/wave2/sbc`, and `cargo xtask sn check` / `test` / `parity-sbc` ([adr/0009-shulini.md](../adr/0009-shulini.md)) |
+| Track B Wave 0–4 isolation, C11 conformance, `G3` `srx-lint`, `G7` trap lookup, `G17.6` `SN-INV-01`, `srx-sbc` parity, `G12` runtime parity, and `G8` Stage 2 `checker.sn`/`emitter.sn` checks | Live | `shulni/crates/srx-sn/tests/conformance.rs`, `prangri/wave2/sbc`, and `cargo xtask sn check` / `test` / `parity-sbc` / `parity-runtime` / `bootstrap-stage2` (`ci.yml`, [adr/0009-shulini.md](../adr/0009-shulini.md)) |
 | Track B `G0`/`G2`/`G14` hardware probes and Wave 3–4 stop-loss gates | Planned (`Wave 3–4`) | `shulni/crates/srx-sn` and `prangri/wave2/sbc` ([adr/0009-shulini.md](../adr/0009-shulini.md), [specs/sn.md](../specs/sn.md)) |
 
 ## 4. Refused Anti-Patterns
