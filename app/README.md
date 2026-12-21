@@ -1,57 +1,38 @@
-# Sharbh Flutter Client (`app/`)
+# Sharbh Unified Flutter Client (`app/`)
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.1.0-alpha.2`
-* **Status:** Draft
-* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Status:** Active
+* **Standard:** ASD-STE100 Issue 9
 
-## Purpose
+## Overview
 
-This package delivers the unified Sharbh client for iOS, iPadOS, Android, Tablet, Web, and TV kiosk surfaces.
-It follows `ADR-0001` and uses `BSD-3-Clause` Flutter packages only.
+This package delivers the adaptive Sharbh client for iOS, iPadOS, Android Phone, Android Tablet, Web, and TV kiosk (`ADR-0001`).
 
-## Architecture
+- **Native mobile and tablet:** Binds all 8 frozen `srx_mobile.h` C-ABI symbols through `dart:ffi`.
+- **Platform channels:** Uses `srx.sharbh.dev/keystore` (Secure Enclave or StrongBox) and `srx.sharbh.dev/push` (APNs or FCM).
+- **Web and TV kiosk:** Connects to `srx-relay gateway` through authenticated REST, SSE, and WebSocket streams.
+- **Theme parity:** Implements all 22 canonical schema v2 theme slugs with CVD-safe mode and legacy aliases.
 
-- **Native C-ABI bridge (`lib/ffi/`):** On iOS and Android, `mobile.dart` binds the frozen 8-symbol `srx_mobile.h` interface via `dart:ffi`. On Web, `stub.dart` supplies a safe fallback with zero `dart:ffi` imports.
-- **Gateway client (`lib/net/`):** `gateway.dart` connects to `srx-relay gateway` over REST, Server-Sent Events (`SSE`), and RFC 6455 WebSockets.
-- **Theme tokens (`lib/theme/tokens.dart`):** Compiles all seven Sharbh themes (`dark`, `light`, `hc-dark`, `hc-light`, `parchment`, `twilight`, `oled`) and `cvdSafe` overrides from `brand/tokens.toml`.
-- **Adaptive shell (`lib/main.dart`, `lib/screens/`):** Adapts across Phone (`<600 dp`), Tablet (`600-1199 dp`), Wide Web/Desktop (`>=1200 dp`), and read-only TV kiosk (`SRX_TV_KIOSK=true`).
+## Build and Verify Commands
 
-## Run Commands
+Install Flutter `>= 3.27.0` and run these commands from `app/`:
 
-1. Build the Rust static or shared library for mobile platforms:
-
-```sh
-cargo build --release -p srx-mobile
-```
-
-2. Start the local daemon and authenticated gateway:
-
-```sh
-srx daemon start --state-dir .srx/daemon
-srx-relay gateway --state-dir .srx/daemon --listen 127.0.0.1:7840 --token dev-token
-```
-
-3. Install dependencies, verify lints, and run unit tests:
-
-```sh
-cd app
+```text
 flutter pub get
-flutter analyze
+flutter analyze --fatal-infos
 flutter test
+flutter build web --release
 ```
 
-4. Launch target surfaces:
+Build native Rust libraries from the repository root:
 
-```sh
-flutter run -d ios --dart-define=SRX_GATEWAY_URL=http://127.0.0.1:7840 --dart-define=SRX_TOKEN=dev-token
-flutter run -d android --dart-define=SRX_GATEWAY_URL=http://10.0.2.2:7840 --dart-define=SRX_TOKEN=dev-token
-flutter build web --wasm --dart-define=SRX_GATEWAY_URL=http://127.0.0.1:7840
-flutter run -d chrome --dart-define=SRX_GATEWAY_URL=http://127.0.0.1:7840 --dart-define=SRX_TV_KIOSK=true
+```text
+cargo xtask package --target mobile --dry-run
+cargo xtask package --target tv --dry-run
+cargo build --release --target aarch64-apple-ios -p srx-mobile
+cargo build --release --target aarch64-apple-ios-sim -p srx-mobile
+cargo ndk -P 26 -t arm64-v8a -t x86_64 -o app/android/app/src/main/jniLibs build --release -p srx-mobile
 ```
 
-## Security Rules
-
-- TV kiosk mode (`SRX_TV_KIOSK=true`) blocks all mutating gateway requests.
-- Never embed long-lived secrets inside source files or Web bundles.
-- Use short-lived pairing tickets created by `srx pair create` for mobile and tablet access.
+Android packaging enforces `minSdk = 26`, `arm64-v8a` and `x86_64` ABIs, and `useLegacyPackaging = false` for 16 KB ELF page-size alignment.

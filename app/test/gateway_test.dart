@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:srx_app/net/gateway.dart';
 import 'package:srx_app/net/models.dart';
+import 'package:srx_app/platform/channels.dart';
 import 'package:srx_app/theme/tokens.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   test('GatewaySnapshot decodes worktrees, sessions, and pending approvals', () {
     final snap = GatewaySnapshot.fromJson({
       'worktrees': [
@@ -67,20 +70,49 @@ void main() {
     expect(() => client.createPair('tv'), throwsStateError);
   });
 
-  test('all 7 Sharbh theme slugs resolve cleanly', () {
+  test('all 22 schema v2 Sharbh theme slugs and legacy aliases resolve cleanly', () {
     const slugs = [
-      'dark',
-      'light',
+      'sharbh-dark',
+      'sharbh-light',
+      'patra-dark',
+      'patra-light',
+      'sandhya-dark',
+      'sandhya-light',
+      'shunya-dark',
+      'shunya-light',
+      'sutra-dark',
+      'sutra-light',
+      'aranya-dark',
+      'aranya-light',
+      'nalanda-dark',
+      'nalanda-light',
+      'yantra-dark',
+      'yantra-light',
+      'shulni-dark',
+      'shulni-light',
+      'prangri-dark',
+      'prangri-light',
       'hc-dark',
       'hc-light',
-      'parchment',
-      'twilight',
-      'oled',
     ];
     for (final slug in slugs) {
       final id = SrxThemeId.fromSlug(slug);
       expect(id.slug, slug);
+      expect(SrxPalette.buildTheme(id, cvdSafe: false).useMaterial3, isTrue);
       expect(SrxPalette.buildTheme(id, cvdSafe: true).useMaterial3, isTrue);
     }
+    expect(SrxThemeId.fromSlug('dark'), SrxThemeId.sharbhDark);
+    expect(SrxThemeId.fromSlug('light'), SrxThemeId.sharbhLight);
+    expect(SrxThemeId.fromSlug('parchment'), SrxThemeId.patraLight);
+    expect(SrxThemeId.fromSlug('twilight'), SrxThemeId.sandhyaDark);
+    expect(SrxThemeId.fromSlug('oled'), SrxThemeId.shunyaDark);
+  });
+
+  test('SrxKeystoreChannel falls back safely when native plugin is missing', () async {
+    final keystore = SrxKeystoreChannel();
+    await keystore.storeToken('gateway', 'tok-123');
+    expect(await keystore.readToken('gateway'), 'tok-123');
+    await keystore.deleteToken('gateway');
+    expect(await keystore.readToken('gateway'), isNull);
   });
 }

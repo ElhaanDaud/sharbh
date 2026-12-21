@@ -72,6 +72,10 @@ jobs:
           cargo run -p srx-relay -- serve --dry-run
           cargo run -p srx-relay -- bridge --dry-run
 
+      - name: Run live srxd and srx-relay gateway E2E test
+        if: matrix.os != 'windows-latest'
+        run: cargo test -p srx-relay --test e2e_live_daemon -- --nocapture
+
       - name: Smoke-test srx-verify and srx-oracle self-tests
         run: |
           cargo run -p srx-verify -- --self-test
@@ -366,3 +370,75 @@ jobs:
           arguments: ""
           command-arguments: --config deny.toml
           manifest-path: crates/srx-sn/Cargo.toml
+
+  flutter-web-and-analyze:
+    name: flutter-web-and-analyze
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.27.x"
+
+      - name: Analyze, test, and build Flutter Web bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd app
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test
+          flutter build web --release
+          if [ -f build/web/main.dart.js ]; then
+            GZIP_BYTES="$(gzip -c build/web/main.dart.js | wc -c)"
+            echo "Flutter Web main.dart.js gzip bytes: $GZIP_BYTES"
+            if [ "$GZIP_BYTES" -gt 4194304 ]; then
+              echo "Flutter Web bundle exceeds 4.0 MiB gzip budget (ADR-0001)"
+              exit 1
+            fi
+          fi
+
+  apple-xcframework-and-ios:
+    name: apple-xcframework-and-ios
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain with iOS targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, aarch64-apple-ios-sim
+
+      - name: Build SrxMobile.xcframework
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --target aarch64-apple-ios -p srx-mobile
+          cargo build --release --target aarch64-apple-ios-sim -p srx-mobile
+          xcodebuild -create-xcframework \
+            -library target/aarch64-apple-ios/release/libsrx_mobile.a \
+            -headers crates/srx-mobile/include \
+            -library target/aarch64-apple-ios-sim/release/libsrx_mobile.a \
+            -headers crates/srx-mobile/include \
+            -output /tmp/SrxMobile.xcframework
+          rm -rf /tmp/SrxMobile.xcframework
+
+      - name: Install Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.27.x"
+
+      - name: Analyze and test Flutter client on macOS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd app
+          flutter pub get
+          flutter analyze --fatal-infos
+          flutter test

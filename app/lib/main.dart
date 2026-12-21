@@ -37,7 +37,7 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
   late final GatewayClient _client;
   StreamSubscription<GatewaySnapshot>? _sseSub;
 
-  SrxThemeId _themeId = SrxThemeId.dark;
+  SrxThemeId _themeId = SrxThemeId.sharbhDark;
   bool _cvdSafe = false;
   int _selectedTab = 0;
   bool _daemonConnected = false;
