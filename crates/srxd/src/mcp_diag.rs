@@ -33,7 +33,6 @@ const MAX_MCP_ARG_BYTES: usize = 4_096;
 const MAX_MCP_ENV_KEYS: usize = 64;
 const MAX_MCP_ENV_KEY_BYTES: usize = 128;
 const MAX_MCP_PATH_BYTES: usize = 4_096;
-const MAX_MCP_TOOL_SCHEMA_BYTES: usize = 32 * 1024;
 const MAX_MCP_CALL_ARGS_BYTES: usize = 64 * 1024;
 const MAX_MCP_CALL_RESULT_BYTES: usize = 64 * 1024;
 const MAX_MCP_GRANTS: usize = 512;
@@ -199,7 +198,10 @@ fn strip_terminal_controls(text: &str, preserve_newlines: bool) -> String {
             }
             continue;
         }
-        if matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}') {
+        if matches!(
+            c,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        ) {
             continue;
         }
         if matches!(c, '\r' | '\n' | '\t') {
@@ -235,6 +237,42 @@ fn scrub_bounded_tail(text: &str, max_bytes: usize) -> Option<String> {
     let (clean, _) = scrub_mcp_text(&sanitized);
     let tail = truncate_utf8_tail(&clean, max_bytes);
     if tail.is_empty() { None } else { Some(tail) }
+}
+
+fn sanitize_json_terminal_value(value: &mut serde_json::Value) {
+    let mut stack: Vec<(&mut serde_json::Value, usize)> = vec![(value, 0)];
+    while let Some((node, depth)) = stack.pop() {
+        if depth > MAX_JSON_NESTING_DEPTH {
+            continue;
+        }
+        match node {
+            serde_json::Value::String(s) => {
+                let cleaned = strip_terminal_controls(s, true);
+                if cleaned != *s {
+                    *s = cleaned;
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    stack.push((item, depth + 1));
+                }
+            }
+            serde_json::Value::Object(map) => {
+                let needs_key_rebuild = map.keys().any(|k| strip_terminal_controls(k, true) != *k);
+                if needs_key_rebuild {
+                    let old = std::mem::take(map);
+                    for (k, v) in old {
+                        let clean_key = strip_terminal_controls(&k, true);
+                        map.insert(clean_key, v);
+                    }
+                }
+                for val in map.values_mut() {
+                    stack.push((val, depth + 1));
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn count_redaction_markers(text: &str) -> u32 {
@@ -522,12 +560,19 @@ fn extract_tools(
     };
     let mut stubs = Vec::new();
     let mut meta_map = BTreeMap::new();
+    let mut seen_names = BTreeSet::new();
+    let mut duplicate_names = BTreeSet::new();
     for item in items.iter().take(MAX_MCP_TOOL_STUBS) {
         let Some(name_raw) = item.get("name").and_then(|v| v.as_str()) else {
             continue;
         };
-        let name = scrub_bounded_prefix(name_raw, MAX_MCP_NAME_BYTES);
-        if name.is_empty() {
+        if !is_valid_tool_name(name_raw) {
+            continue;
+        }
+        let name = name_raw.to_owned();
+        if !seen_names.insert(name.clone()) {
+            duplicate_names.insert(name.clone());
+            meta_map.remove(&name);
             continue;
         }
         let desc_raw = item
@@ -535,21 +580,14 @@ fn extract_tools(
             .and_then(|v| v.as_str())
             .unwrap_or("");
         let description = scrub_bounded_prefix(desc_raw, MAX_MCP_DESC_BYTES);
-        let schema_json = match item.get("inputSchema") {
-            Some(val) => {
-                let encoded = serde_json::to_string(val).unwrap_or_else(|_| "{}".to_owned());
-                if encoded.len() > MAX_MCP_TOOL_SCHEMA_BYTES {
-                    truncate_utf8_prefix(&encoded, MAX_MCP_TOOL_SCHEMA_BYTES)
-                } else {
-                    encoded
-                }
-            }
+        let schema_raw = match item.get("inputSchema") {
+            Some(val) => serde_json::to_string(val).unwrap_or_else(|_| "{}".to_owned()),
             None => "{}".to_owned(),
         };
         let action_risk = infer_tool_action_risk(item);
-        let schema_digest = compute_schema_digest(&schema_json);
+        let schema_digest = compute_schema_digest(&schema_raw);
         let tool_fingerprint =
-            compute_tool_fingerprint(server_id, &name, &description, &schema_json, action_risk);
+            compute_tool_fingerprint(server_id, &name, desc_raw, &schema_raw, action_risk);
         stubs.push(McpToolStubDto {
             server_id: server_id.to_owned(),
             name: name.clone(),
@@ -563,6 +601,9 @@ fn extract_tools(
                 action_risk,
             },
         );
+    }
+    if !duplicate_names.is_empty() {
+        stubs.retain(|s| !duplicate_names.contains(&s.name));
     }
     (stubs, meta_map)
 }
@@ -1018,11 +1059,13 @@ impl DaemonRuntime {
         {
             return Err(DaemonError::BadRequest("invalid MCP tool_name".to_owned()));
         }
+        let now_ns = now_unix_ns();
         let (revoked_count, remaining_grants) = {
             let mut guard = self
                 .mcp_state
                 .lock()
                 .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
+            prune_expired_grants(&mut guard.grants, now_ns);
             let before = guard.grants.len();
             guard.grants.retain(|(sess, srv, tool), _| {
                 if sess != &req.session_id {
@@ -1284,7 +1327,8 @@ impl DaemonRuntime {
                 sandbox_tier: self.axes.sandbox,
                 egress_tier: self.axes.egress,
                 agent_mode,
-                tainted_by_untrusted_read: req.tainted_by_untrusted_read,
+                tainted_by_untrusted_read: req.tainted_by_untrusted_read
+                    || req.action_consumes_tainted_input,
                 action_consumes_tainted_input: req.action_consumes_tainted_input,
                 target_is_pinned_llm_provider: false,
                 source_trust_rank: TrustRank::ToolOutput,
@@ -1392,9 +1436,10 @@ impl DaemonRuntime {
                         Some(scrub_bounded_prefix(&msg, MAX_MCP_ERROR_BYTES)),
                     )
                 } else {
+                    let mut result_val = resp.result.unwrap_or(serde_json::Value::Null);
+                    sanitize_json_terminal_value(&mut result_val);
                     let encoded =
-                        serde_json::to_string(&resp.result.unwrap_or(serde_json::Value::Null))
-                            .unwrap_or_else(|_| "null".to_owned());
+                        serde_json::to_string(&result_val).unwrap_or_else(|_| "null".to_owned());
                     (true, encoded, None)
                 }
             }
@@ -1405,9 +1450,9 @@ impl DaemonRuntime {
             ),
         };
 
+        let prior_markers = count_redaction_markers(&raw_result_json);
         let (clean_json, fresh_redactions) = scrub_mcp_text(&raw_result_json);
-        let marker_redactions = count_redaction_markers(&clean_json);
-        let redacted_secrets = fresh_redactions.saturating_add(marker_redactions);
+        let redacted_secrets = prior_markers.saturating_add(fresh_redactions);
         let truncated = clean_json.len() > MAX_MCP_CALL_RESULT_BYTES;
         let result_json = if truncated {
             truncate_utf8_prefix(&clean_json, MAX_MCP_CALL_RESULT_BYTES)

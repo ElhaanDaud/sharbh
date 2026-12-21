@@ -125,6 +125,9 @@ pub enum McpAction {
         /// Mark the call as approved by the operator.
         #[arg(long)]
         human_approved: bool,
+        /// Optional pinned SHA-256 hex digest of the granted tool input schema.
+        #[arg(long)]
+        expected_schema_digest: Option<String>,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
@@ -156,6 +159,19 @@ fn is_valid_server_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn is_valid_tool_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && !name
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace())
+}
+
+fn is_valid_sha256_hex(hex: &str) -> bool {
+    let trimmed = hex.trim();
+    trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn parse_action_risk(raw: &str) -> Result<ActionRisk, String> {
@@ -526,6 +542,14 @@ pub fn cmd_mcp(action: McpAction) -> Result<ExitCode, String> {
             if !is_valid_server_id(&server_id) {
                 return Err(format!("invalid MCP server_id '{server_id}'"));
             }
+            if !is_valid_tool_name(&tool_name) {
+                return Err(format!("invalid MCP tool_name '{tool_name}'"));
+            }
+            if let Some(ttl) = ttl_secs
+                && (ttl == 0 || ttl > 86_400)
+            {
+                return Err("ttl_secs must be in 1..=86400".to_owned());
+            }
             let max_risk = max_risk.as_deref().map(parse_action_risk).transpose()?;
             let dir = state_dir.unwrap_or_else(default_state_dir);
             let req = McpGrantReq {
@@ -562,6 +586,11 @@ pub fn cmd_mcp(action: McpAction) -> Result<ExitCode, String> {
                 && !is_valid_server_id(id)
             {
                 return Err(format!("invalid MCP server_id '{id}'"));
+            }
+            if let Some(name) = tool.as_deref()
+                && !is_valid_tool_name(name)
+            {
+                return Err(format!("invalid MCP tool_name '{name}'"));
             }
             let dir = state_dir.unwrap_or_else(default_state_dir);
             let req = McpRevokeReq {
@@ -619,6 +648,7 @@ pub fn cmd_mcp(action: McpAction) -> Result<ExitCode, String> {
             risk,
             tainted,
             human_approved,
+            expected_schema_digest,
             state_dir,
             json,
         } => {
@@ -628,6 +658,20 @@ pub fn cmd_mcp(action: McpAction) -> Result<ExitCode, String> {
             if !is_valid_server_id(&server_id) {
                 return Err(format!("invalid MCP server_id '{server_id}'"));
             }
+            if !is_valid_tool_name(&tool_name) {
+                return Err(format!("invalid MCP tool_name '{tool_name}'"));
+            }
+            let expected_schema_digest_hex = match expected_schema_digest {
+                Some(raw) => {
+                    if !is_valid_sha256_hex(&raw) {
+                        return Err(
+                            "expected_schema_digest must be 64 ASCII hex characters".to_owned()
+                        );
+                    }
+                    Some(raw.trim().to_ascii_lowercase())
+                }
+                None => None,
+            };
             let action_risk = risk.as_deref().map(parse_action_risk).transpose()?;
             let dir = state_dir.unwrap_or_else(default_state_dir);
             let req = McpCallReq {
@@ -640,7 +684,7 @@ pub fn cmd_mcp(action: McpAction) -> Result<ExitCode, String> {
                 tainted_by_untrusted_read: tainted,
                 action_consumes_tainted_input: tainted,
                 human_approved,
-                expected_schema_digest_hex: None,
+                expected_schema_digest_hex,
             };
             let resp: McpCallResp = rpc_call(&dir, SocketPlane::Client, CMD_MCP_CALL, &req)?;
             let human = format!(
