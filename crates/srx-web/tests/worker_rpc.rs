@@ -395,6 +395,28 @@ mod unix_worker_rpc_tests {
             assert_eq!(denied.status, 403, "{path}: {}", denied.body);
         }
 
+        // POST /api/v1/daemon/plan/mutate rejects invalid fields, self-dep, bad hex, and secrets (400).
+        for payload in [
+            r#"{"op":"create_task","key":"t-sec","title":"tok ghp_SecretTokenValue1234567890","depends_on":[],"labels":[]}"#,
+            r#"{"op":"create_task","key":"t-kind","title":"Valid","kind":"weird","depends_on":[],"labels":[]}"#,
+            r#"{"op":"add_dep","key":"t-same","blocker_key":"t-same"}"#,
+            r#"{"op":"set_status","key":"t-hex","status":"done","expected_blake3_hex":"bad"}"#,
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let bad = send_http(
+                addr,
+                "POST",
+                "/api/v1/daemon/plan/mutate",
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Authorization", &op_bearer),
+                ],
+                payload,
+            );
+            let _ = h.join();
+            assert_eq!(bad.status, 400, "payload={payload} body={}", bad.body);
+        }
+
         let _ = fs::remove_dir_all(&state_dir);
     }
 }

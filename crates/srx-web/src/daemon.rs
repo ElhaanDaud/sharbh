@@ -21,6 +21,8 @@ pub const MAX_PTY_WRITE_BYTES: usize = 4096;
 pub const MAX_PTY_READ_BYTES: usize = 65_536;
 /// Maximum UTF-8 payload returned by a worktree diff RPC (`128 KiB`).
 pub const MAX_WORKTREE_DIFF_BYTES: usize = 131_072;
+/// Maximum `plan/` items or diagnostics surfaced per list/mutate RPC (`512`).
+pub const MAX_PLAN_LIST_ITEMS: usize = 512;
 const MAX_ID_BYTES: usize = 128;
 const MAX_NOTE_BYTES: usize = 512;
 const MAX_PROGRAM_BYTES: usize = 256;
@@ -28,6 +30,10 @@ const MAX_CWD_BYTES: usize = 1_024;
 const MAX_PTY_ARGS: usize = 32;
 const MAX_PTY_ARG_BYTES: usize = 512;
 const MAX_PTY_DIM: u16 = 512;
+const MAX_PLAN_DEPENDS_ON: usize = 64;
+const MAX_PLAN_LABELS: usize = 16;
+const MAX_PLAN_LABEL_BYTES: usize = 64;
+const MAX_WORKER_SUMMARY_BYTES: usize = 1_024;
 
 fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> (&str, bool) {
     if s.len() <= max_bytes {
@@ -250,7 +256,18 @@ fn is_valid_plan_key(key: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
 }
 
+fn validate_blake3_hex(hex: &str) -> Result<(), WebError> {
+    let trimmed = hex.trim();
+    if trimmed.len() != 64 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(WebError::BadRequest(
+            "Invalid expected_blake3_hex: must be 64 hex characters.".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 fn validate_plan_mutation_op(op: &PlanMutationOp) -> Result<(), WebError> {
+    let matcher = LinearSecretMatcher::new();
     let check_status = |st: &str| {
         if matches!(
             st,
@@ -267,9 +284,12 @@ fn validate_plan_mutation_op(op: &PlanMutationOp) -> Result<(), WebError> {
         PlanMutationOp::CreateTask {
             key,
             title,
+            kind,
             status,
+            priority,
+            epic,
             depends_on,
-            ..
+            labels,
         } => {
             if !is_valid_plan_key(key) {
                 return Err(WebError::BadRequest(format!("Invalid plan key '{key}'.")));
@@ -280,32 +300,119 @@ fn validate_plan_mutation_op(op: &PlanMutationOp) -> Result<(), WebError> {
                         .to_owned(),
                 ));
             }
+            if matcher.scan(title.as_bytes()) != srx_policy::ScrubStatus::Clean {
+                return Err(WebError::BadRequest(
+                    "Secret detected in plan title; mutation refused.".to_owned(),
+                ));
+            }
+            if let Some(k) = kind.as_deref()
+                && !matches!(k, "epic" | "task" | "bug" | "chore")
+            {
+                return Err(WebError::BadRequest(format!(
+                    "Invalid plan kind '{k}'. Expected epic, task, bug, or chore."
+                )));
+            }
             if let Some(st) = status.as_deref() {
                 check_status(st)?;
             }
+            if let Some(p) = priority.as_deref()
+                && !matches!(p, "p0" | "p1" | "p2" | "p3")
+            {
+                return Err(WebError::BadRequest(format!(
+                    "Invalid plan priority '{p}'. Expected p0, p1, p2, or p3."
+                )));
+            }
+            if let Some(ep) = epic.as_deref()
+                && !is_valid_plan_key(ep)
+            {
+                return Err(WebError::BadRequest(format!("Invalid epic key '{ep}'.")));
+            }
+            if depends_on.len() > MAX_PLAN_DEPENDS_ON {
+                return Err(WebError::BadRequest(format!(
+                    "Invalid depends_on: at most {MAX_PLAN_DEPENDS_ON} dependencies allowed."
+                )));
+            }
+            let mut seen_deps = std::collections::BTreeSet::new();
             for dep in depends_on {
                 if !is_valid_plan_key(dep) {
                     return Err(WebError::BadRequest(format!(
                         "Invalid dependency key '{dep}'."
                     )));
                 }
+                if dep == key {
+                    return Err(WebError::BadRequest(
+                        "Task cannot depend on itself.".to_owned(),
+                    ));
+                }
+                if !seen_deps.insert(dep.as_str()) {
+                    return Err(WebError::BadRequest(format!(
+                        "Duplicate dependency key '{dep}'."
+                    )));
+                }
+            }
+            if labels.len() > MAX_PLAN_LABELS {
+                return Err(WebError::BadRequest(format!(
+                    "Invalid labels: at most {MAX_PLAN_LABELS} labels allowed."
+                )));
+            }
+            for label in labels {
+                if label.trim().is_empty()
+                    || label.len() > MAX_PLAN_LABEL_BYTES
+                    || label.chars().any(char::is_control)
+                {
+                    return Err(WebError::BadRequest(format!(
+                        "Invalid label: must be 1..={MAX_PLAN_LABEL_BYTES} bytes with no control characters."
+                    )));
+                }
+                if matcher.scan(label.as_bytes()) != srx_policy::ScrubStatus::Clean {
+                    return Err(WebError::BadRequest(
+                        "Secret detected in plan label; mutation refused.".to_owned(),
+                    ));
+                }
             }
             Ok(())
         }
-        PlanMutationOp::SetStatus { key, status, .. } => {
+        PlanMutationOp::SetStatus {
+            key,
+            status,
+            expected_blake3_hex,
+        } => {
             if !is_valid_plan_key(key) {
                 return Err(WebError::BadRequest(format!("Invalid plan key '{key}'.")));
+            }
+            if let Some(hex) = expected_blake3_hex.as_deref() {
+                validate_blake3_hex(hex)?;
             }
             check_status(status)
         }
         PlanMutationOp::AddDep {
-            key, blocker_key, ..
-        }
-        | PlanMutationOp::RemoveDep {
-            key, blocker_key, ..
+            key,
+            blocker_key,
+            expected_blake3_hex,
         } => {
             if !is_valid_plan_key(key) || !is_valid_plan_key(blocker_key) {
                 return Err(WebError::BadRequest("Invalid plan key.".to_owned()));
+            }
+            if key == blocker_key {
+                return Err(WebError::BadRequest(
+                    "Task cannot depend on itself.".to_owned(),
+                ));
+            }
+            if let Some(hex) = expected_blake3_hex.as_deref() {
+                validate_blake3_hex(hex)?;
+            }
+            Ok(())
+        }
+        PlanMutationOp::RemoveDep {
+            key,
+            blocker_key,
+            expected_blake3_hex,
+        } => {
+            if !is_valid_plan_key(key) || !is_valid_plan_key(blocker_key) {
+                return Err(WebError::BadRequest("Invalid plan key.".to_owned()));
+            }
+            if let Some(hex) = expected_blake3_hex.as_deref() {
+                validate_blake3_hex(hex)?;
             }
             Ok(())
         }
@@ -315,9 +422,9 @@ fn validate_plan_mutation_op(op: &PlanMutationOp) -> Result<(), WebError> {
 #[cfg(unix)]
 mod unix {
     use super::{
-        DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES,
-        MAX_WORKTREE_DIFF_BYTES, sanitize_inline_label, sanitize_terminal_output,
-        truncate_utf8_bytes,
+        DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PLAN_LABEL_BYTES, MAX_PLAN_LIST_ITEMS,
+        MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES, MAX_WORKTREE_DIFF_BYTES,
+        sanitize_inline_label, sanitize_terminal_output, truncate_utf8_bytes,
     };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
@@ -435,21 +542,21 @@ mod unix {
         let mut index_status: Option<IndexStatusResp> =
             call_json(&mut client, CMD_INDEX_STATUS, &[]).ok();
         if let Some(ref mut idx) = index_status {
-            idx.status_line = matcher.redact(&idx.status_line).0;
+            idx.status_line = sanitize_inline_label(&idx.status_line, MAX_WORKER_SUMMARY_BYTES);
         }
         let mut verify_status: Option<VerifyStatusResp> =
             call_json(&mut client, CMD_VERIFY_STATUS, &[]).ok();
         if let Some(ref mut vst) = verify_status
             && let Some(ref ver) = vst.worker_version
         {
-            vst.worker_version = Some(matcher.redact(ver).0);
+            vst.worker_version = Some(sanitize_inline_label(ver, MAX_WORKER_SUMMARY_BYTES));
         }
         let mut relay_status: Option<RelayStatusResp> =
             call_json(&mut client, CMD_RELAY_STATUS, &[]).ok();
         if let Some(ref mut rst) = relay_status
             && let Some(ref ver) = rst.worker_version
         {
-            rst.worker_version = Some(matcher.redact(ver).0);
+            rst.worker_version = Some(sanitize_inline_label(ver, MAX_WORKER_SUMMARY_BYTES));
         }
         DaemonSnapshot {
             connected: true,
@@ -489,7 +596,21 @@ mod unix {
 
     pub fn list_plan_items(state_dir: &Path) -> Result<PlanListResponse, WebError> {
         let mut client = connect(state_dir)?;
-        call_json(&mut client, rpc_kind::PLAN_LIST, &[])
+        let mut resp: PlanListResponse = call_json(&mut client, rpc_kind::PLAN_LIST, &[])?;
+        resp.items.truncate(MAX_PLAN_LIST_ITEMS);
+        for item in &mut resp.items {
+            item.title = sanitize_inline_label(&item.title, 256);
+            item.labels = item
+                .labels
+                .iter()
+                .map(|l| sanitize_inline_label(l, MAX_PLAN_LABEL_BYTES))
+                .collect();
+        }
+        resp.diagnostics.truncate(MAX_PLAN_LIST_ITEMS);
+        for diag in &mut resp.diagnostics {
+            diag.message = sanitize_inline_label(&diag.message, MAX_WORKER_SUMMARY_BYTES);
+        }
+        Ok(resp)
     }
 
     pub fn mutate_plan(
@@ -499,7 +620,19 @@ mod unix {
         let mut client = connect(state_dir)?;
         let body = serde_json::to_vec(op)
             .map_err(|e| WebError::BadRequest(format!("Invalid plan mutation payload: {e}")))?;
-        call_json(&mut client, rpc_kind::PLAN_MUTATE, &body)
+        let mut resp: PlanMutationResponse = call_json(&mut client, rpc_kind::PLAN_MUTATE, &body)?;
+        resp.item.title = sanitize_inline_label(&resp.item.title, 256);
+        resp.item.labels = resp
+            .item
+            .labels
+            .iter()
+            .map(|l| sanitize_inline_label(l, MAX_PLAN_LABEL_BYTES))
+            .collect();
+        resp.diagnostics.truncate(MAX_PLAN_LIST_ITEMS);
+        for diag in &mut resp.diagnostics {
+            diag.message = sanitize_inline_label(&diag.message, MAX_WORKER_SUMMARY_BYTES);
+        }
+        Ok(resp)
     }
 
     pub fn spawn_session(
@@ -579,14 +712,14 @@ mod unix {
     pub fn run_verify_self_test(state_dir: &Path) -> Result<VerifySelfTestResp, WebError> {
         let mut client = connect(state_dir)?;
         let mut resp: VerifySelfTestResp = call_json(&mut client, CMD_VERIFY_SELF_TEST, &[])?;
-        resp.summary = LinearSecretMatcher::new().redact(&resp.summary).0;
+        resp.summary = sanitize_inline_label(&resp.summary, MAX_WORKER_SUMMARY_BYTES);
         Ok(resp)
     }
 
     pub fn run_relay_probe(state_dir: &Path) -> Result<RelayProbeResp, WebError> {
         let mut client = connect(state_dir)?;
         let mut resp: RelayProbeResp = call_json(&mut client, CMD_RELAY_PROBE, &[])?;
-        resp.summary = LinearSecretMatcher::new().redact(&resp.summary).0;
+        resp.summary = sanitize_inline_label(&resp.summary, MAX_WORKER_SUMMARY_BYTES);
         Ok(resp)
     }
 }
@@ -887,6 +1020,77 @@ mod tests {
             validate_write_req(&SessionWriteReq {
                 session_id: "sess-1".to_owned(),
                 data_utf8: "x".repeat(MAX_PTY_WRITE_BYTES + 1),
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn validate_plan_mutation_rejects_bad_fields_dups_self_dep_and_secrets() {
+        use super::validate_plan_mutation_op;
+        use srx_proto::PlanMutationOp;
+
+        let ok_create = PlanMutationOp::CreateTask {
+            key: "t-valid".to_owned(),
+            title: "Valid task".to_owned(),
+            kind: Some("task".to_owned()),
+            status: Some("todo".to_owned()),
+            priority: Some("p1".to_owned()),
+            epic: Some("e-root".to_owned()),
+            depends_on: vec!["t-base".to_owned()],
+            labels: vec!["core".to_owned()],
+        };
+        assert!(validate_plan_mutation_op(&ok_create).is_ok());
+
+        let mut bad_kind = ok_create.clone();
+        if let PlanMutationOp::CreateTask { kind, .. } = &mut bad_kind {
+            *kind = Some("invalid".to_owned());
+        }
+        assert!(validate_plan_mutation_op(&bad_kind).is_err());
+
+        let mut bad_prio = ok_create.clone();
+        if let PlanMutationOp::CreateTask { priority, .. } = &mut bad_prio {
+            *priority = Some("p9".to_owned());
+        }
+        assert!(validate_plan_mutation_op(&bad_prio).is_err());
+
+        let mut dup_dep = ok_create.clone();
+        if let PlanMutationOp::CreateTask { depends_on, .. } = &mut dup_dep {
+            *depends_on = vec!["t-base".to_owned(), "t-base".to_owned()];
+        }
+        assert!(validate_plan_mutation_op(&dup_dep).is_err());
+
+        let mut self_dep = ok_create.clone();
+        if let PlanMutationOp::CreateTask { depends_on, .. } = &mut self_dep {
+            *depends_on = vec!["t-valid".to_owned()];
+        }
+        assert!(validate_plan_mutation_op(&self_dep).is_err());
+
+        let mut secret_title = ok_create.clone();
+        if let PlanMutationOp::CreateTask { title, .. } = &mut secret_title {
+            *title = "Use ghp_SecretTokenValue1234567890".to_owned();
+        }
+        assert!(validate_plan_mutation_op(&secret_title).is_err());
+
+        let mut secret_label = ok_create;
+        if let PlanMutationOp::CreateTask { labels, .. } = &mut secret_label {
+            *labels = vec!["sk-1234567890abcdefghijklmnop".to_owned()];
+        }
+        assert!(validate_plan_mutation_op(&secret_label).is_err());
+
+        assert!(
+            validate_plan_mutation_op(&PlanMutationOp::AddDep {
+                key: "t-a".to_owned(),
+                blocker_key: "t-a".to_owned(),
+                expected_blake3_hex: None,
+            })
+            .is_err()
+        );
+        assert!(
+            validate_plan_mutation_op(&PlanMutationOp::SetStatus {
+                key: "t-a".to_owned(),
+                status: "done".to_owned(),
+                expected_blake3_hex: Some("not-hex".to_owned()),
             })
             .is_err()
         );
