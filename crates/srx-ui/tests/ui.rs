@@ -57,7 +57,7 @@ fn ver_surf_26_28_29_31_32_shell_morph_idle_breaker_mcp_and_restart() {
     let manifest = McpAppManifest {
         uri: McpAppUri("ui://metrics/overview".to_owned()),
         title: "Metrics".to_owned(),
-        mime_type: "application/vnd.srx.fallback+json".to_owned(),
+        mime_type: "application/vnd.mcp-app+json".to_owned(),
         max_payload_bytes: 1024,
         requested_caps: vec![McpAppCapability::ReadScopedResource],
         tui_fallback: vec![TuiFallbackNode::Heading("Latency".to_owned())],
