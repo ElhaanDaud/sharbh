@@ -1093,7 +1093,7 @@ fn glob_segments_overlap(a: &[&str], b: &[&str]) -> bool {
     dp[0][0]
 }
 
-fn globs_overlap(a: &str, b: &str) -> bool {
+pub(crate) fn globs_overlap(a: &str, b: &str) -> bool {
     let norm_a = a.trim().trim_start_matches("./");
     let norm_b = b.trim().trim_start_matches("./");
     let seg_a: Vec<&str> = norm_a.split('/').filter(|s| !s.is_empty()).collect();

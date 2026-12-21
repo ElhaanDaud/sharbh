@@ -2,13 +2,14 @@
 
 use crate::{
     AgentError, ForgeKind, InboxMode, MemoryCasStore, PreCompressHook, PreCompressSnapshot,
-    ToolExecRecord, ToolExecState, goal::digest_hex, prompt::cached_secret_matcher,
+    SwarmRoleId, SwarmRoleRegistry, ToolExecRecord, ToolExecState, goal::digest_hex,
+    prompt::cached_secret_matcher,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_policy::{ScrubStatus, SecretMatcher};
 use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, ReportDraft, SessionId, Sha256Digest};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Shrink factors for overflow retries (`V-AGT-15`).
 pub const OVERFLOW_RETRY_FACTORS: [f64; 4] = [0.85, 0.70, 0.50, 0.35];
@@ -962,4 +963,530 @@ pub async fn dispatch_intent(
     trace_ctx: Option<(srx_proto::TraceId, srx_proto::SpanId)>,
 ) -> Result<tokio::sync::mpsc::Receiver<Result<srx_proto::LlmInferChunk, AgentError>>, AgentError> {
     client.infer_stream(req, trace_ctx).await
+}
+
+/// Maximum byte length persisted in [`srx_proto::FailureDigestHandoff::summary`] (`FF-135`).
+pub const MAX_FAILURE_DIGEST_SUMMARY_BYTES: usize = 512;
+
+/// Durable snapshot for [`UnifiedLoopDriver`] across daemon restarts and worktree reverts (`FF-135`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnifiedLoopSnapshot {
+    pub task_key: String,
+    pub config: srx_proto::LoopConfigDto,
+    pub generation: u32,
+    pub attempt: u32,
+    pub current_session: SessionId,
+    pub spent_micro_usd: u64,
+    pub goal_guard: GoalLoopGuard,
+    pub thrash_guard: LoopThrashSnapshot,
+    pub terminal: bool,
+}
+
+/// Outcome returned by [`UnifiedLoopDriver::record_verify_result`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UnifiedLoopStepOutcome {
+    Converged {
+        generation: u32,
+        exit_code: i32,
+    },
+    RetryInnerAttempt {
+        generation: u32,
+        attempt: u32,
+    },
+    NextGeneration {
+        next_generation: u32,
+        fresh_session_id: SessionId,
+        handoff: srx_proto::FailureDigestHandoff,
+    },
+    Halted {
+        reason: String,
+    },
+}
+
+impl UnifiedLoopStepOutcome {
+    /// Returns `true` strictly for terminal outcomes eligible for `rolling_clean_window`.
+    pub fn is_terminal(&self) -> bool {
+        matches!(self, Self::Converged { .. } | Self::Halted { .. })
+    }
+}
+
+/// Unified persistent `/loop` convergence driver merging `FF-023` `/goal` (`FF-135`).
+#[derive(Debug)]
+pub struct UnifiedLoopDriver {
+    task_key: String,
+    config: srx_proto::LoopConfigDto,
+    generation: u32,
+    attempt: u32,
+    current_session: SessionId,
+    spent_micro_usd: u64,
+    goal_guard: GoalLoopGuard,
+    thrash_guard: LoopThrashGuard,
+    terminal: bool,
+}
+
+impl UnifiedLoopDriver {
+    /// Creates a new driver and requires a non-empty deterministic `Bucket D` `--verify` command.
+    pub fn new(
+        task_key: impl Into<String>,
+        mut config: srx_proto::LoopConfigDto,
+        initial_session: SessionId,
+    ) -> Result<Self, AgentError> {
+        if config.verify_cmd.trim().is_empty() {
+            return Err(AgentError::PolicyDenied {
+                reason: "unified /loop requires non-empty --verify command".to_owned(),
+            });
+        }
+        config.max_generations = config
+            .max_generations
+            .clamp(1, srx_kernel::MAX_LOOP_GENERATIONS);
+        config.max_attempts_per_generation = config
+            .max_attempts_per_generation
+            .clamp(1, srx_kernel::WORK_ATTEMPT_CAP);
+        config.max_stalls = config.max_stalls.clamp(1, V01_GOAL_MAX_STALLS);
+        let goal_guard = GoalLoopGuard {
+            max_rounds: config.max_generations.min(V01_GOAL_MAX_ROUNDS),
+            max_stalls: config.max_stalls,
+            rounds: 0,
+            consecutive_stalls: 0,
+        };
+        Ok(Self {
+            task_key: task_key.into(),
+            config,
+            generation: 1,
+            attempt: 0,
+            current_session: initial_session,
+            spent_micro_usd: 0,
+            goal_guard,
+            thrash_guard: LoopThrashGuard::new(),
+            terminal: false,
+        })
+    }
+
+    /// Captures a durable snapshot for persistence in `srx-kernel.db`.
+    pub fn snapshot(&self) -> UnifiedLoopSnapshot {
+        UnifiedLoopSnapshot {
+            task_key: self.task_key.clone(),
+            config: self.config.clone(),
+            generation: self.generation,
+            attempt: self.attempt,
+            current_session: self.current_session,
+            spent_micro_usd: self.spent_micro_usd,
+            goal_guard: self.goal_guard.snapshot(),
+            thrash_guard: self.thrash_guard.snapshot(),
+            terminal: self.terminal,
+        }
+    }
+
+    /// Restores a [`UnifiedLoopDriver`] from a persisted snapshot with caps re-enforced.
+    pub fn from_snapshot(mut snap: UnifiedLoopSnapshot) -> Result<Self, AgentError> {
+        if snap.config.verify_cmd.trim().is_empty() {
+            return Err(AgentError::PolicyDenied {
+                reason: "unified /loop snapshot missing verify_cmd".to_owned(),
+            });
+        }
+        snap.config.max_generations = snap
+            .config
+            .max_generations
+            .clamp(1, srx_kernel::MAX_LOOP_GENERATIONS);
+        snap.config.max_attempts_per_generation = snap
+            .config
+            .max_attempts_per_generation
+            .clamp(1, srx_kernel::WORK_ATTEMPT_CAP);
+        snap.config.max_stalls = snap.config.max_stalls.clamp(1, V01_GOAL_MAX_STALLS);
+        let mut goal_guard = GoalLoopGuard::from_snapshot(snap.goal_guard);
+        goal_guard.max_stalls = snap.config.max_stalls;
+        Ok(Self {
+            task_key: snap.task_key,
+            config: snap.config,
+            generation: snap.generation.max(1),
+            attempt: snap.attempt,
+            current_session: snap.current_session,
+            spent_micro_usd: snap.spent_micro_usd,
+            goal_guard,
+            thrash_guard: LoopThrashGuard::from_snapshot(snap.thrash_guard),
+            terminal: snap.terminal,
+        })
+    }
+
+    /// Records one edit-revert cycle and halts after `MAX_EDIT_REVERT_CYCLES` (`4`).
+    pub fn record_edit_revert(&mut self) -> Result<(), AgentError> {
+        if let Err(err) = self.thrash_guard.record_edit_revert() {
+            self.terminal = true;
+            return Err(err);
+        }
+        Ok(())
+    }
+
+    /// Processes one deterministic `--verify` command outcome and advances retry/generation state.
+    pub fn record_verify_result(
+        &mut self,
+        exit_code: i32,
+        made_progress: bool,
+        error_summary: &str,
+        failing_paths: Vec<String>,
+        step_cost_micro_usd: u64,
+    ) -> Result<UnifiedLoopStepOutcome, AgentError> {
+        if self.terminal {
+            return Ok(UnifiedLoopStepOutcome::Halted {
+                reason: "loop already reached terminal state".to_owned(),
+            });
+        }
+        self.spent_micro_usd = self.spent_micro_usd.saturating_add(step_cost_micro_usd);
+        if self.spent_micro_usd > self.config.task_usd_cap_micros {
+            self.terminal = true;
+            return Ok(UnifiedLoopStepOutcome::Halted {
+                reason: format!(
+                    "TaskUsdCap exceeded ({} > {} micro-USD)",
+                    self.spent_micro_usd, self.config.task_usd_cap_micros
+                ),
+            });
+        }
+        if exit_code == 0 {
+            self.terminal = true;
+            return Ok(UnifiedLoopStepOutcome::Converged {
+                generation: self.generation,
+                exit_code: 0,
+            });
+        }
+        if cached_secret_matcher().scan(error_summary.as_bytes()) != ScrubStatus::Clean {
+            return Err(AgentError::SecretBlocked);
+        }
+
+        let err_digest = Sha256::digest(error_summary.as_bytes());
+        let mut error_hash = [0u8; 32];
+        error_hash.copy_from_slice(&err_digest);
+        if let Err(err) = self.thrash_guard.record_error(error_hash) {
+            self.terminal = true;
+            return Ok(UnifiedLoopStepOutcome::Halted {
+                reason: err.to_string(),
+            });
+        }
+
+        self.attempt = self.attempt.saturating_add(1);
+        if self.attempt < self.config.max_attempts_per_generation {
+            return Ok(UnifiedLoopStepOutcome::RetryInnerAttempt {
+                generation: self.generation,
+                attempt: self.attempt,
+            });
+        }
+
+        if let Err(err) = self.goal_guard.record_round(made_progress) {
+            self.terminal = true;
+            return Ok(UnifiedLoopStepOutcome::Halted {
+                reason: err.to_string(),
+            });
+        }
+        let prev_gen = self.generation;
+        let prev_attempt = self.attempt;
+        if prev_gen >= self.config.max_generations {
+            self.terminal = true;
+            return Ok(UnifiedLoopStepOutcome::Halted {
+                reason: format!("generation cap {} reached", self.config.max_generations),
+            });
+        }
+
+        let next_generation = prev_gen.saturating_add(1);
+        let mut hasher = Sha256::new();
+        hasher.update(b"srx.loop.session.v1");
+        hasher.update(self.task_key.as_bytes());
+        hasher.update(next_generation.to_le_bytes());
+        hasher.update(self.current_session.0);
+        let sess_digest = hasher.finalize();
+        let mut sess_bytes = [0u8; 16];
+        sess_bytes.copy_from_slice(&sess_digest[..16]);
+        let fresh_session_id = SessionId(sess_bytes);
+
+        let handoff = srx_proto::FailureDigestHandoff {
+            task_key: self.task_key.clone(),
+            generation: prev_gen,
+            attempt: prev_attempt,
+            exit_code,
+            error_hash,
+            summary: truncate_utf8_bytes(error_summary, MAX_FAILURE_DIGEST_SUMMARY_BYTES),
+            failing_paths,
+        };
+        self.generation = next_generation;
+        self.attempt = 0;
+        self.current_session = fresh_session_id;
+        Ok(UnifiedLoopStepOutcome::NextGeneration {
+            next_generation,
+            fresh_session_id,
+            handoff,
+        })
+    }
+}
+
+/// Hard ceiling for opt-in `--council` Stage 1b debate rounds (`FF-136`).
+pub const COUNCIL_MAX_ROUNDS: u8 = 2;
+/// Hard seat cap under `LocalPrivate` routing (`FF-136`).
+pub const COUNCIL_LOCAL_MAX_SEATS: usize = 2;
+/// Hard `egm_lenses` cap under `LocalPrivate` routing (`FF-136`).
+pub const COUNCIL_LOCAL_MAX_LENSES: usize = 4;
+/// Mandatory minimum budget and wall-time share reserved for Stage 2 Cold Audit (`FF-136`).
+pub const COUNCIL_COLD_AUDIT_RESERVE_PCT: u64 = 30;
+
+/// Configuration for opt-in `--council` Stage 1b Debate-to-Artifact Firewall (`FF-136`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CouncilConfig {
+    pub rounds: u8,
+    pub local_private: bool,
+    pub egm_lenses: usize,
+    pub total_budget_micro_usd: u64,
+    pub total_time_ms: u64,
+    pub debate_spent_micro_usd: u64,
+    pub debate_elapsed_ms: u64,
+}
+
+/// One seat draft produced during opt-in `--council` debate (`FF-136`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CouncilSeatDraft {
+    pub speaker_id: String,
+    pub round: u8,
+    pub raw_debate_transcript: String,
+    pub artifact_claims: Vec<String>,
+}
+
+/// Output emitted by the deterministic zero-LLM Debate-to-Artifact Firewall (`FF-136`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CouncilFirewallOutcome {
+    pub input_cas_digests: Vec<ContentDigest>,
+    pub excluded_debate_digests: Vec<ContentDigest>,
+    pub stage2_prompt: String,
+    pub verify_receipt_ext_jcs: String,
+    pub stage2_budget_reserve_micro_usd: u64,
+    pub stage2_time_reserve_ms: u64,
+}
+
+/// Deterministic zero-LLM Debate-to-Artifact Firewall for opt-in `--council` (`FF-136`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CouncilRuntime;
+
+impl CouncilRuntime {
+    /// Enforces role toggle, round/seat/lens caps, 30% cold-audit reserve, and speaker stripping.
+    pub fn execute(
+        roles: &SwarmRoleRegistry,
+        cfg: &CouncilConfig,
+        topic: &str,
+        cas: &MemoryCasStore,
+        drafts: &[CouncilSeatDraft],
+    ) -> Result<CouncilFirewallOutcome, AgentError> {
+        if !roles.get(SwarmRoleId::Council).is_some_and(|r| r.enabled) {
+            return Err(AgentError::PolicyDenied {
+                reason: "Council role is disabled by default; opt in via UserGlobal config"
+                    .to_owned(),
+            });
+        }
+        if cfg.rounds == 0 || cfg.rounds > COUNCIL_MAX_ROUNDS {
+            return Err(AgentError::PolicyDenied {
+                reason: format!(
+                    "council rounds {} out of allowed range 1..={COUNCIL_MAX_ROUNDS}",
+                    cfg.rounds
+                ),
+            });
+        }
+
+        let mut distinct_speakers = BTreeSet::new();
+        for draft in drafts {
+            if draft.round == 0 || draft.round > cfg.rounds {
+                return Err(AgentError::PolicyDenied {
+                    reason: format!("draft round {} exceeds council round cap", draft.round),
+                });
+            }
+            if draft.speaker_id.trim().is_empty() {
+                return Err(AgentError::PolicyDenied {
+                    reason: "council draft missing speaker_id".to_owned(),
+                });
+            }
+            distinct_speakers.insert(draft.speaker_id.to_ascii_lowercase());
+        }
+        if cfg.local_private {
+            if distinct_speakers.len() > COUNCIL_LOCAL_MAX_SEATS {
+                return Err(AgentError::PolicyDenied {
+                    reason: format!(
+                        "LocalPrivate council caps seats at {COUNCIL_LOCAL_MAX_SEATS} (got {})",
+                        distinct_speakers.len()
+                    ),
+                });
+            }
+            if cfg.egm_lenses > COUNCIL_LOCAL_MAX_LENSES {
+                return Err(AgentError::PolicyDenied {
+                    reason: format!(
+                        "LocalPrivate council caps egm_lenses at {COUNCIL_LOCAL_MAX_LENSES} (got {})",
+                        cfg.egm_lenses
+                    ),
+                });
+            }
+        }
+
+        let stage2_budget_reserve_micro_usd = cfg
+            .total_budget_micro_usd
+            .saturating_mul(COUNCIL_COLD_AUDIT_RESERVE_PCT)
+            .div_ceil(100);
+        let stage2_time_reserve_ms = cfg
+            .total_time_ms
+            .saturating_mul(COUNCIL_COLD_AUDIT_RESERVE_PCT)
+            .div_ceil(100);
+        let max_debate_budget = cfg
+            .total_budget_micro_usd
+            .saturating_sub(stage2_budget_reserve_micro_usd);
+        let max_debate_time = cfg.total_time_ms.saturating_sub(stage2_time_reserve_ms);
+        if cfg.debate_spent_micro_usd > max_debate_budget {
+            return Err(AgentError::PolicyDenied {
+                reason: "council debate violated 30% Stage 2 cold-audit budget reserve".to_owned(),
+            });
+        }
+        if cfg.debate_elapsed_ms > max_debate_time {
+            return Err(AgentError::PolicyDenied {
+                reason: "council debate violated 30% Stage 2 cold-audit time reserve".to_owned(),
+            });
+        }
+
+        let matcher = cached_secret_matcher();
+        if matcher.scan(topic.as_bytes()) != ScrubStatus::Clean {
+            return Err(AgentError::SecretBlocked);
+        }
+
+        let speaker_lowers: Vec<String> = distinct_speakers.into_iter().collect();
+        let mut clean_claims: BTreeSet<String> = BTreeSet::new();
+        for draft in drafts {
+            for raw_claim in &draft.artifact_claims {
+                let claim = raw_claim.trim();
+                if claim.is_empty() {
+                    continue;
+                }
+                if matcher.scan(claim.as_bytes()) != ScrubStatus::Clean {
+                    return Err(AgentError::SecretBlocked);
+                }
+                let claim_lower = claim.to_ascii_lowercase();
+                if speaker_lowers.iter().any(|sp| claim_lower.contains(sp)) {
+                    return Err(AgentError::PolicyDenied {
+                        reason: "council artifact claim retains speaker identity".to_owned(),
+                    });
+                }
+                clean_claims.insert(claim.to_owned());
+            }
+        }
+
+        let mut excluded_debate_digests = Vec::new();
+        for draft in drafts {
+            let digest = cas.put_sync(draft.raw_debate_transcript.as_bytes())?.0;
+            excluded_debate_digests.push(digest);
+        }
+
+        let mut input_cas_digests = Vec::new();
+        let mut stage2_prompt = format!("Stage 2 blind cold audit\nTopic: {topic}\nClaims:\n");
+        for claim in &clean_claims {
+            let digest = cas.put_sync(claim.as_bytes())?.0;
+            input_cas_digests.push(digest);
+            stage2_prompt.push_str("- ");
+            stage2_prompt.push_str(claim);
+            stage2_prompt.push('\n');
+        }
+
+        let input_hex: Vec<String> = input_cas_digests.iter().map(|d| digest_hex(&d.0)).collect();
+        let excluded_hex: Vec<String> = excluded_debate_digests
+            .iter()
+            .map(|d| digest_hex(&d.0))
+            .collect();
+        let verify_receipt_ext_jcs = srx_kernel::to_jcs(&serde_json::json!({
+            "stage": "stage2",
+            "debate_firewall": true,
+            "cold_audit_reserve_pct": COUNCIL_COLD_AUDIT_RESERVE_PCT,
+            "input_cas_digests": input_hex,
+            "excluded_debate_digests": excluded_hex,
+        }))
+        .map_err(|e| AgentError::PolicyDenied {
+            reason: format!("jcs serialize failed: {e}"),
+        })?;
+
+        Ok(CouncilFirewallOutcome {
+            input_cas_digests,
+            excluded_debate_digests,
+            stage2_prompt,
+            verify_receipt_ext_jcs,
+            stage2_budget_reserve_micro_usd,
+            stage2_time_reserve_ms,
+        })
+    }
+
+    /// Asserts zero speaker IDs, raw debate transcripts, or excluded digests leaked to Stage 2.
+    pub fn assert_debate_firewall_intact(
+        outcome: &CouncilFirewallOutcome,
+        speaker_ids: &[&str],
+        raw_debates: &[&str],
+    ) -> Result<(), AgentError> {
+        let prompt_lower = outcome.stage2_prompt.to_ascii_lowercase();
+        for sp in speaker_ids {
+            if !sp.trim().is_empty() && prompt_lower.contains(&sp.to_ascii_lowercase()) {
+                return Err(AgentError::PolicyDenied {
+                    reason: "speaker identity leaked into Stage 2 prompt".to_owned(),
+                });
+            }
+        }
+        for raw in raw_debates {
+            if !raw.is_empty() && outcome.stage2_prompt.contains(raw) {
+                return Err(AgentError::PolicyDenied {
+                    reason: "raw debate transcript leaked into Stage 2 prompt".to_owned(),
+                });
+            }
+        }
+        for excl in &outcome.excluded_debate_digests {
+            if outcome.input_cas_digests.contains(excl) {
+                return Err(AgentError::PolicyDenied {
+                    reason: "excluded debate digest leaked into input_cas_digests".to_owned(),
+                });
+            }
+            let hex = digest_hex(&excl.0);
+            if outcome.stage2_prompt.contains(&hex) {
+                return Err(AgentError::PolicyDenied {
+                    reason: "excluded debate digest leaked into Stage 2 prompt".to_owned(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Read-only visual or UI inspection request gated by opt-in `Observer` role (`FF-136`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ObserverInspectionRequest {
+    pub artifact_label: String,
+    pub caption: String,
+    pub cas_digest: ContentDigest,
+}
+
+/// Fail-closed read-only guard for the disabled-by-default `Observer` role (`FF-136`).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ObserverInspectionGuard;
+
+impl ObserverInspectionGuard {
+    /// Validates `Observer` opt-in enablement, read-only posture, and `SecretMatcher` scrubbing.
+    pub fn validate_read_only(
+        roles: &SwarmRoleRegistry,
+        req: &ObserverInspectionRequest,
+    ) -> Result<String, AgentError> {
+        if !roles
+            .get(SwarmRoleId::Observer)
+            .is_some_and(|r| r.enabled && r.read_only)
+        {
+            return Err(AgentError::PolicyDenied {
+                reason: "Observer role is disabled by default; opt in via UserGlobal config"
+                    .to_owned(),
+            });
+        }
+        let matcher = cached_secret_matcher();
+        if matcher.scan(req.artifact_label.as_bytes()) != ScrubStatus::Clean
+            || matcher.scan(req.caption.as_bytes()) != ScrubStatus::Clean
+        {
+            return Err(AgentError::SecretBlocked);
+        }
+        let label = truncate_utf8_bytes(req.artifact_label.trim(), 96);
+        let caption = truncate_utf8_bytes(req.caption.trim(), 256);
+        Ok(format!(
+            "observer[{}] cas={}: {}",
+            label,
+            digest_hex(&req.cas_digest.0),
+            caption
+        ))
+    }
 }

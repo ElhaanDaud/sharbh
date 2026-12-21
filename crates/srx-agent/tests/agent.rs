@@ -633,3 +633,299 @@ fn cli_hyperplan_stdin_json_airgap_and_external_taint_firewall() {
         assert!(!ext_resp.verify_receipt_ext_jcs.contains(&hex));
     }
 }
+
+#[test]
+fn ff135_unified_loop_verify_gate_attempts_generations_handoff_and_snapshot() {
+    use srx_agent::{MAX_FAILURE_DIGEST_SUMMARY_BYTES, UnifiedLoopDriver, UnifiedLoopStepOutcome};
+    use srx_proto::LoopConfigDto;
+
+    // Empty verify_cmd rejected fail-closed.
+    assert!(
+        UnifiedLoopDriver::new(
+            "t-loop",
+            LoopConfigDto {
+                verify_cmd: "   ".to_owned(),
+                max_generations: 5,
+                max_attempts_per_generation: 3,
+                max_stalls: 3,
+                task_usd_cap_micros: 1_000,
+            },
+            SessionId([1u8; 16]),
+        )
+        .is_err()
+    );
+
+    // 3 inner attempts -> NextGeneration with fresh SessionId and scrubbed bounded handoff.
+    let mut drv = UnifiedLoopDriver::new(
+        "t-loop",
+        LoopConfigDto {
+            verify_cmd: "cargo test".to_owned(),
+            max_generations: 5,
+            max_attempts_per_generation: 3,
+            max_stalls: 3,
+            task_usd_cap_micros: 1_000,
+        },
+        SessionId([1u8; 16]),
+    )
+    .unwrap_or_else(|e| panic!("loop new: {e}"));
+
+    let r1 = drv
+        .record_verify_result(1, true, "err-alpha", vec!["src/a.rs".into()], 100)
+        .unwrap_or_else(|e| panic!("r1: {e}"));
+    assert_eq!(
+        r1,
+        UnifiedLoopStepOutcome::RetryInnerAttempt {
+            generation: 1,
+            attempt: 1
+        }
+    );
+    assert!(!r1.is_terminal());
+
+    let r2 = drv
+        .record_verify_result(1, true, "err-beta", vec!["src/b.rs".into()], 100)
+        .unwrap_or_else(|e| panic!("r2: {e}"));
+    assert_eq!(
+        r2,
+        UnifiedLoopStepOutcome::RetryInnerAttempt {
+            generation: 1,
+            attempt: 2
+        }
+    );
+
+    let long_err = format!("err-gamma {}", "x".repeat(600));
+    let r3 = drv
+        .record_verify_result(101, true, &long_err, vec!["src/c.rs".into()], 100)
+        .unwrap_or_else(|e| panic!("r3: {e}"));
+    let next_sess = match &r3 {
+        UnifiedLoopStepOutcome::NextGeneration {
+            next_generation,
+            fresh_session_id,
+            handoff,
+        } => {
+            assert_eq!(*next_generation, 2);
+            assert_ne!(*fresh_session_id, SessionId([1u8; 16]));
+            assert_eq!(handoff.generation, 1);
+            assert_eq!(handoff.attempt, 3);
+            assert_eq!(handoff.exit_code, 101);
+            assert!(handoff.summary.len() <= MAX_FAILURE_DIGEST_SUMMARY_BYTES);
+            *fresh_session_id
+        }
+        other => panic!("expected NextGeneration, got {other:?}"),
+    };
+    assert!(!r3.is_terminal());
+
+    // Secret in error summary rejected fail-closed.
+    assert!(matches!(
+        drv.record_verify_result(1, false, "leak ghp_1234567890abcdef123456", vec![], 10),
+        Err(AgentError::SecretBlocked)
+    ));
+
+    // Snapshot/restore preserves generation, spent budget, and session.
+    let snap = drv.snapshot();
+    assert_eq!(snap.current_session, next_sess);
+    let mut restored =
+        UnifiedLoopDriver::from_snapshot(snap).unwrap_or_else(|e| panic!("restore: {e}"));
+    let ok = restored
+        .record_verify_result(0, true, "", vec![], 50)
+        .unwrap_or_else(|e| panic!("converge: {e}"));
+    assert_eq!(
+        ok,
+        UnifiedLoopStepOutcome::Converged {
+            generation: 2,
+            exit_code: 0
+        }
+    );
+    assert!(ok.is_terminal());
+
+    // 3 identical error hashes halt.
+    let mut same_err = UnifiedLoopDriver::new(
+        "t-thrash",
+        LoopConfigDto {
+            verify_cmd: "cargo test".to_owned(),
+            max_generations: 5,
+            max_attempts_per_generation: 3,
+            max_stalls: 3,
+            task_usd_cap_micros: 1_000,
+        },
+        SessionId([2u8; 16]),
+    )
+    .unwrap_or_else(|e| panic!("thrash new: {e}"));
+    assert!(
+        same_err
+            .record_verify_result(1, false, "identical", vec![], 1)
+            .is_ok()
+    );
+    assert!(
+        same_err
+            .record_verify_result(1, false, "identical", vec![], 1)
+            .is_ok()
+    );
+    let halted = same_err
+        .record_verify_result(1, false, "identical", vec![], 1)
+        .unwrap_or_else(|e| panic!("halted: {e}"));
+    assert!(matches!(halted, UnifiedLoopStepOutcome::Halted { .. }));
+    assert!(halted.is_terminal());
+
+    // 4 edit-revert cycles halt.
+    let mut rev = UnifiedLoopDriver::new(
+        "t-rev",
+        LoopConfigDto {
+            verify_cmd: "cargo test".to_owned(),
+            max_generations: 5,
+            max_attempts_per_generation: 3,
+            max_stalls: 3,
+            task_usd_cap_micros: 1_000,
+        },
+        SessionId([3u8; 16]),
+    )
+    .unwrap_or_else(|e| panic!("rev new: {e}"));
+    for _ in 0..3 {
+        assert!(rev.record_edit_revert().is_ok());
+    }
+    assert!(matches!(
+        rev.record_edit_revert(),
+        Err(AgentError::LoopThrash { .. })
+    ));
+
+    // TaskUsdCap halt.
+    let mut budget = UnifiedLoopDriver::new(
+        "t-cap",
+        LoopConfigDto {
+            verify_cmd: "cargo test".to_owned(),
+            max_generations: 5,
+            max_attempts_per_generation: 3,
+            max_stalls: 3,
+            task_usd_cap_micros: 50,
+        },
+        SessionId([4u8; 16]),
+    )
+    .unwrap_or_else(|e| panic!("cap new: {e}"));
+    let over = budget
+        .record_verify_result(0, true, "", vec![], 51)
+        .unwrap_or_else(|e| panic!("over: {e}"));
+    assert!(matches!(over, UnifiedLoopStepOutcome::Halted { .. }));
+}
+
+#[test]
+fn ff136_council_debate_firewall_30pct_reserve_local_caps_and_observer_guard() {
+    use srx_agent::{
+        COUNCIL_COLD_AUDIT_RESERVE_PCT, CouncilConfig, CouncilRuntime, CouncilSeatDraft,
+        ObserverInspectionGuard, ObserverInspectionRequest, SwarmRoleRegistry,
+    };
+
+    let cas = MemoryCasStore::new();
+    let default_roles = SwarmRoleRegistry::default();
+    assert_eq!(default_roles.zone0_role_tokens(), 0);
+
+    let cfg = CouncilConfig {
+        rounds: 2,
+        local_private: true,
+        egm_lenses: 4,
+        total_budget_micro_usd: 1_000,
+        total_time_ms: 10_000,
+        debate_spent_micro_usd: 700,
+        debate_elapsed_ms: 7_000,
+    };
+    let drafts = vec![
+        CouncilSeatDraft {
+            speaker_id: "seat_alpha".to_owned(),
+            round: 1,
+            raw_debate_transcript: "CANARY_DEBATE_ALPHA seat_alpha argued strongly".to_owned(),
+            artifact_claims: vec!["Use strict capability tokens.".to_owned()],
+        },
+        CouncilSeatDraft {
+            speaker_id: "seat_beta".to_owned(),
+            round: 2,
+            raw_debate_transcript: "CANARY_DEBATE_BETA seat_beta countered".to_owned(),
+            artifact_claims: vec![
+                "Use strict capability tokens.".to_owned(),
+                "Enforce read-only plan paths.".to_owned(),
+            ],
+        },
+    ];
+
+    // Disabled by default -> fails closed.
+    assert!(CouncilRuntime::execute(&default_roles, &cfg, "Auth design", &cas, &drafts).is_err());
+
+    // Enabled Council runs firewall cleanly and reserves 30% for Stage 2 cold audit.
+    let council_roles = SwarmRoleRegistry::with_toggles(false, true);
+    let outcome = CouncilRuntime::execute(&council_roles, &cfg, "Auth design", &cas, &drafts)
+        .unwrap_or_else(|e| panic!("council execute: {e}"));
+    assert_eq!(outcome.stage2_budget_reserve_micro_usd, 300);
+    assert_eq!(outcome.stage2_time_reserve_ms, 3_000);
+    assert_eq!(outcome.input_cas_digests.len(), 2);
+    assert_eq!(outcome.excluded_debate_digests.len(), 2);
+    assert!(
+        CouncilRuntime::assert_debate_firewall_intact(
+            &outcome,
+            &["seat_alpha", "seat_beta"],
+            &["CANARY_DEBATE_ALPHA", "CANARY_DEBATE_BETA"],
+        )
+        .is_ok()
+    );
+    assert!(outcome.verify_receipt_ext_jcs.contains(&format!(
+        "\"cold_audit_reserve_pct\":{COUNCIL_COLD_AUDIT_RESERVE_PCT}"
+    )));
+    assert!(
+        outcome
+            .verify_receipt_ext_jcs
+            .contains("\"excluded_debate_digests\"")
+    );
+
+    // Rejects > 2 rounds, > 2 seats / > 4 lenses under LocalPrivate, and reserve violation.
+    let bad_rounds = CouncilConfig {
+        rounds: 3,
+        ..cfg.clone()
+    };
+    assert!(CouncilRuntime::execute(&council_roles, &bad_rounds, "Auth", &cas, &drafts).is_err());
+    let bad_lenses = CouncilConfig {
+        egm_lenses: 5,
+        ..cfg.clone()
+    };
+    assert!(CouncilRuntime::execute(&council_roles, &bad_lenses, "Auth", &cas, &drafts).is_err());
+    let mut three_seats = drafts.clone();
+    three_seats.push(CouncilSeatDraft {
+        speaker_id: "seat_gamma".to_owned(),
+        round: 1,
+        raw_debate_transcript: "third".to_owned(),
+        artifact_claims: vec!["Extra claim.".to_owned()],
+    });
+    assert!(CouncilRuntime::execute(&council_roles, &cfg, "Auth", &cas, &three_seats).is_err());
+    let over_budget = CouncilConfig {
+        debate_spent_micro_usd: 701,
+        ..cfg.clone()
+    };
+    assert!(CouncilRuntime::execute(&council_roles, &over_budget, "Auth", &cas, &drafts).is_err());
+    let over_time = CouncilConfig {
+        debate_elapsed_ms: 7_001,
+        ..cfg.clone()
+    };
+    assert!(CouncilRuntime::execute(&council_roles, &over_time, "Auth", &cas, &drafts).is_err());
+
+    // Claim retaining speaker ID rejected.
+    let leaky = vec![CouncilSeatDraft {
+        speaker_id: "seat_alpha".to_owned(),
+        round: 1,
+        raw_debate_transcript: "raw".to_owned(),
+        artifact_claims: vec!["seat_alpha recommends tokens.".to_owned()],
+    }];
+    assert!(CouncilRuntime::execute(&council_roles, &cfg, "Auth", &cas, &leaky).is_err());
+
+    // Observer guard fails closed when disabled and scrubs secrets when enabled.
+    let obs_req = ObserverInspectionRequest {
+        artifact_label: "settings.png".to_owned(),
+        caption: "Sidebar contrast verified.".to_owned(),
+        cas_digest: ContentDigest([0x55; 32]),
+    };
+    assert!(ObserverInspectionGuard::validate_read_only(&default_roles, &obs_req).is_err());
+    let obs_roles = SwarmRoleRegistry::with_toggles(true, false);
+    assert!(ObserverInspectionGuard::validate_read_only(&obs_roles, &obs_req).is_ok());
+    let obs_secret = ObserverInspectionRequest {
+        caption: "token=ghp_1234567890abcdef123456".to_owned(),
+        ..obs_req
+    };
+    assert!(matches!(
+        ObserverInspectionGuard::validate_read_only(&obs_roles, &obs_secret),
+        Err(AgentError::SecretBlocked)
+    ));
+}

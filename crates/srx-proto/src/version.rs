@@ -194,7 +194,7 @@ bitflags! {
         const PIN_ORDER_V1          = 1 << 13;
         const WEB_TRANSPORT_V1      = 1 << 14;
         const PLAN_V1               = 1 << 15;
-        // Bit 16 (`SWARM_V1`) is reserved for v0.2.0 `/work`, `/loop`, and `--council` extensions.
+        const SWARM_V1              = 1 << 16;
         const PQC_ENVELOPE_V2       = 1 << 17;
     }
 }

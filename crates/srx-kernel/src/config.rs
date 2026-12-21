@@ -238,6 +238,41 @@ pub fn expand_user_alias(
     Ok(Some((head.to_owned(), expanded)))
 }
 
+/// Validates user-global swarm config and returns the active or overridden preset profile.
+pub fn resolve_active_preset<'a>(
+    cfg: &'a UserGlobalSwarmConfig,
+    override_name: Option<&str>,
+) -> Result<Option<(&'a str, &'a ModelPresetProfile)>, KernelError> {
+    validate_user_global_swarm_config(cfg)?;
+    let selected = override_name.or(cfg.active_preset.as_deref());
+    let Some(name) = selected else {
+        return Ok(None);
+    };
+    let Some((key, profile)) = cfg.presets.get_key_value(name) else {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "preset `{name}` is not defined"
+        )));
+    };
+    Ok(Some((key.as_str(), profile)))
+}
+
+/// Switches `cfg.active_preset` to a validated existing preset name (`FF-136`).
+pub fn switch_active_preset<'a>(
+    cfg: &'a mut UserGlobalSwarmConfig,
+    preset_name: &str,
+) -> Result<&'a ModelPresetProfile, KernelError> {
+    validate_user_global_swarm_config(cfg)?;
+    if !cfg.presets.contains_key(preset_name) {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "preset `{preset_name}` is not defined"
+        )));
+    }
+    cfg.active_preset = Some(preset_name.to_owned());
+    cfg.presets
+        .get(preset_name)
+        .ok_or_else(|| KernelError::ConfigWeakenDenied(format!("preset `{preset_name}` missing")))
+}
+
 /// Effective three-axis control posture resolved across closed `ConfigLayer` precedence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -381,9 +416,8 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
                 "llama_server_path",
             ] {
                 if let Some(v) = llm_tbl.get(key) {
-                    let json_v = serde_json::to_value(v).map_err(|e| {
-                        KernelError::ConfigWeakenDenied(format!("llm.{key}: {e}"))
-                    })?;
+                    let json_v = serde_json::to_value(v)
+                        .map_err(|e| KernelError::ConfigWeakenDenied(format!("llm.{key}: {e}")))?;
                     map.insert(format!("llm.{key}"), json_v);
                 }
             }
@@ -874,7 +908,11 @@ llama_server_path = "/opt/llama-server"
 
         // Unsupported schema_version denied.
         let bad_sv = toml_to_jcs("schema_version = 2\n")?;
-        assert!(resolver.resolve_llm(None, None, None, Some(&bad_sv), false).is_err());
+        assert!(
+            resolver
+                .resolve_llm(None, None, None, Some(&bad_sv), false)
+                .is_err()
+        );
 
         // Repo layer cannot widen local_only -> hybrid, increase quota, or set engine/llama_server_path.
         let widen_profile = toml_to_jcs("[llm]\nstandard_profile = \"hybrid\"\n")?;
@@ -903,9 +941,12 @@ llama_server_path = "/opt/llama-server"
         );
 
         // Repo layer can tighten hybrid -> local_only and reduce quota.
-        let hybrid_user = toml_to_jcs("[llm]\nstandard_profile = \"hybrid\"\nweight_cache_quota_gib = 20\n")?;
-        let tighten = toml_to_jcs("[llm]\nstandard_profile = \"local_only\"\nweight_cache_quota_gib = 8\n")?;
-        let tightened = resolver.resolve_llm(None, None, Some(&tighten), Some(&hybrid_user), true)?;
+        let hybrid_user =
+            toml_to_jcs("[llm]\nstandard_profile = \"hybrid\"\nweight_cache_quota_gib = 20\n")?;
+        let tighten =
+            toml_to_jcs("[llm]\nstandard_profile = \"local_only\"\nweight_cache_quota_gib = 8\n")?;
+        let tightened =
+            resolver.resolve_llm(None, None, Some(&tighten), Some(&hybrid_user), true)?;
         assert_eq!(tightened.standard_profile, StandardProfile::LocalOnly);
         assert_eq!(tightened.weight_cache_quota_gib, 8);
 
@@ -921,7 +962,8 @@ llama_server_path = "/opt/llama-server"
         assert_eq!(roundtrip.weight_cache_quota_gib, 12);
 
         // Creates [llm] table when absent.
-        let empty_updated = set_llm_engine_in_toml("schema_version = 1\n", LlmEngineMode::LocalInfer)?;
+        let empty_updated =
+            set_llm_engine_in_toml("schema_version = 1\n", LlmEngineMode::LocalInfer)?;
         assert!(empty_updated.contains("engine = \"local_infer\""));
         Ok(())
     }

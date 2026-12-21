@@ -683,6 +683,8 @@ pub enum SwarmSlashCommand {
     Map,
     Scout,
     PlanReview,
+    Work,
+    Loop,
 }
 
 /// Parsed flags and positional topic for a swarm slash command.
@@ -694,6 +696,12 @@ pub struct SlashCommandArgs {
     pub epic: Option<String>,
     pub budget_micro_usd: Option<u64>,
     pub max_rounds: Option<u32>,
+    #[serde(default)]
+    pub council: bool,
+    #[serde(default)]
+    pub verify_cmd: Option<String>,
+    #[serde(default)]
+    pub preset: Option<String>,
 }
 
 /// IPC dispatch envelope produced by `srx-kit` for CLI, TUI, and Desktop surfaces.
@@ -713,7 +721,50 @@ const FORBIDDEN_SLASH_FLAGS: &[&str] = &[
     "--tier3_override",
 ];
 
-/// Parses `/hyperplan`, `/brainstorm`, `/map`, and `/scout` into an IPC dispatch envelope.
+fn split_slash_tokens(input: &str) -> Result<Vec<String>, SurfaceError> {
+    let mut tokens = Vec::new();
+    let mut current = String::new();
+    let mut quote: Option<char> = None;
+    let mut in_token = false;
+
+    for ch in input.chars() {
+        if let Some(q) = quote {
+            if ch == q {
+                quote = None;
+            } else {
+                current.push(ch);
+            }
+            continue;
+        }
+        match ch {
+            '"' | '\'' => {
+                quote = Some(ch);
+                in_token = true;
+            }
+            c if c.is_whitespace() => {
+                if in_token {
+                    tokens.push(std::mem::take(&mut current));
+                    in_token = false;
+                }
+            }
+            c => {
+                current.push(c);
+                in_token = true;
+            }
+        }
+    }
+    if quote.is_some() {
+        return Err(SurfaceError::Platform(
+            "unterminated quote in slash command".to_owned(),
+        ));
+    }
+    if in_token {
+        tokens.push(current);
+    }
+    Ok(tokens)
+}
+
+/// Parses `/hyperplan`, `/brainstorm`, `/map`, `/scout`, `/work`, `/loop`, and `/goal`.
 /// Returns `Ok(None)` when `input` does not invoke one of these commands.
 pub fn parse_swarm_slash_command(
     input: &str,
@@ -723,7 +774,8 @@ pub fn parse_swarm_slash_command(
     if !trimmed.starts_with('/') {
         return Ok(None);
     }
-    let mut tokens = trimmed.split_whitespace();
+    let token_vec = split_slash_tokens(trimmed)?;
+    let mut tokens = token_vec.iter().map(String::as_str);
     let Some(cmd_tok) = tokens.next() else {
         return Ok(None);
     };
@@ -744,6 +796,8 @@ pub fn parse_swarm_slash_command(
             SwarmSlashCommand::Scout,
             srx_proto::rpc_kind::INDEX_RANGE_START,
         ),
+        "/work" => (SwarmSlashCommand::Work, srx_proto::CMD_RUN_CREATE),
+        "/loop" | "/goal" => (SwarmSlashCommand::Loop, srx_proto::CMD_TASK_CREATE),
         _ => return Ok(None),
     };
 
@@ -760,6 +814,22 @@ pub fn parse_swarm_slash_command(
             args.dry_run = true;
         } else if tok == "--json" {
             args.json = true;
+        } else if tok == "--council" {
+            args.council = true;
+        } else if let Some(val) = tok.strip_prefix("--verify=") {
+            args.verify_cmd = Some(val.to_owned());
+        } else if tok == "--verify" {
+            let val = tokens
+                .next()
+                .ok_or_else(|| SurfaceError::Platform("missing value for --verify".to_owned()))?;
+            args.verify_cmd = Some(val.to_owned());
+        } else if let Some(val) = tok.strip_prefix("--preset=") {
+            args.preset = Some(val.to_owned());
+        } else if tok == "--preset" {
+            let val = tokens
+                .next()
+                .ok_or_else(|| SurfaceError::Platform("missing value for --preset".to_owned()))?;
+            args.preset = Some(val.to_owned());
         } else if let Some(val) = tok.strip_prefix("--epic=") {
             args.epic = Some(val.to_owned());
         } else if tok == "--epic" {
@@ -798,6 +868,15 @@ pub fn parse_swarm_slash_command(
         }
     }
     args.topic = topic_parts.join(" ");
+
+    if command == SwarmSlashCommand::Loop
+        && !args.dry_run
+        && args.verify_cmd.as_deref().unwrap_or("").trim().is_empty()
+    {
+        return Err(SurfaceError::Platform(
+            "mandatory --verify <cmd> required for /loop".to_owned(),
+        ));
+    }
 
     Ok(Some(SlashDispatchEnvelope {
         command,

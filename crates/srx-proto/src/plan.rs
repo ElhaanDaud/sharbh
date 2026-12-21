@@ -333,3 +333,50 @@ pub struct HyperplanWorkerResponse {
     pub availability_hold: bool,
     pub systemic_fault_increment: bool,
 }
+
+/// One task declaration inside a `/work` DAG dispatch manifest (`FF-135`, `CapFlags::SWARM_V1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkTaskSpec {
+    pub key: String,
+    #[serde(default)]
+    pub depends_on: Vec<String>,
+    #[serde(default)]
+    pub owned_globs: Vec<String>,
+    pub verify_cmd: String,
+}
+
+/// Human-approved batch manifest for multi-task `/work` DAG fan-out (`FF-135`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkDispatchManifest {
+    pub epic_key: String,
+    pub tasks: Vec<WorkTaskSpec>,
+    pub max_concurrency: u8,
+    pub budget_micro_usd: u64,
+}
+
+/// Configuration for a unified persistent `/loop` run (`FF-135`, merging `FF-023` `/goal`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoopConfigDto {
+    pub verify_cmd: String,
+    pub max_generations: u32,
+    pub max_attempts_per_generation: u32,
+    pub max_stalls: u32,
+    pub task_usd_cap_micros: u64,
+}
+
+/// Bounded failure-digest handoff emitted when `/loop` advances to a fresh generation session.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FailureDigestHandoff {
+    pub task_key: String,
+    pub generation: u32,
+    pub attempt: u32,
+    pub exit_code: i32,
+    pub error_hash: [u8; 32],
+    pub summary: String,
+    #[serde(default)]
+    pub failing_paths: Vec<String>,
+}

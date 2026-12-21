@@ -43,10 +43,14 @@ pub use prompt::{
 #[cfg(unix)]
 pub use runtime::dispatch_intent;
 pub use runtime::{
-    CompactionGuard, ForgeOriginPolicy, GoalLoopGuard, HyperplanOutcome, HyperplanRequest,
+    COUNCIL_COLD_AUDIT_RESERVE_PCT, COUNCIL_LOCAL_MAX_LENSES, COUNCIL_LOCAL_MAX_SEATS,
+    COUNCIL_MAX_ROUNDS, CompactionGuard, CouncilConfig, CouncilFirewallOutcome, CouncilRuntime,
+    CouncilSeatDraft, ForgeOriginPolicy, GoalLoopGuard, HyperplanOutcome, HyperplanRequest,
     HyperplanRuntime, InboxMessage, LoopThrashGuard, LoopThrashSnapshot, MAX_EDIT_REVERT_CYCLES,
-    MAX_IDENTICAL_ERRORS, OVERFLOW_RETRY_FACTORS, ReportDraftGuard, ReportRoute, ScoutArtifact,
-    SessionInbox, Stage2AuditInput, ToolExecJournal, V01_GOAL_MAX_ROUNDS, V01_GOAL_MAX_STALLS,
+    MAX_FAILURE_DIGEST_SUMMARY_BYTES, MAX_IDENTICAL_ERRORS, OVERFLOW_RETRY_FACTORS,
+    ObserverInspectionGuard, ObserverInspectionRequest, ReportDraftGuard, ReportRoute,
+    ScoutArtifact, SessionInbox, Stage2AuditInput, ToolExecJournal, UnifiedLoopDriver,
+    UnifiedLoopSnapshot, UnifiedLoopStepOutcome, V01_GOAL_MAX_ROUNDS, V01_GOAL_MAX_STALLS,
     execute_hyperplan_worker,
 };
 pub use types::{

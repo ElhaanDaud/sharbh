@@ -938,3 +938,56 @@ fn swarm_slash_parse_and_proposal_review_declassification_gate() {
     };
     assert!(review.build_apply_request(Some(refreshed)).is_ok());
 }
+
+#[test]
+fn ff135_ff136_work_loop_goal_council_and_preset_slash_commands() {
+    use srx_kit::{SwarmSlashCommand, parse_swarm_slash_command};
+
+    let work = parse_swarm_slash_command(
+        "/work --epic e-auth --preset deep-audit --budget 800000",
+        None,
+    )
+    .unwrap_or_else(|e| panic!("work parse: {e}"))
+    .unwrap_or_else(|| panic!("expected work envelope"));
+    assert_eq!(work.command, SwarmSlashCommand::Work);
+    assert_eq!(work.rpc_kind, srx_proto::CMD_RUN_CREATE);
+    assert_eq!(work.args.epic.as_deref(), Some("e-auth"));
+    assert_eq!(work.args.preset.as_deref(), Some("deep-audit"));
+    assert_eq!(work.args.budget_micro_usd, Some(800_000));
+
+    let lp = parse_swarm_slash_command("/loop --verify \"cargo test -p srx-kernel\" fix dag", None)
+        .unwrap_or_else(|e| panic!("loop parse: {e}"))
+        .unwrap_or_else(|| panic!("expected loop envelope"));
+    assert_eq!(lp.command, SwarmSlashCommand::Loop);
+    assert_eq!(lp.rpc_kind, srx_proto::CMD_TASK_CREATE);
+    assert_eq!(
+        lp.args.verify_cmd.as_deref(),
+        Some("cargo test -p srx-kernel")
+    );
+    assert_eq!(lp.args.topic, "fix dag");
+
+    // /goal unifies into /loop.
+    let goal = parse_swarm_slash_command("/goal --verify=cargo test", None)
+        .unwrap_or_else(|e| panic!("goal parse: {e}"))
+        .unwrap_or_else(|| panic!("expected goal envelope"));
+    assert_eq!(goal.command, SwarmSlashCommand::Loop);
+    assert_eq!(goal.args.verify_cmd.as_deref(), Some("cargo"));
+    assert_eq!(goal.args.topic, "test");
+
+    // Missing --verify rejected fail-closed on non-dry-run /loop and /goal.
+    assert!(parse_swarm_slash_command("/loop fix dag", None).is_err());
+    assert!(parse_swarm_slash_command("/goal fix dag", None).is_err());
+    assert!(parse_swarm_slash_command("/loop --dry-run fix dag", None).is_ok());
+
+    // --council flag parsed on /hyperplan.
+    let council = parse_swarm_slash_command("/hyperplan --council --preset balanced auth", None)
+        .unwrap_or_else(|e| panic!("council parse: {e}"))
+        .unwrap_or_else(|| panic!("expected council envelope"));
+    assert_eq!(council.command, SwarmSlashCommand::Hyperplan);
+    assert!(council.args.council);
+    assert_eq!(council.args.preset.as_deref(), Some("balanced"));
+    assert_eq!(council.args.topic, "auth");
+
+    // Unterminated quote rejected cleanly.
+    assert!(parse_swarm_slash_command("/loop --verify \"cargo test", None).is_err());
+}

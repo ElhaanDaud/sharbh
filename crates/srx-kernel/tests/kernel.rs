@@ -878,3 +878,137 @@ fn v_swm_06_user_global_config_aliases_presets_and_repo_rejection() {
     cyc.aliases.insert("b".to_owned(), "/a".to_owned());
     assert!(validate_user_global_swarm_config(&cyc).is_err());
 }
+
+#[test]
+fn ff135_ff136_work_dag_planner_concurrency_attempts_and_preset_switching() {
+    use srx_proto::{WorkDispatchManifest, WorkTaskSpec};
+    use std::collections::BTreeMap;
+
+    // Concurrency cap formula max(1, min(3, free_ram_gb / 4)) and < 4 GB warning.
+    assert_eq!(compute_work_concurrency_cap(0), (1, true));
+    assert_eq!(compute_work_concurrency_cap(3), (1, true));
+    assert_eq!(compute_work_concurrency_cap(4), (1, false));
+    assert_eq!(compute_work_concurrency_cap(8), (2, false));
+    assert_eq!(compute_work_concurrency_cap(16), (3, false));
+    assert_eq!(compute_work_concurrency_cap(64), (3, false));
+
+    // Inner attempt cap enforces WORK_ATTEMPT_CAP (3).
+    let mut node = new_synthetic_plan_node(
+        TaskId(uuid::Uuid::now_v7()),
+        CampaignId(uuid::Uuid::now_v7()),
+        ChangeId([9u8; 16]),
+        Sha256Digest([8u8; 32]),
+        WORK_ATTEMPT_CAP,
+        1,
+    );
+    assert_eq!(advance_inner_attempt(&mut node, 2), Ok(1));
+    assert_eq!(advance_inner_attempt(&mut node, 3), Ok(2));
+    assert_eq!(advance_inner_attempt(&mut node, 4), Ok(3));
+    assert!(matches!(
+        advance_inner_attempt(&mut node, 5),
+        Err(KernelError::PolicyDenied(_))
+    ));
+
+    // Valid multi-wave manifest with ordered glob overlap passes.
+    let valid = WorkDispatchManifest {
+        epic_key: "e-swarm".to_owned(),
+        tasks: vec![
+            WorkTaskSpec {
+                key: "t-core".to_owned(),
+                depends_on: vec![],
+                owned_globs: vec!["crates/srx-kernel/src/**".to_owned()],
+                verify_cmd: "cargo test -p srx-kernel".to_owned(),
+            },
+            WorkTaskSpec {
+                key: "t-ui".to_owned(),
+                depends_on: vec![],
+                owned_globs: vec!["crates/srx-ui/src/**".to_owned()],
+                verify_cmd: "cargo test -p srx-ui".to_owned(),
+            },
+            WorkTaskSpec {
+                key: "t-core-follow".to_owned(),
+                depends_on: vec!["t-core".to_owned()],
+                owned_globs: vec!["crates/srx-kernel/src/dag.rs".to_owned()],
+                verify_cmd: "cargo test -p srx-kernel".to_owned(),
+            },
+        ],
+        max_concurrency: 2,
+        budget_micro_usd: 1_000_000,
+    };
+    let waves = WorkDagPlanner::validate_manifest(&valid)
+        .unwrap_or_else(|e| panic!("expected valid manifest: {e}"));
+    assert_eq!(
+        waves,
+        vec![
+            vec!["t-core".to_owned(), "t-ui".to_owned()],
+            vec!["t-core-follow".to_owned()],
+        ]
+    );
+
+    // Concurrent glob overlap rejected.
+    let mut overlap = valid.clone();
+    overlap.tasks[2].depends_on.clear();
+    assert!(WorkDagPlanner::validate_manifest(&overlap).is_err());
+
+    // Cycle rejected.
+    let mut cyclic = valid.clone();
+    cyclic.tasks[0].depends_on = vec!["t-core-follow".to_owned()];
+    assert!(WorkDagPlanner::validate_manifest(&cyclic).is_err());
+
+    // Empty verify_cmd rejected.
+    let mut no_verify = valid.clone();
+    no_verify.tasks[0].verify_cmd = "   ".to_owned();
+    assert!(WorkDagPlanner::validate_manifest(&no_verify).is_err());
+
+    // Claiming read-only plan/** rejected.
+    let mut plan_glob = valid;
+    plan_glob.tasks[0].owned_globs = vec!["plan/**".to_owned()];
+    assert!(WorkDagPlanner::validate_manifest(&plan_glob).is_err());
+
+    // Preset resolve and switching across local-airgap, balanced, deep-audit.
+    let mut presets = BTreeMap::new();
+    for (name, primary) in [
+        ("local-airgap", "local/qwen3-coder"),
+        ("balanced", "claude-sonnet"),
+        ("deep-audit", "claude-opus"),
+    ] {
+        presets.insert(
+            name.to_owned(),
+            ModelPresetProfile {
+                primary: primary.to_owned(),
+                rotation: vec![],
+                max_cost_micro_usd: None,
+            },
+        );
+    }
+    let mut cfg = UserGlobalSwarmConfig {
+        active_preset: Some("local-airgap".to_owned()),
+        aliases: BTreeMap::new(),
+        presets,
+        roles: SwarmRoleToggles::default(),
+        org_locked_aliases: false,
+    };
+    assert_eq!(
+        resolve_active_preset(&cfg, None)
+            .ok()
+            .flatten()
+            .map(|(n, p)| (n, p.primary.as_str())),
+        Some(("local-airgap", "local/qwen3-coder"))
+    );
+    assert_eq!(
+        resolve_active_preset(&cfg, Some("balanced"))
+            .ok()
+            .flatten()
+            .map(|(n, _)| n),
+        Some("balanced")
+    );
+    assert_eq!(
+        switch_active_preset(&mut cfg, "deep-audit").map(|p| p.primary.as_str()),
+        Ok("claude-opus")
+    );
+    assert_eq!(cfg.active_preset.as_deref(), Some("deep-audit"));
+    assert!(matches!(
+        switch_active_preset(&mut cfg, "missing-preset"),
+        Err(KernelError::ConfigWeakenDenied(_))
+    ));
+}

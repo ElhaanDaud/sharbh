@@ -131,6 +131,204 @@ pub enum KernelError {
 
 /// Hard cap for `/loop` or `/goal` generations persisted on one `DagNode`.
 pub const MAX_LOOP_GENERATIONS: u32 = 50;
+/// Hard cap for inner retries per `(TaskId, Generation)` (`FF-135`).
+pub const WORK_ATTEMPT_CAP: u32 = 3;
+/// Default generation ceiling for unified `/loop` runs (`FF-135`).
+pub const DEFAULT_LOOP_MAX_GENERATIONS: u32 = 10;
+
+/// Computes `/work` concurrency cap `max(1, min(3, free_ram_gb / 4))` and low-RAM warning flag.
+pub fn compute_work_concurrency_cap(free_ram_gb: u64) -> (u8, bool) {
+    let cap = (free_ram_gb / 4).clamp(1, 3) as u8;
+    (cap, free_ram_gb < 4)
+}
+
+/// Increments `node.attempt` up to `min(max_attempts_per_generation, WORK_ATTEMPT_CAP)`.
+pub fn advance_inner_attempt(node: &mut DagNode, now_ns: i64) -> Result<u32, KernelError> {
+    let cap = node
+        .rework_policy
+        .max_attempts_per_generation
+        .clamp(1, WORK_ATTEMPT_CAP);
+    if node.attempt >= cap {
+        return Err(KernelError::PolicyDenied(format!(
+            "inner attempt cap ({cap}) exceeded for generation {}",
+            node.generation.0
+        )));
+    }
+    node.attempt = node.attempt.saturating_add(1);
+    node.updated_ns = now_ns;
+    Ok(node.attempt)
+}
+
+fn is_plan_dir_glob(glob: &str) -> bool {
+    let norm = glob.trim().trim_start_matches("./");
+    norm == "plan" || norm.starts_with("plan/")
+}
+
+fn work_task_reaches(start: &str, goal: &str, deps: &BTreeMap<&str, Vec<&str>>) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![start];
+    while let Some(cur) = stack.pop() {
+        if cur == goal {
+            return true;
+        }
+        if !seen.insert(cur) {
+            continue;
+        }
+        if let Some(nexts) = deps.get(cur) {
+            for &n in nexts {
+                stack.push(n);
+            }
+        }
+    }
+    false
+}
+
+/// Deterministic validator and topological wave planner for `/work` manifests (`FF-135`).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WorkDagPlanner;
+
+impl WorkDagPlanner {
+    /// Validates a [`srx_proto::WorkDispatchManifest`] and returns deterministic topological waves.
+    pub fn validate_manifest(
+        manifest: &srx_proto::WorkDispatchManifest,
+    ) -> Result<Vec<Vec<String>>, KernelError> {
+        if !crate::is_valid_plan_key(&manifest.epic_key) {
+            return Err(KernelError::PlanInvalid(format!(
+                "invalid epic_key `{}`",
+                manifest.epic_key
+            )));
+        }
+        if manifest.tasks.is_empty() {
+            return Err(KernelError::PlanInvalid(
+                "work dispatch manifest must declare at least one task".to_owned(),
+            ));
+        }
+
+        let mut by_key: BTreeMap<&str, &srx_proto::WorkTaskSpec> = BTreeMap::new();
+        for task in &manifest.tasks {
+            if !crate::is_valid_plan_key(&task.key) {
+                return Err(KernelError::PlanInvalid(format!(
+                    "invalid task key `{}`",
+                    task.key
+                )));
+            }
+            if task.verify_cmd.trim().is_empty() {
+                return Err(KernelError::PlanInvalid(format!(
+                    "task `{}` requires non-empty verify_cmd",
+                    task.key
+                )));
+            }
+            for glob in &task.owned_globs {
+                if is_plan_dir_glob(glob) {
+                    return Err(KernelError::PlanInvalid(format!(
+                        "task `{}` cannot claim read-only plan path `{glob}`",
+                        task.key
+                    )));
+                }
+            }
+            if by_key.insert(task.key.as_str(), task).is_some() {
+                return Err(KernelError::PlanInvalid(format!(
+                    "duplicate task key `{}`",
+                    task.key
+                )));
+            }
+        }
+
+        let mut deps: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        let mut dependents: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        let mut indegree: BTreeMap<&str, usize> = by_key.keys().map(|&k| (k, 0)).collect();
+        for task in &manifest.tasks {
+            let mut task_deps = Vec::new();
+            for dep in &task.depends_on {
+                if dep == &task.key {
+                    return Err(KernelError::PlanInvalid(format!(
+                        "task `{}` cannot depend on itself",
+                        task.key
+                    )));
+                }
+                if !by_key.contains_key(dep.as_str()) {
+                    return Err(KernelError::PlanInvalid(format!(
+                        "task `{}` references unresolved dependency `{dep}`",
+                        task.key
+                    )));
+                }
+                task_deps.push(dep.as_str());
+                dependents
+                    .entry(dep.as_str())
+                    .or_default()
+                    .push(task.key.as_str());
+                if let Some(d) = indegree.get_mut(task.key.as_str()) {
+                    *d += 1;
+                }
+            }
+            deps.insert(task.key.as_str(), task_deps);
+        }
+
+        // Compute deterministic topological waves via Kahn's algorithm.
+        let mut waves: Vec<Vec<String>> = Vec::new();
+        let mut visited_count = 0usize;
+        let mut ready: Vec<&str> = indegree
+            .iter()
+            .filter_map(|(&k, &deg)| (deg == 0).then_some(k))
+            .collect();
+        ready.sort_unstable();
+
+        while !ready.is_empty() {
+            let mut next_ready: Vec<&str> = Vec::new();
+            let mut wave: Vec<String> = Vec::with_capacity(ready.len());
+            for key in ready {
+                visited_count += 1;
+                wave.push(key.to_owned());
+                if let Some(children) = dependents.get(key) {
+                    for &child in children {
+                        if let Some(deg) = indegree.get_mut(child) {
+                            *deg -= 1;
+                            if *deg == 0 {
+                                next_ready.push(child);
+                            }
+                        }
+                    }
+                }
+            }
+            wave.sort();
+            waves.push(wave);
+            next_ready.sort_unstable();
+            next_ready.dedup();
+            ready = next_ready;
+        }
+
+        if visited_count != manifest.tasks.len() {
+            return Err(KernelError::PlanInvalid(
+                "cycle detected in work dispatch manifest".to_owned(),
+            ));
+        }
+
+        // Reject overlapping owned_globs between any unordered (concurrent-eligible) task pair.
+        for i in 0..manifest.tasks.len() {
+            for j in (i + 1)..manifest.tasks.len() {
+                let a = &manifest.tasks[i];
+                let b = &manifest.tasks[j];
+                let ordered = work_task_reaches(&a.key, &b.key, &deps)
+                    || work_task_reaches(&b.key, &a.key, &deps);
+                if ordered {
+                    continue;
+                }
+                for ga in &a.owned_globs {
+                    for gb in &b.owned_globs {
+                        if crate::plan::globs_overlap(ga, gb) {
+                            return Err(KernelError::PlanInvalid(format!(
+                                "concurrent tasks `{}` and `{}` have overlapping globs `{ga}` and `{gb}`",
+                                a.key, b.key
+                            )));
+                        }
+                    }
+                }
+            }
+        }
+
+        Ok(waves)
+    }
+}
 
 /// Constructs a synthetic `NodeKind::Plan` node used for `/hyperplan` or `/loop` runs.
 pub fn new_synthetic_plan_node(

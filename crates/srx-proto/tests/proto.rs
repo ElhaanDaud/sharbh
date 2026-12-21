@@ -1039,3 +1039,80 @@ fn hyperplan_worker_handoff_dtos_roundtrip_and_deny_unknown() {
         .is_err()
     );
 }
+
+#[test]
+fn ff135_ff136_swarm_v1_cap_and_work_loop_dtos_roundtrip() {
+    assert_eq!(CapFlags::SWARM_V1.bits(), 1u64 << 16);
+
+    let manifest = WorkDispatchManifest {
+        epic_key: "e-swarm".into(),
+        tasks: vec![WorkTaskSpec {
+            key: "t-core".into(),
+            depends_on: Vec::new(),
+            owned_globs: vec!["crates/srx-kernel/**".into()],
+            verify_cmd: "cargo test -p srx-kernel".into(),
+        }],
+        max_concurrency: 2,
+        budget_micro_usd: 1_000_000,
+    };
+    let m_pc = postcard::to_allocvec(&manifest).unwrap_or_else(|e| panic!("manifest pc: {e}"));
+    let m_pc_dec: WorkDispatchManifest =
+        postcard::from_bytes(&m_pc).unwrap_or_else(|e| panic!("manifest pc dec: {e}"));
+    assert_eq!(m_pc_dec, manifest);
+    let m_json = serde_json::to_string(&manifest).unwrap_or_else(|e| panic!("manifest json: {e}"));
+    let m_json_dec: WorkDispatchManifest =
+        serde_json::from_str(&m_json).unwrap_or_else(|e| panic!("manifest json dec: {e}"));
+    assert_eq!(m_json_dec, manifest);
+    assert!(
+        serde_json::from_str::<WorkDispatchManifest>(
+            r#"{"epic_key":"e-x","tasks":[],"max_concurrency":1,"budget_micro_usd":1,"extra":true}"#
+        )
+        .is_err()
+    );
+
+    let loop_cfg = LoopConfigDto {
+        verify_cmd: "cargo test".into(),
+        max_generations: 10,
+        max_attempts_per_generation: 3,
+        max_stalls: 3,
+        task_usd_cap_micros: 500_000,
+    };
+    let l_pc = postcard::to_allocvec(&loop_cfg).unwrap_or_else(|e| panic!("loop pc: {e}"));
+    let l_pc_dec: LoopConfigDto =
+        postcard::from_bytes(&l_pc).unwrap_or_else(|e| panic!("loop pc dec: {e}"));
+    assert_eq!(l_pc_dec, loop_cfg);
+    let l_json = serde_json::to_string(&loop_cfg).unwrap_or_else(|e| panic!("loop json: {e}"));
+    let l_json_dec: LoopConfigDto =
+        serde_json::from_str(&l_json).unwrap_or_else(|e| panic!("loop json dec: {e}"));
+    assert_eq!(l_json_dec, loop_cfg);
+    assert!(
+        serde_json::from_str::<LoopConfigDto>(
+            r#"{"verify_cmd":"cargo test","max_generations":1,"max_attempts_per_generation":1,"max_stalls":1,"task_usd_cap_micros":1,"extra":1}"#
+        )
+        .is_err()
+    );
+
+    let handoff = FailureDigestHandoff {
+        task_key: "t-core".into(),
+        generation: 2,
+        attempt: 3,
+        exit_code: 101,
+        error_hash: [0xAB; 32],
+        summary: "assertion failed".into(),
+        failing_paths: vec!["crates/srx-kernel/src/dag.rs".into()],
+    };
+    let h_pc = postcard::to_allocvec(&handoff).unwrap_or_else(|e| panic!("handoff pc: {e}"));
+    let h_pc_dec: FailureDigestHandoff =
+        postcard::from_bytes(&h_pc).unwrap_or_else(|e| panic!("handoff pc dec: {e}"));
+    assert_eq!(h_pc_dec, handoff);
+    let h_json = serde_json::to_string(&handoff).unwrap_or_else(|e| panic!("handoff json: {e}"));
+    let h_json_dec: FailureDigestHandoff =
+        serde_json::from_str(&h_json).unwrap_or_else(|e| panic!("handoff json dec: {e}"));
+    assert_eq!(h_json_dec, handoff);
+    assert!(
+        serde_json::from_str::<FailureDigestHandoff>(
+            r#"{"task_key":"t","generation":1,"attempt":1,"exit_code":1,"error_hash":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"summary":"x","extra":1}"#
+        )
+        .is_err()
+    );
+}

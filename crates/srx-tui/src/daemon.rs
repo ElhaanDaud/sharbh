@@ -170,6 +170,26 @@ impl DaemonBridge {
                 };
                 Ok(review.render_diff_summary())
             }
+            SwarmSlashCommand::Work => {
+                let summary = format!(
+                    "[srxd] work queued epic={} preset={} dry_run={}",
+                    env.args.epic.as_deref().unwrap_or("none"),
+                    env.args.preset.as_deref().unwrap_or("default"),
+                    env.args.dry_run
+                );
+                app.chat_lines.push(summary.clone());
+                Ok(summary)
+            }
+            SwarmSlashCommand::Loop => {
+                let summary = format!(
+                    "[srxd] loop queued verify={} preset={} dry_run={}",
+                    env.args.verify_cmd.as_deref().unwrap_or("none"),
+                    env.args.preset.as_deref().unwrap_or("default"),
+                    env.args.dry_run
+                );
+                app.chat_lines.push(summary.clone());
+                Ok(summary)
+            }
         }
     }
 

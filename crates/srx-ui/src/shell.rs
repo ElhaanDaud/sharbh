@@ -406,7 +406,10 @@ impl DesktopShell {
         if self.kiosk_tv
             && matches!(
                 env.command,
-                SwarmSlashCommand::Hyperplan | SwarmSlashCommand::Brainstorm
+                SwarmSlashCommand::Hyperplan
+                    | SwarmSlashCommand::Brainstorm
+                    | SwarmSlashCommand::Work
+                    | SwarmSlashCommand::Loop
             )
             && !env.args.dry_run
         {

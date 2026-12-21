@@ -896,6 +896,20 @@ fn desktop_shell_swarm_slash_dispatch_and_proposal_review() {
         kiosk.dispatch_slash_command("/hyperplan plan", None),
         Err(SurfaceError::TvKioskReadOnly)
     );
+    assert_eq!(
+        kiosk.dispatch_slash_command("/work --epic e-auth", None),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+    assert_eq!(
+        kiosk.dispatch_slash_command("/loop --verify \"cargo test\" fix", None),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+    assert!(
+        kiosk
+            .dispatch_slash_command("/work --dry-run --epic e-auth", None)
+            .unwrap_or_else(|e| panic!("kiosk dry-run work ok: {e}"))
+            .is_some()
+    );
     assert!(
         kiosk
             .dispatch_slash_command("/map srx-kernel", None)
