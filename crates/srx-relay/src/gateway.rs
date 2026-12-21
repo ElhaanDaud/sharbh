@@ -4,10 +4,11 @@ use crate::RelayError;
 use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
-    CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
-    CMD_PLAN_GRAPH, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
-    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START,
+    CMD_INDEX_STATUS, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST,
+    CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
+    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
+    CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST,
+    CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START,
     CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
     CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq, PairedDeviceRecord, SessionReadReq,
     SessionReadResp, SessionResizeReq, SessionWriteReq, TaskListReq,
@@ -492,6 +493,11 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
         ("GET", "/api/v1/pairs") => Some((CMD_PAIR_LIST, Vec::new())),
         ("POST", "/api/v1/pairs") => Some((CMD_PAIR_CREATE, req.body.clone())),
         ("POST", "/api/v1/pairs/revoke") => Some((CMD_PAIR_REVOKE, req.body.clone())),
+        ("GET", "/api/v1/index/status") => Some((CMD_INDEX_STATUS, Vec::new())),
+        ("GET", "/api/v1/verify/status") => Some((CMD_VERIFY_STATUS, Vec::new())),
+        ("POST", "/api/v1/verify/self-test") => Some((CMD_VERIFY_SELF_TEST, Vec::new())),
+        ("GET", "/api/v1/relay/status") => Some((CMD_RELAY_STATUS, Vec::new())),
+        ("POST", "/api/v1/relay/probe") => Some((CMD_RELAY_PROBE, Vec::new())),
         _ => None,
     }
 }

@@ -629,4 +629,239 @@ mod unix_gateway_tests {
         let _ = srv.await;
         let _ = std::fs::remove_dir_all(&state_dir);
     }
+
+    #[tokio::test]
+    async fn gateway_worker_status_and_kiosk_rbac() {
+        use srx_proto::{
+            CMD_INDEX_STATUS, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_VERIFY_SELF_TEST,
+            CMD_VERIFY_STATUS, EgressTier, IndexStatusResp, RelayProbeResp, RelayStatusResp,
+            VerifySelfTestResp, VerifyStatusResp,
+        };
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let state_dir = std::env::temp_dir().join(format!("sx-gw-w-{nanos}"));
+        let _ = std::fs::remove_dir_all(&state_dir);
+        std::fs::create_dir_all(&state_dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+
+        let sock_path = state_dir.join("client.sock");
+        let _ = std::fs::remove_file(&sock_path);
+        let uds = std::os::unix::net::UnixListener::bind(&sock_path)
+            .unwrap_or_else(|e| panic!("bind uds: {e}"));
+        std::thread::spawn(move || {
+            for conn in uds.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut stream = conn;
+                    let mut recv_seq = StreamSeqTracker::new();
+                    let Ok((_hdr, hello_env)) = read_wire_frame(&mut stream, true, &mut recv_seq)
+                    else {
+                        return;
+                    };
+                    if hello_env.kind != KIND_CLIENT_HELLO {
+                        return;
+                    }
+                    let sh = ServerHello {
+                        negotiated: ProtoVersion::CURRENT,
+                        daemon_nonce: [9u8; 32],
+                        requires_reconnect_mac: false,
+                        session_caps: 0,
+                    };
+                    let Ok(sh_bytes) = postcard::to_allocvec(&sh) else {
+                        return;
+                    };
+                    let sh_env = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: KIND_SERVER_HELLO,
+                        body_bytes: sh_bytes,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::empty(),
+                        0,
+                        &sh_env,
+                        true,
+                    )
+                    .is_err()
+                    {
+                        return;
+                    }
+                    if read_wire_frame(&mut stream, true, &mut recv_seq).is_err() {
+                        return;
+                    }
+                    let mut send_seq = 1u64;
+                    while let Ok((_h, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
+                        let body = match env.kind {
+                            CMD_PAIR_LIST => serde_json::to_vec(&vec![PairedDeviceRecord {
+                                id: "dev-tv".to_owned(),
+                                surface: "tv".to_owned(),
+                                ticket_code: "SRX-TV-KIOSK".to_owned(),
+                                revoked: false,
+                                created_ns: 0,
+                                expires_ns: i64::MAX / 2,
+                            }])
+                            .unwrap_or_default(),
+                            CMD_INDEX_STATUS => serde_json::to_vec(&IndexStatusResp {
+                                worker_found: true,
+                                db_present: true,
+                                chunks: 12,
+                                vecs: 12,
+                                status_line: "ok chunks=12 vecs=12".to_owned(),
+                            })
+                            .unwrap_or_default(),
+                            CMD_VERIFY_STATUS => serde_json::to_vec(&VerifyStatusResp {
+                                worker_found: true,
+                                worker_version: Some("srx-verify 0.0.1".to_owned()),
+                                cache_db_present: true,
+                                advisory_db_present: false,
+                            })
+                            .unwrap_or_default(),
+                            CMD_VERIFY_SELF_TEST => serde_json::to_vec(&VerifySelfTestResp {
+                                ok: true,
+                                worker_found: true,
+                                summary: "self-test pass".to_owned(),
+                                elapsed_ms: 42,
+                            })
+                            .unwrap_or_default(),
+                            CMD_RELAY_STATUS => serde_json::to_vec(&RelayStatusResp {
+                                worker_found: true,
+                                worker_version: Some("srx-relay 0.0.1".to_owned()),
+                                egress_tier: EgressTier::AirgapLocal,
+                                relay_allowed: false,
+                                paired_devices: 1,
+                            })
+                            .unwrap_or_default(),
+                            CMD_RELAY_PROBE => serde_json::to_vec(&RelayProbeResp {
+                                ok: true,
+                                worker_found: true,
+                                egress_tier: EgressTier::InternetRelay,
+                                summary: "probe ok".to_owned(),
+                            })
+                            .unwrap_or_default(),
+                            _ => b"{}".to_vec(),
+                        };
+                        let resp_env = RpcEnvelope {
+                            proto_version: ProtoVersion::CURRENT,
+                            kind: env.kind,
+                            body_bytes: body,
+                            ext_bytes: Vec::new(),
+                        };
+                        if write_wire_frame(
+                            &mut stream,
+                            SocketPlane::Client,
+                            FrameFlags::RESPONSE,
+                            send_seq,
+                            &resp_env,
+                            false,
+                        )
+                        .is_err()
+                        {
+                            break;
+                        }
+                        send_seq = send_seq.saturating_add(1);
+                    }
+                });
+            }
+        });
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind http: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("addr: {e}"))
+            .port();
+        let mut cfg = GatewayConfig::loopback(state_dir.clone());
+        cfg.listen_addr = format!("127.0.0.1:{port}");
+        cfg.bearer_token = Some("secret-tok".to_owned());
+        let shutdown = Arc::new(Notify::new());
+        let srv = tokio::spawn(serve_gateway(cfg, listener, Arc::clone(&shutdown)));
+
+        // Unauthenticated request rejected.
+        let unauth = http_call(
+            port,
+            "GET /api/v1/index/status HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        .await;
+        assert!(
+            unauth.starts_with("HTTP/1.1 401 Unauthorized"),
+            "unauth={unauth}"
+        );
+
+        // Admin bearer can read all worker statuses and trigger diagnostics.
+        let idx = http_call(
+            port,
+            "GET /api/v1/index/status HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\n\r\n",
+        )
+        .await;
+        assert!(idx.starts_with("HTTP/1.1 200 OK"), "idx={idx}");
+        assert!(idx.contains("\"chunks\":12"), "idx={idx}");
+
+        let vst = http_call(
+            port,
+            "GET /api/v1/verify/status HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\n\r\n",
+        )
+        .await;
+        assert!(vst.starts_with("HTTP/1.1 200 OK"), "vst={vst}");
+        assert!(vst.contains("\"cache_db_present\":true"), "vst={vst}");
+
+        let vself = http_call(
+            port,
+            "POST /api/v1/verify/self-test HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\nContent-Length: 0\r\n\r\n",
+        )
+        .await;
+        assert!(vself.starts_with("HTTP/1.1 200 OK"), "vself={vself}");
+        assert!(vself.contains("self-test pass"), "vself={vself}");
+
+        let rst = http_call(
+            port,
+            "GET /api/v1/relay/status HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\n\r\n",
+        )
+        .await;
+        assert!(rst.starts_with("HTTP/1.1 200 OK"), "rst={rst}");
+        assert!(rst.contains("\"paired_devices\":1"), "rst={rst}");
+
+        let rprobe = http_call(
+            port,
+            "POST /api/v1/relay/probe HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\nContent-Length: 0\r\n\r\n",
+        )
+        .await;
+        assert!(rprobe.starts_with("HTTP/1.1 200 OK"), "rprobe={rprobe}");
+        assert!(rprobe.contains("probe ok"), "rprobe={rprobe}");
+
+        // ReadOnlyKiosk ticket can GET worker statuses but cannot POST diagnostics.
+        for path in [
+            "/api/v1/index/status",
+            "/api/v1/verify/status",
+            "/api/v1/relay/status",
+        ] {
+            let resp = http_call(
+                port,
+                &format!(
+                    "GET {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer SRX-TV-KIOSK\r\n\r\n"
+                ),
+            )
+            .await;
+            assert!(resp.starts_with("HTTP/1.1 200 OK"), "{path}: {resp}");
+        }
+
+        for path in ["/api/v1/verify/self-test", "/api/v1/relay/probe"] {
+            let resp = http_call(
+                port,
+                &format!(
+                    "POST {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer SRX-TV-KIOSK\r\nContent-Length: 0\r\n\r\n"
+                ),
+            )
+            .await;
+            assert!(resp.starts_with("HTTP/1.1 403 Forbidden"), "{path}: {resp}");
+            assert!(resp.contains("kiosk token is read-only"), "{path}: {resp}");
+        }
+
+        shutdown.notify_waiters();
+        let _ = srv.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+    }
 }
