@@ -3,15 +3,254 @@
 use crate::json::JsonValue;
 use crate::model::{CACHE_DIR_REL_PATH, CACHE_INDEX_REL_PATH, PaperRecord, now_utc_iso, safe_slug};
 use crate::sha256::sha256_hex;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
+use std::net::IpAddr;
 use std::path::Path;
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 const USER_AGENT: &str = concat!(
     "SharbhResearch/",
     env!("CARGO_PKG_VERSION"),
     " (mailto:sarvex.jatasra@gmail.com)"
 );
+/// Maximum allowed byte length for outbound research URLs.
+pub const MAX_FETCH_URL_BYTES: usize = 2_048;
+/// Maximum allowed cached PDF file size (`50 MiB`).
+pub const MAX_CACHE_PDF_BYTES: u64 = 50 * 1024 * 1024;
+/// Maximum allowed cached extracted text size (`16 MiB`).
+pub const MAX_CACHE_TEXT_BYTES: u64 = 16 * 1024 * 1024;
+/// Maximum allowed cache index JSON size (`8 MiB`).
+pub const MAX_CACHE_INDEX_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_DOMAIN_SLUG_BYTES: usize = 128;
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn is_blocked_ipv4(ip: std::net::Ipv4Addr) -> bool {
+    let oct = ip.octets();
+    ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_multicast()
+        || ip.is_broadcast()
+        || ip.is_documentation()
+        // RFC 6598 CGNAT 100.64.0.0/10
+        || (oct[0] == 100 && (64..=127).contains(&oct[1]))
+}
+
+fn is_blocked_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_blocked_ipv4(v4),
+        IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_blocked_ipv4(v4);
+            }
+            let seg0 = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                // Unique local fc00::/7
+                || (seg0 & 0xfe00) == 0xfc00
+                // Link-local fe80::/10
+                || (seg0 & 0xffc0) == 0xfe80
+        }
+    }
+}
+
+/// Validates that an outbound research URL uses `https://` with a non-SSRF public host.
+pub fn validate_fetch_url(url: &str) -> Result<(), String> {
+    if url.is_empty()
+        || url.len() > MAX_FETCH_URL_BYTES
+        || url.starts_with('-')
+        || url.contains('\\')
+        || url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(format!("invalid or unsafe fetch URL: {url}"));
+    }
+    let Some(rest) = url
+        .get(..8)
+        .and_then(|scheme| scheme.eq_ignore_ascii_case("https://").then(|| &url[8..]))
+    else {
+        return Err(format!("fetch URL must use https://: {url}"));
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return Err(format!("fetch URL has empty authority or userinfo: {url}"));
+    }
+    let host = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ipv6_str, tail)) = after_open.split_once(']') else {
+            return Err(format!("fetch URL has malformed IPv6 host: {url}"));
+        };
+        if !tail.is_empty() && !tail.starts_with(':') {
+            return Err(format!("fetch URL has malformed IPv6 authority: {url}"));
+        }
+        ipv6_str
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    let host_lower = host.trim_end_matches('.').to_ascii_lowercase();
+    if host_lower.is_empty()
+        || host_lower == "localhost"
+        || host_lower.ends_with(".localhost")
+        || host_lower.ends_with(".local")
+        || host_lower.ends_with(".internal")
+    {
+        return Err(format!("fetch URL targets blocked host: {host_lower}"));
+    }
+    if let Ok(ip) = host_lower.parse::<IpAddr>()
+        && is_blocked_ip(ip)
+    {
+        return Err(format!("fetch URL targets blocked IP literal: {ip}"));
+    }
+    Ok(())
+}
+
+/// Validates that a research cache domain directory slug is strictly single-segment safe ASCII.
+pub fn validate_domain_slug(domain: &str) -> Result<(), String> {
+    if domain.is_empty()
+        || domain.len() > MAX_DOMAIN_SLUG_BYTES
+        || domain.contains("..")
+        || domain.contains('/')
+        || domain.contains('\\')
+        || !domain
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_'))
+    {
+        return Err(format!("invalid research domain slug: `{domain}`"));
+    }
+    Ok(())
+}
+
+fn reject_if_symlink(path: &Path) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(format!("refusing symlink cache path: {}", path.display()));
+    }
+    Ok(())
+}
+
+fn read_bounded_regular_nofollow(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    reject_if_symlink(path)?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!(
+            "cache path is not a regular file: {}",
+            path.display()
+        ));
+    }
+    if meta.len() > max_bytes {
+        return Err(format!(
+            "cache file {} exceeds {max_bytes} B limit ({} B)",
+            path.display(),
+            meta.len()
+        ));
+    }
+    let mut buf = Vec::with_capacity(meta.len().min(64 * 1024) as usize);
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!(
+            "cache file {} grew past {max_bytes} B limit while reading",
+            path.display()
+        ));
+    }
+    Ok(buf)
+}
+
+fn write_file_atomic_0600(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    reject_if_symlink(path)?;
+    let parent = path
+        .parent()
+        .ok_or_else(|| format!("missing parent dir for {}", path.display()))?;
+    reject_if_symlink(parent)?;
+    fs::create_dir_all(parent)
+        .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
+    reject_if_symlink(parent)?;
+
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| format!("non-UTF-8 filename for {}", path.display()))?;
+    let tmp_path = parent.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600).custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let mut file = opts
+        .open(&tmp_path)
+        .map_err(|e| format!("failed to create temp file {}: {e}", tmp_path.display()))?;
+    if let Err(err) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("failed to write {}: {err}", tmp_path.display()));
+    }
+    drop(file);
+    if let Err(err) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!(
+            "failed to rename {} to {}: {err}",
+            tmp_path.display(),
+            path.display()
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FetchOutcome {
@@ -29,29 +268,47 @@ pub fn fetch_paper(root: &Path, paper: &PaperRecord) -> Result<FetchOutcome, Str
         .pdf_url
         .as_deref()
         .ok_or_else(|| format!("paper `{}` has no pdf_url", paper.canonical_id))?;
+    validate_fetch_url(pdf_url)?;
+    validate_domain_slug(&paper.domain)?;
 
-    let cache_dir = root.join(CACHE_DIR_REL_PATH).join(&paper.domain);
+    let cache_root = root.join(CACHE_DIR_REL_PATH);
+    reject_if_symlink(&cache_root)?;
+    let cache_dir = cache_root.join(&paper.domain);
+    reject_if_symlink(&cache_dir)?;
     fs::create_dir_all(&cache_dir)
         .map_err(|e| format!("failed to create {}: {e}", cache_dir.display()))?;
+    reject_if_symlink(&cache_dir)?;
 
     let stem = safe_slug(&paper.pinned_id);
     let pdf_file = cache_dir.join(format!("{stem}.pdf"));
     let md_file = cache_dir.join(format!("{stem}.md"));
+    reject_if_symlink(&pdf_file)?;
+    reject_if_symlink(&md_file)?;
 
     if !pdf_file.is_file() {
+        let pdf_str = pdf_file
+            .to_str()
+            .ok_or_else(|| "non-UTF-8 cache path".to_owned())?;
         let status = Command::new("curl")
             .args([
                 "-sS",
                 "-L",
                 "--fail",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "--max-redirs",
+                "5",
+                "--max-filesize",
+                "52428800",
                 "--max-time",
                 "60",
                 "-A",
                 USER_AGENT,
                 "-o",
-                pdf_file
-                    .to_str()
-                    .ok_or_else(|| "non-UTF-8 cache path".to_owned())?,
+                pdf_str,
+                "--",
                 pdf_url,
             ])
             .status()
@@ -62,8 +319,7 @@ pub fn fetch_paper(root: &Path, paper: &PaperRecord) -> Result<FetchOutcome, Str
         }
     }
 
-    let pdf_bytes =
-        fs::read(&pdf_file).map_err(|e| format!("failed to read {}: {e}", pdf_file.display()))?;
+    let pdf_bytes = read_bounded_regular_nofollow(&pdf_file, MAX_CACHE_PDF_BYTES)?;
     if pdf_bytes.len() < 5 || !pdf_bytes.starts_with(b"%PDF-") {
         let _ = fs::remove_file(&pdf_file);
         return Err(format!(
@@ -74,8 +330,7 @@ pub fn fetch_paper(root: &Path, paper: &PaperRecord) -> Result<FetchOutcome, Str
     let pdf_sha256 = sha256_hex(&pdf_bytes);
 
     let (text_path, text_sha256, extractor, warning) = if md_file.is_file() {
-        let bytes =
-            fs::read(&md_file).map_err(|e| format!("failed to read {}: {e}", md_file.display()))?;
+        let bytes = read_bounded_regular_nofollow(&md_file, MAX_CACHE_TEXT_BYTES)?;
         (
             Some(rel_to_root(root, &md_file)),
             Some(sha256_hex(&bytes)),
@@ -85,8 +340,7 @@ pub fn fetch_paper(root: &Path, paper: &PaperRecord) -> Result<FetchOutcome, Str
     } else {
         match extract_pdf_text(&pdf_file, &md_file) {
             Ok(tool) => {
-                let bytes = fs::read(&md_file)
-                    .map_err(|e| format!("failed to read {}: {e}", md_file.display()))?;
+                let bytes = read_bounded_regular_nofollow(&md_file, MAX_CACHE_TEXT_BYTES)?;
                 (
                     Some(rel_to_root(root, &md_file)),
                     Some(sha256_hex(&bytes)),
@@ -112,12 +366,17 @@ pub fn fetch_paper(root: &Path, paper: &PaperRecord) -> Result<FetchOutcome, Str
 }
 
 fn extract_pdf_text(pdf_path: &Path, md_path: &Path) -> Result<String, String> {
+    reject_if_symlink(pdf_path)?;
+    reject_if_symlink(md_path)?;
     let pdf_str = pdf_path
         .to_str()
         .ok_or_else(|| "non-UTF-8 pdf path".to_owned())?;
     let md_str = md_path
         .to_str()
         .ok_or_else(|| "non-UTF-8 md path".to_owned())?;
+    if pdf_str.starts_with('-') || md_str.starts_with('-') {
+        return Err("refusing leading-dash cache path".to_owned());
+    }
 
     // Try poppler `pdftotext` first.
     if let Ok(out) = Command::new("pdftotext")
@@ -172,9 +431,11 @@ sys.exit(2)
 
 fn update_cache_index(root: &Path, outcome: &FetchOutcome) -> Result<(), String> {
     let idx_path = root.join(CACHE_INDEX_REL_PATH);
+    reject_if_symlink(&idx_path)?;
     let mut index = if idx_path.is_file() {
-        let text = fs::read_to_string(&idx_path)
-            .map_err(|e| format!("failed to read {}: {e}", idx_path.display()))?;
+        let bytes = read_bounded_regular_nofollow(&idx_path, MAX_CACHE_INDEX_BYTES)?;
+        let text = String::from_utf8(bytes)
+            .map_err(|e| format!("non-UTF-8 cache index {}: {e}", idx_path.display()))?;
         JsonValue::parse(&text).unwrap_or_else(|_| empty_index())
     } else {
         empty_index()
@@ -209,12 +470,7 @@ fn update_cache_index(root: &Path, outcome: &FetchOutcome) -> Result<(), String>
     );
     index.set("items", items_obj);
 
-    if let Some(parent) = idx_path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
-    }
-    fs::write(&idx_path, index.to_pretty_string())
-        .map_err(|e| format!("failed to write {}: {e}", idx_path.display()))
+    write_file_atomic_0600(&idx_path, index.to_pretty_string().as_bytes())
 }
 
 fn empty_index() -> JsonValue {

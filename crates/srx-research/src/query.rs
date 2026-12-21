@@ -136,16 +136,26 @@ pub fn append_receipt(root: &Path, input: &ReceiptInput) -> Result<String, Strin
 }
 
 fn curl_get(url: &str) -> Result<(i64, String), String> {
+    crate::fetch::validate_fetch_url(url)?;
     let output = Command::new("curl")
         .args([
             "-sS",
             "-L",
+            "--proto",
+            "=https",
+            "--proto-redir",
+            "=https",
+            "--max-redirs",
+            "5",
+            "--max-filesize",
+            "16777216",
             "--max-time",
             "30",
             "-A",
             USER_AGENT,
             "-w",
             "\n%{http_code}",
+            "--",
             url,
         ])
         .output()
