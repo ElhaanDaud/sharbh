@@ -1,8 +1,9 @@
 use srx_pqc_sys::{
-    COMPSIG_MLDSA65_ED25519_LABEL, MLDSA65_KEYGEN_SEED_BYTES, MLDSA65_SIG_BYTES,
-    MLDSA65_SIGN_RAND_BYTES, MLDSA65_SK_BYTES, MLDSA65_VK_BYTES, MLKEM768_CT_BYTES,
-    MLKEM768_DK_BYTES, MLKEM768_EK_BYTES, MLKEM768_ENCAP_SEED_BYTES, MLKEM768_KEYGEN_SEED_BYTES,
-    MLKEM768_SS_BYTES, OID_MLDSA65_ED25519_SHA512, SRX_PQC_ABI_VERSION, SrxPqcSuiteMeta,
+    COMPSIG_MLDSA65_ED25519_LABEL, HOST_SLAB_SLOT_BYTES, HostOsSlab, HostSlabError,
+    MLDSA65_KEYGEN_SEED_BYTES, MLDSA65_SIG_BYTES, MLDSA65_SIGN_RAND_BYTES, MLDSA65_SK_BYTES,
+    MLDSA65_VK_BYTES, MLKEM768_CT_BYTES, MLKEM768_DK_BYTES, MLKEM768_EK_BYTES,
+    MLKEM768_ENCAP_SEED_BYTES, MLKEM768_KEYGEN_SEED_BYTES, MLKEM768_SS_BYTES,
+    OID_MLDSA65_ED25519_SHA512, SRX_PQC_ABI_VERSION, SrxPqcSuiteMeta,
     X25519MLKEM768_CLIENT_SHARE_BYTES, X25519MLKEM768_SERVER_SHARE_BYTES, XWING_LABEL,
     ct_eq_slices, mldsa65_keypair, mldsa65_sign, mldsa65_verify, mlkem768_decapsulate,
     mlkem768_encapsulate, mlkem768_keypair, suite_metadata, xwing_combine, zeroize_slice,
@@ -199,4 +200,74 @@ fn g17_1_xwing_combiner_matches_draft_label_and_sensitivity() {
     ct_x[0] ^= 0x01;
     pk_x[0] ^= 0x01;
     assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
+}
+
+#[test]
+fn g17_3_host_os_slab_mlock_revoke_zeroize_and_task_reaper() -> Result<(), HostSlabError> {
+    assert_eq!(
+        HostOsSlab::new(0).err(),
+        Some(HostSlabError::InvalidSlotCount)
+    );
+    assert_eq!(
+        HostOsSlab::new_with_simulated_mlock_failure(4, 12).err(),
+        Some(HostSlabError::MlockFailed(12))
+    );
+
+    let mut slab = HostOsSlab::new(4)?;
+    #[cfg(unix)]
+    assert!(slab.is_mlocked());
+    assert_eq!(slab.slot_count(), 4);
+
+    let dk = [0x5Au8; MLKEM768_DK_BYTES];
+    let sk = [0x3Cu8; MLDSA65_SK_BYTES];
+    let s1 = [0x11u8; 32];
+    let s2 = [0x22u8; 32];
+    let overflow = [0x33u8; 32];
+
+    let h_dk = slab.alloc_secret(1, &dk)?;
+    let h_sk = slab.alloc_secret(1, &sk)?;
+    let h_s1 = slab.alloc_secret(2, &s1)?;
+    let h_s2 = slab.alloc_secret(2, &s2)?;
+    assert_eq!(format!("{h_dk:?}"), "SecretHandle([REDACTED])");
+    assert_eq!(slab.live_count(), 4);
+    assert_eq!(
+        slab.alloc_secret(3, &overflow).err(),
+        Some(HostSlabError::SlabFull)
+    );
+
+    slab.with_secret(&h_dk, |bytes| assert!(ct_eq_slices(bytes, &dk)))?;
+    slab.with_secret(&h_sk, |bytes| assert!(ct_eq_slices(bytes, &sk)))?;
+
+    let raw_dk = h_dk.to_raw();
+    let idx_dk = h_dk.index() as usize;
+    let revoked_raw = slab.revoke(h_dk)?;
+    assert_eq!(revoked_raw, raw_dk);
+    assert_eq!(slab.revoked_count(), 1);
+    assert!(!slab.ct_eq_raw(raw_dk, &dk));
+
+    let wiped = slab.finish_drain_and_zeroize(revoked_raw)?;
+    assert_eq!(wiped, HOST_SLAB_SLOT_BYTES);
+    slab.assert_slot_zeroed_volatile(idx_dk)?;
+
+    // ABA generation bump prevents stale handle reuse after slot reallocation.
+    let h_reused = slab.alloc_secret(3, &overflow)?;
+    assert_eq!(h_reused.index() as usize, idx_dk);
+    assert_ne!(h_reused.to_raw(), raw_dk);
+    assert!(!slab.ct_eq_raw(raw_dk, &overflow));
+    assert!(slab.ct_eq_raw(h_reused.to_raw(), &overflow));
+
+    // Task reaper clears task 1 (h_sk) while leaving task 2 and task 3 intact.
+    assert_eq!(slab.reap_task(1)?, 1);
+    assert_eq!(slab.live_count(), 3);
+    assert!(slab.ct_eq_raw(h_s1.to_raw(), &s1));
+    assert!(slab.ct_eq_raw(h_s2.to_raw(), &s2));
+    assert!(slab.ct_eq_raw(h_reused.to_raw(), &overflow));
+    assert_eq!(slab.reap_task(2)?, 2);
+    assert_eq!(slab.live_count(), 1);
+    assert_eq!(slab.reap_task(3)?, 1);
+    assert_eq!(slab.live_count(), 0);
+    for idx in 0..4 {
+        slab.assert_slot_zeroed_volatile(idx)?;
+    }
+    Ok(())
 }

@@ -730,6 +730,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 name = "srx-pqc-sys"
 version = "0.0.1"
 dependencies = [
+ "libc",
  "libcrux-ml-dsa",
  "libcrux-ml-kem",
  "libcrux-sha3",

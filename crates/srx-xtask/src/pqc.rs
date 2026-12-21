@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 const PQC_MANIFEST: &str = "crates/srx-pqc-sys/Cargo.toml";
-const REQUIRED_SYMBOLS: [&str; 11] = [
+const REQUIRED_SYMBOLS: [&str; 17] = [
     "srx_pqc_abi_version",
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
@@ -19,9 +19,15 @@ const REQUIRED_SYMBOLS: [&str; 11] = [
     "srx_pqc_mldsa65_sign",
     "srx_pqc_mldsa65_verify",
     "srx_pqc_xwing_combine",
+    "srx_pqc_slab_create",
+    "srx_pqc_slab_alloc",
+    "srx_pqc_slab_ct_eq",
+    "srx_pqc_slab_revoke_and_zeroize",
+    "srx_pqc_slab_reap_task",
+    "srx_pqc_slab_destroy",
 ];
 #[cfg(any(unix, test))]
-const REQUIRED_MAIN_CALLS: [&str; 9] = [
+const REQUIRED_MAIN_CALLS: [&str; 15] = [
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
     "srx_pqc_mlkem768_keypair",
@@ -31,6 +37,12 @@ const REQUIRED_MAIN_CALLS: [&str; 9] = [
     "srx_pqc_mldsa65_sign",
     "srx_pqc_mldsa65_verify",
     "srx_pqc_xwing_combine",
+    "srx_pqc_slab_create",
+    "srx_pqc_slab_alloc",
+    "srx_pqc_slab_ct_eq",
+    "srx_pqc_slab_revoke_and_zeroize",
+    "srx_pqc_slab_reap_task",
+    "srx_pqc_slab_destroy",
 ];
 
 fn print_usage() {
@@ -597,6 +609,12 @@ mod tests {
 0000000000000080 T srx_pqc_mldsa65_sign
 0000000000000090 T srx_pqc_mldsa65_verify
 00000000000000a0 T srx_pqc_xwing_combine
+00000000000000b0 T srx_pqc_slab_create
+00000000000000c0 T srx_pqc_slab_alloc
+00000000000000d0 T srx_pqc_slab_ct_eq
+00000000000000e0 T srx_pqc_slab_revoke_and_zeroize
+00000000000000f0 T srx_pqc_slab_reap_task
+0000000000000100 T srx_pqc_slab_destroy
 ";
         verify_required_symbols(elf)?;
 
@@ -612,6 +630,12 @@ mod tests {
 0000000000000080 T _srx_pqc_mldsa65_sign
 0000000000000090 T _srx_pqc_mldsa65_verify
 00000000000000a0 T _srx_pqc_xwing_combine
+00000000000000b0 T _srx_pqc_slab_create
+00000000000000c0 T _srx_pqc_slab_alloc
+00000000000000d0 T _srx_pqc_slab_ct_eq
+00000000000000e0 T _srx_pqc_slab_revoke_and_zeroize
+00000000000000f0 T _srx_pqc_slab_reap_task
+0000000000000100 T _srx_pqc_slab_destroy
 ";
         verify_required_symbols(macho)?;
 
@@ -637,7 +661,13 @@ Disassembly of section __TEXT,__text:
 100000418: 94000160\tbl\t0x100000980 <_srx_pqc_mldsa65_sign>
 10000041c: 94000170\tbl\t0x1000009c0 <_srx_pqc_mldsa65_verify>
 100000420: 94000180\tbl\t0x100000a00 <_srx_pqc_xwing_combine>
-100000424: d65f03c0\tret
+100000424: 94000190\tbl\t0x100000a40 <_srx_pqc_slab_create>
+100000428: 940001a0\tbl\t0x100000a80 <_srx_pqc_slab_alloc>
+10000042c: 940001b0\tbl\t0x100000ac0 <_srx_pqc_slab_ct_eq>
+100000430: 940001c0\tbl\t0x100000b00 <_srx_pqc_slab_revoke_and_zeroize>
+100000434: 940001d0\tbl\t0x100000b40 <_srx_pqc_slab_reap_task>
+100000438: 940001e0\tbl\t0x100000b80 <_srx_pqc_slab_destroy>
+10000043c: d65f03c0\tret
 
 0000000100000800 <_srx_pqc_zeroize>:
 100000800: 3800141f\tstrb\twzr, [x0], #1
@@ -662,7 +692,13 @@ Disassembly of section .text:
     101e:\te8 00 00 00 00       \tcallq\t0x1160 <srx_pqc_mldsa65_sign>
     1023:\te8 00 00 00 00       \tcallq\t0x1170 <srx_pqc_mldsa65_verify>
     1028:\te8 00 00 00 00       \tcallq\t0x1180 <srx_pqc_xwing_combine>
-    102d:\tc3                   \tretq
+    102d:\te8 00 00 00 00       \tcallq\t0x1190 <srx_pqc_slab_create>
+    1032:\te8 00 00 00 00       \tcallq\t0x11a0 <srx_pqc_slab_alloc>
+    1037:\te8 00 00 00 00       \tcallq\t0x11b0 <srx_pqc_slab_ct_eq>
+    103c:\te8 00 00 00 00       \tcallq\t0x11c0 <srx_pqc_slab_revoke_and_zeroize>
+    1041:\te8 00 00 00 00       \tcallq\t0x11d0 <srx_pqc_slab_reap_task>
+    1046:\te8 00 00 00 00       \tcallq\t0x11e0 <srx_pqc_slab_destroy>
+    104b:\tc3                   \tretq
 
 0000000000001100 <srx_pqc_zeroize>:
     1100:\tc6 00 00             \tmovb\t$0x0,(%rax)

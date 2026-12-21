@@ -202,6 +202,70 @@ int main(void) {
         return 1;
     }
 
+    {
+        srx_pqc_slab_t *slab = srx_pqc_slab_create(4u);
+        uint8_t dk_buf[SRX_MLKEM768_DK_BYTES];
+        uint8_t sk_buf[SRX_MLDSA65_SK_BYTES];
+        uint8_t other_buf[32];
+        uint64_t h_dk = 0u;
+        uint64_t h_sk = 0u;
+        uint64_t h_other = 0u;
+
+        if (slab == NULL) {
+            fprintf(stderr, "slab create failed\n");
+            return 1;
+        }
+        memset(dk_buf, 0x5A, sizeof(dk_buf));
+        memset(sk_buf, 0x3C, sizeof(sk_buf));
+        memset(other_buf, 0x7E, sizeof(other_buf));
+
+        h_dk = srx_pqc_slab_alloc(slab, 7u, dk_buf, sizeof(dk_buf));
+        h_sk = srx_pqc_slab_alloc(slab, 7u, sk_buf, sizeof(sk_buf));
+        h_other = srx_pqc_slab_alloc(slab, 9u, other_buf, sizeof(other_buf));
+        if (h_dk == 0u || h_sk == 0u || h_other == 0u) {
+            fprintf(stderr, "slab alloc failed\n");
+            srx_pqc_slab_destroy(slab);
+            return 1;
+        }
+        if (srx_pqc_slab_ct_eq(slab, h_dk, dk_buf, sizeof(dk_buf)) != 1u ||
+            srx_pqc_slab_ct_eq(slab, h_sk, sk_buf, sizeof(sk_buf)) != 1u) {
+            fprintf(stderr, "slab ct_eq rejected matching secret\n");
+            srx_pqc_slab_destroy(slab);
+            return 1;
+        }
+        dk_buf[0] ^= 0x01u;
+        if (srx_pqc_slab_ct_eq(slab, h_dk, dk_buf, sizeof(dk_buf)) != 0u) {
+            fprintf(stderr, "slab ct_eq accepted flipped secret\n");
+            srx_pqc_slab_destroy(slab);
+            return 1;
+        }
+        dk_buf[0] ^= 0x01u;
+        if (srx_pqc_slab_revoke_and_zeroize(slab, h_dk) != 1u ||
+            srx_pqc_slab_revoke_and_zeroize(slab, h_dk) != 0u ||
+            srx_pqc_slab_ct_eq(slab, h_dk, dk_buf, sizeof(dk_buf)) != 0u) {
+            fprintf(stderr, "slab revoke/zeroize invariant failed\n");
+            srx_pqc_slab_destroy(slab);
+            return 1;
+        }
+        if (srx_pqc_slab_reap_task(slab, 7u) != 1u ||
+            srx_pqc_slab_ct_eq(slab, h_other, other_buf, sizeof(other_buf)) != 1u ||
+            srx_pqc_slab_reap_task(slab, 9u) != 1u) {
+            fprintf(stderr, "slab task reaper mismatch\n");
+            srx_pqc_slab_destroy(slab);
+            return 1;
+        }
+        srx_pqc_zeroize(dk_buf, sizeof(dk_buf));
+        srx_pqc_zeroize(sk_buf, sizeof(sk_buf));
+        srx_pqc_zeroize(other_buf, sizeof(other_buf));
+        if (!assert_zeroed_volatile(dk_buf, sizeof(dk_buf), "slab.dk_buf") ||
+            !assert_zeroed_volatile(sk_buf, sizeof(sk_buf), "slab.sk_buf") ||
+            !assert_zeroed_volatile(other_buf, sizeof(other_buf), "slab.other_buf")) {
+            srx_pqc_slab_destroy(slab);
+            return 1;
+        }
+        srx_pqc_slab_destroy(slab);
+    }
+
     printf("srx_pqc_sys c_abi_harness ok\n");
     return 0;
 }

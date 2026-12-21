@@ -24,6 +24,10 @@
 #define SRX_MLDSA65_MAX_CTX_BYTES 255u
 #define SRX_XWING_COMPONENT_BYTES 32u
 #define SRX_XWING_SS_BYTES 32u
+#define SRX_HOST_SLAB_MAX_SLOTS 64u
+#define SRX_HOST_SLAB_SLOT_BYTES 4096u
+
+typedef struct srx_pqc_slab srx_pqc_slab_t;
 
 typedef struct srx_pqc_suite_meta {
     uint32_t abi_version;
@@ -86,5 +90,21 @@ uint8_t srx_pqc_xwing_combine(
     const uint8_t pk_x[SRX_XWING_COMPONENT_BYTES],
     uint8_t out[SRX_XWING_SS_BYTES]
 );
+srx_pqc_slab_t *srx_pqc_slab_create(size_t slot_count);
+uint64_t srx_pqc_slab_alloc(
+    srx_pqc_slab_t *slab,
+    uint32_t task_id,
+    const uint8_t *secret,
+    size_t len
+);
+uint8_t srx_pqc_slab_ct_eq(
+    const srx_pqc_slab_t *slab,
+    uint64_t handle,
+    const uint8_t *probe,
+    size_t len
+);
+uint8_t srx_pqc_slab_revoke_and_zeroize(srx_pqc_slab_t *slab, uint64_t handle);
+uint32_t srx_pqc_slab_reap_task(srx_pqc_slab_t *slab, uint32_t task_id);
+void srx_pqc_slab_destroy(srx_pqc_slab_t *slab);
 
 #endif /* SRX_PQC_SYS_H */

@@ -2,8 +2,13 @@
 
 //! Excluded non-LTO C-ABI static archive for Track A and Track B PQC primitives (`ADR-0010`).
 
+pub mod host_slab;
 #[cfg(feature = "rustls-provider")]
 pub mod rustls_provider;
+
+pub use host_slab::{
+    HOST_SLAB_MAX_SLOTS, HOST_SLAB_SLOT_BYTES, HostOsSlab, HostSlabError, SecretHandle,
+};
 
 use core::hint::black_box;
 use core::ptr;
@@ -589,6 +594,124 @@ pub fn mldsa65_verify(
             ctx.len(),
             sig.as_ptr(),
         ) == 1
+    }
+}
+
+/// Opaque C-ABI wrapper around [`HostOsSlab`].
+pub struct SrxPqcSlab(HostOsSlab);
+
+/// Creates a new `mlock`-pinned `HostOsSlab`, returning null on invalid count or `mlock` failure.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub extern "C" fn srx_pqc_slab_create(slot_count: usize) -> *mut SrxPqcSlab {
+    match HostOsSlab::new(slot_count) {
+        Ok(slab) => Box::into_raw(Box::new(SrxPqcSlab(slab))),
+        Err(_) => ptr::null_mut(),
+    }
+}
+
+/// Allocates one secret into `slab` owned by `task_id`, returning an opaque handle or `0` on error.
+///
+/// # Safety
+/// Callers must pass a valid mutable `slab` pointer and a valid readable buffer of `len` bytes.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_slab_alloc(
+    slab: *mut SrxPqcSlab,
+    task_id: u32,
+    secret: *const u8,
+    len: usize,
+) -> u64 {
+    if slab.is_null() || secret.is_null() || len == 0 {
+        return 0;
+    }
+    // SAFETY: Caller guarantees valid `slab` and readable `secret[..len]`.
+    let slab_ref = unsafe { &mut (*slab).0 };
+    // SAFETY: Caller guarantees `secret` is valid for `len` readable bytes.
+    let slice = unsafe { core::slice::from_raw_parts(secret, len) };
+    match slab_ref.alloc_secret(task_id, slice) {
+        Ok(handle) => handle.to_raw(),
+        Err(_) => 0,
+    }
+}
+
+/// Compares a live slab slot against `probe[..len]` in constant time (`1` match, `0` otherwise).
+///
+/// # Safety
+/// Callers must pass a valid `slab` pointer and a valid readable buffer of `len` bytes.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_slab_ct_eq(
+    slab: *const SrxPqcSlab,
+    handle: u64,
+    probe: *const u8,
+    len: usize,
+) -> u8 {
+    if slab.is_null() || probe.is_null() || len == 0 {
+        return 0;
+    }
+    // SAFETY: Caller guarantees valid `slab` and readable `probe[..len]`.
+    let slab_ref = unsafe { &(*slab).0 };
+    // SAFETY: Caller guarantees `probe` is valid for `len` readable bytes.
+    let slice = unsafe { core::slice::from_raw_parts(probe, len) };
+    u8::from(slab_ref.ct_eq_raw(handle, slice))
+}
+
+/// Revokes and zeroizes one slab slot, returning `1` when wiped cleanly or `0` on failure.
+///
+/// # Safety
+/// Callers must pass either null (returns `0`) or a valid mutable `slab` pointer.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_slab_revoke_and_zeroize(
+    slab: *mut SrxPqcSlab,
+    handle: u64,
+) -> u8 {
+    if slab.is_null() {
+        return 0;
+    }
+    // SAFETY: Caller guarantees valid mutable `slab`.
+    let slab_ref = unsafe { &mut (*slab).0 };
+    u8::from(slab_ref.revoke_and_zeroize_raw(handle).is_ok())
+}
+
+/// Wipes and frees every slot owned by `task_id`, returning the reaped slot count.
+///
+/// # Safety
+/// Callers must pass either null (returns `0`) or a valid mutable `slab` pointer.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_slab_reap_task(slab: *mut SrxPqcSlab, task_id: u32) -> u32 {
+    if slab.is_null() {
+        return 0;
+    }
+    // SAFETY: Caller guarantees valid mutable `slab`.
+    let slab_ref = unsafe { &mut (*slab).0 };
+    match slab_ref.reap_task(task_id) {
+        Ok(count) => u32::try_from(count).unwrap_or(u32::MAX),
+        Err(_) => 0,
+    }
+}
+
+/// Zeroizes, unlocks, unmaps, and destroys a [`SrxPqcSlab`] allocated by `srx_pqc_slab_create`.
+///
+/// # Safety
+/// Callers must pass either null (no-op) or a pointer returned once by `srx_pqc_slab_create`.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_slab_destroy(slab: *mut SrxPqcSlab) {
+    if slab.is_null() {
+        return;
+    }
+    // SAFETY: Pointer came from `Box::into_raw` in `srx_pqc_slab_create`.
+    unsafe {
+        let _ = Box::from_raw(slab);
     }
 }
 
