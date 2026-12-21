@@ -67,6 +67,7 @@ fn set_nosigpipe(fd: RawFd) -> Result<(), SysIpcError> {
     Ok(())
 }
 
+#[cfg(not(target_os = "linux"))]
 fn set_cloexec(fd: RawFd) -> Result<(), SysIpcError> {
     #[allow(unsafe_code)]
     // SAFETY: `fd` is a valid open descriptor owned by the caller.
@@ -139,6 +140,7 @@ pub fn verify_private_socket_dir(dir: &Path) -> Result<OsSocketProbe, SysIpcErro
         return Err(SysIpcError::Io(io::Error::last_os_error()));
     }
 
+    #[allow(clippy::useless_conversion)]
     let mode = u32::from(stat_buf.st_mode) & 0o7777;
     if (mode & 0o077) != 0 {
         return Err(SysIpcError::InsecurePermissions {
