@@ -9181,6 +9181,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 733b7dd4e0d16242
+  - id: FEAT-AGENT-DUEL-017
+    kind: feature
+    source_slug: agent-duel
+    source_name: Agent Duel
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Direct winner continuation
+    summary: Keeps the winning Git worktree intact so development continues directly from the chosen patch.
+    origin: dossier
+    origin_ref: dossiers/agent-duel/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a5a1e2cd2900ca4
   - id: FEAT-AGENT-GUARDRAILS-001
     kind: feature
     source_slug: agent-guardrails
@@ -11441,6 +11461,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6e060c46b06c3ff6
+  - id: FEAT-AGENTS-MD-017
+    kind: feature
+    source_slug: agents-md
+    source_name: AGENTS.md (agentsmd/agents.md)
+    verdict: Foundation
+    domain: Skills and Specs
+    title: Simple plain-Markdown nesting works directly inside Git version control and diffs.
+    summary: Simple plain-Markdown nesting works directly inside Git version control and diffs.
+    origin: dossier
+    origin_ref: dossiers/agents-md/README.md#L179
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 06a4d4053d4ce7a4
   - id: FEAT-AGTX-001
     kind: feature
     source_slug: agtx
@@ -28988,7 +29028,7 @@ items:
     verdict: Disqualified
     domain: Security and Sandboxing
     title: Standalone local mode (post-AIxCC)
-    summary: Added streamlined local deployment profiles running on developer laptops under bounded LLM API budgets alongside full Kubernetes clusters.
+    summary: Added compact local deployment profiles running on developer laptops under bounded LLM API budgets alongside full Kubernetes clusters.
     origin: dossier
     origin_ref: dossiers/buttercup/README.md#L49
     sharbh_owner: srx-oracle
@@ -81728,7 +81768,7 @@ items:
     verdict: Foundation
     domain: VCS and Worktrees
     title: Relay-as-a-Path (Magic Socket)
-    summary: Treats WebSocket-over-TLS relay tunnels as *just another path* inside QUIC Multipath alongside direct hole-punched UDP paths. Seamless fallback drops zero application streams ac...
+    summary: Treats WebSocket-over-TLS relay tunnels as *just another path* inside QUIC Multipath alongside direct hole-punched UDP paths. Automatic fallback drops zero application streams a...
     origin: dossier
     origin_ref: dossiers/iroh/README.md#L40
     sharbh_owner: srx-collab
@@ -84688,7 +84728,7 @@ items:
     verdict: Interop
     domain: VCS and Worktrees
     title: Colocated .jj/ and .git/ sync
-    summary: "Keeps git.colocate = true by default so Git hooks, CI tools, and IDEs keep reading .git/ across multiple worktrees seamlessly."
+    summary: "Keeps git.colocate = true by default so Git hooks, CI tools, and IDEs keep reading .git/ across multiple worktrees cleanly."
     origin: dossier
     origin_ref: dossiers/jujutsu/README.md#L44
     sharbh_owner: srx-oracle
@@ -99868,7 +99908,7 @@ items:
     verdict: Supersede
     domain: Verification and Oracle
     title: Automatic failover & Autofix
-    summary: Fails over seamlessly on 429 / 529 overload errors and retries malformed requests so long agent runs stay alive.
+    summary: Fails over automatically on 429 / 529 overload errors and retries malformed requests so long agent runs stay alive.
     origin: dossier
     origin_ref: dossiers/manifest/README.md#L44
     sharbh_owner: srx-llm
@@ -121461,6 +121501,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 3e872ce7e5ade1a1
+  - id: FEAT-OPENSPEC-022
+    kind: feature
+    source_slug: openspec
+    source_name: OpenSpec
+    verdict: Supersede
+    domain: Skills and Specs
+    title: "Focused brownfield delta-spec model (ADDED / MODIFIED / REMOVED), clean v2.4 preset sha..."
+    summary: "Focused brownfield delta-spec model (ADDED / MODIFIED / REMOVED), clean v2.4 preset sharing, and compact diffable Markdown proposals."
+    origin: dossier
+    origin_ref: dossiers/openspec/README.md#L173
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4bcc778e968e56be
   - id: FEAT-OPENTELEMETRY-GENAI-001
     kind: feature
     source_slug: opentelemetry-genai
@@ -137368,7 +137428,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Cross-device clipboard and staging
-    summary: Shares clipboard state and stages dropped local assets onto remote servers seamlessly.
+    summary: Shares clipboard state and stages dropped local assets onto remote servers directly.
     origin: dossier
     origin_ref: dossiers/rex/README.md#L41
     sharbh_owner: srx-policy
@@ -148021,6 +148081,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 584ed158ba036917
+  - id: FEAT-SQLX-013
+    kind: feature
+    source_slug: sqlx
+    source_name: SQLx (transact-rs/sqlx)
+    verdict: Foundation
+    domain: Database and Telemetry
+    title: "Mature MIT OR Apache-2.0 pure-Rust async SQL toolkit (17.8k+ stars, v0.9.1) with compil..."
+    summary: "Mature MIT OR Apache-2.0 pure-Rust async SQL toolkit (17.8k+ stars, v0.9.1) with compile-time query verification, offline .sqlx/ mode, and checksummed migrations."
+    origin: dossier
+    origin_ref: dossiers/sqlx/README.md#L176
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0312be6c19167896
   - id: FEAT-SST-001
     kind: feature
     source_slug: sst
@@ -161081,6 +161161,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7a4f67e166d4adc1
+  - id: FEAT-UNSLOTH-025
+    kind: feature
+    source_slug: unsloth
+    source_name: Unsloth (unslothai/unsloth)
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: High single-GPU VRAM savings and fast GRPO + QLoRA customization exporting directly to ...
+    summary: High single-GPU VRAM savings and fast GRPO + QLoRA customization exporting directly to GGUF/safetensors.
+    origin: dossier
+    origin_ref: dossiers/unsloth/README.md#L179
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e1f57c56db8aab13
   - id: FEAT-V0-BOLT-LOVABLE-001
     kind: feature
     source_slug: v0-bolt-lovable
@@ -173468,7 +173568,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Hardened session cleanup (v0.46.0+)
-    summary: Patched CVE-2026-138334 path traversal in delete_dead_session_and_reply inside zellij_exports.rs while adding seamless nested sessions and FocusLastPane.
+    summary: Patched CVE-2026-138334 path traversal in delete_dead_session_and_reply inside zellij_exports.rs while adding nested sessions and FocusLastPane.
     origin: dossier
     origin_ref: dossiers/zellij/README.md#L46
     sharbh_owner: srx-oracle
@@ -193668,7 +193768,7 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Zero offline local inference
-    summary: Cannot swap seamlessly to local quantized weights or alternate BYOK providers when disconnected.
+    summary: Cannot switch directly to local quantized weights or alternate BYOK providers when disconnected.
     origin: dossier
     origin_ref: dossiers/claude-desktop-cowork/README.md#L110
     sharbh_owner: srx-collab
