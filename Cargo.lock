@@ -6950,6 +6950,7 @@ dependencies = [
  "srx-sandbox",
  "srx-store",
  "srx-sys",
+ "srx-web",
  "toml 0.8.23",
  "uuid",
 ]
@@ -7365,6 +7366,22 @@ dependencies = [
  "srx-sys",
  "thiserror 2.0.21",
  "uuid",
+]
+
+[[package]]
+name = "srx-web"
+version = "0.1.0-alpha.2"
+dependencies = [
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-icons",
+ "srx-kit",
+ "srx-policy",
+ "srx-proto",
+ "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]

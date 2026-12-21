@@ -1,0 +1,788 @@
+//! Pure-Rust HTTP/1.1 loopback server implementing `specs/surfaces.md` §6.8 (`VER-SURF-67`).
+
+use crate::error::WebError;
+use crate::security::{
+    WebAuthState, WebSecurityConfig, document_headers, is_loopback_bind, system_now_ns,
+    validate_config, worker_headers,
+};
+use crate::ui::{
+    APP_CSS, render_error_page, render_pairing_page, render_slug_page, render_workspace_page,
+};
+use serde::Deserialize;
+use serde_json::json;
+use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
+use srx_proto::{
+    ActionRisk, AgentMode, AutonomyMode, EgressTier, PairingTicket, SandboxTier, SessionId,
+    SurfaceKind, TrustRank,
+};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::thread;
+
+/// Maximum accepted HTTP request body size (`64 KiB`).
+pub const MAX_BODY_BYTES: usize = 65_536;
+/// Maximum accepted HTTP header line count.
+pub const MAX_HEADER_LINES: usize = 64;
+
+/// Origin-isolated HTTP/1.1 server for `srx web serve`.
+pub struct WebServer {
+    listener: TcpListener,
+    local_addr: SocketAddr,
+    cfg: Arc<WebSecurityConfig>,
+    auth: Arc<Mutex<WebAuthState>>,
+}
+
+impl WebServer {
+    /// Validates `cfg` fail-closed and binds the HTTP listener.
+    pub fn bind(cfg: WebSecurityConfig) -> Result<Self, WebError> {
+        validate_config(&cfg)?;
+        let listener = TcpListener::bind(&cfg.bind)?;
+        let local_addr = listener.local_addr()?;
+        Ok(Self {
+            listener,
+            local_addr,
+            cfg: Arc::new(cfg),
+            auth: Arc::new(Mutex::new(WebAuthState::new())),
+        })
+    }
+
+    /// Returns the bound local socket address.
+    pub fn local_addr(&self) -> SocketAddr {
+        self.local_addr
+    }
+
+    /// Serves a single accepted HTTP connection synchronously.
+    pub fn serve_once(&self) -> Result<(), WebError> {
+        let (stream, peer) = self.listener.accept()?;
+        handle_connection(stream, peer, &self.cfg, &self.auth);
+        Ok(())
+    }
+
+    /// Serves incoming connections until terminated.
+    pub fn serve_forever(&self) -> Result<(), WebError> {
+        for incoming in self.listener.incoming() {
+            match incoming {
+                Ok(stream) => {
+                    let peer = stream
+                        .peer_addr()
+                        .unwrap_or_else(|_| SocketAddr::from(([127, 0, 0, 1], 0)));
+                    let cfg = Arc::clone(&self.cfg);
+                    let auth = Arc::clone(&self.auth);
+                    let _ = thread::spawn(move || {
+                        handle_connection(stream, peer, &cfg, &auth);
+                    });
+                }
+                Err(e) => return Err(WebError::Io(e)),
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+struct HttpRequest {
+    method: String,
+    path: String,
+    headers: BTreeMap<String, String>,
+    body: Vec<u8>,
+}
+
+#[derive(Debug)]
+struct HttpResponse {
+    status: u16,
+    reason: &'static str,
+    content_type: &'static str,
+    headers: Vec<(&'static str, String)>,
+    body: Vec<u8>,
+}
+
+impl HttpResponse {
+    fn html(status: u16, body: String) -> Self {
+        Self {
+            status,
+            reason: status_reason(status),
+            content_type: "text/html; charset=utf-8",
+            headers: document_headers(),
+            body: body.into_bytes(),
+        }
+    }
+
+    fn json(status: u16, val: serde_json::Value) -> Self {
+        Self {
+            status,
+            reason: status_reason(status),
+            content_type: "application/json; charset=utf-8",
+            headers: vec![
+                ("X-Content-Type-Options", "nosniff".to_owned()),
+                ("Cache-Control", "no-store".to_owned()),
+                ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
+            ],
+            body: val.to_string().into_bytes(),
+        }
+    }
+
+    fn err_json(err: &WebError) -> Self {
+        Self::json(
+            err.http_status(),
+            json!({
+                "error_code": err.code(),
+                "message": err.to_string(),
+            }),
+        )
+    }
+
+    fn err_html(egress: EgressTier, err: &WebError) -> Self {
+        Self::html(
+            err.http_status(),
+            render_error_page(egress, err.code(), &err.to_string()),
+        )
+    }
+}
+
+fn status_reason(code: u16) -> &'static str {
+    match code {
+        200 => "OK",
+        400 => "Bad Request",
+        401 => "Unauthorized",
+        403 => "Forbidden",
+        404 => "Not Found",
+        405 => "Method Not Allowed",
+        409 => "Conflict",
+        413 => "Payload Too Large",
+        _ => "Internal Server Error",
+    }
+}
+
+fn handle_connection(
+    stream: TcpStream,
+    peer: SocketAddr,
+    cfg: &WebSecurityConfig,
+    auth: &Mutex<WebAuthState>,
+) {
+    let Ok(mut write_stream) = stream.try_clone() else {
+        return;
+    };
+    let resp = match read_request(stream) {
+        Ok(req) => dispatch(&req, peer, cfg, auth),
+        Err(err) => HttpResponse::err_json(&err),
+    };
+    let _ = write_response(&mut write_stream, &resp);
+}
+
+fn read_request(stream: TcpStream) -> Result<HttpRequest, WebError> {
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+    let mut reader = BufReader::new(stream);
+    let mut req_line = String::new();
+    let read_n = reader.read_line(&mut req_line)?;
+    if read_n == 0 {
+        return Err(WebError::BadRequest("Empty request.".to_owned()));
+    }
+    let mut parts = req_line.split_whitespace();
+    let method = parts
+        .next()
+        .ok_or_else(|| WebError::BadRequest("Missing HTTP method.".to_owned()))?
+        .to_owned();
+    let raw_target = parts
+        .next()
+        .ok_or_else(|| WebError::BadRequest("Missing HTTP target.".to_owned()))?;
+    let path = raw_target.split('?').next().unwrap_or("/").to_owned();
+
+    let mut headers = BTreeMap::new();
+    for _ in 0..MAX_HEADER_LINES {
+        let mut line = String::new();
+        let n = reader.read_line(&mut line)?;
+        if n == 0 || line == "\r\n" || line == "\n" {
+            break;
+        }
+        if let Some((k, v)) = line.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_owned());
+        }
+    }
+
+    let content_len = headers
+        .get("content-length")
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(0);
+    if content_len > MAX_BODY_BYTES {
+        return Err(WebError::BadRequest(
+            "Request body exceeds 64 KiB limit.".to_owned(),
+        ));
+    }
+    let mut body = vec![0u8; content_len];
+    if content_len > 0 {
+        reader.read_exact(&mut body)?;
+    }
+
+    Ok(HttpRequest {
+        method,
+        path,
+        headers,
+        body,
+    })
+}
+
+fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Result<()> {
+    let mut head = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n",
+        resp.status,
+        resp.reason,
+        resp.content_type,
+        resp.body.len()
+    );
+    for (k, v) in &resp.headers {
+        head.push_str(k);
+        head.push_str(": ");
+        head.push_str(v);
+        head.push_str("\r\n");
+    }
+    head.push_str("\r\n");
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(&resp.body)?;
+    stream.flush()
+}
+
+fn dispatch(
+    req: &HttpRequest,
+    peer: SocketAddr,
+    cfg: &WebSecurityConfig,
+    auth: &Mutex<WebAuthState>,
+) -> HttpResponse {
+    let client_ip = peer.ip().to_string();
+    let now_ns = system_now_ns();
+    let loopback = is_loopback_bind(&cfg.bind);
+
+    match (req.method.as_str(), req.path.as_str()) {
+        ("GET", "/") => {
+            if let Some(root) = &cfg.root_dir
+                && let Ok(bytes) = serve_confined_file(root, "index.html")
+            {
+                return HttpResponse {
+                    status: 200,
+                    reason: "OK",
+                    content_type: "text/html; charset=utf-8",
+                    headers: document_headers(),
+                    body: bytes,
+                };
+            }
+            let node_hex = auth
+                .lock()
+                .map(|a| a.host_node_id_hex())
+                .unwrap_or_default();
+            HttpResponse::html(
+                200,
+                render_pairing_page(cfg.egress, loopback, &node_hex, None, cfg.relay_urls.len()),
+            )
+        }
+        ("GET", "/assets/app.css") => HttpResponse {
+            status: 200,
+            reason: "OK",
+            content_type: "text/css; charset=utf-8",
+            headers: vec![
+                ("X-Content-Type-Options", "nosniff".to_owned()),
+                ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
+                ("Cache-Control", "no-store".to_owned()),
+            ],
+            body: APP_CSS.as_bytes().to_vec(),
+        },
+        ("GET", "/worker") | ("GET", "/worker.js") => match worker_headers(cfg) {
+            Ok(headers) => HttpResponse {
+                status: 200,
+                reason: "OK",
+                content_type: "text/plain; charset=utf-8",
+                headers,
+                body: b"// srx-web Dedicated Worker boundary (v0.3.0 wasm32 slot)\n".to_vec(),
+            },
+            Err(err) => HttpResponse::err_json(&err),
+        },
+        ("GET", "/api/v1/health") => HttpResponse::json(
+            200,
+            json!({
+                "status": "ok",
+                "surface": "web",
+                "origin_isolated": true,
+                "egress": format!("{:?}", cfg.egress),
+                "pinned_relays": cfg.relay_urls.len(),
+                "cookies": 0,
+                "web_storage": 0,
+            }),
+        ),
+        ("POST", "/pair/local") => {
+            if !loopback {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Loopback pairing disabled on remote bind.".to_owned()),
+                );
+            }
+            let res = auth
+                .lock()
+                .map_err(|_| WebError::BadRequest("Auth lock poisoned.".to_owned()))
+                .and_then(|mut a| {
+                    let ticket = a.mint_ticket(60, None, now_ns)?;
+                    a.claim_ticket(&ticket, &client_ip, None, now_ns)
+                });
+            match res {
+                Ok(session) => {
+                    HttpResponse::html(200, render_workspace_page(cfg.egress, &session, None))
+                }
+                Err(err) => HttpResponse::err_html(cfg.egress, &err),
+            }
+        }
+        ("POST", "/pair/claim") => {
+            let form = parse_form(&req.body);
+            let ticket_json = form.get("ticket_json").map(String::as_str).unwrap_or("");
+            let expected_sas = form
+                .get("expected_sas")
+                .map(String::as_str)
+                .filter(|s| !s.trim().is_empty());
+            let parsed: Result<PairingTicket, WebError> = serde_json::from_str(ticket_json)
+                .map_err(|e| WebError::PairingTicketRejected(format!("Invalid ticket JSON: {e}")));
+            let res = parsed.and_then(|ticket| {
+                let mut a = auth
+                    .lock()
+                    .map_err(|_| WebError::BadRequest("Auth lock poisoned.".to_owned()))?;
+                a.claim_ticket(&ticket, &client_ip, expected_sas, now_ns)
+            });
+            match res {
+                Ok(session) => {
+                    HttpResponse::html(200, render_workspace_page(cfg.egress, &session, None))
+                }
+                Err(err) => HttpResponse::err_html(cfg.egress, &err),
+            }
+        }
+        ("POST", "/workspace/policy") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let session = match auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            {
+                Some(s) => s,
+                None => {
+                    return HttpResponse::err_html(
+                        cfg.egress,
+                        &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                    );
+                }
+            };
+            let action = form.get("action").map(String::as_str).unwrap_or("ReadFile");
+            let resource_id = form
+                .get("resource_id")
+                .map(String::as_str)
+                .unwrap_or(".git/config");
+            let autonomy =
+                parse_autonomy(form.get("autonomy").map(String::as_str).unwrap_or("PairXp"));
+            let sandbox = parse_sandbox(
+                form.get("sandbox")
+                    .map(String::as_str)
+                    .unwrap_or("Tier2OsSandbox"),
+            );
+            let tainted = form.contains_key("tainted");
+            let approved = form.contains_key("human_approved");
+            match eval_cedar_probe(
+                action,
+                resource_id,
+                autonomy,
+                sandbox,
+                cfg.egress,
+                tainted,
+                approved,
+            ) {
+                Ok(dec) => {
+                    let summary = format!("{action} on {resource_id}");
+                    HttpResponse::html(
+                        200,
+                        render_workspace_page(cfg.egress, &session, Some((&summary, &dec))),
+                    )
+                }
+                Err(err) => HttpResponse::err_html(cfg.egress, &err),
+            }
+        }
+        ("POST", "/logout") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let node_hex = if let Ok(mut a) = auth.lock() {
+                let _ = a.logout(token);
+                a.host_node_id_hex()
+            } else {
+                String::new()
+            };
+            HttpResponse::html(
+                200,
+                render_pairing_page(
+                    cfg.egress,
+                    loopback,
+                    &node_hex,
+                    Some(("alert-ok", "Session revoked and ephemeral key zeroized.")),
+                    cfg.relay_urls.len(),
+                ),
+            )
+        }
+        ("POST", "/api/v1/pair/mint") => {
+            if !loopback {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Mint API restricted to loopback.".to_owned(),
+                ));
+            }
+            let res = auth
+                .lock()
+                .map_err(|_| WebError::BadRequest("Auth lock poisoned.".to_owned()))
+                .and_then(|mut a| {
+                    let ticket = a.mint_ticket(60, None, now_ns)?;
+                    let slug = a.register_slug(ticket.clone(), now_ns)?;
+                    Ok((ticket, slug))
+                });
+            match res {
+                Ok((ticket, slug)) => HttpResponse::json(
+                    200,
+                    json!({
+                        "ticket": ticket,
+                        "slug": slug,
+                        "handoff_path": format!("/r/{slug}"),
+                    }),
+                ),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/pair/claim") => {
+            #[derive(Deserialize)]
+            struct ClaimBody {
+                ticket: PairingTicket,
+                #[serde(default)]
+                expected_sas: Option<String>,
+            }
+            let parsed: Result<ClaimBody, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::PairingTicketRejected(format!("Invalid claim JSON: {e}")));
+            let res = parsed.and_then(|payload| {
+                let mut a = auth
+                    .lock()
+                    .map_err(|_| WebError::BadRequest("Auth lock poisoned.".to_owned()))?;
+                a.claim_ticket(
+                    &payload.ticket,
+                    &client_ip,
+                    payload.expected_sas.as_deref(),
+                    now_ns,
+                )
+            });
+            match res {
+                Ok(summary) => HttpResponse::json(200, json!(summary)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/policy/check") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            #[derive(Deserialize)]
+            struct ProbeBody {
+                action: String,
+                resource_id: String,
+                #[serde(default)]
+                autonomy: Option<String>,
+                #[serde(default)]
+                sandbox: Option<String>,
+                #[serde(default)]
+                tainted: bool,
+                #[serde(default)]
+                human_approved: bool,
+            }
+            let parsed: Result<ProbeBody, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid policy JSON: {e}")));
+            match parsed.and_then(|p| {
+                eval_cedar_probe(
+                    &p.action,
+                    &p.resource_id,
+                    parse_autonomy(p.autonomy.as_deref().unwrap_or("PairXp")),
+                    parse_sandbox(p.sandbox.as_deref().unwrap_or("Tier2OsSandbox")),
+                    cfg.egress,
+                    p.tainted,
+                    p.human_approved,
+                )
+            }) {
+                Ok(dec) => HttpResponse::json(200, json!(dec)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/logout") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let revoked = auth.lock().map(|mut a| a.logout(token)).unwrap_or(false);
+            HttpResponse::json(200, json!({ "revoked": revoked, "zeroized": revoked }))
+        }
+        _ => dispatch_dynamic(req, &client_ip, now_ns, cfg, auth),
+    }
+}
+
+fn dispatch_dynamic(
+    req: &HttpRequest,
+    client_ip: &str,
+    now_ns: i64,
+    cfg: &WebSecurityConfig,
+    auth: &Mutex<WebAuthState>,
+) -> HttpResponse {
+    if let Some(slug) = req.path.strip_prefix("/r/") {
+        if slug.is_empty() || slug.contains('/') {
+            return HttpResponse::err_html(
+                cfg.egress,
+                &WebError::PairingTicketRejected("Malformed pairing slug.".to_owned()),
+            );
+        }
+        return match req.method.as_str() {
+            "GET" => HttpResponse::html(200, render_slug_page(cfg.egress, slug)),
+            "POST" => {
+                let res = auth
+                    .lock()
+                    .map_err(|_| WebError::BadRequest("Auth lock poisoned.".to_owned()))
+                    .and_then(|mut a| a.claim_slug(slug, client_ip, now_ns));
+                match res {
+                    Ok(session) => {
+                        HttpResponse::html(200, render_workspace_page(cfg.egress, &session, None))
+                    }
+                    Err(err) => HttpResponse::err_html(cfg.egress, &err),
+                }
+            }
+            _ => HttpResponse::err_html(
+                cfg.egress,
+                &WebError::BadRequest("Method not allowed.".to_owned()),
+            ),
+        };
+    }
+
+    if let Some(rel) = req.path.strip_prefix("/assets/")
+        && req.method == "GET"
+    {
+        if let Some(root) = &cfg.root_dir {
+            match serve_confined_file(root, &format!("assets/{rel}")) {
+                Ok(bytes) => {
+                    return HttpResponse {
+                        status: 200,
+                        reason: "OK",
+                        content_type: guess_content_type(rel),
+                        headers: vec![
+                            ("X-Content-Type-Options", "nosniff".to_owned()),
+                            ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
+                        ],
+                        body: bytes,
+                    };
+                }
+                Err(err) => return HttpResponse::err_json(&err),
+            }
+        }
+        if rel.contains("..") {
+            return HttpResponse::err_json(&WebError::Forbidden(
+                "Path traversal rejected.".to_owned(),
+            ));
+        }
+    }
+
+    HttpResponse::err_json(&WebError::BadRequest(format!(
+        "Route not found: {} {}",
+        req.method, req.path
+    )))
+    .with_status(404)
+}
+
+trait WithStatus {
+    fn with_status(self, code: u16) -> Self;
+}
+
+impl WithStatus for HttpResponse {
+    fn with_status(mut self, code: u16) -> Self {
+        self.status = code;
+        self.reason = status_reason(code);
+        self
+    }
+}
+
+fn serve_confined_file(root: &Path, rel: &str) -> Result<Vec<u8>, WebError> {
+    if rel.contains('\0') || rel.contains('\\') || rel.starts_with('/') {
+        return Err(WebError::Forbidden("Invalid asset path.".to_owned()));
+    }
+    for segment in rel.split('/') {
+        if segment == ".." || segment.is_empty() {
+            return Err(WebError::Forbidden("Path traversal rejected.".to_owned()));
+        }
+    }
+    let canon_root = fs::canonicalize(root)
+        .map_err(|_| WebError::Forbidden("Static root directory unavailable.".to_owned()))?;
+    let target = canon_root.join(rel);
+    let canon_target = fs::canonicalize(&target)
+        .map_err(|_| WebError::Forbidden("Asset not found or inaccessible.".to_owned()))?;
+    if !canon_target.starts_with(&canon_root) || !canon_target.is_file() {
+        return Err(WebError::Forbidden(
+            "Asset escapes confined root directory.".to_owned(),
+        ));
+    }
+    Ok(fs::read(canon_target)?)
+}
+
+fn guess_content_type(rel: &str) -> &'static str {
+    if rel.ends_with(".css") {
+        "text/css; charset=utf-8"
+    } else if rel.ends_with(".svg") {
+        "image/svg+xml"
+    } else if rel.ends_with(".jpg") || rel.ends_with(".jpeg") {
+        "image/jpeg"
+    } else if rel.ends_with(".png") {
+        "image/png"
+    } else if rel.ends_with(".wasm") {
+        "application/wasm"
+    } else {
+        "application/octet-stream"
+    }
+}
+
+fn bearer_token(headers: &BTreeMap<String, String>) -> Option<&str> {
+    headers
+        .get("authorization")
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+}
+
+fn parse_form(body: &[u8]) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let text = String::from_utf8_lossy(body);
+    for pair in text.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            map.insert(url_decode(k), url_decode(v));
+        }
+    }
+    map
+}
+
+fn url_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'+' => {
+                out.push(b' ');
+                i += 1;
+            }
+            b'%' if i + 2 < bytes.len() => {
+                if let (Some(h), Some(l)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2])) {
+                    out.push((h << 4) | l);
+                    i += 3;
+                } else {
+                    out.push(b'%');
+                    i += 1;
+                }
+            }
+            b => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn parse_autonomy(raw: &str) -> AutonomyMode {
+    match raw {
+        "Manual" => AutonomyMode::Manual,
+        "SupervisedWave" => AutonomyMode::SupervisedWave,
+        "DarkFactory" => AutonomyMode::DarkFactory,
+        _ => AutonomyMode::PairXp,
+    }
+}
+
+fn parse_sandbox(raw: &str) -> SandboxTier {
+    match raw {
+        "Tier1MicroVm" => SandboxTier::Tier1MicroVm,
+        "Tier3WorktreeOnly" => SandboxTier::Tier3WorktreeOnly,
+        _ => SandboxTier::Tier2OsSandbox,
+    }
+}
+
+fn eval_cedar_probe(
+    action: &str,
+    resource_id: &str,
+    autonomy_mode: AutonomyMode,
+    sandbox_tier: SandboxTier,
+    egress_tier: EgressTier,
+    tainted: bool,
+    human_approved: bool,
+) -> Result<PolicyDecision, WebError> {
+    let engine = CedarPolicyEngine::new([0u8; 32]).map_err(|e| WebError::Policy(e.to_string()))?;
+    let resource_type = match action {
+        "ForcePush" => "Repo",
+        "EgressHttp" | "InjectSecret" => "Endpoint",
+        _ => "File",
+    };
+    let req = PolicyRequest {
+        principal_type: "Agent".to_owned(),
+        principal_id: "web-probe".to_owned(),
+        action: action.to_owned(),
+        resource_type: resource_type.to_owned(),
+        resource_id: resource_id.to_owned(),
+        context: PolicyContext {
+            session_id: SessionId([0u8; 16]),
+            agent_mode: AgentMode::Build,
+            autonomy_mode,
+            sandbox_tier,
+            egress_tier,
+            tainted_by_untrusted_read: tainted,
+            action_consumes_tainted_input: tainted,
+            target_is_pinned_llm_provider: false,
+            source_trust_rank: if tainted {
+                TrustRank::UntrustedExternal
+            } else {
+                TrustRank::ToolOutput
+            },
+            action_risk: match action {
+                "ReadFile" => ActionRisk::ReadOnly,
+                "ForcePush" | "InjectSecret" | "EgressHttp" => ActionRisk::ExternalMutation,
+                _ => ActionRisk::LocalStateWrite,
+            },
+            human_approved,
+            hardware_biometric_verified: false,
+            voice_confirmed: false,
+            has_verified_tier3_override: false,
+            pinned_allowlist_match: false,
+            room_shared: false,
+            scrubbed_clean: true,
+            surface_kind: SurfaceKind::Web,
+            peer_role: "Operator".to_owned(),
+            peer_verified: true,
+            peer_revoked: false,
+            target_url_scheme: None,
+            target_url_host: None,
+            target_url_path: None,
+            expected_source_digest: None,
+            declassification: None,
+        },
+    };
+    engine
+        .evaluate(&req, 0)
+        .map_err(|e| WebError::Policy(e.to_string()))
+}

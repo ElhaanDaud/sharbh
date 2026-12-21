@@ -203,6 +203,37 @@ enum Commands {
         max_rounds: Option<u32>,
         topic: Vec<String>,
     },
+    /// Serve the origin-isolated web workspace or mint a PairingTicket.
+    Web {
+        #[command(subcommand)]
+        action: WebAction,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum WebAction {
+    /// Start the origin-isolated loopback HTTP/1.1 workspace server (`srx-web`).
+    Serve {
+        #[arg(long, default_value = "127.0.0.1:8443")]
+        bind: String,
+        #[arg(long)]
+        root: Option<PathBuf>,
+        #[arg(long = "relay-url")]
+        relay_urls: Vec<String>,
+        #[arg(long, default_value = "AirgapLocal")]
+        egress: String,
+        #[arg(long)]
+        allow_remote: bool,
+    },
+    /// Mint a short-lived Ed25519-signed PairingTicket (`<= 120 s` TTL).
+    PairTicket {
+        #[arg(long, default_value_t = 60)]
+        ttl_secs: u64,
+        #[arg(long)]
+        relay_hint: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -589,6 +620,62 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         } => cmd_swarm_slash(
             "/map", state_dir, false, dry_run, json, epic, budget, max_rounds, &topic,
         ),
+        Commands::Web { action } => cmd_web(action).map(|()| ExitCode::SUCCESS),
+    }
+}
+
+fn cmd_web(action: WebAction) -> Result<(), String> {
+    match action {
+        WebAction::Serve {
+            bind,
+            root,
+            relay_urls,
+            egress,
+            allow_remote,
+        } => {
+            let egress_tier = parse_egress(&egress)?;
+            let cfg = srx_web::WebSecurityConfig {
+                bind: bind.clone(),
+                root_dir: root,
+                relay_urls,
+                egress: egress_tier,
+                allow_remote,
+            };
+            srx_web::validate_config(&cfg).map_err(|e| e.to_string())?;
+            let server = srx_web::WebServer::bind(cfg).map_err(|e| e.to_string())?;
+            let addr = server.local_addr();
+            println!(
+                "srx-web listening on http://{addr}/ (COOP/COEP, Document CSP connect-src 'self', egress={egress_tier:?})"
+            );
+            server.serve_forever().map_err(|e| e.to_string())
+        }
+        WebAction::PairTicket {
+            ttl_secs,
+            relay_hint,
+            json,
+        } => {
+            let mut auth = srx_web::WebAuthState::new();
+            let now = srx_web::system_now_ns();
+            let ticket = auth
+                .mint_ticket(ttl_secs, relay_hint, now)
+                .map_err(|e| e.to_string())?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&ticket).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("host_node_id: {}", auth.host_node_id_hex());
+                println!("expires_ns:   {}", ticket.expires_ns);
+                println!("surface:      {:?}", ticket.intended_surface);
+                println!("max_role:     {:?}", ticket.max_role);
+                println!(
+                    "ticket_json:  {}",
+                    serde_json::to_string(&ticket).map_err(|e| e.to_string())?
+                );
+            }
+            Ok(())
+        }
     }
 }
 

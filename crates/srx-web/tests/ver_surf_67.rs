@@ -1,0 +1,501 @@
+//! Integration tests for `VER-SURF-67` (`specs/surfaces.md` §6.8):
+//! Document vs. Worker CSP split, `COOP`/`COEP`, `PairingTicket` auth, SAS mismatch,
+//! `/r/<slug>` single-use handoff, camera abort (`SRX-WEB-E05`), live Cedar policy check,
+//! `ZeroizeOnDrop` logout revocation, and path-traversal confinement.
+
+use serde_json::Value;
+use srx_proto::EgressTier;
+use srx_web::{
+    DOCUMENT_CSP, MAX_PAIRING_PER_IP, WebAuthState, WebError, WebSecurityConfig, WebServer,
+    system_now_ns, validate_config,
+};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::thread;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+struct RawResp {
+    status: u16,
+    headers: BTreeMap<String, String>,
+    body: String,
+}
+
+fn send_http(
+    addr: std::net::SocketAddr,
+    method: &str,
+    path: &str,
+    extra_headers: &[(&str, &str)],
+    body: &str,
+) -> RawResp {
+    let mut stream = TcpStream::connect(addr).unwrap_or_else(|e| panic!("connect failed: {e}"));
+    let mut req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\nConnection: close\r\n",
+        body.len()
+    );
+    for (k, v) in extra_headers {
+        req.push_str(k);
+        req.push_str(": ");
+        req.push_str(v);
+        req.push_str("\r\n");
+    }
+    req.push_str("\r\n");
+    req.push_str(body);
+    stream
+        .write_all(req.as_bytes())
+        .unwrap_or_else(|e| panic!("write failed: {e}"));
+    let mut raw = String::new();
+    stream
+        .read_to_string(&mut raw)
+        .unwrap_or_else(|e| panic!("read failed: {e}"));
+    let (head, body_part) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+    let mut lines = head.lines();
+    let status_line = lines.next().unwrap_or("HTTP/1.1 0");
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(0);
+    let mut headers = BTreeMap::new();
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_owned());
+        }
+    }
+    RawResp {
+        status,
+        headers,
+        body: body_part.to_owned(),
+    }
+}
+
+fn spawn_one_shot(server: std::sync::Arc<WebServer>) -> thread::JoinHandle<()> {
+    thread::spawn(move || {
+        let _ = server.serve_once();
+    })
+}
+
+fn url_encode(raw: &str) -> String {
+    let mut out = String::new();
+    for b in raw.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+#[test]
+fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
+    let cfg = WebSecurityConfig {
+        bind: "127.0.0.1:0".to_owned(),
+        root_dir: None,
+        relay_urls: vec!["https://relay.sharbh.dev".to_owned()],
+        egress: EgressTier::InternetRelay,
+        allow_remote: false,
+    };
+    let server =
+        std::sync::Arc::new(WebServer::bind(cfg).unwrap_or_else(|e| panic!("bind failed: {e}")));
+    let addr = server.local_addr();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let doc = send_http(addr, "GET", "/", &[], "");
+    let _ = h.join();
+
+    assert_eq!(doc.status, 200);
+    assert_eq!(
+        doc.headers
+            .get("cross-origin-opener-policy")
+            .map(String::as_str),
+        Some("same-origin")
+    );
+    assert_eq!(
+        doc.headers
+            .get("cross-origin-embedder-policy")
+            .map(String::as_str),
+        Some("require-corp")
+    );
+    assert_eq!(
+        doc.headers.get("x-frame-options").map(String::as_str),
+        Some("DENY")
+    );
+    assert_eq!(
+        doc.headers.get("permissions-policy").map(String::as_str),
+        Some("camera=(self), microphone=(), geolocation=()")
+    );
+    assert_eq!(
+        doc.headers
+            .get("content-security-policy")
+            .map(String::as_str),
+        Some(DOCUMENT_CSP)
+    );
+    assert!(!doc.headers.contains_key("set-cookie"));
+    assert!(!doc.body.to_ascii_lowercase().contains("<script"));
+    assert!(!doc.body.to_ascii_lowercase().contains("style=\""));
+
+    let h2 = spawn_one_shot(std::sync::Arc::clone(&server));
+    let wrk = send_http(addr, "GET", "/worker", &[], "");
+    let _ = h2.join();
+    assert_eq!(wrk.status, 200);
+    let wcsp = wrk
+        .headers
+        .get("content-security-policy")
+        .cloned()
+        .unwrap_or_default();
+    assert!(wcsp.contains("connect-src 'self' https://relay.sharbh.dev"));
+
+    // AirgapLocal rejects any external relay URL (SRX-WEB-E03).
+    let airgap_bad = WebSecurityConfig {
+        bind: "127.0.0.1:0".to_owned(),
+        root_dir: None,
+        relay_urls: vec!["https://relay.sharbh.dev".to_owned()],
+        egress: EgressTier::AirgapLocal,
+        allow_remote: false,
+    };
+    let err = validate_config(&airgap_bad).err();
+    assert_eq!(err.as_ref().map(WebError::code), Some("SRX-WEB-E03"));
+
+    // Wildcard and insecure http:// relay URLs fail closed (SRX-WEB-E03).
+    for bad in [
+        "http://relay.sharbh.dev",
+        "https://*.sharbh.dev",
+        "https://a.dev; script-src *",
+    ] {
+        let cfg_bad = WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            root_dir: None,
+            relay_urls: vec![bad.to_owned()],
+            egress: EgressTier::InternetRelay,
+            allow_remote: false,
+        };
+        assert_eq!(
+            validate_config(&cfg_bad).err().as_ref().map(WebError::code),
+            Some("SRX-WEB-E03"),
+            "expected SRX-WEB-E03 for {bad}"
+        );
+    }
+
+    // Remote bind requires explicit --allow-remote.
+    let remote_refused = WebSecurityConfig {
+        bind: "0.0.0.0:8443".to_owned(),
+        root_dir: None,
+        relay_urls: Vec::new(),
+        egress: EgressTier::AirgapLocal,
+        allow_remote: false,
+    };
+    assert!(validate_config(&remote_refused).is_err());
+}
+
+#[test]
+fn ver_surf_67_pairing_ticket_ttl_replay_tamper_sas_slug_and_camera() {
+    let mut auth = WebAuthState::new();
+    let now = system_now_ns();
+
+    // TTL > 120s rejected (SRX-WEB-E02).
+    assert_eq!(
+        auth.mint_ticket(121, None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code),
+        Some("SRX-WEB-E02")
+    );
+
+    // Valid ticket claims once and rejects replay.
+    let ticket = auth
+        .mint_ticket(60, None, now)
+        .unwrap_or_else(|e| panic!("mint failed: {e}"));
+    let summary = auth
+        .claim_ticket(&ticket, "127.0.0.1", None, now)
+        .unwrap_or_else(|e| panic!("claim failed: {e}"));
+    assert_eq!(summary.sas_code.len(), 7);
+    assert!(summary.sas_code.contains('-'));
+    assert_eq!(
+        auth.claim_ticket(&ticket, "127.0.0.1", None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code),
+        Some("SRX-WEB-E02")
+    );
+
+    // Expired ticket rejected.
+    let exp_ticket = auth
+        .mint_ticket(10, None, now - 20_000_000_000)
+        .unwrap_or_else(|e| panic!("mint failed: {e}"));
+    assert_eq!(
+        auth.claim_ticket(&exp_ticket, "127.0.0.1", None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code),
+        Some("SRX-WEB-E02")
+    );
+
+    // Tampered signature rejected.
+    let mut bad_sig = auth
+        .mint_ticket(60, None, now)
+        .unwrap_or_else(|e| panic!("mint failed: {e}"));
+    bad_sig.host_sig[0] ^= 0xFF;
+    assert_eq!(
+        auth.claim_ticket(&bad_sig, "127.0.0.1", None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code),
+        Some("SRX-WEB-E02")
+    );
+
+    // Mismatched SAS fails closed (SRX-WEB-E04).
+    let sas_ticket = auth
+        .mint_ticket(60, None, now)
+        .unwrap_or_else(|e| panic!("mint failed: {e}"));
+    assert_eq!(
+        auth.claim_ticket(&sas_ticket, "127.0.0.1", Some("000-000"), now)
+            .err()
+            .as_ref()
+            .map(WebError::code),
+        Some("SRX-WEB-E04")
+    );
+
+    // Single-use /r/<slug>.
+    let slug_ticket = auth
+        .mint_ticket(60, None, now)
+        .unwrap_or_else(|e| panic!("mint failed: {e}"));
+    let slug = auth
+        .register_slug(slug_ticket, now)
+        .unwrap_or_else(|e| panic!("register_slug failed: {e}"));
+    assert!(auth.claim_slug(&slug, "127.0.0.1", now).is_ok());
+    assert_eq!(
+        auth.claim_slug(&slug, "127.0.0.1", now)
+            .err()
+            .as_ref()
+            .map(WebError::code),
+        Some("SRX-WEB-E02")
+    );
+
+    // Camera abort returns SRX-WEB-E05.
+    assert_eq!(
+        WebAuthState::handle_camera_abort("denied").code(),
+        "SRX-WEB-E05"
+    );
+
+    // Per-IP rate limit overflow returns SRX-WEB-E02.
+    let mut rl_auth = WebAuthState::new();
+    for _ in 0..MAX_PAIRING_PER_IP {
+        let t = rl_auth
+            .mint_ticket(60, None, now)
+            .unwrap_or_else(|e| panic!("mint failed: {e}"));
+        let _ = rl_auth.claim_ticket(&t, "10.0.0.9", None, now);
+    }
+    let overflow = rl_auth
+        .mint_ticket(60, None, now)
+        .unwrap_or_else(|e| panic!("mint failed: {e}"));
+    assert_eq!(
+        rl_auth
+            .claim_ticket(&overflow, "10.0.0.9", None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code),
+        Some("SRX-WEB-E02")
+    );
+}
+
+#[test]
+fn ver_surf_67_live_cedar_policy_and_logout_zeroization() {
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    // Unauthenticated policy probe returns 401.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let unauth = send_http(
+        addr,
+        "POST",
+        "/api/v1/policy/check",
+        &[("Content-Type", "application/json")],
+        r#"{"action":"ReadFile","resource_id":"src/lib.rs"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(unauth.status, 401);
+
+    // Mint + claim over JSON API.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let minted = send_http(addr, "POST", "/api/v1/pair/mint", &[], "");
+    let _ = h.join();
+    assert_eq!(minted.status, 200);
+    let mint_val: Value =
+        serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("bad mint json: {e}"));
+    let claim_payload = serde_json::json!({ "ticket": mint_val["ticket"] }).to_string();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let claimed = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &claim_payload,
+    );
+    let _ = h.join();
+    assert_eq!(claimed.status, 200);
+    assert!(!claimed.headers.contains_key("set-cookie"));
+    let claim_val: Value =
+        serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("bad claim json: {e}"));
+    let tok = claim_val["session_token"].as_str().unwrap_or("").to_owned();
+    assert!(!tok.is_empty());
+    let bearer = format!("Bearer {tok}");
+
+    // Protected ForcePush must NOT be permitted without approval.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let denied = send_http(
+        addr,
+        "POST",
+        "/api/v1/policy/check",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"action":"ForcePush","resource_id":"origin/main"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(denied.status, 200);
+    let dval: Value =
+        serde_json::from_str(&denied.body).unwrap_or_else(|e| panic!("bad decision json: {e}"));
+    assert_eq!(dval["cedar_forbid"], true);
+
+    // Safe ReadFile is permitted.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let allowed = send_http(
+        addr,
+        "POST",
+        "/api/v1/policy/check",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"action":"ReadFile","resource_id":"src/lib.rs"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(allowed.status, 200);
+    let aval: Value =
+        serde_json::from_str(&allowed.body).unwrap_or_else(|e| panic!("bad decision json: {e}"));
+    assert_eq!(aval["cedar_allow"], true);
+
+    // Logout revokes and zeroizes session key.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let out = send_http(
+        addr,
+        "POST",
+        "/api/v1/logout",
+        &[("Authorization", &bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(out.status, 200);
+    let oval: Value =
+        serde_json::from_str(&out.body).unwrap_or_else(|e| panic!("bad logout json: {e}"));
+    assert_eq!(oval["revoked"], true);
+    assert_eq!(oval["zeroized"], true);
+
+    // Reusing revoked token fails 401.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let after = send_http(
+        addr,
+        "POST",
+        "/api/v1/policy/check",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"action":"ReadFile","resource_id":"src/lib.rs"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(after.status, 401);
+}
+
+#[test]
+fn ver_surf_67_path_traversal_and_html_form_flow() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!("srx-web-root-{nanos}"));
+    let _ = fs::create_dir_all(tmp.join("assets"));
+    fs::write(tmp.join("assets/ok.css"), "body{}").unwrap_or_else(|e| panic!("write failed: {e}"));
+
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            root_dir: Some(tmp.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let trav = send_http(addr, "GET", "/assets/../../etc/passwd", &[], "");
+    let _ = h.join();
+    assert_eq!(trav.status, 403);
+
+    // HTML form loopback pair -> live Cedar probe -> logout.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let paired = send_http(addr, "POST", "/pair/local", &[], "");
+    let _ = h.join();
+    assert_eq!(paired.status, 200);
+    assert!(paired.body.contains("Session Active"));
+    assert!(paired.body.contains("SAS:"));
+    assert!(!paired.body.to_ascii_lowercase().contains("<script"));
+    assert!(!paired.body.to_ascii_lowercase().contains("style=\""));
+
+    let marker = "name=\"session_token\" value=\"";
+    let start = paired
+        .body
+        .find(marker)
+        .map(|i| i + marker.len())
+        .unwrap_or_else(|| panic!("missing hidden session_token input"));
+    let end = paired.body[start..]
+        .find('"')
+        .map(|i| start + i)
+        .unwrap_or(start);
+    let token = &paired.body[start..end];
+
+    let form_body = format!(
+        "session_token={}&action=ForcePush&resource_id=origin%2Fmain&autonomy=PairXp&sandbox=Tier2OsSandbox",
+        url_encode(token)
+    );
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let probe = send_http(
+        addr,
+        "POST",
+        "/workspace/policy",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &form_body,
+    );
+    let _ = h.join();
+    assert_eq!(probe.status, 200);
+    assert!(probe.body.contains("FORBID"));
+
+    let logout_body = format!("session_token={}", url_encode(token));
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let out = send_http(
+        addr,
+        "POST",
+        "/logout",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &logout_body,
+    );
+    let _ = h.join();
+    assert_eq!(out.status, 200);
+    assert!(
+        out.body
+            .contains("Session revoked and ephemeral key zeroized.")
+    );
+
+    let _ = fs::remove_dir_all(&tmp);
+}

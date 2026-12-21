@@ -31,6 +31,7 @@ members = [
     "crates/srx-index-sys",
     "crates/srx-onnx",
     "crates/srx-index",
+    "crates/srx-web",
 ]
 exclude = [
     "crates/srx-docgen",
@@ -89,6 +90,7 @@ srx-verify = { path = "crates/srx-verify", version = "0.1.0-alpha.2" }
 srx-oracle = { path = "crates/srx-oracle", version = "0.1.0-alpha.2" }
 srx-index-sys = { path = "crates/srx-index-sys", version = "0.1.0-alpha.2" }
 srx-onnx = { path = "crates/srx-onnx", version = "0.1.0-alpha.2" }
+srx-web = { path = "crates/srx-web", version = "0.1.0-alpha.2" }
 async-trait = "0.1"
 bytes = "1"
 hyper = { version = "1.6", default-features = false, features = ["client", "http1"] }

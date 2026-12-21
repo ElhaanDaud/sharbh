@@ -3,7 +3,7 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-21
 * **Version:** `0.1.0-alpha.2`
-* **Status:** Implemented (Phases 0–2B signed release pipeline live; v0.2.0 srx-kit SVGs and Phase 3 v0.3.0 app.sharbh.dev staged)
+* **Status:** Implemented (Phases 0–2B static surfaces & Trinity Theme Studio live; Phase 3 `srx-web` loopback workspace & `VER-SURF-67` landed)
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI and Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Brand System](./brand.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Collab and Relay Spec](../specs/collab.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
 
@@ -37,7 +37,7 @@ This document specifies the **Sharbh Unified Web Platform** across three separat
 | **Phase 1** | Separate GitHub Pages, Pure-HTML/CSS Website, Persona Tracks, Drills, and CI (`0.1.0-alpha.1`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Flat standalone `crates/srx-site` (`--target gh-pages` and `--target website`), `crates/srx-xtask/**`, `.github/workflows/pages.yml`, `.github/workflows/website.yml`, parallel `docs.yml` job, `.nojekyll`, Cloudflare `_headers`, pure-CSS tool filter and `24` facet permalinks, `/learn/` tracks, four pure-HTML/CSS `/learn/play/*` drills, `/llms.txt`, and static dark/light topology SVGs. |
 | **Phase 2A** | Complete Persona Handbooks, Full Corpus, and Motion Craft (`0.1.0-alpha.2`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Four persona handbooks (`learn/{intern,developer,architect,manager}.md`) registered in `srx-docgen` `HEADER_DIRS`, `--mode full` (`/audit/<slug>/` dossiers, normative-only `/llms-full.txt`, `/rss.xml` from `CHANGELOG.md`), pure-Rust syntax highlighting + Mermaid flowchart SVG compiler, Black Titanium & Brushed Champagne theme tokens from `brand/tokens.toml`, scroll-driven cinema, and four bespoke interactive consoles (`0 B JS`, `0 B WASM`). |
 | **Phase 2B** | Signed Release Hub and Sugiyama DAG Compiler (`v0.1.0–v0.2.0`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Checked-in `.srx/allowed_signers`, `releases/v<VERSION>.json` and `release-v<VERSION>.json` emission in `srx-xtask`, `SSHSIG` verification in `.github/workflows/website.yml`, and pure-Rust Sugiyama layered DAG Mermaid compiler (`VER-SURF-60` sanitizer + CI zero-overlap tests) in `crates/srx-site/src/diagrams.rs`. |
-| **Phase 3** | Origin-Isolated Web Workspace and Live Kernel Labs (`v0.3.0`) | `app.sharbh.dev` + local `srx web serve` | Origin handoff from `sharbh.dev` to `app.sharbh.dev` governed by [renderer.md](./renderer.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/collab.md](../specs/collab.md). |
+| **Phase 3** | Origin-Isolated Web Workspace and Live Kernel Labs (`v0.3.0`) | `app.sharbh.dev` + local `srx web serve` | `crates/srx-web` pure-Rust loopback workspace (`srx web serve`, `srx web pair-ticket`, `COOP`/`COEP`, Document vs. Worker CSP split, `PairingTicket` auth, `ZeroizeOnDrop` sessions, live Cedar evaluator, `VER-SURF-67`) governed by [renderer.md](./renderer.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/collab.md](../specs/collab.md). |
 
 ---
 

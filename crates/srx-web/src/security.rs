@@ -1,0 +1,506 @@
+//! Security policy, CSP split, `PairingTicket` auth, SAS codes, and `ZeroizeOnDrop` sessions.
+
+use crate::error::WebError;
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use srx_kit::WebGpuFailoverState;
+use srx_proto::{EgressTier, PairingTicket, PeerRole, SurfaceKind};
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
+/// Maximum `PairingTicket` and `/r/<slug>` TTL (`120 s` per `INV-SURF-07`).
+pub const MAX_PAIRING_TTL_NS: i64 = 120 * 1_000_000_000;
+/// Maximum active web session duration (`8 h`).
+pub const MAX_SESSION_TTL_NS: i64 = 8 * 3600 * 1_000_000_000;
+/// Rate-limit window for pairing claims (`60 s`).
+pub const RATE_WINDOW_NS: i64 = 60 * 1_000_000_000;
+/// Maximum pairing claim attempts per client IP per rate window.
+pub const MAX_PAIRING_PER_IP: u32 = 16;
+/// Maximum pending opaque `/r/<slug>` entries held in memory.
+pub const MAX_SLUG_ENTRIES: usize = 256;
+/// Normative Document CSP (`connect-src 'self'`; zero remote hosts).
+pub const DOCUMENT_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+
+static ENTROPY_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Runtime configuration for `srx web serve` and `app.sharbh.dev`.
+#[derive(Debug, Clone)]
+pub struct WebSecurityConfig {
+    pub bind: String,
+    pub root_dir: Option<PathBuf>,
+    pub relay_urls: Vec<String>,
+    pub egress: EgressTier,
+    pub allow_remote: bool,
+}
+
+impl Default for WebSecurityConfig {
+    fn default() -> Self {
+        Self {
+            bind: "127.0.0.1:8443".to_owned(),
+            root_dir: None,
+            relay_urls: Vec::new(),
+            egress: EgressTier::AirgapLocal,
+            allow_remote: false,
+        }
+    }
+}
+
+/// Returns `true` when `bind` targets a loopback address (`127.0.0.1`, `::1`, or `localhost`).
+pub fn is_loopback_bind(bind: &str) -> bool {
+    if let Ok(addr) = bind.parse::<SocketAddr>() {
+        return addr.ip().is_loopback();
+    }
+    if let Some((host, _)) = bind.rsplit_once(':') {
+        let bare = host.trim_matches(['[', ']']);
+        return bare.eq_ignore_ascii_case("localhost") || bare == "127.0.0.1" || bare == "::1";
+    }
+    false
+}
+
+/// Validates a single Worker relay URL against `AirgapLocal` closure and CSP injection rules.
+pub fn validate_relay_url(raw: &str, egress: EgressTier) -> Result<String, WebError> {
+    if egress == EgressTier::AirgapLocal {
+        return Err(WebError::RelayConnectBlocked(
+            "AirgapLocal egress forbids all external relay URLs.".to_owned(),
+        ));
+    }
+    let url = raw.trim();
+    if url.is_empty() {
+        return Err(WebError::RelayConnectBlocked(
+            "Relay URL must not be empty.".to_owned(),
+        ));
+    }
+    if url.contains('*')
+        || url.contains(';')
+        || url.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(WebError::RelayConnectBlocked(format!(
+            "Relay URL '{url}' contains forbidden wildcard, whitespace, or delimiter."
+        )));
+    }
+    let is_secure = url.starts_with("https://") || url.starts_with("wss://");
+    if !is_secure {
+        return Err(WebError::RelayConnectBlocked(format!(
+            "Relay URL '{url}' must use https:// or wss:// scheme."
+        )));
+    }
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("wss://"))
+        .unwrap_or("");
+    let host_part = rest.split('/').next().unwrap_or("");
+    if host_part.is_empty() || host_part.contains('@') {
+        return Err(WebError::RelayConnectBlocked(format!(
+            "Relay URL '{url}' has an invalid authority."
+        )));
+    }
+    Ok(url.to_owned())
+}
+
+/// Validates the complete server configuration fail-closed before binding sockets.
+pub fn validate_config(cfg: &WebSecurityConfig) -> Result<(), WebError> {
+    if !is_loopback_bind(&cfg.bind) && !cfg.allow_remote {
+        return Err(WebError::Forbidden(format!(
+            "Refusing non-loopback bind '{}' without --allow-remote.",
+            cfg.bind
+        )));
+    }
+    for url in &cfg.relay_urls {
+        let _ = validate_relay_url(url, cfg.egress)?;
+    }
+    Ok(())
+}
+
+/// Returns the normative HTTP response headers for top-level HTML documents (`specs/surfaces.md` §6.8).
+pub fn document_headers() -> Vec<(&'static str, String)> {
+    vec![
+        ("Cross-Origin-Opener-Policy", "same-origin".to_owned()),
+        ("Cross-Origin-Embedder-Policy", "require-corp".to_owned()),
+        ("X-Frame-Options", "DENY".to_owned()),
+        ("X-Content-Type-Options", "nosniff".to_owned()),
+        ("Referrer-Policy", "no-referrer".to_owned()),
+        (
+            "Permissions-Policy",
+            "camera=(self), microphone=(), geolocation=()".to_owned(),
+        ),
+        ("Cache-Control", "no-store".to_owned()),
+        ("Content-Security-Policy", DOCUMENT_CSP.to_owned()),
+    ]
+}
+
+/// Returns the HTTP response headers for the Dedicated Worker script (`VER-SURF-67`).
+///
+/// Only the Worker response header extends `connect-src` with operator-pinned relay URLs.
+pub fn worker_headers(cfg: &WebSecurityConfig) -> Result<Vec<(&'static str, String)>, WebError> {
+    let mut connect = String::from("'self'");
+    for raw in &cfg.relay_urls {
+        let safe = validate_relay_url(raw, cfg.egress)?;
+        connect.push(' ');
+        connect.push_str(&safe);
+    }
+    let csp =
+        format!("default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src {connect}");
+    Ok(vec![
+        ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
+        ("X-Content-Type-Options", "nosniff".to_owned()),
+        ("Cache-Control", "no-store".to_owned()),
+        ("Content-Security-Policy", csp),
+    ])
+}
+
+/// Canonical signing payload for a [`PairingTicket`] (matches `crates/srx-relay/src/push.rs`).
+pub fn pairing_ticket_signing_bytes(ticket: &PairingTicket) -> Vec<u8> {
+    let mut out = Vec::with_capacity(11 + 16 + 32 + 1 + 1 + 32 + 8 + 16);
+    out.extend_from_slice(b"srx.pair.v1");
+    out.extend_from_slice(&ticket.ticket_id);
+    out.extend_from_slice(&ticket.host_node_id);
+    out.push(ticket.intended_surface as u8);
+    out.push(ticket.max_role as u8);
+    push_opt_str(&mut out, ticket.lan_hint.as_deref());
+    push_opt_str(&mut out, ticket.relay_hint.as_deref());
+    out.extend_from_slice(&ticket.nonce);
+    out.extend_from_slice(&ticket.expires_ns.to_le_bytes());
+    out
+}
+
+fn push_opt_str(out: &mut Vec<u8>, value: Option<&str>) {
+    match value {
+        None => out.push(0),
+        Some(s) => {
+            let bytes = s.as_bytes();
+            out.push(1);
+            out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+            out.extend_from_slice(bytes);
+        }
+    }
+}
+
+/// Returns a deterministic 6-digit visual SAS verification code (`"NNN-NNN"`).
+pub fn compute_sas_code(ticket: &PairingTicket, session_salt: &[u8; 32]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.sas.v1");
+    hasher.update(ticket.host_node_id);
+    hasher.update(ticket.nonce);
+    hasher.update(session_salt);
+    let digest = hasher.finalize();
+    let num = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]) % 1_000_000;
+    format!("{:03}-{:03}", num / 1_000, num % 1_000)
+}
+
+/// Derives fresh 32-byte key material from monotonic sequence, clock, and label.
+pub fn derive_ephemeral_bytes(label: &[u8], counter: u64) -> [u8; 32] {
+    let now = system_now_ns();
+    let seq = ENTROPY_SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.web.entropy.v1");
+    hasher.update(label);
+    hasher.update(now.to_le_bytes());
+    hasher.update(seq.to_le_bytes());
+    hasher.update(counter.to_le_bytes());
+    hasher.update(std::process::id().to_le_bytes());
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+/// Mints a short-lived Ed25519-signed [`PairingTicket`] (`1..=120 s` TTL).
+pub fn mint_signed_ticket(
+    signing_key: &SigningKey,
+    ttl_secs: u64,
+    now_ns: i64,
+    relay_hint: Option<String>,
+    seed_counter: u64,
+) -> Result<PairingTicket, WebError> {
+    if ttl_secs == 0 || ttl_secs > 120 {
+        return Err(WebError::PairingTicketRejected(
+            "TTL must be between 1 and 120 seconds.".to_owned(),
+        ));
+    }
+    let tid_full = derive_ephemeral_bytes(b"ticket_id", seed_counter);
+    let mut ticket_id = [0u8; 16];
+    ticket_id.copy_from_slice(&tid_full[..16]);
+    let nonce = derive_ephemeral_bytes(b"nonce", seed_counter);
+    let mut ticket = PairingTicket {
+        ticket_id,
+        host_node_id: signing_key.verifying_key().to_bytes(),
+        intended_surface: SurfaceKind::Web,
+        max_role: PeerRole::Operator,
+        lan_hint: Some("127.0.0.1".to_owned()),
+        relay_hint,
+        nonce,
+        expires_ns: now_ns.saturating_add((ttl_secs as i64).saturating_mul(1_000_000_000)),
+        host_sig: [0u8; 64],
+    };
+    let msg = pairing_ticket_signing_bytes(&ticket);
+    ticket.host_sig = signing_key.sign(&msg).to_bytes();
+    Ok(ticket)
+}
+
+/// Ephemeral in-memory session key zeroized immediately on drop (`ZeroizeOnDrop`).
+#[derive(Zeroize, ZeroizeOnDrop)]
+pub struct WebSessionKey(pub [u8; 32]);
+
+/// In-memory authenticated web session (never stored in cookies or Web Storage).
+pub struct WebSession {
+    pub token_hex: String,
+    pub sas_code: String,
+    pub role: PeerRole,
+    pub created_ns: i64,
+    pub expires_ns: i64,
+    pub key: WebSessionKey,
+    pub gpu_state: WebGpuFailoverState,
+    pub theme_family: String,
+}
+
+/// Safe public summary returned after successful pairing.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WebSessionSummary {
+    pub session_token: String,
+    pub sas_code: String,
+    pub role: String,
+    pub expires_ns: i64,
+    pub gpu_backend: String,
+    pub theme_family: String,
+}
+
+impl From<&WebSession> for WebSessionSummary {
+    fn from(s: &WebSession) -> Self {
+        Self {
+            session_token: s.token_hex.clone(),
+            sas_code: s.sas_code.clone(),
+            role: format!("{:?}", s.role),
+            expires_ns: s.expires_ns,
+            gpu_backend: format!("{:?}", s.gpu_state.backend),
+            theme_family: s.theme_family.clone(),
+        }
+    }
+}
+
+/// Stateful single-use ticket, slug, rate-limit, and session registry.
+pub struct WebAuthState {
+    host_key: SigningKey,
+    used_nonces: BTreeSet<[u8; 32]>,
+    ip_attempts: BTreeMap<String, (i64, u32)>,
+    slugs: BTreeMap<String, (PairingTicket, i64)>,
+    sessions: BTreeMap<String, WebSession>,
+    counter: u64,
+}
+
+impl Default for WebAuthState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WebAuthState {
+    /// Creates a new auth state with an ephemeral Ed25519 host key.
+    pub fn new() -> Self {
+        let seed = derive_ephemeral_bytes(b"host_key", 0);
+        Self {
+            host_key: SigningKey::from_bytes(&seed),
+            used_nonces: BTreeSet::new(),
+            ip_attempts: BTreeMap::new(),
+            slugs: BTreeMap::new(),
+            sessions: BTreeMap::new(),
+            counter: 1,
+        }
+    }
+
+    /// Returns the hex-encoded host Ed25519 public key.
+    pub fn host_node_id_hex(&self) -> String {
+        hex_encode(&self.host_key.verifying_key().to_bytes())
+    }
+
+    /// Mints a short-lived signed [`PairingTicket`] owned by this host.
+    pub fn mint_ticket(
+        &mut self,
+        ttl_secs: u64,
+        relay_hint: Option<String>,
+        now_ns: i64,
+    ) -> Result<PairingTicket, WebError> {
+        self.counter = self.counter.wrapping_add(1);
+        mint_signed_ticket(&self.host_key, ttl_secs, now_ns, relay_hint, self.counter)
+    }
+
+    /// Registers an opaque single-use `/r/<slug>` handoff token (`<= 120 s` TTL).
+    pub fn register_slug(
+        &mut self,
+        ticket: PairingTicket,
+        now_ns: i64,
+    ) -> Result<String, WebError> {
+        self.slugs.retain(|_, (_, exp)| *exp > now_ns);
+        if ticket.expires_ns <= now_ns
+            || ticket.expires_ns.saturating_sub(now_ns) > MAX_PAIRING_TTL_NS
+        {
+            return Err(WebError::PairingTicketRejected(
+                "Slug TTL must be positive and at most 120 seconds.".to_owned(),
+            ));
+        }
+        if self.slugs.len() >= MAX_SLUG_ENTRIES {
+            return Err(WebError::PairingTicketRejected(
+                "Pending pairing slug capacity reached.".to_owned(),
+            ));
+        }
+        self.counter = self.counter.wrapping_add(1);
+        let raw = derive_ephemeral_bytes(b"slug", self.counter);
+        let slug = hex_encode(&raw[..12]);
+        let exp = ticket.expires_ns;
+        self.slugs.insert(slug.clone(), (ticket, exp));
+        Ok(slug)
+    }
+
+    /// Consumes a `/r/<slug>` entry once and verifies the underlying ticket.
+    pub fn claim_slug(
+        &mut self,
+        slug: &str,
+        client_ip: &str,
+        now_ns: i64,
+    ) -> Result<WebSessionSummary, WebError> {
+        self.check_rate_limit(client_ip, now_ns)?;
+        let Some((ticket, exp)) = self.slugs.remove(slug) else {
+            return Err(WebError::PairingTicketRejected(
+                "Unknown or already used pairing slug.".to_owned(),
+            ));
+        };
+        if exp <= now_ns {
+            return Err(WebError::PairingTicketRejected(
+                "Pairing slug expired.".to_owned(),
+            ));
+        }
+        self.claim_ticket_inner(&ticket, None, now_ns)
+    }
+
+    /// Validates a signed [`PairingTicket`] (`<= 120 s` TTL, rate limit, single-use nonce, SAS).
+    pub fn claim_ticket(
+        &mut self,
+        ticket: &PairingTicket,
+        client_ip: &str,
+        expected_sas: Option<&str>,
+        now_ns: i64,
+    ) -> Result<WebSessionSummary, WebError> {
+        self.check_rate_limit(client_ip, now_ns)?;
+        self.claim_ticket_inner(ticket, expected_sas, now_ns)
+    }
+
+    fn claim_ticket_inner(
+        &mut self,
+        ticket: &PairingTicket,
+        expected_sas: Option<&str>,
+        now_ns: i64,
+    ) -> Result<WebSessionSummary, WebError> {
+        if ticket.expires_ns <= now_ns
+            || ticket.expires_ns.saturating_sub(now_ns) > MAX_PAIRING_TTL_NS
+        {
+            return Err(WebError::PairingTicketRejected(
+                "Ticket expired or TTL exceeds 120 seconds.".to_owned(),
+            ));
+        }
+        let pk = VerifyingKey::from_bytes(&ticket.host_node_id)
+            .map_err(|_| WebError::PairingTicketRejected("Invalid host public key.".to_owned()))?;
+        let sig = Signature::from_bytes(&ticket.host_sig);
+        let msg = pairing_ticket_signing_bytes(ticket);
+        pk.verify(&msg, &sig)
+            .map_err(|_| WebError::PairingTicketRejected("Invalid host signature.".to_owned()))?;
+
+        if !self.used_nonces.insert(ticket.nonce) {
+            return Err(WebError::PairingTicketRejected(
+                "Ticket nonce was already used.".to_owned(),
+            ));
+        }
+
+        self.counter = self.counter.wrapping_add(1);
+        let salt = derive_ephemeral_bytes(b"sas_salt", self.counter);
+        let sas_code = compute_sas_code(ticket, &salt);
+        if let Some(expected) = expected_sas.map(str::trim).filter(|s| !s.is_empty())
+            && expected != sas_code
+        {
+            return Err(WebError::InnerE2eeHandshakeFailed(
+                "SAS verification code mismatch.".to_owned(),
+            ));
+        }
+
+        let token_bytes = derive_ephemeral_bytes(b"session_token", self.counter);
+        let token_hex = hex_encode(&token_bytes);
+        let key_bytes = derive_ephemeral_bytes(b"session_key", self.counter);
+        let session = WebSession {
+            token_hex: token_hex.clone(),
+            sas_code,
+            role: ticket.max_role,
+            created_ns: now_ns,
+            expires_ns: now_ns.saturating_add(MAX_SESSION_TTL_NS),
+            key: WebSessionKey(key_bytes),
+            gpu_state: WebGpuFailoverState::new(false),
+            theme_family: "sharbh".to_owned(),
+        };
+        let summary = WebSessionSummary::from(&session);
+        self.sessions.insert(token_hex, session);
+        Ok(summary)
+    }
+
+    /// Returns a session summary when `token` is active and unexpired.
+    pub fn get_session(&mut self, token: &str, now_ns: i64) -> Option<WebSessionSummary> {
+        let expired = self
+            .sessions
+            .get(token)
+            .is_some_and(|s| s.expires_ns <= now_ns);
+        if expired {
+            let _ = self.sessions.remove(token);
+            return None;
+        }
+        self.sessions.get(token).map(WebSessionSummary::from)
+    }
+
+    /// Removes and drops an active session, zeroizing [`WebSessionKey`] via `ZeroizeOnDrop`.
+    pub fn logout(&mut self, token: &str) -> bool {
+        self.sessions.remove(token).is_some()
+    }
+
+    /// Reports a QR camera abort (`SRX-WEB-E05`) instructing manual paste fallback.
+    pub fn handle_camera_abort(reason: &str) -> WebError {
+        WebError::CameraAccessAborted(reason.to_owned())
+    }
+
+    fn check_rate_limit(&mut self, client_ip: &str, now_ns: i64) -> Result<(), WebError> {
+        self.ip_attempts
+            .retain(|_, (start, _)| now_ns.saturating_sub(*start) < RATE_WINDOW_NS);
+        let entry = self
+            .ip_attempts
+            .entry(client_ip.to_owned())
+            .or_insert((now_ns, 0));
+        if now_ns.saturating_sub(entry.0) >= RATE_WINDOW_NS {
+            *entry = (now_ns, 0);
+        }
+        entry.1 = entry.1.saturating_add(1);
+        if entry.1 > MAX_PAIRING_PER_IP {
+            return Err(WebError::PairingTicketRejected(
+                "Too many pairing attempts from this address. Wait 60 seconds.".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Returns current UNIX timestamp in nanoseconds clamped to `i64`.
+pub fn system_now_ns() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos().min(i64::MAX as u128) as i64)
+        .unwrap_or(0)
+}
+
+/// Encodes bytes as lowercase hexadecimal.
+pub fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}

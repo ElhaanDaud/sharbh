@@ -22,6 +22,7 @@ srx-policy.workspace = true
 srx-sys.workspace = true
 srx-kernel.workspace = true
 srx-kit.workspace = true
+srx-web.workspace = true
 srx-store.workspace = true
 srx-icons = { workspace = true, default-features = false }
 srx-sandbox = { workspace = true, default-features = false }
