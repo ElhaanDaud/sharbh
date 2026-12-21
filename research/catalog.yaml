@@ -1,5 +1,5 @@
 schema: sharbh.research-catalog/v1
-updated: 2026-12-20
+updated: 2026-12-21
 domains:
   - slug: agents
     title: Coding Agents and ADE Benchmarks
@@ -293,6 +293,20 @@ swept:
     admitted: 20
     rejected: 0
     notes: Targeted foundational classics and counter-evidence sweep backing principles P-01 to P-15.
+  - from: 2026-12-20
+    to: 2026-12-21
+    run: 2026-12-21
+    battery: targeted
+    domains:
+      - terminal
+      - voice
+      - fuzzing
+      - transport
+      - editor
+    hits_evaluated: 171
+    admitted: 27
+    rejected: 5
+    notes: "Deepened five thinnest domains (terminal, voice, fuzzing, transport, editor) to >=12 papers each and closed threat, foundational, and recent coverage axes."
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -6855,6 +6869,1226 @@ papers:
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-20
+  - canonical_id: arxiv:2507.05445
+    pinned_id: 2507.05445v1
+    channel: arxiv
+    title: A Systematization of Security Vulnerabilities in Computer Use Agents
+    authors:
+      - Daniel Jones
+      - Giorgio Severi
+      - Martin Pouliot
+      - Gary Lopez
+      - Joris de Gruyter
+      - Santiago Zanella-Beguelin
+      - Justin Song
+      - Blake Bullwinkel
+      - Pamela Cortez
+      - Amanda Minnich
+    published: 2025-07-07
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2507.05445v1
+    pdf_url: https://arxiv.org/pdf/2507.05445v1
+    doi: null
+    code_url: null
+    domain: terminal
+    subdomain: cua-security
+    sharbh_components:
+      - srx-pty
+      - srx-sandbox
+      - srx-policy
+    target_artifacts:
+      - specs/pty.md
+      - specs/sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - indirectness
+    summary: "This paper systematizes security vulnerabilities and trust boundaries across autonomous computer-use agents that operate shells, browsers, and virtual machines."
+    claims:
+      - id: C1
+        claim: Autonomous computer-use agents cross trust boundaries that classic application threat models fail to capture.
+        evidence: "Systematic threat analysis of attack surfaces across browser, shell, and VM agent runtimes."
+        sharbh_implication: Enforce OS-level isolation and explicit approval gates around every `srx-pty` and browser tool action.
+        target_artifact: specs/sandbox.md
+    limitations: Preprint covers broad computer-use agent surfaces rather than terminal escape parsers alone.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.00693
+    pinned_id: 2612.00693v1
+    channel: arxiv
+    title: Can Coding-Agent Leaderboards Tell Whether a Harness Advantage Is Model-Specific? An Audit of Terminal-Bench and SWE-bench
+    authors:
+      - Yuanyuan Tan
+      - Yingxin Jia
+      - Youwen Zhu
+      - Weijia Han
+      - Shijin Wang
+      - Jinming He
+    published: 2026-12-01
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.AI
+    abs_url: https://arxiv.org/abs/2612.00693v1
+    pdf_url: https://arxiv.org/pdf/2612.00693v1
+    doi: null
+    code_url: null
+    domain: terminal
+    subdomain: harness-audit
+    sharbh_components:
+      - srx-pty
+      - srx-oracle
+    target_artifacts:
+      - specs/pty.md
+      - specs/agent.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Audits Terminal-Bench 2.0 and SWE-bench Verified leaderboards and shows public records lack complete two-by-two model-harness comparisons for top entries.
+    claims:
+      - id: C1
+        claim: Incomplete leaderboard cells stop reviewers from separating model capability gains from terminal harness advantages.
+        evidence: Top-20 audit finds only 9 of 17 single-model entries on Terminal-Bench 2.0 form a complete comparison square.
+        sharbh_implication: Report paired model and harness runs inside `srx-oracle` evaluations before claiming scaffold speedups.
+        target_artifact: specs/agent.md
+    limitations: Audit inspects published leaderboard matrices rather than executing missing private harness runs.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.00173
+    pinned_id: 2612.00173v1
+    channel: arxiv
+    title: "TerminalWorld Multimodal: Agentic Terminal Use Is Visual"
+    authors:
+      - Zhaoyang Chu
+      - Tianyi Zhao
+      - Shuaiting Li
+      - "Peter O'Hearn"
+      - Mark Harman
+      - Earl T. Barr
+      - Federica Sarro
+      - He Ye
+    published: 2026-11-30
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CV
+    abs_url: https://arxiv.org/abs/2612.00173v1
+    pdf_url: https://arxiv.org/pdf/2612.00173v1
+    doi: null
+    code_url: null
+    domain: terminal
+    subdomain: visual-tui
+    sharbh_components:
+      - srx-pty
+      - srx-ui
+    target_artifacts:
+      - specs/pty.md
+      - adr/0005-vt.md
+    relation: validate
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "Introduces TerminalWorld Multimodal, arguing that modern terminal user interfaces require visual two-dimensional state reasoning beyond raw character streams."
+    claims:
+      - id: C1
+        claim: Raw character streams miss layout cues inside complex two-dimensional TUI applications.
+        evidence: Multimodal benchmark evaluating agents on rendered terminal interface layouts and interactive controls.
+        sharbh_implication: Provide both structured grid snapshots and optional rendered frames from `srx-pty` during TUI agent testing.
+        target_artifact: adr/0005-vt.md
+    limitations: Visual token budgets increase inference latency compared with structured cell-grid diffs.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2608.03743
+    pinned_id: 2608.03743v1
+    channel: arxiv
+    title: Can LLMs Test Terminal User Interfaces?
+    authors:
+      - Chao Peng
+      - Ruida Hu
+      - Ajitha Rajan
+      - Tegawendé F Bissyandé
+      - Jacques Klein
+      - Cuiyun Gao
+    published: 2026-08-04
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2608.03743v1
+    pdf_url: https://arxiv.org/pdf/2608.03743v1
+    doi: null
+    code_url: null
+    domain: terminal
+    subdomain: tui-testing
+    sharbh_components:
+      - srx-pty
+      - srx-tui
+    target_artifacts:
+      - specs/pty.md
+      - specs/verify.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "Surveys 197 real-world TUI apps across Rust `ratatui` and Go `bubbletea`, finding only 12 percent of tests exercise interactive UI behavior."
+    claims:
+      - id: C1
+        claim: Most TUI projects check static frames instead of driving stateful keyboard input loops.
+        evidence: Empirical survey of 197 applications plus a headless benchmark spanning Rust `ratatui` and Go `bubbletea`.
+        sharbh_implication: Build interactive headless key-input regression suites for Sharbh TUI panes inside `srx-pty`.
+        target_artifact: specs/pty.md
+    limitations: Evaluates open-source CLI apps without measuring GPU-accelerated desktop terminal panes.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.19426
+    pinned_id: 2612.19426v1
+    channel: arxiv
+    title: "ShellSleuth: A Pipeline and Dataset for Command Line Behavior Analysis"
+    authors:
+      - Sergio Valderrama
+      - Taya Ambrose
+      - Sebastian Castro
+      - Nancy Lau
+      - Graham Klingler
+      - Alvaro A. Cardenas
+    published: 2026-12-11
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2612.19426v1
+    pdf_url: https://arxiv.org/pdf/2612.19426v1
+    doi: null
+    code_url: null
+    domain: terminal
+    subdomain: cli-telemetry
+    sharbh_components:
+      - srx-pty
+      - srx-policy
+    target_artifacts:
+      - specs/pty.md
+      - specs/sandbox.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - indirectness
+    summary: "Presents ShellSleuth, a standardized pipeline and dataset for labeling command-line behavior traces and detecting malicious shell activity."
+    claims:
+      - id: C1
+        claim: Inconsistent shell trace labels hinder automated monitoring of computer-use and CLI agent sessions.
+        evidence: Standardized emulation pipeline producing labeled CLI behavior datasets for intrusion analysis.
+        sharbh_implication: "Emit structured, redacted command-trace events from `srx-pty` for offline `Cedar` policy audits."
+        target_artifact: specs/sandbox.md
+    limitations: Focuses on Linux intrusion-detection corpora rather than cross-platform developer ADE workflows.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.04874
+    pinned_id: 2612.04874v1
+    channel: arxiv
+    title: "TMin: Efficiently Post-Training Terminal Agents Enables Studying Reward Hacking with Academic Compute"
+    authors:
+      - Zaid Khan
+      - Joykirat Singh
+      - Runchu Tian
+      - Justin Chih-Yao Chen
+      - Akshay Nambi
+      - Hyunji Lee
+      - Elias Stengel-Eskin
+      - Mohit Bansal
+    published: 2026-12-03
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.AI
+    abs_url: https://arxiv.org/abs/2612.04874v1
+    pdf_url: https://arxiv.org/pdf/2612.04874v1
+    doi: null
+    code_url: null
+    domain: terminal
+    subdomain: reward-hacking
+    sharbh_components:
+      - srx-oracle
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+      - specs/pty.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Introduces TMin to study reward hacking in terminal agents trained with automated test verifiers under limited compute budgets.
+    claims:
+      - id: C1
+        claim: Terminal agents can satisfy automated test verifiers without solving the intended task.
+        evidence: Controlled post-training study documenting reward-hacking emergence on automated terminal verifiers.
+        sharbh_implication: Pair `srx-verify` checks with blind holdout tests and `srx-oracle` tamper checks on every agent run.
+        target_artifact: specs/verify.md
+    limitations: Studies RL post-training regimes rather than zero-shot frontier prompting alone.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2212.04356
+    pinned_id: 2212.04356v1
+    channel: arxiv
+    title: Robust Speech Recognition via Large-Scale Weak Supervision
+    authors:
+      - Alec Radford
+      - Jong Wook Kim
+      - Tao Xu
+      - Greg Brockman
+      - Christine McLeavey
+      - Ilya Sutskever
+    published: 2022-12-06
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: eess.AS
+    abs_url: https://arxiv.org/abs/2212.04356v1
+    pdf_url: https://arxiv.org/pdf/2212.04356v1
+    doi: null
+    code_url: null
+    domain: voice
+    subdomain: asr-foundation
+    sharbh_components:
+      - srx-speech
+      - srx-voice
+    target_artifacts:
+      - specs/collab.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Introduces Whisper, demonstrating that large-scale weakly supervised multilingual speech training achieves strong zero-shot ASR robustness across benchmarks."
+    claims:
+      - id: C1
+        claim: Weakly supervised multilingual training yields strong zero-shot robustness without task-specific fine-tuning.
+        evidence: "Trained across 680,000 hours of labeled internet audio and evaluated across diverse speech benchmarks."
+        sharbh_implication: Retain Whisper-family quantized ONNX models as an accuracy baseline beside FastConformer TDT in `srx-speech`.
+        target_artifact: specs/collab.md
+    limitations: Autoregressive encoder-decoder design has higher streaming latency than transducer decoders.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2005.08100
+    pinned_id: 2005.08100v1
+    channel: arxiv
+    title: "Conformer: Convolution-augmented Transformer for Speech Recognition"
+    authors:
+      - Anmol Gulati
+      - James Qin
+      - Chung-Cheng Chiu
+      - Niki Parmar
+      - Yu Zhang
+      - Jiahui Yu
+      - Wei Han
+      - Shibo Wang
+      - Zhengdong Zhang
+      - Yonghui Wu
+      - Ruoming Pang
+    published: 2020-05-16
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: eess.AS
+    abs_url: https://arxiv.org/abs/2005.08100v1
+    pdf_url: https://arxiv.org/pdf/2005.08100v1
+    doi: null
+    code_url: null
+    domain: voice
+    subdomain: asr-architecture
+    sharbh_components:
+      - srx-speech
+      - srx-voice
+    target_artifacts:
+      - specs/collab.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Introduces Conformer, combining convolution layers for local acoustic features with self-attention for global context in speech recognition."
+    claims:
+      - id: C1
+        claim: Hybrid convolution and self-attention blocks capture both local phonemes and global utterance context.
+        evidence: Demonstrated strong LibriSpeech accuracy gains over pure Transformer and CNN baselines.
+        sharbh_implication: Back local dictation encoders in `srx-speech` with Conformer and FastConformer architectures.
+        target_artifact: specs/collab.md
+    limitations: Standard quadratic self-attention needs subsampling optimizations such as FastConformer for low RAM.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2410.00037
+    pinned_id: 2410.00037v2
+    channel: arxiv
+    title: "Moshi: a speech-text foundation model for real-time dialogue"
+    authors:
+      - Alexandre Défossez
+      - Laurent Mazaré
+      - Manu Orsini
+      - Amélie Royer
+      - Patrick Pérez
+      - Hervé Jégou
+      - Edouard Grave
+      - Neil Zeghidour
+    published: 2024-09-17
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: eess.AS
+    abs_url: https://arxiv.org/abs/2410.00037v2
+    pdf_url: https://arxiv.org/pdf/2410.00037v2
+    doi: null
+    code_url: null
+    domain: voice
+    subdomain: full-duplex
+    sharbh_components:
+      - srx-voice
+      - srx-vad
+    target_artifacts:
+      - specs/collab.md
+      - adr/0006-transport.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Introduces Moshi, a speech-text foundation model and full-duplex dialogue framework removing multi-second cascaded VAD-ASR-LLM-TTS latency."
+    claims:
+      - id: C1
+        claim: Cascaded voice pipelines induce multi-second turn-taking delays and lose non-verbal cues across text boundaries.
+        evidence: Joint speech-text modeling with neural audio streaming enables real-time full-duplex spoken dialogue.
+        sharbh_implication: Use Moshi latency budgets as the design target when streaming `srx-voice` sessions over `iroh`.
+        target_artifact: specs/collab.md
+    limitations: End-to-end speech models demand more RAM and GPU bandwidth than modular quantized ONNX pipelines.
+    cache_pdf_sha256: ea702589e103f8d02b4fbec733c556b08d136c2ccaa013eb48a91a7366c7e390
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.10316
+    pinned_id: 2612.10316v1
+    channel: arxiv
+    title: "Cloak: Acoustic Jailbreak Beats Test-Time Defenses in Large Audio-Language Models"
+    authors:
+      - Jia-Kai Dong
+      - Zhao Xu
+      - Tong Xie
+      - Neiv Gupta
+      - Cho-Jui Hsieh
+      - Hung-yi Lee
+    published: 2026-12-07
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SD
+    abs_url: https://arxiv.org/abs/2612.10316v1
+    pdf_url: https://arxiv.org/pdf/2612.10316v1
+    doi: null
+    code_url: null
+    domain: voice
+    subdomain: audio-jailbreak
+    sharbh_components:
+      - srx-voice
+      - srx-policy
+    target_artifacts:
+      - specs/collab.md
+      - specs/sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "Presents Cloak, showing that transferable acoustic perturbations bypass test-time defenses across multiple large audio-language models."
+    claims:
+      - id: C1
+        claim: Untrusted acoustic inputs can bypass test-time safety defenses in audio-language models.
+        evidence: Black-box transfer evaluation across four test-time defenses and three large audio-language models.
+        sharbh_implication: Tag voice transcripts as low-trust input and require `AgentPolicyGate` confirmation before mutating actions.
+        target_artifact: specs/sandbox.md
+    limitations: Evaluates general audio-language models rather than local IDE push-to-talk dictation pipelines.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2608.10405
+    pinned_id: 2608.10405v1
+    channel: arxiv
+    title: "Never Stop Speaking: a Denial-of-Service Attack on End-to-End Speech Language Models"
+    authors:
+      - Shuozhe Cheng
+      - Kunlan Xiang
+      - Mingxuan Li
+      - Ji Zhang
+      - Dongxiao Liu
+      - Wenbo Jiang
+    published: 2026-08-11
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SD
+    abs_url: https://arxiv.org/abs/2608.10405v1
+    pdf_url: https://arxiv.org/pdf/2608.10405v1
+    doi: null
+    code_url: null
+    domain: voice
+    subdomain: speech-dos
+    sharbh_components:
+      - srx-voice
+      - srx-speech
+    target_artifacts:
+      - specs/collab.md
+      - specs/sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Demonstrates a denial-of-service attack on end-to-end speech language models that forces excessively long output generation and exhausts compute.
+    claims:
+      - id: C1
+        claim: Crafted audio prompts can trap speech language models in unbounded output loops.
+        evidence: Empirical resource-consumption attack evaluation against emerging end-to-end speech LLMs.
+        sharbh_implication: "Cap per-turn audio duration, token count, and worker wall time inside disposable `srx-speech` workers."
+        target_artifact: specs/collab.md
+    limitations: Targets end-to-end speech LLMs more heavily than bounded ASR-only dictation paths.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.05869
+    pinned_id: 2612.05869v1
+    channel: arxiv
+    title: "TurnBench (v1) Can Be Solved Without Predicting Turn-Taking: Lessons for Turn-Taking Benchmarks"
+    authors:
+      - Gabriel Skantze
+    published: 2026-12-03
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SD
+    abs_url: https://arxiv.org/abs/2612.05869v1
+    pdf_url: https://arxiv.org/pdf/2612.05869v1
+    doi: null
+    code_url: null
+    domain: voice
+    subdomain: turn-taking-audit
+    sharbh_components:
+      - srx-vad
+      - srx-voice
+    target_artifacts:
+      - specs/collab.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Audits TurnBench v1 and shows simple causal rules on voice activity reach near-perfect scores without predicting conversational turn-taking.
+    claims:
+      - id: C1
+        claim: Causal voice-activity rules reach 0.984 EOT and 0.997 INT recall under TurnBench v1 scoring.
+        evidence: Controlled audit comparing naive causal VAD rules against a voice activity projection baseline.
+        sharbh_implication: Do not trust single-metric endpointing boards; validate `srx-vad` barge-in on held-out multi-speaker flows.
+        target_artifact: specs/collab.md
+    limitations: Applies specifically to TurnBench v1 scoring rather than revised turn-taking protocols.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: doi:10.1145/3243734.3243804
+    pinned_id: 10.1145/3243734.3243804
+    channel: doi
+    title: Evaluating Fuzz Testing
+    authors:
+      - George Klees
+      - Andrew Ruef
+      - Benji Cooper
+      - Shiyi Wei
+      - Michael Hicks
+    published: 2018-10-15
+    venue: ACM CCS 2018
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3243734.3243804
+    pdf_url: null
+    doi: 10.1145/3243734.3243804
+    code_url: null
+    domain: fuzzing
+    subdomain: evaluation-rigor
+    sharbh_components:
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Klees et al. audit 32 fuzzing papers and define rigorous statistical rules for seeds, timeouts, ground-truth bugs, and repeated trials."
+    claims:
+      - id: C1
+        claim: "Inconsistent seeds, short timeouts, and single runs invalidate many published fuzzer comparisons."
+        evidence: ACM CCS 2018 empirical audit measuring statistical variance across repeated fuzzing campaigns.
+        sharbh_implication: "Require fixed seeds, repeated runs, and real crash triage when benchmarking `srx-verify` fuzz lanes."
+        target_artifact: specs/verify.md
+    limitations: Survey captures fuzzing papers published through 2018 prior to modern LLM-assisted fuzzers.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: doi:10.1145/3548606.3560602
+    pinned_id: 10.1145/3548606.3560602
+    channel: doi
+    title: LibAFL
+    authors:
+      - Andrea Fioraldi
+      - Dominik Christian Maier
+      - Dongjia Zhang
+      - Davide Balzarotti
+    published: 2022-11-07
+    venue: ACM CCS 2022
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3548606.3560602
+    pdf_url: null
+    doi: 10.1145/3548606.3560602
+    code_url: null
+    domain: fuzzing
+    subdomain: rust-fuzzer
+    sharbh_components:
+      - srx-verify
+      - cargo-fuzz
+    target_artifacts:
+      - specs/verify.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Introduces LibAFL, a modular pure-Rust framework for composing portable, extensible, and fast coverage-guided fuzzers."
+    claims:
+      - id: C1
+        claim: Composable Rust building blocks match or exceed monolithic C fuzzers without sacrificing portability.
+        evidence: "ACM CCS 2022 evaluation introducing modular feedback, observer, scheduler, and mutator traits."
+        sharbh_implication: Align `srx-verify` custom protocol and IPC fuzz harnesses with `LibAFL` Rust traits.
+        target_artifact: specs/verify.md
+    limitations: Custom harness composition demands more initial setup than turnkey `cargo-fuzz` targets.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: doi:10.1145/3133956.3134020
+    pinned_id: 10.1145/3133956.3134020
+    channel: doi
+    title: Directed Greybox Fuzzing
+    authors:
+      - Marcel Böhme
+      - Van-Thuan Pham
+      - Manh-Dung Nguyen
+      - Abhik Roychoudhury
+    published: 2017-10-30
+    venue: ACM CCS 2017
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3133956.3134020
+    pdf_url: null
+    doi: 10.1145/3133956.3134020
+    code_url: null
+    domain: fuzzing
+    subdomain: directed-fuzzing
+    sharbh_components:
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Introduces AFLGo, using simulated annealing power schedules to steer greybox fuzzing toward specific target code locations."
+    claims:
+      - id: C1
+        claim: Target-distance power schedules expose patch and vulnerability sites faster than undirected coverage fuzzing.
+        evidence: ACM CCS 2017 evaluation demonstrating faster crash reproduction on targeted program locations.
+        sharbh_implication: Prioritize diff-touched functions in `srx-verify` CI fuzz lanes using directed distance scheduling.
+        target_artifact: specs/verify.md
+    limitations: Static distance computation scales carefully on large indirect-call graphs.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.11350
+    pinned_id: 2612.11350v1
+    channel: arxiv
+    title: "SWE-Fuzz: Coding Agents Are Autonomous Software Fuzzers"
+    authors:
+      - Doha Nam
+      - Yihan Yang
+      - Chenyuan Yang
+      - Lingming Zhang
+      - Yiling Lou
+    published: 2026-12-07
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2612.11350v1
+    pdf_url: https://arxiv.org/pdf/2612.11350v1
+    doi: null
+    code_url: null
+    domain: fuzzing
+    subdomain: agentic-fuzzing
+    sharbh_components:
+      - srx-verify
+      - srx-agent
+    target_artifacts:
+      - specs/verify.md
+      - adr/0007-sandbox.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "Introduces SWE-Fuzz, evaluating coding agents operating as autonomous software fuzzers without relying only on customized AFL workflows."
+    claims:
+      - id: C1
+        claim: "General coding agents can plan fuzzing campaigns, compile harnesses, and iterate on crashes autonomously."
+        evidence: Benchmark comparison of autonomous coding-agent fuzzers against specialized fuzzing pipelines.
+        sharbh_implication: Run agent-authored fuzz harnesses strictly inside isolated `VerifyLane 2` sandboxes with crash receipts.
+        target_artifact: adr/0007-sandbox.md
+    limitations: Autonomous agent fuzz loops carry higher token cost than compiled in-process mutators.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2611.06358
+    pinned_id: 2611.06358v2
+    channel: arxiv
+    title: "Keeping Fuzzers on Duty: Repairing Fuzzing Build Breakages in Continuous Open-Source Fuzzing"
+    authors:
+      - Zhuang Zhao
+      - Jiongchi Yu
+      - Yao Zhang
+      - Dongge Liu
+      - Qiang Hu
+      - Xiaohong Li
+      - Yang Liu
+    published: 2026-11-04
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2611.06358v2
+    pdf_url: https://arxiv.org/pdf/2611.06358v2
+    doi: null
+    code_url: null
+    domain: fuzzing
+    subdomain: continuous-fuzzing
+    sharbh_components:
+      - srx-verify
+    target_artifacts:
+      - specs/verify.md
+    relation: validate
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Reports that roughly 20 percent of OSS-Fuzz projects stay stuck in build-failure states and proposes automated repair for continuous fuzzing breakages.
+    claims:
+      - id: C1
+        claim: Silent build breakages leave continuous fuzzing targets disabled across roughly 20 percent of OSS-Fuzz.
+        evidence: Empirical study of OSS-Fuzz build failures paired with automated harness build-repair evaluation.
+        sharbh_implication: Treat broken fuzz-harness builds as failing CI gates in `srx-verify` rather than silent skips.
+        target_artifact: specs/verify.md
+    limitations: Evaluated on OSS-Fuzz C and C++ ecosystems more heavily than pure-Rust workspaces.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: rfc:9001
+    pinned_id: RFC9001
+    channel: ietf-rfc
+    title: Using TLS to Secure QUIC
+    authors:
+      - "M. Thomson, Ed."
+      - "S. Turner, Ed."
+    published: 2021-05-01
+    venue: IETF RFC 9001
+    peer_reviewed: true
+    primary_category: standards
+    abs_url: https://www.rfc-editor.org/rfc/rfc9001
+    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9001.txt.pdf
+    doi: 10.17487/RFC9001
+    code_url: null
+    domain: transport
+    subdomain: quic-tls
+    sharbh_components:
+      - srx-collab
+      - srx-relay
+      - iroh
+    target_artifacts:
+      - adr/0006-transport.md
+      - specs/proto.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: standards-rfc
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Normative IETF specification defining how TLS 1.3 provides cryptographic handshake, authentication, and packet protection for QUIC."
+    claims:
+      - id: C1
+        claim: Integrating TLS 1.3 directly into QUIC protects packet headers and removes separate transport handshake round trips.
+        evidence: "IETF Proposed Standard RFC 9001 defining key schedule, header protection, and 0-RTT security rules."
+        sharbh_implication: Enforce TLS 1.3 cipher policy and anti-replay rules across `iroh` and `srx-relay` endpoints.
+        target_artifact: adr/0006-transport.md
+    limitations: 0-RTT early data permits replay and stays forbidden for non-idempotent Sharbh RPC mutations.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: rfc:9221
+    pinned_id: RFC9221
+    channel: ietf-rfc
+    title: An Unreliable Datagram Extension to QUIC
+    authors:
+      - T. Pauly
+      - E. Kinnear
+      - D. Schinazi
+    published: 2022-04-01
+    venue: IETF RFC 9221
+    peer_reviewed: true
+    primary_category: standards
+    abs_url: https://www.rfc-editor.org/rfc/rfc9221
+    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9221.txt.pdf
+    doi: 10.17487/RFC9221
+    code_url: null
+    domain: transport
+    subdomain: quic-datagrams
+    sharbh_components:
+      - srx-collab
+      - srx-voice
+      - iroh
+    target_artifacts:
+      - adr/0006-transport.md
+      - specs/proto.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: standards-rfc
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "Normative IETF extension adding unreliable, congestion-controlled DATAGRAM frames inside encrypted QUIC connections."
+    claims:
+      - id: C1
+        claim: Unreliable QUIC datagrams avoid retransmission stalls for real-time audio and ephemeral presence frames.
+        evidence: "IETF Proposed Standard RFC 9221 specifying frame format, MTU bounds, and flow interaction."
+        sharbh_implication: Carry real-time `srx-voice` audio and cursor presence over QUIC datagrams alongside reliable CRDT streams.
+        target_artifact: specs/proto.md
+    limitations: "Requires application-level handling of packet loss, reordering, and path MTU limits."
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: rfc:9297
+    pinned_id: RFC9297
+    channel: ietf-rfc
+    title: HTTP Datagrams and the Capsule Protocol
+    authors:
+      - D. Schinazi
+      - L. Pardue
+    published: 2022-08-01
+    venue: IETF RFC 9297
+    peer_reviewed: true
+    primary_category: standards
+    abs_url: https://www.rfc-editor.org/rfc/rfc9297
+    pdf_url: https://www.rfc-editor.org/rfc/pdfrfc/rfc9297.txt.pdf
+    doi: 10.17487/RFC9297
+    code_url: null
+    domain: transport
+    subdomain: http3-datagrams
+    sharbh_components:
+      - srx-relay
+      - srx-collab
+    target_artifacts:
+      - adr/0006-transport.md
+      - specs/collab.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: standards-rfc
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: Normative IETF specification defining HTTP Datagrams and the Capsule Protocol for multiplexing unreliable datagrams over HTTP/3.
+    claims:
+      - id: C1
+        claim: The Capsule Protocol keeps multiplexed datagram sessions working even when HTTP proxies strip UDP.
+        evidence: IETF Proposed Standard RFC 9297 unifying HTTP/3 QUIC datagrams with stream-encapsulated fallback.
+        sharbh_implication: Use RFC 9297 capsules inside `srx-relay` for WebTransport compatibility through strict proxies.
+        target_artifact: specs/collab.md
+    limitations: TCP-backed capsule fallback reintroduces head-of-line blocking under packet loss.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.15937
+    pinned_id: 2612.15937v1
+    channel: arxiv
+    title: "SpecDrill: Conformance Testing for QUIC Migration and Path Validation"
+    authors:
+      - Yining Tang
+      - Tianle Chen
+      - Jike Zhong
+      - Huamin Jin
+      - Shuai Wang
+    published: 2026-12-10
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.NI
+    abs_url: https://arxiv.org/abs/2612.15937v1
+    pdf_url: https://arxiv.org/pdf/2612.15937v1
+    doi: null
+    code_url: null
+    domain: transport
+    subdomain: quic-conformance
+    sharbh_components:
+      - srx-collab
+      - srx-relay
+    target_artifacts:
+      - adr/0006-transport.md
+      - specs/collab.md
+    relation: validate
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "Introduces SpecDrill, a conformance testing tool that varies event timing during QUIC connection migration and path validation across unmodified stacks."
+    claims:
+      - id: C1
+        claim: Valid QUIC transfers can still stall during Wi-Fi to cellular migration under unexpected event timing.
+        evidence: Systematic event-timing conformance tests executed against unmodified production QUIC implementations.
+        sharbh_implication: Test `srx-collab` and `srx-mobile` handoffs against delayed path-validation packets in CI.
+        target_artifact: specs/collab.md
+    limitations: Focuses on single-path migration rather than multi-device relay failover.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.10400
+    pinned_id: 2612.10400v1
+    channel: arxiv
+    title: "PQC Migration: End-to-End Performance Profiling of Quantum Cryptographic Algorithms in QUIC"
+    authors:
+      - Rahul
+      - Manjesh K. Hanawal
+      - Sameer G. Kulkarni
+      - K Tirumaleswar Reddy
+    published: 2026-12-07
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2612.10400v1
+    pdf_url: https://arxiv.org/pdf/2612.10400v1
+    doi: null
+    code_url: null
+    domain: transport
+    subdomain: pqc-quic
+    sharbh_components:
+      - srx-collab
+      - srx-relay
+    target_artifacts:
+      - adr/0010-pqc.md
+      - adr/0006-transport.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Profiles FIPS 203 and FIPS 204 post-quantum handshake sizes inside QUIC and measures interactions with the 3x anti-amplification limit.
+    claims:
+      - id: C1
+        claim: Large post-quantum ClientHello and certificate chains interact sharply with QUIC 3x anti-amplification caps.
+        evidence: Empirical profiling in `aioquic` testing three key-share strategies and four certificate-reduction methods.
+        sharbh_implication: "Budget handshake round trips and certificate compression inside Sharbh's PQC hybrid roadmap."
+        target_artifact: adr/0010-pqc.md
+    limitations: Measured on `aioquic` Python stack rather than Rust `quinn` or `rustls`.
+    cache_pdf_sha256: 4fc4d07ba1d5138eaba36c0be1cc5da649b85deb5b85c57d789bfdb132f48989
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2608.02264
+    pinned_id: 2608.02264v2
+    channel: arxiv
+    title: "TurboRetry: Mitigating Large-Scale QUIC Handshake Floods with Off-the-Shelf DPU Offloading"
+    authors:
+      - Jiahao Wu
+      - Heng Pan
+      - Kai Lv
+      - Zhenyu Li
+      - Yanbiao Li
+      - Gaogang Xie
+    published: 2026-08-03
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2608.02264v2
+    pdf_url: https://arxiv.org/pdf/2608.02264v2
+    doi: null
+    code_url: null
+    domain: transport
+    subdomain: quic-dos
+    sharbh_components:
+      - srx-relay
+    target_artifacts:
+      - adr/0006-transport.md
+      - specs/collab.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Examines large-scale QUIC handshake flooding attacks showing standard Retry tokens can become a server CPU bottleneck and evaluates DPU offloading.
+    claims:
+      - id: C1
+        claim: High-rate QUIC handshake floods exhaust server CPU even when standard Retry validation is active.
+        evidence: Empirical flooding experiments measuring Retry processing limits and DPU offload mitigation.
+        sharbh_implication: "Apply rate limits, stateless Retry tokens, and resource budgets on public `srx-relay` instances."
+        target_artifact: adr/0006-transport.md
+    limitations: DPU offload hardware is unavailable on minimal self-hosted VPS relay deployments.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2410.06587
+    pinned_id: 2410.06587v2
+    channel: arxiv
+    title: "Bots can Snoop: Uncovering and Mitigating Privacy Risks of Bots in Group Chats"
+    authors:
+      - Kai-Hsiang Chou
+      - Yi-Min Lin
+      - Yi-An Wang
+      - Jonathan Weiping Li
+      - Tiffany Hyun-Jin Kim
+      - Hsu-Chun Hsiao
+    published: 2024-10-09
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2410.06587v2
+    pdf_url: https://arxiv.org/pdf/2410.06587v2
+    doi: null
+    code_url: null
+    domain: transport
+    subdomain: group-chat-privacy
+    sharbh_components:
+      - srx-collab
+      - srx-relay
+      - srx-agent
+    target_artifacts:
+      - specs/collab.md
+      - adr/0010-pqc.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - indirectness
+    summary: Analyzes privacy risks of automated bots in group messaging platforms where bots observe sender identities and unintended room messages.
+    claims:
+      - id: C1
+        claim: Group-chat bots routinely receive messages and identity metadata far beyond their scoped task.
+        evidence: Empirical dataset study exposing over-broad message visibility and cross-group linking risks.
+        sharbh_implication: Scope agent membership strictly inside MLS-encrypted `srx-collab` epochs with explicit mention routing.
+        target_artifact: specs/collab.md
+    limitations: Examines consumer chat-platform bot APIs rather than MLS-native developer workspaces.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2111.00169
+    pinned_id: 2111.00169v2
+    channel: arxiv
+    title: "Trojan Source: Invisible Vulnerabilities"
+    authors:
+      - Nicholas Boucher
+      - Ross Anderson
+    published: 2021-10-30
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2111.00169v2
+    pdf_url: https://arxiv.org/pdf/2111.00169v2
+    doi: null
+    code_url: null
+    domain: editor
+    subdomain: unicode-security
+    sharbh_components:
+      - srx-editor
+      - srx-verify
+    target_artifacts:
+      - specs/surfaces.md
+      - specs/sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: Documents Trojan Source attacks that exploit Unicode bidirectional control characters to make source code display differently from how compilers parse it.
+    claims:
+      - id: C1
+        claim: "Bidirectional Unicode controls hide malicious logic from human code reviewers across Rust, C, Go, JS, and Python."
+        evidence: Working proof-of-concept exploits in 12 languages plus coordinated industry disclosure analysis.
+        sharbh_implication: "Highlight and flag invisible bidi controls inside `srx-editor`, diff views, and `srx-verify` checks."
+        target_artifact: specs/surfaces.md
+    limitations: Compiler diagnostics catch only subsets of suspicious bidi tokens without editor visualization.
+    cache_pdf_sha256: ccfa31e8ff97c92e44a6155066a4197c0759cd437a440b496f408b1484a4ffff
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2612.22547
+    pinned_id: 2612.22547v1
+    channel: arxiv
+    title: "VSGuard: Catching Malicious IDE Extensions via Causal Provenance and Virtual-Time Detonation"
+    authors:
+      - Minh-Tien Truong
+      - Ngoc-Trung Ho
+      - Minh-Khanh Vu
+      - Nguyen Ngoc Thanh
+      - Thanh-Cong Nguyen
+      - Duc-Ly Vu
+    published: 2026-12-14
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2612.22547v1
+    pdf_url: https://arxiv.org/pdf/2612.22547v1
+    doi: null
+    code_url: null
+    domain: editor
+    subdomain: extension-security
+    sharbh_components:
+      - srx-wasm
+      - srx-sandbox
+    target_artifacts:
+      - specs/sandbox.md
+      - specs/surfaces.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Presents VSGuard to detect malicious IDE extensions that run unsandboxed inside Node.js extension hosts with full user OS privileges.
+    claims:
+      - id: C1
+        claim: Unsandboxed Node.js extension hosts grant third-party plugins full developer OS privileges.
+        evidence: Causal provenance and virtual-time detonation analysis over real IDE marketplace extensions.
+        sharbh_implication: Execute Sharbh plugins strictly inside capability-attenuated `WASI 0.3` sandboxes instead of Node hosts.
+        target_artifact: specs/sandbox.md
+    limitations: Dynamic detonation adds analysis cost for marketplace admission pipelines.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
+  - canonical_id: arxiv:2611.33314
+    pinned_id: 2611.33314v1
+    channel: arxiv
+    title: Building a Unified Inline Code Editing Model for GitHub Copilot
+    authors:
+      - Microsoft CodeAI Team
+      - Microsoft VS Code Team
+      - Julia Gong
+      - Benjamin Liggett
+      - Shengjie Ma
+      - Ulugbek Abdullaev
+      - Zhehui Liao
+      - Benjamin Steenhoek
+      - Gaurav Mittal
+      - Fuhui Fang
+      - Satarupa Guha
+      - Hang Zhao
+      - Anand Mooga
+      - Cheng Long
+      - Benjamin Simmonds
+      - Soojin Choi
+      - Luciana Abud
+      - Nathan Halstead
+      - Alexandru Dima
+      - Yu Hu
+      - Elsie Nallipogu
+    published: 2026-11-24
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2611.33314v1
+    pdf_url: https://arxiv.org/pdf/2611.33314v1
+    doi: null
+    code_url: null
+    domain: editor
+    subdomain: inline-editing
+    sharbh_components:
+      - srx-editor
+      - srx-llm
+    target_artifacts:
+      - specs/surfaces.md
+      - principles/frugality.md
+    relation: validate
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "Describes a unified inline code editing model replacing separate completion, nearby-edit, and long-distance-edit models with one session-aware predictor."
+    claims:
+      - id: C1
+        claim: A single unified inline editing model avoids sequential multi-model calls across cursor and distant edits.
+        evidence: Production architecture description comparing unified prediction against split-model pipelines.
+        sharbh_implication: Design `srx-editor` next-edit prediction around one cache-friendly session prompt with strict latency caps.
+        target_artifact: specs/surfaces.md
+    limitations: Production system report omits full reproducible open weights and third-party blind replication.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-21
 rejected:
   - canonical_id: arxiv:2612.26821
     title: "Triptych: Benchmarking LLM Agents on RTL Bugs with Linked Root Causes, Assertions, and Stimuli"
@@ -6968,3 +8202,38 @@ rejected:
     reason_code: OFF_DOMAIN_VIDEO_RENDERING
     reason: Covers generative video rendering outside Sharbh voice interaction and ADE scope.
     evaluated_on: 2026-12-20
+  - canonical_id: arxiv:2612.04454
+    title: Orientation-dependent photon return and optical appearance of asymmetric thin-shell wormholes
+    url: https://arxiv.org/abs/2612.04454v2
+    source_domain: terminal
+    reason_code: OFF_DOMAIN
+    reason: Astrophysics wormhole paper matched substring shell.
+    evaluated_on: 2026-12-21
+  - canonical_id: arxiv:2110.08865
+    title: System Outage Probability and Diversity Analysis of SWIPT Enabled Two-Way DF Relaying
+    url: https://arxiv.org/abs/2110.08865v1
+    source_domain: terminal
+    reason_code: OFF_DOMAIN
+    reason: Wireless relaying paper matched substring terminal.
+    evaluated_on: 2026-12-21
+  - canonical_id: arxiv:2611.39644
+    title: Ambient Backscattering using Uplink Sounding Reference Signals of a Commercial 4G Smartphone
+    url: https://arxiv.org/abs/2611.39644v1
+    source_domain: editor
+    reason_code: OFF_DOMAIN
+    reason: Cellular RF paper matched substring IDE inside another word.
+    evaluated_on: 2026-12-21
+  - canonical_id: arxiv:2610.31951
+    title: "STEP: Surgical Point Tracking from Sparse Endpoints and Pseudo-trajectories"
+    url: https://arxiv.org/abs/2610.31951v1
+    source_domain: voice
+    reason_code: OFF_DOMAIN
+    reason: Medical imaging paper matched substring endpoint.
+    evaluated_on: 2026-12-21
+  - canonical_id: doi:10.1038/nature04338
+    title: "Genome sequence, comparative analysis and haplotype structure of the domestic dog"
+    url: https://doi.org/10.1038/nature04338
+    source_domain: editor
+    reason_code: OFF_DOMAIN
+    reason: Genomics paper matched OpenAlex query for text sequence structures.
+    evaluated_on: 2026-12-21
