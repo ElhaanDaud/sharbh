@@ -14,15 +14,17 @@ use srx_icons::{
 };
 use srx_kit::{
     A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, IntentEffect, NormalizedTileGrid,
-    PacingTier, PaneId, PaneKind, RenderBudget, RenderGuard, ReviewHunkEntry, SurfaceError,
-    ThrottledA11yAdapter, TvSanitizedView, UiIntent, UiTelemetryEvent, UiTelemetrySink,
-    WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
-    WorkspaceMode, overscan_safe_rect,
+    PacingTier, PaneId, PaneKind, PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard,
+    ReviewHunkEntry, SurfaceError, ThrottledA11yAdapter, TvSanitizedView, UiIntent,
+    UiTelemetryEvent, UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState,
+    WebGpuFallbackReason, WebRenderBackend, WorkspaceMode, overscan_safe_rect,
+    sanitize_mermaid_block,
 };
 use srx_proto::{ChangeId, PackedCell, PackedViewportFrameV1};
 use srx_ui::{
-    DesktopShell, HeadlessDesktopBackend, ShmViewportReader, VIEWPORT_MAGIC, VIEWPORT_VERSION,
-    encode_viewport_frame, flush_srxcap_to_dir,
+    DesktopShell, HeadlessDesktopBackend, Osc8LinkGuard, Osc8LinkKind, PreviewUrlGuard,
+    ShmViewportReader, VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame,
+    flush_srxcap_to_dir,
 };
 use std::collections::HashSet;
 use std::fs;
@@ -143,7 +145,31 @@ pub struct VerSurf34Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, and `VER-SURF-49`.
+/// Result of `VER-SURF-58` (`OSC 8` homograph, bidi, UNC/SMB, traversal, and preview SSRF guards).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf58Report {
+    pub homograph_warned: bool,
+    pub bidi_warned: bool,
+    pub smb_and_unc_blocked: bool,
+    pub traversal_blocked: bool,
+    pub preview_ssrf_blocked: bool,
+    pub safe_links_allowed: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-60` (250-node cyclic DAG layout caching, headless paint, and Mermaid sanitizer).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf60Report {
+    pub nodes: usize,
+    pub cycle_edges: usize,
+    pub layout_us: u64,
+    pub paint_us: u64,
+    pub cache_hit_identical: bool,
+    pub dangerous_directives_stripped: bool,
+    pub passed: bool,
+}
+
+/// Combined report covering `W1`–`W4`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, and `VER-SURF-60`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -156,6 +182,8 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_36: VerSurf36Report,
     pub ver_surf_44: VerSurf44Report,
     pub ver_surf_49: VerSurf49Report,
+    pub ver_surf_58: VerSurf58Report,
+    pub ver_surf_60: VerSurf60Report,
     pub all_passed: bool,
 }
 
@@ -809,7 +837,129 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, and `VER-SURF-49` suite.
+    /// Runs `VER-SURF-58`: verifies `OSC 8` homograph/bidi warnings, UNC/SMB/traversal blocks, and preview SSRF denial.
+    pub fn run_ver_surf_58(&self) -> Result<VerSurf58Report, DriveError> {
+        let osc = Osc8LinkGuard::new("/work/repo");
+        let purl = PreviewUrlGuard::new();
+
+        let homograph_warned = matches!(
+            osc.validate("https://xn--80ak6aa92e.com"),
+            Ok(link) if link.homograph_warning
+        );
+        let bidi_warned = matches!(
+            osc.validate("https://example.com/\u{202E}txt.exe"),
+            Ok(link) if link.homograph_warning
+        );
+        let smb_and_unc_blocked = osc.validate("smb://evil/share").is_err()
+            && osc.validate("file://\\\\evil\\share").is_err();
+        let traversal_blocked = osc.validate("file:///work/repo/../../etc/passwd").is_err();
+        let preview_ssrf_blocked = purl
+            .validate("http://169.254.169.254/latest/meta-data")
+            .is_err()
+            && purl
+                .validate("http://feat-abc.localhost:80@169.254.169.254/")
+                .is_err()
+            && purl.validate("http://127.0.0.1:8080").is_err();
+        let safe_links_allowed = matches!(
+            osc.validate("https://example.com"),
+            Ok(link) if link.kind == Osc8LinkKind::Https && !link.homograph_warning
+        ) && osc.validate("file:///work/repo/src/main.rs").is_ok()
+            && purl.validate("https://feat-1a2b.localhost").is_ok();
+
+        let passed = homograph_warned
+            && bidi_warned
+            && smb_and_unc_blocked
+            && traversal_blocked
+            && preview_ssrf_blocked
+            && safe_links_allowed;
+        Ok(VerSurf58Report {
+            homograph_warned,
+            bidi_warned,
+            smb_and_unc_blocked,
+            traversal_blocked,
+            preview_ssrf_blocked,
+            safe_links_allowed,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-60`: verifies 250-node cyclic DAG layout caching, headless paint timing, and Mermaid sanitization.
+    pub fn run_ver_surf_60(&self) -> Result<VerSurf60Report, DriveError> {
+        let mut plan = PlanBoardModel::new();
+        for i in 0..250usize {
+            plan.nodes.push(PlanNode {
+                id: format!("n-{i:03}"),
+                label: format!("Task {i}"),
+                epic: format!("epic-{}", i / 25),
+                status: if i % 3 == 0 {
+                    "done".to_owned()
+                } else {
+                    "todo".to_owned()
+                },
+            });
+        }
+        for i in 0..249usize {
+            plan.edges.push(PlanEdge {
+                from: format!("n-{i:03}"),
+                to: format!("n-{:03}", i + 1),
+                cycle_conflict: false,
+            });
+        }
+        plan.edges.push(PlanEdge {
+            from: "n-249".to_owned(),
+            to: "n-000".to_owned(),
+            cycle_conflict: false,
+        });
+        plan.edges.push(PlanEdge {
+            from: "n-125".to_owned(),
+            to: "n-010".to_owned(),
+            cycle_conflict: false,
+        });
+
+        let layout_start = Instant::now();
+        let layout = plan.compute_layout(true, &[]);
+        let layout_us = elapsed_us_u64(layout_start);
+        let cached = plan.compute_layout(true, &[]);
+        let cache_hit_identical = cached == layout;
+
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let paint_start = Instant::now();
+        let _frame = shell.render_frame(0)?;
+        let paint_us = elapsed_us_u64(paint_start);
+
+        let cleaned = sanitize_mermaid_block(
+            "flowchart LR\n%%{init: {\"theme\":\"dark\"}}%%\nclick A \"https://evil.example\"\nA href \"javascript:alert(1)\"\n<div>raw</div>\nA[\"OK\"] --> B[\"Go\"]",
+        )?;
+        let dangerous_directives_stripped = !cleaned.contains("init")
+            && !cleaned.contains("click")
+            && !cleaned.contains("href")
+            && !cleaned.contains("javascript:")
+            && !cleaned.contains("<div")
+            && cleaned.contains("A[\"OK\"] --> B[\"Go\"]");
+
+        let nodes = layout.nodes.len();
+        let cycle_edges = layout.cycle_edges;
+        let passed = nodes == 250
+            && cycle_edges >= 1
+            && cache_hit_identical
+            && dangerous_directives_stripped
+            && paint_us < 50_000;
+        Ok(VerSurf60Report {
+            nodes,
+            cycle_edges,
+            layout_us,
+            paint_us,
+            cache_hit_identical,
+            dangerous_directives_stripped,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, and `VER-SURF-60` suite.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -821,6 +971,8 @@ impl DriveRunner {
         let ver_surf_36 = self.run_ver_surf_36()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
+        let ver_surf_58 = self.run_ver_surf_58()?;
+        let ver_surf_60 = self.run_ver_surf_60()?;
         let all_passed = w1.passed
             && w2.passed
             && w3.passed
@@ -830,7 +982,9 @@ impl DriveRunner {
             && ver_surf_34.passed
             && ver_surf_36.passed
             && ver_surf_44.passed
-            && ver_surf_49.passed;
+            && ver_surf_49.passed
+            && ver_surf_58.passed
+            && ver_surf_60.passed;
         Ok(WorkloadsSuiteReport {
             w1,
             w2,
@@ -842,6 +996,8 @@ impl DriveRunner {
             ver_surf_36,
             ver_surf_44,
             ver_surf_49,
+            ver_surf_58,
+            ver_surf_60,
             all_passed,
         })
     }

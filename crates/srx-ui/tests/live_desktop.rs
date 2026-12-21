@@ -609,4 +609,47 @@ mod unix_desktop_tests {
         assert!(view.kill_selected_session().is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_proposes_applies_and_queries_map_over_live_ipc() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gp");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Proposals);
+
+        assert!(view.query_workspace_map("src".to_owned()).is_ok());
+        let map = view
+            .last_map
+            .as_ref()
+            .unwrap_or_else(|| panic!("expected /map snapshot"));
+        assert!(map.total_scanned > 0);
+        assert!(!map.nodes.is_empty());
+
+        assert!(
+            view.propose_plan_dry_run("gpui-ipc-test".to_owned())
+                .is_ok()
+        );
+        assert!(view.shell.proposal_review.is_some());
+
+        assert!(view.apply_active_proposal().is_ok());
+        assert!(view.shell.proposal_review.is_none());
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert!(kiosk.query_workspace_map("src".to_owned()).is_ok());
+        assert!(kiosk.propose_plan_dry_run("kiosk-dry".to_owned()).is_ok());
+        assert!(kiosk.shell.proposal_review.is_some());
+        assert_eq!(
+            kiosk.apply_active_proposal(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert!(kiosk.shell.proposal_review.is_some());
+        kiosk.discard_active_proposal();
+        assert!(kiosk.shell.proposal_review.is_none());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
