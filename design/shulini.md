@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Version:** `0.1.0-alpha.2`
+* **Version:** `0.0.1`
 * **Status:** Draft
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Master Architecture](./architecture.md) | [Roadmap](./roadmap.md) | [GUI & Web Renderer](./renderer.md) | [Dedicated Design System](./brand.md) | [Shulini Spec](../specs/sn.md) | [Design Index](../dossiers/README.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md)

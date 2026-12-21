@@ -1,7 +1,7 @@
 # Constrained Decoding and Local LLM Routing
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Version:** `0.1.0-alpha.2`
+* **Version:** `0.0.1`
 * **Status:** Verified Literature Brief (14 papers)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Sharbh Components:** `srx-llm, llguidance`

@@ -3,7 +3,7 @@
 ## Governance Model
 
 <!-- srx:sync:start:governance_status -->
-Sharbh operates under a lead maintainer model at version `0.1.0-alpha.2` (`31` workspace crate(s); `44` planned crates). As runtime crates mature, governance expands into a Core Maintainers team.
+Sharbh operates under a lead maintainer model at version `0.0.1` (`31` workspace crate(s); `44` planned crates). As runtime crates mature, governance expands into a Core Maintainers team.
 <!-- srx:sync:end:governance_status -->
 
 ## Roles
@@ -17,7 +17,7 @@ Sharbh operates under a lead maintainer model at version `0.1.0-alpha.2` (`31` w
 * **Minor changes (typos, links, wording):** Approve via lazy consensus and passing verification checks.
 * **Subsystem specs and dossiers:** Require review against [AGENTS.md](./AGENTS.md), license rules, and ASD-STE100 Issue 9 standards.
 * **Architecture, security, or core-principle changes:** Require an ADR in [adr/README.md](./adr/README.md), a fresh-context review, and Lead Maintainer approval. Core principles live in [principles/README.md](./principles/README.md).
-* **Releases:** Releases follow SemVer (`MAJOR.MINOR.BUGFIX`) with SSH-signed `vMAJOR.MINOR.BUGFIX` tags.
+* **Releases:** Keep `0.0.1` (`0.0.x`) during pre-ADE work, reserve `0.1.0` for the first usable ADE, and sign tags (`vMAJOR.MINOR.PATCH` or prerelease tags) with SSH.
 
 ## Brand and Clean-Room Stewardship
 

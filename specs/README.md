@@ -2,13 +2,13 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
-* **Version:** `0.1.0-alpha.2`
+* **Version:** `0.0.1`
 * **Status:** Normative (Pre-Code Freeze)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [README](../README.md) | [Core Principles](../principles/README.md) | [Master Design](../design/architecture.md) | [Feature Specs](../features/README.md) | [ADR Index](../adr/README.md) | [Design Index](../dossiers/README.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:specs_index_summary -->
-* **Version:** `0.1.0-alpha.2` | **Normative Specs:** 10 | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`) | **Workspace Members:** 31
+* **Version:** `0.0.1` | **Normative Specs:** 10 | **Planned Crates:** `44` (`30 + 4 + 2 + 8 = 44`) | **Workspace Members:** 31
 <!-- srx:sync:end:specs_index_summary -->
 
 This folder holds ten normative specifications (nine Track A pure-Rust crate specs and one excluded Track B compiler spec). Each document defines crate boundaries, interfaces, wire or storage contracts, security invariants, and verification gates.

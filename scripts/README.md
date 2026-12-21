@@ -2,13 +2,13 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Version:** `0.1.0-alpha.2` (SemVer `MAJOR.MINOR.BUGFIX`, source: [VERSION](../VERSION))
+* **Version:** `0.0.1` (SemVer `MAJOR.MINOR.BUGFIX`, source: [VERSION](../VERSION))
 * **Status:** Active (Pre-Code Design Freeze)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Surfaces Spec](../features/surfaces.md) | [README](../README.md) | [ADRs](../adr/README.md)
 
 <!-- srx:sync:start:scripts_index_summary -->
-* **Version:** `0.1.0-alpha.2` | **Pure-Rust Tooling and Manifests:** 2 (`crates/srx-xtask`, `sharbh.wxs`)
+* **Version:** `0.0.1` | **Pure-Rust Tooling and Manifests:** 2 (`crates/srx-xtask`, `sharbh.wxs`)
 <!-- srx:sync:end:scripts_index_summary -->
 
 Sharbh runs all repository automation and packaging through pure Rust in `crates/srx-xtask` (`cargo xtask`). Shell and PowerShell scripts are forbidden under `scripts/`. Only the WiX XML manifest [sharbh.wxs](./sharbh.wxs) remains in this directory.
@@ -48,6 +48,7 @@ flowchart LR
 | `cargo xtask release publish` | Zero-CI-minute release upload | Manifest bundle, notes, and GitHub Release via free `gh` CLI | `gh`, `tar`, `srx-xtask` (zero external crates) |
 | `cargo xtask release assemble` | Manifest and checksum assembly | Homebrew, Scoop, WinGet, AUR, Chocolatey, Nix, `release-manifest.yaml`, `SHA256SUMS` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release notes` | Release notes extraction | Markdown release notes from `CHANGELOG.md` | `cargo`, `srx-xtask` (zero external crates) |
+| `cargo xtask version` | Version source and parity | Shows, verifies, or syncs `VERSION` across manifests, lockfiles, docs, and backlog | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release prepare` | Guarded SemVer release helper | Updated `VERSION`, `Cargo.toml`, `CHANGELOG.md`, lockfiles, dry-run report | `cargo`, `git`, `srx-xtask` (zero external crates) |
 | `cargo xtask package` | Per-target packager | `SHA256SUMS` (pure Rust) and optional `SSHSIG` | `cargo`, optional `ssh-keygen` |
 | `cargo xtask package --target cli` | CLI and TUI (`6` triples) | `.tar.gz`, `.tar.zst`, `.zip`, all manifests | `cargo`, `tar`, `zip`, optional `zstd` |
@@ -120,13 +121,13 @@ cargo xtask release dist --dry-run
 Assemble manifests and checksums from downloaded CI artifacts:
 
 ```bash
-cargo xtask release assemble --out dist/v0.1.0-alpha.2
+cargo xtask release assemble --out dist/v<VERSION>
 ```
 
 Upload an assembled directory to GitHub Releases with free `gh`:
 
 ```bash
-cargo xtask release publish --out dist/v0.1.0-alpha.2
+cargo xtask release publish --out dist/v<VERSION>
 ```
 
 Sign generated checksums with an SSH key:
@@ -138,8 +139,8 @@ SHARBH_SIGNING_KEY="$HOME/.ssh/id_ed25519" cargo xtask release dist --host-only
 Cut a release on the GitHub Free Tier workflow:
 
 ```bash
-git tag -s v0.1.0-alpha.2 -m "Release v0.1.0-alpha.2"
-git push origin v0.1.0-alpha.2
+git tag -s v<VERSION> -m "Release v<VERSION>"
+git push origin v<VERSION>
 ```
 
 ---

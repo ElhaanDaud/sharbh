@@ -17,6 +17,9 @@ fn print_usage() {
         "  backlog <cmd> [args..] Manage Git-native plan/ backlog (next, pick, add, sync, check)"
     );
     println!(
+        "  version <show|check|sync> Show, verify, or sync VERSION across manifests, lockfiles, and docs"
+    );
+    println!(
         "  release <cmd> [args..] Run release commands (status, doctor, readiness, prepare, dist, assemble, publish, notes)"
     );
     println!("  package [flags...]     Package targets in pure Rust");
@@ -61,6 +64,7 @@ fn run() -> Result<(), String> {
         "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
         "scout" => run_scout(&repo_root, rest),
         "backlog" => backlog::run(&repo_root, rest),
+        "version" => release::run_version(&repo_root, rest),
         "release" => release::run(&repo_root, rest),
         "package" => package::run(&repo_root, rest),
         "gui" => gui::run(&repo_root, rest),

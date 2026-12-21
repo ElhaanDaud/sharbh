@@ -58,11 +58,19 @@ fn print_usage() {
     println!("Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint|parity-proto>");
     println!("  check         Run cargo check on excluded crates/srx-sn");
     println!("  test          Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
-    println!("  deny          Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)");
+    println!(
+        "  deny          Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)"
+    );
     println!("  probe         Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
-    println!("  bench         Validate Wave 0 G2 benchmark manifest and skip unset model endpoints");
-    println!("  parity-lint   Build Wave 1 srx-lint .sn canary and verify byte-identical parity with Rust srx-lint");
-    println!("  parity-proto  Build Wave 1 srx-proto non-crypto .sn seam and verify parity with Rust srx-proto");
+    println!(
+        "  bench         Validate Wave 0 G2 benchmark manifest and skip unset model endpoints"
+    );
+    println!(
+        "  parity-lint   Build Wave 1 srx-lint .sn canary and verify byte-identical parity with Rust srx-lint"
+    );
+    println!(
+        "  parity-proto  Build Wave 1 srx-proto non-crypto .sn seam and verify parity with Rust srx-proto"
+    );
 }
 
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
@@ -157,7 +165,10 @@ fn run_probe(repo_root: &Path) -> Result<(), String> {
     let bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
     let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(bin_name);
     if !sn_bin.is_file() {
-        return Err(format!("Built srx-sn binary not found at '{}'.", sn_bin.display()));
+        return Err(format!(
+            "Built srx-sn binary not found at '{}'.",
+            sn_bin.display()
+        ));
     }
 
     let cc = detect_host_c11()?;
@@ -173,11 +184,15 @@ fn run_probe(repo_root: &Path) -> Result<(), String> {
     println!("OK: sbc probe line budget verified ({sbc_lines}/{MAX_SBC_PROBE_LINES} LOC).");
     for tool in ["arm-none-eabi-gcc", "riscv32-unknown-elf-gcc"] {
         if resolve_in_path(tool).is_none() {
-            println!("SKIP: {tool} not installed (RP2350 cross-compile gate deferred to CI/hardware).");
+            println!(
+                "SKIP: {tool} not installed (RP2350 cross-compile gate deferred to CI/hardware)."
+            );
         }
     }
     if !Path::new("/dev/dri/card0").exists() {
-        println!("SKIP: /dev/dri/card0 absent (physical SBC KMS/DRM G14 probe deferred to hardware).");
+        println!(
+            "SKIP: /dev/dri/card0 absent (physical SBC KMS/DRM G14 probe deferred to hardware)."
+        );
     }
     Ok(())
 }
@@ -228,7 +243,11 @@ fn run_host_probes(
             &format!("{cc} compile emitted C11 for {}", spec.name),
         )?;
 
-        let smoke_bin = probe_dir.join(format!("{}_smoke{}", spec.name, std::env::consts::EXE_SUFFIX));
+        let smoke_bin = probe_dir.join(format!(
+            "{}_smoke{}",
+            spec.name,
+            std::env::consts::EXE_SUFFIX
+        ));
         run_cmd(
             Command::new(cc)
                 .args([
@@ -247,7 +266,10 @@ fn run_host_probes(
             &mut Command::new(&smoke_bin),
             &format!("run host smoke binary for {}", spec.name),
         )?;
-        println!("OK: probe '{}' passed check, emit-c11, and host C11 smoke run.", spec.name);
+        println!(
+            "OK: probe '{}' passed check, emit-c11, and host C11 smoke run.",
+            spec.name
+        );
     }
     Ok(())
 }
@@ -289,7 +311,9 @@ fn run_parity_lint(repo_root: &Path) -> Result<(), String> {
 
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
     let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(sn_bin_name);
+    let sn_bin = repo_root
+        .join("crates/srx-sn/target/debug")
+        .join(sn_bin_name);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -477,7 +501,11 @@ This sentence has one and two and three and four and five and six and seven and 
                 .find(|(_, (a, b))| a != b)
                 .map(|(ln, (a, b))| format!("line {}:\n  rust: {a}\n  sn:   {b}", ln + 1))
                 .unwrap_or_else(|| {
-                    format!("length mismatch: rust={} bytes, sn={} bytes", r.len(), s.len())
+                    format!(
+                        "length mismatch: rust={} bytes, sn={} bytes",
+                        r.len(),
+                        s.len()
+                    )
                 });
             return Err(format!(
                 "Parity stdout mismatch on case {idx} ({args:?}): {first_diff}"
@@ -503,7 +531,9 @@ fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
 
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
     let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(sn_bin_name);
+    let sn_bin = repo_root
+        .join("crates/srx-sn/target/debug")
+        .join(sn_bin_name);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -525,7 +555,9 @@ fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
         let abi_dir = tmp_root.join("abi");
 
         run_cmd(
-            Command::new(&sn_bin).args(["fmt", "--check"]).arg(&proto_sn),
+            Command::new(&sn_bin)
+                .args(["fmt", "--check"])
+                .arg(&proto_sn),
             "srx-sn fmt --check wave1/proto/proto.sn",
         )?;
         run_cmd(
@@ -677,7 +709,9 @@ fn validate_bench_manifest(yaml: &str) -> Result<usize, String> {
                 if let Some(rest) = trimmed.strip_prefix("- id:") {
                     let id = unquote(rest);
                     if id.is_empty() || !task_ids.insert(id.clone()) {
-                        return Err(format!("Duplicate or empty task id '{id}' in {BENCH_MANIFEST}."));
+                        return Err(format!(
+                            "Duplicate or empty task id '{id}' in {BENCH_MANIFEST}."
+                        ));
                     }
                     task_count += 1;
                 } else if let Some(rest) = trimmed.strip_prefix("prompt_budget_tokens:") {
@@ -700,7 +734,9 @@ fn validate_bench_manifest(yaml: &str) -> Result<usize, String> {
         return Err(format!("{BENCH_MANIFEST} missing min_runs."));
     };
     if runs < 3 {
-        return Err(format!("{BENCH_MANIFEST} min_runs must be >= 3 (got {runs})."));
+        return Err(format!(
+            "{BENCH_MANIFEST} min_runs must be >= 3 (got {runs})."
+        ));
     }
     let Some(stdlib_tokens) = stdlib_max else {
         return Err(format!("{BENCH_MANIFEST} missing stdlib_index_max_tokens."));
@@ -889,7 +925,10 @@ tasks:
         let missing_arm = valid.replace("  - \"shulini_minimal\"\n", "");
         assert!(validate_bench_manifest(&missing_arm).is_err());
 
-        let bad_stdlib = valid.replace("stdlib_index_max_tokens: 2000", "stdlib_index_max_tokens: 2500");
+        let bad_stdlib = valid.replace(
+            "stdlib_index_max_tokens: 2000",
+            "stdlib_index_max_tokens: 2500",
+        );
         assert!(validate_bench_manifest(&bad_stdlib).is_err());
         Ok(())
     }

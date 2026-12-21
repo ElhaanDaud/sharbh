@@ -15,7 +15,7 @@ labels = ["checkpoint-0c", "lint"]
 checkpoint = "0C"
 crates = ["srx-lint"]
 freeze = ["FF-057"]
-milestone = "v0.1.0-alpha.3"
+milestone = "v0.0.x"
 spec = "specs/verify.md"
 ```
 

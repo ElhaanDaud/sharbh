@@ -10,7 +10,7 @@ priority = "p0"
 
 [ext]
 checkpoint = "0C"
-milestone = "v0.1.0-alpha.3"
+milestone = "v0.0.x"
 ```
 
 # Self-Hosting TUI, LLM, Agent, VCS, MCP, and Lint

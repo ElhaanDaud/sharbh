@@ -25,7 +25,9 @@ fn print_usage() {
     println!("Usage: cargo xtask pqc <check|test|kat|deny|verify-archive>");
     println!("  check           Run cargo check on excluded crates/srx-pqc-sys");
     println!("  test            Run cargo test on excluded crates/srx-pqc-sys");
-    println!("  kat             Run release G17.1 NIST ACVP KAT vectors and 10,000-round PQC stress suite");
+    println!(
+        "  kat             Run release G17.1 NIST ACVP KAT vectors and 10,000-round PQC stress suite"
+    );
     println!("  deny            Run cargo deny --config deny.toml on crates/srx-pqc-sys");
     println!("  verify-archive  Build non-LTO staticlib (.a/.lib) and verify G17.3 symbols");
 }
@@ -91,11 +93,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     }
 }
 
-fn run_cargo(
-    repo_root: &Path,
-    args: &[&str],
-    rustflags: Option<&str>,
-) -> Result<(), String> {
+fn run_cargo(repo_root: &Path, args: &[&str], rustflags: Option<&str>) -> Result<(), String> {
     let mut cmd = Command::new("cargo");
     cmd.current_dir(repo_root).args(args);
     if let Some(flags) = rustflags {
@@ -179,7 +177,12 @@ fn verify_linked_c_harness(repo_root: &Path, archive_path: &Path) -> Result<(), 
     use std::fs;
     let cc = ["clang", "cc"]
         .into_iter()
-        .find(|bin| Command::new(bin).arg("--version").output().is_ok_and(|o| o.status.success()))
+        .find(|bin| {
+            Command::new(bin)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success())
+        })
         .ok_or_else(|| "No host ISO C11 compiler (clang or cc) found on PATH.".to_owned())?;
 
     let tmp_dir = repo_root.join("target/pqc-harness-tmp");
@@ -207,7 +210,9 @@ fn verify_linked_c_harness(repo_root: &Path, archive_path: &Path) -> Result<(), 
             .status()
             .map_err(|e| format!("Failed spawning {cc}: {e}"))?;
         if !link_status.success() {
-            return Err(format!("{cc} failed linking c_abi_harness ({link_status})."));
+            return Err(format!(
+                "{cc} failed linking c_abi_harness ({link_status})."
+            ));
         }
 
         let run_status = Command::new(&bin_path)
@@ -219,7 +224,9 @@ fn verify_linked_c_harness(repo_root: &Path, archive_path: &Path) -> Result<(), 
 
         let exe_syms = dump_archive_symbols(&bin_path)?;
         verify_required_symbols(&exe_syms)?;
-        println!("OK: G17.3 linked C11 harness executed and retained non-inlined srx_pqc_zeroize symbol.");
+        println!(
+            "OK: G17.3 linked C11 harness executed and retained non-inlined srx_pqc_zeroize symbol."
+        );
         Ok(())
     })();
 

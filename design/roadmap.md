@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Version:** `0.1.0-alpha.2`
+* **Version:** `0.0.1`
 * **Status:** Approved (ORCA-core Desktop + TUI + Mobile re-slice)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Cross-References:** [architecture.md](./architecture.md) | [sharbh.md](./sharbh.md) | [INDEX.md](../dossiers/README.md) | [features/freeze.md](../features/freeze.md) | [features/plan.md](../features/plan.md) | [orca/README.md](../dossiers/orca/README.md) | [rscode/README.md](../dossiers/rscode/README.md) | [specs/README.md](../specs/README.md) | [adr/README.md](../adr/README.md) | [AGENTS.md](../AGENTS.md)
@@ -11,6 +11,7 @@
 
 ## 1. Release Principles
 
+* **Version-tier rule:** Keep `VERSION` at `0.0.1` (optional `0.0.x`) for pre-ADE foundation and core runtime work (`0A`–`0C`). Start `0.1.0-alpha.1` only at Checkpoint `0D` (first usable Desktop + TUI ADE). Ship `0.1.0-rc.1` at `0E` and `0.1.0` GA at Checkpoint `0F`.
 * **ORCA-core + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Mobile/Relay ADE with verification and indexing (`30` crates).
 * **Self-hosting gate:** Checkpoint `0C` (`19` crates) ships a complete 3-OS TUI + `srx-agent` + `srx-vcs` loop. Sharbh builds `0D` and `0E` inside Sharbh.
 * **All eight ADRs frozen:** Keep `srxd`/`srx-pty` split, `gpui`, `loro`, SQLite FTS5, `ropey`, `alacritty_terminal`, `opencode-ai`, `WASI 0.3` AOT, and optional `nvx` microVM `Interop` (`ADR-0008`).
@@ -24,12 +25,12 @@
 
 ```mermaid
 flowchart LR
-    V00["v0.0.1 (Design Hold)"] --> C0A["v0.1.0-alpha.1 (0A: Kernel, 6 Crates)"]
-    C0A --> C0B["v0.1.0-alpha.2 (0B: 3-OS Sandbox, PTY, and Icons, 7 Crates)"]
-    C0B --> C0C["v0.1.0-alpha.3 (0C: Self-Host TUI/VCS/Agent, +6 = 19)"]
-    C0C --> C0D["v0.1.0-beta.1 (0D: 3-OS Desktop Beta, +4 = 23)"]
+    V00["v0.0.1 (Design Hold)"] --> C0A["0.0.x (0A: Pre-ADE Foundation, 6 Crates)"]
+    C0A --> C0B["0.0.x (0B: Pre-ADE Sandbox, PTY, Icons, 7 Crates)"]
+    C0B --> C0C["0.0.x (0C: Pre-ADE Self-Host TUI/VCS/Agent, +6 = 19)"]
+    C0C --> C0D["v0.1.0-alpha.1 (0D: First Usable Desktop + TUI ADE, +4 = 23)"]
     C0D --> C0E["v0.1.0-rc.1 (0E: Mobile + Relay, +2 = 25)"]
-    C0E --> V01["v0.1.0 (0F: Verify + Index GA, +5 = 30)"]
+    C0E --> V01["v0.1.0 (0F: Usable ADE GA, +5 = 30)"]
     V01 --> V02["v0.2.0 (WebView, Design, Bots, Dream, +4 = 34)"]
     V02 --> V03["v0.3.0 (Team Collab, Web, +2 = 36)"]
     V03 --> V04["v0.4.0 (Voice, Computer, Remote, Cluster, WASM, +8 = 44)"]
@@ -42,10 +43,10 @@ flowchart LR
 
 | Release | Checkpoint | Count | Crates / Binaries | Platform Scope |
 | :--- | :--- | ---: | :--- | :--- |
-| **`v0.1.0`** | `0A` (`0.1.0-alpha.1`) | 6 | `srx-proto`, `srx-proto-sys`, `srx-policy`, `srx-sys`, `srx-kernel`, `srx-store` | macOS + Linux + Windows |
-| **`v0.1.0`** | `0B` (`0.1.0-alpha.2`) | 7 | `srx-sandbox-sys`, `srx-sandbox` (`srx-proxy`, `srx-jail`), `srxd`, `srx-pty-sys`, `srx-pty`, `srx`, `srx-icons` | macOS + Linux + Windows (ConPTY + Job Objects) |
-| **`v0.1.0`** | `0C` (`0.1.0-alpha.3` Self-Host) | 6 | `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, `srx-lint` | macOS + Linux + Windows |
-| **`v0.1.0`** | `0D` (`0.1.0-beta.1` Desktop) | 4 | `srx-editor`, `srx-kit`, `srx-ui`, `srx-drive` (dev/CI only) | macOS + Linux + Windows (`WARP` CI) |
+| **`v0.1.0`** | `0A` (`0.0.x` Pre-ADE Foundation) | 6 | `srx-proto`, `srx-proto-sys`, `srx-policy`, `srx-sys`, `srx-kernel`, `srx-store` | macOS + Linux + Windows |
+| **`v0.1.0`** | `0B` (`0.0.x` Pre-ADE Foundation) | 7 | `srx-sandbox-sys`, `srx-sandbox` (`srx-proxy`, `srx-jail`), `srxd`, `srx-pty-sys`, `srx-pty`, `srx`, `srx-icons` | macOS + Linux + Windows (ConPTY + Job Objects) |
+| **`v0.1.0`** | `0C` (`0.0.x` Pre-ADE Self-Host) | 6 | `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, `srx-lint` | macOS + Linux + Windows |
+| **`v0.1.0`** | `0D` (`0.1.0-alpha.1` Desktop ADE) | 4 | `srx-editor`, `srx-kit`, `srx-ui`, `srx-drive` (dev/CI only) | macOS + Linux + Windows (`WARP` CI) |
 | **`v0.1.0`** | `0E` (`0.1.0-rc.1` Mobile + Relay) | 2 | `srx-relay`, `srx-mobile` (Universal Phone/Tablet/TV) | iOS/iPadOS + Android + `iroh` relay |
 | **`v0.1.0`** | `0F` (`v0.1.0` Verify + Index GA) | 5 | `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, `srx-oracle` | macOS + Linux + Windows |
 | **`v0.2.0`** | Browser, Design, Bots and Dream | 4 | `srx-webview`, `srx-design`, `srx-bots`, `srx-dream` | macOS + Linux + Windows |
@@ -101,7 +102,7 @@ flowchart LR
 
 ## 4. Milestone Exit Gates
 
-### Checkpoint `0A` (`v0.1.0-alpha.1` — 6 Crates)
+### Checkpoint `0A` (`0.0.x` Pre-ADE Foundation — 6 Crates)
 
 * `cargo test -p srx-proto-sys -p srx-proto -p srx-policy -p srx-sys -p srx-kernel -p srx-store` passes on macOS, Linux, and Windows.
 * `cargo check --no-default-features -p srx-proto` passes with zero LLM, UI, SQLite, or K8s crates.
@@ -110,7 +111,7 @@ flowchart LR
 * `srx-audit.db` creates all `7` append-only hash-chained tables with abort triggers and RFC 8785 `JCS` golden vectors.
 * `srx-policy` passes `WriteFile` protected-path denial tests and `K-INV-12` secret-matcher parity checks.
 
-### Checkpoint `0B` (`v0.1.0-alpha.2` — 7 Crates, Cumulative 13)
+### Checkpoint `0B` (`0.0.x` Pre-ADE Foundation — 7 Crates, Cumulative 13)
 
 * `srx-icons` ships as a zero-dependency leaf crate holding static tokens (`< 20 KiB`) and the headless `ThemeResolver` (zero filesystem I/O).
 
@@ -121,7 +122,7 @@ flowchart LR
 * Separate `srx-sandbox --bins --features proxy,jail` build passes SSRF, `ScopedReverseProxy`, `OptInLocalCaMitm`, and 3-OS confinement tests.
 * `srx doctor` passes in a clean `HOME` on macOS, Linux, and Windows and prints `EgressEnforcement`.
 
-### Checkpoint `0C` (`v0.1.0-alpha.3` Self-Hosting Milestone — +6 = 19 Crates)
+### Checkpoint `0C` (`0.0.x` Pre-ADE Self-Hosting Milestone — +6 = 19 Crates)
 
 * `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, and `srx-lint` build and pass on macOS, Linux, and Windows.
 * `ByoExecutionTier` (`NativeCedar`, `ByoProxyInjected`, opt-in `ByoOAuthEscrow`) and `FencedSessionPivot` (`hooks > OSC 7501` 2-minute fallback) pass tests.
@@ -129,7 +130,7 @@ flowchart LR
 * `V-LLM-01..08` and `V-AGT-01..07`, `10`, `12` pass. `scripts/cli.sh` bundles all `9` `v0.1.0` CLI+TUI binaries.
 * Sharbh builds and tests Checkpoints `0D` and `0E` inside Sharbh itself.
 
-### Checkpoint `0D` (`v0.1.0-beta.1` 3-OS Desktop Beta — +4 = 23 Crates)
+### Checkpoint `0D` (`v0.1.0-alpha.1` First Usable Desktop ADE — +4 = 23 Crates)
 
 * `srx-editor`, `srx-kit`, `srx-ui`, and dev/CI `srx-drive` pass on macOS Metal, Linux Vulkan `lavapipe`, and automated `windows-latest` WARP CI.
 * `srx-ui` stays `<= 250 MB` `VmRSS` (`<= 180 MiB` PSS) at `1440p` with `<= 5 MiB` leak slope per `1,000` frames and zero `libwebkit*`, `libgtk*`, `WebView2`, or `libssl*` linkage.
@@ -184,7 +185,7 @@ flowchart LR
 
 ## 5. Pre-Kickoff Freeze Checklist
 
-Complete these items in the kickoff PR (`v0.1.0-alpha.1`):
+Complete these items in the kickoff PR (`0.0.x` Pre-ADE Foundation):
 
 ### 5.1 Wire Protocol, Cross-Platform IPC, and Storage Freeze
 

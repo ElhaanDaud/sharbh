@@ -15,7 +15,7 @@ labels = ["checkpoint-0c", "vcs"]
 checkpoint = "0C"
 crates = ["srx-vcs"]
 freeze = ["FF-004", "FF-015"]
-milestone = "v0.1.0-alpha.3"
+milestone = "v0.0.x"
 spec = "specs/collab.md"
 ```
 

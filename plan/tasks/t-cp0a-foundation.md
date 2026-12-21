@@ -14,7 +14,7 @@ labels = ["checkpoint-0a", "kernel"]
 checkpoint = "0A"
 crates = ["srx-proto-sys", "srx-proto", "srx-policy", "srx-sys", "srx-kernel", "srx-store"]
 freeze = ["FF-016", "FF-021"]
-milestone = "v0.1.0-alpha.1"
+milestone = "v0.0.x"
 spec = "specs/kernel.md"
 ```
 

@@ -6,7 +6,9 @@ use srx_xtask::package::tv::parse_rustc_minor;
 use srx_xtask::package::web::has_forbidden_web_deps;
 use srx_xtask::package::{self, parse_opts};
 use srx_xtask::release::{
-    BumpKind, bump_semver, cut_changelog_release, parse_semver, update_root_cargo_toml,
+    BumpKind, ReleasePhase, USABLE_ADE_CORE_CRATES, USABLE_ADE_CORE_TASKS,
+    USABLE_ADE_GA_EXTRA_TASKS, bump_semver, check_usable_ade_gate, check_version_consistency,
+    cut_changelog_release, parse_semver, release_phase, update_root_cargo_toml,
     update_standalone_cargo_toml,
 };
 use srx_xtask::sha256::sha256_hex;
@@ -386,6 +388,7 @@ fn release_semver_bumps_and_prepare_dry_run_and_apply() {
         "--dry-run",
         "--date",
         "2026-12-20",
+        "--skip-verify",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -423,6 +426,166 @@ fn release_semver_bumps_and_prepare_dry_run_and_apply() {
         fs::read_to_string(dir.join("CHANGELOG.md"))
             .unwrap_or_default()
             .contains("## [0.1.0-alpha.2] - 2026-12-20")
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn pre_ade_001_semver_bumps_and_usable_ade_gate() {
+    let v001 = parse_semver("0.0.1").unwrap_or_else(|e| panic!("parse: {e}"));
+    assert_eq!(release_phase(&v001), ReleasePhase::PreAde);
+    assert_eq!(
+        bump_semver(&v001, BumpKind::Patch).map(|v| v.to_string()),
+        Ok("0.0.2".to_owned())
+    );
+    assert_eq!(
+        bump_semver(&v001, BumpKind::Alpha).map(|v| v.to_string()),
+        Ok("0.1.0-alpha.1".to_owned())
+    );
+    assert_eq!(
+        bump_semver(&v001, BumpKind::Beta).map(|v| v.to_string()),
+        Ok("0.1.0-beta.1".to_owned())
+    );
+    assert_eq!(
+        bump_semver(&v001, BumpKind::Rc).map(|v| v.to_string()),
+        Ok("0.1.0-rc.1".to_owned())
+    );
+    assert_eq!(
+        bump_semver(&v001, BumpKind::Minor).map(|v| v.to_string()),
+        Ok("0.1.0".to_owned())
+    );
+    assert_eq!(
+        bump_semver(&v001, BumpKind::Major).map(|v| v.to_string()),
+        Ok("1.0.0".to_owned())
+    );
+    assert!(bump_semver(&v001, BumpKind::Graduate).is_err());
+
+    let dir = temp_dir("ade-gate");
+    seed_valid_repo(&dir);
+    let _ = fs::write(dir.join("VERSION"), "0.0.1\n");
+    let members_list: Vec<String> = USABLE_ADE_CORE_CRATES
+        .iter()
+        .map(|c| format!("    \"{c}\","))
+        .collect();
+    let root_toml = format!(
+        "[workspace]\nmembers = [\n{}\n]\n\n[workspace.package]\nversion = \"0.0.1\"\n",
+        members_list.join("\n")
+    );
+    let _ = fs::write(dir.join("Cargo.toml"), root_toml);
+    for c in USABLE_ADE_CORE_CRATES {
+        let name = c.trim_start_matches("crates/");
+        let _ = fs::create_dir_all(dir.join(c));
+        let _ = fs::write(
+            dir.join(c).join("Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\nversion.workspace = true\n"),
+        );
+    }
+    let _ = fs::create_dir_all(dir.join("plan/tasks"));
+    let write_task = |key: &str, status: &str| {
+        let content = format!(
+            "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01940000-0000-7000-8000-000000000001\"\nkey = \"{key}\"\nkind = \"task\"\ntitle = \"Task {key}\"\nstatus = \"{status}\"\npriority = \"p0\"\ndepends_on = []\nlabels = []\n```\n\n# {key}\n"
+        );
+        let _ = fs::write(dir.join("plan/tasks").join(format!("{key}.md")), content);
+    };
+    for key in USABLE_ADE_CORE_TASKS {
+        let st = if *key == "t-crate-srx-ui" {
+            "backlog"
+        } else {
+            "done"
+        };
+        write_task(key, st);
+    }
+    for key in USABLE_ADE_GA_EXTRA_TASKS {
+        write_task(key, "backlog");
+    }
+
+    let alpha_args: Vec<String> = ["prepare", "--bump", "alpha", "--dry-run"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let alpha_err = srx_xtask::release::run(&dir, &alpha_args)
+        .err()
+        .unwrap_or_default();
+    assert!(
+        alpha_err.contains("t-crate-srx-ui"),
+        "expected incomplete task error, got: {alpha_err}"
+    );
+
+    let patch_args: Vec<String> = ["prepare", "--bump", "patch", "--dry-run"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(srx_xtask::release::run(&dir, &patch_args).is_ok());
+
+    write_task("t-crate-srx-ui", "done");
+    let v_alpha1 = parse_semver("0.1.0-alpha.1").unwrap_or_else(|e| panic!("{e}"));
+    let v_ga = parse_semver("0.1.0").unwrap_or_else(|e| panic!("{e}"));
+    assert!(check_usable_ade_gate(&dir, &v_alpha1).is_ok());
+    assert!(check_usable_ade_gate(&dir, &v_ga).is_err());
+
+    for key in USABLE_ADE_GA_EXTRA_TASKS {
+        write_task(key, "done");
+    }
+    assert!(check_usable_ade_gate(&dir, &v_ga).is_ok());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn version_check_catches_workspace_and_lockfile_drift() {
+    let dir = temp_dir("ver-drift");
+    seed_valid_repo(&dir);
+    let _ = fs::write(dir.join("VERSION"), "0.0.1\n");
+    let _ = fs::write(
+        dir.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/srx-a\"]\n\n[workspace.package]\nversion = \"0.1.0\"\n\n[workspace.dependencies]\nsrx-a = { path = \"crates/srx-a\", version = \"0.2.0\" }\n",
+    );
+    let _ = fs::create_dir_all(dir.join("crates/srx-a"));
+    let _ = fs::write(
+        dir.join("crates/srx-a/Cargo.toml"),
+        "[package]\nname = \"srx-a\"\nversion.workspace = true\n",
+    );
+    let _ = fs::write(
+        dir.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"srx-a\"\nversion = \"0.3.0\"\n",
+    );
+    let _ = fs::create_dir_all(dir.join("crates/srx-tool"));
+    let _ = fs::write(
+        dir.join("crates/srx-tool/Cargo.toml"),
+        "[package]\nname = \"srx-tool\"\nversion = \"0.4.0\"\n",
+    );
+    let _ = fs::write(
+        dir.join("crates/srx-tool/Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"srx-tool\"\nversion = \"0.5.0\"\n",
+    );
+    let _ = fs::create_dir_all(dir.join("plan/tasks"));
+    let _ = fs::write(
+        dir.join("plan/README.md"),
+        "# Plan\n\n* **Version:** `0.1.0-alpha.1`\n",
+    );
+
+    let errs = check_version_consistency(&dir).unwrap_or_else(|e| panic!("{e}"));
+    let joined = errs.join("\n");
+    for expected in [
+        "[workspace.package] version '0.1.0'",
+        "local crate version '0.2.0'",
+        "Cargo.lock package 'srx-a' version '0.3.0'",
+        "crates/srx-tool/Cargo.toml version '0.4.0'",
+        "crates/srx-tool/Cargo.lock package 'srx-tool' version '0.5.0'",
+        "plan/README.md header Version",
+    ] {
+        assert!(
+            joined.contains(expected),
+            "missing '{expected}' in:\n{joined}"
+        );
+    }
+
+    let _ = fs::write(dir.join("VERSION"), "0.1.0-alpha.1\n");
+    let errs2 = check_version_consistency(&dir).unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        errs2.iter().any(|e| e.contains("requires a usable ADE")),
+        "expected usable ADE gate failure, got: {errs2:?}"
     );
 
     let _ = fs::remove_dir_all(&dir);

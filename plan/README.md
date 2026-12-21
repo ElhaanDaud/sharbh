@@ -1,7 +1,7 @@
 # Sharbh Feature Backlog
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Version:** `0.1.0-alpha.1`
+* **Version:** `0.0.1`
 * **Status:** Active Backlog (generated at merge boundary)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Plan Spec](../features/plan.md) | [Feature Freeze](../features/freeze.md) | [Release Roadmap](../design/roadmap.md)
@@ -22,10 +22,10 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 <!-- srx:plan:start:epics -->
 | Epic | Status | Priority | Milestone | Progress | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [`e-cp0a-kernel`](./epics/e-cp0a-kernel.md) | `done` | `p0` | `v0.1.0-alpha.1` | `1/1` | Core Protocol, Policy, Sys, Kernel, and Store |
-| [`e-cp0b-runtime`](./epics/e-cp0b-runtime.md) | `done` | `p0` | `v0.1.0-alpha.2` | `1/1` | 3-OS Sandbox, PTY, Daemon, and CLI |
-| [`e-cp0c-selfhost`](./epics/e-cp0c-selfhost.md) | `done` | `p0` | `v0.1.0-alpha.3` | `8/8` | Self-Hosting TUI, LLM, Agent, VCS, MCP, and Lint |
-| [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `todo` | `p1` | `v0.1.0-beta.1` | `1/2` | 3-OS Native Desktop Workbench |
+| [`e-cp0a-kernel`](./epics/e-cp0a-kernel.md) | `done` | `p0` | `v0.0.x` | `1/1` | Core Protocol, Policy, Sys, Kernel, and Store |
+| [`e-cp0b-runtime`](./epics/e-cp0b-runtime.md) | `done` | `p0` | `v0.0.x` | `1/1` | 3-OS Sandbox, PTY, Daemon, and CLI |
+| [`e-cp0c-selfhost`](./epics/e-cp0c-selfhost.md) | `done` | `p0` | `v0.0.x` | `8/8` | Self-Hosting TUI, LLM, Agent, VCS, MCP, and Lint |
+| [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `todo` | `p1` | `v0.1.0-alpha.1` | `1/2` | 3-OS Native Desktop Workbench |
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `backlog` | `p1` | `v0.1.0-rc.1` | `0/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `backlog` | `p1` | `v0.1.0` | `0/1` | Verification, Oracle, and Semantic Index GA |
 <!-- srx:plan:end:epics -->
@@ -74,18 +74,18 @@ flowchart TD
 <!-- srx:plan:start:kanban -->
 | Key | Status | Priority | Epic | Milestone | Depends On | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [`t-cli-plan-sync`](./tasks/t-cli-plan-sync.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Wire srx plan check Tarjan cycle validation and srx plan sync |
-| [`t-cli-report-flow`](./tasks/t-cli-report-flow.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Wire srx report CLI to ReportEngine and AuditStore outbox |
-| [`t-cp0a-foundation`](./tasks/t-cp0a-foundation.md) | `done` | `p0` | `e-cp0a-kernel` | `v0.1.0-alpha.1` | - | Implement Checkpoint 0A kernel, proto, policy, sys, and store |
-| [`t-cp0b-sandbox-pty`](./tasks/t-cp0b-sandbox-pty.md) | `done` | `p0` | `e-cp0b-runtime` | `v0.1.0-alpha.2` | t-cp0a-foundation | Implement Checkpoint 0B sandbox, PTY, srxd daemon, and srx CLI |
-| [`t-crate-srx-agent`](./tasks/t-crate-srx-agent.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-crate-srx-vcs, t-crate-srx-llm, t-crate-srx-mcp | Implement srx-agent loop, goal, btw, and compaction |
-| [`t-crate-srx-llm`](./tasks/t-crate-srx-llm.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Implement bounded srx-llm router and quota tracker |
-| [`t-crate-srx-tui`](./tasks/t-crate-srx-tui.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-crate-srx-agent | Implement srx-tui workspace, srx mini, themes, and report composer |
-| [`t-crate-srx-vcs`](./tasks/t-crate-srx-vcs.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Implement srx-vcs with gix reads, CoW worktrees, and ghost commits |
+| [`t-cli-plan-sync`](./tasks/t-cli-plan-sync.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Wire srx plan check Tarjan cycle validation and srx plan sync |
+| [`t-cli-report-flow`](./tasks/t-cli-report-flow.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Wire srx report CLI to ReportEngine and AuditStore outbox |
+| [`t-cp0a-foundation`](./tasks/t-cp0a-foundation.md) | `done` | `p0` | `e-cp0a-kernel` | `v0.0.x` | - | Implement Checkpoint 0A kernel, proto, policy, sys, and store |
+| [`t-cp0b-sandbox-pty`](./tasks/t-cp0b-sandbox-pty.md) | `done` | `p0` | `e-cp0b-runtime` | `v0.0.x` | t-cp0a-foundation | Implement Checkpoint 0B sandbox, PTY, srxd daemon, and srx CLI |
+| [`t-crate-srx-agent`](./tasks/t-crate-srx-agent.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-crate-srx-vcs, t-crate-srx-llm, t-crate-srx-mcp | Implement srx-agent loop, goal, btw, and compaction |
+| [`t-crate-srx-llm`](./tasks/t-crate-srx-llm.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement bounded srx-llm router and quota tracker |
+| [`t-crate-srx-tui`](./tasks/t-crate-srx-tui.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-crate-srx-agent | Implement srx-tui workspace, srx mini, themes, and report composer |
+| [`t-crate-srx-vcs`](./tasks/t-crate-srx-vcs.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement srx-vcs with gix reads, CoW worktrees, and ghost commits |
 | [`t-crate-srx-mobile-relay`](./tasks/t-crate-srx-mobile-relay.md) | `backlog` | `p1` | `e-cp0e-mobile` | `v0.1.0-rc.1` | t-crate-srx-ui | Implement srx-relay and srx-mobile E2EE companion |
-| [`t-crate-srx-ui`](./tasks/t-crate-srx-ui.md) | `backlog` | `p1` | `e-cp0d-desktop` | `v0.1.0-beta.1` | t-crate-srx-editor, t-crate-srx-tui | Implement srx-ui gpui workbench, srx-kit, srx-icons, and srx-drive |
+| [`t-crate-srx-ui`](./tasks/t-crate-srx-ui.md) | `backlog` | `p1` | `e-cp0d-desktop` | `v0.1.0-alpha.1` | t-crate-srx-editor, t-crate-srx-tui | Implement srx-ui gpui workbench, srx-kit, srx-icons, and srx-drive |
 | [`t-crate-srx-verify-index`](./tasks/t-crate-srx-verify-index.md) | `backlog` | `p1` | `e-cp0f-verify` | `v0.1.0` | t-crate-srx-agent, t-crate-srx-vcs | Implement srx-index, srx-verify, and srx-oracle GA lanes |
-| [`t-crate-srx-editor`](./tasks/t-crate-srx-editor.md) | `done` | `p1` | `e-cp0d-desktop` | `v0.1.0-beta.1` | t-crate-srx-vcs | Implement srx-editor rope buffer, diff, TokenStore, and search |
-| [`t-crate-srx-lint`](./tasks/t-crate-srx-lint.md) | `done` | `p1` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Implement pure-Rust ASD-STE100 Issue 9 linter in srx-lint |
-| [`t-crate-srx-mcp`](./tasks/t-crate-srx-mcp.md) | `done` | `p1` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Implement srx-mcp manager and transactional SKILL.md installer |
+| [`t-crate-srx-editor`](./tasks/t-crate-srx-editor.md) | `done` | `p1` | `e-cp0d-desktop` | `v0.1.0-alpha.1` | t-crate-srx-vcs | Implement srx-editor rope buffer, diff, TokenStore, and search |
+| [`t-crate-srx-lint`](./tasks/t-crate-srx-lint.md) | `done` | `p1` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement pure-Rust ASD-STE100 Issue 9 linter in srx-lint |
+| [`t-crate-srx-mcp`](./tasks/t-crate-srx-mcp.md) | `done` | `p1` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement srx-mcp manager and transactional SKILL.md installer |
 <!-- srx:plan:end:kanban -->

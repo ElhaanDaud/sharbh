@@ -11,6 +11,10 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
     check_brand_svgs(repo_root, &mut errors);
     check_git_hooks(repo_root, &mut errors);
     check_allowed_signers(repo_root, &mut errors);
+    match crate::release::check_version_consistency(repo_root) {
+        Ok(ver_errors) => errors.extend(ver_errors),
+        Err(e) => errors.push(e),
+    }
 
     if !errors.is_empty() {
         for err in &errors {

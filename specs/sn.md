@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-21
-* **Version:** `0.1.0-alpha.2`
+* **Version:** `0.0.1`
 * **Status:** Normative (Track B Excluded — Wave 0)
 * **Standard:** ASD-STE100 Issue 9
 * **Owned Crates:** `srx-sn` (excluded Track B)

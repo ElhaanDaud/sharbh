@@ -15,7 +15,7 @@ labels = ["checkpoint-0b", "sandbox", "pty"]
 checkpoint = "0B"
 crates = ["srx-sandbox-sys", "srx-sandbox", "srx-pty-sys", "srx-pty", "srxd", "srx"]
 freeze = ["FF-059", "FF-060", "FF-061", "FF-062"]
-milestone = "v0.1.0-alpha.2"
+milestone = "v0.0.x"
 spec = "specs/sandbox.md"
 ```
 

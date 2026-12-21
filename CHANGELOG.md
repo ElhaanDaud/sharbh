@@ -9,6 +9,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Added
 
+* Added `cargo xtask version {show,check,sync}`, root/workspace/lockfile/backlog drift checks, `VERSION_INVALID` validation in `srx-docgen`, and the hard Usable ADE Readiness Gate blocking `>= 0.1.0-alpha.1` until core Desktop/TUI ADE crates and backlog tasks complete.
 * Added `crates/srx-icons` (`53` semantic glyphs, WCAG AA/AAA palette tokens, BMP/ASCII fallbacks, and reduced-motion mapping) and `crates/srx-editor` (`ropey 1.6` buffer, `ADR-0004` offsets, `FenwickHeightIndex`, modal engine, line diff, `HashAnchoredAnnotation`, `TokenStore`, and search). Extended the CI dependency wall across `srx-icons` and `srx-editor`.
 * Added `dossiers/kaku/README.md` (`tw93/Kaku`, `MIT`, `Supersede`). The catalog now holds `450` dossiers (`185 Supersede`, `60 Foundation`, `158 Interop`, `47 Disqualified`).
 * Added bounded `OSC` parsing (`133`, `7501`, `7577`, `8`) and `DEF-001` wire/OSC fuzz tests in `srx-proto`. Extended the POSIX-portable `K-INV-15` CI wall across `srx-proto`, `srx-kernel`, and `srx-store`, and closed `DEF-001`.
@@ -45,6 +46,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Changed
 
+* Reset `VERSION`, root `Cargo.toml`, standalone crates (including `srx-pqc-sys` and `srx-sn`), lockfiles, `plan/README.md`, `brand/DESIGN.md`, and governed docs from premature `0.1.0-alpha.2` back to `0.0.1`. Codified pre-ADE (`0.0.x`) versus usable-ADE (`0.1.0`) SemVer policy across `.agents/rules/sharbh.md`, `.agents/doors/ship.md`, `design/roadmap.md`, and `plan/`.
 * Reconciled all seven cold-context EGM Goldfish audits across `specs/`, `adr/README.md`, and `adr/sandbox.md`. Removed `MPL-2.0` `UniFFI`, unified `VerificationEnvelope` and `Sha384Digest`, fixed `Cedar` schema holes, fixed `PR_SET_PDEATHSIG`, and aligned `PtcRuntime` in `srx-wasm`.
 * Changed default `EgressProxy` to `ProxyMode::ScopedReverseProxy` with explicit `ProxyMode::OptInLocalCaMitm` (`V-21`). Changed `Cedar` Invariants 3, 3b, and 3c to action-scoped `actionConsumesTaintedInput` gates.
 * Aligned `scripts/cli.sh` (`9` `v0.1.0` bins) and desktop packagers (`13` `v0.2.0` bins, inside-out macOS signing, Linux `ldd`/`GLIBC`, `winget` v1.6.0). Merged `scripts/tablet.sh` into Universal `scripts/mobile.sh`, hardened `scripts/web.sh` (`<8 MB`) and `scripts/tv.sh` (`wasm32`, `rustc >= 1.95.0`).

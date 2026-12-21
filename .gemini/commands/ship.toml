@@ -23,9 +23,10 @@ Arguments: `{{args}}` (optional `<key>`, `--epic <key>`, `--milestone <m>`, `--b
    - Resolve every `CONCERN` or `DAMAGING` finding and re-run impacted tests (`Bucket D` governs `Bucket N`; log `AirgapLocal` `AvailabilityHold` if offline).
    - Commit atomic feature changes inside the worktree with SSH signing and active hooks.
 7. Prepare a guarded release:
-   - If `--release none` is given, finish through `/land feat-<key> --direct` and stop.
-   - Run `cargo xtask release status` and `cargo xtask release prepare --bump <tier> --dry-run` (default `--bump alpha`).
-   - Present test summary, Wave 1 and Wave 2 EGM status, target version, changelog preview, and packager output. Ask the human maintainer to confirm before writing release files, tagging, or pushing. Stop under `--dry-run`.
+   - Default to `--release none` during `0.0.x`; land via `/land feat-<key> --direct`.
+   - For `>= 0.1.0-alpha.1`, pass the Usable ADE gate (`cargo xtask release status`).
+   - Run `cargo xtask release prepare --bump <tier> --dry-run` (`patch` for pre-ADE, `alpha` when gate passes).
+   - Show tests, EGM verdicts, version, changelog, and packager plan. Ask maintainer before writing, tagging, or pushing. Stop on `--dry-run`.
 8. After explicit human confirmation:
    - Run `cargo xtask release prepare --bump <tier>` and commit `chore(release): v<version>`.
    - Rebase linearly onto `origin/main`, push with `git push origin HEAD:main`, run `git tag -s v<version> -m "Release v<version>"`, and push `git push origin v<version>`. Never force-push.

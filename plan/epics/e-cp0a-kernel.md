@@ -10,7 +10,7 @@ priority = "p0"
 
 [ext]
 checkpoint = "0A"
-milestone = "v0.1.0-alpha.1"
+milestone = "v0.0.x"
 ```
 
 # Core Protocol, Policy, Sys, Kernel, and Store

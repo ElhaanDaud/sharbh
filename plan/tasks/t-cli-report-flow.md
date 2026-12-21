@@ -15,7 +15,7 @@ labels = ["cli", "report"]
 checkpoint = "0C"
 crates = ["srx", "srx-kernel", "srx-sys", "srx-store"]
 freeze = ["FF-062"]
-milestone = "v0.1.0-alpha.3"
+milestone = "v0.0.x"
 spec = "specs/surfaces.md"
 ```
 

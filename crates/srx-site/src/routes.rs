@@ -338,6 +338,8 @@ fn page_shell(
     };
     let pill_text = if data.release_manifest.is_some() {
         format!("v{}", data.facts.version)
+    } else if data.facts.version.starts_with("0.0.") {
+        format!("v{} · Pre-ADE", data.facts.version)
     } else {
         format!("v{} · Pre-GA", data.facts.version)
     };
@@ -1704,14 +1706,21 @@ fn build_website(
     );
 
     let downloads_body = match &data.release_manifest {
-        None => format!(
-            "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>Pre-GA Status:</strong> Current repository version is <code>v{}</code>. Verified multi-OS release installers activate when a signed release manifest publishes.</div>\n\
+        None => {
+            let stage_label = if data.facts.version.starts_with("0.0.") {
+                "Pre-ADE Status"
+            } else {
+                "Pre-GA Status"
+            };
+            format!(
+                "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>{stage_label}:</strong> Current repository version is <code>v{}</code>. Verified multi-OS release installers activate when a signed release manifest publishes.</div>\n\
 <p class=\"prose\">Inspect the authorized SSH release signing key in <a href=\"https://github.com/sarvex/sharbh/blob/main/.srx/allowed_signers\"><code>.srx/allowed_signers</code></a>.</p>\n\
 <p><a class=\"btn\" href=\"{}\">View Release Roadmap {}</a></p>\n",
-            html_escape(&data.facts.version),
-            resolver.href("/roadmap/"),
-            icon("arrow-right")
-        ),
+                html_escape(&data.facts.version),
+                resolver.href("/roadmap/"),
+                icon("arrow-right")
+            )
+        }
         Some(rel) => {
             let mut s = format!(
                 "<h1>Downloads — {}</h1>\n<p class=\"prose\">Published {} &middot; Manifest SHA-256: <code>{}</code></p>\n<div class=\"grid grid-2\">\n",

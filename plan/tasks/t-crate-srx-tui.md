@@ -15,7 +15,7 @@ labels = ["checkpoint-0c", "tui"]
 checkpoint = "0C"
 crates = ["srx-tui"]
 freeze = ["FF-063", "FF-064"]
-milestone = "v0.1.0-alpha.3"
+milestone = "v0.0.x"
 spec = "specs/surfaces.md"
 ```
 

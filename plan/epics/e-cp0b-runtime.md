@@ -10,7 +10,7 @@ priority = "p0"
 
 [ext]
 checkpoint = "0B"
-milestone = "v0.1.0-alpha.2"
+milestone = "v0.0.x"
 ```
 
 # 3-OS Sandbox, PTY, Daemon, and CLI

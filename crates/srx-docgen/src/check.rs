@@ -97,7 +97,8 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
         ));
     }
 
-    // 1b. Standalone crate manifest version parity with VERSION.
+    // 1b. Enforce strict SemVer format in VERSION and manifest parity across workspace + standalone crates.
+    check_version_format(&facts.version, &mut violations);
     check_crate_versions(root, &facts.version, &mut violations)?;
 
     // 1b2. Enforce pure-Rust tooling (no shell or PowerShell scripts under scripts/).
@@ -781,7 +782,107 @@ fn is_def_id(s: &str) -> bool {
     rest.len() == 3 && rest.bytes().all(|b| b.is_ascii_digit())
 }
 
+fn check_version_format(version: &str, out: &mut Vec<Violation>) {
+    if !is_valid_semver(version) {
+        out.push(Violation::error(
+            "VERSION".to_owned(),
+            1,
+            "VERSION_INVALID",
+            format!(
+                "VERSION `{version}` must match MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-(alpha|beta|rc).N (N >= 1)."
+            ),
+        ));
+    }
+}
+
+fn is_valid_semver(version: &str) -> bool {
+    let trimmed = version.trim();
+    let (core, pre) = match trimmed.split_once('-') {
+        Some((c, p)) => (c, Some(p)),
+        None => (trimmed, None),
+    };
+    let mut core_parts = core.split('.');
+    let (Some(maj), Some(min), Some(pat), None) = (
+        core_parts.next(),
+        core_parts.next(),
+        core_parts.next(),
+        core_parts.next(),
+    ) else {
+        return false;
+    };
+    if ![maj, min, pat]
+        .iter()
+        .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return false;
+    }
+    if let Some(p) = pre {
+        let Some((kind, num)) = p.split_once('.') else {
+            return false;
+        };
+        if !matches!(kind, "alpha" | "beta" | "rc") {
+            return false;
+        }
+        let Ok(n) = num.parse::<u64>() else {
+            return false;
+        };
+        if n == 0 || num.is_empty() || !num.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+    }
+    true
+}
+
 fn check_crate_versions(root: &Path, version: &str, out: &mut Vec<Violation>) -> io::Result<()> {
+    let root_manifest = root.join("Cargo.toml");
+    if root_manifest.is_file() {
+        let text = fs::read_to_string(&root_manifest)?;
+        let mut section = "";
+        for (idx, line) in text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('[') && trimmed.ends_with(']') {
+                section = trimmed;
+                continue;
+            }
+            if section == "[workspace.package]"
+                && let Some((k, rhs)) = trimmed.split_once('=')
+                && k.trim() == "version"
+            {
+                let found = rhs.trim().trim_matches('"');
+                if found != version {
+                    out.push(Violation::error(
+                        "Cargo.toml".to_owned(),
+                        idx + 1,
+                        "CRATE_VERSION_DRIFT",
+                        format!(
+                            "Root [workspace.package] version `{found}` does not match VERSION (`{version}`)."
+                        ),
+                    ));
+                }
+                continue;
+            }
+            if section == "[workspace.dependencies]"
+                && trimmed.contains("path = \"crates/")
+                && let Some(start) = trimmed.find("version = \"")
+            {
+                let val_start = start + "version = \"".len();
+                if let Some(end_rel) = trimmed[val_start..].find('"') {
+                    let found = &trimmed[val_start..val_start + end_rel];
+                    if found != version {
+                        out.push(Violation::error(
+                            "Cargo.toml".to_owned(),
+                            idx + 1,
+                            "CRATE_VERSION_DRIFT",
+                            format!(
+                                "Local workspace dependency version `{found}` does not match VERSION (`{version}`)."
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
     let crates_dir = root.join("crates");
     if !crates_dir.is_dir() {
         return Ok(());

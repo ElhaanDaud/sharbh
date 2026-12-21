@@ -183,6 +183,37 @@ fn check_catches_all_violation_codes() {
 }
 
 #[test]
+fn check_catches_invalid_version_and_root_cargo_drift() {
+    let dir = temp_repo("ver-root-drift");
+    seed_minimal_repo(&dir);
+    let _ = sync_repo(&dir);
+
+    // Invalid SemVer in VERSION.
+    fs::write(dir.join("VERSION"), "0.1.0-foo.1\n").ok();
+    let (_facts, v_bad) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    assert!(
+        v_bad.iter().any(|v| v.code == "VERSION_INVALID"),
+        "expected VERSION_INVALID in {v_bad:?}"
+    );
+
+    // Root Cargo.toml drift in [workspace.package] and [workspace.dependencies].
+    fs::write(dir.join("VERSION"), "0.0.1\n").ok();
+    fs::write(
+        dir.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/srx-a\"]\n\n[workspace.package]\nversion = \"0.1.0\"\n\n[workspace.dependencies]\nsrx-a = { path = \"crates/srx-a\", version = \"0.1.0-alpha.2\" }\n",
+    )
+    .ok();
+    let (_facts, v_drift) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    let root_drift_count = v_drift
+        .iter()
+        .filter(|v| v.code == "CRATE_VERSION_DRIFT" && v.file == "Cargo.toml")
+        .count();
+    assert_eq!(root_drift_count, 2, "unexpected drift: {v_drift:?}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn live_workspace_scans_all_dossiers_cleanly() {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let root = manifest_dir

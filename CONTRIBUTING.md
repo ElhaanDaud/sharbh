@@ -51,7 +51,7 @@ Run `cargo xtask backlog next` to inspect the next ready feature under `plan/`.
 * **Single-word filenames:** Prefer single-word filenames for new authored files when one word stays clear.
 * **Diagrams:** Use GitHub-compatible Mermaid (`flowchart TD` or `flowchart LR`). Do not add ASCII diagrams.
 * **arXiv links:** Write every arXiv reference as a clickable Markdown link to `https://arxiv.org/abs/<id>`. Do not commit third-party PDF files.
-* **Versioning:** Follow SemVer (`MAJOR.MINOR.BUGFIX`) in [VERSION](./VERSION). Record every user-visible change in [CHANGELOG.md](./CHANGELOG.md).
+* **Versioning:** Keep [VERSION](./VERSION) at `0.0.1` (`0.0.x`) during pre-ADE work. Reserve `0.1.0` for the first usable ADE. Verify parity with `cargo xtask version check`. Record every user-visible change in [CHANGELOG.md](./CHANGELOG.md).
 
 ## Licensing of Contributions
 

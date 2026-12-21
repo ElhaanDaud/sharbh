@@ -126,7 +126,214 @@ pub fn parse_semver(raw: &str) -> Result<SemVer, String> {
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReleasePhase {
+    PreAde,
+    AdePrerelease,
+    AdeGa,
+}
+
+impl ReleasePhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::PreAde => "pre-ade",
+            Self::AdePrerelease => "ade-prerelease",
+            Self::AdeGa => "ade-ga",
+        }
+    }
+}
+
+pub fn release_phase(v: &SemVer) -> ReleasePhase {
+    if v.major == 0 && v.minor == 0 {
+        ReleasePhase::PreAde
+    } else if v.pre.is_some() {
+        ReleasePhase::AdePrerelease
+    } else {
+        ReleasePhase::AdeGa
+    }
+}
+
+pub const USABLE_ADE_CORE_CRATES: &[&str] = &[
+    "crates/srxd",
+    "crates/srx",
+    "crates/srx-sandbox",
+    "crates/srx-pty",
+    "crates/srx-llm",
+    "crates/srx-mcp",
+    "crates/srx-vcs",
+    "crates/srx-agent",
+    "crates/srx-tui",
+    "crates/srx-editor",
+    "crates/srx-ui",
+];
+
+pub const USABLE_ADE_CORE_TASKS: &[&str] = &[
+    "t-cp0a-foundation",
+    "t-cp0b-sandbox-pty",
+    "t-crate-srx-llm",
+    "t-crate-srx-mcp",
+    "t-crate-srx-vcs",
+    "t-crate-srx-agent",
+    "t-crate-srx-tui",
+    "t-crate-srx-editor",
+    "t-crate-srx-ui",
+];
+
+pub const USABLE_ADE_GA_EXTRA_TASKS: &[&str] = &[
+    "t-crate-srx-lint",
+    "t-crate-srx-mobile-relay",
+    "t-crate-srx-verify-index",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsableAdeGateReport {
+    pub ready: bool,
+    pub missing_crates: Vec<String>,
+    pub incomplete_tasks: Vec<String>,
+}
+
+fn is_pre_ade_version(v: &SemVer) -> bool {
+    v.major == 0 && v.minor == 0
+}
+
+fn requires_ga_extra_tasks(target: &SemVer) -> bool {
+    target.major > 0 || target.minor > 1 || (target.minor == 1 && target.pre.is_none())
+}
+
+pub fn evaluate_usable_ade_gate(
+    repo_root: &Path,
+    target: &SemVer,
+) -> Result<UsableAdeGateReport, String> {
+    if is_pre_ade_version(target) {
+        return Ok(UsableAdeGateReport {
+            ready: true,
+            missing_crates: Vec::new(),
+            incomplete_tasks: Vec::new(),
+        });
+    }
+
+    let mut missing_crates = Vec::new();
+    let root_manifest = repo_root.join("Cargo.toml");
+    let ws_members = if root_manifest.is_file() {
+        fs::read_to_string(&root_manifest)
+            .ok()
+            .map(|text| parse_workspace_members_from_toml(&text))
+    } else {
+        None
+    };
+
+    for rel in USABLE_ADE_CORE_CRATES {
+        let manifest = repo_root.join(rel).join("Cargo.toml");
+        if !manifest.is_file() {
+            missing_crates.push((*rel).to_owned());
+            continue;
+        }
+        if let Some(members) = ws_members.as_ref()
+            && !members.is_empty()
+            && !members.iter().any(|m| m == rel)
+        {
+            missing_crates.push(format!("{rel} (not in workspace members)"));
+        }
+    }
+
+    let mut required_tasks: Vec<&str> = USABLE_ADE_CORE_TASKS.to_vec();
+    if requires_ga_extra_tasks(target) {
+        required_tasks.extend_from_slice(USABLE_ADE_GA_EXTRA_TASKS);
+    }
+
+    let mut incomplete_tasks = Vec::new();
+    if !repo_root.join("plan").is_dir() {
+        for key in required_tasks {
+            incomplete_tasks.push(format!("{key} (missing plan/)"));
+        }
+    } else {
+        let items = backlog::load_all_items(repo_root)?;
+        for key in required_tasks {
+            match items.iter().find(|it| it.key == key) {
+                Some(it) if it.status == "done" => {}
+                Some(it) => incomplete_tasks.push(format!("{key} ({})", it.status)),
+                None => incomplete_tasks.push(format!("{key} (missing)")),
+            }
+        }
+    }
+
+    let ready = missing_crates.is_empty() && incomplete_tasks.is_empty();
+    Ok(UsableAdeGateReport {
+        ready,
+        missing_crates,
+        incomplete_tasks,
+    })
+}
+
+pub fn check_usable_ade_gate(repo_root: &Path, target: &SemVer) -> Result<(), String> {
+    let report = evaluate_usable_ade_gate(repo_root, target)?;
+    if report.ready {
+        return Ok(());
+    }
+    let mut parts = Vec::new();
+    if !report.missing_crates.is_empty() {
+        parts.push(format!(
+            "missing crates: {}",
+            report.missing_crates.join(", ")
+        ));
+    }
+    if !report.incomplete_tasks.is_empty() {
+        parts.push(format!(
+            "incomplete tasks: {}",
+            report.incomplete_tasks.join(", ")
+        ));
+    }
+    Err(format!(
+        "Target version '{target}' requires a usable ADE; gate blocked ({}).",
+        parts.join("; ")
+    ))
+}
+
 pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
+    if is_pre_ade_version(current) {
+        return match bump {
+            BumpKind::Patch => Ok(SemVer {
+                major: 0,
+                minor: 0,
+                patch: current.patch + 1,
+                pre: None,
+            }),
+            BumpKind::Alpha => Ok(SemVer {
+                major: 0,
+                minor: 1,
+                patch: 0,
+                pre: Some((PreKind::Alpha, 1)),
+            }),
+            BumpKind::Beta => Ok(SemVer {
+                major: 0,
+                minor: 1,
+                patch: 0,
+                pre: Some((PreKind::Beta, 1)),
+            }),
+            BumpKind::Rc => Ok(SemVer {
+                major: 0,
+                minor: 1,
+                patch: 0,
+                pre: Some((PreKind::Rc, 1)),
+            }),
+            BumpKind::Minor => Ok(SemVer {
+                major: 0,
+                minor: 1,
+                patch: 0,
+                pre: None,
+            }),
+            BumpKind::Major => Ok(SemVer {
+                major: 1,
+                minor: 0,
+                patch: 0,
+                pre: None,
+            }),
+            BumpKind::Graduate => Err(format!(
+                "Version '{current}' is in pre-ADE 0.0.x phase. Use patch, or reach a usable ADE for 0.1.0-alpha.1."
+            )),
+        };
+    }
+
     match bump {
         BumpKind::Alpha => match current.pre {
             Some((PreKind::Alpha, n)) => Ok(SemVer {
@@ -204,6 +411,420 @@ pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
             pre: None,
         }),
     }
+}
+
+fn print_version_usage() {
+    println!("Usage: cargo xtask version <command> [args...]");
+    println!("Commands:");
+    println!("  show                Show VERSION, phase, latest tag, and usable-ADE gate");
+    println!(
+        "  check               Verify VERSION parity across manifests, lockfiles, and backlog"
+    );
+    println!("  sync [--dry-run]    Sync VERSION across manifests, lockfiles, docs, and backlog");
+}
+
+pub fn run_version(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let cmd = args.first().map(String::as_str).unwrap_or("show");
+    let rest = if args.is_empty() { &[] } else { &args[1..] };
+    match cmd {
+        "help" | "-h" | "--help" => {
+            print_version_usage();
+            Ok(())
+        }
+        "show" => cmd_version_show(repo_root),
+        "check" => cmd_version_check(repo_root),
+        "sync" => cmd_version_sync(repo_root, rest),
+        other => Err(format!(
+            "Unknown version subcommand '{other}'. Use show, check, or sync."
+        )),
+    }
+}
+
+fn cmd_version_show(repo_root: &Path) -> Result<(), String> {
+    let current_raw = dispatch::read_version(repo_root)?;
+    let current = parse_semver(&current_raw)?;
+    let phase = release_phase(&current);
+    let latest_tag = latest_git_tag(repo_root).unwrap_or_else(|| "none".to_owned());
+    let alpha_target = parse_semver("0.1.0-alpha.1")?;
+    let ga_target = parse_semver("0.1.0")?;
+    let alpha_gate = evaluate_usable_ade_gate(repo_root, &alpha_target)?;
+    let ga_gate = evaluate_usable_ade_gate(repo_root, &ga_target)?;
+
+    println!("VERSION:       {current}");
+    println!("Phase:         {}", phase.as_str());
+    println!("Latest tag:    {latest_tag}");
+    print_gate_summary("0.1.0-alpha.1", &alpha_gate);
+    print_gate_summary("0.1.0", &ga_gate);
+    Ok(())
+}
+
+fn print_gate_summary(label: &str, gate: &UsableAdeGateReport) {
+    if gate.ready {
+        println!("ADE gate ({label}): READY");
+        return;
+    }
+    println!(
+        "ADE gate ({label}): BLOCKED ({} task(s), {} crate(s))",
+        gate.incomplete_tasks.len(),
+        gate.missing_crates.len()
+    );
+    if !gate.missing_crates.is_empty() {
+        println!("  Missing crates:   {}", gate.missing_crates.join(", "));
+    }
+    if !gate.incomplete_tasks.is_empty() {
+        println!("  Incomplete tasks: {}", gate.incomplete_tasks.join(", "));
+    }
+}
+
+fn cmd_version_check(repo_root: &Path) -> Result<(), String> {
+    let issues = check_version_consistency(repo_root)?;
+    if !issues.is_empty() {
+        for issue in &issues {
+            eprintln!("ERROR: {issue}");
+        }
+        return Err(format!(
+            "Version consistency check failed with {} error(s).",
+            issues.len()
+        ));
+    }
+    let current = parse_semver(&dispatch::read_version(repo_root)?)?;
+    println!(
+        "OK: version {current} ({}) consistent across manifests, lockfiles, and backlog.",
+        release_phase(&current).as_str()
+    );
+    Ok(())
+}
+
+fn cmd_version_sync(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let mut dry_run = false;
+    for arg in args {
+        match arg.as_str() {
+            "--dry-run" => dry_run = true,
+            other => return Err(format!("Unknown version sync argument '{other}'.")),
+        }
+    }
+    let version = parse_semver(&dispatch::read_version(repo_root)?)?.to_string();
+    let standalone_manifests = find_standalone_manifests(repo_root);
+    let root_manifest = repo_root.join("Cargo.toml");
+
+    if dry_run {
+        println!("DRY RUN: version sync -> {version}");
+        if root_manifest.is_file() {
+            println!("  - Cargo.toml ([workspace.package] and local srx-* path deps)");
+        }
+        for m in &standalone_manifests {
+            let rel = m.strip_prefix(repo_root).unwrap_or(m);
+            println!("  - {}", rel.display());
+        }
+        println!("  - Cargo.lock files via `cargo metadata`");
+        println!("  - Governed docs via `srx-docgen sync`");
+        if repo_root.join("plan").is_dir() {
+            println!("  - plan/README.md via `backlog sync`");
+        }
+        return Ok(());
+    }
+
+    if root_manifest.is_file() {
+        let old = fs::read_to_string(&root_manifest)
+            .map_err(|e| format!("Cannot read Cargo.toml: {e}"))?;
+        let new = update_root_cargo_toml(&old, &version)?;
+        if new != old {
+            fs::write(&root_manifest, new).map_err(|e| format!("Cannot write Cargo.toml: {e}"))?;
+        }
+    }
+
+    for manifest in &standalone_manifests {
+        let old = fs::read_to_string(manifest)
+            .map_err(|e| format!("Cannot read {}: {e}", manifest.display()))?;
+        let new = update_standalone_cargo_toml(&old, &version)?;
+        if new != old {
+            fs::write(manifest, new)
+                .map_err(|e| format!("Cannot write {}: {e}", manifest.display()))?;
+        }
+    }
+
+    if root_manifest.is_file() {
+        refresh_lockfile(repo_root, &root_manifest)?;
+    }
+    for manifest in &standalone_manifests {
+        refresh_lockfile(repo_root, manifest)?;
+    }
+
+    let _ = dispatch::run_tool_capture(
+        repo_root,
+        "srx-docgen",
+        "crates/srx-docgen",
+        &["sync".to_owned()],
+    )?;
+    if repo_root.join("plan").is_dir() {
+        let _ = backlog::sync_repo(repo_root)?;
+    }
+
+    println!("OK: synced version {version} across manifests, lockfiles, docs, and backlog.");
+    Ok(())
+}
+
+pub fn check_version_consistency(repo_root: &Path) -> Result<Vec<String>, String> {
+    let mut errors = Vec::new();
+    let version_path = repo_root.join("VERSION");
+    if !version_path.is_file() {
+        errors.push("Missing VERSION file.".to_owned());
+        return Ok(errors);
+    }
+    let raw = fs::read_to_string(&version_path)
+        .map_err(|e| format!("Cannot read VERSION: {e}"))?
+        .trim()
+        .to_owned();
+    let current = match parse_semver(&raw) {
+        Ok(v) => v,
+        Err(e) => {
+            errors.push(format!("Invalid VERSION: {e}"));
+            return Ok(errors);
+        }
+    };
+    let expected = current.to_string();
+
+    let root_manifest = repo_root.join("Cargo.toml");
+    if root_manifest.is_file() {
+        let text = fs::read_to_string(&root_manifest)
+            .map_err(|e| format!("Cannot read Cargo.toml: {e}"))?;
+        let ws_members = parse_workspace_members_from_toml(&text);
+        check_root_cargo_toml_versions(&text, &expected, &mut errors);
+
+        let root_lock = repo_root.join("Cargo.lock");
+        if !ws_members.is_empty() && root_lock.is_file() {
+            let lock_text = fs::read_to_string(&root_lock)
+                .map_err(|e| format!("Cannot read Cargo.lock: {e}"))?;
+            let lock_versions = parse_lockfile_package_versions(&lock_text);
+            for member in &ws_members {
+                let m_path = repo_root.join(member).join("Cargo.toml");
+                let pkg_name = fs::read_to_string(&m_path)
+                    .ok()
+                    .and_then(|t| parse_package_field(&t, "name"))
+                    .unwrap_or_else(|| {
+                        Path::new(member)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or(member)
+                            .to_owned()
+                    });
+                for (name, ver) in &lock_versions {
+                    if name == &pkg_name && ver != &expected {
+                        errors.push(format!(
+                            "Cargo.lock package '{name}' version '{ver}' does not match VERSION '{expected}'."
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    for manifest in find_standalone_manifests(repo_root) {
+        let rel = manifest
+            .strip_prefix(repo_root)
+            .unwrap_or(&manifest)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let text = fs::read_to_string(&manifest).map_err(|e| format!("Cannot read {rel}: {e}"))?;
+        if let Some(found) = parse_package_field(&text, "version")
+            && found != expected
+        {
+            errors.push(format!(
+                "{rel} version '{found}' does not match VERSION '{expected}'."
+            ));
+        }
+        if let Some(crate_dir) = manifest.parent() {
+            let lock_path = crate_dir.join("Cargo.lock");
+            if lock_path.is_file()
+                && let Some(pkg_name) = parse_package_field(&text, "name")
+            {
+                let lock_rel = lock_path
+                    .strip_prefix(repo_root)
+                    .unwrap_or(&lock_path)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let lock_text = fs::read_to_string(&lock_path)
+                    .map_err(|e| format!("Cannot read {lock_rel}: {e}"))?;
+                for (name, ver) in parse_lockfile_package_versions(&lock_text) {
+                    if name == pkg_name && ver != expected {
+                        errors.push(format!(
+                            "{lock_rel} package '{name}' version '{ver}' does not match VERSION '{expected}'."
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
+    let plan_readme = repo_root.join("plan/README.md");
+    if plan_readme.is_file() {
+        let text = fs::read_to_string(&plan_readme)
+            .map_err(|e| format!("Cannot read plan/README.md: {e}"))?;
+        let expected_line = format!("* **Version:** `{expected}`");
+        let has_matching = text
+            .lines()
+            .take(20)
+            .any(|line| line.starts_with(&expected_line));
+        if !has_matching {
+            errors.push(format!(
+                "plan/README.md header Version does not match VERSION '{expected}'."
+            ));
+        }
+    }
+
+    if !is_pre_ade_version(&current)
+        && repo_root.join("plan").is_dir()
+        && let Err(msg) = check_usable_ade_gate(repo_root, &current)
+    {
+        errors.push(msg);
+    }
+
+    Ok(errors)
+}
+
+fn check_root_cargo_toml_versions(text: &str, expected: &str, errors: &mut Vec<String>) {
+    let mut section = "";
+    for (idx, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            section = trimmed;
+            continue;
+        }
+        if section == "[workspace.package]"
+            && let Some((k, v)) = trimmed.split_once('=')
+            && k.trim() == "version"
+        {
+            let found = v.trim().trim_matches('"');
+            if found != expected {
+                errors.push(format!(
+                    "Cargo.toml:{} [workspace.package] version '{found}' does not match VERSION '{expected}'.",
+                    idx + 1
+                ));
+            }
+            continue;
+        }
+        if section == "[workspace.dependencies]"
+            && trimmed.contains("path = \"crates/")
+            && let Some(found) = extract_inline_version(trimmed)
+            && found != expected
+        {
+            errors.push(format!(
+                "Cargo.toml:{} [workspace.dependencies] local crate version '{found}' does not match VERSION '{expected}'.",
+                idx + 1
+            ));
+        }
+    }
+}
+
+fn extract_inline_version(line: &str) -> Option<&str> {
+    let marker = "version = \"";
+    let start = line.find(marker)? + marker.len();
+    let end_rel = line[start..].find('"')?;
+    Some(&line[start..start + end_rel])
+}
+
+fn parse_workspace_members_from_toml(text: &str) -> Vec<String> {
+    let mut in_workspace = false;
+    let mut in_members = false;
+    let mut members = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.split('#').next().unwrap_or("").trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_workspace = trimmed == "[workspace]";
+            in_members = false;
+            continue;
+        }
+        if !in_workspace {
+            continue;
+        }
+        if !in_members && trimmed.starts_with("members") && trimmed.contains('[') {
+            in_members = true;
+            extract_quoted_items(trimmed, &mut members);
+            if trimmed.contains(']') {
+                in_members = false;
+            }
+            continue;
+        }
+        if in_members {
+            extract_quoted_items(trimmed, &mut members);
+            if trimmed.contains(']') {
+                in_members = false;
+            }
+        }
+    }
+    members
+}
+
+fn extract_quoted_items(s: &str, out: &mut Vec<String>) {
+    let mut rest = s;
+    while let Some(start) = rest.find('"') {
+        let after = &rest[start + 1..];
+        if let Some(end) = after.find('"') {
+            out.push(after[..end].to_owned());
+            rest = &after[end + 1..];
+        } else {
+            break;
+        }
+    }
+}
+
+fn parse_package_field(text: &str, field: &str) -> Option<String> {
+    let mut in_package = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_package = trimmed == "[package]";
+            continue;
+        }
+        if !in_package {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=')
+            && k.trim() == field
+        {
+            return Some(v.trim().trim_matches('"').to_owned());
+        }
+    }
+    None
+}
+
+fn parse_lockfile_package_versions(text: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let mut in_pkg = false;
+    let mut name: Option<String> = None;
+    let mut version: Option<String> = None;
+
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed == "[[package]]" {
+            if let (Some(n), Some(v)) = (name.take(), version.take()) {
+                out.push((n, v));
+            }
+            in_pkg = true;
+            continue;
+        }
+        if trimmed.starts_with('[') {
+            if let (Some(n), Some(v)) = (name.take(), version.take()) {
+                out.push((n, v));
+            }
+            in_pkg = false;
+            continue;
+        }
+        if !in_pkg {
+            continue;
+        }
+        if let Some((k, v)) = trimmed.split_once('=') {
+            match k.trim() {
+                "name" => name = Some(v.trim().trim_matches('"').to_owned()),
+                "version" => version = Some(v.trim().trim_matches('"').to_owned()),
+                _ => {}
+            }
+        }
+    }
+    if let (Some(n), Some(v)) = (name, version) {
+        out.push((n, v));
+    }
+    out
 }
 
 fn print_usage() {
@@ -824,6 +1445,9 @@ fn cmd_status(repo_root: &Path, args: &[String]) -> Result<(), String> {
     }
     let current_raw = dispatch::read_version(repo_root)?;
     let current = parse_semver(&current_raw)?;
+    let phase = release_phase(&current);
+    let alpha_target = parse_semver("0.1.0-alpha.1")?;
+    let alpha_gate = evaluate_usable_ade_gate(repo_root, &alpha_target)?;
     let latest_tag = latest_git_tag(repo_root).unwrap_or_else(|| "none".to_owned());
     let fragments = count_changelog_fragments(repo_root);
     let counts = backlog::load_all_items(repo_root)
@@ -847,7 +1471,9 @@ fn cmd_status(repo_root: &Path, args: &[String]) -> Result<(), String> {
             None => "null".to_owned(),
         };
         println!(
-            "{{\"version\":\"{current}\",\"latest_tag\":\"{latest_tag}\",\"pending_fragments\":{fragments},\"backlog\":{{\"done\":{},\"in_progress\":{},\"todo\":{},\"backlog\":{}}},\"next\":{{\"alpha\":{},\"beta\":{},\"rc\":{},\"graduate\":{},\"patch\":{},\"minor\":{},\"major\":{}}}}}",
+            "{{\"version\":\"{current}\",\"phase\":\"{}\",\"usable_ade_ready\":{},\"latest_tag\":\"{latest_tag}\",\"pending_fragments\":{fragments},\"backlog\":{{\"done\":{},\"in_progress\":{},\"todo\":{},\"backlog\":{}}},\"next\":{{\"alpha\":{},\"beta\":{},\"rc\":{},\"graduate\":{},\"patch\":{},\"minor\":{},\"major\":{}}}}}",
+            phase.as_str(),
+            alpha_gate.ready,
             counts.done,
             counts.in_progress,
             counts.todo,
@@ -862,6 +1488,8 @@ fn cmd_status(repo_root: &Path, args: &[String]) -> Result<(), String> {
         );
     } else {
         println!("Current version: {current}");
+        println!("Release phase:   {}", phase.as_str());
+        print_gate_summary("0.1.0-alpha.1", &alpha_gate);
         println!("Latest git tag:  {latest_tag}");
         println!("Pending fragments (CHANGELOG.d/): {fragments}");
         println!(
@@ -934,6 +1562,9 @@ fn cmd_prepare(repo_root: &Path, args: &[String]) -> Result<(), String> {
         return Err(format!(
             "Invalid date '{release_date}'. Expected YYYY-MM-DD."
         ));
+    }
+    if !skip_verify {
+        check_usable_ade_gate(repo_root, &target)?;
     }
 
     let target_str = target.to_string();
@@ -1234,6 +1865,21 @@ pub fn cut_changelog_release(text: &str, version: &str, date: &str) -> Result<St
 }
 
 fn refresh_lockfile(repo_root: &Path, manifest: &Path) -> Result<(), String> {
+    let offline_output = Command::new("cargo")
+        .args(["metadata", "--offline", "--manifest-path"])
+        .arg(manifest)
+        .args(["--format-version", "1"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| {
+            format!(
+                "Failed to run cargo metadata for {}: {e}",
+                manifest.display()
+            )
+        })?;
+    if offline_output.status.success() {
+        return Ok(());
+    }
     let output = Command::new("cargo")
         .args(["metadata", "--manifest-path"])
         .arg(manifest)

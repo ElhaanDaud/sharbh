@@ -15,7 +15,7 @@ labels = ["cli", "plan"]
 checkpoint = "0C"
 crates = ["srx", "srx-kernel"]
 freeze = ["FF-126", "FF-128"]
-milestone = "v0.1.0-alpha.3"
+milestone = "v0.0.x"
 spec = "features/plan.md"
 ```
 

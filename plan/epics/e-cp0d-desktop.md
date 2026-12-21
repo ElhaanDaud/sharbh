@@ -10,7 +10,7 @@ priority = "p1"
 
 [ext]
 checkpoint = "0D"
-milestone = "v0.1.0-beta.1"
+milestone = "v0.1.0-alpha.1"
 ```
 
 # 3-OS Native Desktop Workbench

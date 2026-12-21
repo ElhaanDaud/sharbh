@@ -1494,6 +1494,23 @@ fn apply_guarded_blocks(
     Ok(out)
 }
 
+fn sync_readme_version_header(text: &str, version: &str) -> String {
+    let prefix = "* **Version:** `";
+    let mut out = Vec::new();
+    for (idx, line) in text.split('\n').enumerate() {
+        if idx < 20
+            && let Some(after) = line.strip_prefix(prefix)
+            && let Some(end) = after.find('`')
+        {
+            let tail = &after[end + 1..];
+            out.push(format!("{prefix}{version}`{tail}"));
+            continue;
+        }
+        out.push(line.to_owned());
+    }
+    out.join("\n")
+}
+
 pub fn sync_repo(repo_root: &Path) -> Result<bool, String> {
     let items = load_all_items(repo_root)?;
     validate_graph(&items)?;
@@ -1502,15 +1519,15 @@ pub fn sync_repo(repo_root: &Path) -> Result<bool, String> {
     fs::create_dir_all(repo_root.join(PLAN_DIR))
         .map_err(|e| format!("Cannot create {PLAN_DIR}/: {e}"))?;
     let readme_path = repo_root.join(README_REL_PATH);
+    let version = crate::dispatch::read_version(repo_root).unwrap_or_else(|_| "0.0.1".to_owned());
     let existing = if readme_path.is_file() {
         fs::read_to_string(&readme_path)
             .map_err(|e| format!("Cannot read {README_REL_PATH}: {e}"))?
     } else {
-        let version =
-            crate::dispatch::read_version(repo_root).unwrap_or_else(|_| "0.1.0".to_owned());
         default_readme_template(&version)
     };
-    let updated = apply_guarded_blocks(&existing, &blocks)?;
+    let synced_header = sync_readme_version_header(&existing, &version);
+    let updated = apply_guarded_blocks(&synced_header, &blocks)?;
     if readme_path.is_file() && updated == existing {
         return Ok(false);
     }
@@ -1530,7 +1547,13 @@ pub fn check_repo(repo_root: &Path) -> Result<(), String> {
     let existing = fs::read_to_string(&readme_path)
         .map_err(|e| format!("Cannot read {README_REL_PATH}: {e}"))?;
     let blocks = render_blocks(&items);
-    let expected = apply_guarded_blocks(&existing, &blocks)?;
+    let staged = if repo_root.join("VERSION").is_file() {
+        let version = crate::dispatch::read_version(repo_root)?;
+        sync_readme_version_header(&existing, &version)
+    } else {
+        existing.clone()
+    };
+    let expected = apply_guarded_blocks(&staged, &blocks)?;
     if existing != expected {
         return Err(format!(
             "{README_REL_PATH} is out of date. Run `cargo xtask backlog sync`."

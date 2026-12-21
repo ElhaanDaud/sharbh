@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-20
-* **Version:** `0.1.0-alpha.2`
+* **Version:** `0.0.1`
 * **Status:** Approved (Reviewed via EGM Stages 5–9)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [GUI Audit](./gui.md) | [ADR-0001 UI Framework](../adr/0001-ui.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)

@@ -15,7 +15,7 @@ labels = ["checkpoint-0d", "ui"]
 checkpoint = "0D"
 crates = ["srx-icons", "srx-kit", "srx-ui", "srx-drive"]
 freeze = ["FF-053", "FF-058"]
-milestone = "v0.1.0-beta.1"
+milestone = "v0.1.0-alpha.1"
 spec = "specs/surfaces.md"
 ```
 

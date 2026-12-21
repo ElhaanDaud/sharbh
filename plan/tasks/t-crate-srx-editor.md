@@ -15,7 +15,7 @@ labels = ["checkpoint-0d", "editor"]
 checkpoint = "0D"
 crates = ["srx-editor"]
 freeze = ["FF-041", "FF-042", "FF-043", "FF-124"]
-milestone = "v0.1.0-beta.1"
+milestone = "v0.1.0-alpha.1"
 spec = "features/editor.md"
 ```
 

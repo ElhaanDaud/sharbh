@@ -1,7 +1,7 @@
 ---
 # GENERATED FROM brand/tokens.toml + brand/themes/*.toml
 schema_version: 2
-version: "0.1.0-alpha.2"
+version: "0.0.1"
 tokens_schema_sha256: "0d8ad3fdbc21dcdd9ba9b99f876584d39f06d71c94a46074e6d4a0436b19074c"
 default_family: "sharbh"
 default_theme: "sharbh-dark"
@@ -41,7 +41,7 @@ max_flash_hz: 3
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-21
-* **Version:** `0.1.0-alpha.2`
+* **Version:** `0.0.1`
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Iconography](./ICONOGRAPHY.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md) | [Sensible Defaults](../features/defaults.md) | [Workspace Rules](../AGENTS.md)

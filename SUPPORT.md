@@ -5,7 +5,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 ## Documentation
 
 <!-- srx:sync:start:support_docs -->
-* **Project overview (`0.1.0-alpha.2`):** [README.md](./README.md)
+* **Project overview (`0.0.1`):** [README.md](./README.md)
 * **Core principles (15 principles):** [principles/README.md](./principles/README.md)
 * **Release roadmap (44 crates):** [design/roadmap.md](./design/roadmap.md)
 * **Normative crate specs (10 specs):** [specs/README.md](./specs/README.md)

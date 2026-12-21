@@ -15,7 +15,7 @@ labels = ["checkpoint-0c", "mcp"]
 checkpoint = "0C"
 crates = ["srx-mcp"]
 freeze = ["FF-035", "FF-036"]
-milestone = "v0.1.0-alpha.3"
+milestone = "v0.0.x"
 spec = "specs/agent.md"
 ```
 
