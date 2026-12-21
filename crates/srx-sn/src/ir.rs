@@ -884,6 +884,31 @@ fn check_expr(
                 errs,
             );
         }
+        Expr::Unary { expr, span, .. } => {
+            if expr_is_secret(expr, secrets) {
+                errs.push(make_diag(
+                    "SN_INV_01",
+                    file,
+                    *span,
+                    fn_name,
+                    "Unary operator on Secret<T> is forbidden (SN-INV-01).".to_owned(),
+                    FixKind::PqcUnsafe,
+                ));
+            }
+            check_expr(
+                expr,
+                file,
+                fn_name,
+                secrets,
+                active_locks,
+                extern_effects,
+                declared_map,
+                inferred,
+                callees,
+                subframe_unions,
+                errs,
+            );
+        }
         Expr::Try(inner, _) => {
             check_expr(
                 inner,

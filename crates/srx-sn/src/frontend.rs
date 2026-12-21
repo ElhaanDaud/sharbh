@@ -185,6 +185,7 @@ pub enum BinOp {
     Sub,
     Mul,
     Div,
+    Rem,
     Eq,
     Ne,
     Lt,
@@ -202,6 +203,7 @@ impl BinOp {
             Self::Sub => "-",
             Self::Mul => "*",
             Self::Div => "/",
+            Self::Rem => "%",
             Self::Eq => "==",
             Self::Ne => "!=",
             Self::Lt => "<",
@@ -210,6 +212,33 @@ impl BinOp {
             Self::Ge => ">=",
             Self::And => "&&",
             Self::Or => "||",
+        }
+    }
+
+    pub fn precedence(self) -> u8 {
+        match self {
+            Self::Or => 1,
+            Self::And => 2,
+            Self::Eq | Self::Ne => 3,
+            Self::Lt | Self::Le | Self::Gt | Self::Ge => 4,
+            Self::Add | Self::Sub => 5,
+            Self::Mul | Self::Div | Self::Rem => 6,
+        }
+    }
+}
+
+/// Unary operator.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnOp {
+    Not,
+    Neg,
+}
+
+impl UnOp {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Not => "!",
+            Self::Neg => "-",
         }
     }
 }
@@ -265,6 +294,11 @@ pub enum Expr {
         rhs: Box<Expr>,
         span: Span,
     },
+    Unary {
+        op: UnOp,
+        expr: Box<Expr>,
+        span: Span,
+    },
     Try(Box<Expr>, Span),
     If {
         cond: Box<Expr>,
@@ -296,6 +330,7 @@ impl Expr {
             | Self::Index { span: s, .. }
             | Self::StructLit { span: s, .. }
             | Self::Bin { span: s, .. }
+            | Self::Unary { span: s, .. }
             | Self::Try(_, s)
             | Self::If { span: s, .. }
             | Self::Loop { span: s, .. }
@@ -401,6 +436,7 @@ enum TokKind {
     Minus,
     Star,
     Slash,
+    Percent,
     AndAnd,
     OrOr,
     At,
@@ -483,6 +519,7 @@ fn lex(file: &str, src: &str) -> Result<Vec<Tok>, Vec<Diagnostic>> {
             '-' => Some(TokKind::Minus),
             '*' => Some(TokKind::Star),
             '/' => Some(TokKind::Slash),
+            '%' => Some(TokKind::Percent),
             '@' => Some(TokKind::At),
             _ => None,
         };
@@ -643,6 +680,7 @@ struct Parser<'a> {
     file: &'a str,
     toks: Vec<Tok>,
     pos: usize,
+    allow_struct_lit: bool,
 }
 
 #[allow(clippy::result_large_err)]
@@ -1088,7 +1126,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_expr(&mut self, min_prec: u8) -> Result<Expr, Diagnostic> {
-        let mut lhs = self.parse_postfix()?;
+        let mut lhs = self.parse_unary()?;
         loop {
             let (op, prec) = match self.peek().kind {
                 TokKind::OrOr => (BinOp::Or, 1),
@@ -1103,6 +1141,7 @@ impl<'a> Parser<'a> {
                 TokKind::Minus => (BinOp::Sub, 5),
                 TokKind::Star => (BinOp::Mul, 6),
                 TokKind::Slash => (BinOp::Div, 6),
+                TokKind::Percent => (BinOp::Rem, 6),
                 _ => break,
             };
             if prec < min_prec {
@@ -1118,6 +1157,30 @@ impl<'a> Parser<'a> {
             };
         }
         Ok(lhs)
+    }
+
+    fn parse_unary(&mut self) -> Result<Expr, Diagnostic> {
+        match self.peek().kind {
+            TokKind::Bang => {
+                let span = self.bump().span;
+                let expr = self.parse_unary()?;
+                Ok(Expr::Unary {
+                    op: UnOp::Not,
+                    expr: Box::new(expr),
+                    span,
+                })
+            }
+            TokKind::Minus => {
+                let span = self.bump().span;
+                let expr = self.parse_unary()?;
+                Ok(Expr::Unary {
+                    op: UnOp::Neg,
+                    expr: Box::new(expr),
+                    span,
+                })
+            }
+            _ => self.parse_postfix(),
+        }
     }
 
     fn parse_postfix(&mut self) -> Result<Expr, Diagnostic> {
@@ -1149,7 +1212,11 @@ impl<'a> Parser<'a> {
                 }
                 TokKind::LBracket => {
                     let s = self.bump().span;
-                    let idx = self.parse_expr(0)?;
+                    let prev_allow = self.allow_struct_lit;
+                    self.allow_struct_lit = true;
+                    let idx_res = self.parse_expr(0);
+                    self.allow_struct_lit = prev_allow;
+                    let idx = idx_res?;
                     self.expect_tok(&TokKind::RBracket)?;
                     expr = Expr::Index {
                         target: Box::new(expr),
@@ -1165,14 +1232,24 @@ impl<'a> Parser<'a> {
 
     fn parse_args(&mut self) -> Result<Vec<Expr>, Diagnostic> {
         self.expect_tok(&TokKind::LParen)?;
+        let prev_allow = self.allow_struct_lit;
+        self.allow_struct_lit = true;
         let mut args = Vec::new();
         while !matches!(self.peek().kind, TokKind::RParen | TokKind::Eof) {
-            args.push(self.parse_expr(0)?);
+            let arg = match self.parse_expr(0) {
+                Ok(a) => a,
+                Err(e) => {
+                    self.allow_struct_lit = prev_allow;
+                    return Err(e);
+                }
+            };
+            args.push(arg);
             if !matches!(self.peek().kind, TokKind::Comma) {
                 break;
             }
             self.bump();
         }
+        self.allow_struct_lit = prev_allow;
         self.expect_tok(&TokKind::RParen)?;
         Ok(args)
     }
@@ -1183,14 +1260,22 @@ impl<'a> Parser<'a> {
             TokKind::Int(n) => Ok(Expr::Int(n, tok.span)),
             TokKind::Str(s) => Ok(Expr::Str(s, tok.span)),
             TokKind::LParen => {
-                let inner = self.parse_expr(0)?;
+                let prev_allow = self.allow_struct_lit;
+                self.allow_struct_lit = true;
+                let inner_res = self.parse_expr(0);
+                self.allow_struct_lit = prev_allow;
+                let inner = inner_res?;
                 self.expect_tok(&TokKind::RParen)?;
                 Ok(inner)
             }
             TokKind::Ident(name) if name == "true" => Ok(Expr::Bool(true, tok.span)),
             TokKind::Ident(name) if name == "false" => Ok(Expr::Bool(false, tok.span)),
             TokKind::Ident(name) if name == "if" => {
-                let cond = self.parse_expr(0)?;
+                let prev_allow = self.allow_struct_lit;
+                self.allow_struct_lit = false;
+                let cond_res = self.parse_expr(0);
+                self.allow_struct_lit = prev_allow;
+                let cond = cond_res?;
                 let (then_body, _) = self.parse_block()?;
                 let else_body = if self.eat_kw("else") {
                     self.parse_block()?.0
@@ -1212,7 +1297,11 @@ impl<'a> Parser<'a> {
                 })
             }
             TokKind::Ident(name) if name == "match" => {
-                let scrutinee = self.parse_expr(0)?;
+                let prev_allow = self.allow_struct_lit;
+                self.allow_struct_lit = false;
+                let scrutinee_res = self.parse_expr(0);
+                self.allow_struct_lit = prev_allow;
+                let scrutinee = scrutinee_res?;
                 self.expect_tok(&TokKind::LBrace)?;
                 let mut arms = Vec::new();
                 while !matches!(self.peek().kind, TokKind::RBrace | TokKind::Eof) {
@@ -1254,7 +1343,8 @@ impl<'a> Parser<'a> {
                         args,
                         span: tok.span,
                     })
-                } else if matches!(self.peek().kind, TokKind::LBrace)
+                } else if self.allow_struct_lit
+                    && matches!(self.peek().kind, TokKind::LBrace)
                     && name.chars().next().is_some_and(|c| c.is_ascii_uppercase())
                 {
                     self.bump();
@@ -1294,7 +1384,12 @@ impl<'a> Parser<'a> {
 /// Parses `.sn` source into an AST module.
 pub fn parse_module(file: &str, src: &str) -> Result<Module, Vec<Diagnostic>> {
     let toks = lex(file, src)?;
-    let mut parser = Parser { file, toks, pos: 0 };
+    let mut parser = Parser {
+        file,
+        toks,
+        pos: 0,
+        allow_struct_lit: true,
+    };
     parser.parse_module()
 }
 
@@ -1522,11 +1617,42 @@ fn fmt_expr(expr: &Expr, out: &mut String, indent: usize) {
             out.push_str(" }");
         }
         Expr::Bin { op, lhs, rhs, .. } => {
+            let wrap_lhs = matches!(lhs.as_ref(), Expr::Bin { op: lop, .. } if lop.precedence() < op.precedence());
+            if wrap_lhs {
+                out.push('(');
+            }
             fmt_expr(lhs, out, indent);
+            if wrap_lhs {
+                out.push(')');
+            }
             out.push(' ');
             out.push_str(op.as_str());
             out.push(' ');
+            let wrap_rhs = matches!(
+                rhs.as_ref(),
+                Expr::Bin { op: rop, .. }
+                    if rop.precedence() < op.precedence()
+                        || (rop.precedence() == op.precedence()
+                            && matches!(op, BinOp::Sub | BinOp::Div | BinOp::Rem))
+            );
+            if wrap_rhs {
+                out.push('(');
+            }
             fmt_expr(rhs, out, indent);
+            if wrap_rhs {
+                out.push(')');
+            }
+        }
+        Expr::Unary { op, expr, .. } => {
+            out.push_str(op.as_str());
+            let wrap = matches!(expr.as_ref(), Expr::Bin { .. });
+            if wrap {
+                out.push('(');
+            }
+            fmt_expr(expr, out, indent);
+            if wrap {
+                out.push(')');
+            }
         }
         Expr::Try(inner, _) => {
             fmt_expr(inner, out, indent);

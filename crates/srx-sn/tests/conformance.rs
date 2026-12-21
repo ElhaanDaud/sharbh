@@ -962,3 +962,124 @@ fn wave2_sbc_sn_checks_emits_matches_abi_and_executes_under_ubsan() -> Result<()
     );
     Ok(())
 }
+
+#[test]
+fn formatter_preserves_precedence_struct_lit_in_if_and_executes_unary_rem_under_ubsan()
+-> Result<(), String> {
+    let raw_src = "\
+pub enum Mode {
+    Idle,
+    Active,
+}
+
+pub struct Pair {
+    a: U64,
+    b: U64,
+}
+
+pub fn mul_add(a: U64, b: U64, c: U64) -> U64 ! {} {
+    (a + b) * c
+}
+
+pub fn sub_sub(a: U64, b: U64, c: U64) -> U64 ! {} {
+    a - (b - c)
+}
+
+pub fn sub_add(a: U64, b: U64, c: U64) -> U64 ! {} {
+    a - (b + c)
+}
+
+pub fn div_mul(a: U64, b: U64, c: U64) -> U64 ! {} {
+    a / (b * c)
+}
+
+pub fn or_and(a: Bool, b: Bool, c: Bool) -> Bool ! {} {
+    (a || b) && c
+}
+
+pub fn not_and(a: Bool, b: Bool) -> Bool ! {} {
+    !(a && b)
+}
+
+pub fn rem_op(x: U64, y: U64) -> U64 ! {} {
+    x % y
+}
+
+pub fn neg_add(x: U64, y: U64) -> U64 ! {} {
+    -x + y
+}
+
+pub fn is_active(mode: U64) -> Bool ! {} {
+    if mode == Active {
+        true
+    } else {
+        false
+    }
+}
+
+pub fn check_pair(p: Pair) -> Bool ! {} {
+    (p.a + p.b) == 3
+}
+
+pub fn if_with_struct_lit() -> U64 ! {} {
+    if check_pair(Pair { a: 1, b: 2 }) {
+        77
+    } else {
+        0
+    }
+}
+";
+
+    // Re-parse strictly through the canonical formatter output.
+    let ast1 = parse_module("prec.sn", raw_src).map_err(|e| format!("parse1: {e:?}"))?;
+    let formatted = format_module(&ast1);
+    assert!(formatted.contains("(a + b) * c"));
+    assert!(formatted.contains("a - (b - c)"));
+    assert!(formatted.contains("a - (b + c)"));
+    assert!(formatted.contains("a / (b * c)"));
+    assert!(formatted.contains("(a || b) && c"));
+    assert!(formatted.contains("!(a && b)"));
+    assert!(formatted.contains("x % y"));
+    let ast2 = parse_module("prec.sn", &formatted).map_err(|e| format!("parse2: {e:?}"))?;
+    assert_eq!(formatted, format_module(&ast2), "formatter not idempotent");
+
+    let driver_c = r#"
+#include "prec_exec.h"
+#include <stdio.h>
+
+int main(void) {
+    if (sn_mul_add(2u, 3u, 4u) != 20u) { fprintf(stderr, "mul_add\n"); return 1; }
+    if (sn_sub_sub(10u, 4u, 1u) != 7u) { fprintf(stderr, "sub_sub\n"); return 2; }
+    if (sn_sub_add(10u, 4u, 1u) != 5u) { fprintf(stderr, "sub_add\n"); return 3; }
+    if (sn_div_mul(24u, 2u, 3u) != 4u) { fprintf(stderr, "div_mul\n"); return 4; }
+    if (sn_or_and(0u, 1u, 0u) != 0u || sn_or_and(1u, 0u, 1u) != 1u) {
+        fprintf(stderr, "or_and\n"); return 5;
+    }
+    if (sn_not_and(1u, 0u) != 1u || sn_not_and(1u, 1u) != 0u) {
+        fprintf(stderr, "not_and\n"); return 6;
+    }
+    if (sn_rem_op(17u, 5u) != 2u) { fprintf(stderr, "rem_op\n"); return 7; }
+    if (sn_neg_add(5u, 5u) != 0u) { fprintf(stderr, "neg_add\n"); return 8; }
+    if (sn_is_active(SRX_MODE_ACTIVE) != 1u || sn_is_active(SRX_MODE_IDLE) != 0u) {
+        fprintf(stderr, "is_active\n"); return 9;
+    }
+    if (sn_if_with_struct_lit() != 77u) { fprintf(stderr, "if_with_struct_lit\n"); return 10; }
+    return 0;
+}
+"#;
+    let run = compile_link_and_run_c11("prec_exec", &formatted, driver_c)?;
+    assert!(
+        run.status.success(),
+        "prec_exec failed ({:?}): {}",
+        run.status.code(),
+        String::from_utf8_lossy(&run.stderr)
+    );
+
+    // SN-INV-01 rejects unary operator on Secret<T>.
+    let bad_secret = "pub fn bad(k: Secret<Bytes>) -> Bool ! {} {\n    !k\n}\n";
+    let Err(errs) = check_source("bad_secret.sn", bad_secret) else {
+        return Err("expected SN_INV_01 error on !k".to_owned());
+    };
+    assert!(errs.iter().any(|d| d.code == "SN_INV_01"));
+    Ok(())
+}

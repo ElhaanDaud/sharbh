@@ -1,6 +1,6 @@
 //! Strict ISO C11 backend (`sn-emit-core`) and `ModuleSeam` header emitter (`specs/sn.md` §4).
 
-use crate::frontend::{BinOp, Diagnostic, Expr, FixKind, Stmt};
+use crate::frontend::{BinOp, Diagnostic, Expr, FixKind, Stmt, UnOp};
 use crate::ir::{ConstIr, EnumIr, ExternIr, FnIr, IrTy, ModuleIr, StructIr};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -182,6 +182,14 @@ pub fn emit_c11(module: &ModuleIr, crate_name: &str) -> Result<C11Artifacts, Vec
         );
         let _ = writeln!(c_src, "    if (b == 0u) {{ sn_trap(); }}");
         let _ = writeln!(c_src, "    return (uint64_t)(a / b);");
+        let _ = writeln!(c_src, "}}");
+        let _ = writeln!(c_src);
+        let _ = writeln!(
+            c_src,
+            "static uint64_t sn_rem_u64(uint64_t a, uint64_t b) {{"
+        );
+        let _ = writeln!(c_src, "    if (b == 0u) {{ sn_trap(); }}");
+        let _ = writeln!(c_src, "    return (uint64_t)(a % b);");
         let _ = writeln!(c_src, "}}");
         let _ = writeln!(c_src);
         let _ = writeln!(
@@ -439,6 +447,7 @@ fn emit_fn_impl(f: &FnIr, mod_ctx: &ModuleCtx<'_>, out: &mut String) {
     ctx.writeln(1, "(void)sn_wrap_sub_u64;");
     ctx.writeln(1, "(void)sn_wrap_mul_u64;");
     ctx.writeln(1, "(void)sn_div_u64;");
+    ctx.writeln(1, "(void)sn_rem_u64;");
     ctx.writeln(1, "(void)sn_pun_u64;");
 
     for (name, ty, _) in &f.params {
@@ -560,7 +569,7 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                 | BinOp::Ge
                 | BinOp::And
                 | BinOp::Or => IrTy::Bool,
-                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => {
+                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem => {
                     let lt = self.infer_expr_ty(lhs);
                     if matches!(lt, IrTy::Unit) {
                         self.infer_expr_ty(rhs)
@@ -568,6 +577,10 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                         lt
                     }
                 }
+            },
+            Expr::Unary { op, expr, .. } => match op {
+                UnOp::Not => IrTy::Bool,
+                UnOp::Neg => self.infer_expr_ty(expr),
             },
             Expr::If {
                 then_body,
@@ -742,10 +755,10 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                     self.writeln(indent, "}");
                     (res, IrTy::Bool)
                 }
-                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div => {
+                BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Rem => {
                     let (lval, lty) = self.lower_expr(lhs, indent);
                     let (rval, rty) = self.lower_expr(rhs, indent);
-                    if is_float_ty(&lty) || is_float_ty(&rty) {
+                    if !matches!(op, BinOp::Rem) && (is_float_ty(&lty) || is_float_ty(&rty)) {
                         let out_ty = if matches!(lty, IrTy::F64) || matches!(rty, IrTy::F64) {
                             IrTy::F64
                         } else {
@@ -765,6 +778,7 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                             BinOp::Sub => "sn_wrap_sub_u64",
                             BinOp::Mul => "sn_wrap_mul_u64",
                             BinOp::Div => "sn_div_u64",
+                            BinOp::Rem => "sn_rem_u64",
                             _ => "sn_wrap_add_u64",
                         };
                         let tmp = self.fresh_tmp();
@@ -999,6 +1013,34 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
                 self.loop_depth -= 1;
                 self.loop_saw_break = prev_saw;
                 ("0u".to_owned(), IrTy::Unit)
+            }
+            Expr::Unary { op, expr, .. } => {
+                let (val, ty) = self.lower_expr(expr, indent);
+                match op {
+                    UnOp::Not => {
+                        let tmp = self.fresh_tmp();
+                        self.writeln(
+                            indent,
+                            &format!("uint8_t {tmp} = (uint8_t)((uint64_t)({val}) == 0u ? 1u : 0u);"),
+                        );
+                        (tmp, IrTy::Bool)
+                    }
+                    UnOp::Neg => {
+                        if is_float_ty(&ty) {
+                            let cty = ty.c_name();
+                            let tmp = self.fresh_tmp();
+                            self.writeln(indent, &format!("{cty} {tmp} = ({cty})(-({val}));"));
+                            (tmp, ty)
+                        } else {
+                            let tmp = self.fresh_tmp();
+                            self.writeln(
+                                indent,
+                                &format!("uint64_t {tmp} = sn_wrap_sub_u64(0u, (uint64_t)({val}));"),
+                            );
+                            (tmp, IrTy::U64)
+                        }
+                    }
+                }
             }
             Expr::Try(inner, _) => self.lower_expr(inner, indent),
             Expr::MethodCall { receiver, args, .. } => {
