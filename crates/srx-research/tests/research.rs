@@ -515,6 +515,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
         ResearchCheckOptions {
             min_domain_papers: Some(2),
             require_threat_per_domain: true,
+            require_counterpoint_per_domain: true,
         },
     )
     .unwrap_or_else(|e| panic!("strict check failed: {e}"));
@@ -527,6 +528,10 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
         codes.contains(&"DOMAIN_MISSING_THREAT_AXIS"),
         "codes={codes:?}"
     );
+    assert!(
+        codes.contains(&"DOMAIN_MISSING_COUNTERPOINT_AXIS"),
+        "codes={codes:?}"
+    );
 
     let mut updated = catalog;
     let mut threat_paper = updated.papers[0].clone();
@@ -536,6 +541,13 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
     updated
         .admit_paper(&dir, threat_paper)
         .unwrap_or_else(|e| panic!("admit failed: {e}"));
+    let mut cp_paper = updated.papers[0].clone();
+    cp_paper.canonical_id = "arxiv:2501.00100".to_owned();
+    cp_paper.pinned_id = "2501.00100v1".to_owned();
+    cp_paper.relation = srx_research::model::SharbhRelation::Counterpoint;
+    updated
+        .admit_paper(&dir, cp_paper)
+        .unwrap_or_else(|e| panic!("admit counterpoint failed: {e}"));
     updated
         .save(&dir.join(CATALOG_REL_PATH))
         .unwrap_or_else(|e| panic!("save failed: {e}"));
@@ -547,6 +559,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
         ResearchCheckOptions {
             min_domain_papers: Some(2),
             require_threat_per_domain: true,
+            require_counterpoint_per_domain: true,
         },
     )
     .unwrap_or_else(|e| panic!("strict check2 failed: {e}"));

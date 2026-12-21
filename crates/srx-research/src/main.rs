@@ -35,7 +35,7 @@ fn print_help() {
     );
     println!("  srx-research render [--repo <path>]");
     println!(
-        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--require-threat-axis] [--strict]"
+        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
     );
     println!("  srx-research audit-citations [--repo <path>]");
     println!("  srx-research sync [--repo <path>]");
@@ -553,6 +553,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
                 );
             }
             "--require-threat-axis" => opts.require_threat_per_domain = true,
+            "--require-counterpoint-axis" => opts.require_counterpoint_per_domain = true,
             "--strict" => opts = ResearchCheckOptions::strict(),
             other => return Err(format!("unknown argument: {other}")),
         }
@@ -569,8 +570,13 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
         } else {
             ""
         };
+        let counterpoint_label = if opts.require_counterpoint_per_domain {
+            " require_counterpoint=true"
+        } else {
+            ""
+        };
         println!(
-            "OK: domains={} papers={} rejected={} swept={}{min_label}{threat_label}",
+            "OK: domains={} papers={} rejected={} swept={}{min_label}{threat_label}{counterpoint_label}",
             catalog.domains.len(),
             catalog.papers.len(),
             catalog.rejected.len(),

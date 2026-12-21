@@ -46,6 +46,7 @@ const REQUIRED_RECEIPT_FIELDS: &[&str] = &[
 pub struct ResearchCheckOptions {
     pub min_domain_papers: Option<usize>,
     pub require_threat_per_domain: bool,
+    pub require_counterpoint_per_domain: bool,
 }
 
 impl ResearchCheckOptions {
@@ -53,6 +54,7 @@ impl ResearchCheckOptions {
         Self {
             min_domain_papers: Some(12),
             require_threat_per_domain: true,
+            require_counterpoint_per_domain: true,
         }
     }
 }
@@ -301,14 +303,21 @@ pub fn check_repo_with_options(
     // Check bare arXiv IDs in research/ Markdown files.
     check_bare_arxiv_in_research(root, &mut violations)?;
 
-    // Optional per-domain paper count and threat-axis regression gates.
-    if opts.min_domain_papers.is_some() || opts.require_threat_per_domain {
+    // Optional per-domain paper count, threat-axis, and counterpoint-axis regression gates.
+    if opts.min_domain_papers.is_some()
+        || opts.require_threat_per_domain
+        || opts.require_counterpoint_per_domain
+    {
         let mut counts: HashMap<&str, usize> = HashMap::new();
         let mut threat_counts: HashMap<&str, usize> = HashMap::new();
+        let mut counterpoint_counts: HashMap<&str, usize> = HashMap::new();
         for p in &catalog.papers {
             *counts.entry(p.domain.as_str()).or_insert(0) += 1;
             if p.relation == SharbhRelation::Threat {
                 *threat_counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            }
+            if p.relation == SharbhRelation::Counterpoint {
+                *counterpoint_counts.entry(p.domain.as_str()).or_insert(0) += 1;
             }
         }
         for d in &catalog.domains {
@@ -333,6 +342,22 @@ pub fn check_repo_with_options(
                         file: CATALOG_REL_PATH.to_owned(),
                         message: format!(
                             "Domain `{}` declares required axis `threat` but has 0 threat papers.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+            if opts.require_counterpoint_per_domain {
+                let counterpoints = counterpoint_counts
+                    .get(d.slug.as_str())
+                    .copied()
+                    .unwrap_or(0);
+                if counterpoints == 0 {
+                    violations.push(Violation {
+                        code: "DOMAIN_MISSING_COUNTERPOINT_AXIS",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has 0 counterpoint papers (required >= 1 for epistemic balance).",
                             d.slug
                         ),
                     });
