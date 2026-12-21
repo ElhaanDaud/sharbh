@@ -7,7 +7,7 @@
 * **Sharbh Verdict:** **Foundation**
 * **Source Entry:** **Agent Skills (`SKILL.md`)** (AAIF)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anthropics/skills` | stars `210,399` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `anthropics/skills` | stars `210,401` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
 <!-- srx:research:end -->
 
 ---
