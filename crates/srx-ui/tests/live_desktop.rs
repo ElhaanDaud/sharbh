@@ -395,26 +395,57 @@ mod unix_desktop_tests {
                                 serde_json::to_vec(&pair).unwrap_or_default()
                             }
                             rpc_kind::SWARM_WORK_DISPATCH => {
+                                let req: Option<srx_proto::WorkDispatchRequest> =
+                                    serde_json::from_slice(&env.body_bytes).ok();
+                                let (dry_run, waves) = match req {
+                                    Some(r) => {
+                                        let keys: Vec<String> =
+                                            r.manifest.tasks.into_iter().map(|t| t.key).collect();
+                                        let waves = if keys.is_empty() {
+                                            vec![vec!["t-ui".to_owned()]]
+                                        } else {
+                                            vec![keys]
+                                        };
+                                        (r.dry_run, waves)
+                                    }
+                                    None => (false, vec![vec!["t-ui".to_owned()]]),
+                                };
                                 serde_json::to_vec(&srx_proto::WorkDispatchResponse {
                                     run_id: [3u8; 16],
                                     valid: true,
-                                    dry_run: false,
+                                    dry_run,
                                     concurrency_cap: 2,
                                     low_memory_warning: false,
-                                    waves: vec![vec!["t-ui".to_owned()]],
+                                    waves,
                                     error: None,
                                 })
                                 .unwrap_or_default()
                             }
                             rpc_kind::SWARM_LOOP_START => {
+                                let req: Option<srx_proto::LoopStartRequest> =
+                                    serde_json::from_slice(&env.body_bytes).ok();
+                                let (
+                                    task_key,
+                                    max_generations,
+                                    max_attempts_per_generation,
+                                    dry_run,
+                                ) = match req {
+                                    Some(r) => (
+                                        r.task_key,
+                                        r.config.max_generations,
+                                        r.config.max_attempts_per_generation,
+                                        r.dry_run,
+                                    ),
+                                    None => ("t-ui".to_owned(), 10, 3, false),
+                                };
                                 serde_json::to_vec(&srx_proto::LoopStartResponse {
                                     run_id: [4u8; 16],
                                     session_id: [5u8; 16],
-                                    task_key: "t-ui".to_owned(),
+                                    task_key,
                                     generation: 1,
-                                    max_generations: 10,
-                                    max_attempts_per_generation: 3,
-                                    dry_run: false,
+                                    max_generations,
+                                    max_attempts_per_generation,
+                                    dry_run,
                                     accepted: true,
                                     error: None,
                                 })
@@ -1026,6 +1057,93 @@ mod unix_desktop_tests {
         assert!(after_undo.contains("line-15-human"));
 
         let _ = std::fs::remove_dir_all(&repo);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_dispatches_swarm_work_loop_council_and_blocks_kiosk_mutations() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gsw");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Proposals);
+
+        let plan_summary = view
+            .dispatch_swarm_slash("/hyperplan --dry-run --council desktop-council")
+            .unwrap_or_else(|e| panic!("hyperplan --council: {e}"));
+        assert!(plan_summary.contains("council=true"));
+        assert!(view.shell.proposal_review.is_some());
+
+        let review_summary = view
+            .dispatch_swarm_slash("/plan-review")
+            .unwrap_or_else(|e| panic!("plan-review: {e}"));
+        assert!(!review_summary.trim().is_empty());
+
+        assert!(view.dispatch_swarm_slash("/map auth").is_ok());
+        assert!(view.last_map.is_some());
+
+        assert!(
+            view.dispatch_swarm_slash(
+                "/work --epic e-ui --verify cargo_test --preset balanced t-ui"
+            )
+            .is_ok()
+        );
+        let work = view
+            .last_work_dispatch
+            .as_ref()
+            .unwrap_or_else(|| panic!("expected work dispatch response"));
+        assert!(work.valid);
+        assert!(!work.dry_run);
+        assert_eq!(work.waves, vec![vec!["t-ui".to_owned()]]);
+
+        assert!(
+            view.dispatch_swarm_slash(
+                "/loop --verify cargo_test --max-rounds 4 --preset local-airgap t-ui"
+            )
+            .is_ok()
+        );
+        let lp = view
+            .last_loop_start
+            .as_ref()
+            .unwrap_or_else(|| panic!("expected loop start response"));
+        assert!(lp.accepted);
+        assert!(!lp.dry_run);
+        assert_eq!(lp.generation, 1);
+        assert_eq!(lp.max_generations, 4);
+        assert_eq!(lp.task_key, "t-ui");
+
+        assert!(view.dispatch_swarm_slash("/goal --dry-run t-goal").is_ok());
+        let goal = view
+            .last_loop_start
+            .as_ref()
+            .unwrap_or_else(|| panic!("expected goal loop response"));
+        assert!(goal.dry_run);
+        assert_eq!(goal.task_key, "t-goal");
+
+        assert!(
+            view.dispatch_swarm_slash("/work --autonomy full t-bad")
+                .is_err()
+        );
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(
+            kiosk.dispatch_swarm_slash("/work --epic e-ui t-ui"),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.dispatch_swarm_slash("/loop --verify cargo_test t-ui"),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert!(
+            kiosk
+                .dispatch_swarm_slash("/work --dry-run --epic e-ui t-ui")
+                .is_ok()
+        );
+        assert!(kiosk.dispatch_swarm_slash("/goal --dry-run t-goal").is_ok());
+
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

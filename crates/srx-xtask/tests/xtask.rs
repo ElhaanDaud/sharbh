@@ -1265,6 +1265,15 @@ fn gui_linked_libs_audit_allows_system_libs_and_rejects_forbidden() {
             "expected {prefix} in error for {bad}: {err}"
         );
     }
+
+    let missing = match srx_xtask::gui::run(Path::new("."), &["linked-libs".to_owned()]) {
+        Ok(()) => panic!("linked-libs without binary arg must fail"),
+        Err(msg) => msg,
+    };
+    assert!(
+        missing.contains("Missing binary path"),
+        "expected missing binary message: {missing}"
+    );
 }
 
 #[test]

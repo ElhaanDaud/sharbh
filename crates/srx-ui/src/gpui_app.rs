@@ -15,13 +15,15 @@ use gpui::{
 use sha2::{Digest, Sha256};
 use srx_icons::theme::{Rgba8, ThemeId};
 use srx_kit::{
-    DiffReviewController, DiffScopeMode, ReviewHunkEntry, SurfaceError, UiIntent, WorkspaceMode,
+    DiffReviewController, DiffScopeMode, ReviewHunkEntry, SurfaceError, SwarmSlashCommand,
+    UiIntent, WorkspaceMode, parse_swarm_slash_command,
 };
 use srx_proto::{
-    ApprovalDecideReq, ChangeId, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
-    PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, ReportDraft, ReportKind,
-    ReportSymptomKind, ReportValidationResult, RunCreateReq, RunRecord, RunUpdateReq,
-    SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq, SurfaceKind,
+    ApprovalDecideReq, ChangeId, LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest,
+    MapRpcResponse, PairCreateReq, PairRevokeReq, PlanProposalApplyResponse, PlanProposeRequest,
+    ProtoVersion, ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult, RunCreateReq,
+    RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq,
+    SurfaceKind, WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
     WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
@@ -289,6 +291,8 @@ pub struct SharbhDesktopView {
     hunk_headers: HunkHeaderMap,
     last_rejected_patches: Vec<String>,
     pub last_map: Option<MapRpcResponse>,
+    pub last_work_dispatch: Option<WorkDispatchResponse>,
+    pub last_loop_start: Option<LoopStartResponse>,
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
     pub status_message: String,
@@ -345,6 +349,8 @@ impl SharbhDesktopView {
             hunk_headers: BTreeMap::new(),
             last_rejected_patches: Vec::new(),
             last_map: None,
+            last_work_dispatch: None,
+            last_loop_start: None,
             active_report_draft: None,
             active_report_validation: None,
             status_message,
@@ -1104,6 +1110,154 @@ impl SharbhDesktopView {
             self.last_map = Some(resp);
         }
         Ok(())
+    }
+
+    /// Parses and dispatches a `FF-135`/`FF-136` swarm slash command over live `srxd` IPC.
+    pub fn dispatch_swarm_slash(&mut self, command_line: &str) -> Result<String, SurfaceError> {
+        if command_line.trim() == "/plan-review" {
+            return self
+                .shell
+                .proposal_review
+                .as_ref()
+                .ok_or_else(|| SurfaceError::Platform("no active proposal review".to_owned()))
+                .map(|r| r.render_diff_summary());
+        }
+        let Some(env) = parse_swarm_slash_command(command_line, None)? else {
+            return Err(SurfaceError::Platform(
+                "unrecognized swarm slash command".to_owned(),
+            ));
+        };
+        match env.command {
+            SwarmSlashCommand::Hyperplan | SwarmSlashCommand::Brainstorm => {
+                let topic = if env.args.topic.trim().is_empty() {
+                    "desktop-plan".to_owned()
+                } else {
+                    env.args.topic
+                };
+                let result = self
+                    .shell
+                    .dispatch_live_action(DesktopLiveAction::ProposePlan(PlanProposeRequest {
+                        topic,
+                        epic: env.args.epic,
+                        budget_micro_usd: env.args.budget_micro_usd,
+                        max_rounds: env.args.max_rounds,
+                        dry_run: env.args.dry_run,
+                        council: env.args.council,
+                        batch: None,
+                    }))?;
+                match result {
+                    DesktopLiveResult::PlanProposal(resp) => {
+                        let summary = format!(
+                            "Proposal staged: {} entry(s), valid={}, council={}.",
+                            resp.batch.entries.len(),
+                            resp.valid,
+                            env.args.council
+                        );
+                        self.status_message = summary.clone();
+                        Ok(summary)
+                    }
+                    _ => Err(SurfaceError::Platform(
+                        "unexpected daemon response".to_owned(),
+                    )),
+                }
+            }
+            SwarmSlashCommand::Map | SwarmSlashCommand::Scout => {
+                self.query_workspace_map(env.args.topic)?;
+                Ok(self.status_message.clone())
+            }
+            SwarmSlashCommand::PlanReview => {
+                let review = self.shell.proposal_review.as_ref().ok_or_else(|| {
+                    SurfaceError::Platform("no active proposal review".to_owned())
+                })?;
+                Ok(review.render_diff_summary())
+            }
+            SwarmSlashCommand::Work => {
+                let epic_key = env.args.epic.unwrap_or_else(|| "e-desktop".to_owned());
+                let task_key = if env.args.topic.trim().is_empty() {
+                    "t-work".to_owned()
+                } else {
+                    env.args.topic
+                };
+                let verify_cmd = env
+                    .args
+                    .verify_cmd
+                    .unwrap_or_else(|| "cargo test".to_owned());
+                let result = self
+                    .shell
+                    .dispatch_live_action(DesktopLiveAction::DispatchWork(WorkDispatchRequest {
+                        manifest: WorkDispatchManifest {
+                            epic_key: epic_key.clone(),
+                            tasks: vec![WorkTaskSpec {
+                                key: task_key,
+                                depends_on: Vec::new(),
+                                owned_globs: Vec::new(),
+                                verify_cmd,
+                            }],
+                            max_concurrency: 1,
+                            budget_micro_usd: env.args.budget_micro_usd.unwrap_or(500_000),
+                        },
+                        dry_run: env.args.dry_run,
+                        preset: env.args.preset,
+                    }))?;
+                match result {
+                    DesktopLiveResult::WorkDispatched(resp) => {
+                        let summary = format!(
+                            "Work dispatched: epic={}, valid={}, waves={}, cap={}, dry_run={}.",
+                            epic_key,
+                            resp.valid,
+                            resp.waves.len(),
+                            resp.concurrency_cap,
+                            resp.dry_run
+                        );
+                        self.last_work_dispatch = Some(resp);
+                        self.status_message = summary.clone();
+                        Ok(summary)
+                    }
+                    _ => Err(SurfaceError::Platform(
+                        "unexpected daemon response".to_owned(),
+                    )),
+                }
+            }
+            SwarmSlashCommand::Loop => {
+                let task_key = if env.args.topic.trim().is_empty() {
+                    "t-loop".to_owned()
+                } else {
+                    env.args.topic
+                };
+                let result = self
+                    .shell
+                    .dispatch_live_action(DesktopLiveAction::StartLoop(LoopStartRequest {
+                        task_key,
+                        config: LoopConfigDto {
+                            verify_cmd: env.args.verify_cmd.unwrap_or_default(),
+                            max_generations: env.args.max_rounds.unwrap_or(10),
+                            max_attempts_per_generation: 3,
+                            max_stalls: 3,
+                            task_usd_cap_micros: env.args.budget_micro_usd.unwrap_or(500_000),
+                        },
+                        dry_run: env.args.dry_run,
+                        preset: env.args.preset,
+                    }))?;
+                match result {
+                    DesktopLiveResult::LoopStarted(resp) => {
+                        let summary = format!(
+                            "Loop started: task={}, accepted={}, gen={}/{}, dry_run={}.",
+                            resp.task_key,
+                            resp.accepted,
+                            resp.generation,
+                            resp.max_generations,
+                            resp.dry_run
+                        );
+                        self.last_loop_start = Some(resp);
+                        self.status_message = summary.clone();
+                        Ok(summary)
+                    }
+                    _ => Err(SurfaceError::Platform(
+                        "unexpected daemon response".to_owned(),
+                    )),
+                }
+            }
+        }
     }
 
     /// Drafts and scrubs a `/report` diagnostic payload (`K-INV-12`, `INV-SURF-10`).
@@ -2458,6 +2612,66 @@ impl SharbhDesktopView {
             )
             .child(
                 div()
+                    .id("btn-propose-council")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this
+                            .dispatch_swarm_slash("/hyperplan --dry-run --council desktop-council");
+                        this.apply_action_status(res.map(|_| ()));
+                        cx.notify();
+                    }))
+                    .child("Propose --council"),
+            )
+            .child(
+                div()
+                    .id("btn-work-dry-run")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res =
+                            this.dispatch_swarm_slash("/work --dry-run --epic e-desktop t-work");
+                        this.apply_action_status(res.map(|_| ()));
+                        cx.notify();
+                    }))
+                    .child("Work Dry-Run"),
+            )
+            .child(
+                div()
+                    .id("btn-loop-dry-run")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this
+                            .dispatch_swarm_slash("/loop --dry-run --verify cargo_check t-loop");
+                        this.apply_action_status(res.map(|_| ()));
+                        cx.notify();
+                    }))
+                    .child("Loop Dry-Run"),
+            )
+            .child(
+                div()
                     .id("btn-query-map")
                     .px_3()
                     .py_1()
@@ -2552,6 +2766,54 @@ impl SharbhDesktopView {
                 .child("No active proposal. Click Propose Dry-Run to stage a plan batch."),
         };
 
+        let mut swarm_panel = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle));
+        if self.last_work_dispatch.is_none() && self.last_loop_start.is_none() {
+            swarm_panel = swarm_panel.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No /work or /loop dispatch yet. Use Work Dry-Run or Loop Dry-Run."),
+            );
+        } else {
+            if let Some(work) = &self.last_work_dispatch {
+                swarm_panel = swarm_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "Last /work: valid={} waves={} cap={} dry_run={}",
+                            work.valid,
+                            work.waves.len(),
+                            work.concurrency_cap,
+                            work.dry_run
+                        )),
+                );
+            }
+            if let Some(loop_resp) = &self.last_loop_start {
+                swarm_panel = swarm_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "Last /loop: task={} accepted={} gen={}/{} dry_run={}",
+                            loop_resp.task_key,
+                            loop_resp.accepted,
+                            loop_resp.generation,
+                            loop_resp.max_generations,
+                            loop_resp.dry_run
+                        )),
+                );
+            }
+        }
+
         let mut map_panel = div()
             .flex()
             .flex_col()
@@ -2601,6 +2863,7 @@ impl SharbhDesktopView {
             .gap_3()
             .child(controls)
             .child(proposal_panel)
+            .child(swarm_panel)
             .child(map_panel)
     }
 

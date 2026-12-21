@@ -114,7 +114,9 @@ pub const REQUIRED_DENY_BANS: &[&str] = &[
 ];
 
 fn print_usage() {
-    println!("Usage: cargo xtask gui <wall|check|swatches|workloads|tier0|all>");
+    println!(
+        "Usage: cargo xtask gui <wall|check|swatches|workloads|tier0|linked-libs <binary>|all>"
+    );
 }
 
 /// Dispatches `cargo xtask gui` subcommands.
@@ -130,6 +132,15 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "swatches" => run_swatches(repo_root),
         "workloads" => run_workloads(repo_root),
         "tier0" => run_tier0(repo_root),
+        "linked-libs" => {
+            let Some(bin_rel) = args.get(1).map(String::as_str) else {
+                print_usage();
+                return Err("Missing binary path for 'gui linked-libs'.".to_owned());
+            };
+            check_binary_linked_libs(repo_root, bin_rel)?;
+            println!("OK: dynamic-link audit clean for {bin_rel}.");
+            Ok(())
+        }
         "all" => {
             run_wall(repo_root)?;
             run_check(repo_root)?;
