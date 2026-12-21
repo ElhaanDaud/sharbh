@@ -4,19 +4,20 @@ use crate::app::TuiApp;
 use srx_kit::{SlashDispatchEnvelope, SwarmSlashCommand};
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST,
-    CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD,
-    LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, SocketPlane, rpc_kind,
+    CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE, CMD_MCP_STATUS, CMD_PLAN_GRAPH,
+    CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
+    CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF,
+    CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD, LiveSessionInfo, LocalRpcClient,
+    PendingApprovalRecord, SocketPlane, rpc_kind,
 };
 use srx_proto::{
     IndexStatusResp, LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest,
-    MapRpcResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
-    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest,
-    PlanProposeResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
-    SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
-    WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord,
+    MapRpcResponse, McpProbeReq, McpProbeResp, McpStatusResp, PlanListResponse, PlanMutationOp,
+    PlanMutationResponse, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch,
+    PlanProposeRequest, PlanProposeResponse, RelayProbeResp, RelayStatusResp, RunCreateReq,
+    RunRecord, RunUpdateReq, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp,
+    VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq,
+    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
 };
 use std::path::{Path, PathBuf};
 
@@ -106,6 +107,12 @@ impl DaemonBridge {
         {
             rst.worker_version = rst.worker_version.map(|v| app.scrub_text(&v));
             app.worker_diag.relay_status = Some(rst);
+        }
+        if let Ok(bytes) = client.call_raw(CMD_MCP_STATUS, Vec::new())
+            && let Ok(mut mcp) = serde_json::from_slice::<McpStatusResp>(&bytes)
+        {
+            scrub_mcp_status(&mut mcp, app);
+            app.worker_diag.mcp_status = Some(mcp);
         }
         true
     }
@@ -700,9 +707,42 @@ impl DaemonBridge {
         Err("live UDS TUI client requires Unix".to_owned())
     }
 
-    /// Dispatches `/workers`, `/worker-status`, `/verify-self-test`, or `/relay-probe` against `srxd`.
+    /// Queries `CMD_MCP_STATUS` (`0x0340`) from `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn mcp_status(&self) -> Result<McpStatusResp, String> {
+        self.call_empty_json(CMD_MCP_STATUS)
+    }
+
+    #[cfg(not(unix))]
+    pub fn mcp_status(&self) -> Result<McpStatusResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Runs `CMD_MCP_PROBE` (`0x0341`) on `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn mcp_probe(&self, server_id: Option<String>) -> Result<McpProbeResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd at {}: {e}", sock.display()))?;
+        let payload = serde_json::to_vec(&McpProbeReq { server_id })
+            .map_err(|e| format!("serialize mcp probe req: {e}"))?;
+        let raw = client
+            .call_raw(CMD_MCP_PROBE, payload)
+            .map_err(|e| format!("srxd mcp probe failed: {e}"))?;
+        serde_json::from_slice(&raw).map_err(|e| format!("invalid mcp probe response JSON: {e}"))
+    }
+
+    #[cfg(not(unix))]
+    pub fn mcp_probe(&self, _server_id: Option<String>) -> Result<McpProbeResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Dispatches `/workers`, `/worker-status`, `/verify-self-test`, `/relay-probe`, `/mcp`, or `/mcp-probe`.
     pub fn dispatch_worker_slash(&self, app: &mut TuiApp, line: &str) -> Result<String, String> {
-        match line.trim() {
+        let trimmed = line.trim();
+        let mut parts = trimmed.split_whitespace();
+        let cmd = parts.next().unwrap_or("");
+        match cmd {
             "/workers" | "/worker-status" => {
                 let mut ok_count = 0usize;
                 let mut first_err: Option<String> = None;
@@ -736,10 +776,43 @@ impl DaemonBridge {
                         first_err.get_or_insert(e);
                     }
                 }
+                if let Ok(mut mcp) = self.mcp_status() {
+                    scrub_mcp_status(&mut mcp, app);
+                    app.worker_diag.mcp_status = Some(mcp);
+                    ok_count += 1;
+                }
                 if ok_count == 0 {
                     return Err(first_err.unwrap_or_else(|| "worker status unavailable".to_owned()));
                 }
                 let summary = app.scrub_text(&format!("[srxd] {}", app.worker_diag.summary_line()));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/mcp" | "/mcp-status" => {
+                let mut mcp = self.mcp_status()?;
+                scrub_mcp_status(&mut mcp, app);
+                let summary = app.scrub_text(&format!(
+                    "[srxd] mcp proto={} healthy={}/{} tools={}",
+                    mcp.protocol_version, mcp.healthy_count, mcp.server_count, mcp.total_tools
+                ));
+                app.worker_diag.mcp_status = Some(mcp);
+                app.worker_diag.last_diagnostic = Some(summary.clone());
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/mcp-probe" => {
+                let server_id = parts.next().map(str::to_owned);
+                let resp = self.mcp_probe(server_id)?;
+                let scrubbed = app.scrub_text(&resp.summary);
+                let summary = app.scrub_text(&format!(
+                    "[srxd] mcp probe ok={} ({}/{} healthy, {} tools, {} ms): {scrubbed}",
+                    resp.ok,
+                    resp.healthy_count,
+                    resp.probed_count,
+                    resp.total_tools,
+                    resp.elapsed_ms
+                ));
+                app.worker_diag.last_diagnostic = Some(summary.clone());
                 app.push_chat_line(&summary);
                 Ok(summary)
             }
@@ -765,7 +838,10 @@ impl DaemonBridge {
                 app.push_chat_line(&summary);
                 Ok(summary)
             }
-            _ => Err("usage: /workers, /verify-self-test, or /relay-probe".to_owned()),
+            _ => Err(
+                "usage: /workers, /mcp, /mcp-probe [server_id], /verify-self-test, or /relay-probe"
+                    .to_owned(),
+            ),
         }
     }
 
@@ -795,5 +871,19 @@ impl DaemonBridge {
         let body = serde_json::to_vec(req).map_err(|e| e.to_string())?;
         let raw = client.call_raw(kind, body).map_err(|e| e.to_string())?;
         serde_json::from_slice(&raw).map_err(|e| format!("invalid srxd response JSON: {e}"))
+    }
+}
+
+fn scrub_mcp_status(mcp: &mut McpStatusResp, app: &TuiApp) {
+    mcp.protocol_version = app.scrub_text(&mcp.protocol_version);
+    mcp.last_diagnostic = mcp.last_diagnostic.take().map(|d| app.scrub_text(&d));
+    for srv in &mut mcp.servers {
+        srv.lifecycle = app.scrub_text(&srv.lifecycle);
+        srv.last_error = srv.last_error.take().map(|e| app.scrub_text(&e));
+        srv.stderr_tail = srv.stderr_tail.take().map(|s| app.scrub_text(&s));
+    }
+    for tool in &mut mcp.tools {
+        tool.name = app.scrub_text(&tool.name);
+        tool.description = app.scrub_text(&tool.description);
     }
 }

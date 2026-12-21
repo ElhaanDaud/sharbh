@@ -5,10 +5,11 @@ mod unix_tui_worker_diag_tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use srx_proto::{
-        CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST,
-        CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_LIST, EgressTier,
-        FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, ProtoVersion,
-        RelayProbeResp, RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker,
+        CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE, CMD_MCP_STATUS, CMD_RELAY_PROBE,
+        CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+        CMD_WORKTREE_LIST, EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO,
+        KIND_SERVER_HELLO, McpProbeResp, McpServerStatusDto, McpStatusResp, McpToolStubDto,
+        ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker,
         VerifySelfTestResp, VerifyStatusResp, read_wire_frame, write_wire_frame,
     };
     use srx_tui::{DaemonBridge, TuiApp, render_app};
@@ -106,6 +107,56 @@ mod unix_tui_worker_diag_tests {
                                 worker_found: true,
                                 egress_tier: EgressTier::InternetRelay,
                                 summary: format!("probe pass token={FAKE_SECRET}"),
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_STATUS if !minimal => serde_json::to_vec(&McpStatusResp {
+                                protocol_version: "2025-03-26".to_owned(),
+                                server_count: 1,
+                                healthy_count: 1,
+                                total_tools: 1,
+                                servers: vec![McpServerStatusDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    pinned: true,
+                                    binary_present: true,
+                                    lifecycle: "ok".to_owned(),
+                                    tool_count: 1,
+                                    last_probe_ok: Some(true),
+                                    last_elapsed_ms: Some(7),
+                                    last_error: None,
+                                    stderr_tail: Some(format!("boot token={FAKE_SECRET}")),
+                                }],
+                                tools: vec![McpToolStubDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    name: "echo_tool".to_owned(),
+                                    description: format!("Echo token={FAKE_SECRET}"),
+                                }],
+                                last_diagnostic: Some(format!("probed ok token={FAKE_SECRET}")),
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_PROBE if !minimal => serde_json::to_vec(&McpProbeResp {
+                                ok: true,
+                                protocol_version: "2025-03-26".to_owned(),
+                                probed_count: 1,
+                                healthy_count: 1,
+                                total_tools: 1,
+                                elapsed_ms: 9,
+                                summary: format!("mcp probe ok token={FAKE_SECRET}"),
+                                servers: vec![McpServerStatusDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    pinned: true,
+                                    binary_present: true,
+                                    lifecycle: "ok".to_owned(),
+                                    tool_count: 1,
+                                    last_probe_ok: Some(true),
+                                    last_elapsed_ms: Some(9),
+                                    last_error: None,
+                                    stderr_tail: None,
+                                }],
+                                tools: vec![McpToolStubDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    name: "echo_tool".to_owned(),
+                                    description: "Echo".to_owned(),
+                                }],
                             })
                             .unwrap_or_default(),
                             _ => b"{}".to_vec(),
@@ -208,13 +259,27 @@ mod unix_tui_worker_diag_tests {
             rendered.contains("rly:AirgapLocal"),
             "rendered:\n{rendered}"
         );
+        assert!(rendered.contains("mcp:1/1"), "rendered:\n{rendered}");
         assert!(!rendered.contains(FAKE_SECRET));
 
         let workers_out = bridge
             .dispatch_worker_slash(&mut app, "/workers")
             .unwrap_or_else(|e| panic!("/workers failed: {e}"));
         assert!(workers_out.contains("index(found=true"));
+        assert!(workers_out.contains("mcp(proto=2025-03-26"));
         assert!(!workers_out.contains(FAKE_SECRET));
+
+        let mcp_out = bridge
+            .dispatch_worker_slash(&mut app, "/mcp-status")
+            .unwrap_or_else(|e| panic!("/mcp-status failed: {e}"));
+        assert!(mcp_out.contains("healthy=1/1 tools=1"));
+        assert!(!mcp_out.contains(FAKE_SECRET));
+
+        let mcp_probe_out = bridge
+            .dispatch_worker_slash(&mut app, "/mcp-probe demo-mcp")
+            .unwrap_or_else(|e| panic!("/mcp-probe failed: {e}"));
+        assert!(mcp_probe_out.contains("mcp probe ok"));
+        assert!(!mcp_probe_out.contains(FAKE_SECRET));
 
         let vself_out = bridge
             .dispatch_worker_slash(&mut app, "/verify-self-test")

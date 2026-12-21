@@ -379,12 +379,13 @@ pub struct ResourceSparkline {
     pub source: &'static str,
 }
 
-/// Live out-of-process worker diagnostics snapshot (`srx-index`, `srx-verify`, `srx-relay`).
+/// Live out-of-process worker diagnostics snapshot (`srx-index`, `srx-verify`, `srx-relay`, `srx-mcp`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkerDiagState {
     pub index_status: Option<srx_proto::IndexStatusResp>,
     pub verify_status: Option<srx_proto::VerifyStatusResp>,
     pub relay_status: Option<srx_proto::RelayStatusResp>,
+    pub mcp_status: Option<srx_proto::McpStatusResp>,
     pub last_diagnostic: Option<String>,
 }
 
@@ -417,6 +418,9 @@ impl WorkerDiagState {
             };
             chips.push(chip);
         }
+        if let Some(mcp) = &self.mcp_status {
+            chips.push(format!("mcp:{}/{}", mcp.healthy_count, mcp.server_count));
+        }
         if chips.is_empty() {
             None
         } else {
@@ -424,7 +428,7 @@ impl WorkerDiagState {
         }
     }
 
-    /// Returns a human-readable summary of all three workers for `/workers` chat output.
+    /// Returns a human-readable summary of all workers for `/workers` chat output.
     pub fn summary_line(&self) -> String {
         let idx = match &self.index_status {
             Some(i) => format!(
@@ -454,7 +458,14 @@ impl WorkerDiagState {
             ),
             None => "relay(unavailable)".to_owned(),
         };
-        format!("{idx} {vst} {rst}")
+        let mcp = match &self.mcp_status {
+            Some(m) => format!(
+                "mcp(proto={} healthy={}/{} tools={})",
+                m.protocol_version, m.healthy_count, m.server_count, m.total_tools
+            ),
+            None => "mcp(unavailable)".to_owned(),
+        };
+        format!("{idx} {vst} {rst} {mcp}")
     }
 }
 
