@@ -454,3 +454,156 @@ fn strict_utc_json_bounds_failed_probe_bucket_and_db_safety() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn cli_hash_budget_status_eval_ro_violation_and_exhaustion() {
+    use std::process::Command;
+
+    let bin = env!("CARGO_BIN_EXE_srx-oracle");
+    let dir = std::env::temp_dir().join(format!("srx-oracle-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let ws = dir.join("ws");
+    std::fs::create_dir_all(&ws).unwrap_or_else(|e| panic!("mkdir ws: {e}"));
+    std::fs::write(ws.join("a.txt"), "hello\n").unwrap_or_else(|e| panic!("write a.txt: {e}"));
+    let db = dir.join("oracle.db");
+
+    // hash reports SHA-384 digest and file count.
+    let h_out = Command::new(bin)
+        .args(["hash", "--workspace", ws.to_str().unwrap_or("."), "--json"])
+        .output()
+        .unwrap_or_else(|e| panic!("hash spawn: {e}"));
+    assert!(h_out.status.success());
+    let hj: serde_json::Value =
+        serde_json::from_slice(&h_out.stdout).unwrap_or_else(|e| panic!("hash json: {e}"));
+    assert_eq!(hj["file_count"], 1);
+    assert_eq!(hj["tree_sha384"].as_str().map(str::len), Some(96));
+
+    // init-budget creates suite with max_probes=2.
+    let init_out = Command::new(bin)
+        .args([
+            "init-budget",
+            "--db",
+            db.to_str().unwrap_or("oracle.db"),
+            "--suite",
+            "s1",
+            "--max-probes",
+            "2",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("init-budget spawn: {e}"));
+    assert!(init_out.status.success());
+
+    // Passing read-only command returns 0 and decrements budget to 1.
+    let eval_ok = Command::new(bin)
+        .args([
+            "eval",
+            "--db",
+            db.to_str().unwrap_or("oracle.db"),
+            "--workspace",
+            ws.to_str().unwrap_or("."),
+            "--suite",
+            "s1",
+            "--task",
+            "t1",
+            "--cmd",
+            if cfg!(windows) {
+                "cmd"
+            } else {
+                "/usr/bin/true"
+            },
+            "--eval-utc",
+            "2026-12-21T00:00:00Z",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("eval_ok spawn: {e}"));
+    assert!(
+        eval_ok.status.success(),
+        "eval_ok stderr: {}",
+        String::from_utf8_lossy(&eval_ok.stderr)
+    );
+    let ej: serde_json::Value =
+        serde_json::from_slice(&eval_ok.stdout).unwrap_or_else(|e| panic!("eval json: {e}"));
+    assert_eq!(ej["verdict"], "Pass");
+    assert_eq!(ej["read_only_verified"], true);
+    assert_eq!(ej["probes_remaining"], 1);
+
+    // Mutating probe triggers ReadOnlyViolation and still consumes budget (remaining=0).
+    #[cfg(unix)]
+    {
+        let eval_mut = Command::new(bin)
+            .args([
+                "eval",
+                "--db",
+                db.to_str().unwrap_or("oracle.db"),
+                "--workspace",
+                ws.to_str().unwrap_or("."),
+                "--suite",
+                "s1",
+                "--task",
+                "t2",
+                "--cmd",
+                "/bin/sh",
+                "--arg",
+                "-c",
+                "--arg",
+                "echo dirty >> a.txt",
+                "--eval-utc",
+                "2026-12-21T00:00:01Z",
+            ])
+            .output()
+            .unwrap_or_else(|e| panic!("eval_mut spawn: {e}"));
+        assert!(!eval_mut.status.success());
+        assert!(
+            String::from_utf8_lossy(&eval_mut.stderr).contains("mutated"),
+            "unexpected stderr: {}",
+            String::from_utf8_lossy(&eval_mut.stderr)
+        );
+    }
+
+    // status reflects consumed=2, remaining=0 on Unix.
+    let st_out = Command::new(bin)
+        .args([
+            "status",
+            "--db",
+            db.to_str().unwrap_or("oracle.db"),
+            "--suite",
+            "s1",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("status spawn: {e}"));
+    assert!(st_out.status.success());
+    let sj: serde_json::Value =
+        serde_json::from_slice(&st_out.stdout).unwrap_or_else(|e| panic!("status json: {e}"));
+    #[cfg(unix)]
+    {
+        assert_eq!(sj["probes_consumed"], 2);
+        assert_eq!(sj["probes_remaining"], 0);
+
+        // Exhausted budget rejects next eval.
+        let eval_ex = Command::new(bin)
+            .args([
+                "eval",
+                "--db",
+                db.to_str().unwrap_or("oracle.db"),
+                "--workspace",
+                ws.to_str().unwrap_or("."),
+                "--suite",
+                "s1",
+                "--task",
+                "t3",
+                "--cmd",
+                "/usr/bin/true",
+                "--eval-utc",
+                "2026-12-21T00:00:02Z",
+            ])
+            .output()
+            .unwrap_or_else(|e| panic!("eval_ex spawn: {e}"));
+        assert!(!eval_ex.status.success());
+        assert!(String::from_utf8_lossy(&eval_ex.stderr).contains("budget exhausted"));
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
