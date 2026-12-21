@@ -667,10 +667,14 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'a' => {
             let w = 1060.0;
+            let rx_stem = w - pad - s * 0.25;
+            let loop_left = pad + 15.0;
+            let loop_cx = (loop_left + rx_stem) * 0.5;
+            let loop_rx = (rx_stem - loop_left) * 0.5;
             o.add_stroke_arc(
-                w * 0.48,
+                loop_cx,
                 xh * 0.30,
-                w * 0.33,
+                loop_rx,
                 xh * 0.30,
                 std::f64::consts::FRAC_PI_2,
                 std::f64::consts::PI * 1.95,
@@ -681,23 +685,28 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
                 &[
                     (pad + 60.0, xh * 0.85),
                     (w * 0.56, xh),
-                    (w - pad - 30.0, xh * 0.78),
-                    (w - pad - 30.0, 0.0),
+                    (rx_stem, xh * 0.78),
+                    (rx_stem, 0.0),
                 ],
                 s * 0.92,
                 false,
             );
-            o.add_stroke_segment(w * 0.48, xh * 0.55, w - pad - 30.0, xh * 0.55, s * 0.86);
+            o.add_stroke_segment(loop_cx, xh * 0.56, rx_stem, xh * 0.56, s * 0.86);
             w
         }
         'b' => {
             let w = 1080.0;
-            o.add_stroke_segment(pad + s * 0.25, 0.0, pad + s * 0.25, cap, s * 0.94);
-            o.add_ellipse(w * 0.55, xh * 0.5, w * 0.34, xh * 0.51, true);
+            let sx = pad + s * 0.25;
+            let bowl_left = sx - s * 0.35;
+            let bowl_right = w - pad;
+            let cx = (bowl_left + bowl_right) * 0.5;
+            let rx = (bowl_right - bowl_left) * 0.5;
+            o.add_stroke_segment(sx, 0.0, sx, cap, s * 0.94);
+            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.51, true);
             o.add_ellipse(
-                w * 0.55,
+                cx,
                 xh * 0.5,
-                (w * 0.34 - s * 0.92).max(20.0),
+                (rx - s * 0.92).max(20.0),
                 (xh * 0.51 - s * 0.86).max(20.0),
                 false,
             );
@@ -719,12 +728,17 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'd' => {
             let w = 1080.0;
-            o.add_stroke_segment(w - pad - s * 0.25, 0.0, w - pad - s * 0.25, cap, s * 0.94);
-            o.add_ellipse(w * 0.45, xh * 0.5, w * 0.34, xh * 0.51, true);
+            let sx = w - pad - s * 0.25;
+            let bowl_left = pad;
+            let bowl_right = sx + s * 0.35;
+            let cx = (bowl_left + bowl_right) * 0.5;
+            let rx = (bowl_right - bowl_left) * 0.5;
+            o.add_stroke_segment(sx, 0.0, sx, cap, s * 0.94);
+            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.51, true);
             o.add_ellipse(
-                w * 0.45,
+                cx,
                 xh * 0.5,
-                (w * 0.34 - s * 0.92).max(20.0),
+                (rx - s * 0.92).max(20.0),
                 (xh * 0.51 - s * 0.86).max(20.0),
                 false,
             );
@@ -763,26 +777,28 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'g' => {
             let w = 1080.0;
-            o.add_ellipse(w * 0.46, xh * 0.5, w * 0.33, xh * 0.48, true);
+            let sx = w - pad - s * 0.25;
+            let bowl_left = pad + 10.0;
+            let bowl_right = sx + s * 0.35;
+            let cx = (bowl_left + bowl_right) * 0.5;
+            let rx = (bowl_right - bowl_left) * 0.5;
+            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.48, true);
             o.add_ellipse(
-                w * 0.46,
+                cx,
                 xh * 0.5,
-                (w * 0.33 - s * 0.88).max(20.0),
+                (rx - s * 0.88).max(20.0),
                 (xh * 0.48 - s * 0.84).max(20.0),
                 false,
             );
-            o.add_stroke_segment(
-                w - pad - s * 0.25,
-                xh,
-                w - pad - s * 0.25,
-                desc * 0.52,
-                s * 0.92,
-            );
+            o.add_stroke_segment(sx, xh, sx, desc * 0.50, s * 0.92);
+            let tail_left = pad + 60.0;
+            let tail_cx = (tail_left + sx) * 0.5;
+            let tail_rx = (sx - tail_left) * 0.5;
             o.add_stroke_arc(
-                w * 0.49,
+                tail_cx,
                 desc * 0.50,
-                w * 0.33,
-                desc.abs() * 0.52,
+                tail_rx,
+                desc.abs() * 0.50,
                 std::f64::consts::PI,
                 2.0 * std::f64::consts::PI,
                 s * 0.90,
@@ -792,18 +808,22 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'h' => {
             let w = 1060.0;
-            o.add_stroke_segment(pad + s * 0.25, 0.0, pad + s * 0.25, cap, s * 0.94);
+            let lx = pad + s * 0.25;
+            let rx_stem = w - pad - s * 0.25;
+            let cx = (lx + rx_stem) * 0.5;
+            let arch_rx = (rx_stem - lx) * 0.5;
+            o.add_stroke_segment(lx, 0.0, lx, cap, s * 0.94);
             o.add_stroke_arc(
-                w * 0.52,
+                cx,
                 xh * 0.62,
-                w * 0.34,
+                arch_rx,
                 xh * 0.36,
                 0.0,
                 std::f64::consts::PI,
                 s * 0.90,
                 14,
             );
-            o.add_stroke_segment(w * 0.86, xh * 0.62, w * 0.86, 0.0, s * 0.94);
+            o.add_stroke_segment(rx_stem, xh * 0.62, rx_stem, 0.0, s * 0.94);
             w
         }
         'i' => {
@@ -844,45 +864,52 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'm' => {
             let w = 1520.0;
-            o.add_stroke_segment(pad + s * 0.2, 0.0, pad + s * 0.2, xh, s * 0.92);
+            let x0 = pad + s * 0.25;
+            let x2 = w - pad - s * 0.25;
+            let x1 = (x0 + x2) * 0.5;
+            o.add_stroke_segment(x0, 0.0, x0, xh, s * 0.92);
             o.add_stroke_arc(
-                w * 0.32,
+                (x0 + x1) * 0.5,
                 xh * 0.66,
-                w * 0.18,
+                (x1 - x0) * 0.5,
                 xh * 0.32,
                 0.0,
                 std::f64::consts::PI,
                 s * 0.88,
                 10,
             );
-            o.add_stroke_segment(w * 0.50, xh * 0.66, w * 0.50, 0.0, s * 0.92);
+            o.add_stroke_segment(x1, xh * 0.66, x1, 0.0, s * 0.92);
             o.add_stroke_arc(
-                w * 0.68,
+                (x1 + x2) * 0.5,
                 xh * 0.66,
-                w * 0.18,
+                (x2 - x1) * 0.5,
                 xh * 0.32,
                 0.0,
                 std::f64::consts::PI,
                 s * 0.88,
                 10,
             );
-            o.add_stroke_segment(w * 0.86, xh * 0.66, w * 0.86, 0.0, s * 0.92);
+            o.add_stroke_segment(x2, xh * 0.66, x2, 0.0, s * 0.92);
             w
         }
         'n' => {
             let w = 1060.0;
-            o.add_stroke_segment(pad + s * 0.25, 0.0, pad + s * 0.25, xh, s * 0.94);
+            let lx = pad + s * 0.25;
+            let rx_stem = w - pad - s * 0.25;
+            let cx = (lx + rx_stem) * 0.5;
+            let arch_rx = (rx_stem - lx) * 0.5;
+            o.add_stroke_segment(lx, 0.0, lx, xh, s * 0.94);
             o.add_stroke_arc(
-                w * 0.52,
+                cx,
                 xh * 0.62,
-                w * 0.34,
+                arch_rx,
                 xh * 0.36,
                 0.0,
                 std::f64::consts::PI,
                 s * 0.90,
                 14,
             );
-            o.add_stroke_segment(w * 0.86, xh * 0.62, w * 0.86, 0.0, s * 0.94);
+            o.add_stroke_segment(rx_stem, xh * 0.62, rx_stem, 0.0, s * 0.94);
             w
         }
         'o' => {
@@ -899,12 +926,17 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'p' => {
             let w = 1080.0;
-            o.add_stroke_segment(pad + s * 0.25, desc, pad + s * 0.25, xh, s * 0.94);
-            o.add_ellipse(w * 0.55, xh * 0.5, w * 0.34, xh * 0.51, true);
+            let sx = pad + s * 0.25;
+            let bowl_left = sx - s * 0.35;
+            let bowl_right = w - pad;
+            let cx = (bowl_left + bowl_right) * 0.5;
+            let rx = (bowl_right - bowl_left) * 0.5;
+            o.add_stroke_segment(sx, desc, sx, xh, s * 0.94);
+            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.51, true);
             o.add_ellipse(
-                w * 0.55,
+                cx,
                 xh * 0.5,
-                (w * 0.34 - s * 0.92).max(20.0),
+                (rx - s * 0.92).max(20.0),
                 (xh * 0.51 - s * 0.86).max(20.0),
                 false,
             );
@@ -912,12 +944,17 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'q' => {
             let w = 1080.0;
-            o.add_stroke_segment(w - pad - s * 0.25, desc, w - pad - s * 0.25, xh, s * 0.94);
-            o.add_ellipse(w * 0.45, xh * 0.5, w * 0.34, xh * 0.51, true);
+            let sx = w - pad - s * 0.25;
+            let bowl_left = pad;
+            let bowl_right = sx + s * 0.35;
+            let cx = (bowl_left + bowl_right) * 0.5;
+            let rx = (bowl_right - bowl_left) * 0.5;
+            o.add_stroke_segment(sx, desc, sx, xh, s * 0.94);
+            o.add_ellipse(cx, xh * 0.5, rx, xh * 0.51, true);
             o.add_ellipse(
-                w * 0.45,
+                cx,
                 xh * 0.5,
-                (w * 0.34 - s * 0.92).max(20.0),
+                (rx - s * 0.92).max(20.0),
                 (xh * 0.51 - s * 0.86).max(20.0),
                 false,
             );
@@ -925,11 +962,15 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'r' => {
             let w = 780.0;
-            o.add_stroke_segment(pad + s * 0.3, 0.0, pad + s * 0.3, xh, s * 0.94);
+            let lx = pad + s * 0.3;
+            let shoulder_r = w - pad;
+            let cx = (lx + shoulder_r) * 0.5;
+            let arch_rx = (shoulder_r - lx) * 0.5;
+            o.add_stroke_segment(lx, 0.0, lx, xh, s * 0.94);
             o.add_stroke_arc(
-                w * 0.58,
+                cx,
                 xh * 0.62,
-                w * 0.30,
+                arch_rx,
                 xh * 0.36,
                 0.55,
                 std::f64::consts::PI,
@@ -978,18 +1019,22 @@ pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
         }
         'u' => {
             let w = 1060.0;
-            o.add_stroke_segment(pad + s * 0.25, xh, pad + s * 0.25, xh * 0.38, s * 0.94);
+            let lx = pad + s * 0.25;
+            let rx_stem = w - pad - s * 0.25;
+            let cx = (lx + rx_stem) * 0.5;
+            let arch_rx = (rx_stem - lx) * 0.5;
+            o.add_stroke_segment(lx, xh, lx, xh * 0.38, s * 0.94);
             o.add_stroke_arc(
-                w * 0.5,
+                cx,
                 xh * 0.38,
-                w * 0.34,
+                arch_rx,
                 xh * 0.38,
                 std::f64::consts::PI,
                 2.0 * std::f64::consts::PI,
                 s * 0.90,
                 14,
             );
-            o.add_stroke_segment(w * 0.86, xh, w * 0.86, 0.0, s * 0.94);
+            o.add_stroke_segment(rx_stem, xh, rx_stem, 0.0, s * 0.94);
             w
         }
         'v' => {
