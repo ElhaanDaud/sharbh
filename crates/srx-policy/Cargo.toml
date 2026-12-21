@@ -26,3 +26,6 @@ thiserror.workspace = true
 
 [build-dependencies]
 cedar-policy.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true

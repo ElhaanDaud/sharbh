@@ -62,6 +62,7 @@ exclude = [
     "rscode",
     "vendor/gpui_platform_apple",
     "vendor/zed-font-kit",
+    "fuzz",
 ]
 
 [workspace.package]

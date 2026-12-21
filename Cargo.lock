@@ -7906,6 +7906,7 @@ dependencies = [
  "blake3",
  "cedar-policy",
  "ed25519-dalek",
+ "proptest",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -8055,12 +8056,15 @@ name = "srx-store"
 version = "0.0.1"
 dependencies = [
  "ed25519-dalek",
+ "postcard",
+ "proptest",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "srx-kernel",
  "srx-proto",
+ "srx-sys",
  "thiserror 2.0.21",
  "uuid",
 ]

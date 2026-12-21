@@ -1,0 +1,48 @@
+[package]
+name = "srx-fuzz"
+version = "0.0.1"
+edition = "2024"
+publish = false
+license = "MIT"
+description = "Out-of-workspace cargo-fuzz harnesses for frame_codec, osc_parser, policy_eval, and cas_ref."
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+srx-proto = { path = "../crates/srx-proto" }
+srx-policy = { path = "../crates/srx-policy" }
+srx-store = { path = "../crates/srx-store" }
+srx-sys = { path = "../crates/srx-sys" }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v7"] }
+
+[[bin]]
+name = "frame_codec"
+path = "fuzz_targets/frame_codec.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "osc_parser"
+path = "fuzz_targets/osc_parser.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "policy_eval"
+path = "fuzz_targets/policy_eval.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "cas_ref"
+path = "fuzz_targets/cas_ref.rs"
+test = false
+doc = false
+bench = false

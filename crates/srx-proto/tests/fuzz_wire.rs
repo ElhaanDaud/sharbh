@@ -194,3 +194,77 @@ proptest! {
         prop_assert!(parse_osc_sequence(bad.as_bytes()).is_err());
     }
 }
+
+#[test]
+fn corpus_frame_codec_edge_vectors() {
+    // Empty and truncated headers must fail cleanly without panicking.
+    for len in [0usize, 1, 7, 15, FRAME_HEADER_LEN - 1] {
+        let buf = vec![0xabu8; len];
+        assert!(decode_frame_header(&buf, false).is_err());
+        assert!(decode_frame_header(&buf, true).is_err());
+        let mut tracker = StreamSeqTracker::new();
+        assert!(decode_frame(&buf, false, &mut tracker).is_err());
+    }
+
+    // Bad magic bytes fail header validation.
+    let bad_magic = vec![0xffu8; FRAME_HEADER_LEN];
+    assert!(decode_frame_header(&bad_magic, false).is_err());
+
+    // Valid encoded worker frame round-trips and fails when decoded with client plane mismatch.
+    let env = RpcEnvelope {
+        proto_version: ProtoVersion::CURRENT,
+        kind: 0x0010,
+        body_bytes: b"worker-ok".to_vec(),
+        ext_bytes: Vec::new(),
+    };
+    let encoded = match encode_frame(SocketPlane::Worker, FrameFlags::empty(), 0, &env, false) {
+        Ok(b) => b,
+        Err(e) => panic!("encode worker frame failed: {e}"),
+    };
+    let mut w_tracker = StreamSeqTracker::new();
+    let (hdr, decoded) = match srx_proto::decode_worker_frame(&encoded, &mut w_tracker) {
+        Ok(res) => res,
+        Err(e) => panic!("decode_worker_frame failed: {e}"),
+    };
+    assert_eq!(hdr.plane, SocketPlane::Worker);
+    assert_eq!(decoded, env);
+    assert!(srx_proto::decode_worker_frame_header(&encoded).is_ok());
+
+    // Non-worker frame must be rejected by decode_worker_frame_header.
+    let client_encoded =
+        match encode_frame(SocketPlane::Client, FrameFlags::empty(), 0, &env, false) {
+            Ok(b) => b,
+            Err(e) => panic!("encode client frame failed: {e}"),
+        };
+    assert!(srx_proto::decode_worker_frame_header(&client_encoded).is_err());
+
+    // Empty and truncated TLV buffers fail or return empty deterministically.
+    let _ = decode_ext_tlv(&[], &[1]);
+    assert!(decode_ext_tlv(&[0xffu8; 3], &[1]).is_err());
+    assert!(decode_ext_tlv(&[0x01, 0x00, 0x01, 0x00, 0xff], &[1]).is_err());
+}
+
+#[test]
+fn corpus_osc_parser_edge_vectors() {
+    let cases: &[&[u8]] = &[
+        b"",
+        b"\x1b]",
+        b"\x1b]133;\x07",
+        b"\x1b]133;D;not-a-number\x07",
+        b"\x1b]7501;unknown_state\x07",
+        b"\x1b]7577;no_equals\x07",
+        b"\x1b]8;id=1;http://example.com\x07",
+        b"\x1b]8;;file:///etc/passwd\x07",
+        b"\x1b]8;;vbscript:msgbox(1)\x07",
+        b"\x1b]9999;unterminated",
+    ];
+    for case in cases {
+        let _ = parse_osc_sequence(case);
+    }
+
+    // Oversized OSC sequence (>4 KiB) must be rejected without panic.
+    let mut huge = b"\x1b]7577;k=".to_vec();
+    huge.extend(std::iter::repeat_n(b'a', 5_000));
+    huge.push(0x07);
+    assert!(parse_osc_sequence(&huge).is_err());
+}

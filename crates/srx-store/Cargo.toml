@@ -21,3 +21,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 ed25519-dalek.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+postcard.workspace = true
+proptest.workspace = true
+srx-sys.workspace = true

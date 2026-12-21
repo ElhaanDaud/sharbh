@@ -12,6 +12,9 @@ on:
       - 'crates/srx-pqc-sys/**'
       - 'crates/srx-mobile/**'
       - 'crates/srx-verify/**'
+      - 'crates/srx-proto/**'
+      - 'crates/srx-index-sys/**'
+      - 'crates/srx-icons/**'
       - '.github/workflows/miri.yml'
 
 permissions:
@@ -66,3 +69,11 @@ jobs:
           run_miri_crate srx-sandbox-sys -p srx-sandbox-sys
           run_miri_crate srx-mobile -p srx-mobile
           run_miri_crate srx-pqc-sys --manifest-path crates/srx-pqc-sys/Cargo.toml
+
+      - name: Run Miri on pure-logic core crates (v1.0.0 gate)
+        shell: bash
+        run: |
+          set -euo pipefail
+          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p srx-proto --no-default-features --lib
+          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p srx-index-sys --lib
+          MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test -p srx-icons --lib
