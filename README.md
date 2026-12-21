@@ -96,6 +96,8 @@ Clone the repository and use the live research catalog, normative specs, documen
 | [10 Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
 | [15 Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
 | [13 Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers (`ADR-0001`–`ADR-0013`). |
+| [Sharbh MIT Nerd Fonts](./brand/fonts/README.md) | Zero-dependency `srx-font` suite (`Normal`, `Mono`, `Symbols`) with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
+| [CEDAR: BREACH Arcade](https://sharbh.dev/learn/play/cedar/) | Procedural WebGL2 containment trainer (`srx-arcade`) behind a route-scoped CSP airlock ([ADR-0013](./adr/0013-arcade.md)). |
 
 ```bash
 git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
@@ -240,7 +242,7 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 | [ADR-0009](./adr/0009-shulini.md) | Two-Track isolation (`srx-sn`, `srx-sbc`) | Separates Track A Rust ADE from Track B `Shulni` and `Prangri` wings. |
 | [ADR-0010](./adr/0010-pqc.md) | `ring` + `libcrux-ml-kem` + `srx-pqc-sys` | Hybrid PQC TLS 1.3 (`X25519MLKEM768`) and external `-fno-lto` archive. |
 | [ADR-0011](./adr/0011-inference.md) | Local-first hybrid LLM routing | `srxd`-owned leases, Phase 1 `Interop`, gated Phase 2 `srx-llm-local`. |
-| [ADR-0012](./adr/0012-font.md) | Zero-dependency `srx-font` (`MIT`) | Clean-room `Normal`, `Mono`, and `Symbols` Nerd Font TTFs and patcher. |
+| [ADR-0012](./adr/0012-font.md) | Zero-dependency `srx-font` (`MIT`) | Clean-room `Normal`, `Mono`, and `Symbols` TTFs with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
 | [ADR-0013](./adr/0013-arcade.md) | Zero-dependency WebGL2 `srx-arcade` (`MIT`) | Procedural 3D developer arcade (`srx-arcade`, `srx-arcade-sys`) behind a route-scoped CSP airlock. |
 
 </details>
