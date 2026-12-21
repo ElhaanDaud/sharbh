@@ -31,7 +31,7 @@ A solo developer owns all code, plans, history, and collaboration data locally o
 | Gate | Status | Owner / Check |
 | :--- | :--- | :--- |
 | Zero K8s/NATS/SPIFFE/OpenSSL in core trees | Live | `cargo tree` `K-INV-15` wall in `.github/workflows/ci.yml` |
-| `srx-relay` self-hosted bridge and push hardening | Live | `crates/srx-relay/` unit tests (`FF-089`–`FF-094`) |
+| `srx-relay` bounded hub, TTL blind mailbox, and mobile offline guard | Live | `crates/srx-relay/tests/relay.rs` and `crates/srx-mobile/tests/mobile.rs` (`FF-089`–`FF-094`) |
 | `loro` partition convergence and `BEP 27` tests | Planned (`v0.3.0`) | `srx-collab` (`turmoil` partition suite) |
 | Nine-trait `srx-cluster` burst wall | Planned (`v0.4.0`) | `srx-cluster` `--no-default-features` CI gate |
 

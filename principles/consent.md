@@ -33,7 +33,7 @@ Humans retain final authority over irreversible, privileged, and egress-expandin
 | :--- | :--- | :--- |
 | `Cedar` human-only `ForcePush` and `@advice` | Live | `crates/srx-policy/` unit tests and `crates/srx-sandbox/tests/sandbox.rs` |
 | `srx-relay` `2,600 B` E2E box and replay tests | Live | `crates/srx-relay/` tests (`FF-090`/`FF-117`) |
-| Mobile QR step-up and biometric assertion | Live | `crates/srx-mobile/tests/mobile.rs` and `c_abi_harness.c` (`INV-SURF-07`, `INV-SURF-09`; `ci.yml`) |
+| Mobile QR step-up, cryptographic biometric receipts, and replay caps | Live | `crates/srx-mobile/tests/mobile.rs` and `c_abi_harness.c` (`INV-SURF-07`, `INV-SURF-09`; `ci.yml`) |
 | Voice safety gate (`ActionRisk` barrier) | Planned (`v0.4.0`) | `srx-voice` ([features/voice.md](../features/voice.md)) |
 
 ## 4. Refused Anti-Patterns

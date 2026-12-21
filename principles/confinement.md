@@ -37,8 +37,8 @@ Every untrusted program, tool call, or agent action starts with zero ambient aut
 | `Cedar` policy invariants and taint tests | Live | `crates/srx-policy/` unit tests and `crates/srx-kernel/tests/kernel.rs` |
 | Formal `Cedar` `cvc5` policy proofs | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` (`srx-verify` landed; `cvc5` runner pending) |
 | `OrgMdm` root-owned `O_NOFOLLOW` loader | Live | `crates/srx-kernel/tests/mdm.rs` (`FsMdmPolicyLoader`, `FF-011`) |
-| Hybrid PQC C-ABI, `X25519MLKEM768` TLS, SNI, `TOFU` pin, and scrubber (`G17.1`, `G17.5`, `G17.7`) | Live | `crates/srx-pqc-sys/tests/pqc_abi.rs`, `crates/srx-pqc-sys/tests/pqc_tls.rs`, `crates/srx-proto/tests/proto.rs`, `crates/srx-relay/tests/relay.rs`, `crates/srx-sandbox/tests/sandbox.rs` |
-| Non-LTO `objdump` executable audit and `SLH-DSA` release manifest (`G17.2`–`G17.4`, `G17.6`) | Planned (`v0.2.0+`) | `srx-pqc-sys` and `srx-verify` ([adr/0010-pqc.md](../adr/0010-pqc.md)) |
+| Hybrid PQC C-ABI, `X25519MLKEM768` TLS, `G17.1` KAT, `G17.3` non-LTO disassembly, `G17.5` `TOFU`, and `G17.7` scrubber | Live | `crates/srx-pqc-sys/tests/{pqc_abi,pqc_tls}.rs`, `cargo xtask pqc kat` / `verify-archive`, `crates/srx-proto/tests/proto.rs`, `crates/srx-relay/tests/relay.rs`, `crates/srx-sandbox/tests/sandbox.rs` |
+| Detached `SLH-DSA` and hybrid PQC release manifest checks (`G17.2`, `G17.4`, `G17.6`) | Planned (`v0.2.0+`) | `srx-pqc-sys` and `srx-verify` ([adr/0010-pqc.md](../adr/0010-pqc.md)) |
 
 ## 4. Refused Anti-Patterns
 

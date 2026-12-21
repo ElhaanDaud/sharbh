@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Precedence:** Rank 3 — Runtime Architecture
 * **Scope:** Pure-compute airgap-capable inference, Two-Tier Residency on 16 GB hosts, positive weight allowlist, post-decode security, and scrubbed local adaptation.
-* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [ADR-0006 Transport](../adr/0006-transport.md) | [Compute Feature Spec](../features/compute.md)
+* **References:** [Principles Index](./README.md) | [Design Brief](../design/principles.md) | [ADR-0006 Transport](../adr/0006-transport.md) | [ADR-0011 Inference](../adr/0011-inference.md) | [Compute Feature Spec](../features/compute.md)
 
 ---
 
@@ -26,7 +26,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 
 * **Owned crates (`>= 2`):** `srx-llm`, `srx-agent`, `srx-kernel`, `srx-index`, `srx-onnx`, plus planned `srx-voice` (`v0.4.0`).
 * **Milestone staging (non-normative, no 45th crate):**
-  * `v0.1.0`: lean `< 25 MB` `srx-llm` transport (`opencode-ai` `.no_auth()` behind `srx-proxy`) plus loopback `Interop` probe (`llama-server`, `mlx-lm`, `Ollama` with operator-only `127.0.0.1` SSRF allowlist); `srx-onnx` INT8 embeddings (`0F`).
+  * `v0.1.0`: lean `< 25 MB` `srx-llm` transport (`HyperLocalClient` `hyper 1.x` over TCP/UDS per [ADR-0011](../adr/0011-inference.md)) plus loopback `Interop` probe (`llama-server`, `mlx-lm`, `Ollama`, `lm-studio`, `vllm` with operator-only `127.0.0.1` SSRF allowlist); `srx-onnx` INT8 embeddings (`0F`).
   * `v0.2.0+`: optional in-process `mistral.rs` and `llguidance` behind `srx-llm --features local-infer` (excluding `onig`/`onig_sys`, `openssl-sys`, `native-tls`, and built-in tool loops).
   * `v0.4.0`: `srx-voice` half-duplex `Parakeet`/`Kokoro` (`ort::RunOptions::terminate()` `< 5 ms` reclaim).
 * **Two-Tier Residency (`V-LLM-12`):** Tier A `<= 1.7 GB` (`embed_small <= 120 MB`, `Silero VAD 10–15 MB`, `predict_tiny <= 1.5 GB`, `30 s` hysteresis); Tier B exclusive `<= 6.0 GB` on 16 GB hosts (`code_local` `<= 8B Q4` with `Q8_0` KV, `compact_small <= 4 GB`, or `voice_active`; deny `>= 14B Q4`).
@@ -76,4 +76,4 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 
 ## 7. Cross-References
 
-* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [adr/0006-transport.md](../adr/0006-transport.md) · [features/compute.md](../features/compute.md) · [features/voice.md](../features/voice.md) · [specs/agent.md](../specs/agent.md)
+* [Principles Index](./README.md) · [Design Brief](../design/principles.md) · [adr/0006-transport.md](../adr/0006-transport.md) · [adr/0011-inference.md](../adr/0011-inference.md) · [features/compute.md](../features/compute.md) · [features/voice.md](../features/voice.md) · [specs/agent.md](../specs/agent.md)
