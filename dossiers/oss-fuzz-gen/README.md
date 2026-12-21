@@ -12,9 +12,31 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
+## Surface Audit
 
-OSS-Fuzz-Gen (`v1.0`, now `ARCHIVED` on GitHub) is Google's `Apache-2.0` LLM-driven fuzz-harness generator. It replaces one-shot prompt generation with a closed **generate -> compile -> run -> measure coverage -> refine** loop executed against `OSS-Fuzz` `Docker` environments.
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Python CLI scripts orchestrating LLM generation, `Docker` builds, and coverage evaluation (`v1.0` archived). |
+| **TUI** | None | Batch CI stdout logs and HTML/JSON experiment reports. |
+| **Desktop GUI** | None | No desktop GUI. |
+| **IDE** | None | Batch CI tool only; no editor extension. |
+| **Web** | Partial | Emits static HTML experiment/coverage reports; no interactive live web service. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No TV surface. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Container dependency:** Requires `Docker` plus `OSS-Fuzz` base builder images and sanitizer toolchains on Linux hosts.
+* **Provider credentials:** Reads LLM API keys from host env vars; CI jobs must pin budgets carefully because multi-round compile/refine loops multiply token consumption.
+* **Archived maintenance note:** Because `google/oss-fuzz-gen` is archived at `v1.0`, teams should pin snapshots and monitor security advisories inside underlying `OSS-Fuzz` / `ClusterFuzzLite` images.
+* **Native Rust alternative:** For Rust crates, `cargo-fuzz` + `bolero` inside `srx-verify` achieve fast local coverage feedback with zero `Docker`/`OSS-Fuzz` image bloat.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+`OSS-Fuzz-Gen` (`v1.0`, `Apache-2.0`, `1,455` stars, `ARCHIVED`) is Google's LLM-driven fuzz-harness generator. It replaces one-shot prompt generation with a closed generate, compile, run, measure coverage, and refine loop executed inside `OSS-Fuzz` `Docker` environments.
 
 * **Closed compiler and coverage loop:** Rejects uncompilable targets automatically and feeds compiler errors plus line/branch coverage back to the LLM across refinement rounds.
 * **`Fuzz Introspector` integration:** Queries static/dynamic coverage reports to target uncovered functions, dead zones, and fuzz blockers instead of already-covered entrypoints.
@@ -27,32 +49,6 @@ OSS-Fuzz-Gen (`v1.0`, now `ARCHIVED` on GitHub) is Google's `Apache-2.0` LLM-dri
 * **Archived repository status:** Snapshot shows `status ARCHIVED` (last push `2026-11-10`, final tag `v1.0`), freezing upstream maintenance.
 * **Narrow defect class:** Focuses on memory corruption, panics, and crashes reached by byte inputs rather than authorization, `IDOR`, or business-logic flaws.
 
----
-
-## Surface Audit
-
-| Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Full | Python CLI scripts orchestrating LLM generation, `Docker` builds, and coverage evaluation (`v1.0` archived). |
-| TUI | None | Batch CI stdout logs and HTML/JSON experiment reports. |
-| Desktop GUI | None | No desktop GUI. |
-| IDE | None | Batch CI tool only; no editor extension. |
-| Web | Partial | Emits static HTML experiment/coverage reports; no interactive live web service. |
-| Mobile | None | No mobile client. |
-| Tablet | None | No tablet client. |
-| TV | None | No TV surface. |
-
-### Hidden Flags, Environment Variables & Community Wrappers
-
-* **Container dependency:** Requires `Docker` plus `OSS-Fuzz` base builder images and sanitizer toolchains on Linux hosts.
-* **Provider credentials:** Reads LLM API keys from host env vars; CI jobs should pin budgets carefully because multi-round compile/refine loops multiply token consumption.
-* **Archived maintenance note:** Because `google/oss-fuzz-gen` is archived at `v1.0`, teams relying on it should pin snapshots and monitor security advisories inside underlying `OSS-Fuzz` / `ClusterFuzzLite` images.
-* **Native Rust alternative:** For Rust crates, `cargo-fuzz` + `bolero` inside `srx-verify` achieve fast local coverage feedback with zero `Docker`/`OSS-Fuzz` image bloat.
-
----
-
-## Architecture
-
 ```mermaid
 flowchart LR
   Intro["Fuzz Introspector (Coverage Gaps)"] --> Gen["LLM Harness Generator (Python, v1.0)"]
@@ -63,41 +59,132 @@ flowchart LR
   Run --> Gen
 ```
 
-* Closing the feedback loop around compiler diagnostics and branch coverage markedly outperforms one-shot LLM fuzz target generation.
+---
+
+## Release Notes and Feature Evolution
+
+* **`v1.0` final release (`1,455` stars, pushed `2026-11-10`):** Repository transitioned to read-only `ARCHIVED` status on GitHub, halting new upstream features and patches.
+* **Reference pattern preserved:** Demonstrated measurable coverage advantages from pairing `Fuzz Introspector` gaps with compiler-verified refinement loops.
+* **Sharbh intake status (verified `2026-12-20`):** External batch CI **`Interop`** only; superseded locally for Rust by `srx-verify` over `cargo-fuzz`/`bolero`.
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `build.sh` / `project.yaml` | Output | Standard `OSS-Fuzz` target files | Emitted to external CI only |
+| `ASan` / `UBSan` configs | Sanitizer | Memory/UB detection inside container | Kept outside `srxd` |
+| `Fuzz Introspector` | Input | Identifies uncovered target functions | Pattern reused in `srx-verify` |
+| LLM API env vars | Host env | Cloud provider keys for synthesis | Proxy-injected, strict caps |
+| `v1.0` pinned snapshot | Source | Frozen `ARCHIVED` release tag | Monitor base image CVEs |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Gap discovery:** `Fuzz Introspector` lists uncovered functions and fuzz blockers in a target `C`/`C++`/`Java`/`Python`/`Rust` repo.
+2. **Closed synthesis loop:** Python orchestrator generates harnesses, compiles them inside `OSS-Fuzz` `Docker` images, measures coverage, and retries failed builds.
+3. **CI triage:** Validated harnesses and seed corpora feed `ClusterFuzzLite` or `OSS-Fuzz` CI pipelines after crash filtering.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `1,455` GitHub stars, release `v1.0`, pushed `2026-11-10`, status `ARCHIVED`, license `Apache-2.0`.
-* **Operational weight:** Full `Docker` + `OSS-Fuzz` toolchain targets batch CI servers rather than local developer laptops.
+* **Operational weight:** Full `Docker` + `OSS-Fuzz` toolchain pulls gigabytes of language builder images (`Unmeasured` exact GB in repo), targeting batch CI servers rather than laptops.
 * **Benchmark note:** Sharbh contains no internal run comparing archived `oss-fuzz-gen` `v1.0` coverage lift against `srx-verify` Rust harness loops.
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **Archived upstream repo:** Frozen at `v1.0` after `2026-11-10`, meaning no further model adapter updates, bug fixes, or Python dependency patches arrive upstream.
+* **Archived upstream repo:** Frozen at `v1.0` after `2026-11-10`; no further model adapter updates, bug fixes, or Python dependency patches arrive upstream.
 * **Heavy `Docker` + `OSS-Fuzz` footprint:** Pulling gigabytes of language builder images conflicts with fast interactive desktop ADE workflows.
 * **Blind to logic and auth bugs:** Synthesized fuzzers detect crashes, panics, and memory corruption—missing `IDOR`, `Cedar` policy bypasses, or domain logic errors.
 * **False-positive harness crashes:** Generated drivers that violate internal API preconditions trigger spurious crashes requiring triage.
 * **Python orchestration outside Rust:** Sits outside Sharbh's pure-Rust workspace and adds external API token cost on multi-round loops.
+* **CVE status:** `Undisclosed` in repo snapshot; unmaintained Python deps inside an archived repo accumulate drift over time.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Proven `Apache-2.0` closed-loop fuzz synthesis design; integrates `Fuzz Introspector`, `ASan`/`UBSan`, and `ClusterFuzzLite` cleanly; polyglot support.
+* **Weaknesses:** **Archived** upstream at `v1.0`; heavy `Docker` image footprint; Python runtime; blind to auth/logic flaws; harness false positives.
+* **Opportunities:** Reimplement the closed generate/compile/coverage/refine pattern in pure Rust (`srx-verify` + `cargo-fuzz` + `bolero`) cached by `(ast_hash, spec_hash)`.
+* **Threats:** Unpatched Python CVEs in frozen repo; runaway API spend during multi-round compile loops; false sense of security against logic bugs.
+
+### Strategic Takeaways
+
+* Treat archived `oss-fuzz-gen` `v1.0` strictly as an optional external batch CI reference for non-Rust `OSS-Fuzz` targets.
+* Never rely on fuzzing alone; combine it with `Cedar` policy tests, `ast-grep-core` Tier 0 rules, and `srx-oracle`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `OSS-Fuzz-Gen` (`Apache-2.0`, `ARCHIVED`) | Manual `OSS-Fuzz` harnesses | `srx-verify` (`cargo-fuzz`/`bolero`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`$0` + API tokens) | `$0` (high eng hours) | `MIT` (`$0` local) | Core strictly `MIT` |
+| **Maintenance Status** | `ARCHIVED` (`2026-11-10`) | Active | Active first-party | Zero archived gate |
+| **Idle / Image Footprint** | Multi-GB `OSS-Fuzz` `Docker` | Multi-GB `OSS-Fuzz` `Docker` | Native Rust toolchain | Zero Docker locally |
+| **Defect Classes** | Crashes, memory/UB | Crashes, memory/UB | Crashes + `Cedar` + logic | Multi-layer gates |
+| **Sharbh Status** | External batch CI `Interop` | Companion external CI | Built-in Rust inner loop | Cached by AST/spec |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **C/C++ Security Eng** | Bootstrap `OSS-Fuzz` targets. | Manual harness writing is slow. | Low; run pinned `v1.0` in CI. | Isolated Tier 1/2 batch CI. |
+| **Rust Crate Author** | Hit edge-case panics locally. | `Docker` + `OSS-Fuzz` stalls laptop. | Zero; native `cargo-fuzz`. | `srx-verify` cached loop. |
+| **AppSec Lead** | Catch auth and logic flaws. | Fuzzers miss `IDOR` / policy bugs. | Low; layer policy tests. | `Cedar` + `srx-oracle` gates. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Stale/poisoned base `Docker` image. | Digest pinning in CI. | Audit underlying `OSS-Fuzz` digests. |
+| **Tampering** | Generated harness modifies repo files. | Isolated `Docker` container. | Mount source read-only in runner. |
+| **Repudiation** | Unrecorded LLM harness provenance. | Saved experiment reports. | Hash generated drivers in `VerificationEnvelope`. |
+| **Information Disclosure** | Proprietary code sent to cloud LLM. | Provider config. | Enforce `Airgap-Local` or redaction proxy. |
+| **Denial of Service** | Infinite compile/refine loop burns tokens. | Round count caps. | Set hard token/wall-clock CI caps. |
+| **Elevation of Privilege** | Vulnerable Python dep in archived repo. | Read-only Tier 1/2 container. | Never run unsandboxed on dev host. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unpatched CVE in archived deps** | High | Medium | CI container compromise | SBOM / container scan | Isolate runner; migrate to active tooling. |
+| **Spurious harness crash noise** | Low | High | Wasted triage hours | Crash precondition filter | Require reproducer minimization before filing. |
+| **Multi-round token overrun** | Medium | High | Unexpected CI API bill | Budget cap telemetry | Cap refinement rounds strictly. |
+| **False confidence on auth bugs** | High | Medium | Missed `IDOR`/policy flaws | Security review audit | Pair fuzzing with `Cedar` + `srx-oracle`. |
+| **Heavy image slows CI queue** | Low | High | Delayed batch results | CI duration metric | Cache base images; run nightly. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
+
 * Reference `Apache-2.0` design proving compiler and coverage feedback sharply improves LLM-synthesized fuzz harnesses over one-shot prompting.
 * Aligns directly with `OSS-Fuzz` and `ClusterFuzzLite` artifacts (`build.sh`, `project.yaml`, `ASan`/`UBSan`) for multi-language C/C++/Java CI pipelines.
-* Integrates `Fuzz Introspector` coverage gaps to prioritize under-tested entrypoints.
+* Uses `Fuzz Introspector` coverage gaps to prioritize under-tested entrypoints.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional external batch CI `Interop`:** Never bundled into Sharbh release archives (Section 17.2). External CI runners may invoke pinned `v1.0` `oss-fuzz-gen` snapshots strictly inside isolated Tier 1/2 sandboxes for multi-language `OSS-Fuzz` targets.
-* **Native Rust inner loop:** Reimplements the `generate -> compile -> coverage -> refine` pattern directly in pure-Rust `srx-verify` over `cargo-fuzz` and `bolero`, caching harnesses and coverage deltas keyed by `(ast_hash, spec_hash)`.
-* **Broadened security gates:** Combines fuzzing with `Cedar` policy tests, `ast-grep-core` Tier 0 rules, and `srx-oracle` verification to catch logic and authorization bugs fuzzers miss.
+
+* **Optional external batch CI `Interop`:** Never bundled into Sharbh release archives (Section 17.2). External CI runners may invoke pinned `v1.0` `oss-fuzz-gen` snapshots strictly inside isolated Tier 1/2 sandboxes for multi-language `OSS-Fuzz` targets (`ADR-0001`, `ADR-0006`, `FF-SEC-004`).
+* **Native Rust inner loop:** Reimplements the generate, compile, coverage, and refine pattern directly in pure-Rust `srx-verify` over `cargo-fuzz` and `bolero`, caching harnesses and coverage deltas keyed by `(ast_hash, spec_hash)` (`ADR-0002`, `ADR-0003`).
+* **Broadened security gates:** Combines fuzzing with `Cedar` policy tests, `ast-grep-core` Tier 0 rules, and `srx-oracle` verification to catch logic and authorization bugs fuzzers miss (`ADR-0004`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
+
 * No Python or `OSS-Fuzz` `Docker` orchestration embedded inside `srxd`.
 * No reliance on an archived repository as a mandatory security gate.
 * No assumption that fuzzing crash freedom proves authorization or business-logic correctness.
