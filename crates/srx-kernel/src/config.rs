@@ -3,6 +3,7 @@
 use crate::{AutonomyMode, ConfigLayer, EgressTier, KernelError, SandboxTier};
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use srx_proto::{LlmEngineMode, StandardProfile};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Built-in slash command names that user aliases cannot shadow.
@@ -261,6 +262,159 @@ pub trait MdmPolicyLoader: Send + Sync {
     fn load_org_policy(&self) -> Result<Option<String>, KernelError>;
 }
 
+/// Resolved local-first LLM configuration (`schema_version == 1`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlmConfig {
+    pub schema_version: u32,
+    pub engine: LlmEngineMode,
+    pub standard_profile: StandardProfile,
+    pub weight_cache_quota_gib: u32,
+    pub llama_server_path: Option<String>,
+}
+
+impl Default for LlmConfig {
+    fn default() -> Self {
+        Self {
+            schema_version: 1,
+            engine: LlmEngineMode::Interop,
+            standard_profile: StandardProfile::LocalOnly,
+            weight_cache_quota_gib: 16,
+            llama_server_path: None,
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
+struct PartialLlmConfig {
+    schema_version: Option<u32>,
+    #[serde(rename = "llm.engine")]
+    engine: Option<LlmEngineMode>,
+    #[serde(rename = "llm.standard_profile")]
+    standard_profile: Option<StandardProfile>,
+    #[serde(rename = "llm.weight_cache_quota_gib")]
+    weight_cache_quota_gib: Option<u32>,
+    #[serde(rename = "llm.llama_server_path")]
+    llama_server_path: Option<String>,
+}
+
+fn apply_llm_layer(
+    cfg: &mut LlmConfig,
+    raw_json: &str,
+    repo_tighten_only: bool,
+) -> Result<(), KernelError> {
+    let parsed: PartialLlmConfig = serde_json::from_str(raw_json)
+        .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed llm config layer: {e}")))?;
+
+    let sv = parsed.schema_version.unwrap_or(1);
+    if sv != 1 {
+        return Err(KernelError::ConfigWeakenDenied(
+            "unsupported schema_version".into(),
+        ));
+    }
+
+    if repo_tighten_only {
+        if parsed.engine.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("llm.engine".into()));
+        }
+        if parsed.llama_server_path.is_some() {
+            return Err(KernelError::ConfigWeakenDenied(
+                "llm.llama_server_path".into(),
+            ));
+        }
+    }
+
+    if let Some(next_profile) = parsed.standard_profile {
+        if repo_tighten_only
+            && cfg.standard_profile == StandardProfile::LocalOnly
+            && next_profile == StandardProfile::Hybrid
+        {
+            return Err(KernelError::ConfigWeakenDenied(
+                "llm.standard_profile".into(),
+            ));
+        }
+        cfg.standard_profile = next_profile;
+    }
+
+    if let Some(next_quota) = parsed.weight_cache_quota_gib {
+        if repo_tighten_only && next_quota > cfg.weight_cache_quota_gib {
+            return Err(KernelError::ConfigWeakenDenied(
+                "llm.weight_cache_quota_gib".into(),
+            ));
+        }
+        cfg.weight_cache_quota_gib = next_quota;
+    }
+
+    if let Some(engine) = parsed.engine {
+        cfg.engine = engine;
+    }
+    if let Some(path) = parsed.llama_server_path {
+        cfg.llama_server_path = Some(path);
+    }
+    cfg.schema_version = sv;
+    Ok(())
+}
+
+/// Flattens nested `[llm]` TOML keys into dotted canonical RFC 8785 JCS JSON.
+pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
+    let val = toml::from_str::<toml::Value>(raw_toml)
+        .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed TOML: {e}")))?;
+    let mut map = serde_json::Map::new();
+    if let Some(root) = val.as_table() {
+        if let Some(sv) = root.get("schema_version") {
+            let json_sv = serde_json::to_value(sv)
+                .map_err(|e| KernelError::ConfigWeakenDenied(format!("schema_version: {e}")))?;
+            map.insert("schema_version".to_owned(), json_sv);
+        }
+        for (k, v) in root {
+            if k.starts_with("llm.") {
+                let json_v = serde_json::to_value(v)
+                    .map_err(|e| KernelError::ConfigWeakenDenied(format!("{k}: {e}")))?;
+                map.insert(k.clone(), json_v);
+            }
+        }
+        if let Some(llm_tbl) = root.get("llm").and_then(toml::Value::as_table) {
+            for key in [
+                "engine",
+                "standard_profile",
+                "weight_cache_quota_gib",
+                "llama_server_path",
+            ] {
+                if let Some(v) = llm_tbl.get(key) {
+                    let json_v = serde_json::to_value(v).map_err(|e| {
+                        KernelError::ConfigWeakenDenied(format!("llm.{key}: {e}"))
+                    })?;
+                    map.insert(format!("llm.{key}"), json_v);
+                }
+            }
+        }
+    }
+    crate::to_jcs(&serde_json::Value::Object(map))
+}
+
+/// Updates `[llm] engine` in a TOML document using `toml_edit`, preserving formatting.
+pub fn set_llm_engine_in_toml(
+    raw_toml: &str,
+    engine: LlmEngineMode,
+) -> Result<String, KernelError> {
+    let mut doc = raw_toml
+        .parse::<toml_edit::DocumentMut>()
+        .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed TOML: {e}")))?;
+    if !doc.contains_key("llm") {
+        doc["llm"] = toml_edit::table();
+    } else if !doc["llm"].is_table() {
+        return Err(KernelError::ConfigWeakenDenied(
+            "llm must be a TOML table".into(),
+        ));
+    }
+    let val = match engine {
+        LlmEngineMode::Interop => "interop",
+        LlmEngineMode::LocalInfer => "local_infer",
+    };
+    doc["llm"]["engine"] = toml_edit::value(val);
+    Ok(doc.to_string())
+}
+
 pub trait ConfigResolver: Send + Sync {
     fn resolve(
         &self,
@@ -271,6 +425,31 @@ pub trait ConfigResolver: Send + Sync {
         repo_trusted: bool,
     ) -> Result<SecurityAxes, KernelError>;
     fn explain_defaults(&self) -> Vec<(String, String, ConfigLayer)>;
+
+    /// Resolves `LlmConfig` across fail-closed layer precedence (`repo_tighten_only` on repo layer).
+    fn resolve_llm(
+        &self,
+        org_mdm_jcs: Option<&str>,
+        cli_jcs: Option<&str>,
+        trusted_repo_head_jcs: Option<&str>,
+        user_global_jcs: Option<&str>,
+        repo_trusted: bool,
+    ) -> Result<LlmConfig, KernelError> {
+        let mut cfg = LlmConfig::default();
+        if let Some(raw) = user_global_jcs {
+            apply_llm_layer(&mut cfg, raw, false)?;
+        }
+        if repo_trusted && let Some(raw) = trusted_repo_head_jcs {
+            apply_llm_layer(&mut cfg, raw, true)?;
+        }
+        if let Some(raw) = cli_jcs {
+            apply_llm_layer(&mut cfg, raw, false)?;
+        }
+        if let Some(raw) = org_mdm_jcs {
+            apply_llm_layer(&mut cfg, raw, false)?;
+        }
+        Ok(cfg)
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -663,4 +842,87 @@ pub fn validate_workspace_env_ref(
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toml_jcs_and_tighten_only() -> Result<(), KernelError> {
+        let resolver = DefaultConfigResolver;
+        let user_toml = r#"
+schema_version = 1
+[llm]
+engine = "local_infer"
+standard_profile = "local_only"
+weight_cache_quota_gib = 12
+llama_server_path = "/opt/llama-server"
+"#;
+        let user_jcs = toml_to_jcs(user_toml)?;
+        assert!(user_jcs.contains("\"llm.engine\":\"local_infer\""));
+        assert!(user_jcs.contains("\"llm.standard_profile\":\"local_only\""));
+        assert!(user_jcs.contains("\"llm.weight_cache_quota_gib\":12"));
+        assert!(user_jcs.contains("\"llm.llama_server_path\":\"/opt/llama-server\""));
+        assert!(user_jcs.contains("\"schema_version\":1"));
+
+        let cfg = resolver.resolve_llm(None, None, None, Some(&user_jcs), false)?;
+        assert_eq!(cfg.engine, LlmEngineMode::LocalInfer);
+        assert_eq!(cfg.standard_profile, StandardProfile::LocalOnly);
+        assert_eq!(cfg.weight_cache_quota_gib, 12);
+        assert_eq!(cfg.llama_server_path.as_deref(), Some("/opt/llama-server"));
+
+        // Unsupported schema_version denied.
+        let bad_sv = toml_to_jcs("schema_version = 2\n")?;
+        assert!(resolver.resolve_llm(None, None, None, Some(&bad_sv), false).is_err());
+
+        // Repo layer cannot widen local_only -> hybrid, increase quota, or set engine/llama_server_path.
+        let widen_profile = toml_to_jcs("[llm]\nstandard_profile = \"hybrid\"\n")?;
+        assert!(
+            resolver
+                .resolve_llm(None, None, Some(&widen_profile), Some(&user_jcs), true)
+                .is_err()
+        );
+        let widen_quota = toml_to_jcs("[llm]\nweight_cache_quota_gib = 24\n")?;
+        assert!(
+            resolver
+                .resolve_llm(None, None, Some(&widen_quota), Some(&user_jcs), true)
+                .is_err()
+        );
+        let repo_engine = toml_to_jcs("[llm]\nengine = \"interop\"\n")?;
+        assert!(
+            resolver
+                .resolve_llm(None, None, Some(&repo_engine), Some(&user_jcs), true)
+                .is_err()
+        );
+        let repo_path = toml_to_jcs("[llm]\nllama_server_path = \"/tmp/evil\"\n")?;
+        assert!(
+            resolver
+                .resolve_llm(None, None, Some(&repo_path), Some(&user_jcs), true)
+                .is_err()
+        );
+
+        // Repo layer can tighten hybrid -> local_only and reduce quota.
+        let hybrid_user = toml_to_jcs("[llm]\nstandard_profile = \"hybrid\"\nweight_cache_quota_gib = 20\n")?;
+        let tighten = toml_to_jcs("[llm]\nstandard_profile = \"local_only\"\nweight_cache_quota_gib = 8\n")?;
+        let tightened = resolver.resolve_llm(None, None, Some(&tighten), Some(&hybrid_user), true)?;
+        assert_eq!(tightened.standard_profile, StandardProfile::LocalOnly);
+        assert_eq!(tightened.weight_cache_quota_gib, 8);
+
+        // set_llm_engine_in_toml preserves comments and other fields.
+        let commented = "# header comment\nschema_version = 1\n[llm]\nengine = \"local_infer\"\nweight_cache_quota_gib = 12\n";
+        let updated = set_llm_engine_in_toml(commented, LlmEngineMode::Interop)?;
+        assert!(updated.contains("# header comment"));
+        assert!(updated.contains("engine = \"interop\""));
+        assert!(updated.contains("weight_cache_quota_gib = 12"));
+        let roundtrip_jcs = toml_to_jcs(&updated)?;
+        let roundtrip = resolver.resolve_llm(None, None, None, Some(&roundtrip_jcs), false)?;
+        assert_eq!(roundtrip.engine, LlmEngineMode::Interop);
+        assert_eq!(roundtrip.weight_cache_quota_gib, 12);
+
+        // Creates [llm] table when absent.
+        let empty_updated = set_llm_engine_in_toml("schema_version = 1\n", LlmEngineMode::LocalInfer)?;
+        assert!(empty_updated.contains("engine = \"local_infer\""));
+        Ok(())
+    }
 }
