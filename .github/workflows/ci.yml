@@ -636,6 +636,12 @@ jobs:
       - name: Run srx CLI MCP E2E tests
         run: cargo test -p srx --test mcp_cli -- --nocapture
 
+      - name: Run srx-tui live daemon E2E tests
+        run: cargo test -p srx-tui --test live_control_e2e -- --nocapture
+
+      - name: Run srx-ui live daemon MCP E2E tests
+        run: cargo test -p srx-ui --test e2e_live_mcp -- --nocapture
+
   apple-xcframework-and-ios:
     name: apple-xcframework-and-ios
     runs-on: macos-latest
