@@ -20,9 +20,10 @@ impl SpiffeId {
     pub fn parse(raw: &str) -> Result<Self, HoldReason> {
         if raw.is_empty()
             || raw.len() > MAX_SPIFFE_ID_BYTES
-            || raw.chars().any(char::is_control)
+            || raw.chars().any(|c| c.is_control() || c.is_whitespace())
             || raw.contains('*')
             || raw.contains('?')
+            || raw.contains('>')
             || raw.contains('#')
             || raw.contains('@')
             || raw.contains('\\')
@@ -95,7 +96,7 @@ impl SpiffePinRegistry {
 
     /// Registers an exact `(spiffe_id, svid_sha256)` pin. Rejects all-zero digests.
     pub fn pin(&mut self, spiffe_id: SpiffeId, svid_sha256: [u8; 32]) -> Result<(), HoldReason> {
-        if svid_sha256 == [0u8; 32] {
+        if bool::from(svid_sha256.ct_eq(&[0u8; 32])) {
             return Err(HoldReason::SpiffeUnpinned(
                 "refusing all-zero SVID digest pin".to_owned(),
             ));

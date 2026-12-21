@@ -13,6 +13,7 @@ pub const MAX_JOB_DEADLINE_SECONDS: u32 = 3_600;
 
 /// Input specification validated by [`K8sJobTarget::prepare_dispatch`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct K8sJobSpec {
     pub job_name: String,
     pub namespace: String,
@@ -156,13 +157,16 @@ impl K8sJobTarget {
     ) -> Result<HardenedK8sManifest, (i32, HoldReason)> {
         fsm.request_remote_burst(network_up, user_opt_in)?;
 
-        // Refuse macOS Xcode / Metal bursts on Linux pods (`CMP-14`).
-        if spec.requires_macos_xcode || spec.platform.os.eq_ignore_ascii_case("darwin") {
+        // Enforce strict Linux amd64/arm64 allowlist for K8s pods (`CMP-14`).
+        let is_linux = spec.platform.os.eq_ignore_ascii_case("linux");
+        let is_supported_arch = matches!(spec.platform.arch.as_str(), "amd64" | "arm64");
+        if spec.requires_macos_xcode || !is_linux || !is_supported_arch {
             return Err((
                 75,
-                HoldReason::PlatformUnavailable(
-                    "macOS/Xcode workload cannot run on Linux K8s pod".to_owned(),
-                ),
+                HoldReason::PlatformUnavailable(format!(
+                    "unsupported K8s pod platform '{}/{}' (requires linux/amd64 or linux/arm64)",
+                    spec.platform.os, spec.platform.arch
+                )),
             ));
         }
 

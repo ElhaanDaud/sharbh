@@ -456,3 +456,58 @@ fn wasm_host_rejects_mismatched_invoke_pin_bad_export_and_caps_args()
     }
     Ok(())
 }
+
+#[test]
+fn hardening_blocks_unbounded_limits_zero_sigstore_pin_and_untrusted_register()
+-> Result<(), Box<dyn std::error::Error>> {
+    let trusted_sk = SigningKey::from_bytes(&[0x66u8; 32]);
+    let untrusted_sk = SigningKey::from_bytes(&[0x77u8; 32]);
+    let trusted_pk = trusted_sk.verifying_key().to_bytes();
+    let wasm = asm_fixture::add_module();
+    let host = SandboxedWasmHost::new(vec![trusted_pk]);
+
+    // Upper-bound ExtensionLimits enforcement.
+    let bad_fuel = ExtensionLimits {
+        fuel_budget: srx_wit::HARD_MAX_FUEL_BUDGET + 1,
+        ..ExtensionLimits::default()
+    };
+    assert!(bad_fuel.validate().is_err());
+
+    let bad_timeout = ExtensionLimits {
+        wall_timeout_ms: srx_wit::HARD_MAX_WALL_TIMEOUT_MS + 1,
+        ..ExtensionLimits::default()
+    };
+    assert!(bad_timeout.validate().is_err());
+
+    let bad_table = ExtensionLimits {
+        max_table_elements: srx_wit::HARD_MAX_TABLE_ELEMENTS + 1,
+        ..ExtensionLimits::default()
+    };
+    assert!(bad_table.validate().is_err());
+
+    // All-zero SigstorePin digest and whitespace pin fields fail closed.
+    let mut zero_manifest = build_manifest("zero-pin", &wasm, vec![], ExtensionLimits::default());
+    zero_manifest.sigstore_pin.expected_sha256 = [0u8; 32];
+    sign_plugin_manifest(&mut zero_manifest, &trusted_sk)?;
+    assert!(host.register_manifest(zero_manifest).is_err());
+
+    let mut ws_manifest = build_manifest("ws-pin", &wasm, vec![], ExtensionLimits::default());
+    ws_manifest.sigstore_pin.subject = "repo:bad subject".to_owned();
+    sign_plugin_manifest(&mut ws_manifest, &trusted_sk)?;
+    assert!(host.register_manifest(ws_manifest).is_err());
+
+    // Untrusted and unsigned manifests cannot consume pending_manifests slots.
+    let mut untrusted = build_manifest("untrusted", &wasm, vec![], ExtensionLimits::default());
+    sign_plugin_manifest(&mut untrusted, &untrusted_sk)?;
+    assert!(matches!(
+        host.register_manifest(untrusted),
+        Err(WasmError::SignatureVerificationFailed(_))
+    ));
+
+    let unsigned = build_manifest("unsigned", &wasm, vec![], ExtensionLimits::default());
+    assert!(matches!(
+        host.register_manifest(unsigned),
+        Err(WasmError::SignatureVerificationFailed(_))
+    ));
+    Ok(())
+}

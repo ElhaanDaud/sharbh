@@ -23,6 +23,7 @@ pub use codemode::{
 pub use error::WitError;
 pub use manifest::{
     DEFAULT_FUEL_BUDGET, DEFAULT_MAX_LINEAR_MEMORY_BYTES, DEFAULT_MAX_TABLE_ELEMENTS,
-    DEFAULT_WALL_TIMEOUT_MS, ExtensionLimits, HARD_MAX_LINEAR_MEMORY_BYTES, PluginManifest,
+    DEFAULT_WALL_TIMEOUT_MS, ExtensionLimits, HARD_MAX_FUEL_BUDGET, HARD_MAX_LINEAR_MEMORY_BYTES,
+    HARD_MAX_TABLE_ELEMENTS, HARD_MAX_WALL_TIMEOUT_MS, MAX_SIGSTORE_FIELD_BYTES, PluginManifest,
     SigstorePin, manifest_signing_digest, sign_plugin_manifest, verify_plugin_manifest,
 };

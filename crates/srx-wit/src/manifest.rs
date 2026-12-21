@@ -18,6 +18,14 @@ pub const DEFAULT_MAX_TABLE_ELEMENTS: u32 = 1_024;
 
 /// Hard upper bound on plugin linear memory (`256 MiB`).
 pub const HARD_MAX_LINEAR_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
+/// Hard upper bound on plugin fuel budget (`100M`).
+pub const HARD_MAX_FUEL_BUDGET: u64 = 100_000_000;
+/// Hard upper bound on plugin wall timeout (`5 min`).
+pub const HARD_MAX_WALL_TIMEOUT_MS: u64 = 300_000;
+/// Hard upper bound on plugin table elements (`65_536`).
+pub const HARD_MAX_TABLE_ELEMENTS: u32 = 65_536;
+/// Maximum byte length for string fields in [`SigstorePin`].
+pub const MAX_SIGSTORE_FIELD_BYTES: usize = 512;
 
 /// Execution resource limits enforced on a plugin invocation (`specs/sandbox.md` §2.5).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,10 +56,10 @@ impl ExtensionLimits {
 
     /// Validates non-zero bounded limits.
     pub fn validate(&self) -> Result<(), WitError> {
-        if self.fuel_budget == 0 {
-            return Err(WitError::InvalidManifest(
-                "fuel_budget must be > 0".to_owned(),
-            ));
+        if self.fuel_budget == 0 || self.fuel_budget > HARD_MAX_FUEL_BUDGET {
+            return Err(WitError::InvalidManifest(format!(
+                "fuel_budget must be within 1..={HARD_MAX_FUEL_BUDGET}"
+            )));
         }
         if self.max_linear_memory_bytes == 0
             || self.max_linear_memory_bytes > HARD_MAX_LINEAR_MEMORY_BYTES
@@ -60,10 +68,15 @@ impl ExtensionLimits {
                 "max_linear_memory_bytes must be within 1..={HARD_MAX_LINEAR_MEMORY_BYTES}"
             )));
         }
-        if self.wall_timeout_ms == 0 {
-            return Err(WitError::InvalidManifest(
-                "wall_timeout_ms must be > 0".to_owned(),
-            ));
+        if self.wall_timeout_ms == 0 || self.wall_timeout_ms > HARD_MAX_WALL_TIMEOUT_MS {
+            return Err(WitError::InvalidManifest(format!(
+                "wall_timeout_ms must be within 1..={HARD_MAX_WALL_TIMEOUT_MS}"
+            )));
+        }
+        if self.max_table_elements > HARD_MAX_TABLE_ELEMENTS {
+            return Err(WitError::InvalidManifest(format!(
+                "max_table_elements must be <= {HARD_MAX_TABLE_ELEMENTS}"
+            )));
         }
         Ok(())
     }
@@ -92,18 +105,26 @@ pub struct SigstorePin {
 }
 
 impl SigstorePin {
-    /// Validates required non-empty pin fields and zero control characters.
+    /// Validates required non-empty pin fields, zero whitespace, and non-zero digest.
     pub fn validate(&self) -> Result<(), WitError> {
         for (label, val) in [
             ("oidc_issuer", self.oidc_issuer.as_str()),
             ("subject", self.subject.as_str()),
             ("repo_uri", self.repo_uri.as_str()),
         ] {
-            if val.trim().is_empty() || val.chars().any(char::is_control) {
+            if val.is_empty()
+                || val.len() > MAX_SIGSTORE_FIELD_BYTES
+                || val.chars().any(|c| c.is_control() || c.is_whitespace())
+            {
                 return Err(WitError::InvalidManifest(format!(
-                    "sigstore_pin.{label} must be non-empty and printable"
+                    "sigstore_pin.{label} must be 1..={MAX_SIGSTORE_FIELD_BYTES} printable non-whitespace bytes"
                 )));
             }
+        }
+        if ct_eq_32(&self.expected_sha256, &[0u8; 32]) {
+            return Err(WitError::DigestMismatch(
+                "sigstore_pin.expected_sha256 must not be all-zero".to_owned(),
+            ));
         }
         Ok(())
     }

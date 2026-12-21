@@ -77,6 +77,32 @@ impl SandboxedWasmHost {
 
     /// Registers a signed [`PluginManifest`] keyed by `wasm_sha256` ahead of CAS FD loading.
     pub fn register_manifest(&self, manifest: PluginManifest) -> Result<(), WasmError> {
+        manifest
+            .limits
+            .validate()
+            .map_err(|e| WasmError::InvalidModule(e.to_string()))?;
+        manifest
+            .sigstore_pin
+            .validate()
+            .map_err(|e| WasmError::SignatureVerificationFailed(e.to_string()))?;
+        if ct_eq_32(&manifest.wasm_sha256, &[0u8; 32])
+            || !ct_eq_32(
+                &manifest.wasm_sha256,
+                &manifest.sigstore_pin.expected_sha256,
+            )
+        {
+            return Err(WasmError::CasDigestMismatch);
+        }
+        if manifest.signature.is_empty()
+            || !self
+                .trusted_signers
+                .iter()
+                .any(|k| ct_eq_32(k, &manifest.signer_public_key))
+        {
+            return Err(WasmError::SignatureVerificationFailed(
+                "untrusted or unsigned manifest rejected before registration".to_owned(),
+            ));
+        }
         let mut pending = self
             .pending_manifests
             .lock()

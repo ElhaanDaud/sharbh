@@ -4,6 +4,12 @@ use crate::types::{BusEnvelope, ClusterEventBus, HoldReason};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use subtle::ConstantTimeEq;
+
+/// Maximum deduplication keys retained in [`FencedEventBus`].
+pub const MAX_SEEN_KEYS: usize = 16_384;
+/// Maximum acknowledged `(topic, seq)` records retained in [`FencedEventBus`].
+pub const MAX_ACKED_ENTRIES: usize = 16_384;
 
 fn validate_topic(topic: &str) -> Result<(), HoldReason> {
     if topic.trim().is_empty()
@@ -11,6 +17,7 @@ fn validate_topic(topic: &str) -> Result<(), HoldReason> {
         || topic.chars().any(|c| c.is_control() || c.is_whitespace())
         || topic.contains('*')
         || topic.contains('>')
+        || topic.contains('?')
         || topic.contains("..")
     {
         return Err(HoldReason::WildcardTopicRejected(topic.to_owned()));
@@ -69,7 +76,7 @@ impl ClusterEventBus for FencedEventBus {
     fn publish(&self, env: &BusEnvelope) -> Result<u64, HoldReason> {
         validate_topic(&env.topic)?;
         let actual_digest: [u8; 32] = Sha256::digest(&env.payload_bytes).into();
-        if actual_digest != env.payload_digest.0 {
+        if !bool::from(actual_digest.ct_eq(&env.payload_digest.0)) {
             return Err(HoldReason::InvalidJobSpec(
                 "bus envelope payload_digest mismatch".to_owned(),
             ));
@@ -87,6 +94,11 @@ impl ClusterEventBus for FencedEventBus {
         }
         if let Some(&seq) = guard.seen_keys.get(&env.idempotency_key.0) {
             return Ok(seq);
+        }
+        if guard.seen_keys.len() >= MAX_SEEN_KEYS {
+            return Err(HoldReason::TransportLost(
+                "event bus capacity exceeded".to_owned(),
+            ));
         }
         let seq = guard.next_seq;
         guard.next_seq = guard.next_seq.saturating_add(1);
@@ -106,7 +118,13 @@ impl ClusterEventBus for FencedEventBus {
                 received: fence_token,
             });
         }
-        guard.acked.insert((topic.to_owned(), seq), fence_token);
+        let key = (topic.to_owned(), seq);
+        if !guard.acked.contains_key(&key) && guard.acked.len() >= MAX_ACKED_ENTRIES {
+            return Err(HoldReason::TransportLost(
+                "event bus capacity exceeded".to_owned(),
+            ));
+        }
+        guard.acked.insert(key, fence_token);
         Ok(())
     }
 }

@@ -310,3 +310,57 @@ fn cluster_hardening_rejects_bad_images_quantities_runtime_class_and_spiffe_doma
     }
     Ok(())
 }
+
+#[test]
+fn k8s_rejects_non_linux_platforms_and_bus_enforces_strict_bounds()
+-> Result<(), Box<dyn std::error::Error>> {
+    let spiffe_str = "spiffe://prod.sharbh.internal/ns/srx/sa/worker-z";
+    let mut pins = SpiffePinRegistry::new();
+    pins.pin(SpiffeId::parse(spiffe_str)?, digest(0xDD))?;
+    let target = K8sJobTarget::new(pins);
+    let tenant = TenantId::parse("tenant-z")?;
+    let mut fsm = ClusterOfflineFsm::new();
+
+    for (os, arch) in [
+        ("windows", "amd64"),
+        ("", "amd64"),
+        ("linux", ""),
+        ("linux", "riscv64"),
+    ] {
+        let mut spec = sample_spec(tenant.clone(), spiffe_str, digest(0xDD));
+        spec.platform = PlatformTag {
+            os: os.to_owned(),
+            arch: arch.to_owned(),
+        };
+        assert!(
+            matches!(
+                target.prepare_dispatch(&mut fsm, true, true, &spec),
+                Err((HOLD_EXIT_CODE, HoldReason::PlatformUnavailable(_)))
+            ),
+            "expected PlatformUnavailable for {os}/{arch}"
+        );
+    }
+
+    // Unknown JSON fields in K8sJobSpec must be rejected.
+    let spec = sample_spec(tenant, spiffe_str, digest(0xDD));
+    let mut val = serde_json::to_value(&spec)?;
+    if let Some(obj) = val.as_object_mut() {
+        obj.insert("unexpected".to_owned(), serde_json::json!(true));
+    }
+    assert!(serde_json::from_value::<K8sJobSpec>(val).is_err());
+
+    // `?` wildcard topics rejected on FencedEventBus.
+    let bus = FencedEventBus::new(1);
+    let env = BusEnvelope {
+        idempotency_key: IdempotencyKey([7u8; 16]),
+        fence_token: 1,
+        topic: "srx.jobs.?".to_owned(),
+        payload_digest: ContentDigest([0u8; 32]),
+        payload_bytes: Vec::new(),
+    };
+    assert!(matches!(
+        bus.publish(&env),
+        Err(HoldReason::WildcardTopicRejected(_))
+    ));
+    Ok(())
+}
