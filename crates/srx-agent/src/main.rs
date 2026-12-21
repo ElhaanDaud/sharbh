@@ -4,13 +4,11 @@
 //! `srx-agent` CLI binary for prompt-budget inspection and `ACP` dry-run checks.
 
 use srx_agent::{
-    AgentLoopConfig, AgentLoopRunner, AgentTurnEvent, CompactionGuard, MINIMAL_HELLO_TAX_TOKENS,
-    OVERFLOW_RETRY_FACTORS, PromptAssembler, PromptBudget, READ_ONLY_TOOLS, cached_secret_matcher,
+    AccountHandle, AgentLoopConfig, AgentLoopRunner, AgentTurnEvent, BlobDigest, CacheRetention,
+    CancelToken, CompactionGuard, GrammarConstraint, LlmRequest, LlmTransport,
+    LoopbackProxyTransport, MINIMAL_HELLO_TAX_TOKENS, ModelIntent, OVERFLOW_RETRY_FACTORS,
+    PromptAssembler, PromptBudget, READ_ONLY_TOOLS, WireProtocol, cached_secret_matcher,
     execute_hyperplan_worker, sha256_blob,
-};
-use srx_llm::{
-    AccountHandle, BlobDigest, CacheRetention, CancelToken, GrammarConstraint, LlmRequest,
-    LlmTransport, LoopbackProxyTransport, ModelIntent, WireProtocol,
 };
 use srx_policy::{
     ActionRisk, AgentMode, AutonomyMode, CedarPolicyEngine, EgressTier, PolicyContext,

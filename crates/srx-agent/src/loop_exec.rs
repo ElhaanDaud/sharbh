@@ -23,7 +23,7 @@ use srx_kernel::{
     AuditCategory, AuditLedger, BreakerConfig, BreakerLedger, BreakerStatus, CampaignId,
     Generation, MicroUsd, TaskId, to_jcs,
 };
-use srx_llm::{CancelToken, GrammarConstraint, LlmRequest, LlmTransport, ModelIntent};
+use crate::{CancelToken, GrammarConstraint, LlmRequest, LlmTransport, ModelIntent};
 use srx_policy::{
     ActionRisk, AgentMode, AutonomyMode, CedarPolicyEngine, EgressTier, PolicyContext,
     PolicyEngine, PolicyRequest, PolicyVerdict, SandboxTier, SecretMatcher, SurfaceKind, TrustRank,
@@ -2928,7 +2928,7 @@ impl<T: LlmTransport> AgentLoopRunner<T> {
         cancel: CancelToken,
         events: &mut Vec<AgentTurnEvent>,
         on_event: &mut F,
-    ) -> Result<(Vec<srx_llm::StreamChunk>, srx_llm::LlmUsage), GoalHaltReason>
+    ) -> Result<(Vec<crate::StreamChunk>, crate::LlmUsage), GoalHaltReason>
     where
         F: FnMut(&AgentTurnEvent) + Send,
     {

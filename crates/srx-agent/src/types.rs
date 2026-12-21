@@ -11,7 +11,385 @@ use srx_proto::{
 use std::fmt;
 use thiserror::Error;
 
-pub use srx_llm::{AccountHandle, BlobDigest, CacheRetention};
+pub use srx_proto::{
+    AccountHandle, BlobDigest, CacheMissReason, CacheRetention, LlmUsage, ModelIntent, StreamChunk,
+};
+
+/// Output grammar constraint passed in agent-local [`LlmRequest`] payloads.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GrammarConstraint {
+    None,
+    JsonObject,
+    JsonSchema(String),
+    Ebnf(String),
+}
+
+/// Wire protocol dialect spoken by [`LoopbackProxyTransport`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WireProtocol {
+    OpenAiChat,
+    AnthropicMessages,
+    SrxRaw,
+}
+
+impl WireProtocol {
+    /// Parses a CLI protocol slug into a [`WireProtocol`].
+    pub fn parse_slug(raw: &str) -> Option<Self> {
+        match raw.to_ascii_lowercase().as_str() {
+            "openai" | "openai-chat" | "openai_chat" => Some(Self::OpenAiChat),
+            "anthropic" | "anthropic-messages" | "anthropic_messages" => {
+                Some(Self::AnthropicMessages)
+            }
+            "srx" | "raw" | "srx-raw" => Some(Self::SrxRaw),
+            _ => None,
+        }
+    }
+}
+
+/// Cooperative cancellation token for agent LLM calls.
+#[derive(Clone, Default)]
+pub struct CancelToken {
+    cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    notify: std::sync::Arc<tokio::sync::Notify>,
+}
+
+impl fmt::Debug for CancelToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CancelToken")
+            .field("cancelled", &self.is_cancelled())
+            .finish()
+    }
+}
+
+impl CancelToken {
+    /// Creates an active cancellation token.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Signals cancellation and wakes all waiters.
+    pub fn cancel(&self) {
+        self.cancelled
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    /// Returns `true` after cancellation.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Resolves when cancelled, with no lost wakeups.
+    pub async fn cancelled(&self) {
+        let notified = self.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if self.is_cancelled() {
+            return;
+        }
+        notified.await;
+    }
+}
+
+/// Agent-local LLM request payload (decoupled from `srx-llm`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmRequest {
+    pub session: SessionId,
+    pub idempotency_key: IdempotencyKey,
+    pub prefix_hash: BlobDigest,
+    pub model_id: String,
+    pub intent: ModelIntent,
+    pub cache_retention: CacheRetention,
+    pub grammar: GrammarConstraint,
+    pub max_output_tokens: u32,
+    pub messages_json: String,
+}
+
+/// Agent-local LLM transport errors (decoupled from `srx-llm`).
+#[derive(Debug, Error)]
+#[non_exhaustive]
+pub enum LlmError {
+    #[error("transport failed: {detail}")]
+    TransportFailed { detail: String },
+    #[error("stream cancelled before completion")]
+    StreamCancelled,
+    #[error("non-loopback endpoint rejected: {endpoint}")]
+    NonLoopbackRejected { endpoint: String },
+    #[error("rate limited with retry delay {retry_after_ms} ms")]
+    RateLimited { retry_after_ms: u64 },
+    #[error("billing cap reached")]
+    BillingExhausted,
+    #[error("permission denied with HTTP {status}")]
+    PermissionDenied { status: u16 },
+}
+
+/// Agent-local transport trait preserving `Vec<StreamChunk>` semantics for `AgentLoopRunner`.
+#[async_trait]
+pub trait LlmTransport: Send + Sync + 'static {
+    async fn complete(
+        &self,
+        account: &AccountHandle,
+        req: LlmRequest,
+    ) -> Result<(String, LlmUsage), LlmError>;
+
+    async fn stream(
+        &self,
+        account: &AccountHandle,
+        req: LlmRequest,
+        cancel: CancelToken,
+    ) -> Result<(Vec<StreamChunk>, LlmUsage), LlmError>;
+
+    async fn soft_unload(&self, timeout_ms: u64) -> Result<(), LlmError>;
+}
+
+/// Lightweight loopback-only HTTP/1.1 TCP client for `srx-agent` CLI and live tests (zero `hyper`).
+#[derive(Clone, Debug)]
+pub struct LoopbackProxyTransport {
+    host: String,
+    port: u16,
+    protocol: WireProtocol,
+}
+
+impl LoopbackProxyTransport {
+    /// Creates a strictly loopback HTTP/1.1 transport.
+    pub fn new(host: &str, port: u16) -> Result<Self, LlmError> {
+        let ip: std::net::IpAddr = host.parse().map_err(|_| LlmError::NonLoopbackRejected {
+            endpoint: format!("{host}:{port}"),
+        })?;
+        if !ip.is_loopback() || port == 0 {
+            return Err(LlmError::NonLoopbackRejected {
+                endpoint: format!("{host}:{port}"),
+            });
+        }
+        Ok(Self {
+            host: host.to_owned(),
+            port,
+            protocol: WireProtocol::OpenAiChat,
+        })
+    }
+
+    /// Selects the wire dialect for requests and responses.
+    pub fn with_protocol(mut self, protocol: WireProtocol) -> Self {
+        self.protocol = protocol;
+        self
+    }
+
+    async fn send_http(&self, account: &AccountHandle, req: &LlmRequest, stream: bool) -> Result<(u16, String), LlmError> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        if account.0.chars().any(|c| c == '\0' || c.is_control()) {
+            return Err(LlmError::TransportFailed {
+                detail: "control character in account handle".to_owned(),
+            });
+        }
+        let addr = std::net::SocketAddr::new(
+            self.host.parse().map_err(|_| LlmError::NonLoopbackRejected {
+                endpoint: format!("{}:{}", self.host, self.port),
+            })?,
+            self.port,
+        );
+        let messages: serde_json::Value =
+            serde_json::from_str(&req.messages_json).unwrap_or_else(|_| {
+                serde_json::json!([{ "role": "user", "content": req.messages_json }])
+            });
+        let path = match self.protocol {
+            WireProtocol::AnthropicMessages => "/v1/messages",
+            WireProtocol::OpenAiChat | WireProtocol::SrxRaw => "/v1/chat/completions",
+        };
+        let body = serde_json::json!({
+            "model": req.model_id,
+            "messages": messages,
+            "max_tokens": req.max_output_tokens,
+            "stream": stream,
+        })
+        .to_string();
+        let host_hdr = if self.host.contains(':') {
+            format!("[{}]:{}", self.host, self.port)
+        } else {
+            format!("{}:{}", self.host, self.port)
+        };
+        let http_req = format!(
+            "POST {path} HTTP/1.1\r\nHost: {host_hdr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nX-Srx-Account: {}\r\n\r\n{body}",
+            body.len(),
+            account.0
+        );
+        let mut sock = tokio::net::TcpStream::connect(addr)
+            .await
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("connect {addr}: {e}"),
+            })?;
+        sock.write_all(http_req.as_bytes())
+            .await
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("write request: {e}"),
+            })?;
+        let mut raw = Vec::new();
+        let mut buf = [0u8; 4096];
+        const MAX_BODY: usize = 4 * 1024 * 1024;
+        loop {
+            let n = sock.read(&mut buf).await.map_err(|e| LlmError::TransportFailed {
+                detail: format!("read response: {e}"),
+            })?;
+            if n == 0 {
+                break;
+            }
+            if raw.len().saturating_add(n) > MAX_BODY {
+                return Err(LlmError::TransportFailed {
+                    detail: "response exceeded 4 MiB cap".to_owned(),
+                });
+            }
+            raw.extend_from_slice(&buf[..n]);
+        }
+        let text = String::from_utf8_lossy(&raw).into_owned();
+        let Some((head, resp_body)) = text.split_once("\r\n\r\n") else {
+            return Err(LlmError::TransportFailed {
+                detail: "malformed HTTP response".to_owned(),
+            });
+        };
+        let status: u16 = head
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| LlmError::TransportFailed {
+                detail: "missing HTTP status".to_owned(),
+            })?;
+        if status == 402 {
+            return Err(LlmError::BillingExhausted);
+        }
+        if status == 401 || status == 403 {
+            return Err(LlmError::PermissionDenied { status });
+        }
+        if status == 429 || status == 529 {
+            return Err(LlmError::RateLimited {
+                retry_after_ms: 1_000,
+            });
+        }
+        if !(200..300).contains(&status) {
+            return Err(LlmError::TransportFailed {
+                detail: format!("unexpected HTTP status {status}: {resp_body}"),
+            });
+        }
+        Ok((status, resp_body.to_owned()))
+    }
+}
+
+#[async_trait]
+impl LlmTransport for LoopbackProxyTransport {
+    async fn complete(
+        &self,
+        account: &AccountHandle,
+        req: LlmRequest,
+    ) -> Result<(String, LlmUsage), LlmError> {
+        let (_status, body) = self.send_http(account, &req, false).await?;
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&body) {
+            let text = val
+                .pointer("/choices/0/message/content")
+                .or_else(|| val.pointer("/content/0/text"))
+                .and_then(|v| v.as_str())
+                .unwrap_or(&body)
+                .to_owned();
+            let usage = LlmUsage {
+                input_tokens: val
+                    .pointer("/usage/prompt_tokens")
+                    .or_else(|| val.pointer("/usage/input_tokens"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0) as u32,
+                cached_input_tokens: 0,
+                output_tokens: val
+                    .pointer("/usage/completion_tokens")
+                    .or_else(|| val.pointer("/usage/output_tokens"))
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0) as u32,
+                cache_miss_reason: None,
+                estimated_usd_micros: 0,
+            };
+            return Ok((text, usage));
+        }
+        Ok((
+            body,
+            LlmUsage {
+                input_tokens: 0,
+                cached_input_tokens: 0,
+                output_tokens: 0,
+                cache_miss_reason: None,
+                estimated_usd_micros: 0,
+            },
+        ))
+    }
+
+    async fn stream(
+        &self,
+        account: &AccountHandle,
+        req: LlmRequest,
+        cancel: CancelToken,
+    ) -> Result<(Vec<StreamChunk>, LlmUsage), LlmError> {
+        if cancel.is_cancelled() {
+            return Err(LlmError::StreamCancelled);
+        }
+        let (_status, body) = tokio::select! {
+            biased;
+            _ = cancel.cancelled() => return Err(LlmError::StreamCancelled),
+            res = self.send_http(account, &req, true) => res?,
+        };
+        let mut chunks = Vec::new();
+        let mut seq = 1u64;
+        let mut usage = LlmUsage {
+            input_tokens: 0,
+            cached_input_tokens: 0,
+            output_tokens: 0,
+            cache_miss_reason: None,
+            estimated_usd_micros: 0,
+        };
+        for line in body.lines() {
+            let trimmed = line.trim();
+            if let Some(payload) = trimmed.strip_prefix("data:") {
+                let data = payload.trim();
+                if data == "[DONE]" {
+                    break;
+                }
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(data) {
+                    if let Some(in_tok) = val
+                        .pointer("/usage/prompt_tokens")
+                        .and_then(|v| v.as_u64())
+                    {
+                        usage.input_tokens = in_tok as u32;
+                    }
+                    if let Some(out_tok) = val
+                        .pointer("/usage/completion_tokens")
+                        .and_then(|v| v.as_u64())
+                    {
+                        usage.output_tokens = out_tok as u32;
+                    }
+                    let delta = val
+                        .pointer("/choices/0/delta/content")
+                        .or_else(|| val.pointer("/delta/text"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    if !delta.is_empty() {
+                        chunks.push(StreamChunk {
+                            seq,
+                            text_delta: delta.to_owned(),
+                            done: false,
+                            usage: None,
+                        });
+                        seq = seq.saturating_add(1);
+                    }
+                }
+            }
+        }
+        chunks.push(StreamChunk {
+            seq,
+            text_delta: String::new(),
+            done: true,
+            usage: Some(usage.clone()),
+        });
+        Ok((chunks, usage))
+    }
+
+    async fn soft_unload(&self, _timeout_ms: u64) -> Result<(), LlmError> {
+        Ok(())
+    }
+}
 
 /// Redacted log wrapper around `srx_proto::SessionId`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -248,6 +626,8 @@ pub enum AgentError {
     SecretBlocked,
     #[error("checkpoint not found for turn {turn_id}")]
     CheckpointNotFound { turn_id: u64 },
+    #[error("transport failed: {detail}")]
+    TransportFailed { detail: String },
 }
 
 /// Zero-dependency seam for tool execution backends (`design/roadmap.md` Section 3.3).

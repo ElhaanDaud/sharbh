@@ -7,7 +7,7 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use srx_kernel::{AuditCategory, AuditOutboxEntry, OutboxSeq};
-use srx_llm::LlmError;
+use crate::LlmError;
 use srx_policy::{AgentMode, SecretMatcher};
 use srx_proto::{ContentDigest, SessionId, TrustRank};
 use std::collections::hash_map::RandomState;

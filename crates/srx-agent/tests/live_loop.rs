@@ -1,5 +1,7 @@
-use srx_agent::{AgentLoopConfig, AgentLoopRunner, BuiltinWorkspaceTools, compute_line_anchor};
-use srx_llm::{CancelToken, LoopbackProxyTransport, WireProtocol};
+use srx_agent::{
+    AgentLoopConfig, AgentLoopRunner, BuiltinWorkspaceTools, CancelToken, LoopbackProxyTransport,
+    WireProtocol, compute_line_anchor,
+};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

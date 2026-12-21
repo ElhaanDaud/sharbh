@@ -953,3 +953,13 @@ pub fn execute_hyperplan_worker(
         systemic_fault_increment: outcome.systemic_fault_increment,
     })
 }
+
+/// Dispatches an inference intent stream to `srxd` over `worker.sock` without linking `srx-llm`.
+#[cfg(unix)]
+pub async fn dispatch_intent(
+    client: &crate::ipc::AgentIpcClient,
+    req: srx_proto::LlmInferRequest,
+    trace_ctx: Option<(srx_proto::TraceId, srx_proto::SpanId)>,
+) -> Result<tokio::sync::mpsc::Receiver<Result<srx_proto::LlmInferChunk, AgentError>>, AgentError> {
+    client.infer_stream(req, trace_ctx).await
+}

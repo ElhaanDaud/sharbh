@@ -1,18 +1,17 @@
 use async_trait::async_trait;
 use srx_agent::{
-    AgentError, AgentLoopConfig, AgentLoopRunner, AgentSessionSnapshot, AgentTurnEvent,
-    BuiltinWorkspaceTools, CacheRetention, CheckpointLedger, CommandRunner, CompactionGuard,
-    EditFallbackMode, GoalHaltReason, GoalStartRequest, MemoryCasStore, ModeTransitionAuthority,
-    OVERFLOW_RETRY_FACTORS, PreCompressHook, PreCompressSnapshot, TaintLane, TaintTracker,
-    ToolExecJournal, ToolExecState, V01_GOAL_MAX_ROUNDS, compute_line_anchor, sha256_blob,
+    AccountHandle, AgentError, AgentLoopConfig, AgentLoopRunner, AgentSessionSnapshot,
+    AgentTurnEvent, BuiltinWorkspaceTools, CacheRetention, CancelToken, CheckpointLedger,
+    CommandRunner, CompactionGuard, EditFallbackMode, GoalHaltReason, GoalStartRequest, LlmError,
+    LlmRequest, LlmTransport, LlmUsage, MemoryCasStore, ModeTransitionAuthority,
+    OVERFLOW_RETRY_FACTORS, PreCompressHook, PreCompressSnapshot, StreamChunk, TaintLane,
+    TaintTracker, ToolExecJournal, ToolExecState, V01_GOAL_MAX_ROUNDS, compute_line_anchor,
+    sha256_blob,
 };
 use srx_kernel::{
     AuditCategory, AuditEvent, AuditLedger, AuditOutboxEntry, BreakerKind, BreakerLedger,
     BreakerState, BreakerStatus, CampaignId, Generation, KernelError, MicroUsd, Sha256Digest,
     TaskId,
-};
-use srx_llm::{
-    AccountHandle, CancelToken, LlmError, LlmRequest, LlmTransport, LlmUsage, StreamChunk,
 };
 use srx_policy::AgentMode;
 use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, SandboxTier, SessionId};
@@ -46,6 +45,7 @@ fn chunk_reply(text: &str, usd_micros: u64) -> MockReply {
             seq: 1,
             text_delta: text.to_owned(),
             done: true,
+            usage: None,
         }],
         LlmUsage {
             input_tokens: 10,
@@ -1362,11 +1362,13 @@ async fn wave2_security_regressions_chunk_secrets_idempotency_lanec_and_goal_gua
             seq: 1,
             text_delta: "token=gh".to_owned(),
             done: false,
+            usage: None,
         },
         StreamChunk {
             seq: 2,
             text_delta: "p_1234567890abcdef and -----BEGIN PRIVATE KEY".to_owned(),
             done: true,
+            usage: None,
         },
     ];
     let t_split = MockLlmTransport::with_replies(vec![Ok((
