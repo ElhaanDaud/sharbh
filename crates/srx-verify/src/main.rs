@@ -28,8 +28,7 @@ use srx_verify::{
     export_offline_proof_bundle, generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384,
     ingest_incident_alert, ingest_sarif_bytes, normalized_code_token_hash, parse_deferred_register,
     record_replay_tape, replay_tape_offline, scan_secrets_lane0, sign_suppression_event,
-    validate_lean4_proof_source,
-    verify_offline_proof_bundle,
+    validate_lean4_proof_source, verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
