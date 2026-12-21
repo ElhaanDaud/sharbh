@@ -107,6 +107,15 @@ Both `Sharbh Mono Nerd Font` and `Sharbh Mono Nerd Font Mono` embed a `GSUB` v1.
 | `U+F401..=U+F532` | `30` | Core Octicons (`git-branch`, `git-merge`, `git-pull-request`, `verified`, `workflow`). |
 | `U+F0026..=U+F1617` | `55` | Plane-15 Material Design Icons (`cmap` Format 12 verification and Starship parity). |
 
+### 5.0 Extended Scripts and TrueType Hinting (Stage 3)
+
+All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt `, `fpgm`, `prep`) with `head.flags = 0x001F` and dynamic `OS/2` `ulUnicodeRange1..3` flags. Text families (`Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`) grow to `1,056` / `1,075` glyphs:
+
+* **Extended Latin and Sanskrit IAST (`crates/srx-font/src/scripts.rs`):** Latin-1 Supplement, Latin Extended-A core, Euro `€`, and `22` IAST diacritics (`Ḍ Ḥ Ḷ Ḹ Ṃ Ṅ Ṇ Ṛ Ṝ Ṣ Ṭ`).
+* **Full Greek and Math (`crates/srx-font/src/scripts.rs`):** All `49` Greek letters (`Α..Ω`, `α..ω`, final `ς`) and `43` Mathematical Operators (`∀ ∂ ∃ ∅ ∇ ∈ ∉ ∑ ∏ √ ∞ ≠ ≡ ≤ ≥ ⊂ ⊆ ⊕ ⊢ ⊥ ⊨`).
+* **Core Devanagari (`crates/srx-font/src/devanagari.rs`):** `93` glyphs in `U+0900..=U+097F` with a unified Shirorekha bar at `y = 1220`, vowels, `37` consonants, `8` nukta consonants, matras, virama, Om `ॐ`, dandas `।`/`॥`, and digits `०–९`.
+* **Strict Mono invariant:** Every `cmap`-mapped spacing glyph uses `1200` `UPEM`; combining marks keep `0` advance width.
+
 ## 5.1 Desktop Sidecar Loading and Packaging (`VER-SURF-64`)
 
 * **`srx-ui` runtime audit (`crates/srx-ui/src/fonts.rs`):** Loads `sharbh-nf`, `sharbh-nf-mono`, and `sharbh-go` sidecars on demand, checks `SFNT` checksums and `name` IDs (`0`, `8`, `10`, `13`, `14`), verifies optional `MANIFEST.toml` SHA-256 digests, and falls back to `system-native` on failure.
@@ -120,7 +129,7 @@ Both `Sharbh Mono Nerd Font` and `Sharbh Mono Nerd Font Mono` embed a `GSUB` v1.
 * **User opt-in:** `UserGlobal`, `OrgMdm`, and `Cli` layers select `font_profile = "sharbh-nf"`, `font_profile = "sharbh-nf-mono"`, or `[icons] mode = "nerd-font"`.
 * **Fallback safety:** `NO_COLOR`, `TERM=dumb`, and `--ascii-icons` always force `IconMode::AsciiOnly` even when `nerd-font` is active.
 * **Deterministic builds:** `head.created` and `head.modified` pin to `0`. Two consecutive builds produce byte-identical `.ttf` outputs and SHA-256 digests.
-* **Independent verification:** `cargo xtask font check` re-parses every `SFNT` directory, table checksum, whole-font checksum (`0xB1B0AFBA`), `cmap` Format 4 and Format 12 map, `name` license records, `isFixedPitch` flag, `GSUB` lookup count, and `MANIFEST.toml` digest.
+* **Independent verification:** `cargo xtask font check` re-parses every `SFNT` directory, table checksum, whole-font checksum (`0xB1B0AFBA`), `gasp`/`cvt ` hinting tables, `cmap` Format 4 and Format 12 map, `name` license records, `isFixedPitch` flag, `GSUB` lookup count, and `MANIFEST.toml` digest.
 
 ---
 
@@ -129,8 +138,8 @@ Both `Sharbh Mono Nerd Font` and `Sharbh Mono Nerd Font Mono` embed a `GSUB` v1.
 ### SWOT Analysis
 
 * **Strengths:** Pure `MIT` ownership, zero external crates, bit-for-bit reproducible builds, dual `Normal` and `Mono` outputs, and built-in `.ttf` patcher.
-* **Weaknesses:** Unhinted geometric outlines at tiny raster sizes and a focused subset of Nerd Font v3 icon codepoints.
-* **Opportunities:** Add Devanagari script coverage, TrueType hinting, and direct `srx-ui` Checkpoint `0D` sidecar packaging.
+* **Weaknesses:** Hand-drawn geometric outlines lack per-glyph bytecode delta tuning and cover a core subset of Nerd Font v3 icon codepoints.
+* **Opportunities:** Add per-glyph hinting instructions, Devanagari conjunct ligatures (`GSUB`), and direct `srx-ui` Checkpoint `0D` sidecar packaging.
 * **Threats:** Terminal emulators with custom cell-height clipping can clip tall Powerline dividers; mitigate with exact `ASCENDER`/`DESCENDER` bounds.
 
 ### STRIDE Threat Model

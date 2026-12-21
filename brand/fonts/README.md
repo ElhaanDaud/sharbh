@@ -11,7 +11,7 @@ This directory stores deterministic font manifests, never binary `.ttf`, `.otf`,
 
 ## 1. Generated `MIT` Nerd Font Suite (`dist/fonts/`)
 
-Run `cargo xtask font build` to emit fourteen deterministic `MIT` TrueType binaries into gitignored `dist/fonts/`:
+Run `cargo xtask font build` to emit fourteen deterministic `MIT` TrueType binaries into gitignored `dist/fonts/` with `gasp`/`cvt `/`fpgm`/`prep` hinting, Extended Latin/IAST, full Greek, Mathematical Operators, `93` Devanagari glyphs, and `396` PUA icons:
 
 * **Normal (proportional UI sans + `Normal`-width icons + `kern`):**
   * `SharbhNerdFont-Regular.ttf`, `SharbhNerdFont-Bold.ttf`, `SharbhNerdFont-Italic.ttf`, `SharbhNerdFont-BoldItalic.ttf`
@@ -25,7 +25,7 @@ Run `cargo xtask font build` to emit fourteen deterministic `MIT` TrueType binar
 ## 2. Common Commands
 
 ```bash
-# Build and verify all 8 MIT Nerd Font binaries into dist/fonts/
+# Build and verify all 14 MIT Nerd Font binaries into dist/fonts/
 cargo xtask font build
 
 # Rebuild fonts and update brand/fonts/sharbh/MANIFEST.toml

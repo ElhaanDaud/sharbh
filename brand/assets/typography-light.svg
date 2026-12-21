@@ -30,7 +30,7 @@
     <tspan fill="#475569"> · </tspan>
     <tspan font-weight="700" font-style="italic">BoldItalic</tspan>
   </text>
-  <text x="44" y="146" class="sans" font-size="12.5" fill="#475569">AV To Wa Yo · Typography &amp; Chrome · 49 OpenType kern Format 0 pairs · 707 glyphs</text>
+  <text x="44" y="146" class="sans" font-size="12.5" fill="#475569">AV To Wa Yo · 49 kern pairs · Latin-Ext · Greek · Math · Devanagari · 1,056 glyphs</text>
 
   <!-- Section 2: Coding Monospace -->
   <rect x="28" y="174" width="824" height="92" rx="8" fill="#EEF2F6" stroke="#D0D7DE" stroke-width="1" />
@@ -45,7 +45,7 @@
   </text>
   <text x="44" y="248" class="mono" font-size="12.5" fill="#475569">
     <tspan fill="#92400E">=&gt;  -&gt;  !=  ==  &lt;=  &gt;=  ::  |&gt;  &amp;&amp;  ||</tspan>
-    <tspan>  ·  Regular / Bold / Italic / BoldItalic  ·  726 glyphs</tspan>
+    <tspan>  ·  gasp/cvt/prep hinted  ·  1,075 glyphs</tspan>
   </text>
 
   <!-- Section 3: Symbols & Coverage Cards -->
@@ -59,7 +59,7 @@
 
   <rect x="588" y="280" width="264" height="62" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" />
   <text x="604" y="303" class="sans" font-size="11" font-weight="700" fill="#0369A1">NERD V3 &amp; ASSET POLICY</text>
-  <text x="604" y="325" class="mono" font-size="12" fill="#0F172A">320+ PUA · 0 B in Git</text>
+  <text x="604" y="325" class="mono" font-size="12" fill="#0F172A">396 PUA · 0 B in Git</text>
 
   <!-- Footer command bar -->
   <rect x="28" y="356" width="824" height="34" rx="6" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" />
