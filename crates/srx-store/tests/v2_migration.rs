@@ -6,9 +6,9 @@
 
 use rusqlite::{Connection, params};
 use srx_store::{
-    FileEditIntentRecord, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_TABLE_COUNT,
-    KernelStore, LocalAutomationRecord, LocalUsageEventRecord, MIGRATION_BACKUP_HOLD_NS,
-    UnifiedLoopRunRecord, migration_backup_path,
+    BotMemoryIndexRecord, BotTriggerRecord, FileEditIntentRecord, KERNEL_V1_DDL,
+    KERNEL_V1_USER_VERSION, KERNEL_V2_TABLE_COUNT, KernelStore, LocalAutomationRecord,
+    LocalUsageEventRecord, MIGRATION_BACKUP_HOLD_NS, UnifiedLoopRunRecord, migration_backup_path,
 };
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -245,5 +245,108 @@ fn v2_crud_file_edit_intents_automations_loop_and_usage() -> Result<(), Box<dyn 
     assert_eq!(totals[0].estimated_usd_micros, 1_500);
 
     let _ = params![0];
+    Ok(())
+}
+
+#[test]
+fn v2_crud_bot_triggers_and_memory_index() -> Result<(), Box<dyn std::error::Error>> {
+    let store = KernelStore::open_in_memory()?;
+    let trigger_id = Uuid::now_v7();
+
+    // Reject invalid source_kind, autonomy_mode, and control characters.
+    assert!(
+        store
+            .upsert_bot_trigger(&BotTriggerRecord {
+                trigger_id,
+                bot_id: "triage".to_owned(),
+                source_kind: "irc".to_owned(),
+                filter_expr: "channel:ops".to_owned(),
+                autonomy_mode: 1,
+                enabled: true,
+                created_ns: 1,
+            })
+            .is_err()
+    );
+    assert!(
+        store
+            .upsert_bot_trigger(&BotTriggerRecord {
+                trigger_id,
+                bot_id: "triage\n".to_owned(),
+                source_kind: "webhook".to_owned(),
+                filter_expr: "event:push".to_owned(),
+                autonomy_mode: 1,
+                enabled: true,
+                created_ns: 1,
+            })
+            .is_err()
+    );
+    assert!(
+        store
+            .upsert_bot_trigger(&BotTriggerRecord {
+                trigger_id,
+                bot_id: "triage".to_owned(),
+                source_kind: "webhook".to_owned(),
+                filter_expr: "event:push".to_owned(),
+                autonomy_mode: 4,
+                enabled: true,
+                created_ns: 1,
+            })
+            .is_err()
+    );
+
+    store.upsert_bot_trigger(&BotTriggerRecord {
+        trigger_id,
+        bot_id: "triage".to_owned(),
+        source_kind: "slack".to_owned(),
+        filter_expr: "channel:#alerts".to_owned(),
+        autonomy_mode: 1,
+        enabled: true,
+        created_ns: 10,
+    })?;
+    assert_eq!(store.list_bot_triggers(Some("triage"))?.len(), 1);
+    assert_eq!(store.list_bot_triggers(Some("other"))?.len(), 0);
+    assert_eq!(store.set_bot_trigger_enabled(trigger_id, false)?, 1);
+    let listed = store.list_bot_triggers(None)?;
+    assert_eq!(listed.len(), 1);
+    assert!(!listed[0].enabled);
+
+    // Memory index validation and round trip.
+    let entry_id = Uuid::now_v7();
+    assert!(
+        store
+            .upsert_bot_memory_index(&BotMemoryIndexRecord {
+                entry_id,
+                bot_id: "triage".to_owned(),
+                file_path: "../SOUL.md".to_owned(),
+                trust_rank: 3,
+                content_sha256: [0xaa; 32],
+                updated_ns: 20,
+            })
+            .is_err()
+    );
+    assert!(
+        store
+            .upsert_bot_memory_index(&BotMemoryIndexRecord {
+                entry_id,
+                bot_id: "triage".to_owned(),
+                file_path: "bots/triage/MEMORY.md".to_owned(),
+                trust_rank: 5,
+                content_sha256: [0xaa; 32],
+                updated_ns: 20,
+            })
+            .is_err()
+    );
+    store.upsert_bot_memory_index(&BotMemoryIndexRecord {
+        entry_id,
+        bot_id: "triage".to_owned(),
+        file_path: "bots/triage/MEMORY.md".to_owned(),
+        trust_rank: 1,
+        content_sha256: [0xab; 32],
+        updated_ns: 20,
+    })?;
+    let mems = store.list_bot_memory_index("triage")?;
+    assert_eq!(mems.len(), 1);
+    assert_eq!(mems[0].trust_rank, 1);
+    assert_eq!(mems[0].content_sha256, [0xab; 32]);
     Ok(())
 }

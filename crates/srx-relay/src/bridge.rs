@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(unix)]
 use srx_proto::{CMD_PING, LocalRpcClient, SocketPlane};
 use srx_proto::{EgressTier, PairingTicket};
+use std::collections::{HashSet, VecDeque};
 use std::net::SocketAddr;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -19,6 +20,14 @@ use tokio::sync::{Mutex, Notify, Semaphore};
 pub const MAX_BRIDGE_FRAME_BYTES: usize = 16 * 1024;
 /// Maximum concurrent client connections handled by [`serve_bridge`].
 pub const MAX_BRIDGE_CONNS: usize = 64;
+/// Maximum queued bot bridge events held in memory before backpressure rejects delivery.
+pub const MAX_BOT_BRIDGE_QUEUE: usize = 256;
+/// Maximum seen bot event IDs retained in the bridge replay cache.
+pub const MAX_BOT_BRIDGE_SEEN_IDS: usize = 1024;
+/// Maximum serialized `payload_json` size for one bot bridge event (`8 KiB`).
+pub const MAX_BOT_PAYLOAD_BYTES: usize = 8 * 1024;
+/// Maximum bot events returned per `BotPoll` call.
+pub const MAX_BOT_POLL_ITEMS: usize = 64;
 /// Per-connection read timeout for bridge requests.
 pub const BRIDGE_READ_TIMEOUT: Duration = Duration::from_secs(10);
 /// Per-connection write timeout for bridge responses.
@@ -132,6 +141,62 @@ pub fn parse_host_port(raw: &str) -> Result<(String, u16), RelayError> {
     Ok((clean_host.to_owned(), port))
 }
 
+/// Supported self-hosted chat/forge platforms for `srx-relay bridge` (`FF-103`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BotBridgePlatform {
+    Slack,
+    Discord,
+    GitHub,
+    Linear,
+}
+
+/// Signed envelope delivered through the self-hosted `srx-relay bridge` (`FF-103`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BotBridgeEvent {
+    pub event_id: String,
+    pub platform: BotBridgePlatform,
+    pub bot_id: String,
+    pub channel_id: String,
+    pub sender_id: String,
+    pub timestamp_secs: i64,
+    pub payload_json: String,
+    pub hmac_hex: String,
+}
+
+impl BotBridgeEvent {
+    /// Validates identifier hygiene, payload size cap, and HMAC hex encoding.
+    pub fn validate(&self) -> Result<(), RelayError> {
+        for (name, val) in [
+            ("event_id", self.event_id.as_str()),
+            ("bot_id", self.bot_id.as_str()),
+            ("channel_id", self.channel_id.as_str()),
+            ("sender_id", self.sender_id.as_str()),
+        ] {
+            if val.trim().is_empty() || val.len() > 128 || val.chars().any(char::is_control) {
+                return Err(RelayError::ConfigInvalid {
+                    detail: format!("invalid bot bridge {name}"),
+                });
+            }
+        }
+        if self.payload_json.len() > MAX_BOT_PAYLOAD_BYTES {
+            return Err(RelayError::ConfigInvalid {
+                detail: format!("bot payload exceeds {MAX_BOT_PAYLOAD_BYTES} bytes"),
+            });
+        }
+        if self.hmac_hex.is_empty()
+            || !self.hmac_hex.len().is_multiple_of(2)
+            || !self.hmac_hex.bytes().all(|b| b.is_ascii_hexdigit())
+        {
+            return Err(RelayError::ConfigInvalid {
+                detail: "invalid bot bridge hmac_hex".to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
 /// Request sent to the live `srx-relay bridge` listener (newline-delimited JSON).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -139,6 +204,8 @@ pub enum BridgeRequest {
     Ping,
     Pair { ticket: Box<PairingTicket> },
     ProbeUpstream,
+    BotDeliver { event: Box<BotBridgeEvent> },
+    BotPoll { bot_id: String, max_items: usize },
 }
 
 /// Response returned by the live `srx-relay bridge` listener (newline-delimited JSON).
@@ -153,11 +220,16 @@ pub struct BridgeResponse {
     pub upstream: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bot_events: Vec<BotBridgeEvent>,
 }
 
 struct BridgeState {
     session: BridgeSession,
     accepted_tickets: u64,
+    bot_queue: VecDeque<BotBridgeEvent>,
+    bot_seen_order: VecDeque<String>,
+    bot_seen_set: HashSet<String>,
 }
 
 fn egress_label(egress: EgressTier) -> &'static str {
@@ -278,6 +350,9 @@ pub async fn serve_bridge(
     let state = Arc::new(Mutex::new(BridgeState {
         session,
         accepted_tickets: 0,
+        bot_queue: VecDeque::new(),
+        bot_seen_order: VecDeque::new(),
+        bot_seen_set: HashSet::new(),
     }));
     let cfg = Arc::new(config);
     let permits = Arc::new(Semaphore::new(MAX_BRIDGE_CONNS));
@@ -334,6 +409,7 @@ async fn handle_bridge_conn(
             accepted_tickets: accepted,
             upstream: None,
             error: Some("bridge request exceeds 16 KiB limit".to_owned()),
+            bot_events: Vec::new(),
         }
     } else {
         match serde_json::from_slice::<BridgeRequest>(&line) {
@@ -348,6 +424,7 @@ async fn handle_bridge_conn(
                     error: Some(sanitize_bridge_error(&format!(
                         "invalid bridge request: {e}"
                     ))),
+                    bot_events: Vec::new(),
                 }
             }
             Ok(BridgeRequest::Ping) => {
@@ -359,6 +436,7 @@ async fn handle_bridge_conn(
                     accepted_tickets: accepted,
                     upstream: cfg.relay_upstream.as_ref().map(|(h, p)| format!("{h}:{p}")),
                     error: None,
+                    bot_events: Vec::new(),
                 }
             }
             Ok(BridgeRequest::Pair { ticket }) => {
@@ -374,6 +452,7 @@ async fn handle_bridge_conn(
                             accepted_tickets: guard.accepted_tickets,
                             upstream: None,
                             error: None,
+                            bot_events: Vec::new(),
                         }
                     }
                     Err(e) => BridgeResponse {
@@ -383,6 +462,7 @@ async fn handle_bridge_conn(
                         accepted_tickets: guard.accepted_tickets,
                         upstream: None,
                         error: Some(sanitize_bridge_error(&e.to_string())),
+                        bot_events: Vec::new(),
                     },
                 }
             }
@@ -396,6 +476,7 @@ async fn handle_bridge_conn(
                         accepted_tickets: accepted,
                         upstream: None,
                         error: Some("no --relay-upstream configured".to_owned()),
+                        bot_events: Vec::new(),
                     },
                     Some((host, port)) => {
                         let target = format!("{host}:{port}");
@@ -422,6 +503,7 @@ async fn handle_bridge_conn(
                                 accepted_tickets: accepted,
                                 upstream: Some(target),
                                 error: None,
+                                bot_events: Vec::new(),
                             },
                             Err(e) => BridgeResponse {
                                 ok: false,
@@ -430,8 +512,101 @@ async fn handle_bridge_conn(
                                 accepted_tickets: accepted,
                                 upstream: Some(target),
                                 error: Some(sanitize_bridge_error(&e.to_string())),
+                                bot_events: Vec::new(),
                             },
                         }
+                    }
+                }
+            }
+            Ok(BridgeRequest::BotDeliver { event }) => {
+                let mut guard = state.lock().await;
+                let accepted = guard.accepted_tickets;
+                if let Err(e) = event.validate() {
+                    BridgeResponse {
+                        ok: false,
+                        egress: egress_str,
+                        daemon_connected,
+                        accepted_tickets: accepted,
+                        upstream: None,
+                        error: Some(sanitize_bridge_error(&e.to_string())),
+                        bot_events: Vec::new(),
+                    }
+                } else if guard.bot_seen_set.contains(&event.event_id) {
+                    BridgeResponse {
+                        ok: false,
+                        egress: egress_str,
+                        daemon_connected,
+                        accepted_tickets: accepted,
+                        upstream: None,
+                        error: Some("replayed bot bridge event_id".to_owned()),
+                        bot_events: Vec::new(),
+                    }
+                } else if guard.bot_queue.len() >= MAX_BOT_BRIDGE_QUEUE {
+                    BridgeResponse {
+                        ok: false,
+                        egress: egress_str,
+                        daemon_connected,
+                        accepted_tickets: accepted,
+                        upstream: None,
+                        error: Some("bot bridge queue full".to_owned()),
+                        bot_events: Vec::new(),
+                    }
+                } else {
+                    if guard.bot_seen_order.len() >= MAX_BOT_BRIDGE_SEEN_IDS
+                        && let Some(evicted) = guard.bot_seen_order.pop_front()
+                    {
+                        guard.bot_seen_set.remove(&evicted);
+                    }
+                    guard.bot_seen_set.insert(event.event_id.clone());
+                    guard.bot_seen_order.push_back(event.event_id.clone());
+                    guard.bot_queue.push_back(*event);
+                    BridgeResponse {
+                        ok: true,
+                        egress: egress_str,
+                        daemon_connected,
+                        accepted_tickets: accepted,
+                        upstream: None,
+                        error: None,
+                        bot_events: Vec::new(),
+                    }
+                }
+            }
+            Ok(BridgeRequest::BotPoll { bot_id, max_items }) => {
+                let mut guard = state.lock().await;
+                let accepted = guard.accepted_tickets;
+                if bot_id.trim().is_empty()
+                    || bot_id.len() > 128
+                    || bot_id.chars().any(char::is_control)
+                {
+                    BridgeResponse {
+                        ok: false,
+                        egress: egress_str,
+                        daemon_connected,
+                        accepted_tickets: accepted,
+                        upstream: None,
+                        error: Some("invalid bot_id".to_owned()),
+                        bot_events: Vec::new(),
+                    }
+                } else {
+                    let cap = max_items.clamp(1, MAX_BOT_POLL_ITEMS);
+                    let mut drained = Vec::new();
+                    let mut remaining = VecDeque::with_capacity(guard.bot_queue.len());
+                    while let Some(ev) = guard.bot_queue.pop_front() {
+                        if drained.len() < cap && ev.bot_id == bot_id {
+                            drained.push(ev);
+                        } else {
+                            remaining.push_back(ev);
+                        }
+                    }
+                    guard.bot_queue = remaining;
+                    BridgeResponse {
+                        ok: true,
+                        egress: egress_str,
+                        daemon_connected,
+                        accepted_tickets: accepted,
+                        upstream: None,
+                        error: None,
+                        bot_events: drained,
                     }
                 }
             }

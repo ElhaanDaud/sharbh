@@ -14,9 +14,10 @@ pub use ddl::{
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_TABLE_COUNT,
 };
 pub use kernel_db::{
-    FileEditIntentRecord, HYPERPLAN_CAS_PIN_TTL_NS, KernelStore, LocalAutomationRecord,
-    LocalUsageEventRecord, LocalUsageTotals, MIGRATION_BACKUP_HOLD_NS, PlanExecLinkRecord,
-    ResourceGrantRow, UnifiedLoopRunRecord, migration_backup_path,
+    BotMemoryIndexRecord, BotTriggerRecord, FileEditIntentRecord, HYPERPLAN_CAS_PIN_TTL_NS,
+    KernelStore, LocalAutomationRecord, LocalUsageEventRecord, LocalUsageTotals,
+    MIGRATION_BACKUP_HOLD_NS, PlanExecLinkRecord, ResourceGrantRow, UnifiedLoopRunRecord,
+    migration_backup_path,
 };
 pub use outbox::SqliteOutboxRelay;
 pub use srx_proto::{

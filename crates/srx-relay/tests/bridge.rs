@@ -3,8 +3,9 @@
 use ed25519_dalek::{Signer, SigningKey};
 use srx_proto::{EgressTier, PairingTicket, PeerRole, SurfaceKind};
 use srx_relay::{
-    BridgeConfig, BridgeRequest, BridgeResponse, MAX_BRIDGE_FRAME_BYTES, RelayError, UpstreamProxy,
-    pairing_ticket_signing_bytes, parse_host_port, serve_bridge,
+    BotBridgeEvent, BotBridgePlatform, BridgeConfig, BridgeRequest, BridgeResponse,
+    MAX_BRIDGE_FRAME_BYTES, RelayError, UpstreamProxy, pairing_ticket_signing_bytes,
+    parse_host_port, serve_bridge,
 };
 use std::process::Command;
 use std::sync::Arc;
@@ -255,6 +256,103 @@ async fn live_bridge_rejects_oversized_frame_and_sanitizes_control_chars_in_erro
         !err.chars().any(char::is_control),
         "error contained control chars: {err:?}"
     );
+
+    shutdown.notify_waiters();
+    let res = server.await.unwrap_or_else(|e| panic!("join server: {e}"));
+    assert!(res.is_ok());
+}
+
+#[tokio::test]
+async fn live_bridge_delivers_dedups_and_polls_bot_events() {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind bridge: {e}"));
+    let bridge_addr = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("bridge addr: {e}"));
+    let cfg = BridgeConfig::loopback(EgressTier::LanVpnMesh);
+    let shutdown = Arc::new(Notify::new());
+    let shutdown_c = Arc::clone(&shutdown);
+    let server = tokio::spawn(async move { serve_bridge(cfg, listener, shutdown_c).await });
+
+    let ev1 = BotBridgeEvent {
+        event_id: "ev-001".to_owned(),
+        platform: BotBridgePlatform::Slack,
+        bot_id: "triage".to_owned(),
+        channel_id: "C123".to_owned(),
+        sender_id: "U456".to_owned(),
+        timestamp_secs: 1_700_000_000,
+        payload_json: "{\"text\":\"hello\"}".to_owned(),
+        hmac_hex: "aa11bb22".to_owned(),
+    };
+    let ev2 = BotBridgeEvent {
+        event_id: "ev-002".to_owned(),
+        bot_id: "other".to_owned(),
+        ..ev1.clone()
+    };
+
+    let d1 = send_bridge_req(
+        bridge_addr,
+        &BridgeRequest::BotDeliver {
+            event: Box::new(ev1.clone()),
+        },
+    )
+    .await;
+    assert!(d1.ok, "expected deliver ok: {:?}", d1.error);
+
+    let replay = send_bridge_req(
+        bridge_addr,
+        &BridgeRequest::BotDeliver {
+            event: Box::new(ev1),
+        },
+    )
+    .await;
+    assert!(!replay.ok);
+
+    let d2 = send_bridge_req(
+        bridge_addr,
+        &BridgeRequest::BotDeliver {
+            event: Box::new(ev2),
+        },
+    )
+    .await;
+    assert!(d2.ok);
+
+    let poll_triage = send_bridge_req(
+        bridge_addr,
+        &BridgeRequest::BotPoll {
+            bot_id: "triage".to_owned(),
+            max_items: 8,
+        },
+    )
+    .await;
+    assert!(poll_triage.ok);
+    assert_eq!(poll_triage.bot_events.len(), 1);
+    assert_eq!(poll_triage.bot_events[0].event_id, "ev-001");
+
+    // Second poll for triage is empty; other bot's event remains queued.
+    let poll_empty = send_bridge_req(
+        bridge_addr,
+        &BridgeRequest::BotPoll {
+            bot_id: "triage".to_owned(),
+            max_items: 8,
+        },
+    )
+    .await;
+    assert!(poll_empty.ok);
+    assert!(poll_empty.bot_events.is_empty());
+
+    let poll_other = send_bridge_req(
+        bridge_addr,
+        &BridgeRequest::BotPoll {
+            bot_id: "other".to_owned(),
+            max_items: 8,
+        },
+    )
+    .await;
+    assert!(poll_other.ok);
+    assert_eq!(poll_other.bot_events.len(), 1);
+    assert_eq!(poll_other.bot_events[0].event_id, "ev-002");
 
     shutdown.notify_waiters();
     let res = server.await.unwrap_or_else(|e| panic!("join server: {e}"));

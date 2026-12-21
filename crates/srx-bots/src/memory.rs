@@ -1,0 +1,303 @@
+//! `SOUL.md` and `MEMORY.md` trust ranks, read-only `Look Around`, and zero-tool `Memory Upkeep` (`FF-100`).
+
+use crate::importer::scrub_bot_secrets;
+use crate::{BotError, read_regular_file_bounded, validate_ident};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use srx_policy::{
+    CedarPolicyEngine, LinearSecretMatcher, PolicyContext, PolicyEngine, PolicyRequest,
+    PolicyVerdict,
+};
+use srx_proto::{
+    ActionRisk, AgentMode, AutonomyMode, EgressTier, SandboxTier, SessionId, SurfaceKind, TrustRank,
+};
+use srx_store::{BotMemoryIndexRecord, KernelStore};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use uuid::Uuid;
+
+/// Maximum `SOUL.md` file size (`64 KiB`).
+pub const MAX_SOUL_BYTES: usize = 64 * 1024;
+/// Maximum `MEMORY.md` file size (`256 KiB`).
+pub const MAX_MEMORY_BYTES: usize = 256 * 1024;
+/// Default token ceiling for nightly zero-tool `Memory Upkeep`.
+pub const DEFAULT_UPKEEP_MAX_TOKENS: usize = 2048;
+/// Hard token ceiling for zero-tool `Memory Upkeep`.
+pub const HARD_UPKEEP_MAX_TOKENS: usize = 4096;
+/// Explicit allowlist of read-only tools permitted during `Look Around`.
+const READ_ONLY_LOOK_AROUND_TOOLS: &[&str] = &["read_file", "list_dir", "grep", "stat"];
+
+/// Origin classification governing the trust rank of bot markdown files (`specs/sandbox.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BotFileOrigin {
+    /// `~/.config/srx/bots/<id>/SOUL.md`
+    UserGlobalSoul,
+    /// `.srx/bots/<id>/*` tracked at `HEAD`
+    RepoHeadBot,
+    /// Bot-written `MEMORY.md` from local tool outputs
+    BotMemory,
+    /// Bot-written `MEMORY.md` derived from external webhooks or chat bridges
+    WebhookMemory,
+}
+
+/// Maps a [`BotFileOrigin`] to its canonical `TrustRank`.
+pub const fn trust_rank_for_origin(origin: BotFileOrigin) -> TrustRank {
+    match origin {
+        BotFileOrigin::UserGlobalSoul => TrustRank::OperatorSigned,
+        BotFileOrigin::RepoHeadBot => TrustRank::RepoUnverified,
+        BotFileOrigin::BotMemory => TrustRank::ToolOutput,
+        BotFileOrigin::WebhookMemory => TrustRank::UntrustedExternal,
+    }
+}
+
+/// Loaded bot markdown document paired with its SHA-256 digest and trust rank.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LoadedBotDoc {
+    pub path: PathBuf,
+    pub origin: BotFileOrigin,
+    pub trust_rank: TrustRank,
+    pub content: String,
+    pub sha256: [u8; 32],
+}
+
+/// Reads a non-symlink `SOUL.md` or `MEMORY.md` file within strict byte bounds.
+pub fn load_bot_markdown(path: &Path, origin: BotFileOrigin) -> Result<LoadedBotDoc, BotError> {
+    let max_bytes = match origin {
+        BotFileOrigin::UserGlobalSoul | BotFileOrigin::RepoHeadBot => MAX_SOUL_BYTES,
+        BotFileOrigin::BotMemory | BotFileOrigin::WebhookMemory => MAX_MEMORY_BYTES,
+    };
+    let bytes = read_regular_file_bounded(path, max_bytes)?;
+    let content = String::from_utf8(bytes)
+        .map_err(|_| BotError::InvalidInput("bot markdown file must be valid UTF-8".to_owned()))?;
+    let digest: [u8; 32] = Sha256::digest(content.as_bytes()).into();
+    Ok(LoadedBotDoc {
+        path: path.to_path_buf(),
+        origin,
+        trust_rank: trust_rank_for_origin(origin),
+        content,
+        sha256: digest,
+    })
+}
+
+/// Request executed during read-only `Look Around` inspection (`FF-100`).
+#[derive(Debug, Clone)]
+pub struct LookAroundRequest {
+    pub bot_id: String,
+    pub requested_tools: Vec<String>,
+    pub files: Vec<(PathBuf, String, BotFileOrigin)>,
+}
+
+/// Summary produced after read-only `Look Around` indexing into `bot_memory_index`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LookAroundReport {
+    pub bot_id: String,
+    pub indexed_count: usize,
+    pub min_trust_rank: TrustRank,
+}
+
+/// Executes read-only `Look Around`, enforcing Cedar `Plan` posture and indexing digests.
+pub fn run_look_around(
+    req: &LookAroundRequest,
+    store: &KernelStore,
+    now_ns: i64,
+) -> Result<LookAroundReport, BotError> {
+    validate_ident("bot_id", &req.bot_id, 128)?;
+    for tool in &req.requested_tools {
+        let lower = tool.trim().to_ascii_lowercase();
+        if !READ_ONLY_LOOK_AROUND_TOOLS.contains(&lower.as_str()) {
+            return Err(BotError::ReadOnlyViolation(tool.clone()));
+        }
+    }
+
+    let policy =
+        CedarPolicyEngine::new([0u8; 32]).map_err(|e| BotError::PolicyDenied(e.to_string()))?;
+    let mut min_rank = TrustRank::OperatorSigned;
+    let mut indexed = 0usize;
+
+    for (abs_path, rel_path, origin) in &req.files {
+        let doc = load_bot_markdown(abs_path, *origin)?;
+        let policy_req = PolicyRequest {
+            principal_type: "Agent".to_owned(),
+            principal_id: req.bot_id.clone(),
+            action: "ReadFile".to_owned(),
+            resource_type: "File".to_owned(),
+            resource_id: rel_path.clone(),
+            context: PolicyContext {
+                session_id: SessionId([0x01; 16]),
+                autonomy_mode: AutonomyMode::Manual,
+                sandbox_tier: SandboxTier::Tier2OsSandbox,
+                egress_tier: EgressTier::AirgapLocal,
+                agent_mode: AgentMode::Plan,
+                tainted_by_untrusted_read: false,
+                action_consumes_tainted_input: false,
+                target_is_pinned_llm_provider: false,
+                source_trust_rank: doc.trust_rank,
+                action_risk: ActionRisk::ReadOnly,
+                human_approved: false,
+                hardware_biometric_verified: false,
+                voice_confirmed: false,
+                has_verified_tier3_override: false,
+                pinned_allowlist_match: false,
+                room_shared: false,
+                scrubbed_clean: true,
+                surface_kind: SurfaceKind::Cli,
+                peer_role: "local".to_owned(),
+                peer_verified: true,
+                peer_revoked: false,
+                target_url_scheme: None,
+                target_url_host: None,
+                target_url_path: None,
+                expected_source_digest: None,
+                declassification: None,
+            },
+        };
+        let decision = policy
+            .evaluate(&policy_req, now_ns)
+            .map_err(|e| BotError::PolicyDenied(e.to_string()))?;
+        if matches!(decision.verdict, PolicyVerdict::Forbid { .. }) {
+            return Err(BotError::PolicyDenied(
+                decision
+                    .deny_reason
+                    .unwrap_or_else(|| "Cedar forbade Look Around read".to_owned()),
+            ));
+        }
+
+        store
+            .upsert_bot_memory_index(&BotMemoryIndexRecord {
+                entry_id: Uuid::now_v7(),
+                bot_id: req.bot_id.clone(),
+                file_path: rel_path.clone(),
+                trust_rank: doc.trust_rank as u8,
+                content_sha256: doc.sha256,
+                updated_ns: now_ns,
+            })
+            .map_err(|e| BotError::Storage(e.to_string()))?;
+        min_rank = min_rank.min(doc.trust_rank);
+        indexed += 1;
+    }
+
+    Ok(LookAroundReport {
+        bot_id: req.bot_id.clone(),
+        indexed_count: indexed,
+        min_trust_rank: min_rank,
+    })
+}
+
+/// One candidate memory line considered during zero-tool `Memory Upkeep`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryEntry {
+    pub text: String,
+    pub trust_rank: TrustRank,
+    pub updated_ns: i64,
+}
+
+/// Configuration for nightly zero-tool `Memory Upkeep` (`FF-100`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryUpkeepConfig {
+    pub max_tokens: usize,
+    pub max_entries: usize,
+    pub tools_enabled: bool,
+    pub requested_tools: Vec<String>,
+}
+
+impl Default for MemoryUpkeepConfig {
+    fn default() -> Self {
+        Self {
+            max_tokens: DEFAULT_UPKEEP_MAX_TOKENS,
+            max_entries: 128,
+            tools_enabled: false,
+            requested_tools: Vec::new(),
+        }
+    }
+}
+
+/// Deterministic output produced by [`run_memory_upkeep`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MemoryUpkeepResult {
+    pub kept_entries: Vec<MemoryEntry>,
+    pub dropped_entries: usize,
+    pub estimated_tokens: usize,
+    pub secrets_scrubbed: u32,
+    pub rendered_markdown: String,
+}
+
+/// Compacts memory entries strictly with zero tools enabled, scrubbing secrets and
+/// retaining the minimum `TrustRank` on duplicates inside a hard token cap.
+pub fn run_memory_upkeep(
+    entries: &[MemoryEntry],
+    cfg: &MemoryUpkeepConfig,
+    matcher: &LinearSecretMatcher,
+) -> Result<MemoryUpkeepResult, BotError> {
+    if cfg.tools_enabled || !cfg.requested_tools.is_empty() {
+        return Err(BotError::ZeroToolUpkeepRequired(
+            "tools_enabled and requested_tools must be empty".to_owned(),
+        ));
+    }
+    if cfg.max_tokens == 0 || cfg.max_tokens > HARD_UPKEEP_MAX_TOKENS {
+        return Err(BotError::InvalidInput(format!(
+            "max_tokens must be within 1..={HARD_UPKEEP_MAX_TOKENS}"
+        )));
+    }
+    if cfg.max_entries == 0 {
+        return Err(BotError::InvalidInput(
+            "max_entries must be >= 1".to_owned(),
+        ));
+    }
+
+    let mut dedup: BTreeMap<String, MemoryEntry> = BTreeMap::new();
+    let mut secrets_scrubbed = 0u32;
+
+    for raw in entries {
+        let (clean, scrubbed) = scrub_bot_secrets(raw.text.trim(), matcher);
+        secrets_scrubbed = secrets_scrubbed.saturating_add(scrubbed);
+        if clean.is_empty() {
+            continue;
+        }
+        let norm_key = clean.to_ascii_lowercase();
+        let entry = MemoryEntry {
+            text: clean,
+            trust_rank: raw.trust_rank,
+            updated_ns: raw.updated_ns,
+        };
+        dedup
+            .entry(norm_key)
+            .and_modify(|existing| {
+                existing.trust_rank = existing.trust_rank.min(entry.trust_rank);
+                existing.updated_ns = existing.updated_ns.max(entry.updated_ns);
+            })
+            .or_insert(entry);
+    }
+
+    let total_unique = dedup.len();
+    let mut ordered: Vec<MemoryEntry> = dedup.into_values().collect();
+    ordered.sort_by(|a, b| {
+        b.updated_ns
+            .cmp(&a.updated_ns)
+            .then_with(|| a.text.cmp(&b.text))
+    });
+
+    let mut kept = Vec::new();
+    let mut rendered = String::new();
+    for item in ordered.into_iter().take(cfg.max_entries) {
+        let line = format!("- [rank:{}] {}\n", item.trust_rank as u8, item.text);
+        let next_bytes = rendered.len().saturating_add(line.len());
+        let next_tokens = next_bytes.div_ceil(4);
+        if next_tokens > cfg.max_tokens {
+            break;
+        }
+        rendered.push_str(&line);
+        kept.push(item);
+    }
+
+    let estimated_tokens = rendered.len().div_ceil(4);
+    let dropped_entries = total_unique.saturating_sub(kept.len());
+
+    Ok(MemoryUpkeepResult {
+        kept_entries: kept,
+        dropped_entries,
+        estimated_tokens,
+        secrets_scrubbed,
+        rendered_markdown: rendered,
+    })
+}

@@ -4,6 +4,7 @@
 //! Unified Sharbh terminal binary (`srx`): interactive TUI on a TTY, scriptable CLI otherwise.
 
 mod audit;
+mod bots;
 mod client;
 mod orca_cli;
 mod report;
@@ -162,6 +163,11 @@ enum Commands {
     Pair {
         #[command(subcommand)]
         action: orca_cli::PairAction,
+    },
+    /// Manage self-hosted bots, imports, webhooks, upkeep, and offline bot-eval.
+    Bots {
+        #[command(subcommand)]
+        action: bots::BotsAction,
     },
     /// List, inspect, or preview built-in Sharbh Trinity themes.
     Theme {
@@ -884,6 +890,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             audit::cmd_audit(action)?;
             Ok(ExitCode::SUCCESS)
         }
+        Commands::Bots { action } => Ok(bots::handle_bots_command(action)),
         Commands::Report { action } => {
             report::cmd_report(action)?;
             Ok(ExitCode::SUCCESS)

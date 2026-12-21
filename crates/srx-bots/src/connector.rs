@@ -1,0 +1,319 @@
+//! Local-direct connector isolation, iMessage `Interop` guards, `local_automations`
+//! trigger rate-limiting, and `srx-relay bridge` codec (`FF-034`, `FF-102`, `FF-103`).
+
+use crate::{
+    BotError, WebhookConfig, WebhookVerifier, importer::scrub_bot_secrets, validate_ident,
+};
+use serde::{Deserialize, Serialize};
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use srx_proto::{EgressTier, TrustRank};
+use srx_store::{KernelStore, LocalAutomationRecord};
+use std::collections::BTreeMap;
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+
+/// Supported local-direct connectors whose tokens stay inside `srx-proxy --broker` (`FF-102`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalConnectorKind {
+    Telegram,
+    FeishuLark,
+    GoogleWorkspace,
+    IMessageInterop,
+}
+
+/// Supported self-hosted `srx-relay bridge` platforms (`FF-103`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayBridgeKind {
+    Slack,
+    Discord,
+    GitHub,
+    Linear,
+}
+
+/// Indirect credential reference resolved strictly inside `srx-proxy --broker`.
+/// Plaintext tokens are refused by [`BrokerTokenRef::validate`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrokerTokenRef {
+    pub broker_socket: PathBuf,
+    pub keychain_ref: String,
+    pub allowed_host: String,
+}
+
+impl BrokerTokenRef {
+    /// Enforces `srx-proxy --broker` indirection and refuses literal secrets or local hosts.
+    pub fn validate(&self, matcher: &LinearSecretMatcher) -> Result<(), BotError> {
+        if self.broker_socket.as_os_str().is_empty()
+            || self
+                .broker_socket
+                .to_string_lossy()
+                .chars()
+                .any(char::is_control)
+        {
+            return Err(BotError::BrokerViolation(
+                "broker_socket must be non-empty without control chars".to_owned(),
+            ));
+        }
+        validate_ident("keychain_ref", &self.keychain_ref, 256)?;
+        if !self.keychain_ref.starts_with("keychain:") {
+            return Err(BotError::BrokerViolation(
+                "keychain_ref must start with 'keychain:'".to_owned(),
+            ));
+        }
+        if matches!(
+            matcher.scan(self.keychain_ref.as_bytes()),
+            ScrubStatus::SecretFound { .. }
+        ) {
+            return Err(BotError::BrokerViolation(
+                "literal secret refused in keychain_ref".to_owned(),
+            ));
+        }
+
+        let host = self.allowed_host.trim().to_ascii_lowercase();
+        if host.is_empty()
+            || host.contains('*')
+            || host.contains('/')
+            || host.contains('@')
+            || host.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
+            return Err(BotError::BrokerViolation(
+                "allowed_host must be an exact DNS hostname without wildcards".to_owned(),
+            ));
+        }
+        if host == "localhost" || host.ends_with(".localhost") || host.parse::<IpAddr>().is_ok() {
+            return Err(BotError::BrokerViolation(
+                "allowed_host must not target localhost or raw IP literals".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Opt-in macOS iMessage `Interop` transport. Direct `chat.db` reads are forbidden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum IMessageTransport {
+    AppleScript,
+    Shortcuts,
+}
+
+/// Opt-in iMessage `Interop` configuration. Disabled by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IMessageInteropConfig {
+    pub opt_in_enabled: bool,
+    pub transport: IMessageTransport,
+}
+
+impl Default for IMessageInteropConfig {
+    fn default() -> Self {
+        Self {
+            opt_in_enabled: false,
+            transport: IMessageTransport::AppleScript,
+        }
+    }
+}
+
+/// Always rejects `chat.db`, `Library/Messages`, and Full Disk Access requests.
+pub fn validate_imessage_access(
+    cfg: &IMessageInteropConfig,
+    path: Option<&Path>,
+    request_full_disk_access: bool,
+) -> Result<(), BotError> {
+    if request_full_disk_access {
+        return Err(BotError::ForbiddenChatDb(
+            "Full Disk Access is never requested or permitted".to_owned(),
+        ));
+    }
+    if let Some(p) = path {
+        let lower = p.to_string_lossy().to_ascii_lowercase();
+        if lower.contains("chat.db") || lower.contains("library/messages") {
+            return Err(BotError::ForbiddenChatDb(format!(
+                "direct Messages DB access refused for '{}'",
+                p.display()
+            )));
+        }
+    }
+    if !cfg.opt_in_enabled {
+        return Err(BotError::PolicyDenied(
+            "iMessage Interop is opt-in and disabled by default".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// Outcome returned by [`AutomationTriggerGate::evaluate_and_record`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutomationDecision {
+    pub automation_id: [u8; 16],
+    pub allowed: bool,
+    pub effective_egress: EgressTier,
+    pub trust_rank: TrustRank,
+}
+
+/// Rate-limited gate over `local_automations` and `bot_triggers` in `KernelStore` (`FF-034`).
+#[derive(Debug)]
+pub struct AutomationTriggerGate {
+    min_interval_ns: i64,
+    max_fires_per_hour: u32,
+    hourly_buckets: BTreeMap<[u8; 16], (i64, u32)>,
+}
+
+impl AutomationTriggerGate {
+    pub fn new(min_interval_ns: i64, max_fires_per_hour: u32) -> Result<Self, BotError> {
+        if min_interval_ns < 0 || max_fires_per_hour == 0 {
+            return Err(BotError::InvalidInput(
+                "min_interval_ns must be >= 0 and max_fires_per_hour >= 1".to_owned(),
+            ));
+        }
+        Ok(Self {
+            min_interval_ns,
+            max_fires_per_hour,
+            hourly_buckets: BTreeMap::new(),
+        })
+    }
+
+    /// Checks enabled state, `AirgapLocal` ceiling, cooldown, and hourly cap, then records fire.
+    pub fn evaluate_and_record(
+        &mut self,
+        store: &KernelStore,
+        automation: &LocalAutomationRecord,
+        host_egress: EgressTier,
+        source_kind: &str,
+        now_ns: i64,
+    ) -> Result<AutomationDecision, BotError> {
+        if !automation.enabled {
+            return Err(BotError::PolicyDenied(
+                "automation trigger is disabled".to_owned(),
+            ));
+        }
+        let is_network = matches!(source_kind, "webhook" | "slack" | "linear" | "github");
+        if is_network && host_egress == EgressTier::AirgapLocal {
+            return Err(BotError::AirgapBlocked(format!(
+                "source '{source_kind}' blocked in AirgapLocal mode"
+            )));
+        }
+        if let Some(last) = automation.last_run_ns
+            && now_ns.saturating_sub(last) < self.min_interval_ns
+        {
+            return Err(BotError::RateLimited(
+                "automation trigger within cooldown window".to_owned(),
+            ));
+        }
+        let hour_ns = 3_600_000_000_000i64;
+        let bucket = self
+            .hourly_buckets
+            .entry(automation.automation_id)
+            .or_insert((now_ns, 0));
+        if now_ns.saturating_sub(bucket.0) >= hour_ns {
+            *bucket = (now_ns, 0);
+        }
+        if bucket.1 >= self.max_fires_per_hour {
+            return Err(BotError::RateLimited(format!(
+                "automation exceeded {} fires/hour",
+                self.max_fires_per_hour
+            )));
+        }
+        bucket.1 = bucket.1.saturating_add(1);
+        store
+            .mark_local_automation_run(automation.automation_id, now_ns)
+            .map_err(|e| BotError::Storage(e.to_string()))?;
+
+        let rec_egress = match automation.egress_tier {
+            0 => EgressTier::AirgapLocal,
+            1 => EgressTier::LanVpnMesh,
+            _ => EgressTier::InternetRelay,
+        };
+        let effective_egress = rec_egress.min(host_egress);
+        let trust_rank = if is_network {
+            TrustRank::UntrustedExternal
+        } else {
+            TrustRank::ToolOutput
+        };
+        Ok(AutomationDecision {
+            automation_id: automation.automation_id,
+            allowed: true,
+            effective_egress,
+            trust_rank,
+        })
+    }
+}
+
+/// Verified, secret-scrubbed event received through `srx-relay bridge` (`FF-103`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedBridgeEvent {
+    pub event_id: String,
+    pub platform: RelayBridgeKind,
+    pub bot_id: String,
+    pub channel_id: String,
+    pub sender_id: String,
+    pub timestamp_secs: i64,
+    pub redacted_payload: String,
+    pub secrets_scrubbed: u32,
+    pub trust_rank: TrustRank,
+}
+
+/// Signs and verifies `srx-relay bridge` payloads using constant-time HMAC-SHA256.
+#[derive(Debug)]
+pub struct RelayBridgeCodec {
+    verifier: WebhookVerifier,
+}
+
+impl RelayBridgeCodec {
+    pub fn new(cfg: WebhookConfig) -> Self {
+        Self {
+            verifier: WebhookVerifier::new(cfg),
+        }
+    }
+
+    /// Computes the HMAC-SHA256 signature for an outbound bridge payload.
+    pub fn sign_payload(
+        &self,
+        timestamp_secs: i64,
+        event_id: &str,
+        payload_json: &str,
+    ) -> Result<String, BotError> {
+        self.verifier
+            .compute_signature_hex(timestamp_secs, event_id, payload_json.as_bytes())
+    }
+
+    /// Verifies signature and replay window, scrubs secrets, and clamps to `UntrustedExternal`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn verify_inbound(
+        &mut self,
+        event_id: &str,
+        platform: RelayBridgeKind,
+        bot_id: &str,
+        channel_id: &str,
+        sender_id: &str,
+        timestamp_secs: i64,
+        payload_json: &str,
+        hmac_hex: &str,
+        now_secs: i64,
+        matcher: &LinearSecretMatcher,
+    ) -> Result<VerifiedBridgeEvent, BotError> {
+        validate_ident("bot_id", bot_id, 128)?;
+        validate_ident("channel_id", channel_id, 128)?;
+        validate_ident("sender_id", sender_id, 128)?;
+        let verified = self.verifier.verify(
+            timestamp_secs,
+            event_id,
+            hmac_hex,
+            payload_json.as_bytes(),
+            now_secs,
+        )?;
+        let (redacted_payload, secrets_scrubbed) = scrub_bot_secrets(payload_json, matcher);
+        Ok(VerifiedBridgeEvent {
+            event_id: verified.nonce,
+            platform,
+            bot_id: bot_id.to_owned(),
+            channel_id: channel_id.to_owned(),
+            sender_id: sender_id.to_owned(),
+            timestamp_secs: verified.timestamp_secs,
+            redacted_payload,
+            secrets_scrubbed,
+            trust_rank: TrustRank::UntrustedExternal,
+        })
+    }
+}

@@ -26,6 +26,7 @@ srx-web.workspace = true
 srx-store.workspace = true
 srx-icons = { workspace = true, default-features = false }
 srx-sandbox = { workspace = true, default-features = false }
+srx-bots.workspace = true
 srx-tui.workspace = true
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true

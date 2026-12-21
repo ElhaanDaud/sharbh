@@ -13,7 +13,8 @@ pub mod sni;
 use thiserror::Error;
 
 pub use bridge::{
-    BRIDGE_READ_TIMEOUT, BridgeConfig, BridgeRequest, BridgeResponse, MAX_BRIDGE_CONNS,
+    BRIDGE_READ_TIMEOUT, BotBridgeEvent, BotBridgePlatform, BridgeConfig, BridgeRequest,
+    BridgeResponse, MAX_BOT_BRIDGE_QUEUE, MAX_BOT_PAYLOAD_BYTES, MAX_BRIDGE_CONNS,
     MAX_BRIDGE_FRAME_BYTES, UpstreamProxy, parse_host_port, serve_bridge,
 };
 pub use config::{MAX_ALLOWED_CLIENT_HELLO_BYTES, MAX_ALLOWED_HANDSHAKE_TIMEOUT_MS, RelayConfig};

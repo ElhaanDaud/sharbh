@@ -59,6 +59,29 @@ pub struct LocalAutomationRecord {
     pub created_ns: i64,
 }
 
+/// Persisted self-hosted bot trigger row (`bot_triggers`, `user_version = 2`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BotTriggerRecord {
+    pub trigger_id: Uuid,
+    pub bot_id: String,
+    pub source_kind: String,
+    pub filter_expr: String,
+    pub autonomy_mode: i64,
+    pub enabled: bool,
+    pub created_ns: i64,
+}
+
+/// Persisted bot `SOUL.md`/`MEMORY.md` index row (`bot_memory_index`, `user_version = 2`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BotMemoryIndexRecord {
+    pub entry_id: Uuid,
+    pub bot_id: String,
+    pub file_path: String,
+    pub trust_rank: u8,
+    pub content_sha256: [u8; 32],
+    pub updated_ns: i64,
+}
+
 /// Persisted unified `/loop` driver snapshot row (`unified_loop_runs`, `user_version = 2`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnifiedLoopRunRecord {
@@ -2996,6 +3019,234 @@ impl KernelStore {
                 output_tokens: u64::try_from(out_tok).unwrap_or(0),
                 cache_read_tokens: u64::try_from(cache_tok).unwrap_or(0),
                 estimated_usd_micros: u64::try_from(usd).unwrap_or(0),
+            });
+        }
+        Ok(out)
+    }
+
+    /// Inserts or updates one [`BotTriggerRecord`] in `bot_triggers`.
+    pub fn upsert_bot_trigger(&self, rec: &BotTriggerRecord) -> Result<(), KernelError> {
+        const MAX_FILTER_EXPR_BYTES: usize = 4096;
+        if rec.bot_id.trim().is_empty() || rec.bot_id.chars().any(char::is_control) {
+            return Err(KernelError::Storage(
+                "bot_triggers bot_id must be non-empty and free of control chars".to_owned(),
+            ));
+        }
+        if rec.filter_expr.trim().is_empty() || rec.filter_expr.chars().any(char::is_control) {
+            return Err(KernelError::Storage(
+                "bot_triggers filter_expr must be non-empty and free of control chars".to_owned(),
+            ));
+        }
+        if rec.filter_expr.len() > MAX_FILTER_EXPR_BYTES {
+            return Err(KernelError::Storage(
+                "bot_triggers filter_expr exceeds 4096 bytes".to_owned(),
+            ));
+        }
+        if !matches!(
+            rec.source_kind.as_str(),
+            "webhook" | "schedule" | "slack" | "linear" | "github"
+        ) {
+            return Err(KernelError::Storage(format!(
+                "bot_triggers source_kind '{}' is invalid",
+                rec.source_kind
+            )));
+        }
+        if !(0..=3).contains(&rec.autonomy_mode) {
+            return Err(KernelError::Storage(
+                "bot_triggers autonomy_mode out of range (0..=3)".to_owned(),
+            ));
+        }
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO bot_triggers (
+                trigger_id, bot_id, source_kind, filter_expr, autonomy_mode, enabled, created_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(trigger_id) DO UPDATE SET
+                bot_id = excluded.bot_id,
+                source_kind = excluded.source_kind,
+                filter_expr = excluded.filter_expr,
+                autonomy_mode = excluded.autonomy_mode,
+                enabled = excluded.enabled",
+            params![
+                rec.trigger_id.as_bytes().as_slice(),
+                rec.bot_id,
+                rec.source_kind,
+                rec.filter_expr,
+                rec.autonomy_mode,
+                i64::from(rec.enabled),
+                rec.created_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_bot_trigger failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists [`BotTriggerRecord`] rows ordered by creation time and trigger ID.
+    pub fn list_bot_triggers(
+        &self,
+        bot_id: Option<&str>,
+    ) -> Result<Vec<BotTriggerRecord>, KernelError> {
+        type RawRow = (Vec<u8>, String, String, String, i64, i64, i64);
+        let conn = self.lock()?;
+        let mut raw_rows: Vec<RawRow> = Vec::new();
+        let map_row = |r: &rusqlite::Row<'_>| {
+            Ok((
+                r.get::<_, Vec<u8>>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+                r.get::<_, i64>(6)?,
+            ))
+        };
+        match bot_id {
+            Some(id) => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT trigger_id, bot_id, source_kind, filter_expr, autonomy_mode,
+                                enabled, created_ns
+                         FROM bot_triggers
+                         WHERE bot_id = ?1
+                         ORDER BY created_ns ASC, trigger_id ASC",
+                    )
+                    .map_err(|e| KernelError::Storage(format!("prepare list_bot_triggers: {e}")))?;
+                let iter = stmt
+                    .query_map(params![id], map_row)
+                    .map_err(|e| KernelError::Storage(format!("query list_bot_triggers: {e}")))?;
+                for row in iter {
+                    raw_rows.push(
+                        row.map_err(|e| KernelError::Storage(format!("row bot_triggers: {e}")))?,
+                    );
+                }
+            }
+            None => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT trigger_id, bot_id, source_kind, filter_expr, autonomy_mode,
+                                enabled, created_ns
+                         FROM bot_triggers
+                         ORDER BY created_ns ASC, trigger_id ASC",
+                    )
+                    .map_err(|e| KernelError::Storage(format!("prepare list_bot_triggers: {e}")))?;
+                let iter = stmt
+                    .query_map([], map_row)
+                    .map_err(|e| KernelError::Storage(format!("query list_bot_triggers: {e}")))?;
+                for row in iter {
+                    raw_rows.push(
+                        row.map_err(|e| KernelError::Storage(format!("row bot_triggers: {e}")))?,
+                    );
+                }
+            }
+        }
+        let mut items = Vec::with_capacity(raw_rows.len());
+        for (tid, bid, source_kind, filter_expr, autonomy_mode, enabled, created_ns) in raw_rows {
+            items.push(BotTriggerRecord {
+                trigger_id: bytes_to_uuid(&tid)?,
+                bot_id: bid,
+                source_kind,
+                filter_expr,
+                autonomy_mode,
+                enabled: enabled != 0,
+                created_ns,
+            });
+        }
+        Ok(items)
+    }
+
+    /// Updates `enabled` state for one `bot_triggers` row.
+    pub fn set_bot_trigger_enabled(
+        &self,
+        trigger_id: Uuid,
+        enabled: bool,
+    ) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE bot_triggers SET enabled = ?1 WHERE trigger_id = ?2",
+            params![i64::from(enabled), trigger_id.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("set_bot_trigger_enabled failed: {e}")))
+    }
+
+    /// Inserts or updates one [`BotMemoryIndexRecord`] in `bot_memory_index`.
+    pub fn upsert_bot_memory_index(&self, rec: &BotMemoryIndexRecord) -> Result<(), KernelError> {
+        if rec.bot_id.trim().is_empty() || rec.bot_id.chars().any(char::is_control) {
+            return Err(KernelError::Storage(
+                "bot_memory_index bot_id must be non-empty and free of control chars".to_owned(),
+            ));
+        }
+        validate_rel_intent_path(&rec.file_path)?;
+        if rec.trust_rank > 4 {
+            return Err(KernelError::Storage(
+                "bot_memory_index trust_rank must be within 0..=4".to_owned(),
+            ));
+        }
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO bot_memory_index (
+                entry_id, bot_id, file_path, trust_rank, content_sha256, updated_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(entry_id) DO UPDATE SET
+                bot_id = excluded.bot_id,
+                file_path = excluded.file_path,
+                trust_rank = excluded.trust_rank,
+                content_sha256 = excluded.content_sha256,
+                updated_ns = excluded.updated_ns",
+            params![
+                rec.entry_id.as_bytes().as_slice(),
+                rec.bot_id,
+                rec.file_path,
+                i64::from(rec.trust_rank),
+                rec.content_sha256.as_slice(),
+                rec.updated_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_bot_memory_index failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists [`BotMemoryIndexRecord`] rows for `bot_id` ordered by `updated_ns, entry_id`.
+    pub fn list_bot_memory_index(
+        &self,
+        bot_id: &str,
+    ) -> Result<Vec<BotMemoryIndexRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT entry_id, bot_id, file_path, trust_rank, content_sha256, updated_ns
+                 FROM bot_memory_index
+                 WHERE bot_id = ?1
+                 ORDER BY updated_ns ASC, entry_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_bot_memory_index: {e}")))?;
+        let rows = stmt
+            .query_map(params![bot_id], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, Vec<u8>>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_bot_memory_index: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (eid, bid, file_path, rank_i64, digest_vec, updated_ns) =
+                row.map_err(|e| KernelError::Storage(format!("row bot_memory_index: {e}")))?;
+            let trust_rank = u8::try_from(rank_i64)
+                .map_err(|_| KernelError::Storage("bot_memory_index trust_rank invalid".into()))?;
+            let content_sha256: [u8; 32] = digest_vec
+                .try_into()
+                .map_err(|_| KernelError::Storage("bot_memory_index sha256 != 32 bytes".into()))?;
+            out.push(BotMemoryIndexRecord {
+                entry_id: bytes_to_uuid(&eid)?,
+                bot_id: bid,
+                file_path,
+                trust_rank,
+                content_sha256,
+                updated_ns,
             });
         }
         Ok(out)

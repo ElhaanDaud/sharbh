@@ -7555,6 +7555,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "srx-bots",
  "srx-icons",
  "srx-kernel",
  "srx-kit",
@@ -7584,6 +7585,28 @@ dependencies = [
  "srx-proto",
  "thiserror 2.0.21",
  "tokio",
+]
+
+[[package]]
+name = "srx-bots"
+version = "0.0.1"
+dependencies = [
+ "ed25519-dalek",
+ "hmac 0.12.1",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-kernel",
+ "srx-policy",
+ "srx-proto",
+ "srx-relay",
+ "srx-store",
+ "subtle",
+ "thiserror 2.0.21",
+ "tokio",
+ "toml 0.8.23",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]

@@ -1,0 +1,172 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Self-hosted pure-Rust bot runtime (`srx-bots`, `FF-034`, `FF-099..FF-104`).
+//!
+//! Provides declarative bot templates, Ed25519-signed `@mention` group rooms with
+//! monotonic taint propagation, read-only `Look Around` and zero-tool `Memory Upkeep`,
+//! secret-scrubbing importers for OpenClaw/Hermes/OpenBot, constant-time HMAC webhook
+//! verification, `srx-proxy --broker` connector isolation, opt-in iMessage `Interop`
+//! guards, and an offline `bot-eval` harness.
+
+pub mod connector;
+pub mod eval;
+pub mod importer;
+pub mod memory;
+pub mod room;
+pub mod templates;
+pub mod webhook;
+
+use std::fs::File;
+use std::io::Read;
+use std::path::Path;
+use thiserror::Error;
+
+pub use connector::{
+    AutomationDecision, AutomationTriggerGate, BrokerTokenRef, IMessageInteropConfig,
+    IMessageTransport, LocalConnectorKind, RelayBridgeCodec, RelayBridgeKind, VerifiedBridgeEvent,
+    validate_imessage_access,
+};
+pub use eval::{
+    BotEvalCase, BotEvalCaseKind, BotEvalCaseResult, BotEvalReport, BotEvalSuite,
+    MAX_EVAL_SUITE_BYTES, default_offline_eval_suite, load_eval_suite, run_offline_eval_suite,
+};
+pub use importer::{
+    ImportFormat, ImportReport, MAX_IMPORT_DEPTH, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_FILES,
+    RefusedImportFile, import_bot_dir, scrub_bot_secrets, validate_import_file,
+};
+pub use memory::{
+    BotFileOrigin, DEFAULT_UPKEEP_MAX_TOKENS, HARD_UPKEEP_MAX_TOKENS, LoadedBotDoc,
+    LookAroundReport, LookAroundRequest, MAX_MEMORY_BYTES, MAX_SOUL_BYTES, MemoryEntry,
+    MemoryUpkeepConfig, MemoryUpkeepResult, load_bot_markdown, run_look_around, run_memory_upkeep,
+    trust_rank_for_origin,
+};
+pub use room::{
+    BotIdentity, GroupRoom, MAX_ROOM_MEMBERS, MAX_ROOM_MESSAGES, MAX_ROOM_SEEN_IDS,
+    SignedRoomMessage, extract_mentions, propagate_taint_rank, sign_room_message,
+    verify_room_message,
+};
+pub use templates::{
+    BOT_TEMPLATE_COUNT, BotTemplate, BotTemplateView, builtin_templates, find_template,
+};
+pub use webhook::{
+    DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_FUTURE_SKEW_SECS, DEFAULT_MAX_SEEN_NONCES,
+    DEFAULT_REPLAY_WINDOW_SECS, VerifiedWebhook, WebhookConfig, WebhookVerifier,
+};
+
+/// Typed errors returned by `srx-bots`.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum BotError {
+    #[error("invalid bot input: {0}")]
+    InvalidInput(String),
+    #[error("signature verification failed: {0}")]
+    SignatureInvalid(String),
+    #[error("replayed webhook nonce rejected: {0}")]
+    WebhookReplayed(String),
+    #[error("webhook timestamp outside replay window: {0}")]
+    WebhookExpired(String),
+    #[error("payload exceeds {max_bytes} bytes: {actual_bytes}")]
+    PayloadTooLarge {
+        actual_bytes: usize,
+        max_bytes: usize,
+    },
+    #[error("refused forbidden import artifact '{path}': {reason}")]
+    ForbiddenImportArtifact { path: String, reason: String },
+    #[error("chat.db and Full Disk Access are forbidden: {0}")]
+    ForbiddenChatDb(String),
+    #[error("Look Around mode is read-only; tool '{0}' rejected")]
+    ReadOnlyViolation(String),
+    #[error("Memory Upkeep requires zero tools: {0}")]
+    ZeroToolUpkeepRequired(String),
+    #[error("broker token isolation violation: {0}")]
+    BrokerViolation(String),
+    #[error("automation trigger rate-limited: {0}")]
+    RateLimited(String),
+    #[error("airgap policy blocked network trigger or bridge: {0}")]
+    AirgapBlocked(String),
+    #[error("policy denied bot operation: {0}")]
+    PolicyDenied(String),
+    #[error("storage error: {0}")]
+    Storage(String),
+    #[error("io error: {0}")]
+    Io(String),
+}
+
+/// Encodes bytes as lowercase hexadecimal.
+pub(crate) fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+/// Decodes a strict hexadecimal string into raw bytes.
+pub(crate) fn hex_decode(input: &str) -> Result<Vec<u8>, BotError> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() || !trimmed.len().is_multiple_of(2) {
+        return Err(BotError::SignatureInvalid(
+            "hex string must be non-empty with even length".to_owned(),
+        ));
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    let mut idx = 0usize;
+    while idx < bytes.len() {
+        let hi = hex_nibble(bytes[idx])?;
+        let lo = hex_nibble(bytes[idx + 1])?;
+        out.push((hi << 4) | lo);
+        idx += 2;
+    }
+    Ok(out)
+}
+
+fn hex_nibble(b: u8) -> Result<u8, BotError> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err(BotError::SignatureInvalid("invalid hex digit".to_owned())),
+    }
+}
+
+/// Reads a regular, non-symlink file with a hard byte ceiling.
+pub(crate) fn read_regular_file_bounded(
+    path: &Path,
+    max_bytes: usize,
+) -> Result<Vec<u8>, BotError> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| BotError::Io(format!("stat {}: {e}", path.display())))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(BotError::InvalidInput(format!(
+            "path '{}' must be a regular non-symlink file",
+            path.display()
+        )));
+    }
+    let file =
+        File::open(path).map_err(|e| BotError::Io(format!("open {}: {e}", path.display())))?;
+    let mut buf = Vec::new();
+    let limit = (max_bytes as u64).saturating_add(1);
+    file.take(limit)
+        .read_to_end(&mut buf)
+        .map_err(|e| BotError::Io(format!("read {}: {e}", path.display())))?;
+    if buf.len() > max_bytes {
+        return Err(BotError::PayloadTooLarge {
+            actual_bytes: buf.len(),
+            max_bytes,
+        });
+    }
+    Ok(buf)
+}
+
+/// Validates a short identifier (bot ID, room ID, sender ID, nonce) against control chars and bounds.
+pub(crate) fn validate_ident(label: &str, value: &str, max_len: usize) -> Result<(), BotError> {
+    if value.trim().is_empty() || value.len() > max_len || value.chars().any(char::is_control) {
+        return Err(BotError::InvalidInput(format!(
+            "{label} must be 1..={max_len} bytes without control chars"
+        )));
+    }
+    Ok(())
+}
