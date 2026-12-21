@@ -907,3 +907,63 @@ fn uds_recv_frame_rejects_zero_and_oversized_cap() {
         Err(ProtoError::FrameTooLarge { len, .. }) if len == over
     ));
 }
+
+#[test]
+fn plan_propose_and_map_rpc_dtos_roundtrip() {
+    let req = PlanProposeRequest {
+        topic: "Implement token rotation".into(),
+        epic: Some("e-auth".into()),
+        budget_micro_usd: Some(500_000),
+        max_rounds: Some(3),
+        dry_run: true,
+        batch: None,
+    };
+    let req_bytes = postcard::to_allocvec(&req).unwrap_or_else(|e| panic!("encode req: {e}"));
+    let req_dec: PlanProposeRequest =
+        postcard::from_bytes(&req_bytes).unwrap_or_else(|e| panic!("decode req: {e}"));
+    assert_eq!(req_dec, req);
+
+    let batch = PlanProposalBatch {
+        entries: Vec::new(),
+        tainted_sources: Vec::new(),
+        bundle_blake3: ContentDigest([0xAB; 32]),
+    };
+    let resp = PlanProposeResponse {
+        run_id: [0x11; 16],
+        dry_run: true,
+        availability_hold: true,
+        valid: true,
+        conflicts: Vec::new(),
+        batch,
+    };
+    let resp_bytes = postcard::to_allocvec(&resp).unwrap_or_else(|e| panic!("encode resp: {e}"));
+    let resp_dec: PlanProposeResponse =
+        postcard::from_bytes(&resp_bytes).unwrap_or_else(|e| panic!("decode resp: {e}"));
+    assert_eq!(resp_dec, resp);
+
+    let map_req = MapRpcRequest {
+        query: "auth".into(),
+        max_depth: 3,
+    };
+    let map_req_bytes =
+        postcard::to_allocvec(&map_req).unwrap_or_else(|e| panic!("encode map req: {e}"));
+    let map_req_dec: MapRpcRequest =
+        postcard::from_bytes(&map_req_bytes).unwrap_or_else(|e| panic!("decode map req: {e}"));
+    assert_eq!(map_req_dec, map_req);
+
+    let map_resp = MapRpcResponse {
+        completeness: "Partial".into(),
+        offline_capable: true,
+        total_scanned: 4,
+        nodes: vec![MapRpcNode {
+            file_path: "src/auth.rs".into(),
+            kind: "file".into(),
+            line: 1,
+        }],
+    };
+    let map_resp_bytes =
+        postcard::to_allocvec(&map_resp).unwrap_or_else(|e| panic!("encode map resp: {e}"));
+    let map_resp_dec: MapRpcResponse =
+        postcard::from_bytes(&map_resp_bytes).unwrap_or_else(|e| panic!("decode map resp: {e}"));
+    assert_eq!(map_resp_dec, map_resp);
+}

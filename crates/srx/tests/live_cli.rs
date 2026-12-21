@@ -168,4 +168,109 @@ mod unix_cli_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[test]
+    fn live_srx_swarm_hyperplan_apply_and_map_against_srxd() {
+        let Some(srxd_bin) = find_srxd() else {
+            eprintln!("skipping live_cli swarm test: sibling srxd binary not yet built");
+            return;
+        };
+        let state_dir = temp_dir("sws");
+        let work_dir = temp_dir("sww");
+        let src_dir = work_dir.join("src");
+        std::fs::create_dir_all(&src_dir).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+        std::fs::write(src_dir.join("auth.rs"), b"pub fn verify() {}\n")
+            .unwrap_or_else(|e| panic!("write auth.rs: {e}"));
+
+        let state_str = state_dir.to_string_lossy().into_owned();
+        let work_str = work_dir.to_string_lossy().into_owned();
+
+        let mut child = Command::new(&srxd_bin)
+            .args(["--state-dir", &state_str, "--workspace", &work_str])
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn srxd: {e}"));
+
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && !sock.exists() {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(sock.exists(), "srxd did not bind client.sock");
+
+        // 1. Live hyperplan propose (read-only).
+        let prop_out = run_srx(&[
+            "hyperplan",
+            "--state-dir",
+            &state_str,
+            "--json",
+            "--epic",
+            "e-auth",
+            "Implement token rotation",
+        ]);
+        assert!(
+            prop_out.status.success(),
+            "hyperplan propose failed: {}",
+            String::from_utf8_lossy(&prop_out.stderr)
+        );
+        let prop_json: serde_json::Value =
+            serde_json::from_slice(&prop_out.stdout).unwrap_or_else(|e| panic!("prop json: {e}"));
+        assert_eq!(prop_json["valid"], true);
+        assert_eq!(prop_json["availability_hold"], true);
+        assert!(!work_dir.join("plan/tasks").exists());
+
+        // 2. Live hyperplan apply writes plan/tasks/*.md and plan/README.md.
+        let apply_out = run_srx(&[
+            "hyperplan",
+            "--state-dir",
+            &state_str,
+            "--apply",
+            "--json",
+            "Implement token rotation",
+        ]);
+        assert!(
+            apply_out.status.success(),
+            "hyperplan apply failed: {}",
+            String::from_utf8_lossy(&apply_out.stderr)
+        );
+        let apply_json: serde_json::Value =
+            serde_json::from_slice(&apply_out.stdout).unwrap_or_else(|e| panic!("apply json: {e}"));
+        assert_eq!(apply_json["apply"]["Applied"]["applied_count"], 1);
+
+        // 3. srx plan check validates the applied task and README cleanly.
+        let check_out = run_srx(&["plan", "check", "--repo", &work_str, "--json"]);
+        assert!(
+            check_out.status.success(),
+            "plan check failed: {}\n{}",
+            String::from_utf8_lossy(&check_out.stdout),
+            String::from_utf8_lossy(&check_out.stderr)
+        );
+        let check_json: serde_json::Value =
+            serde_json::from_slice(&check_out.stdout).unwrap_or_else(|e| panic!("check json: {e}"));
+        assert_eq!(check_json["ok"], true);
+        assert_eq!(check_json["item_count"], 1);
+
+        // 4. Live offline map finds src/auth.rs.
+        let map_out = run_srx(&["map", "--state-dir", &state_str, "--json", "auth"]);
+        assert!(
+            map_out.status.success(),
+            "map failed: {}",
+            String::from_utf8_lossy(&map_out.stderr)
+        );
+        let map_json: serde_json::Value =
+            serde_json::from_slice(&map_out.stdout).unwrap_or_else(|e| panic!("map json: {e}"));
+        assert_eq!(map_json["completeness"], "Partial");
+        assert_eq!(map_json["offline_capable"], true);
+        assert!(
+            map_json["nodes"]
+                .as_array()
+                .is_some_and(|arr| arr.iter().any(|n| n["file_path"] == "src/auth.rs"))
+        );
+
+        let stop_out = run_srx(&["daemon", "stop", "--state-dir", &state_str, "--json"]);
+        assert!(stop_out.status.success());
+
+        let _ = child.wait();
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

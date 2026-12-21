@@ -690,4 +690,178 @@ mod unix_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn live_uds_plan_propose_apply_taint_gate_and_offline_map() {
+        use srx_proto::{
+            ContentDigest, MapRpcRequest, MapRpcResponse, PlanProposalApplyRequest,
+            PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest, PlanProposeResponse,
+            rpc_kind,
+        };
+
+        let state_dir = temp_dir("sws");
+        let work_dir = temp_dir("sww");
+        let src_dir = work_dir.join("src");
+        std::fs::create_dir_all(&src_dir).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+        std::fs::write(src_dir.join("auth.rs"), b"pub fn verify() {}\n")
+            .unwrap_or_else(|e| panic!("write auth.rs: {e}"));
+
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let client_sock_t = client_sock.clone();
+        let admin_sock_t = admin_sock.clone();
+        let work_dir_t = work_dir.clone();
+        let rt_t = Arc::clone(&rt);
+        tokio::task::spawn_blocking(move || {
+            let mut client = LocalRpcClient::connect(&client_sock_t, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+            let rows_before = rt_t
+                .verify_audit_chain()
+                .unwrap_or_else(|e| panic!("audit before: {e}"));
+
+            // 1. PLAN_PROPOSE succeeds read-only with availability_hold = true under AirgapLocal.
+            let prop_bytes = client
+                .call_raw(
+                    rpc_kind::PLAN_PROPOSE,
+                    serde_json::to_vec(&PlanProposeRequest {
+                        topic: "Implement token rotation".to_owned(),
+                        epic: Some("e-auth".to_owned()),
+                        budget_micro_usd: Some(500_000),
+                        max_rounds: Some(3),
+                        dry_run: false,
+                        batch: None,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("PLAN_PROPOSE: {e}"));
+            let prop: PlanProposeResponse =
+                serde_json::from_slice(&prop_bytes).unwrap_or_else(|e| panic!("prop json: {e}"));
+            assert!(prop.valid, "conflicts: {:?}", prop.conflicts);
+            assert!(prop.availability_hold);
+            assert!(!work_dir_t.join("plan/tasks").exists());
+
+            // 2. PLAN_PROPOSE_APPLY rejects stale bundle_blake3.
+            let mut stale_batch = prop.batch.clone();
+            stale_batch.bundle_blake3 = ContentDigest([0x99; 32]);
+            let stale_bytes = client
+                .call_raw(
+                    rpc_kind::PLAN_PROPOSE_APPLY,
+                    serde_json::to_vec(&PlanProposalApplyRequest {
+                        batch: stale_batch,
+                        declassification: None,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("stale apply: {e}"));
+            let stale_resp: PlanProposalApplyResponse =
+                serde_json::from_slice(&stale_bytes).unwrap_or_else(|e| panic!("stale json: {e}"));
+            match stale_resp {
+                PlanProposalApplyResponse::Conflict { conflicts } => {
+                    assert!(conflicts.iter().any(|c| c.code == "PLAN_STALE_BUNDLE"));
+                }
+                other => panic!("expected Conflict, got {other:?}"),
+            }
+
+            // 3. PLAN_PROPOSE_APPLY rejects tainted_sources without DeclassificationReceipt.
+            let tainted_batch = PlanProposalBatch {
+                tainted_sources: vec![ContentDigest([0xCC; 32])],
+                ..prop.batch.clone()
+            };
+            let taint_bytes = client
+                .call_raw(
+                    rpc_kind::PLAN_PROPOSE_APPLY,
+                    serde_json::to_vec(&PlanProposalApplyRequest {
+                        batch: tainted_batch,
+                        declassification: None,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("taint apply: {e}"));
+            let taint_resp: PlanProposalApplyResponse =
+                serde_json::from_slice(&taint_bytes).unwrap_or_else(|e| panic!("taint json: {e}"));
+            match taint_resp {
+                PlanProposalApplyResponse::Conflict { conflicts } => {
+                    assert!(
+                        conflicts
+                            .iter()
+                            .any(|c| c.code == "PLAN_DECLASSIFICATION_REQUIRED")
+                    );
+                }
+                other => panic!("expected Conflict, got {other:?}"),
+            }
+            assert!(!work_dir_t.join("plan/tasks").exists());
+
+            // 4. Clean batch applies atomically, writes task + README.md, and appends audit chain.
+            let apply_bytes = client
+                .call_raw(
+                    rpc_kind::PLAN_PROPOSE_APPLY,
+                    serde_json::to_vec(&PlanProposalApplyRequest {
+                        batch: prop.batch.clone(),
+                        declassification: None,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("clean apply: {e}"));
+            let apply_resp: PlanProposalApplyResponse =
+                serde_json::from_slice(&apply_bytes).unwrap_or_else(|e| panic!("apply json: {e}"));
+            assert_eq!(
+                apply_resp,
+                PlanProposalApplyResponse::Applied {
+                    applied_count: 1,
+                    bundle_blake3: prop.batch.bundle_blake3,
+                }
+            );
+            assert!(work_dir_t.join("plan/README.md").is_file());
+            let rows_after = rt_t
+                .verify_audit_chain()
+                .unwrap_or_else(|e| panic!("audit after: {e}"));
+            assert!(rows_after > rows_before);
+
+            // 5. Offline /map returns Partial and finds src/auth.rs.
+            let map_bytes = client
+                .call_raw(
+                    rpc_kind::INDEX_RANGE_START,
+                    serde_json::to_vec(&MapRpcRequest {
+                        query: "auth".to_owned(),
+                        max_depth: 4,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("map rpc: {e}"));
+            let map_resp: MapRpcResponse =
+                serde_json::from_slice(&map_bytes).unwrap_or_else(|e| panic!("map json: {e}"));
+            assert_eq!(map_resp.completeness, "Partial");
+            assert!(map_resp.offline_capable);
+            assert!(map_resp.nodes.iter().any(|n| n.file_path == "src/auth.rs"));
+
+            let mut admin = LocalRpcClient::connect(&admin_sock_t, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("join blocking: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

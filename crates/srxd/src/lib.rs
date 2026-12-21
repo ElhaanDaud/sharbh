@@ -12,17 +12,20 @@ use pty_mgr::LivePtyManager;
 use serde::{Deserialize, Serialize};
 use srx_kernel::{
     AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ConfigResolver,
-    DefaultConfigResolver, DefaultPlanEngine, OutboxRelay, OutboxSeq, PlanEngine, SecurityAxes,
-    to_jcs,
+    DefaultConfigResolver, DefaultPlanEngine, MAX_TITLE_BYTES, OutboxRelay, OutboxSeq, PlanEngine,
+    SecurityAxes, build_plan_edges, is_valid_plan_key, sync_readme_guarded_blocks, to_jcs,
 };
 use srx_policy::{CedarPolicyEngine, PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict};
 use srx_proto::{
     ApprovalDecideReq, AutonomyMode, ClientHello, EgressTier, GateCreateReq, GateListReq,
-    GateResolveReq, HandshakeAuth, MailboxCheckReq, MailboxSendReq, PairCreateReq, PairRevokeReq,
-    PlanItemSummary, ProtoVersion, Ready, RpcEnvelope, RunCreateReq, SandboxTier, ServerHello,
-    SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
-    SocketPlane, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkerDoneReq, WorkerStartReq,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq, WorktreeStatusReq,
+    GateResolveReq, HandshakeAuth, MailboxCheckReq, MailboxSendReq, MapRpcNode, MapRpcRequest,
+    MapRpcResponse, PairCreateReq, PairRevokeReq, PlanItemId, PlanItemSummary, PlanKind, PlanOp,
+    PlanPriority, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch,
+    PlanProposalConflict, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse, ProtoVersion,
+    Ready, RpcEnvelope, RunCreateReq, SandboxTier, ServerHello, SessionId, SessionKillReq,
+    SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq,
+    TaskListReq, TaskUpdateReq, WorkerDoneReq, WorkerStartReq, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeRemoveReq, WorktreeStatusReq, rpc_kind,
 };
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
@@ -469,10 +472,374 @@ impl DaemonRuntime {
                 self.orch.pair_revoke(&req)?;
                 Ok((b"{\"revoked\":true}".to_vec(), false))
             }
+            rpc_kind::PLAN_PROPOSE => {
+                let req: PlanProposeRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plan_propose(&req)?)
+            }
+            rpc_kind::PLAN_PROPOSE_APPLY => {
+                let req: PlanProposalApplyRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plan_propose_apply(&req)?)
+            }
+            rpc_kind::INDEX_RANGE_START => {
+                let req: MapRpcRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_map_query(&req)?)
+            }
             other => Err(DaemonError::BadRequest(format!(
                 "unknown RPC kind {other:#06x}"
             ))),
         }
+    }
+
+    /// Handles `rpc_kind::PLAN_PROPOSE` (`0x0133`) without writing any files under `plan/`.
+    pub fn handle_plan_propose(
+        &self,
+        req: &PlanProposeRequest,
+    ) -> Result<PlanProposeResponse, DaemonError> {
+        let existing = load_confined_plan_items(&self.config.workspace_root)?;
+        let batch = match &req.batch {
+            Some(b) => b.clone(),
+            None => build_single_task_proposal(req)?,
+        };
+        let engine = DefaultPlanEngine;
+        let (valid, conflicts) =
+            match engine.validate_proposal_batch(&batch, &existing, &BTreeMap::new()) {
+                Ok(()) => (true, Vec::new()),
+                Err(list) => (false, list),
+            };
+        let availability_hold = self.axes.egress == EgressTier::AirgapLocal;
+        let run_id = uuid::Uuid::now_v7();
+        let now_ns = SystemClock.now_ns();
+
+        if !req.dry_run {
+            let kernel = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+            kernel
+                .pin_cas_owner(batch.bundle_blake3, "hyperplan_run", run_id, now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            drop(kernel);
+
+            let payload_jcs = to_jcs(&serde_json::json!({
+                "event": "plan_propose",
+                "valid": valid,
+                "availability_hold": availability_hold,
+            }))
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+            let ext_jcs = to_jcs(&serde_json::json!({
+                "run_id": run_id.to_string(),
+                "dry_run": req.dry_run,
+                "valid": valid,
+                "availability_hold": availability_hold,
+            }))
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+            let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+            let entry = AuditOutboxEntry {
+                outbox_seq: OutboxSeq(seq),
+                event_id: uuid::Uuid::now_v7(),
+                category: AuditCategory::PolicyDecision,
+                actor: "srxd:hyperplan".to_owned(),
+                payload_jcs,
+                created_ns: now_ns,
+            };
+            let audit = self
+                .audit_db
+                .lock()
+                .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+            audit
+                .append_event_with_ext(&entry, &ext_jcs)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+        }
+
+        Ok(PlanProposeResponse {
+            run_id: *run_id.as_bytes(),
+            dry_run: req.dry_run,
+            availability_hold,
+            valid,
+            conflicts,
+            batch,
+        })
+    }
+
+    /// Handles `rpc_kind::PLAN_PROPOSE_APPLY` (`0x0137`) atomically under `plan/.plan.lock`.
+    pub fn handle_plan_propose_apply(
+        &self,
+        req: &PlanProposalApplyRequest,
+    ) -> Result<PlanProposalApplyResponse, DaemonError> {
+        if !req.batch.tainted_sources.is_empty() && req.declassification.is_none() {
+            return Ok(PlanProposalApplyResponse::Conflict {
+                conflicts: vec![PlanProposalConflict {
+                    entry_index: 0,
+                    key_or_path: "tainted_sources".to_owned(),
+                    code: "PLAN_DECLASSIFICATION_REQUIRED".to_owned(),
+                    message: "DeclassificationReceipt required for tainted_sources.".to_owned(),
+                }],
+            });
+        }
+
+        let plan_dir = self.config.workspace_root.join("plan");
+        let tasks_dir = plan_dir.join("tasks");
+        reject_symlink_path(&plan_dir)?;
+        reject_symlink_path(&tasks_dir)?;
+
+        // Pre-validate before creating plan/tasks so rejected batches leave zero disk artifacts.
+        let engine = DefaultPlanEngine;
+        let pre_existing = load_confined_plan_items(&self.config.workspace_root)?;
+        if let Err(conflicts) =
+            engine.validate_proposal_batch(&req.batch, &pre_existing, &BTreeMap::new())
+        {
+            return Ok(PlanProposalApplyResponse::Conflict { conflicts });
+        }
+
+        std::fs::create_dir_all(&tasks_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+
+        let lock_path = plan_dir.join(".plan.lock");
+        reject_symlink_path(&lock_path)?;
+        let lock = AdvisoryFileLock::new();
+        let locked = lock
+            .try_lock_exclusive(&lock_path.to_string_lossy())
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        if !locked {
+            return Ok(PlanProposalApplyResponse::Conflict {
+                conflicts: vec![PlanProposalConflict {
+                    entry_index: 0,
+                    key_or_path: "plan/.plan.lock".to_owned(),
+                    code: "PLAN_LOCK_BUSY".to_owned(),
+                    message: "plan/.plan.lock is currently held.".to_owned(),
+                }],
+            });
+        }
+
+        let existing = load_confined_plan_items(&self.config.workspace_root)?;
+        if let Err(conflicts) =
+            engine.validate_proposal_batch(&req.batch, &existing, &BTreeMap::new())
+        {
+            return Ok(PlanProposalApplyResponse::Conflict { conflicts });
+        }
+
+        let by_id: BTreeMap<PlanItemId, &PlanItemSummary> =
+            existing.iter().map(|item| (item.id, item)).collect();
+        let mut applied_count: u32 = 0;
+
+        for (idx, entry) in req.batch.entries.iter().enumerate() {
+            let entry_index = idx as u32;
+            match &entry.op {
+                PlanOp::CreateTask {
+                    id,
+                    key,
+                    kind,
+                    title,
+                    priority,
+                    epic,
+                    depends_on,
+                    labels,
+                    ..
+                } => {
+                    let dest = tasks_dir.join(format!("{key}.md"));
+                    if std::fs::symlink_metadata(&dest).is_ok() {
+                        return Ok(PlanProposalApplyResponse::Conflict {
+                            conflicts: vec![PlanProposalConflict {
+                                entry_index,
+                                key_or_path: key.clone(),
+                                code: "PLAN_DUPLICATE_KEY".to_owned(),
+                                message: format!("Task file `{key}.md` already exists."),
+                            }],
+                        });
+                    }
+                    let doc = render_task_markdown(
+                        *id,
+                        key,
+                        *kind,
+                        title,
+                        priority.unwrap_or(PlanPriority::P2),
+                        epic.as_deref(),
+                        depends_on,
+                        labels,
+                    );
+                    atomic_write_bytes(&dest, doc.as_bytes())?;
+                    applied_count = applied_count.saturating_add(1);
+                }
+                PlanOp::SetScalarField { id, .. }
+                | PlanOp::AddDep { id, .. }
+                | PlanOp::RemoveDep { id, .. } => {
+                    let Some(target) = by_id.get(id) else {
+                        return Ok(PlanProposalApplyResponse::Conflict {
+                            conflicts: vec![PlanProposalConflict {
+                                entry_index,
+                                key_or_path: uuid::Uuid::from_bytes(id.0).to_string(),
+                                code: "PLAN_TARGET_MISSING".to_owned(),
+                                message: "Target task does not exist.".to_owned(),
+                            }],
+                        });
+                    };
+                    let Some(expected) = entry.expected_blake3 else {
+                        return Ok(PlanProposalApplyResponse::Conflict {
+                            conflicts: vec![PlanProposalConflict {
+                                entry_index,
+                                key_or_path: target.key.clone(),
+                                code: "PLAN_EXPECTED_DIGEST_REQUIRED".to_owned(),
+                                message: "expected_blake3 is required for mutating existing tasks."
+                                    .to_owned(),
+                            }],
+                        });
+                    };
+                    let root = ConfinedDir::open(&self.config.workspace_root)
+                        .map_err(|e| DaemonError::Io(e.to_string()))?;
+                    let rel = format!("plan/tasks/{}.md", target.key);
+                    let raw = NativeFs
+                        .read_capped_under(&root, &rel, 256 * 1024)
+                        .map_err(|e| DaemonError::Io(e.to_string()))?;
+                    let patched = match engine.apply_plan_op(&raw, expected, &entry.op) {
+                        Ok(bytes) => bytes,
+                        Err(e) => {
+                            return Ok(PlanProposalApplyResponse::Conflict {
+                                conflicts: vec![PlanProposalConflict {
+                                    entry_index,
+                                    key_or_path: target.key.clone(),
+                                    code: "PLAN_APPLY_CONFLICT".to_owned(),
+                                    message: e.to_string(),
+                                }],
+                            });
+                        }
+                    };
+                    let dest = tasks_dir.join(format!("{}.md", target.key));
+                    atomic_write_bytes(&dest, &patched)?;
+                    applied_count = applied_count.saturating_add(1);
+                }
+                PlanOp::PatchBody { id, .. } => {
+                    return Ok(PlanProposalApplyResponse::Conflict {
+                        conflicts: vec![PlanProposalConflict {
+                            entry_index,
+                            key_or_path: uuid::Uuid::from_bytes(id.0).to_string(),
+                            code: "PLAN_UNSUPPORTED_OP".to_owned(),
+                            message: "PatchBody is not supported by PLAN_PROPOSE_APPLY.".to_owned(),
+                        }],
+                    });
+                }
+            }
+        }
+
+        let updated_items = load_confined_plan_items(&self.config.workspace_root)?;
+        let edges = build_plan_edges(&updated_items);
+        let readme_path = plan_dir.join("README.md");
+        reject_symlink_path(&readme_path)?;
+        let existing_readme = if readme_path.is_file() {
+            Some(
+                std::fs::read_to_string(&readme_path)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?,
+            )
+        } else {
+            None
+        };
+        let synced = sync_readme_guarded_blocks(existing_readme.as_deref(), &updated_items, &edges)
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        atomic_write_bytes(&readme_path, synced.as_bytes())?;
+
+        let now_ns = SystemClock.now_ns();
+        let bundle_hex = digest_hex(&req.batch.bundle_blake3.0);
+        let payload_jcs = to_jcs(&serde_json::json!({
+            "event": "plan_propose_apply",
+            "applied_count": applied_count,
+        }))
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let ext_jcs = to_jcs(&serde_json::json!({
+            "bundle_blake3": bundle_hex,
+            "applied_count": applied_count,
+        }))
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(seq),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::TaskLifecycle,
+            actor: "srxd:hyperplan".to_owned(),
+            payload_jcs,
+            created_ns: now_ns,
+        };
+        let audit = self
+            .audit_db
+            .lock()
+            .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+        audit
+            .append_event_with_ext(&entry, &ext_jcs)
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+
+        Ok(PlanProposalApplyResponse::Applied {
+            applied_count,
+            bundle_blake3: req.batch.bundle_blake3,
+        })
+    }
+
+    /// Handles offline `/map` queries (`rpc_kind::INDEX_RANGE_START`) without network egress.
+    pub fn handle_map_query(&self, req: &MapRpcRequest) -> Result<MapRpcResponse, DaemonError> {
+        const MAX_SCAN_FILES: usize = 512;
+        const MAX_MAP_NODES: usize = 64;
+        let max_depth = if req.max_depth == 0 {
+            4usize
+        } else {
+            usize::from(req.max_depth.clamp(1, 8))
+        };
+        let needle = req.query.trim().to_ascii_lowercase();
+        let mut stack: Vec<(PathBuf, usize)> = vec![(self.config.workspace_root.clone(), 0)];
+        let mut total_scanned: u32 = 0;
+        let mut matched: Vec<String> = Vec::new();
+
+        while let Some((dir, depth)) = stack.pop() {
+            if total_scanned as usize >= MAX_SCAN_FILES {
+                break;
+            }
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                if total_scanned as usize >= MAX_SCAN_FILES {
+                    break;
+                }
+                let path = entry.path();
+                let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                    continue;
+                };
+                if meta.file_type().is_symlink() {
+                    continue;
+                }
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if meta.file_type().is_dir() {
+                    if matches!(name.as_str(), ".git" | "target" | "node_modules") {
+                        continue;
+                    }
+                    if depth + 1 < max_depth {
+                        stack.push((path, depth + 1));
+                    }
+                } else if meta.file_type().is_file() {
+                    total_scanned = total_scanned.saturating_add(1);
+                    let Ok(rel) = path.strip_prefix(&self.config.workspace_root) else {
+                        continue;
+                    };
+                    let rel_str = rel.to_string_lossy().replace('\\', "/");
+                    if needle.is_empty() || rel_str.to_ascii_lowercase().contains(&needle) {
+                        matched.push(rel_str);
+                    }
+                }
+            }
+        }
+
+        matched.sort();
+        matched.truncate(MAX_MAP_NODES);
+        let nodes = matched
+            .into_iter()
+            .map(|file_path| MapRpcNode {
+                file_path,
+                kind: "file".to_owned(),
+                line: 1,
+            })
+            .collect();
+
+        Ok(MapRpcResponse {
+            completeness: "Partial".to_owned(),
+            offline_capable: true,
+            total_scanned,
+            nodes,
+        })
     }
 
     /// Evaluates one `PolicyRequest` and appends an immutable row to `srx-audit.db`.
@@ -620,4 +987,182 @@ fn decode_json<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, DaemonEr
 fn encode_json<T: Serialize>(value: &T) -> Result<(Vec<u8>, bool), DaemonError> {
     let bytes = serde_json::to_vec(value).map_err(|e| DaemonError::Io(e.to_string()))?;
     Ok((bytes, false))
+}
+
+fn reject_symlink_path(path: &Path) -> Result<(), DaemonError> {
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(DaemonError::Io(format!(
+            "refusing symlink path {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+fn atomic_write_bytes(dest: &Path, bytes: &[u8]) -> Result<(), DaemonError> {
+    reject_symlink_path(dest)?;
+    let parent = dest
+        .parent()
+        .ok_or_else(|| DaemonError::Io("destination missing parent directory".to_owned()))?;
+    let tmp = parent.join(format!(".tmp-{}", uuid::Uuid::now_v7()));
+    std::fs::write(&tmp, bytes).map_err(|e| DaemonError::Io(e.to_string()))?;
+    if let Err(err) = std::fs::rename(&tmp, dest) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(DaemonError::Io(err.to_string()));
+    }
+    Ok(())
+}
+
+fn derive_plan_key(topic: &str) -> String {
+    let mut slug = String::new();
+    let mut last_dash = false;
+    for ch in topic.chars() {
+        let lower = ch.to_ascii_lowercase();
+        if lower.is_ascii_alphanumeric() {
+            slug.push(lower);
+            last_dash = false;
+        } else if !last_dash && !slug.is_empty() {
+            slug.push('-');
+            last_dash = true;
+        }
+        if slug.len() >= 22 {
+            break;
+        }
+    }
+    let trimmed = slug.trim_matches('-');
+    let candidate = if trimmed.is_empty() {
+        "t-proposal".to_owned()
+    } else {
+        format!("t-{trimmed}")
+    };
+    if is_valid_plan_key(&candidate) {
+        candidate
+    } else {
+        "t-proposal".to_owned()
+    }
+}
+
+fn build_single_task_proposal(req: &PlanProposeRequest) -> Result<PlanProposalBatch, DaemonError> {
+    let key = derive_plan_key(&req.topic);
+    let trimmed_title = req.topic.trim();
+    let raw_title = if trimmed_title.is_empty() {
+        "Hyperplan proposal"
+    } else {
+        trimmed_title
+    };
+    let mut title = String::new();
+    for ch in raw_title.chars() {
+        if title.len() + ch.len_utf8() > MAX_TITLE_BYTES {
+            break;
+        }
+        title.push(ch);
+    }
+    let epic = req
+        .epic
+        .as_deref()
+        .filter(|ep| is_valid_plan_key(ep))
+        .map(str::to_owned);
+    let id = PlanItemId(*uuid::Uuid::now_v7().as_bytes());
+    let entries = vec![PlanProposalEntry {
+        expected_blake3: None,
+        op: PlanOp::CreateTask {
+            id,
+            key,
+            kind: PlanKind::Task,
+            title,
+            priority: Some(PlanPriority::P2),
+            epic,
+            depends_on: Vec::new(),
+            labels: vec!["hyperplan".to_owned()],
+            body_cas: None,
+        },
+    }];
+    let tainted_sources = Vec::new();
+    let bundle_blake3 = DefaultPlanEngine::compute_bundle_blake3(&entries, &tainted_sources)
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    Ok(PlanProposalBatch {
+        entries,
+        tainted_sources,
+        bundle_blake3,
+    })
+}
+
+fn toml_basic_string(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push('"');
+    for ch in raw.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push(' '),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_task_markdown(
+    id: PlanItemId,
+    key: &str,
+    kind: PlanKind,
+    title: &str,
+    priority: PlanPriority,
+    epic: Option<&str>,
+    depends_on: &[String],
+    labels: &[String],
+) -> String {
+    let kind_str = match kind {
+        PlanKind::Epic => "epic",
+        PlanKind::Task => "task",
+        PlanKind::Bug => "bug",
+        PlanKind::Chore => "chore",
+    };
+    let prio_str = match priority {
+        PlanPriority::P0 => "p0",
+        PlanPriority::P1 => "p1",
+        PlanPriority::P2 => "p2",
+        PlanPriority::P3 => "p3",
+    };
+    let deps_list = depends_on
+        .iter()
+        .map(|d| toml_basic_string(d))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let labels_list = labels
+        .iter()
+        .map(|l| toml_basic_string(l))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut out = format!(
+        "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = {}\nkey = {}\nkind = {}\ntitle = {}\nstatus = \"todo\"\npriority = {}\n",
+        toml_basic_string(&uuid::Uuid::from_bytes(id.0).to_string()),
+        toml_basic_string(key),
+        toml_basic_string(kind_str),
+        toml_basic_string(title),
+        toml_basic_string(prio_str),
+    );
+    if let Some(ep) = epic {
+        out.push_str(&format!("epic = {}\n", toml_basic_string(ep)));
+    }
+    out.push_str(&format!(
+        "depends_on = [{deps_list}]\nlabels = [{labels_list}]\n```\n\n# {title}\n"
+    ));
+    out
+}
+
+fn digest_hex(bytes: &[u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
 }

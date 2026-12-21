@@ -156,6 +156,10 @@ enum Commands {
     /// Run a read-only two-stage blind hyperplan over IPC (zero srx-agent linkage).
     Hyperplan {
         #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        apply: bool,
+        #[arg(long)]
         dry_run: bool,
         #[arg(long)]
         json: bool,
@@ -170,6 +174,8 @@ enum Commands {
     /// Run a read-only brainstorm sweep over IPC (zero srx-agent linkage).
     Brainstorm {
         #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
         dry_run: bool,
         #[arg(long)]
         json: bool,
@@ -183,6 +189,8 @@ enum Commands {
     },
     /// Query the offline code map over IPC (0x0800..=0x08FF).
     Map {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
         #[arg(long)]
         dry_run: bool,
         #[arg(long)]
@@ -532,6 +540,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         }
         Commands::Theme { action } => cmd_theme(action, &theme_ctx),
         Commands::Hyperplan {
+            state_dir,
+            apply,
             dry_run,
             json,
             epic,
@@ -540,6 +550,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             topic,
         } => cmd_swarm_slash(
             "/hyperplan",
+            state_dir,
+            apply,
             dry_run,
             json,
             epic,
@@ -548,6 +560,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             &topic,
         ),
         Commands::Brainstorm {
+            state_dir,
             dry_run,
             json,
             epic,
@@ -556,6 +569,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             topic,
         } => cmd_swarm_slash(
             "/brainstorm",
+            state_dir,
+            false,
             dry_run,
             json,
             epic,
@@ -564,18 +579,24 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             &topic,
         ),
         Commands::Map {
+            state_dir,
             dry_run,
             json,
             epic,
             budget,
             max_rounds,
             topic,
-        } => cmd_swarm_slash("/map", dry_run, json, epic, budget, max_rounds, &topic),
+        } => cmd_swarm_slash(
+            "/map", state_dir, false, dry_run, json, epic, budget, max_rounds, &topic,
+        ),
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn cmd_swarm_slash(
     slash: &str,
+    state_dir: Option<PathBuf>,
+    apply: bool,
     dry_run: bool,
     json: bool,
     epic: Option<String>,
@@ -590,7 +611,7 @@ fn cmd_swarm_slash(
     if json {
         parts.push("--json".to_owned());
     }
-    if let Some(ep) = epic {
+    if let Some(ref ep) = epic {
         parts.push(format!("--epic={ep}"));
     }
     if let Some(b) = budget {
@@ -604,6 +625,95 @@ fn cmd_swarm_slash(
     let env = srx_kit::parse_swarm_slash_command(&line, None)
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("unsupported swarm command `{slash}`"))?;
+
+    if let Some(dir) = state_dir {
+        if slash == "/map" {
+            let req = srx_proto::MapRpcRequest {
+                query: env.args.topic.clone(),
+                max_depth: 4,
+            };
+            let resp: srx_proto::MapRpcResponse = client::rpc_call(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::INDEX_RANGE_START,
+                &req,
+            )?;
+            if json {
+                let out = serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?;
+                println!("{out}");
+            } else {
+                println!(
+                    "Map ({}, offline_capable={}, scanned={}): {} node(s)",
+                    resp.completeness,
+                    resp.offline_capable,
+                    resp.total_scanned,
+                    resp.nodes.len()
+                );
+                for node in &resp.nodes {
+                    println!("  - {} ({})", node.file_path, node.kind);
+                }
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
+
+        let propose_req = srx_proto::PlanProposeRequest {
+            topic: env.args.topic.clone(),
+            epic: env.args.epic.clone(),
+            budget_micro_usd: env.args.budget_micro_usd,
+            max_rounds: env.args.max_rounds,
+            dry_run: env.args.dry_run,
+            batch: None,
+        };
+        let propose_resp: srx_proto::PlanProposeResponse = client::rpc_call(
+            &dir,
+            srx_proto::SocketPlane::Client,
+            srx_proto::rpc_kind::PLAN_PROPOSE,
+            &propose_req,
+        )?;
+        if apply && !dry_run {
+            if !propose_resp.valid {
+                return Err(format!(
+                    "proposal failed validation with {} conflict(s)",
+                    propose_resp.conflicts.len()
+                ));
+            }
+            let apply_req = srx_proto::PlanProposalApplyRequest {
+                batch: propose_resp.batch.clone(),
+                declassification: None,
+            };
+            let apply_resp: srx_proto::PlanProposalApplyResponse = client::rpc_call(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::PLAN_PROPOSE_APPLY,
+                &apply_req,
+            )?;
+            if json {
+                let out = serde_json::to_string_pretty(&serde_json::json!({
+                    "proposal": propose_resp,
+                    "apply": apply_resp,
+                }))
+                .map_err(|e| e.to_string())?;
+                println!("{out}");
+            } else {
+                println!("Applied proposal: {apply_resp:?}");
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
+        if json {
+            let out = serde_json::to_string_pretty(&propose_resp).map_err(|e| e.to_string())?;
+            println!("{out}");
+        } else {
+            println!(
+                "Proposal valid={} dry_run={} availability_hold={} entries={}",
+                propose_resp.valid,
+                propose_resp.dry_run,
+                propose_resp.availability_hold,
+                propose_resp.batch.entries.len()
+            );
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
     if json {
         let out = serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?;
         println!("{out}");

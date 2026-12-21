@@ -246,3 +246,60 @@ pub enum PlanProposalApplyResponse {
         conflicts: Vec<PlanProposalConflict>,
     },
 }
+
+/// Live RPC request for `rpc_kind::PLAN_PROPOSE` (`0x0133`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanProposeRequest {
+    pub topic: String,
+    #[serde(default)]
+    pub epic: Option<String>,
+    #[serde(default)]
+    pub budget_micro_usd: Option<u64>,
+    #[serde(default)]
+    pub max_rounds: Option<u32>,
+    #[serde(default)]
+    pub dry_run: bool,
+    #[serde(default)]
+    pub batch: Option<PlanProposalBatch>,
+}
+
+/// Live RPC response for `rpc_kind::PLAN_PROPOSE` (`0x0133`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanProposeResponse {
+    pub run_id: [u8; 16],
+    pub dry_run: bool,
+    pub availability_hold: bool,
+    pub valid: bool,
+    pub conflicts: Vec<PlanProposalConflict>,
+    pub batch: PlanProposalBatch,
+}
+
+/// Live RPC request for offline workspace `/map` queries (`rpc_kind::INDEX_RANGE_START`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapRpcRequest {
+    pub query: String,
+    #[serde(default)]
+    pub max_depth: u8,
+}
+
+/// One file node returned by offline `/map` over IPC.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapRpcNode {
+    pub file_path: String,
+    pub kind: String,
+    pub line: u32,
+}
+
+/// Live RPC response for offline workspace `/map` queries (`rpc_kind::INDEX_RANGE_START`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MapRpcResponse {
+    pub completeness: String,
+    pub offline_capable: bool,
+    pub total_scanned: u32,
+    pub nodes: Vec<MapRpcNode>,
+}
