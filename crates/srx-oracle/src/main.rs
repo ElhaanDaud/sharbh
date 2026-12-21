@@ -1,24 +1,27 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-//! `srx-oracle` isolated holdout CLI supporting `hash`, `init-budget`, `eval`, `status`, and `--self-test`.
+//! `srx-oracle` isolated holdout CLI supporting `hash`, `init-budget`, `eval`, `status`,
+//! `receipts`, `ack-receipts`, and `--self-test`.
 
 use sha2::{Digest, Sha256};
 use srx_oracle::{
-    AuthorView, EvalUtc, HoldoutProbe, LocalOracleBarrier, OracleBarrier, OracleError, OracleStore,
-    ProbeLiveness, ProbeRunOutcome, decode_author_view_json, walk_tree_custody,
+    AuthorView, BoundedCommandProbe, DEFAULT_PROBE_OUTPUT_BYTES, DEFAULT_PROBE_TIMEOUT_MS, EvalUtc,
+    HoldoutProbe, LocalOracleBarrier, MAX_RECEIPT_QUERY_LIMIT, OracleBarrier, OracleStore,
+    ProbeLiveness, decode_author_view_json, walk_tree_custody,
 };
-use srx_proto::{
-    Bucket, ChangeId, ContentDigest, EvidenceTier, Oid, ProtoVersion, RepoHashAlgo, Sha256Digest,
-    Sha384Digest, Verdict, VerificationEnvelope, VerificationStatus,
-};
+use srx_proto::{Sha256Digest, Sha384Digest, Verdict};
+use std::collections::BTreeSet;
 use std::env;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
+
+const DEFAULT_RECEIPTS_LIMIT: usize = 32;
+const MAX_CLI_RECEIPTS_LIMIT: usize = 256;
 
 fn print_help() {
     println!("srx-oracle - Blind holdout oracle barrier for Sharbh");
@@ -28,8 +31,10 @@ fn print_help() {
     println!("  srx-oracle init-budget --db <path> --suite <id> --max-probes <N> [--json]");
     println!("  srx-oracle status --db <path> --suite <id> [--json]");
     println!(
-        "  srx-oracle eval --db <path> --workspace <dir> --suite <id> --task <id> --cmd <prog> [--arg <val>]... [--eval-utc <rfc3339>] [--json]"
+        "  srx-oracle eval --db <path> --workspace <dir> --suite <id> --task <id> --cmd <prog> [--arg <val>]... [--eval-utc <rfc3339>] [--timeout-ms <ms>] [--max-output-bytes <bytes>] [--json]"
     );
+    println!("  srx-oracle receipts --db <path> [--suite <id>] [--limit <N>] [--json]");
+    println!("  srx-oracle ack-receipts --db <path> --receipt-id <hex32>... [--json]");
     println!("  srx-oracle --self-test");
     println!("  srx-oracle --help");
     println!("  srx-oracle --version");
@@ -40,6 +45,43 @@ fn next_flag<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a st
     args.get(*i)
         .map(String::as_str)
         .ok_or_else(|| format!("missing value for {flag}"))
+}
+
+fn set_once<T>(slot: &mut Option<T>, val: T, flag: &str) -> Result<(), String> {
+    if slot.is_some() {
+        return Err(format!("duplicate flag {flag}"));
+    }
+    *slot = Some(val);
+    Ok(())
+}
+
+fn parse_hex_16(raw: &str) -> Result<[u8; 16], String> {
+    let bytes = raw.as_bytes();
+    if bytes.len() != 32 || !bytes.iter().all(u8::is_ascii_hexdigit) {
+        return Err(format!(
+            "invalid --receipt-id '{raw}': expected 32 hex characters"
+        ));
+    }
+    let mut out = [0u8; 16];
+    for (idx, chunk) in bytes.as_chunks::<2>().0.iter().enumerate() {
+        let s = std::str::from_utf8(chunk)
+            .map_err(|_| format!("invalid --receipt-id '{raw}': expected 32 hex characters"))?;
+        out[idx] = u8::from_str_radix(s, 16)
+            .map_err(|_| format!("invalid --receipt-id '{raw}': expected 32 hex characters"))?;
+    }
+    Ok(out)
+}
+
+fn ensure_existing_regular_db(path: &Path) -> Result<(), String> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("inspect srx-oracle.db '{}' failed: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "srx-oracle.db '{}' must be a regular file, not a symlink",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 fn to_hex(bytes: &[u8]) -> String {
@@ -77,116 +119,17 @@ fn now_utc_and_ns() -> (String, i64) {
     )
 }
 
-fn classify_exit_code(code: Option<i32>) -> VerificationStatus {
-    if code == Some(0) {
-        VerificationStatus::Verified
-    } else {
-        VerificationStatus::Violated
-    }
-}
-
-struct CommandHoldoutProbe {
-    program: String,
-    args: Vec<String>,
-}
-
-impl HoldoutProbe for CommandHoldoutProbe {
-    fn run_liveness(&self) -> Result<ProbeLiveness, OracleError> {
-        // Two-halves check confirms exit-code classification distinguishes pass from fail.
-        let clean_control_ok = matches!(classify_exit_code(Some(0)), VerificationStatus::Verified);
-        let planted_positive_ok =
-            matches!(classify_exit_code(Some(1)), VerificationStatus::Violated);
-        Ok(ProbeLiveness {
-            detector_id: "oracle-cmd-probe".to_owned(),
-            detector_version: env!("CARGO_PKG_VERSION").to_owned(),
-            clean_control_ok,
-            planted_positive_ok,
-        })
-    }
-
-    fn run_probe(
-        &self,
-        target_root: &Path,
-        view: &AuthorView,
-    ) -> Result<ProbeRunOutcome, OracleError> {
-        let safe_path = if cfg!(windows) {
-            r"C:\Windows\System32"
-        } else {
-            "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"
-        };
-        let start = Instant::now();
-        let output = Command::new(&self.program)
-            .args(&self.args)
-            .current_dir(target_root)
-            .env_clear()
-            .env("PATH", safe_path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .output()
-            .map_err(|e| OracleError::IsolationCheckFailed {
-                reason: format!("probe command '{}' failed to spawn: {e}", self.program),
-            })?;
-        let duration_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
-
-        let mut hasher = Sha256::new();
-        hasher.update(b"srx.oracle.probe/v1\0");
-        hasher.update(output.status.code().unwrap_or(-1).to_le_bytes());
-        hasher.update(&output.stdout);
-        hasher.update([0u8]);
-        hasher.update(&output.stderr);
-        let digest = hasher.finalize();
-        let mut evidence_bytes = [0u8; 32];
-        evidence_bytes.copy_from_slice(&digest);
-
-        let status = classify_exit_code(output.status.code());
-        let verdict = status.to_verdict();
-        let summary = if matches!(verdict, Verdict::Pass) {
-            "holdout probe command exited 0".to_owned()
-        } else {
-            format!(
-                "holdout probe command exited {:?}",
-                output.status.code().unwrap_or(-1)
-            )
-        };
-
-        Ok(ProbeRunOutcome {
-            bucket: Bucket::Deterministic,
-            envelope: VerificationEnvelope {
-                schema_version: ProtoVersion::CURRENT,
-                envelope_id: *Uuid::now_v7().as_bytes(),
-                change_id: ChangeId(view.run_id),
-                tree_oid: Oid {
-                    algo: RepoHashAlgo::Sha256,
-                    bytes: view.candidate_bundle_sha256.0,
-                },
-                pre_tree_sha384: view.candidate_tree_sha384,
-                post_tree_sha384: view.candidate_tree_sha384,
-                bucket: Bucket::Deterministic,
-                tier: EvidenceTier::BoundedProof,
-                status,
-                verdict,
-                verifier_id: "srx-oracle-cmd".to_owned(),
-                tool_version: env!("CARGO_PKG_VERSION").to_owned(),
-                eval_utc: view.eval_utc.0.clone(),
-                duration_ms,
-                evidence_digest: ContentDigest(evidence_bytes),
-                read_only_verified: false,
-                summary,
-            },
-        })
-    }
-}
-
 fn cmd_hash(args: &[String]) -> Result<ExitCode, String> {
     let mut workspace: Option<PathBuf> = None;
     let mut as_json = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--workspace" => {
-                workspace = Some(PathBuf::from(next_flag(args, &mut i, "--workspace")?))
-            }
+            "--workspace" => set_once(
+                &mut workspace,
+                PathBuf::from(next_flag(args, &mut i, "--workspace")?),
+                "--workspace",
+            )?,
             "--json" => as_json = true,
             other => return Err(format!("unknown hash option: {other}")),
         }
@@ -217,14 +160,22 @@ fn cmd_init_budget(args: &[String]) -> Result<ExitCode, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--db" => db_path = Some(PathBuf::from(next_flag(args, &mut i, "--db")?)),
-            "--suite" => suite = Some(next_flag(args, &mut i, "--suite")?.to_owned()),
+            "--db" => set_once(
+                &mut db_path,
+                PathBuf::from(next_flag(args, &mut i, "--db")?),
+                "--db",
+            )?,
+            "--suite" => set_once(
+                &mut suite,
+                next_flag(args, &mut i, "--suite")?.to_owned(),
+                "--suite",
+            )?,
             "--max-probes" => {
                 let raw = next_flag(args, &mut i, "--max-probes")?;
-                max_probes = Some(
-                    raw.parse::<u32>()
-                        .map_err(|_| format!("invalid --max-probes value: {raw}"))?,
-                );
+                let parsed = raw
+                    .parse::<u32>()
+                    .map_err(|_| format!("invalid --max-probes value: {raw}"))?;
+                set_once(&mut max_probes, parsed, "--max-probes")?;
             }
             "--json" => as_json = true,
             other => return Err(format!("unknown init-budget option: {other}")),
@@ -271,8 +222,16 @@ fn cmd_status(args: &[String]) -> Result<ExitCode, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--db" => db_path = Some(PathBuf::from(next_flag(args, &mut i, "--db")?)),
-            "--suite" => suite = Some(next_flag(args, &mut i, "--suite")?.to_owned()),
+            "--db" => set_once(
+                &mut db_path,
+                PathBuf::from(next_flag(args, &mut i, "--db")?),
+                "--db",
+            )?,
+            "--suite" => set_once(
+                &mut suite,
+                next_flag(args, &mut i, "--suite")?.to_owned(),
+                "--suite",
+            )?,
             "--json" => as_json = true,
             other => return Err(format!("unknown status option: {other}")),
         }
@@ -280,10 +239,11 @@ fn cmd_status(args: &[String]) -> Result<ExitCode, String> {
     }
     let db = db_path.ok_or_else(|| "missing required --db <path>".to_owned())?;
     let suite_id = suite.ok_or_else(|| "missing required --suite <id>".to_owned())?;
-    let (_, now_ns) = now_utc_and_ns();
-    let store = OracleStore::open(&db, now_ns).map_err(|e| e.to_string())?;
+    let store = OracleStore::open_read_only(&db).map_err(|e| e.to_string())?;
     let (consumed, remaining) = store.budget_status(&suite_id).map_err(|e| e.to_string())?;
-    let pending = store.pending_receipts(32).map_err(|e| e.to_string())?;
+    let pending = store
+        .pending_receipts_for_suite(&suite_id, MAX_RECEIPT_QUERY_LIMIT)
+        .map_err(|e| e.to_string())?;
     if as_json {
         println!(
             "{}",
@@ -311,19 +271,57 @@ fn cmd_eval(args: &[String]) -> Result<ExitCode, String> {
     let mut cmd_prog: Option<String> = None;
     let mut cmd_args: Vec<String> = Vec::new();
     let mut eval_utc_arg: Option<String> = None;
+    let mut timeout_ms_arg: Option<u64> = None;
+    let mut max_output_bytes_arg: Option<u64> = None;
     let mut as_json = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--db" => db_path = Some(PathBuf::from(next_flag(args, &mut i, "--db")?)),
-            "--workspace" => {
-                workspace = Some(PathBuf::from(next_flag(args, &mut i, "--workspace")?))
-            }
-            "--suite" => suite = Some(next_flag(args, &mut i, "--suite")?.to_owned()),
-            "--task" => task = Some(next_flag(args, &mut i, "--task")?.to_owned()),
-            "--cmd" => cmd_prog = Some(next_flag(args, &mut i, "--cmd")?.to_owned()),
+            "--db" => set_once(
+                &mut db_path,
+                PathBuf::from(next_flag(args, &mut i, "--db")?),
+                "--db",
+            )?,
+            "--workspace" => set_once(
+                &mut workspace,
+                PathBuf::from(next_flag(args, &mut i, "--workspace")?),
+                "--workspace",
+            )?,
+            "--suite" => set_once(
+                &mut suite,
+                next_flag(args, &mut i, "--suite")?.to_owned(),
+                "--suite",
+            )?,
+            "--task" => set_once(
+                &mut task,
+                next_flag(args, &mut i, "--task")?.to_owned(),
+                "--task",
+            )?,
+            "--cmd" => set_once(
+                &mut cmd_prog,
+                next_flag(args, &mut i, "--cmd")?.to_owned(),
+                "--cmd",
+            )?,
             "--arg" => cmd_args.push(next_flag(args, &mut i, "--arg")?.to_owned()),
-            "--eval-utc" => eval_utc_arg = Some(next_flag(args, &mut i, "--eval-utc")?.to_owned()),
+            "--eval-utc" => set_once(
+                &mut eval_utc_arg,
+                next_flag(args, &mut i, "--eval-utc")?.to_owned(),
+                "--eval-utc",
+            )?,
+            "--timeout-ms" => {
+                let raw = next_flag(args, &mut i, "--timeout-ms")?;
+                let parsed = raw
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --timeout-ms value: {raw}"))?;
+                set_once(&mut timeout_ms_arg, parsed, "--timeout-ms")?;
+            }
+            "--max-output-bytes" => {
+                let raw = next_flag(args, &mut i, "--max-output-bytes")?;
+                let parsed = raw
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --max-output-bytes value: {raw}"))?;
+                set_once(&mut max_output_bytes_arg, parsed, "--max-output-bytes")?;
+            }
             "--json" => as_json = true,
             other => return Err(format!("unknown eval option: {other}")),
         }
@@ -335,7 +333,16 @@ fn cmd_eval(args: &[String]) -> Result<ExitCode, String> {
     let suite_id = suite.ok_or_else(|| "missing required --suite <id>".to_owned())?;
     let task_id = task.ok_or_else(|| "missing required --task <id>".to_owned())?;
     let program = cmd_prog.ok_or_else(|| "missing required --cmd <program>".to_owned())?;
+    let timeout_ms = timeout_ms_arg.unwrap_or(DEFAULT_PROBE_TIMEOUT_MS);
+    let max_output_bytes = max_output_bytes_arg.unwrap_or(DEFAULT_PROBE_OUTPUT_BYTES);
 
+    let probe = BoundedCommandProbe::new(program, cmd_args)
+        .with_timeout_ms(timeout_ms)
+        .map_err(|e| e.to_string())?
+        .with_max_output_bytes(max_output_bytes)
+        .map_err(|e| e.to_string())?;
+
+    ensure_existing_regular_db(&db)?;
     let (default_utc, now_ns) = now_utc_and_ns();
     let eval_utc = eval_utc_arg.unwrap_or(default_utc);
     let (pre_sha, _) = walk_tree_custody(&ws).map_err(|e| e.to_string())?;
@@ -343,10 +350,6 @@ fn cmd_eval(args: &[String]) -> Result<ExitCode, String> {
     bundle_sha.copy_from_slice(&pre_sha.0[..32]);
 
     let store = Arc::new(OracleStore::open(&db, now_ns).map_err(|e| e.to_string())?);
-    let probe = CommandHoldoutProbe {
-        program,
-        args: cmd_args,
-    };
     let barrier = LocalOracleBarrier::new(ws, store, probe);
     let view = AuthorView {
         run_id: *Uuid::now_v7().as_bytes(),
@@ -391,11 +394,161 @@ fn cmd_eval(args: &[String]) -> Result<ExitCode, String> {
     })
 }
 
+fn cmd_receipts(args: &[String]) -> Result<ExitCode, String> {
+    let mut db_path: Option<PathBuf> = None;
+    let mut suite: Option<String> = None;
+    let mut limit_arg: Option<usize> = None;
+    let mut as_json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--db" => set_once(
+                &mut db_path,
+                PathBuf::from(next_flag(args, &mut i, "--db")?),
+                "--db",
+            )?,
+            "--suite" => set_once(
+                &mut suite,
+                next_flag(args, &mut i, "--suite")?.to_owned(),
+                "--suite",
+            )?,
+            "--limit" => {
+                let raw = next_flag(args, &mut i, "--limit")?;
+                let parsed = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --limit value: {raw}"))?;
+                if parsed == 0 || parsed > MAX_CLI_RECEIPTS_LIMIT {
+                    return Err(format!(
+                        "--limit must be between 1 and {MAX_CLI_RECEIPTS_LIMIT}"
+                    ));
+                }
+                set_once(&mut limit_arg, parsed, "--limit")?;
+            }
+            "--json" => as_json = true,
+            other => return Err(format!("unknown receipts option: {other}")),
+        }
+        i += 1;
+    }
+
+    let db = db_path.ok_or_else(|| "missing required --db <path>".to_owned())?;
+    let limit = limit_arg.unwrap_or(DEFAULT_RECEIPTS_LIMIT);
+    let store = OracleStore::open_read_only(&db).map_err(|e| e.to_string())?;
+    let receipts = match suite.as_deref() {
+        Some(suite_id) => store
+            .pending_receipts_for_suite(suite_id, limit)
+            .map_err(|e| e.to_string())?,
+        None => store.pending_receipts(limit).map_err(|e| e.to_string())?,
+    };
+
+    if as_json {
+        let items: Vec<serde_json::Value> = receipts
+            .iter()
+            .map(|r| {
+                serde_json::json!({
+                    "receipt_id": to_hex(&r.receipt_id),
+                    "run_id": to_hex(&r.run_id),
+                    "suite_id": r.suite_id,
+                    "verdict": format!("{:?}", r.envelope.verdict),
+                    "read_only_verified": r.read_only_verified,
+                    "eval_utc": r.eval_utc.0,
+                    "pre_tree_sha384": to_hex(&r.pre_tree_sha384.0),
+                    "post_tree_sha384": to_hex(&r.post_tree_sha384.0),
+                    "probes_consumed_total": r.probes_consumed_total,
+                    "probes_remaining": r.probes_remaining,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "count": items.len(),
+                "receipts": items,
+            })
+        );
+    } else if receipts.is_empty() {
+        println!("srx-oracle receipts: count=0");
+    } else {
+        for r in &receipts {
+            println!(
+                "srx-oracle receipt: id={} suite={} verdict={:?} read_only={} eval_utc={} remaining={}",
+                to_hex(&r.receipt_id),
+                r.suite_id,
+                r.envelope.verdict,
+                r.read_only_verified,
+                r.eval_utc.0,
+                r.probes_remaining
+            );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_ack_receipts(args: &[String]) -> Result<ExitCode, String> {
+    let mut db_path: Option<PathBuf> = None;
+    let mut ids: Vec<[u8; 16]> = Vec::new();
+    let mut seen: BTreeSet<[u8; 16]> = BTreeSet::new();
+    let mut as_json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--db" => set_once(
+                &mut db_path,
+                PathBuf::from(next_flag(args, &mut i, "--db")?),
+                "--db",
+            )?,
+            "--receipt-id" => {
+                let raw = next_flag(args, &mut i, "--receipt-id")?;
+                let parsed = parse_hex_16(raw)?;
+                if seen.insert(parsed) {
+                    if ids.len() >= MAX_CLI_RECEIPTS_LIMIT {
+                        return Err(format!(
+                            "cannot acknowledge more than {MAX_CLI_RECEIPTS_LIMIT} receipt IDs"
+                        ));
+                    }
+                    ids.push(parsed);
+                }
+            }
+            "--json" => as_json = true,
+            other => return Err(format!("unknown ack-receipts option: {other}")),
+        }
+        i += 1;
+    }
+
+    let db = db_path.ok_or_else(|| "missing required --db <path>".to_owned())?;
+    if ids.is_empty() {
+        return Err("missing required --receipt-id <hex32>".to_owned());
+    }
+    ensure_existing_regular_db(&db)?;
+    let (_, now_ns) = now_utc_and_ns();
+    let store = OracleStore::open(&db, now_ns).map_err(|e| e.to_string())?;
+    store.ack_receipts(&ids).map_err(|e| e.to_string())?;
+
+    if as_json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "acknowledged": ids.len(),
+            })
+        );
+    } else {
+        println!("srx-oracle ack-receipts: acknowledged={}", ids.len());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn run_self_test() -> Result<String, String> {
     // Verify schema rejects injected holdout fields.
     let bad = br#"{"run_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"holdout_override":true}"#;
     if decode_author_view_json(bad).is_ok() {
         return Err("barrier schema accepted unknown field".to_owned());
+    }
+
+    // Verify bounded command probe two-halves liveness check.
+    let probe_live = BoundedCommandProbe::new("true".to_owned(), Vec::new())
+        .run_liveness()
+        .map_err(|e| e.to_string())?;
+    if !probe_live.clean_control_ok || !probe_live.planted_positive_ok {
+        return Err("bounded command probe liveness check failed".to_owned());
     }
 
     // Verify in-memory strict SQLite store, budget registration, and liveness upsert.
@@ -490,6 +643,20 @@ fn main() -> ExitCode {
             }
         },
         ["eval", ..] => match cmd_eval(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["receipts", ..] => match cmd_receipts(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["ack-receipts", ..] => match cmd_ack_receipts(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("ERROR: {e}");

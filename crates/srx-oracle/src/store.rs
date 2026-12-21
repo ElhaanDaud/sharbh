@@ -1,7 +1,7 @@
 //! Sole DDL owner and WAL single-writer store for `srx-oracle.db` (`specs/pty.md` §3.5).
 
 use crate::{AuthorView, OracleError, OracleReceipt, ProbeLiveness, types::is_valid_identifier};
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use srx_proto::{
     Bucket, ChangeId, ContentDigest, EvidenceTier, Oid, ProtoVersion, RepoHashAlgo, Sha384Digest,
     UnknownReason, Verdict, VerificationEnvelope, VerificationStatus,
@@ -62,6 +62,9 @@ CREATE TABLE detector_liveness (
 ) STRICT;
 "#;
 
+/// Maximum number of receipts accepted by query or acknowledgement batches.
+pub const MAX_RECEIPT_QUERY_LIMIT: usize = 1024;
+
 /// Single-writer SQLite adapter owning `srx-oracle.db` with pre-execution budget decrement.
 pub struct OracleStore {
     conn: Mutex<Connection>,
@@ -107,6 +110,78 @@ impl OracleStore {
             }
         }
         Ok(store)
+    }
+
+    /// Opens an existing on-disk `srx-oracle.db` in strict read-only mode without creating files.
+    pub fn open_read_only(path: &Path) -> Result<Self, OracleError> {
+        let meta =
+            std::fs::symlink_metadata(path).map_err(|e| OracleError::IsolationCheckFailed {
+                reason: format!("inspect srx-oracle.db failed: {e}"),
+            })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(OracleError::CustodySymlinkRejected {
+                rel_path: path.display().to_string(),
+            });
+        }
+        let wal_path = sidecar_path(path, "-wal");
+        let shm_path = sidecar_path(path, "-shm");
+        reject_if_symlink_or_nonfile(&wal_path)?;
+        reject_if_symlink_or_nonfile(&shm_path)?;
+
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| OracleError::IsolationCheckFailed {
+            reason: format!("open read-only srx-oracle.db failed: {e}"),
+        })?;
+        conn.execute_batch(
+            "PRAGMA query_only = ON;\n\
+             PRAGMA foreign_keys = ON;\n\
+             PRAGMA busy_timeout = 5000;\n\
+             PRAGMA temp_store = MEMORY;\n\
+             PRAGMA mmap_size = 0;\n\
+             PRAGMA trusted_schema = OFF;\n",
+        )
+        .map_err(|e| OracleError::IsolationCheckFailed {
+            reason: format!("read-only pragma setup failed: {e}"),
+        })?;
+        let ver: u32 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|e| OracleError::IsolationCheckFailed {
+                reason: format!("read user_version failed: {e}"),
+            })?;
+        if ver == 0 {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: "uninitialized srx-oracle.db".to_owned(),
+            });
+        }
+        if ver > 1 {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: format!("unsupported future oracle user_version {ver}"),
+            });
+        }
+        let table_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master
+                 WHERE type = 'table'
+                   AND name IN ('probe_budgets', 'probe_executions', 'detector_liveness')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| OracleError::IsolationCheckFailed {
+                reason: format!("verify oracle schema tables failed: {e}"),
+            })?;
+        if table_count != 3 {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: format!(
+                    "corrupt srx-oracle.db schema: expected 3 tables, found {table_count}"
+                ),
+            });
+        }
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
     }
 
     /// Opens an in-memory `srx-oracle.db` for unit and integration tests.
@@ -588,7 +663,10 @@ impl OracleStore {
 
     /// Lists unmirrored completed/crashed receipts for idempotent mirroring into `srx-audit.db`.
     pub fn pending_receipts(&self, limit: usize) -> Result<Vec<OracleReceipt>, OracleError> {
-        let limit_i64 = i64::try_from(limit).unwrap_or(i64::MAX);
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let limit_i64 = i64::try_from(limit.min(MAX_RECEIPT_QUERY_LIMIT)).unwrap_or(i64::MAX);
         let conn = self.lock()?;
         let mut stmt = conn
             .prepare(
@@ -605,107 +683,74 @@ impl OracleStore {
                 reason: format!("prepare pending_receipts: {e}"),
             })?;
         let rows = stmt
-            .query_map(params![limit_i64], |r| {
-                let rid: Vec<u8> = r.get(0)?;
-                let run_id: Vec<u8> = r.get(1)?;
-                let suite_id: String = r.get(2)?;
-                let pre: Vec<u8> = r.get(3)?;
-                let post: Option<Vec<u8>> = r.get(4)?;
-                let ro: i64 = r.get(5)?;
-                let bucket_s: String = r.get(6)?;
-                let env_json: String = r.get(7)?;
-                let eval_ns: i64 = r.get(8)?;
-                let consumed: i64 = r.get(9)?;
-                let max_p: i64 = r.get(10)?;
-                Ok((
-                    rid, run_id, suite_id, pre, post, ro, bucket_s, env_json, eval_ns, consumed,
-                    max_p,
-                ))
-            })
+            .query_map(params![limit_i64], read_raw_receipt_row)
             .map_err(|e| OracleError::IsolationCheckFailed {
                 reason: format!("query pending_receipts: {e}"),
             })?;
 
         let mut out = Vec::new();
         for item in rows {
-            let (
-                rid,
-                run_id,
-                suite_id,
-                pre,
-                post,
-                ro,
-                bucket_s,
-                env_json,
-                eval_ns,
-                consumed,
-                max_p,
-            ) = item.map_err(|e| OracleError::IsolationCheckFailed {
+            let raw = item.map_err(|e| OracleError::IsolationCheckFailed {
                 reason: format!("read receipt row: {e}"),
             })?;
-            let mut rid_arr = [0u8; 16];
-            let mut run_arr = [0u8; 16];
-            let mut pre_arr = [0u8; 48];
-            if rid.len() != 16 || run_id.len() != 16 || pre.len() != 48 {
-                return Err(OracleError::IsolationCheckFailed {
-                    reason: "corrupt receipt digest lengths".to_owned(),
-                });
-            }
-            rid_arr.copy_from_slice(&rid);
-            run_arr.copy_from_slice(&run_id);
-            pre_arr.copy_from_slice(&pre);
-            let mut post_arr = pre_arr;
-            if let Some(p) = post {
-                if p.len() != 48 {
-                    return Err(OracleError::IsolationCheckFailed {
-                        reason: "corrupt post_tree_sha384 length".to_owned(),
-                    });
-                }
-                post_arr.copy_from_slice(&p);
-            }
-            let envelope: VerificationEnvelope =
-                serde_json::from_str(&env_json).map_err(|e| OracleError::IsolationCheckFailed {
-                    reason: format!("decode envelope_json: {e}"),
-                })?;
-            let bucket = match bucket_s.as_str() {
-                "deterministic" => Bucket::Deterministic,
-                "non_deterministic" => Bucket::NonDeterministic,
-                other => {
-                    return Err(OracleError::IsolationCheckFailed {
-                        reason: format!("corrupt bucket value `{other}`"),
-                    });
-                }
-            };
-            let consumed_u32 =
-                u32::try_from(consumed).map_err(|_| OracleError::IsolationCheckFailed {
-                    reason: "corrupt probes_consumed value".to_owned(),
-                })?;
-            let remaining_u32 = max_p
-                .checked_sub(consumed)
-                .and_then(|v| u32::try_from(v).ok())
-                .ok_or_else(|| OracleError::IsolationCheckFailed {
-                    reason: "corrupt probes_remaining value".to_owned(),
-                })?;
-            out.push(OracleReceipt {
-                receipt_id: rid_arr,
-                run_id: run_arr,
-                suite_id,
-                pre_tree_sha384: Sha384Digest(pre_arr),
-                post_tree_sha384: Sha384Digest(post_arr),
-                read_only_verified: ro == 1,
-                bucket,
-                eval_utc: crate::EvalUtc(envelope.eval_utc.clone()),
-                envelope,
-                probes_consumed_total: consumed_u32,
-                probes_remaining: remaining_u32,
-                recorded_ns: eval_ns,
-            });
+            out.push(decode_receipt_row(raw)?);
+        }
+        Ok(out)
+    }
+
+    /// Lists unmirrored completed/crashed receipts scoped to one `suite_id`.
+    pub fn pending_receipts_for_suite(
+        &self,
+        suite_id: &str,
+        limit: usize,
+    ) -> Result<Vec<OracleReceipt>, OracleError> {
+        if !is_valid_identifier(suite_id) {
+            return Err(OracleError::BarrierSchemaViolation);
+        }
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let limit_i64 = i64::try_from(limit.min(MAX_RECEIPT_QUERY_LIMIT)).unwrap_or(i64::MAX);
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT e.receipt_id, e.run_id, e.suite_id, e.pre_tree_sha384, e.post_tree_sha384,
+                        e.read_only_verified, e.bucket, e.envelope_json, e.eval_ns,
+                        b.probes_consumed, b.max_probes
+                 FROM probe_executions e
+                 JOIN probe_budgets b ON b.suite_id = e.suite_id
+                 WHERE e.suite_id = ?1 AND e.mirrored_to_audit = 0 AND e.status IN ('completed', 'crashed')
+                 ORDER BY e.eval_ns ASC, e.receipt_id ASC
+                 LIMIT ?2",
+            )
+            .map_err(|e| OracleError::IsolationCheckFailed {
+                reason: format!("prepare pending_receipts_for_suite: {e}"),
+            })?;
+        let rows = stmt
+            .query_map(params![suite_id, limit_i64], read_raw_receipt_row)
+            .map_err(|e| OracleError::IsolationCheckFailed {
+                reason: format!("query pending_receipts_for_suite: {e}"),
+            })?;
+
+        let mut out = Vec::new();
+        for item in rows {
+            let raw = item.map_err(|e| OracleError::IsolationCheckFailed {
+                reason: format!("read receipt row: {e}"),
+            })?;
+            out.push(decode_receipt_row(raw)?);
         }
         Ok(out)
     }
 
     /// Marks receipts as mirrored into `srx-audit.db` idempotently.
     pub fn ack_receipts(&self, receipt_ids: &[[u8; 16]]) -> Result<(), OracleError> {
+        if receipt_ids.len() > MAX_RECEIPT_QUERY_LIMIT {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: format!(
+                    "ack_receipts batch exceeds maximum of {MAX_RECEIPT_QUERY_LIMIT} receipt IDs"
+                ),
+            });
+        }
         let mut conn = self.lock()?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -765,4 +810,94 @@ impl OracleStore {
         })?;
         Ok(())
     }
+}
+
+type RawReceiptRow = (
+    Vec<u8>,
+    Vec<u8>,
+    String,
+    Vec<u8>,
+    Option<Vec<u8>>,
+    i64,
+    String,
+    String,
+    i64,
+    i64,
+    i64,
+);
+
+fn read_raw_receipt_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawReceiptRow> {
+    Ok((
+        r.get(0)?,
+        r.get(1)?,
+        r.get(2)?,
+        r.get(3)?,
+        r.get(4)?,
+        r.get(5)?,
+        r.get(6)?,
+        r.get(7)?,
+        r.get(8)?,
+        r.get(9)?,
+        r.get(10)?,
+    ))
+}
+
+fn decode_receipt_row(raw: RawReceiptRow) -> Result<OracleReceipt, OracleError> {
+    let (rid, run_id, suite_id, pre, post, ro, bucket_s, env_json, eval_ns, consumed, max_p) = raw;
+    let mut rid_arr = [0u8; 16];
+    let mut run_arr = [0u8; 16];
+    let mut pre_arr = [0u8; 48];
+    if rid.len() != 16 || run_id.len() != 16 || pre.len() != 48 {
+        return Err(OracleError::IsolationCheckFailed {
+            reason: "corrupt receipt digest lengths".to_owned(),
+        });
+    }
+    rid_arr.copy_from_slice(&rid);
+    run_arr.copy_from_slice(&run_id);
+    pre_arr.copy_from_slice(&pre);
+    let mut post_arr = pre_arr;
+    if let Some(p) = post {
+        if p.len() != 48 {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: "corrupt post_tree_sha384 length".to_owned(),
+            });
+        }
+        post_arr.copy_from_slice(&p);
+    }
+    let envelope: VerificationEnvelope =
+        serde_json::from_str(&env_json).map_err(|e| OracleError::IsolationCheckFailed {
+            reason: format!("decode envelope_json: {e}"),
+        })?;
+    let bucket = match bucket_s.as_str() {
+        "deterministic" => Bucket::Deterministic,
+        "non_deterministic" => Bucket::NonDeterministic,
+        other => {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: format!("corrupt bucket value `{other}`"),
+            });
+        }
+    };
+    let consumed_u32 = u32::try_from(consumed).map_err(|_| OracleError::IsolationCheckFailed {
+        reason: "corrupt probes_consumed value".to_owned(),
+    })?;
+    let remaining_u32 = max_p
+        .checked_sub(consumed)
+        .and_then(|v| u32::try_from(v).ok())
+        .ok_or_else(|| OracleError::IsolationCheckFailed {
+            reason: "corrupt probes_remaining value".to_owned(),
+        })?;
+    Ok(OracleReceipt {
+        receipt_id: rid_arr,
+        run_id: run_arr,
+        suite_id,
+        pre_tree_sha384: Sha384Digest(pre_arr),
+        post_tree_sha384: Sha384Digest(post_arr),
+        read_only_verified: ro == 1,
+        bucket,
+        eval_utc: crate::EvalUtc(envelope.eval_utc.clone()),
+        envelope,
+        probes_consumed_total: consumed_u32,
+        probes_remaining: remaining_u32,
+        recorded_ns: eval_ns,
+    })
 }
