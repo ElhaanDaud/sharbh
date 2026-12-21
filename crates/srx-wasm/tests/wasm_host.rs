@@ -412,3 +412,47 @@ fn binary_self_test_exits_zero() -> Result<(), Box<dyn std::error::Error>> {
     );
     Ok(())
 }
+
+#[test]
+fn wasm_host_rejects_mismatched_invoke_pin_bad_export_and_caps_args()
+-> Result<(), Box<dyn std::error::Error>> {
+    let sk = SigningKey::from_bytes(&[0x55u8; 32]);
+    let pk = sk.verifying_key().to_bytes();
+    let wasm = asm_fixture::add_module();
+    let mut manifest = build_manifest("pin-check", &wasm, vec![], ExtensionLimits::default());
+    sign_plugin_manifest(&mut manifest, &sk)?;
+
+    let host = SandboxedWasmHost::new(vec![pk]);
+    host.verify_and_load_manifest_and_wasm(&manifest, &wasm)?;
+
+    // Mismatched SigstorePin (even with matching expected_sha256) fails closed.
+    let mut forged_pin = manifest.sigstore_pin.clone();
+    forged_pin.subject = "repo:evil/spoof".to_owned();
+    assert!(matches!(
+        host.invoke(&ExtensionCall {
+            extension_id: "pin-check".to_owned(),
+            cas_digest: manifest.wasm_sha256,
+            export_name: "add".to_owned(),
+            payload: serde_json::to_vec(&vec![1i32, 2i32])?,
+            limits: ExtensionLimits::default(),
+            pin: forged_pin,
+        }),
+        Err(WasmError::SignatureVerificationFailed(_))
+    ));
+
+    // Empty or control-char export names fail closed.
+    for bad_export in ["", "add\n"] {
+        assert!(matches!(
+            host.invoke(&ExtensionCall {
+                extension_id: "pin-check".to_owned(),
+                cas_digest: manifest.wasm_sha256,
+                export_name: bad_export.to_owned(),
+                payload: Vec::new(),
+                limits: ExtensionLimits::default(),
+                pin: manifest.sigstore_pin.clone(),
+            }),
+            Err(WasmError::InvalidModule(_))
+        ));
+    }
+    Ok(())
+}

@@ -14,6 +14,21 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::sync::Mutex;
 
+/// Maximum pending plugin manifests accepted ahead of CAS load.
+pub const MAX_PENDING_MANIFESTS: usize = 256;
+/// Maximum concurrently loaded WASM plugins allowed per host.
+pub const MAX_LOADED_PLUGINS: usize = 128;
+/// Maximum number of `i32` arguments forwarded to a plugin export.
+pub const MAX_I32_ARGS: usize = 64;
+
+fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
 /// Invocation envelope for a verified plugin (`specs/sandbox.md` §2.5).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -66,6 +81,11 @@ impl SandboxedWasmHost {
             .pending_manifests
             .lock()
             .map_err(|_| WasmError::GuestTrap("manifest registry lock poisoned".to_owned()))?;
+        if !pending.contains_key(&manifest.wasm_sha256) && pending.len() >= MAX_PENDING_MANIFESTS {
+            return Err(WasmError::InvalidModule(format!(
+                "pending manifest registry exceeded {MAX_PENDING_MANIFESTS} entries"
+            )));
+        }
         pending.insert(manifest.wasm_sha256, manifest);
         Ok(())
     }
@@ -86,6 +106,11 @@ impl SandboxedWasmHost {
             .loaded
             .lock()
             .map_err(|_| WasmError::GuestTrap("plugin registry lock poisoned".to_owned()))?;
+        if !loaded.contains_key(&id) && loaded.len() >= MAX_LOADED_PLUGINS {
+            return Err(WasmError::InvalidModule(format!(
+                "loaded plugin registry exceeded {MAX_LOADED_PLUGINS} entries"
+            )));
+        }
         loaded.insert(
             id.clone(),
             LoadedPlugin {
@@ -110,7 +135,8 @@ fn decode_i32_args(payload: &[u8]) -> Vec<i32> {
     if payload.is_empty() {
         return Vec::new();
     }
-    if let Ok(vals) = serde_json::from_slice::<Vec<i32>>(payload) {
+    if let Ok(mut vals) = serde_json::from_slice::<Vec<i32>>(payload) {
+        vals.truncate(MAX_I32_ARGS);
         return vals;
     }
     if payload.len().is_multiple_of(4) {
@@ -118,6 +144,7 @@ fn decode_i32_args(payload: &[u8]) -> Vec<i32> {
             .as_chunks::<4>()
             .0
             .iter()
+            .take(MAX_I32_ARGS)
             .map(|c| i32::from_le_bytes(*c))
             .collect();
     }
@@ -133,6 +160,14 @@ impl ExtensionRuntime for SandboxedWasmHost {
         pin.validate()
             .map_err(|e| WasmError::SignatureVerificationFailed(e.to_string()))?;
         let file = std::fs::File::from(cas_handle);
+        let meta = file
+            .metadata()
+            .map_err(|e| WasmError::InvalidModule(format!("stat CAS handle failed: {e}")))?;
+        if !meta.file_type().is_file() {
+            return Err(WasmError::InvalidModule(
+                "CAS handle must refer to a regular file".to_owned(),
+            ));
+        }
         let mut limited = file.take((MAX_PUT_BLOB_BYTES as u64) + 1);
         let mut bytes = Vec::new();
         limited
@@ -143,7 +178,7 @@ impl ExtensionRuntime for SandboxedWasmHost {
         }
 
         let actual: [u8; 32] = Sha256::digest(&bytes).into();
-        if actual != pin.expected_sha256 {
+        if !ct_eq_32(&actual, &pin.expected_sha256) {
             return Err(WasmError::CasDigestMismatch);
         }
 
@@ -170,7 +205,21 @@ impl ExtensionRuntime for SandboxedWasmHost {
         call.limits
             .validate()
             .map_err(|e| WasmError::InvalidModule(e.to_string()))?;
-        if call.cas_digest != call.pin.expected_sha256 {
+        call.pin
+            .validate()
+            .map_err(|e| WasmError::SignatureVerificationFailed(e.to_string()))?;
+        if call.export_name.is_empty()
+            || call.export_name.len() > 128
+            || call.export_name.chars().any(char::is_control)
+        {
+            return Err(WasmError::InvalidModule(
+                "export_name must be 1..=128 non-control bytes".to_owned(),
+            ));
+        }
+        if call.payload.len() > MAX_PUT_BLOB_BYTES {
+            return Err(WasmError::MemoryLimitExceeded);
+        }
+        if !ct_eq_32(&call.cas_digest, &call.pin.expected_sha256) {
             return Err(WasmError::CasDigestMismatch);
         }
         let loaded = self
@@ -180,8 +229,13 @@ impl ExtensionRuntime for SandboxedWasmHost {
         let plugin = loaded
             .get(&call.extension_id)
             .ok_or_else(|| WasmError::PluginNotFound(call.extension_id.clone()))?;
-        if plugin.manifest.wasm_sha256 != call.cas_digest {
+        if !ct_eq_32(&plugin.manifest.wasm_sha256, &call.cas_digest) {
             return Err(WasmError::CasDigestMismatch);
+        }
+        if call.pin != plugin.manifest.sigstore_pin {
+            return Err(WasmError::SignatureVerificationFailed(
+                "sigstore pin mismatch on invoke".to_owned(),
+            ));
         }
         let effective_limits = plugin.manifest.limits.clamp(&call.limits);
         let args = decode_i32_args(&call.payload);

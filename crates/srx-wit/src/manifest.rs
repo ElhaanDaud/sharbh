@@ -2,7 +2,7 @@
 
 use crate::capability::{WitCapability, WitCapabilitySet};
 use crate::error::WitError;
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
@@ -168,23 +168,52 @@ pub fn sign_plugin_manifest(
     Ok(())
 }
 
+fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
 /// Verifies plugin manifest bounds, digest binding, trusted signer membership, and Ed25519 signature.
 pub fn verify_plugin_manifest(
     manifest: &PluginManifest,
     wasm_bytes: &[u8],
     trusted_signers: &[[u8; 32]],
 ) -> Result<WitCapabilitySet, WitError> {
-    if manifest.plugin_id.trim().is_empty()
+    if manifest.plugin_id.is_empty()
         || manifest.plugin_id.len() > 64
-        || manifest.plugin_id.chars().any(char::is_control)
+        || manifest
+            .plugin_id
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
     {
         return Err(WitError::InvalidManifest(
-            "plugin_id must be 1..=64 printable bytes".to_owned(),
+            "plugin_id must be 1..=64 printable non-whitespace bytes".to_owned(),
         ));
     }
-    if manifest.version.trim().is_empty() || manifest.wit_world.trim().is_empty() {
+    if manifest.version.is_empty()
+        || manifest.version.len() > 64
+        || manifest
+            .version
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+        || manifest.wit_world.is_empty()
+        || manifest.wit_world.len() > 128
+        || manifest
+            .wit_world
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
         return Err(WitError::InvalidManifest(
-            "version and wit_world must be non-empty".to_owned(),
+            "version (1..=64) and wit_world (1..=128) must be printable non-whitespace bytes"
+                .to_owned(),
+        ));
+    }
+    if ct_eq_32(&manifest.wasm_sha256, &[0u8; 32]) {
+        return Err(WitError::DigestMismatch(
+            "manifest.wasm_sha256 must not be all-zero".to_owned(),
         ));
     }
     manifest.limits.validate()?;
@@ -194,19 +223,25 @@ pub fn verify_plugin_manifest(
     if manifest.signature.is_empty() {
         return Err(WitError::UnsignedManifest);
     }
-    if !trusted_signers.contains(&manifest.signer_public_key) {
+    if !trusted_signers
+        .iter()
+        .any(|k| ct_eq_32(k, &manifest.signer_public_key))
+    {
         return Err(WitError::InvalidSignature(
             "signer public key is not in trusted_signers".to_owned(),
         ));
     }
 
     let wasm_digest: [u8; 32] = Sha256::digest(wasm_bytes).into();
-    if wasm_digest != manifest.wasm_sha256 {
+    if !ct_eq_32(&wasm_digest, &manifest.wasm_sha256) {
         return Err(WitError::DigestMismatch(
             "wasm_bytes SHA-256 does not match manifest.wasm_sha256".to_owned(),
         ));
     }
-    if manifest.sigstore_pin.expected_sha256 != manifest.wasm_sha256 {
+    if !ct_eq_32(
+        &manifest.sigstore_pin.expected_sha256,
+        &manifest.wasm_sha256,
+    ) {
         return Err(WitError::DigestMismatch(
             "sigstore_pin.expected_sha256 does not match manifest.wasm_sha256".to_owned(),
         ));
@@ -221,7 +256,7 @@ pub fn verify_plugin_manifest(
         .map_err(|_| WitError::InvalidSignature("signature must be 64 bytes".to_owned()))?;
     let sig = Signature::from_bytes(&sig_bytes);
     let digest = manifest_signing_digest(manifest)?;
-    vk.verify(&digest, &sig)
+    vk.verify_strict(&digest, &sig)
         .map_err(|e| WitError::InvalidSignature(format!("Ed25519 verify failed: {e}")))?;
     Ok(caps)
 }
@@ -284,6 +319,27 @@ mod tests {
         assert!(matches!(
             verify_plugin_manifest(&tampered, wasm, &[pk]),
             Err(WitError::InvalidSignature(_))
+        ));
+
+        // Small-order public key and control/whitespace version or wit_world fail closed.
+        let mut small_key = sample_manifest(wasm);
+        small_key.signer_public_key = [0u8; 32];
+        small_key.signature = vec![0u8; 64];
+        assert!(matches!(
+            verify_plugin_manifest(&small_key, wasm, &[[0u8; 32]]),
+            Err(WitError::InvalidSignature(_))
+        ));
+        let mut bad_ver = sample_manifest(wasm);
+        bad_ver.version = "1.0.0\n".to_owned();
+        assert!(matches!(
+            verify_plugin_manifest(&bad_ver, wasm, &[pk]),
+            Err(WitError::InvalidManifest(_))
+        ));
+        let mut bad_world = sample_manifest(wasm);
+        bad_world.wit_world = "sharbh:core/plugin 1.0".to_owned();
+        assert!(matches!(
+            verify_plugin_manifest(&bad_world, wasm, &[pk]),
+            Err(WitError::InvalidManifest(_))
         ));
         Ok(())
     }
