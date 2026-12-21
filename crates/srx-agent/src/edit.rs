@@ -113,12 +113,17 @@ pub fn apply_hash_anchored_edit(
         ));
     }
 
+    let eol = if content.contains("\r\n") {
+        "\r\n"
+    } else {
+        "\n"
+    };
     let mut out_lines: Vec<String> = lines[..start_idx].iter().map(|s| (*s).to_owned()).collect();
     out_lines.extend(edit.replacement.lines().map(str::to_owned));
     out_lines.extend(lines.drain(end_idx + 1..).map(str::to_owned));
-    let mut updated = out_lines.join("\n");
+    let mut updated = out_lines.join(eol);
     if content.ends_with('\n') && !updated.is_empty() && !updated.ends_with('\n') {
-        updated.push('\n');
+        updated.push_str(eol);
     }
     Ok(HashAnchorOutcome {
         updated_content: updated,

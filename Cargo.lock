@@ -7575,6 +7575,7 @@ name = "srx-agent"
 version = "0.0.1"
 dependencies = [
  "async-trait",
+ "libc",
  "proptest",
  "schemars 0.8.22",
  "serde",
@@ -7584,6 +7585,7 @@ dependencies = [
  "srx-policy",
  "srx-proto",
  "srx-wit",
+ "subtle",
  "thiserror 2.0.21",
  "tokio",
 ]

@@ -20,9 +20,13 @@ pub mod types;
 pub mod usage;
 
 pub use cas::{
-    CheckpointLedger, DEFAULT_MAX_CAS_BYTES, FileTurnCheckpoint, MemoryCasStore, sha256_blob,
+    CheckpointLedger, DEFAULT_MAX_CAS_BLOBS, DEFAULT_MAX_CAS_BYTES, FileTurnCheckpoint,
+    MAX_CHECKPOINT_ENTRIES, MemoryCasStore, sha256_blob,
 };
-pub use codemode::AgentCodemodeClient;
+pub use codemode::{
+    AgentCodemodeClient, MAX_PTC_HOST_CALLS, MAX_PTC_INSTRUCTION_STEPS, MAX_PTC_WALL_TIMEOUT_MS,
+    MIN_PTC_HEAP_BYTES,
+};
 pub use contract::{ContractError, SrxContract, TOOL_ENVELOPE_DELIM, split_tool_envelope};
 pub use edit::{
     EditFallbackMode, FreshAnchor, HashAnchorOutcome, HashAnchoredEdit, apply_hash_anchored_edit,
@@ -90,7 +94,7 @@ pub use types::{
     ToolStub, WireProtocol,
 };
 pub use usage::{
-    MAX_USAGE_LINE_BYTES, MAX_USAGE_LINES, MAX_USAGE_LOG_BYTES, MAX_USAGE_SUMMARY_BYTES,
-    ParsedUsageEvent, UsageParseReport, UsageSourceTool, UsageTotals, parse_usage_log_file,
-    parse_usage_log_str,
+    MAX_USAGE_FIELD_BYTES, MAX_USAGE_LINE_BYTES, MAX_USAGE_LINES, MAX_USAGE_LOG_BYTES,
+    MAX_USAGE_SUMMARY_BYTES, ParsedUsageEvent, UsageParseReport, UsageSourceTool, UsageTotals,
+    parse_usage_log_file, parse_usage_log_str,
 };

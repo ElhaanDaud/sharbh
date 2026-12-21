@@ -10,6 +10,10 @@ use std::sync::RwLock;
 
 /// Default byte budget for in-memory CAS storage (`64 MiB`).
 pub const DEFAULT_MAX_CAS_BYTES: u64 = 64 * 1024 * 1024;
+/// Default maximum number of distinct blobs stored in [`MemoryCasStore`].
+pub const DEFAULT_MAX_CAS_BLOBS: usize = 65_536;
+/// Maximum total checkpoint entries tracked across all turns in [`CheckpointLedger`].
+pub const MAX_CHECKPOINT_ENTRIES: usize = 4_096;
 
 #[derive(Debug, Default)]
 struct CasInner {
@@ -52,6 +56,11 @@ impl MemoryCasStore {
         })?;
         if guard.blobs.contains_key(&digest) {
             return Ok(digest);
+        }
+        if guard.blobs.len() >= DEFAULT_MAX_CAS_BLOBS {
+            return Err(AgentError::PolicyDenied {
+                reason: "cas blob count quota exceeded".to_owned(),
+            });
         }
         let next_total = guard.total_bytes.saturating_add(bytes.len() as u64);
         if next_total > self.max_bytes {
@@ -132,10 +141,22 @@ impl CheckpointLedger {
         path: impl Into<String>,
         pre_image_bytes: &[u8],
     ) -> Result<FileTurnCheckpoint, AgentError> {
+        let path_str = path.into();
+        if path_str.trim().is_empty() || path_str.chars().any(char::is_control) {
+            return Err(AgentError::PolicyDenied {
+                reason: "checkpoint path must be non-empty without control characters".to_owned(),
+            });
+        }
+        let total: usize = self.entries.values().map(Vec::len).sum();
+        if total >= MAX_CHECKPOINT_ENTRIES {
+            return Err(AgentError::PolicyDenied {
+                reason: "checkpoint ledger capacity exceeded".to_owned(),
+            });
+        }
         let pre_image_digest = cas.put_sync(pre_image_bytes)?;
         let cp = FileTurnCheckpoint {
             turn_id,
-            path: path.into(),
+            path: path_str,
             pre_image_digest,
         };
         self.entries.entry(turn_id).or_default().push(cp.clone());

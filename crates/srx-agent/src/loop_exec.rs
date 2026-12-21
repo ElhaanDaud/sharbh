@@ -37,6 +37,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
+use subtle::ConstantTimeEq;
 
 const MAX_READ_BYTES: usize = 256 * 1024;
 const MAX_WRITE_BYTES: usize = 4 * 1024 * 1024;
@@ -44,39 +45,12 @@ const MAX_LIST_ENTRIES: usize = 500;
 const MAX_GREP_MATCHES: usize = 200;
 const MAX_GREP_DEPTH: usize = 16;
 const MAX_CMD_OUTPUT_BYTES: usize = 64 * 1024;
+const MAX_CMD_ARGS: usize = 128;
+const MAX_CMD_ARG_BYTES: usize = 16 * 1024;
 const TOOL_OUTPUT_CAS_SPILL_BYTES: usize = 4 * 1024;
 const MAX_COMPACTION_SUMMARY_INPUT_CHARS: usize = 4 * 1024;
 const DEFAULT_CMD_TIMEOUT: Duration = Duration::from_secs(30);
 const LANE_C_STUB_PREFIX: &str = "[taint=LaneC ";
-
-/// Platform `O_NOFOLLOW` flag for symlink-safe file opens with no `unsafe` code.
-#[cfg(any(
-    target_os = "macos",
-    target_os = "freebsd",
-    target_os = "openbsd",
-    target_os = "netbsd",
-    target_os = "dragonfly"
-))]
-const UNIX_O_NOFOLLOW: i32 = 0x0100;
-#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0o100000;
-#[cfg(all(
-    target_os = "linux",
-    not(any(target_arch = "aarch64", target_arch = "arm"))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0o400000;
-#[cfg(all(
-    unix,
-    not(any(
-        target_os = "macos",
-        target_os = "freebsd",
-        target_os = "openbsd",
-        target_os = "netbsd",
-        target_os = "dragonfly",
-        target_os = "linux"
-    ))
-))]
-const UNIX_O_NOFOLLOW: i32 = 0;
 
 /// Runtime configuration for [`AgentLoopRunner`].
 #[derive(Clone)]
@@ -227,8 +201,17 @@ pub struct BuiltinWorkspaceTools {
 }
 
 impl BuiltinWorkspaceTools {
-    /// Creates workspace tools confined under canonicalized `workspace_root`.
+    /// Creates workspace tools confined under canonicalized non-symlink `workspace_root`.
     pub fn new(workspace_root: &Path) -> Result<Self, AgentError> {
+        let meta =
+            std::fs::symlink_metadata(workspace_root).map_err(|e| AgentError::PolicyDenied {
+                reason: format!("invalid workspace root: {e}"),
+            })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(AgentError::PolicyDenied {
+                reason: "workspace root must be a non-symlink directory".to_owned(),
+            });
+        }
         let root = std::fs::canonicalize(workspace_root).map_err(|e| AgentError::PolicyDenied {
             reason: format!("invalid workspace root: {e}"),
         })?;
@@ -313,6 +296,9 @@ impl BuiltinWorkspaceTools {
         }
         if rel.contains('\0') {
             return Err("path contains null byte".to_owned());
+        }
+        if rel.contains('\\') {
+            return Err(format!("backslash path separator rejected: {rel}"));
         }
         let candidate = Path::new(rel);
         if candidate.is_absolute() {
@@ -544,6 +530,9 @@ impl BuiltinWorkspaceTools {
             Ok(p) => p,
             Err(e) => return (false, e),
         };
+        if is_protected_path(&rel_norm) {
+            return (false, format!("protected path write denied: {rel_norm}"));
+        }
         let bytes = match read_regular_file_bounded(&path, MAX_READ_BYTES, rel) {
             Ok(b) => b,
             Err(e) => return (false, e),
@@ -668,6 +657,9 @@ impl BuiltinWorkspaceTools {
             Ok(p) => p,
             Err(e) => return (false, e),
         };
+        if is_protected_path(&rel_norm) {
+            return (false, format!("protected path write denied: {rel_norm}"));
+        }
         let mut had_pre_image = false;
         let pre_bytes = match std::fs::symlink_metadata(&path) {
             Ok(meta) => {
@@ -737,6 +729,9 @@ impl BuiltinWorkspaceTools {
             Ok(p) => p,
             Err(e) => return (false, e),
         };
+        if is_protected_path(&rel_norm) {
+            return (false, format!("protected path write denied: {rel_norm}"));
+        }
         let bytes = match read_regular_file_bounded(&path, MAX_READ_BYTES, rel) {
             Ok(b) => b,
             Err(e) => return (false, e),
@@ -840,17 +835,32 @@ impl BuiltinWorkspaceTools {
             return (false, "invalid command program".to_owned());
         }
         let lower_prog = program.to_ascii_lowercase();
-        if lower_prog.ends_with(".bat") || lower_prog.ends_with(".cmd") {
-            return (false, "batch script execution denied".to_owned());
+        if [".bat", ".cmd", ".ps1", ".vbs", ".com"]
+            .iter()
+            .any(|ext| lower_prog.ends_with(ext))
+        {
+            return (false, "script interpreter execution denied".to_owned());
         }
         let cmd_args: Vec<String> = match args.get("args") {
             None => Vec::new(),
             Some(serde_json::Value::Array(arr)) => {
+                if arr.len() > MAX_CMD_ARGS {
+                    return (
+                        false,
+                        format!("command argument count exceeds {MAX_CMD_ARGS}"),
+                    );
+                }
                 let mut out = Vec::with_capacity(arr.len());
                 for item in arr {
                     let Some(s) = item.as_str() else {
                         return (false, "command arguments must be strings".to_owned());
                     };
+                    if s.len() > MAX_CMD_ARG_BYTES {
+                        return (
+                            false,
+                            format!("command argument exceeds {MAX_CMD_ARG_BYTES} bytes"),
+                        );
+                    }
                     if s.contains('\0') || s.contains('\r') || s.contains('\n') {
                         return (
                             false,
@@ -928,9 +938,19 @@ fn open_nofollow_regular(path: &Path, limit: u64, label: &str) -> Result<std::fs
     let mut opts = std::fs::OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
-    if UNIX_O_NOFOLLOW != 0 {
+    {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(UNIX_O_NOFOLLOW);
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    #[cfg(not(unix))]
+    {
+        let meta =
+            std::fs::symlink_metadata(path).map_err(|e| format!("cannot inspect {label}: {e}"))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(format!(
+                "target must be a regular non-symlink file: {label}"
+            ));
+        }
     }
     let file = opts
         .open(path)
@@ -1618,7 +1638,7 @@ impl<T: LlmTransport> AgentLoopRunner<T> {
             });
         }
         let expected = compute_snapshot_digest(&snap)?;
-        if expected != snap.snapshot_sha256 {
+        if !bool::from(expected.0.ct_eq(&snap.snapshot_sha256.0)) {
             return Err(AgentError::DigestMismatch);
         }
         if Self::is_read_only_mode(self.config.agent_mode)
@@ -1693,7 +1713,7 @@ impl<T: LlmTransport> AgentLoopRunner<T> {
             });
         }
         let expected = compute_snapshot_digest(&snap)?;
-        if expected != snap.snapshot_sha256 {
+        if !bool::from(expected.0.ct_eq(&snap.snapshot_sha256.0)) {
             return Err(AgentError::DigestMismatch);
         }
         Ok(snap)
