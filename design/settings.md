@@ -1,13 +1,13 @@
 # Cross-ADE Application Settings, Defaults, and Keybindings Matrix
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-20
+* **Date:** 2026-12-22
 * **Version:** `0.0.1`
 * **Status:** Active Synthesis Reference
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Cross-References:** [Design Directory Index](../dossiers/README.md) | [Developer Journeys](./journeys.md) | [Sharbh Concept Brief](./sharbh.md) | [Sensible Defaults](../features/defaults.md) | [Security Spec](../specs/sandbox.md) | [Kernel Spec](../specs/kernel.md)
 
-This document synthesizes live-verified application settings, configuration precedence orders, fail-closed defaults, trust scopes, and keybindings across all thirty-three Tier-1 ADE rivals, terminals, editors, orchestrators, and foundation protocols, plus newly discovered 2026 peers. It maps every proven setting category to Sharbh's canonical `.srx/config.toml` contract.
+This document synthesizes live-verified application settings, configuration precedence orders, fail-closed defaults, trust scopes, and keybindings across Tier-1 ADE rivals, terminals, editors, orchestrators, foundation protocols, and the expanded multi-wave dossier catalog (`dossiers/README.md`). It maps each proven setting category to Sharbh's canonical `.srx/config.toml` contract.
 
 ---
 
@@ -126,6 +126,10 @@ Untrusted repository files never relax sandbox boundaries, never execute hooks, 
 | 10 | **Follow-Up Delivery Mode** | JetBrains Air `Queue` vs. `Send now`; OpenCode `steer` vs. `queue` inbox modes; Pipecat `v1.19.0` out-of-band `InterruptionFrame` barge-in | `[agent].followup_mode` | `"queue"` (explicit `steer` opt-in) | `user-only` | `srxd` ([orchestration.md](../features/orchestration.md)) |
 | 11 | **Remote Control & Sleep** | Cursor `Keep this computer awake`; JetBrains `Agent Hosts` kill switch; Orca E2EE v2; Iroh `v1.7` PQ `ALPN`; Devin bidirectional `/handoff`; OpenClaw `gateway.bind="127.0.0.1"` + `--dry-run`; T3 Code `T3 Connect` (`t3 up --connect`); Multica `multica setup --remote` + `daemon`; `Loro` strict `v1` shallow snapshots + `OpLog`/`DocState` (`RFC 9535` JSONPath, `~320 kB` WASM); `webrtc-rs v0.21.4` pure-Rust DataChannels (`collab-livekit` split); `livekit-webrtc v0.1.2` default-off SFU; `async-nats v0.53.0` JetStream/NKey `srx-cluster`; `rqbit v9.1.0` `BEP 27` `private=1` + `uTP`; `radicle-cob` `refs/cobs/...` `did:key` P2P CRDTs; Paseo `v0.22.1` `port 6767` / `PASEO_PASSWORD` lesson; Orchestrator.inc QR-paired mobile | `[remote].enabled` | `false` (`keep_awake = false`) | `user-only` | `srx-relay` ([collaboration.md](../features/collaboration.md)) |
 | 12 | **Rules, Skills & Profiles** | Windsurf rules; Antigravity `.agents/`; Kiro `inclusion:`; Roo `.roomodes`; Kilo `.kilo/agents/*.md`; Factory `/droids`; Superpowers `v7.1.0` `SKILL.md` playbooks; GitHub Spec Kit `constitution.md`; OpenSpec `openspec preset`/`store`; Agent Skills 3-tier `SKILL.md` progressive disclosure; BMAD `v7.2.1` `_bmad/custom/` layered `TOML`; `AGENTS.md` `<= 1,000`-token Zone 0 cap; EGM `v0.2.0` stateless Goldfish `egm-review`/`egm-drift-report`; `ast-grep 0.51.4` `sgconfig.yml`; `harper-core v3.4.0` (`concurrent`, `harper-ignore`); `sherpa-onnx v2.0.4`/`Silero v6.3`/`Kokoro-82M` (no `espeak-ng`); `AccessKit v0.34.3` `Role::PasswordInput` + `10–30 Hz` coalescing; `proptest`/`turmoil`/`tear v0.4.0` dev-only gates; `LSP 3.18`/`DAP` sandboxed leases; `Diesel v2.4.1`/`SeaORM 2.0.4` target repos; `DESIGN.md` YAML front matter; `agtx v1.0.7` SQLite Kanban; `LangGraph 1.3.5` `interrupt()`/`DBOS`; `OMC v5.24.0` `/team`; `OMX v0.27.0` `.codex/hooks.json`; Open Design `open-design-v0.27.4` `tokens.css`; LazyVim `:LazyExtras`; Doom Emacs `init.el`; Compound Engineering `/ce-compound` | `[rules].activation` | Declarative only (zero exec hooks) | `repo-safe` | `srx-flow` ([agent.md](../specs/agent.md)) |
+| 13 | **Hierarchical Instruction Overrides** | `kode-cli` and `Codex` `AGENTS.override.md > AGENTS.md` per directory (`1` active file); `.claude` compatibility layer; nested repo rules | `[rules].override_precedence` | `"fail-closed"` (cannot weaken sandbox) | `repo-safe` | `srx-flow` ([agent.md](../specs/agent.md)) |
+| 14 | **Multi-Account OAuth Failover & Keyfile Routing** | `llxprt-code` `/auth` multi-account failover, `--keyfile`, and load-balancer profiles; `aichat` `models.yaml`; `simonw-llm` `llm keys set` | `[llm.accounts].failover` | `"local-first"` (`ByoProxyInjected` only) | `user-only` | `srx-router` ([auth.md](../features/auth.md)) |
+| 15 | **Local Inference Residency & Adaptive Decoding** | `srx-llm` Two-Tier Residency (`Tier A` / `Tier B`); `llguidance` grammar budgets; `Cerberus` entropy-gated parallel decoding | `[llm.local].adaptive_gate` | `"entropy"` (`AirgapLocal`, zero silent egress) | `user-only` | `srx-llm` ([inference.md](../principles/inference.md)) |
+| 16 | **Eval Harnesses, Capture Privacy & Audit Redaction** | `deepeval` and `ragas` optional external CI `Interop`; `helicone` optional gateway sink; `screenpipe` local capture boundary; `simonw-llm` pre-DB secret scrubbing | `[telemetry].redact_before_write` | `true` (local SQLite/`OTLP`, capture off) | `managed-lock` | `srx-telemetry` ([verify.md](../specs/verify.md)) |
 
 ---
 
@@ -167,6 +171,16 @@ Untrusted repository files never relax sandbox boundaries, never execute hooks, 
 | **Modal leader / visual canvas / voice pipeline** | LazyVim `<leader>`/`flash.nvim` `s`/`S`; Doom `SPC`/`Magit`; Open Design CSS sliders; Pipecat `InterruptionFrame` | `srx-editor` / `srx-design` / `srx-voice` | Unifies mnemonic leader HUDs, live `DESIGN.md` sliders, and sub-ms voice barge-in in pure Rust. |
 
 ---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Matrix |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar supplies formally analyzable, fail-closed policy precedence above repository settings. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | Capability isolation stops untrusted repository configs from escalating agent permissions. |
+| [`2406.18665v4`](https://arxiv.org/abs/2406.18665v4) | `adopt` | [decoding](../research/decoding.md) | `RouteLLM` grounds multi-tier model routing thresholds in `[llm.accounts]`. |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | `adopt` | [decoding](../research/decoding.md) | `Cerberus` motivates entropy-gated adaptive parallel decoding inside `[llm.local]`. |
+| [`2606.11817v3`](https://arxiv.org/abs/2606.11817v3) | `threat` | [decoding](../research/decoding.md) | Grammar-constrained jailbreaks require post-decode policy gates beyond syntax settings. |
 
 ## Cross-References
 

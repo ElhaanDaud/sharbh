@@ -1,13 +1,13 @@
 # End-to-End Developer Workflow and Journey Analysis
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-20
+* **Date:** 2026-12-22
 * **Version:** `0.0.1`
 * **Status:** Active Synthesis Reference
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Cross-References:** [Design Directory Index](../dossiers/README.md) | [Cross-ADE Settings Matrix](./settings.md) | [Parallel Workflows](./workflows.md) | [Sharbh Concept Brief](./sharbh.md) | [Roadmap](./roadmap.md)
 
-This document breaks down twelve daily developer workflows observed across all thirty-three Tier-1 ADEs, terminals, editors, orchestrators, and foundation protocols (`Cursor`, `Claude Code`, `Codex CLI/App`, `Windsurf/Devin Desktop`, `Google Antigravity 2.0`, `Zed`, `Ghostty`, `Conductor`, `Superset/Paradev`, `OpenCode v2.6`, `JetBrains Air`, `GitKraken Kepler`, `Agentastic`, `Verdent`, `Grok Build`, `AiderDesk`, `Kiro`, `Cline`, `Gemini CLI`, `Goose`, `Aider`, `Vibe Kanban`, `Warp`, `Zellij`, `WezTerm`, `Orca`, `VelaTerm`, `GitButler`, `Gas Town/Beads`, `Hermes Agent`, `Rex`, `Alacritty`, `RSCode`, `Jujutsu`, `MCP`, `ACP`, `Cedar`, `Iroh`, and `Firecracker`). Each journey records step flow, latency target, rival strengths, release-note pain points, and Sharbh's build gap.
+This document breaks down fourteen daily developer workflows observed across Tier-1 ADEs, terminals, editors, orchestrators, foundation protocols, and the expanded multi-wave dossier catalog (`dossiers/README.md`). Each journey records step flow, latency target, rival strengths, release-note pain points, and Sharbh's build gap.
 
 ---
 
@@ -116,7 +116,31 @@ flowchart LR
 * **Pain Points:** Proprietary cloud indexes and dynamic quota pools block air-gapped enterprises; fragmented `.cursor`/`.claude`/`.codex`/`.zed` rule files drift constantly.
 * **Sharbh Target & Gap:** Canonical `.agents/` + `cargo xtask flow agents check` + `Cedar` enterprise locks + `AuditStore` Merkle hash chain (`rfc:9162`). **Gap:** Add signed org policy bundle import (`srx policy import`) and offline audit verifier CLI.
 
+### 13. Structured Output, Prompt Compilation, and Eval-Gated Iteration
+* **Steps:** Define typed output schema -> constrain token decode -> run deterministic checks -> execute optional external eval suites -> promote verified changes.
+* **Target:** `100%` schema-valid JSON without retry loops; zero Python runtime inside `srxd`.
+* **Rival Benchmark:** `instructor` retries Pydantic validation errors in Python; `dspy` compiles declarative pipelines and native `lm15` transport calls; `deepeval` and `ragas` run pytest or synthetic RAG evaluations in external CI.
+* **Pain Points:** Post-hoc retries waste tokens on malformed syntax, and mandatory Python eval stacks inflate local workstation dependencies.
+* **Sharbh Target & Gap:** Pure-Rust `srx-llm` (`llguidance` grammar decoding) paired with `srx-verify` deterministic gates and optional external CI `Interop`. **Gap:** Add opt-in CI trace-export adapters for `deepeval` and `ragas`.
+
+### 14. Multi-Account Provider Failover, Rate-Limit Recovery, and Airgap Switchover
+* **Steps:** Detect quota or rate-limit fault -> rotate healthy account or provider profile -> keep credentials out of worker processes -> fall back to local weights when offline.
+* **Target:** Sub-second failover; zero raw API key leaks; zero silent remote egress in `AirgapLocal`.
+* **Rival Benchmark:** `llxprt-code` rotates OAuth accounts with load-balancer profiles and `--keyfile`; `aichat` routes multi-provider YAML in `models.yaml`; `simonw-llm` isolates keys via `llm keys set`; `helicone` centralizes gateway fallbacks behind a hosted ClickHouse stack.
+* **Pain Points:** Raw API keys inside child processes risk secret exfiltration, and hosted gateways fail in air-gapped networks.
+* **Sharbh Target & Gap:** `srx-router` multi-account failover with `ByoProxyInjected` secret isolation and `AirgapLocal` local-model fallback (`srx-llm`). **Gap:** Expose per-profile failover health and cooldown counters inside `srx route`.
+
 ---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in These Journeys |
+| :--- | :--- | :--- | :--- |
+| [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench anchors end-to-end repository repair and verification workflows. |
+| [`2503.13657v3`](https://arxiv.org/abs/2503.13657v3) | `threat` | [orchestration](../research/orchestration.md) | Multi-agent failure taxonomy guides guardrails across parallel worktree swarms. |
+| [`2508.10074v2`](https://arxiv.org/abs/2508.10074v2) | `adopt` | [editor](../research/editor.md) | Next Edit Prediction informs the sub-`300 ms` inline editing micro-loop. |
+| [`2601.11868`](https://arxiv.org/abs/2601.11868) | `baseline` | [terminal](../research/terminal.md) | Terminal-Bench models interactive debugging and failing-test correction loops. |
+| [`2309.16395v1`](https://arxiv.org/abs/2309.16395v1) | `counterpoint` | [transport](../research/transport.md) | High-rate QUIC variance motivates TCP/TLS fallback for AFK remote steering. |
 
 ## Cross-References
 
