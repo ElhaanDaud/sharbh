@@ -487,6 +487,9 @@ jobs:
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+
       - name: Run native mobile C-ABI and parity checks
         run: cargo test -p srx-mobile --test abi_parity
 
@@ -648,6 +651,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios, aarch64-apple-ios-sim
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
 
       - name: Build SrxMobile.xcframework
         shell: bash
