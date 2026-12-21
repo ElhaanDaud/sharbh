@@ -185,7 +185,9 @@ pub fn check_repo(root: &Path) -> Result<(Ledger, Vec<CheckViolation>), String> 
         {
             violations.push(CheckViolation {
                 code: "MISSING_DOSSIER",
-                message: format!("dossiers/{slug}/README.md is not registered in {LEDGER_REL_PATH}"),
+                message: format!(
+                    "dossiers/{slug}/README.md is not registered in {LEDGER_REL_PATH}"
+                ),
             });
         }
     }

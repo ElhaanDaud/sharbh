@@ -440,9 +440,7 @@ fn parse_toolchain_pins(yaml: &str) -> Result<Vec<ToolchainPin>, String> {
     }
     flush(&mut pins, &mut target, &mut cc, &mut sha256);
     if pins.is_empty() {
-        return Err(format!(
-            "No target entries found in {TOOLCHAIN_MANIFEST}."
-        ));
+        return Err(format!("No target entries found in {TOOLCHAIN_MANIFEST}."));
     }
     Ok(pins)
 }
@@ -460,8 +458,12 @@ fn verify_toolchain_manifest(repo_root: &Path) -> Result<(), String> {
         if pin.sha256 == "unpinned-host-dev" {
             continue;
         }
-        let cc_path = resolve_in_path(&pin.cc)
-            .ok_or_else(|| format!("Pinned compiler '{}' for '{}' not found on PATH.", pin.cc, pin.target))?;
+        let cc_path = resolve_in_path(&pin.cc).ok_or_else(|| {
+            format!(
+                "Pinned compiler '{}' for '{}' not found on PATH.",
+                pin.cc, pin.target
+            )
+        })?;
         let actual = sha256_file(&cc_path)
             .map_err(|e| format!("Failed hashing '{}': {e}", cc_path.display()))?;
         if actual != pin.sha256 {
