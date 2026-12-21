@@ -5,12 +5,12 @@ use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
     CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
-    CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST,
-    CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq,
-    PairedDeviceRecord, SessionReadReq, SessionReadResp, SessionResizeReq, SessionWriteReq,
-    TaskListReq,
+    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
+    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
+    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE,
+    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
+    CMD_WORKTREE_UPDATE_CARD, GateListReq, PairedDeviceRecord, SessionReadReq, SessionReadResp,
+    SessionResizeReq, SessionWriteReq, TaskListReq,
 };
 #[cfg(unix)]
 use srx_proto::{LocalRpcClient, SocketPlane};
@@ -396,8 +396,10 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
         ("POST", "/api/v1/worktrees/status") => Some((CMD_WORKTREE_STATUS, req.body.clone())),
         ("POST", "/api/v1/worktrees/card") => Some((CMD_WORKTREE_UPDATE_CARD, req.body.clone())),
         ("POST", "/api/v1/worktrees/remove") => Some((CMD_WORKTREE_REMOVE, req.body.clone())),
+        ("POST", "/api/v1/worktrees/diff") => Some((CMD_WORKTREE_DIFF, req.body.clone())),
         ("GET", "/api/v1/runs") => Some((CMD_RUN_LIST, Vec::new())),
         ("POST", "/api/v1/runs") => Some((CMD_RUN_CREATE, req.body.clone())),
+        ("POST", "/api/v1/runs/update") => Some((CMD_RUN_UPDATE, req.body.clone())),
         ("GET", "/api/v1/tasks") => {
             let run_id = req.query.get("run_id")?.clone();
             let bytes = serde_json::to_vec(&TaskListReq { run_id }).ok()?;
@@ -537,6 +539,11 @@ async fn build_snapshot(state_dir: &Path) -> String {
         .ok()
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
         .unwrap_or_else(|| serde_json::json!([]));
+    let runs = daemon_rpc(state_dir.to_path_buf(), CMD_RUN_LIST, Vec::new())
+        .await
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .unwrap_or_else(|| serde_json::json!([]));
     let sessions = daemon_rpc(state_dir.to_path_buf(), CMD_SESSION_LIST, Vec::new())
         .await
         .ok()
@@ -549,6 +556,7 @@ async fn build_snapshot(state_dir: &Path) -> String {
         .unwrap_or_else(|| serde_json::json!([]));
     serde_json::json!({
         "worktrees": worktrees,
+        "runs": runs,
         "sessions": sessions,
         "approvals": approvals,
     })

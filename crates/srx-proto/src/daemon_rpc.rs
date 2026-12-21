@@ -19,6 +19,7 @@ pub const CMD_WORKTREE_LIST: u16 = 0x0021;
 pub const CMD_WORKTREE_STATUS: u16 = 0x0022;
 pub const CMD_WORKTREE_UPDATE_CARD: u16 = 0x0023;
 pub const CMD_WORKTREE_REMOVE: u16 = 0x0024;
+pub const CMD_WORKTREE_DIFF: u16 = 0x0025;
 
 // Orchestration RPC opcodes (0x0030..=0x003F).
 pub const CMD_RUN_CREATE: u16 = 0x0030;
@@ -131,6 +132,24 @@ pub struct WorktreeCardUpdateReq {
 pub struct WorktreeRemoveReq {
     pub id: String,
     pub force: bool,
+}
+
+/// Request to read a bounded unified Git diff for one worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeDiffReq {
+    pub id: String,
+    #[serde(default)]
+    pub cached: bool,
+}
+
+/// Bounded unified Git diff payload returned for one worktree.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeDiffResp {
+    pub worktree_id: String,
+    pub diff_utf8: String,
+    pub truncated: bool,
 }
 
 /// Orchestration task lifecycle state.

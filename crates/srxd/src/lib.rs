@@ -38,8 +38,8 @@ use srx_proto::{
     RunUpdateReq, SandboxTier, ServerHello, SessionId, SessionKillReq, SessionReadReq,
     SessionResizeReq, SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq,
     TaskUpdateReq, WorkDispatchRequest, WorkDispatchResponse, WorkerDoneReq, WorkerHealthDto,
-    WorkerStartReq, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq, WorktreeStatusReq,
-    decode_ext_tlv, rpc_kind,
+    WorkerStartReq, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
+    WorktreeStatusReq, decode_ext_tlv, rpc_kind,
 };
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
@@ -48,8 +48,8 @@ pub use srx_proto::{
     CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
     CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN,
     CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START,
-    CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
-    CMD_WORKTREE_UPDATE_CARD,
+    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{AuditStore, ComputeReceiptRow, KernelStore, SqliteOutboxRelay};
@@ -425,6 +425,10 @@ impl DaemonRuntime {
                 let req: WorktreeRemoveReq = decode_json(&env.body_bytes)?;
                 self.orch.worktree_remove(&req)?;
                 Ok((b"{\"removed\":true}".to_vec(), false))
+            }
+            CMD_WORKTREE_DIFF => {
+                let req: WorktreeDiffReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.worktree_diff(&req)?)
             }
             CMD_RUN_CREATE => {
                 let req: RunCreateReq = decode_json(&env.body_bytes)?;

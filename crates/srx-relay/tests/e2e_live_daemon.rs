@@ -141,6 +141,25 @@ mod unix_e2e_tests {
         let state_str = state_dir.to_string_lossy().into_owned();
         let work_str = work_dir.to_string_lossy().into_owned();
 
+        // Initialize workspace as a real Git repository so worktree create + diff run live.
+        let run_git = |args: &[&str]| {
+            let status = Command::new("git")
+                .arg("-C")
+                .arg(&work_dir)
+                .args(args)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .status()
+                .unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run_git(&["init"]);
+        run_git(&["config", "user.name", "Sharbh Test"]);
+        run_git(&["config", "user.email", "test@sharbh.dev"]);
+        std::fs::write(work_dir.join("README.md"), "sharbh-e2e-base\n")
+            .unwrap_or_else(|e| panic!("write README: {e}"));
+        run_git(&["add", "README.md"]);
+        run_git(&["commit", "-m", "init"]);
+
         let child = Command::new(&srxd_bin)
             .args(["--state-dir", &state_str, "--workspace", &work_str])
             .spawn()
@@ -212,6 +231,31 @@ mod unix_e2e_tests {
             .as_str()
             .unwrap_or_else(|| panic!("missing wt id: {wt_body}"))
             .to_owned();
+        let wt_path = wt_json["path"]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing wt path: {wt_body}"))
+            .to_owned();
+
+        // Live unified diff for the created Git worktree.
+        let readme_wt = Path::new(&wt_path).join("README.md");
+        std::fs::write(&readme_wt, "sharbh-e2e-base\nphase6-live-diff-line\n")
+            .unwrap_or_else(|e| panic!("write wt README: {e}"));
+        let diff_req = format!(r#"{{"id":"{wt_id}","cached":false}}"#);
+        let (diff_head, diff_body) =
+            http_post(port, "/api/v1/worktrees/diff", root_token, &diff_req).await;
+        assert!(
+            diff_head.starts_with("HTTP/1.1 200 OK"),
+            "diff={diff_head} {diff_body}"
+        );
+        let diff_json: Value =
+            serde_json::from_str(&diff_body).unwrap_or_else(|e| panic!("diff json: {e}"));
+        let diff_text = diff_json["diff_utf8"].as_str().unwrap_or("");
+        assert!(diff_text.contains("@@"), "diff missing hunk: {diff_body}");
+        assert!(
+            diff_text.contains("+phase6-live-diff-line"),
+            "diff missing added line: {diff_body}"
+        );
+        assert_eq!(diff_json["truncated"].as_bool(), Some(false));
 
         let (wtl_head, wtl_body) = http_get(port, "/api/v1/worktrees", Some(root_token)).await;
         assert!(wtl_head.starts_with("HTTP/1.1 200 OK"));
@@ -242,6 +286,29 @@ mod unix_e2e_tests {
             .as_str()
             .unwrap_or_else(|| panic!("missing run id: {run_body}"))
             .to_owned();
+
+        // Run lifecycle update: active -> stopped, persisted in list, invalid rejected.
+        let stop_req = format!(r#"{{"run_id":"{run_id}","status":"stopped"}}"#);
+        let (stop_head, stop_body) =
+            http_post(port, "/api/v1/runs/update", root_token, &stop_req).await;
+        assert!(
+            stop_head.starts_with("HTTP/1.1 200 OK"),
+            "run stop={stop_head} {stop_body}"
+        );
+        assert!(
+            stop_body.contains("\"status\":\"stopped\""),
+            "stop body={stop_body}"
+        );
+        let (runs_head, runs_body) = http_get(port, "/api/v1/runs", Some(root_token)).await;
+        assert!(runs_head.starts_with("HTTP/1.1 200 OK"));
+        assert!(runs_body.contains("stopped"), "runs body={runs_body}");
+
+        let bogus_req = format!(r#"{{"run_id":"{run_id}","status":"bogus"}}"#);
+        let (bogus_head, _) = http_post(port, "/api/v1/runs/update", root_token, &bogus_req).await;
+        assert!(
+            bogus_head.starts_with("HTTP/1.1 502 Bad Gateway"),
+            "invalid run status must fail closed: {bogus_head}"
+        );
 
         let task_req = format!(
             r#"{{"run_id":"{run_id}","title":"Verify relay","spec":"E2E","depends_on":[]}}"#
@@ -314,7 +381,7 @@ mod unix_e2e_tests {
             .unwrap_or_else(|| panic!("missing session_id: {sess_body}"))
             .to_owned();
 
-        // 8. SSE snapshot includes live worktree and spawned PTY session.
+        // 8. SSE snapshot includes live worktree, run, and spawned PTY session.
         let mut sse = TcpStream::connect(("127.0.0.1", port))
             .await
             .unwrap_or_else(|e| panic!("sse connect: {e}"));
@@ -328,6 +395,7 @@ mod unix_e2e_tests {
         let mut sse_text = String::new();
         while !sse_text.contains("event: snapshot")
             || !sse_text.contains("e2e-wt")
+            || !sse_text.contains("e2e-run")
             || !sse_text.contains(&session_id)
         {
             let n = tokio::time::timeout(Duration::from_secs(3), sse.read(&mut sse_buf))
@@ -404,6 +472,14 @@ mod unix_e2e_tests {
         assert!(
             kill_head.starts_with("HTTP/1.1 200 OK"),
             "kill={kill_head} {kill_body}"
+        );
+
+        let rm_req = format!(r#"{{"id":"{wt_id}","force":true}}"#);
+        let (rm_head, rm_body) =
+            http_post(port, "/api/v1/worktrees/remove", root_token, &rm_req).await;
+        assert!(
+            rm_head.starts_with("HTTP/1.1 200 OK"),
+            "remove={rm_head} {rm_body}"
         );
 
         shutdown.notify_waiters();

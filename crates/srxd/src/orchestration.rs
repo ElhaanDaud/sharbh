@@ -7,8 +7,8 @@ use srx_proto::{
     GateResolveResp, GateStatus, MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus,
     PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, RunCreateReq,
     RunRecord, RunUpdateReq, TaskCreateReq, TaskListReq, TaskRecord, TaskUpdateReq, WorkerDoneReq,
-    WorkerStartReq, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord,
-    WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
+    WorkerStartReq, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
 };
 use srx_sys::{CowClone, NativeCowClone, OsClock, SystemClock};
 use std::ffi::OsString;
@@ -18,6 +18,8 @@ use std::sync::Mutex;
 
 /// Maximum mailbox message body size in bytes (`256 KiB`).
 pub const MAX_MAILBOX_BODY_BYTES: usize = 256 * 1024;
+/// Maximum unified Git diff payload returned by `worktree_diff` (`256 KiB`).
+pub const MAX_WORKTREE_DIFF_BYTES: usize = 256 * 1024;
 
 fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
     let mut os: OsString = base.as_os_str().to_owned();
@@ -389,6 +391,62 @@ impl OrchestrationStore {
             exists,
             dirty_files,
             head_oid,
+        })
+    }
+
+    pub fn worktree_diff(&self, req: &WorktreeDiffReq) -> Result<WorktreeDiffResp, DaemonError> {
+        let record = self.find_worktree(&req.id)?;
+        let path = Path::new(&record.path);
+        if path.parent() != Some(self.worktrees_dir.as_path()) {
+            return Err(DaemonError::BadRequest(
+                "worktree path escapes state directory".to_owned(),
+            ));
+        }
+        if !path.is_dir() || !path.join(".git").exists() {
+            return Ok(WorktreeDiffResp {
+                worktree_id: record.id,
+                diff_utf8: String::new(),
+                truncated: false,
+            });
+        }
+        let mut cmd = Command::new("git");
+        cmd.arg("-C").arg(path).args([
+            "-c",
+            "core.fsmonitor=false",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "diff",
+            "--no-color",
+            "--unified=3",
+        ]);
+        if req.cached {
+            cmd.arg("--cached");
+        }
+        let output = cmd
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .map_err(|e| DaemonError::Io(format!("git diff failed: {e}")))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            return Err(DaemonError::Io(format!(
+                "git diff exited with error: {}",
+                stderr.trim()
+            )));
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let (diff_utf8, truncated) = if text.len() > MAX_WORKTREE_DIFF_BYTES {
+            let mut end = MAX_WORKTREE_DIFF_BYTES;
+            while end > 0 && !text.is_char_boundary(end) {
+                end -= 1;
+            }
+            (text[..end].to_owned(), true)
+        } else {
+            (text.into_owned(), false)
+        };
+        Ok(WorktreeDiffResp {
+            worktree_id: record.id,
+            diff_utf8,
+            truncated,
         })
     }
 
