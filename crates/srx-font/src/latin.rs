@@ -288,7 +288,7 @@ fn ascii_glyph_name(ch: char) -> String {
 }
 
 /// Draws one ASCII glyph at its natural proportional advance width.
-fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
+pub(crate) fn draw_ascii(ch: char, weight: FontWeight) -> (u16, GlyphOutline) {
     let s = weight.stroke();
     let cap = f64::from(CAP_HEIGHT);
     let xh = f64::from(X_HEIGHT);

@@ -1,10 +1,12 @@
 //! Canonical 14-variant Sharbh MIT Nerd Font suite builder and manifest verifier.
 
+use crate::devanagari::build_devanagari;
 use crate::latin::{
     FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, build_latin_and_symbols, build_notdef,
 };
 use crate::ligatures::build_coding_ligatures;
 use crate::nerd::build_nerd_font_glyphs;
+use crate::scripts::build_extended_scripts;
 use crate::sfnt::{
     FontAuditReport, FontMetadata, GsubLigatureRule, KernPair, build_ttf, verify_ttf,
 };
@@ -295,6 +297,20 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             }
             glyphs.push(g);
         }
+        for g in build_extended_scripts(spec.weight, spec.style, spec.metric_mode) {
+            let gid = glyphs.len() as u16;
+            for &cp in &g.codepoints {
+                cp_to_gid.entry(cp).or_insert(gid);
+            }
+            glyphs.push(g);
+        }
+        for g in build_devanagari(spec.weight, spec.style, spec.metric_mode) {
+            let gid = glyphs.len() as u16;
+            for &cp in &g.codepoints {
+                cp_to_gid.entry(cp).or_insert(gid);
+            }
+            glyphs.push(g);
+        }
     }
 
     // Keep PUA icons upright even in italic fonts so terminal columns/separators align.
@@ -405,6 +421,32 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             "{}: expected GSUB ligature lookup table",
             spec.filename
         ));
+    }
+    if !audit.has_hinting {
+        return Err(format!(
+            "{}: expected TrueType hinting tables (gasp, cvt , fpgm, prep)",
+            spec.filename
+        ));
+    }
+    if spec.include_latin {
+        if audit.latin_ext_present < 120 {
+            return Err(format!(
+                "{}: expected >= 120 Extended Latin glyphs, found {}",
+                spec.filename, audit.latin_ext_present
+            ));
+        }
+        if audit.greek_math_present < 80 {
+            return Err(format!(
+                "{}: expected >= 80 Greek/Math glyphs, found {}",
+                spec.filename, audit.greek_math_present
+            ));
+        }
+        if audit.devanagari_present < 85 {
+            return Err(format!(
+                "{}: expected >= 85 Devanagari glyphs, found {}",
+                spec.filename, audit.devanagari_present
+            ));
+        }
     }
     if spec.include_kern && audit.kern_pair_count == 0 {
         return Err(format!("{}: expected kern pairs table", spec.filename));

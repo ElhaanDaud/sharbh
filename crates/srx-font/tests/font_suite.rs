@@ -4,8 +4,9 @@ use srx_font::sfnt::{
 };
 use srx_font::{
     FONT_VARIANTS, GlyphMetricMode, MONO_ADVANCE, NERD_V3_COMPAT_SPECS, NORMAL_ICON_ADVANCE,
-    SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START, build_all_variants, parse_manifest_hashes,
-    patch_ttf_pair, render_manifest_toml, render_specimen_html,
+    SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START, build_all_variants, build_devanagari,
+    build_extended_scripts, parse_manifest_hashes, patch_ttf_pair, render_manifest_toml,
+    render_specimen_html,
 };
 use std::collections::HashSet;
 
@@ -52,6 +53,38 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
         assert_eq!(a.audit.is_italic, a.spec.style.is_italic());
         assert_eq!(a.audit.has_kern, a.spec.include_kern);
         assert!(
+            a.audit.has_hinting,
+            "missing hinting tables on {}",
+            a.spec.filename
+        );
+        for tag in ["gasp", "cvt ", "fpgm", "prep"] {
+            assert!(
+                a.audit.table_tags.iter().any(|t| t == tag),
+                "missing table `{tag}` on {}",
+                a.spec.filename
+            );
+        }
+        if a.spec.include_latin {
+            assert!(
+                a.audit.latin_ext_present >= 120,
+                "{}: latin_ext_present={}",
+                a.spec.filename,
+                a.audit.latin_ext_present
+            );
+            assert!(
+                a.audit.greek_math_present >= 80,
+                "{}: greek_math_present={}",
+                a.spec.filename,
+                a.audit.greek_math_present
+            );
+            assert!(
+                a.audit.devanagari_present >= 85,
+                "{}: devanagari_present={}",
+                a.spec.filename,
+                a.audit.devanagari_present
+            );
+        }
+        assert!(
             a.audit
                 .license_records
                 .iter()
@@ -93,6 +126,66 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
         );
     }
     assert!(html.contains("U+E900") && html.contains("U+E936"));
+    assert!(html.contains("शरभ") && html.contains("Śarabheśvara"));
+
+    // Verify zero duplicate codepoints across latin + extended scripts + devanagari.
+    let mut seen_cp = HashSet::new();
+    for g in build_latin_and_symbols(
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Proportional,
+    ) {
+        for cp in g.codepoints {
+            assert!(seen_cp.insert(cp), "dup latin cp U+{cp:04X}");
+        }
+    }
+    for g in build_extended_scripts(
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Proportional,
+    ) {
+        for cp in g.codepoints {
+            assert!(seen_cp.insert(cp), "dup extended script cp U+{cp:04X}");
+        }
+    }
+    for g in build_devanagari(
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Proportional,
+    ) {
+        for cp in g.codepoints {
+            assert!(seen_cp.insert(cp), "dup devanagari cp U+{cp:04X}");
+        }
+    }
+    for ch in [
+        'श', 'र', 'भ', 'ॐ', '।', '॥', '०', '९', 'Ś', 'ā', 'ṇ', 'ṛ', 'Ω', 'λ', '∀', '≠', '≤', '≥',
+        '€',
+    ] {
+        assert!(
+            seen_cp.contains(&(ch as u32)),
+            "missing expected char '{ch}' (U+{:04X})",
+            ch as u32
+        );
+    }
+
+    // Verify Strict Mono preserves exact MONO_ADVANCE for every cmap-mapped spacing glyph
+    // (combining marks stay 0, and unmapped multi-cell GSUB ligatures are 2*1200 / 3*1200).
+    let strict = run1
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFontMono-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing strict mono"));
+    assert_eq!(strict.audit.min_advance, MONO_ADVANCE);
+    let st = parse_sfnt_tables(&strict.bytes).unwrap_or_else(|e| panic!("strict tables: {e}"));
+    let sc = parse_cmap_map(table_slice(&strict.bytes, &st, b"cmap").unwrap_or(&[]))
+        .unwrap_or_else(|e| panic!("strict cmap: {e}"));
+    let sh = table_slice(&strict.bytes, &st, b"hmtx").unwrap_or(&[]);
+    for (&cp, &gid) in &sc {
+        let adv = read_u16(sh, (gid as usize) * 4).unwrap_or(0);
+        assert!(
+            adv == 0 || adv == MONO_ADVANCE,
+            "strict mono cp U+{cp:04X} has unexpected advance {adv}"
+        );
+    }
 }
 
 #[test]

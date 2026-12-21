@@ -85,22 +85,34 @@ th, td { border-bottom: 1px solid #30363D; padding: 6px 8px; text-align: left; }
 </section>
 
 <section>
-<h2>4. Compiled Variants Matrix</h2>
+<h2>4. Extended Latin, Sanskrit IAST, Greek, Math &amp; Devanagari</h2>
+<div class="row">Latin-1 &amp; Ext-A: ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝÞß · ĀāĂăĄąĆćČčŁłŒœŚśŠšŽž · € © ® £ ¥</div>
+<div class="row">Sanskrit IAST: Śarabheśvara · Śūlinī · Pratyaṅgirā · Ṛgveda · Ḍḍ Ḥḥ Ḷḷ Ṃṃ Ṇṇ Ṣṣ Ṭṭ</div>
+<div class="row mono">Greek &amp; Math: ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ · αβγδεζηθικλμνξοπρςστυφχψω · ∀∂∃∅∇∈∉∑∏√∞∧∨∩∪∫≈≠≡≤≥⊂⊆⊕⊢⊥⊨</div>
+<div class="row">Devanagari: शरभ · शूलिनी · प्रत्यङ्गिरा · ॐ · नमः शिवाय · अ आ इ ई उ ऊ ए ऐ ओ औ · ०१२३४५६७८९ । ॥</div>
+</section>
+
+<section>
+<h2>5. Compiled Variants Matrix</h2>
 <table>
-<thead><tr><th>File</th><th>Weight</th><th>Italic</th><th>Fixed</th><th>GSUB</th><th>Kern</th><th>PUA</th><th>Bytes</th></tr></thead>
+<thead><tr><th>File</th><th>Weight</th><th>Italic</th><th>Fixed</th><th>Hint</th><th>GSUB</th><th>Kern</th><th>ExtLat</th><th>Grk/Math</th><th>Deva</th><th>PUA</th><th>Bytes</th></tr></thead>
 <tbody>
 "#,
     );
     for v in variants {
         let _ = writeln!(
             out,
-            "<tr><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            "<tr><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
             v.spec.filename,
             v.audit.weight_class,
             v.audit.is_italic,
             v.audit.is_fixed_pitch,
+            v.audit.has_hinting,
             v.audit.has_gsub,
             v.audit.kern_pair_count,
+            v.audit.latin_ext_present,
+            v.audit.greek_math_present,
+            v.audit.devanagari_present,
             v.audit.pua_total_present,
             v.audit.byte_len
         );

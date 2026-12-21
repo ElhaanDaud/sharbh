@@ -73,6 +73,10 @@ pub struct FontAuditReport {
     pub font_logos_present: usize,
     pub pua_total_present: usize,
     pub box_drawing_present: usize,
+    pub has_hinting: bool,
+    pub latin_ext_present: usize,
+    pub greek_math_present: usize,
+    pub devanagari_present: usize,
     pub checksum_valid: bool,
 }
 
@@ -276,7 +280,12 @@ pub fn build_ttf(
         num_glyphs,
         meta.is_italic,
     );
-    let maxp = encode_maxp(num_glyphs, max_points, max_contours);
+    let gasp = encode_gasp();
+    let cvt = encode_cvt(meta.weight_class >= 700);
+    let fpgm = encode_fpgm();
+    let prep = encode_prep();
+    let max_instr = prep.len().max(fpgm.len()) as u16;
+    let maxp = encode_maxp(num_glyphs, max_points, max_contours, max_instr);
     let os2 = encode_os2(
         meta,
         avg_char_width,
@@ -293,6 +302,9 @@ pub fn build_ttf(
     let mut tables: Vec<([u8; 4], Vec<u8>)> = vec![
         (*b"OS/2", os2),
         (*b"cmap", cmap),
+        (*b"cvt ", cvt),
+        (*b"fpgm", fpgm),
+        (*b"gasp", gasp),
         (*b"glyf", glyf),
         (*b"head", head),
         (*b"hhea", hhea),
@@ -301,6 +313,7 @@ pub fn build_ttf(
         (*b"maxp", maxp),
         (*b"name", name),
         (*b"post", post),
+        (*b"prep", prep),
     ];
     if !ligature_rules.is_empty() {
         let gsub = encode_gsub(ligature_rules)?;
@@ -479,7 +492,7 @@ fn encode_head(
     buf.extend_from_slice(&0x0001_0000u32.to_be_bytes()); // fontRevision 1.0
     buf.extend_from_slice(&0u32.to_be_bytes()); // checkSumAdjustment placeholder
     buf.extend_from_slice(&0x5F0F_3CF5u32.to_be_bytes()); // magicNumber
-    buf.extend_from_slice(&0x000Bu16.to_be_bytes()); // flags
+    buf.extend_from_slice(&0x001Fu16.to_be_bytes()); // flags (hinted TrueType)
     buf.extend_from_slice(&upem.to_be_bytes());
     buf.extend_from_slice(&0i64.to_be_bytes()); // created (deterministic 0)
     buf.extend_from_slice(&0i64.to_be_bytes()); // modified (deterministic 0)
@@ -528,7 +541,47 @@ fn encode_hhea(
     buf
 }
 
-fn encode_maxp(num_glyphs: u16, max_points: u16, max_contours: u16) -> Vec<u8> {
+fn encode_gasp() -> Vec<u8> {
+    let mut buf = Vec::with_capacity(16);
+    buf.extend_from_slice(&1u16.to_be_bytes()); // version 1
+    buf.extend_from_slice(&3u16.to_be_bytes()); // numRanges
+    // 0..=8 ppem: grayscale only
+    buf.extend_from_slice(&8u16.to_be_bytes());
+    buf.extend_from_slice(&0x0002u16.to_be_bytes());
+    // 9..=20 ppem: gridfit + grayscale + symmetric smoothing (11-14 px UI/terminal targets)
+    buf.extend_from_slice(&20u16.to_be_bytes());
+    buf.extend_from_slice(&0x000Fu16.to_be_bytes());
+    // >20 ppem: grayscale + symmetric smoothing
+    buf.extend_from_slice(&0xFFFFu16.to_be_bytes());
+    buf.extend_from_slice(&0x000Au16.to_be_bytes());
+    buf
+}
+
+fn encode_cvt(bold: bool) -> Vec<u8> {
+    let (stem, hbar) = if bold {
+        (196i16, 182i16)
+    } else {
+        (128i16, 118i16)
+    };
+    let values: [i16; 8] = [0, X_HEIGHT, CAP_HEIGHT, ASCENDER, DESCENDER, stem, hbar, 24];
+    let mut buf = Vec::with_capacity(values.len() * 2);
+    for v in values {
+        buf.extend_from_slice(&v.to_be_bytes());
+    }
+    buf
+}
+
+fn encode_fpgm() -> Vec<u8> {
+    // PUSHB_1 0; FDEF; RTG; ENDF
+    vec![0xB0, 0x00, 0x2C, 0x18, 0x2D]
+}
+
+fn encode_prep() -> Vec<u8> {
+    // PUSHW_1 0x01FF; SCANCTRL; PUSHB_1 4; SCANTYPE; PUSHB_1 96; SCVTCI
+    vec![0xB8, 0x01, 0xFF, 0x85, 0xB0, 0x04, 0x8D, 0xB0, 0x60, 0x1D]
+}
+
+fn encode_maxp(num_glyphs: u16, max_points: u16, max_contours: u16, max_instr: u16) -> Vec<u8> {
     let mut buf = Vec::with_capacity(32);
     buf.extend_from_slice(&0x0001_0000u32.to_be_bytes());
     buf.extend_from_slice(&num_glyphs.to_be_bytes());
@@ -538,11 +591,11 @@ fn encode_maxp(num_glyphs: u16, max_points: u16, max_contours: u16) -> Vec<u8> {
     buf.extend_from_slice(&0u16.to_be_bytes()); // maxCompositeContours
     buf.extend_from_slice(&2u16.to_be_bytes()); // maxZones
     buf.extend_from_slice(&0u16.to_be_bytes()); // maxTwilightPoints
-    buf.extend_from_slice(&0u16.to_be_bytes()); // maxStorage
-    buf.extend_from_slice(&0u16.to_be_bytes()); // maxFunctionDefs
+    buf.extend_from_slice(&8u16.to_be_bytes()); // maxStorage
+    buf.extend_from_slice(&1u16.to_be_bytes()); // maxFunctionDefs
     buf.extend_from_slice(&0u16.to_be_bytes()); // maxInstructionDefs
-    buf.extend_from_slice(&0u16.to_be_bytes()); // maxStackElements
-    buf.extend_from_slice(&0u16.to_be_bytes()); // maxSizeOfInstructions
+    buf.extend_from_slice(&16u16.to_be_bytes()); // maxStackElements
+    buf.extend_from_slice(&max_instr.to_be_bytes()); // maxSizeOfInstructions
     buf.extend_from_slice(&0u16.to_be_bytes()); // maxComponentElements
     buf.extend_from_slice(&0u16.to_be_bytes()); // maxComponentDepth
     buf
@@ -591,10 +644,32 @@ fn encode_os2(
     let weight_p = if bold { 8u8 } else { 5u8 };
     let panose = [2, 11, weight_p, meta.panose_proportion, 2, 2, 3, 2, 2, 4];
     buf.extend_from_slice(&panose);
-    // ulUnicodeRange1..4 (Basic Latin, Box, Block, Symbols, PUA, Plane 15 PUA)
-    buf.extend_from_slice(&0x0000_0001u32.to_be_bytes());
-    buf.extend_from_slice(&0x2000_0000u32.to_be_bytes()); // bit 60: PUA BMP
-    buf.extend_from_slice(&0x0000_0000u32.to_be_bytes());
+    // ulUnicodeRange1..4 computed dynamically from mapped codepoints
+    let mut r1 = 0u32;
+    let mut r2 = 0u32;
+    let mut r3 = 0u32;
+    for &cp in cmap.keys() {
+        match cp {
+            0x0020..=0x007E => r1 |= 1 << 0,  // Basic Latin
+            0x00A1..=0x00FF => r1 |= 1 << 1,  // Latin-1 Supplement
+            0x0100..=0x017F => r1 |= 1 << 2,  // Latin Extended-A
+            0x0370..=0x03FF => r1 |= 1 << 7,  // Greek and Coptic
+            0x0900..=0x097F => r1 |= 1 << 15, // Devanagari
+            0x1E00..=0x1EFF => r1 |= 1 << 29, // Latin Extended Additional (IAST)
+            0x2190..=0x21FF => r2 |= 1 << 5,  // Arrows (bit 37)
+            0x2200..=0x22FF => r2 |= 1 << 6,  // Mathematical Operators (bit 38)
+            0x2500..=0x257F => r2 |= 1 << 12, // Box Drawing (bit 44)
+            0x2580..=0x259F => r2 |= 1 << 13, // Block Elements (bit 45)
+            0x25A0..=0x25FF => r2 |= 1 << 14, // Geometric Shapes (bit 46)
+            0x2600..=0x26FF => r2 |= 1 << 15, // Misc Symbols (bit 47)
+            0xE000..=0xF8FF => r2 |= 1 << 28, // PUA BMP (bit 60)
+            0x10000.. => r3 |= 1 << 26,       // Non-Plane 0 / Plane-15 PUA (bit 90)
+            _ => {}
+        }
+    }
+    buf.extend_from_slice(&r1.to_be_bytes());
+    buf.extend_from_slice(&r2.to_be_bytes());
+    buf.extend_from_slice(&r3.to_be_bytes());
     buf.extend_from_slice(&0x0000_0000u32.to_be_bytes());
     buf.extend_from_slice(b"SRX "); // achVendID
     buf.extend_from_slice(&fs_selection.to_be_bytes());
@@ -1286,6 +1361,40 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
     let box_drawing_present = (0x2500u32..=0x257F)
         .filter(|cp| codepoints.contains(cp))
         .count();
+    let latin_ext_present = codepoints
+        .iter()
+        .filter(|&&cp| (0x00A1..=0x017F).contains(&cp) || (0x1E00..=0x1EFF).contains(&cp))
+        .count();
+    let greek_math_present = codepoints
+        .iter()
+        .filter(|&&cp| (0x0391..=0x03C9).contains(&cp) || (0x2200..=0x22FF).contains(&cp))
+        .count();
+    let devanagari_present = (0x0900u32..=0x097F)
+        .filter(|cp| codepoints.contains(cp))
+        .count();
+
+    if let Ok(gasp) = table_slice(data, &tables, b"gasp") {
+        if gasp.len() < 4 {
+            return Err("SFNT gasp table truncated (< 4 bytes).".to_owned());
+        }
+        let version = read_u16(gasp, 0)?;
+        let num_ranges = read_u16(gasp, 2)? as usize;
+        if version > 1 || num_ranges == 0 || gasp.len() != 4 + num_ranges * 4 {
+            return Err(format!(
+                "SFNT gasp table invalid (version={version}, ranges={num_ranges}, len={}).",
+                gasp.len()
+            ));
+        }
+    }
+    if let Ok(cvt) = table_slice(data, &tables, b"cvt ")
+        && (cvt.len() < 2 || !cvt.len().is_multiple_of(2))
+    {
+        return Err(format!("SFNT cvt table length invalid ({}).", cvt.len()));
+    }
+    let has_hinting = tables.contains_key(b"gasp")
+        && tables.contains_key(b"cvt ")
+        && tables.contains_key(b"fpgm")
+        && tables.contains_key(b"prep");
 
     let (has_gsub, gsub_lookup_count) = match table_slice(data, &tables, b"GSUB") {
         Ok(gsub) => {
@@ -1334,6 +1443,10 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         font_logos_present,
         pua_total_present,
         box_drawing_present,
+        has_hinting,
+        latin_ext_present,
+        greek_math_present,
+        devanagari_present,
         checksum_valid,
     })
 }
