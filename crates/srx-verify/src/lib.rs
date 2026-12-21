@@ -45,9 +45,12 @@ pub use dsse::{
     DsseEnvelope, DsseSignature, IN_TOTO_DSSE_PAYLOAD_TYPE, IN_TOTO_STATEMENT_V1, InTotoStatement,
     InTotoSubject, MAX_BUNDLE_JSON_BYTES, MAX_DSSE_PAYLOAD_BYTES, MAX_DSSE_SIGNATURES,
     MAX_REPLAY_NONCES, NonceReplayStore, OFFLINE_BUNDLE_SCHEMA_VERSION, OfflineProofBundle,
-    SHARBH_VERIFY_PREDICATE_V1, VerificationPredicate, decode_base64_strict, dsse_pae,
-    encode_base64, export_offline_proof_bundle, export_offline_proof_bundle_json,
+    ReleaseArtifactDigest, ReleaseAttestationPredicate, ReleaseInTotoStatement,
+    SHARBH_RELEASE_PREDICATE_V1, SHARBH_VERIFY_PREDICATE_V1, VerificationPredicate,
+    decode_base64_strict, dsse_pae, encode_base64, export_offline_proof_bundle,
+    export_offline_proof_bundle_json, export_release_attestation_bundle_json,
     verify_offline_proof_bundle, verify_offline_proof_bundle_json,
+    verify_release_attestation_bundle_json,
 };
 pub use engine::{
     MAX_VERIFY_CACHE_ENTRIES, MAX_VERIFY_PATHS, SteLintBackend, VerifyCache, VerifyScheduler,
@@ -103,9 +106,10 @@ pub use sbom::{
     ALLOWED_BASE_SPDX, CYCLONEDX_BOM_FORMAT, CYCLONEDX_SPEC_VERSION, CycloneDxBom,
     CycloneDxComponent, CycloneDxExternalRef, CycloneDxHash, CycloneDxLicense, CycloneDxMetadata,
     CycloneDxProperty, CycloneDxRootComponent, FORBIDDEN_BINARY_SYMBOLS,
-    FORBIDDEN_BUNDLED_COMPONENTS, SymbolAuditReport, audit_non_cargo_components,
-    audit_spdx_expression, audit_symbol_table, generate_cyclonedx_16_sbom,
-    generate_cyclonedx_16_sbom_json,
+    FORBIDDEN_BUNDLED_COMPONENTS, SymbolAuditReport, WorkspaceCrateComponent,
+    audit_non_cargo_components, audit_spdx_expression, audit_symbol_table,
+    generate_cyclonedx_16_sbom, generate_cyclonedx_16_sbom_json,
+    generate_workspace_cyclonedx_16_sbom_json, parse_cargo_metadata_components,
 };
 pub use types::{
     AssertionBalanceGate, AttestationRecord, CacheKey, DeferredEntry, DiffScopeCeiling,

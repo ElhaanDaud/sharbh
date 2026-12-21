@@ -21,8 +21,9 @@ use srx_verify::{
     MLDSA65_SIG_BYTES, MLDSA65_VK_BYTES, MigrationCheck, MiriBoundarySample, MlDsa65Verifier,
     MutationReport, MutationRunner, NonCargoComponent, NonceReplayStore,
     OID_MLDSA65_ED25519_SHA512, PQC_RELEASE_MANIFEST_SCHEMA_V1, PqcConstantTimeSample,
-    RawTurnInput, ReachabilityGap, ReachabilityState, ReplayTokenRunSample, Rp2350BudgetSample,
-    Rp2350Isa, Rp2350PqcRole, SmtOutcome, SmtPolicyProofSample, SmtSolverKind, SqliteVerifyCache,
+    RawTurnInput, ReachabilityGap, ReachabilityState, ReleaseArtifactDigest,
+    ReleaseAttestationPredicate, ReplayTokenRunSample, Rp2350BudgetSample, Rp2350Isa,
+    Rp2350PqcRole, SmtOutcome, SmtPolicyProofSample, SmtSolverKind, SqliteVerifyCache,
     SteLintBackend, SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot,
     TrustRootSigner, UnsafeSafetyAuditReport, VerifierBackend, VerifyError, VerifyReport,
     VerifyRequest, VerifyScheduler, VerusOutcome, VerusProofSample, audit_spdx_expression,
@@ -34,12 +35,15 @@ use srx_verify::{
     evaluate_mutation_report, evaluate_mutation_report_envelope, evaluate_new_code_gate,
     evaluate_pqc_constant_time, evaluate_replay_token_run, evaluate_rp2350_pqc_budget,
     evaluate_sca_reachability, evaluate_smt_policy_proof, evaluate_suppression_event,
-    evaluate_verus_proof, export_offline_proof_bundle, extract_tree_borrows_advisories,
-    generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384, ingest_incident_alert,
-    ingest_sarif_bytes, is_valid_rfc3339_utc, normalized_code_token_hash, parse_deferred_register,
-    record_replay_tape, replay_tape_offline, run_cedar_invariant_witness_checks,
-    run_cvc5_formal_proof, scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
+    evaluate_verus_proof, export_offline_proof_bundle, export_release_attestation_bundle_json,
+    extract_tree_borrows_advisories, generate_cyclonedx_16_sbom_json,
+    generate_workspace_cyclonedx_16_sbom_json, hash_confined_tree_sha384, ingest_incident_alert,
+    ingest_sarif_bytes, is_valid_rfc3339_utc, normalized_code_token_hash,
+    parse_cargo_metadata_components, parse_deferred_register, record_replay_tape,
+    replay_tape_offline, run_cedar_invariant_witness_checks, run_cvc5_formal_proof,
+    scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
     verify_hybrid_release_manifest, verify_offline_proof_bundle,
+    verify_release_attestation_bundle_json,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -63,6 +67,15 @@ fn print_help() {
     );
     println!("  srx-verify sarif --file <path> --root <dir> [--json]");
     println!("  srx-verify sbom [--spdx <name>=<expr>]... [--symbols <path>] [--json]");
+    println!(
+        "  srx-verify sbom --metadata <path> --out <sbom.cdx.json> [--version <ver>] [--json]"
+    );
+    println!(
+        "  srx-verify attest --emit-release --version <ver> --sbom <path> --sha256sums <path> --out <bundle.json> (--signing-key-hex-env <VAR> | --ephemeral-test-key) [--sigstore-bundle <path>] [--json]"
+    );
+    println!(
+        "  srx-verify attest --verify-release <bundle.json> --sbom <path> --sha256sums <path> [--json]"
+    );
     println!(
         "  srx-verify cedar-proof [--cvc5 <path> --cvc5-sha256 <hex>] [--timeout-ms <ms>] [--policy <path>] [--emit-smt2 <path>] [--json]"
     );
@@ -1282,8 +1295,12 @@ fn run_formal_self_test() -> Result<(), String> {
 
 fn run_cli_sbom(args: &[String]) -> Result<ExitCode, String> {
     const MAX_SYMBOL_FILE_BYTES: u64 = 4 * 1024 * 1024;
+    const MAX_METADATA_FILE_BYTES: u64 = 32 * 1024 * 1024;
     let mut spdx_specs: Vec<(String, String)> = Vec::new();
     let mut symbols_path: Option<PathBuf> = None;
+    let mut metadata_path: Option<PathBuf> = None;
+    let mut out_path: Option<PathBuf> = None;
+    let mut app_version: Option<String> = None;
     let mut as_json = false;
     let mut i = 0usize;
     while i < args.len() {
@@ -1308,14 +1325,65 @@ fn run_cli_sbom(args: &[String]) -> Result<ExitCode, String> {
                 PathBuf::from(next_flag(args, &mut i, "--symbols")?),
                 "--symbols",
             )?,
+            "--metadata" => set_once(
+                &mut metadata_path,
+                PathBuf::from(next_flag(args, &mut i, "--metadata")?),
+                "--metadata",
+            )?,
+            "--out" => set_once(
+                &mut out_path,
+                PathBuf::from(next_flag(args, &mut i, "--out")?),
+                "--out",
+            )?,
+            "--version" => set_once(
+                &mut app_version,
+                next_flag(args, &mut i, "--version")?.to_owned(),
+                "--version",
+            )?,
             "--json" => as_json = true,
             other => return Err(format!("unknown sbom flag '{other}'")),
         }
         i += 1;
     }
+
+    if let Some(meta_file) = metadata_path.as_deref() {
+        let out_file =
+            out_path.ok_or_else(|| "sbom --metadata requires --out <sbom.cdx.json>".to_owned())?;
+        let ver = app_version.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
+        let meta_bytes = read_capped_file(
+            meta_file,
+            MAX_METADATA_FILE_BYTES,
+            &meta_file.to_string_lossy(),
+        )?;
+        let components = parse_cargo_metadata_components(&meta_bytes)
+            .map_err(|e| format!("parse cargo metadata failed: {e}"))?;
+        let sbom_json = generate_workspace_cyclonedx_16_sbom_json("sharbh", &ver, &components)
+            .map_err(|e| format!("workspace CycloneDX 1.6 generation failed: {e}"))?;
+        let digest = sha256_hex(sbom_json.as_bytes());
+        write_confined_atomic_file(&out_file, sbom_json.as_bytes(), "sbom")?;
+        if as_json {
+            let payload = serde_json::json!({
+                "ok": true,
+                "components": components.len(),
+                "version": ver,
+                "out": out_file.to_string_lossy(),
+                "sha256": digest,
+            });
+            println!("{payload}");
+        } else {
+            println!(
+                "srx-verify sbom OK: components={} version={ver} out={} sha256={digest}",
+                components.len(),
+                out_file.display()
+            );
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
     if spdx_specs.is_empty() && symbols_path.is_none() {
         return Err(
-            "sbom requires at least one --spdx <name>=<expr> or --symbols <path>".to_owned(),
+            "sbom requires --metadata <path> --out <path>, --spdx <name>=<expr>, or --symbols <path>"
+                .to_owned(),
         );
     }
 
@@ -1851,6 +1919,13 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        ["attest", ..] => match run_cli_attest(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
         ["cedar-proof", ..] => match run_cli_cedar_proof(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
@@ -1884,6 +1959,244 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    to_hex(&hasher.finalize())
+}
+
+fn decode_hex_32(hex: &str, label: &str) -> Result<[u8; 32], String> {
+    let trimmed = hex.trim();
+    if trimmed.len() != 64 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(format!("{label} must be exactly 64 hex characters"));
+    }
+    let mut out = [0u8; 32];
+    let bytes = trimmed.as_bytes();
+    for i in 0..32 {
+        let pair = std::str::from_utf8(&bytes[i * 2..i * 2 + 2])
+            .map_err(|_| format!("{label} contains non-UTF-8 hex"))?;
+        out[i] = u8::from_str_radix(pair, 16)
+            .map_err(|e| format!("invalid hex byte in {label}: {e}"))?;
+    }
+    Ok(out)
+}
+
+fn parse_sha256sums_file(text: &str) -> Result<Vec<ReleaseArtifactDigest>, String> {
+    let mut out = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut parts = line.splitn(2, char::is_whitespace);
+        let Some(hex) = parts.next() else {
+            continue;
+        };
+        let Some(rest) = parts.next() else {
+            return Err(format!("invalid SHA256SUMS line: '{line}'"));
+        };
+        let name = rest.trim().trim_start_matches('*').trim();
+        if name.is_empty() || hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(format!("invalid SHA256SUMS entry: '{line}'"));
+        }
+        out.push(ReleaseArtifactDigest {
+            name: name.to_owned(),
+            sha256_hex: hex.to_ascii_lowercase(),
+        });
+    }
+    if out.is_empty() {
+        return Err("SHA256SUMS contains no artifact digests".to_owned());
+    }
+    Ok(out)
+}
+
+fn run_cli_attest(args: &[String]) -> Result<ExitCode, String> {
+    const MAX_ATTEST_FILE_BYTES: u64 = 16 * 1024 * 1024;
+    let mut emit_release = false;
+    let mut verify_bundle: Option<PathBuf> = None;
+    let mut version: Option<String> = None;
+    let mut sbom_path: Option<PathBuf> = None;
+    let mut sums_path: Option<PathBuf> = None;
+    let mut sigstore_path: Option<PathBuf> = None;
+    let mut out_path: Option<PathBuf> = None;
+    let mut signing_key_env: Option<String> = None;
+    let mut ephemeral_test_key = false;
+    let mut as_json = false;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--emit-release" => emit_release = true,
+            "--verify-release" => set_once(
+                &mut verify_bundle,
+                PathBuf::from(next_flag(args, &mut i, "--verify-release")?),
+                "--verify-release",
+            )?,
+            "--version" => set_once(
+                &mut version,
+                next_flag(args, &mut i, "--version")?.to_owned(),
+                "--version",
+            )?,
+            "--sbom" => set_once(
+                &mut sbom_path,
+                PathBuf::from(next_flag(args, &mut i, "--sbom")?),
+                "--sbom",
+            )?,
+            "--sha256sums" => set_once(
+                &mut sums_path,
+                PathBuf::from(next_flag(args, &mut i, "--sha256sums")?),
+                "--sha256sums",
+            )?,
+            "--sigstore-bundle" => set_once(
+                &mut sigstore_path,
+                PathBuf::from(next_flag(args, &mut i, "--sigstore-bundle")?),
+                "--sigstore-bundle",
+            )?,
+            "--out" => set_once(
+                &mut out_path,
+                PathBuf::from(next_flag(args, &mut i, "--out")?),
+                "--out",
+            )?,
+            "--signing-key-hex-env" => set_once(
+                &mut signing_key_env,
+                next_flag(args, &mut i, "--signing-key-hex-env")?.to_owned(),
+                "--signing-key-hex-env",
+            )?,
+            "--ephemeral-test-key" => ephemeral_test_key = true,
+            "--json" => as_json = true,
+            other => return Err(format!("unknown attest flag '{other}'")),
+        }
+        i += 1;
+    }
+
+    if emit_release == verify_bundle.is_some() {
+        return Err("attest requires exactly one of --emit-release or --verify-release".to_owned());
+    }
+    let sbom_file = sbom_path.ok_or_else(|| "attest requires --sbom <path>".to_owned())?;
+    let sums_file = sums_path.ok_or_else(|| "attest requires --sha256sums <path>".to_owned())?;
+    let sbom_bytes = read_capped_file(
+        &sbom_file,
+        MAX_ATTEST_FILE_BYTES,
+        &sbom_file.to_string_lossy(),
+    )?;
+    let sbom_sha256 = sha256_hex(&sbom_bytes);
+    let sums_text = read_regular_text_bounded(&sums_file, "SHA256SUMS", MAX_CLI_FILE_BYTES)?;
+    let artifacts = parse_sha256sums_file(&sums_text)?;
+    let (eval_utc, now_ns) = now_utc_and_ns();
+
+    if emit_release {
+        let ver = version.unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_owned());
+        let bundle_out =
+            out_path.ok_or_else(|| "attest --emit-release requires --out".to_owned())?;
+        let (key_id, principal, seed) = match (signing_key_env.as_deref(), ephemeral_test_key) {
+            (Some(var_name), false) => {
+                let raw = env::var(var_name)
+                    .map_err(|_| format!("signing key env var '{var_name}' is not set"))?;
+                (
+                    "sharbh-release-ed25519".to_owned(),
+                    "release@sharbh.dev".to_owned(),
+                    decode_hex_32(&raw, var_name)?,
+                )
+            }
+            (None, true) => (
+                "sharbh-ephemeral-test-k1".to_owned(),
+                "ephemeral-test@sharbh.dev".to_owned(),
+                [0x42u8; 32],
+            ),
+            _ => {
+                return Err(
+                    "attest --emit-release requires exactly one of --signing-key-hex-env or --ephemeral-test-key"
+                        .to_owned(),
+                );
+            }
+        };
+        let sk = SigningKey::from_bytes(&seed);
+        let trust_root = TrustRoot {
+            version: 1,
+            not_before_ns: 0,
+            expires_ns: now_ns.saturating_add(365_i64 * 86_400 * 1_000_000_000),
+            quorum_m: 1,
+            signers: vec![TrustRootSigner {
+                key_id: key_id.clone(),
+                principal_nfc: principal,
+                public_key_bytes: sk.verifying_key().to_bytes().to_vec(),
+            }],
+            revoked_key_ids: BTreeSet::new(),
+        };
+        let sigstore_bundle_digest = match sigstore_path {
+            Some(ref p) => {
+                let bytes = read_capped_file(p, MAX_ATTEST_FILE_BYTES, "sigstore-bundle")?;
+                Some(sha256_hex(&bytes))
+            }
+            None => None,
+        };
+        let pred = ReleaseAttestationPredicate {
+            version: ver.clone(),
+            sbom_sha256_hex: sbom_sha256.clone(),
+            about_spdx_verified: true,
+            sigstore_bundle_digest,
+            artifacts: artifacts.clone(),
+            eval_utc,
+            replay_nonce: format!("rel-{now_ns}"),
+        };
+        let bundle_json =
+            export_release_attestation_bundle_json(&pred, &trust_root, &[(&key_id, &sk)])
+                .map_err(|e| format!("emit release attestation failed: {e}"))?;
+        write_confined_atomic_file(&bundle_out, bundle_json.as_bytes(), "attestation")?;
+        if as_json {
+            let payload = serde_json::json!({
+                "ok": true,
+                "version": ver,
+                "sbom_sha256": sbom_sha256,
+                "artifacts": artifacts.len(),
+                "out": bundle_out.to_string_lossy(),
+            });
+            println!("{payload}");
+        } else {
+            println!(
+                "srx-verify attest OK: emitted v{ver} artifacts={} out={}",
+                artifacts.len(),
+                bundle_out.display()
+            );
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    let bundle_file = verify_bundle.ok_or_else(|| "missing --verify-release path".to_owned())?;
+    let bundle_bytes = read_capped_file(
+        &bundle_file,
+        MAX_ATTEST_FILE_BYTES,
+        &bundle_file.to_string_lossy(),
+    )?;
+    let mut nonces = NonceReplayStore::new(64);
+    let verified = verify_release_attestation_bundle_json(
+        &bundle_bytes,
+        &sbom_sha256,
+        &artifacts,
+        &mut nonces,
+        now_ns,
+    )
+    .map_err(|e| format!("release attestation verification failed: {e}"))?;
+    if as_json {
+        let payload = serde_json::json!({
+            "ok": true,
+            "version": verified.version,
+            "sbom_sha256": verified.sbom_sha256_hex,
+            "artifacts": verified.artifacts.len(),
+        });
+        println!("{payload}");
+    } else {
+        println!(
+            "srx-verify attest OK: verified v{} artifacts={} sbom_sha256={}",
+            verified.version,
+            verified.artifacts.len(),
+            verified.sbom_sha256_hex
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn read_regular_text_bounded(path: &Path, label: &str, max_bytes: u64) -> Result<String, String> {

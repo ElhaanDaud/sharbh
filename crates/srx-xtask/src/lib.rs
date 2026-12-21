@@ -1,3 +1,4 @@
+pub mod attest;
 pub mod backlog;
 pub mod bench;
 pub mod dispatch;

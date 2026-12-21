@@ -1,7 +1,11 @@
 use proptest::prelude::*;
 use srx_verify::{
-    ALLOWED_BASE_SPDX, NonCargoComponent, SupplyChainError, audit_non_cargo_components,
-    audit_spdx_expression, audit_symbol_table, generate_cyclonedx_16_sbom_json,
+    ALLOWED_BASE_SPDX, NonCargoComponent, NonceReplayStore, ReleaseArtifactDigest,
+    ReleaseAttestationPredicate, SupplyChainError, TrustRoot, TrustRootSigner,
+    audit_non_cargo_components, audit_spdx_expression, audit_symbol_table,
+    export_release_attestation_bundle_json, generate_cyclonedx_16_sbom_json,
+    generate_workspace_cyclonedx_16_sbom_json, parse_cargo_metadata_components,
+    verify_release_attestation_bundle_json,
 };
 
 fn valid_component(name: &str, version: &str, license: &str, seed: u8) -> NonCargoComponent {
@@ -313,6 +317,226 @@ fn cli_sbom_audits_spdx_and_symbol_tables() {
     let sym_json: serde_json::Value = serde_json::from_slice(&sym_fail.stdout)
         .unwrap_or_else(|e| panic!("parse bad syms json: {e}"));
     assert_eq!(sym_json["ok"], false);
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn workspace_cyclonedx_sbom_and_release_dsse_attestation_roundtrip() {
+    use ed25519_dalek::SigningKey;
+    use std::collections::BTreeSet;
+
+    let clean_meta = serde_json::json!({
+        "packages": [
+            { "name": "demo-mit", "version": "0.1.0", "license": "MIT/Apache-2.0" },
+            { "name": "ring", "version": "0.17.14", "license": null },
+            { "name": "unicode-normalization", "version": "0.1.26", "license": "Unicode-3.0" }
+        ]
+    });
+    let comps = parse_cargo_metadata_components(
+        &serde_json::to_vec(&clean_meta).unwrap_or_else(|e| panic!("encode meta: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("parse meta: {e}"));
+    let sbom = generate_workspace_cyclonedx_16_sbom_json("sharbh", "0.0.1", &comps)
+        .unwrap_or_else(|e| panic!("workspace sbom: {e}"));
+    assert!(sbom.contains("\"specVersion\": \"1.6\""));
+    assert!(sbom.contains("MIT OR Apache-2.0"));
+    assert!(sbom.contains("MIT AND ISC AND OpenSSL"));
+
+    let bad_meta = serde_json::json!({
+        "packages": [{ "name": "copyleft", "version": "1.0.0", "license": "GPL-3.0-only" }]
+    });
+    let bad_comps = parse_cargo_metadata_components(
+        &serde_json::to_vec(&bad_meta).unwrap_or_else(|e| panic!("encode bad meta: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("parse bad meta: {e}"));
+    assert!(generate_workspace_cyclonedx_16_sbom_json("sharbh", "0.0.1", &bad_comps).is_err());
+
+    let banned_meta = serde_json::json!({
+        "packages": [{ "name": "espeak-ng", "version": "1.0.0", "license": "MIT" }]
+    });
+    let banned_comps = parse_cargo_metadata_components(
+        &serde_json::to_vec(&banned_meta).unwrap_or_else(|e| panic!("encode banned meta: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("parse banned meta: {e}"));
+    assert!(generate_workspace_cyclonedx_16_sbom_json("sharbh", "0.0.1", &banned_comps).is_err());
+
+    // DSSE release attestation roundtrip + tamper + replay checks.
+    let sk = SigningKey::from_bytes(&[0x55u8; 32]);
+    let trust_root = TrustRoot {
+        version: 1,
+        not_before_ns: 0,
+        expires_ns: 10_000,
+        quorum_m: 1,
+        signers: vec![TrustRootSigner {
+            key_id: "rel-1".to_owned(),
+            principal_nfc: "release@sharbh.dev".to_owned(),
+            public_key_bytes: sk.verifying_key().to_bytes().to_vec(),
+        }],
+        revoked_key_ids: BTreeSet::new(),
+    };
+    let sbom_hex = "ab".repeat(32);
+    let art = ReleaseArtifactDigest {
+        name: "sharbh-v0.0.1-linux-x86_64.tar.gz".to_owned(),
+        sha256_hex: "cd".repeat(32),
+    };
+    let pred = ReleaseAttestationPredicate {
+        version: "0.0.1".to_owned(),
+        sbom_sha256_hex: sbom_hex.clone(),
+        about_spdx_verified: true,
+        sigstore_bundle_digest: None,
+        artifacts: vec![art.clone()],
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        replay_nonce: "nonce-rel-1".to_owned(),
+    };
+    let bundle_json = export_release_attestation_bundle_json(&pred, &trust_root, &[("rel-1", &sk)])
+        .unwrap_or_else(|e| panic!("emit bundle: {e}"));
+    let mut nonces = NonceReplayStore::new(16);
+    let verified = verify_release_attestation_bundle_json(
+        bundle_json.as_bytes(),
+        &sbom_hex,
+        std::slice::from_ref(&art),
+        &mut nonces,
+        1_000,
+    )
+    .unwrap_or_else(|e| panic!("verify bundle: {e}"));
+    assert_eq!(verified.version, "0.0.1");
+
+    // Replay nonce fails closed.
+    assert!(
+        verify_release_attestation_bundle_json(
+            bundle_json.as_bytes(),
+            &sbom_hex,
+            std::slice::from_ref(&art),
+            &mut nonces,
+            1_000,
+        )
+        .is_err()
+    );
+    // Tampered SBOM digest fails closed.
+    let mut fresh = NonceReplayStore::new(16);
+    assert!(
+        verify_release_attestation_bundle_json(
+            bundle_json.as_bytes(),
+            &"00".repeat(32),
+            &[art],
+            &mut fresh,
+            1_000,
+        )
+        .is_err()
+    );
+    // Missing artifact digest fails closed.
+    assert!(
+        verify_release_attestation_bundle_json(
+            bundle_json.as_bytes(),
+            &sbom_hex,
+            &[ReleaseArtifactDigest {
+                name: "other.tar.gz".to_owned(),
+                sha256_hex: "ef".repeat(32),
+            }],
+            &mut fresh,
+            1_000,
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn cli_sbom_metadata_and_release_attest_roundtrip() {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!(
+        "srx-verify-attest-cli-{}-{nanos}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir tmp: {e}"));
+    let meta_path = tmp.join("meta.json");
+    let sbom_path = tmp.join("sharbh-v0.0.1.cdx.json");
+    let sums_path = tmp.join("SHA256SUMS");
+    let bundle_path = tmp.join("sharbh-v0.0.1.attestation.dsse.json");
+    let meta = serde_json::json!({
+        "packages": [
+            { "name": "srx-proto", "version": "0.0.1", "license": "MIT" }
+        ]
+    });
+    std::fs::write(&meta_path, serde_json::to_vec(&meta).unwrap_or_default())
+        .unwrap_or_else(|e| panic!("write meta: {e}"));
+    std::fs::write(
+        &sums_path,
+        format!("{}  sharbh-v0.0.1.tar.gz\n", "aa".repeat(32)),
+    )
+    .unwrap_or_else(|e| panic!("write sums: {e}"));
+
+    let bin = env!("CARGO_BIN_EXE_srx-verify");
+    let sbom_out = std::process::Command::new(bin)
+        .args(["sbom", "--metadata"])
+        .arg(&meta_path)
+        .args(["--version", "0.0.1", "--out"])
+        .arg(&sbom_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("run sbom metadata: {e}"));
+    assert!(
+        sbom_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&sbom_out.stderr)
+    );
+
+    let emit_out = std::process::Command::new(bin)
+        .args([
+            "attest",
+            "--emit-release",
+            "--version",
+            "0.0.1",
+            "--ephemeral-test-key",
+            "--sbom",
+        ])
+        .arg(&sbom_path)
+        .arg("--sha256sums")
+        .arg(&sums_path)
+        .arg("--out")
+        .arg(&bundle_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("run attest emit: {e}"));
+    assert!(
+        emit_out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&emit_out.stderr)
+    );
+
+    let verify_ok = std::process::Command::new(bin)
+        .args(["attest", "--verify-release"])
+        .arg(&bundle_path)
+        .arg("--sbom")
+        .arg(&sbom_path)
+        .arg("--sha256sums")
+        .arg(&sums_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("run attest verify: {e}"));
+    assert!(
+        verify_ok.status.success(),
+        "{}",
+        String::from_utf8_lossy(&verify_ok.stderr)
+    );
+
+    // Tamper SBOM and verify failure.
+    std::fs::write(&sbom_path, b"{\"tampered\":true}")
+        .unwrap_or_else(|e| panic!("tamper sbom: {e}"));
+    let verify_fail = std::process::Command::new(bin)
+        .args(["attest", "--verify-release"])
+        .arg(&bundle_path)
+        .arg("--sbom")
+        .arg(&sbom_path)
+        .arg("--sha256sums")
+        .arg(&sums_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("run tampered verify: {e}"));
+    assert!(!verify_fail.status.success());
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

@@ -1079,7 +1079,12 @@ fn print_usage() {
         "  dist [--out <dir>] [--triple <t>]... [--host-only] [--strict-all] [--profile dist|release] [--skip-manifests] [--skip-relay] [--publish] [--draft] [--dry-run]"
     );
     println!("  assemble [--out <dir>] [--bundle] [--dry-run]");
-    println!("  verify [--out <dir>] [--strict-all] [--signers <path> --principal <id>]");
+    println!(
+        "  attest [--out <dir>] [--verify-only] [--sigstore] [--signing-key-hex-env <VAR> | --ephemeral-test-key] [--dry-run]"
+    );
+    println!(
+        "  verify [--out <dir>] [--strict-all] [--require-attest] [--signers <path> --principal <id>]"
+    );
     println!("  publish [--out <dir>] [--draft] [--dry-run]");
     println!("  readiness [--version <semver>] [--skip-tests]");
     println!("  notes [--version <semver>]");
@@ -1102,6 +1107,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "prepare" => cmd_prepare(repo_root, rest),
         "dist" => cmd_dist(repo_root, rest),
         "assemble" => cmd_assemble(repo_root, rest),
+        "attest" => crate::attest::run_attest(repo_root, rest),
         "verify" => cmd_verify(repo_root, rest),
         "publish" => cmd_publish(repo_root, rest),
         "readiness" => cmd_readiness(repo_root, rest),
@@ -1950,6 +1956,7 @@ fn cmd_verify(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let version = dispatch::read_version(repo_root)?;
     let mut out_dir = repo_root.join("dist").join(format!("v{version}"));
     let mut strict_all = false;
+    let mut require_attest = false;
     let mut signers_path: Option<PathBuf> = None;
     let mut principal: Option<String> = None;
 
@@ -1961,6 +1968,7 @@ fn cmd_verify(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 out_dir = package::resolve_abs_path(Path::new(raw))?;
             }
             "--strict-all" => strict_all = true,
+            "--require-attest" => require_attest = true,
             "--signers" => {
                 let raw = next_val(args, &mut i, "--signers")?;
                 signers_path = Some(package::resolve_abs_path(Path::new(raw))?);
@@ -1982,6 +1990,10 @@ fn cmd_verify(repo_root: &Path, args: &[String]) -> Result<(), String> {
     };
 
     let count = verify_release_dir(&out_dir, strict_all, signers)?;
+    let attest_bundle = out_dir.join(format!("sharbh-v{version}.attestation.dsse.json"));
+    if require_attest || attest_bundle.is_file() {
+        crate::attest::verify_release_attestation_in_dir(repo_root, &out_dir, &version)?;
+    }
     println!(
         "OK: verified {count} SHA256SUMS entries and archive headers in {}{}{}",
         out_dir.display(),

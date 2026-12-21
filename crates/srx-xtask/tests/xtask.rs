@@ -1733,3 +1733,29 @@ fn ga_readiness_requires_zero_open_deferred_rows() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn about_toml_audit_and_release_attest_dry_run() {
+    use srx_xtask::attest::{audit_about_toml, run_attest};
+
+    let dir = temp_dir("about-toml");
+    let _ = fs::write(dir.join("VERSION"), "0.0.1\n");
+    let _ = fs::write(
+        dir.join("about.toml"),
+        "accepted = [\n  \"MIT\",\n  \"Apache-2.0\",\n]\n",
+    );
+    let accepted = audit_about_toml(&dir).unwrap_or_else(|e| panic!("audit clean about.toml: {e}"));
+    assert_eq!(accepted, vec!["MIT".to_owned(), "Apache-2.0".to_owned()]);
+    assert!(run_attest(&dir, &["--dry-run".to_owned()]).is_ok());
+
+    let _ = fs::write(
+        dir.join("about.toml"),
+        "accepted = [\"MIT\", \"GPL-3.0-only\"]\n",
+    );
+    assert!(audit_about_toml(&dir).is_err());
+
+    let _ = fs::write(dir.join("about.toml"), "accepted = [\"BSL-1.1\"]\n");
+    assert!(audit_about_toml(&dir).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
+}

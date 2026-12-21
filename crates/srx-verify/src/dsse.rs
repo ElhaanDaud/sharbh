@@ -693,3 +693,357 @@ pub fn verify_offline_proof_bundle_json(
         replay_store,
     )
 }
+
+/// Sharbh release attestation predicate type URI (`t-v10-sbom-release-attest`).
+pub const SHARBH_RELEASE_PREDICATE_V1: &str = "https://sharbh.dev/attestation/release/v1";
+
+/// One release artifact filename and lowercase SHA-256 hex digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseArtifactDigest {
+    pub name: String,
+    pub sha256_hex: String,
+}
+
+/// Release attestation predicate binding version, CycloneDX 1.6 SBOM, `about.toml`, and artifacts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseAttestationPredicate {
+    pub version: String,
+    pub sbom_sha256_hex: String,
+    pub about_spdx_verified: bool,
+    pub sigstore_bundle_digest: Option<String>,
+    pub artifacts: Vec<ReleaseArtifactDigest>,
+    pub eval_utc: String,
+    pub replay_nonce: String,
+}
+
+/// `in-toto` Statement v1 carrying a [`ReleaseAttestationPredicate`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReleaseInTotoStatement {
+    #[serde(rename = "_type")]
+    pub statement_type: String,
+    pub subject: Vec<InTotoSubject>,
+    #[serde(rename = "predicateType")]
+    pub predicate_type: String,
+    pub predicate: ReleaseAttestationPredicate,
+}
+
+fn is_valid_sha256_hex(hex: &str) -> bool {
+    hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_safe_artifact_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && !name.starts_with('/')
+        && !name.starts_with('\\')
+        && !name.chars().any(char::is_control)
+        && !name.split(['/', '\\']).any(|seg| seg == "..")
+}
+
+/// Signs an offline `DSSE`/`in-toto` release attestation bundle binding SBOM and artifact digests.
+pub fn export_release_attestation_bundle_json(
+    predicate: &ReleaseAttestationPredicate,
+    trust_root: &TrustRoot,
+    signers: &[(&str, &SigningKey)],
+) -> Result<String, SupplyChainError> {
+    if predicate.version.trim().is_empty() || predicate.version.chars().any(char::is_control) {
+        return Err(SupplyChainError::SignatureInvalid(
+            "release version must be non-empty".to_owned(),
+        ));
+    }
+    if !is_valid_sha256_hex(&predicate.sbom_sha256_hex) {
+        return Err(SupplyChainError::SignatureInvalid(
+            "sbom_sha256_hex must be 64 hex chars".to_owned(),
+        ));
+    }
+    if !predicate.about_spdx_verified {
+        return Err(SupplyChainError::SignatureInvalid(
+            "about.toml SPDX attribution must be verified before release attestation".to_owned(),
+        ));
+    }
+    if let Some(ref sig_hex) = predicate.sigstore_bundle_digest
+        && !is_valid_sha256_hex(sig_hex)
+    {
+        return Err(SupplyChainError::SignatureInvalid(
+            "sigstore_bundle_digest must be 64 hex chars".to_owned(),
+        ));
+    }
+    if predicate.artifacts.is_empty() {
+        return Err(SupplyChainError::SignatureInvalid(
+            "release attestation requires at least one artifact digest".to_owned(),
+        ));
+    }
+    if !is_valid_rfc3339_utc(&predicate.eval_utc) {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "invalid release eval_utc: {}",
+            predicate.eval_utc
+        )));
+    }
+    validate_replay_nonce(&predicate.replay_nonce)?;
+
+    let mut normalized_artifacts = Vec::with_capacity(predicate.artifacts.len());
+    for art in &predicate.artifacts {
+        if !is_safe_artifact_name(&art.name) || !is_valid_sha256_hex(&art.sha256_hex) {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "invalid release artifact entry '{}'",
+                art.name
+            )));
+        }
+        normalized_artifacts.push(ReleaseArtifactDigest {
+            name: art.name.clone(),
+            sha256_hex: art.sha256_hex.to_ascii_lowercase(),
+        });
+    }
+    normalized_artifacts.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let sbom_hex = predicate.sbom_sha256_hex.to_ascii_lowercase();
+    let mut subjects = Vec::with_capacity(normalized_artifacts.len() + 1);
+    let mut sbom_digest = BTreeMap::new();
+    sbom_digest.insert("sha256".to_owned(), sbom_hex.clone());
+    subjects.push(InTotoSubject {
+        name: format!("sharbh-v{}.cdx.json", predicate.version),
+        digest: sbom_digest,
+    });
+    for art in &normalized_artifacts {
+        let mut d = BTreeMap::new();
+        d.insert("sha256".to_owned(), art.sha256_hex.clone());
+        subjects.push(InTotoSubject {
+            name: art.name.clone(),
+            digest: d,
+        });
+    }
+    subjects.sort_by(|a, b| a.name.cmp(&b.name));
+
+    let stmt = ReleaseInTotoStatement {
+        statement_type: IN_TOTO_STATEMENT_V1.to_owned(),
+        subject: subjects,
+        predicate_type: SHARBH_RELEASE_PREDICATE_V1.to_owned(),
+        predicate: ReleaseAttestationPredicate {
+            version: predicate.version.clone(),
+            sbom_sha256_hex: sbom_hex,
+            about_spdx_verified: true,
+            sigstore_bundle_digest: predicate
+                .sigstore_bundle_digest
+                .as_deref()
+                .map(str::to_ascii_lowercase),
+            artifacts: normalized_artifacts,
+            eval_utc: predicate.eval_utc.clone(),
+            replay_nonce: predicate.replay_nonce.clone(),
+        },
+    };
+    let payload_bytes = serde_json::to_vec(&stmt).map_err(|e| {
+        SupplyChainError::SignatureInvalid(format!("serialize release in-toto statement: {e}"))
+    })?;
+    if payload_bytes.len() > MAX_DSSE_PAYLOAD_BYTES {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "release in-toto statement exceeds {MAX_DSSE_PAYLOAD_BYTES} bytes"
+        )));
+    }
+    if signers.is_empty() || signers.len() > MAX_DSSE_SIGNATURES {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "signer count must be 1..={MAX_DSSE_SIGNATURES}"
+        )));
+    }
+
+    let known = index_trust_root_signers(trust_root)?;
+    let pae = dsse_pae(IN_TOTO_DSSE_PAYLOAD_TYPE, &payload_bytes);
+    let mut seen_key_ids: BTreeSet<&str> = BTreeSet::new();
+    let mut signatures = Vec::with_capacity(signers.len());
+    for &(key_id, sk) in signers {
+        if !seen_key_ids.insert(key_id) {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "duplicate signing key_id {key_id}"
+            )));
+        }
+        if trust_root.revoked_key_ids.contains(key_id) {
+            return Err(SupplyChainError::RevokedSigner(key_id.to_owned()));
+        }
+        let Some(&(_principal, expected_pk)) = known.get(key_id) else {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "signing key_id {key_id} absent from trust root"
+            )));
+        };
+        if sk.verifying_key().to_bytes().as_slice() != expected_pk {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "signing key bytes mismatch trust root entry {key_id}"
+            )));
+        }
+        let sig = sk.sign(&pae);
+        signatures.push(DsseSignature {
+            keyid: key_id.to_owned(),
+            sig: encode_base64(&sig.to_bytes()),
+        });
+    }
+
+    let bundle = OfflineProofBundle {
+        schema_version: OFFLINE_BUNDLE_SCHEMA_VERSION,
+        trust_root: trust_root.clone(),
+        envelope: DsseEnvelope {
+            payload_type: IN_TOTO_DSSE_PAYLOAD_TYPE.to_owned(),
+            payload: encode_base64(&payload_bytes),
+            signatures,
+        },
+        offline_only: true,
+    };
+    serde_json::to_string_pretty(&bundle).map_err(|e| {
+        SupplyChainError::SignatureInvalid(format!("serialize release attestation bundle: {e}"))
+    })
+}
+
+/// Verifies an offline release `DSSE`/`in-toto` attestation bundle against expected SBOM and
+/// artifact SHA-256 digests, trust root quorum, and single-use replay nonces.
+pub fn verify_release_attestation_bundle_json(
+    bundle_json: &[u8],
+    expected_sbom_sha256: &str,
+    expected_artifacts: &[ReleaseArtifactDigest],
+    replay_store: &mut NonceReplayStore,
+    now_ns: i64,
+) -> Result<ReleaseAttestationPredicate, SupplyChainError> {
+    if bundle_json.len() > MAX_BUNDLE_JSON_BYTES {
+        return Err(SupplyChainError::SignatureInvalid(
+            "release attestation bundle JSON exceeds size cap".to_owned(),
+        ));
+    }
+    if !is_valid_sha256_hex(expected_sbom_sha256) {
+        return Err(SupplyChainError::SignatureInvalid(
+            "expected_sbom_sha256 must be 64 hex chars".to_owned(),
+        ));
+    }
+    let bundle: OfflineProofBundle = serde_json::from_slice(bundle_json).map_err(|e| {
+        SupplyChainError::SignatureInvalid(format!("invalid release attestation JSON: {e}"))
+    })?;
+    if !bundle.offline_only {
+        return Err(SupplyChainError::NetworkForbiddenInAirgap);
+    }
+    if bundle.schema_version != OFFLINE_BUNDLE_SCHEMA_VERSION {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "unsupported bundle schema_version {}",
+            bundle.schema_version
+        )));
+    }
+    if bundle.envelope.payload_type != IN_TOTO_DSSE_PAYLOAD_TYPE {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "unexpected DSSE payloadType {}",
+            bundle.envelope.payload_type
+        )));
+    }
+    if bundle.envelope.signatures.is_empty()
+        || bundle.envelope.signatures.len() > MAX_DSSE_SIGNATURES
+    {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "signature count must be 1..={MAX_DSSE_SIGNATURES}"
+        )));
+    }
+
+    let payload_bytes = decode_base64_bounded(&bundle.envelope.payload, MAX_DSSE_PAYLOAD_BYTES)?;
+    let pae = dsse_pae(&bundle.envelope.payload_type, &payload_bytes);
+    let known = index_trust_root_signers(&bundle.trust_root)?;
+
+    let mut seen_key_ids: BTreeSet<&str> = BTreeSet::new();
+    let mut verified_key_ids: Vec<String> = Vec::with_capacity(bundle.envelope.signatures.len());
+    for entry in &bundle.envelope.signatures {
+        if !seen_key_ids.insert(entry.keyid.as_str()) {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "duplicate signature keyid {}",
+                entry.keyid
+            )));
+        }
+        if bundle.trust_root.revoked_key_ids.contains(&entry.keyid) {
+            return Err(SupplyChainError::RevokedSigner(entry.keyid.clone()));
+        }
+        let Some(&(_principal, pk_bytes)) = known.get(entry.keyid.as_str()) else {
+            return Err(SupplyChainError::SignatureInvalid(format!(
+                "unknown signer keyid {}",
+                entry.keyid
+            )));
+        };
+        let pk_arr: [u8; 32] = pk_bytes.try_into().map_err(|_| {
+            SupplyChainError::SignatureInvalid("ed25519 public key must be 32 bytes".to_owned())
+        })?;
+        let vk = VerifyingKey::from_bytes(&pk_arr).map_err(|e| {
+            SupplyChainError::SignatureInvalid(format!("invalid ed25519 public key: {e}"))
+        })?;
+        let sig_bytes = decode_base64_bounded(&entry.sig, 64)?;
+        let sig_arr: [u8; 64] = sig_bytes.try_into().map_err(|_| {
+            SupplyChainError::SignatureInvalid("ed25519 signature must be 64 bytes".to_owned())
+        })?;
+        let sig = Signature::from_bytes(&sig_arr);
+        vk.verify_strict(&pae, &sig).map_err(|e| {
+            SupplyChainError::SignatureInvalid(format!(
+                "DSSE signature mismatch for {}: {e}",
+                entry.keyid
+            ))
+        })?;
+        verified_key_ids.push(entry.keyid.clone());
+    }
+
+    verify_trust_root(&bundle.trust_root, 0, now_ns, &verified_key_ids)?;
+
+    let stmt: ReleaseInTotoStatement = serde_json::from_slice(&payload_bytes).map_err(|e| {
+        SupplyChainError::SignatureInvalid(format!("invalid release in-toto statement: {e}"))
+    })?;
+    if stmt.statement_type != IN_TOTO_STATEMENT_V1 {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "unexpected in-toto _type {}",
+            stmt.statement_type
+        )));
+    }
+    if stmt.predicate_type != SHARBH_RELEASE_PREDICATE_V1 {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "unexpected predicateType {}",
+            stmt.predicate_type
+        )));
+    }
+    if !stmt.predicate.about_spdx_verified {
+        return Err(SupplyChainError::SignatureInvalid(
+            "release attestation lacks verified about.toml SPDX flag".to_owned(),
+        ));
+    }
+    if !is_valid_rfc3339_utc(&stmt.predicate.eval_utc) {
+        return Err(SupplyChainError::SignatureInvalid(format!(
+            "invalid eval_utc: {}",
+            stmt.predicate.eval_utc
+        )));
+    }
+    validate_replay_nonce(&stmt.predicate.replay_nonce)?;
+
+    let expected_sbom = expected_sbom_sha256.to_ascii_lowercase();
+    if !stmt
+        .predicate
+        .sbom_sha256_hex
+        .eq_ignore_ascii_case(&expected_sbom)
+    {
+        return Err(SupplyChainError::SignatureInvalid(
+            "release attestation SBOM SHA-256 mismatch".to_owned(),
+        ));
+    }
+
+    let mut actual_map: BTreeMap<&str, String> = BTreeMap::new();
+    for art in &stmt.predicate.artifacts {
+        actual_map.insert(art.name.as_str(), art.sha256_hex.to_ascii_lowercase());
+    }
+    for exp in expected_artifacts {
+        let exp_hex = exp.sha256_hex.to_ascii_lowercase();
+        match actual_map.get(exp.name.as_str()) {
+            Some(act) if act == &exp_hex => {}
+            Some(_) => {
+                return Err(SupplyChainError::SignatureInvalid(format!(
+                    "artifact digest mismatch in attestation for '{}'",
+                    exp.name
+                )));
+            }
+            None => {
+                return Err(SupplyChainError::SignatureInvalid(format!(
+                    "artifact '{}' missing from release attestation",
+                    exp.name
+                )));
+            }
+        }
+    }
+
+    // Record nonce only after signature, trust root, SBOM, and artifact checks pass.
+    replay_store.check_and_record(&stmt.predicate.replay_nonce)?;
+    Ok(stmt.predicate)
+}

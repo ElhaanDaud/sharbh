@@ -1,0 +1,121 @@
+# Sharbh cargo-about license attribution policy.
+# Mirrors deny.toml, AGENTS.md Section 1, and NOTICE.
+
+accepted = [
+  "MIT",
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Unlicense",
+  "CC0-1.0",
+  "Apache-2.0 WITH LLVM-exception",
+]
+
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+]
+
+ignore-build-dependencies = false
+ignore-dev-dependencies = true
+
+[clarify.ring]
+expression = "MIT AND ISC AND OpenSSL"
+license-files = [
+  { path = "LICENSE", hash = 0xbd0eed23 },
+]
+
+[exceptions.ring]
+accepted = ["MIT", "ISC", "OpenSSL"]
+
+[exceptions.webpki-roots]
+accepted = ["CDLA-Permissive-2.0"]
+
+[exceptions.zlib-rs]
+accepted = ["Zlib"]
+
+[exceptions.foldhash]
+accepted = ["Zlib"]
+
+[exceptions.slotmap]
+accepted = ["Zlib"]
+
+[exceptions.unicode-ident]
+accepted = ["Unicode-3.0"]
+
+[exceptions.unicode-normalization]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_collections]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_locale_core]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_locale_fallback]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_locale_fallback_data]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_locid_transform_data]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_normalizer]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_normalizer_data]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_properties]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_properties_data]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_provider]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_segmenter]
+accepted = ["Unicode-3.0"]
+
+[exceptions.icu_segmenter_data]
+accepted = ["Unicode-3.0"]
+
+[exceptions.litemap]
+accepted = ["Unicode-3.0"]
+
+[exceptions.potential_utf]
+accepted = ["Unicode-3.0"]
+
+[exceptions.tinystr]
+accepted = ["Unicode-3.0"]
+
+[exceptions.writeable]
+accepted = ["Unicode-3.0"]
+
+[exceptions.yoke]
+accepted = ["Unicode-3.0"]
+
+[exceptions.yoke-derive]
+accepted = ["Unicode-3.0"]
+
+[exceptions.zerofrom]
+accepted = ["Unicode-3.0"]
+
+[exceptions.zerofrom-derive]
+accepted = ["Unicode-3.0"]
+
+[exceptions.zerotrie]
+accepted = ["Unicode-3.0"]
+
+[exceptions.zerovec]
+accepted = ["Unicode-3.0"]
+
+[exceptions.zerovec-derive]
+accepted = ["Unicode-3.0"]

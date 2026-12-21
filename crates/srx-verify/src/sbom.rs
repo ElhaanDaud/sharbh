@@ -205,7 +205,12 @@ fn is_forbidden_component(name: &str) -> bool {
 fn is_unicode_exception_crate(name: &str) -> bool {
     matches!(
         name,
-        "unicode-ident" | "litemap" | "potential_utf" | "tinystr" | "writeable"
+        "unicode-ident"
+            | "unicode-normalization"
+            | "litemap"
+            | "potential_utf"
+            | "tinystr"
+            | "writeable"
     ) || name.starts_with("icu_")
         || name.starts_with("yoke")
         || name.starts_with("zerofrom")
@@ -530,5 +535,153 @@ pub fn generate_cyclonedx_16_sbom_json(
     let bom = generate_cyclonedx_16_sbom(app_version, components)?;
     serde_json::to_vec(&bom).map_err(|e| {
         SupplyChainError::ForbiddenLicense(format!("serialize CycloneDX 1.6 SBOM: {e}"))
+    })
+}
+
+/// Workspace or transitive Cargo crate entry parsed from `cargo metadata --format-version 1`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkspaceCrateComponent {
+    pub name: String,
+    pub version: String,
+    pub license: Option<String>,
+    pub purl: String,
+    pub sha256_hex: Option<String>,
+}
+
+fn normalize_legacy_spdx_slash(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if trimmed.contains('/') && !trimmed.contains(" OR ") && !trimmed.contains(" AND ") {
+        let parts: Vec<&str> = trimmed.split('/').map(str::trim).collect();
+        if parts.iter().all(|p| !p.is_empty()) {
+            return parts.join(" OR ");
+        }
+    }
+    trimmed.to_owned()
+}
+
+/// Parses `cargo metadata --format-version 1` JSON into sorted [`WorkspaceCrateComponent`] entries.
+pub fn parse_cargo_metadata_components(
+    metadata_json: &[u8],
+) -> Result<Vec<WorkspaceCrateComponent>, SupplyChainError> {
+    let doc: serde_json::Value = serde_json::from_slice(metadata_json).map_err(|e| {
+        SupplyChainError::ForbiddenLicense(format!("parse cargo metadata JSON: {e}"))
+    })?;
+    let packages = doc
+        .get("packages")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| {
+            SupplyChainError::ForbiddenLicense("cargo metadata missing packages array".to_owned())
+        })?;
+    let mut out = Vec::with_capacity(packages.len());
+    for pkg in packages {
+        let name = pkg
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| {
+                SupplyChainError::ForbiddenLicense("cargo metadata package missing name".to_owned())
+            })?;
+        let version = pkg
+            .get("version")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| {
+                SupplyChainError::ForbiddenLicense(format!(
+                    "cargo metadata package '{name}' missing version"
+                ))
+            })?;
+        let raw_license = pkg
+            .get("license")
+            .and_then(serde_json::Value::as_str)
+            .map(normalize_legacy_spdx_slash);
+        let license = match raw_license {
+            None if name == "ring" => Some("MIT AND ISC AND OpenSSL".to_owned()),
+            other => other,
+        };
+        out.push(WorkspaceCrateComponent {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            license,
+            purl: format!("pkg:cargo/{name}@{version}"),
+            sha256_hex: None,
+        });
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.version.cmp(&b.version)));
+    Ok(out)
+}
+
+/// Audits all workspace and resolved crates against Sharbh's SPDX allowlist and emits a
+/// deterministic `CycloneDX 1.6` SBOM JSON string.
+pub fn generate_workspace_cyclonedx_16_sbom_json(
+    root_name: &str,
+    root_version: &str,
+    components: &[WorkspaceCrateComponent],
+) -> Result<String, SupplyChainError> {
+    if !is_valid_field(root_name) || !is_valid_field(root_version) {
+        return Err(SupplyChainError::ForbiddenLicense(
+            "workspace SBOM root_name and root_version must be non-empty".to_owned(),
+        ));
+    }
+    let mut sorted: Vec<&WorkspaceCrateComponent> = components.iter().collect();
+    sorted.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| a.version.cmp(&b.version)));
+
+    let mut bom_components = Vec::with_capacity(sorted.len());
+    for comp in sorted {
+        if !is_valid_field(&comp.name) || !is_valid_field(&comp.version) {
+            return Err(SupplyChainError::ForbiddenLicense(
+                "workspace crate name/version must be non-empty and free of control chars"
+                    .to_owned(),
+            ));
+        }
+        if is_forbidden_component(&comp.name) {
+            return Err(SupplyChainError::ForbiddenLicense(format!(
+                "forbidden bundled crate '{}'",
+                comp.name
+            )));
+        }
+        let expr = comp.license.as_deref().ok_or_else(|| {
+            SupplyChainError::ForbiddenLicense(format!(
+                "crate '{}@{}' missing SPDX license expression",
+                comp.name, comp.version
+            ))
+        })?;
+        audit_spdx_expression(&comp.name, expr)?;
+        let hashes = match &comp.sha256_hex {
+            Some(hex) => vec![CycloneDxHash {
+                alg: "SHA-256".to_owned(),
+                content: hex.to_ascii_lowercase(),
+            }],
+            None => Vec::new(),
+        };
+        bom_components.push(CycloneDxComponent {
+            component_type: "library".to_owned(),
+            name: comp.name.clone(),
+            version: comp.version.clone(),
+            hashes,
+            licenses: vec![CycloneDxLicense {
+                expression: expr.to_owned(),
+            }],
+            external_references: Vec::new(),
+            properties: vec![CycloneDxProperty {
+                name: "sharbh:purl".to_owned(),
+                value: comp.purl.clone(),
+            }],
+        });
+    }
+
+    let bom = CycloneDxBom {
+        bom_format: CYCLONEDX_BOM_FORMAT.to_owned(),
+        spec_version: CYCLONEDX_SPEC_VERSION.to_owned(),
+        version: 1,
+        metadata: CycloneDxMetadata {
+            component: CycloneDxRootComponent {
+                component_type: "application".to_owned(),
+                name: root_name.to_owned(),
+                version: root_version.to_owned(),
+            },
+        },
+        components: bom_components,
+    };
+    serde_json::to_string_pretty(&bom).map_err(|e| {
+        SupplyChainError::ForbiddenLicense(format!("serialize workspace CycloneDX 1.6 SBOM: {e}"))
     })
 }
