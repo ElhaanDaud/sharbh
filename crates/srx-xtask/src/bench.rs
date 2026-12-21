@@ -49,6 +49,7 @@ pub struct BenchConfig {
     pub engine: BenchEngine,
     pub model: Option<PathBuf>,
     pub worker_bin: PathBuf,
+    pub srx_llm_bin: Option<PathBuf>,
     pub endpoint: Option<String>,
     pub duration_secs: u64,
     pub corpus: Option<PathBuf>,
@@ -62,6 +63,7 @@ pub struct CorpusItem {
     pub prompt: String,
     pub expected_json_keys: Vec<String>,
     pub expected_answer: Option<String>,
+    pub grammar_json: Option<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -88,6 +90,21 @@ pub struct BenchReport {
     pub passed: bool,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ParityReport {
+    pub candidate_decode_tok_per_s: f64,
+    pub baseline_decode_tok_per_s: f64,
+    pub decode_ratio: Option<f64>,
+    pub candidate_peak_rss_mib: Option<f64>,
+    pub baseline_peak_rss_mib: Option<f64>,
+    pub rss_ratio: Option<f64>,
+    pub valid_tool_json_pct: f64,
+    pub semantic_accuracy_pct: f64,
+    pub oom_kills: u64,
+    pub passed: bool,
+    pub failures: Vec<String>,
+}
+
 /// Entrypoint for `cargo xtask bench <subcommand> [flags...]`.
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let sub = args.first().map(String::as_str).unwrap_or("--help");
@@ -100,6 +117,25 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 Ok(())
             } else {
                 Err("local-16gb parity gate breached thresholds.".to_owned())
+            }
+        }
+        "parity" => {
+            let (cand_path, base_path) = parse_parity_args(&args[1..])?;
+            let cand_raw = std::fs::read_to_string(&cand_path)
+                .map_err(|e| format!("Read candidate {}: {e}", cand_path.display()))?;
+            let base_raw = std::fs::read_to_string(&base_path)
+                .map_err(|e| format!("Read baseline {}: {e}", base_path.display()))?;
+            let candidate = parse_bench_report_json(&cand_raw)?;
+            let baseline = parse_bench_report_json(&base_raw)?;
+            let parity = evaluate_parity(&candidate, &baseline);
+            println!("{}", format_parity_json(&parity));
+            if parity.passed {
+                Ok(())
+            } else {
+                Err(format!(
+                    "ADR-0011 parity gate failed: {}",
+                    parity.failures.join("; ")
+                ))
             }
         }
         "hooks" => {
@@ -140,12 +176,12 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--with-cargo-check]\n  cargo xtask bench hooks [--json] [--skip-build]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--with-cargo-check|--no-cargo-check]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]"
             );
             Ok(())
         }
         other => Err(format!(
-            "Unknown bench subcommand '{other}'. Use local-16gb or hooks."
+            "Unknown bench subcommand '{other}'. Use local-16gb, parity, or hooks."
         )),
     }
 }
@@ -300,6 +336,7 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
     let mut engine = BenchEngine::LlamaServer;
     let mut model = None;
     let mut worker_bin = repo_root.join("target/local-infer/debug/srx-llm-local");
+    let mut srx_llm_bin = None;
     let mut endpoint = None;
     let mut duration_secs = DEFAULT_DURATION_SECS;
     let mut corpus = None;
@@ -333,6 +370,10 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
                 worker_bin = PathBuf::from(next_val(args, i, "--worker-bin")?);
                 i += 2;
             }
+            "--srx-llm-bin" => {
+                srx_llm_bin = Some(PathBuf::from(next_val(args, i, "--srx-llm-bin")?));
+                i += 2;
+            }
             "--endpoint" => {
                 endpoint = Some(next_val(args, i, "--endpoint")?.to_owned());
                 i += 2;
@@ -355,6 +396,8 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
                     model = Some(PathBuf::from(v));
                 } else if let Some(v) = other.strip_prefix("--worker-bin=") {
                     worker_bin = PathBuf::from(v);
+                } else if let Some(v) = other.strip_prefix("--srx-llm-bin=") {
+                    srx_llm_bin = Some(PathBuf::from(v));
                 } else if let Some(v) = other.strip_prefix("--endpoint=") {
                     endpoint = Some(v.to_owned());
                 } else if let Some(v) = other.strip_prefix("--duration-secs=") {
@@ -379,11 +422,93 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
         engine,
         model,
         worker_bin,
+        srx_llm_bin,
         endpoint,
         duration_secs,
         corpus,
         with_cargo_check,
     })
+}
+
+fn parse_parity_args(args: &[String]) -> Result<(PathBuf, PathBuf), String> {
+    let mut candidate = None;
+    let mut baseline = None;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "--candidate" => {
+                candidate = Some(PathBuf::from(next_val(args, i, "--candidate")?));
+                i += 2;
+            }
+            "--baseline" => {
+                baseline = Some(PathBuf::from(next_val(args, i, "--baseline")?));
+                i += 2;
+            }
+            other => {
+                if let Some(v) = other.strip_prefix("--candidate=") {
+                    candidate = Some(PathBuf::from(v));
+                } else if let Some(v) = other.strip_prefix("--baseline=") {
+                    baseline = Some(PathBuf::from(v));
+                } else {
+                    return Err(format!("Unknown flag '{other}' for bench parity."));
+                }
+                i += 1;
+            }
+        }
+    }
+    let cand = candidate.ok_or_else(|| "Missing required --candidate <path>.".to_owned())?;
+    let base = baseline.ok_or_else(|| "Missing required --baseline <path>.".to_owned())?;
+    Ok((cand, base))
+}
+
+fn resolve_srx_llm_bin(repo_root: &Path, cfg: &BenchConfig) -> PathBuf {
+    if let Some(ref explicit) = cfg.srx_llm_bin {
+        return explicit.clone();
+    }
+    if let Some(parent) = cfg.worker_bin.parent() {
+        let sibling = parent.join(if cfg!(windows) {
+            "srx-llm.exe"
+        } else {
+            "srx-llm"
+        });
+        if sibling.is_file() {
+            return sibling;
+        }
+    }
+    let bin_name = if cfg!(windows) {
+        "srx-llm.exe"
+    } else {
+        "srx-llm"
+    };
+    let local_infer_bin = repo_root.join("target/local-infer/debug").join(bin_name);
+    if local_infer_bin.is_file() {
+        return local_infer_bin;
+    }
+    let default_bin = repo_root.join("target/debug").join(bin_name);
+    if default_bin.is_file() {
+        return default_bin;
+    }
+    PathBuf::from("srx-llm")
+}
+
+/// Builds a strict JSON Schema string requiring the provided object keys as strings.
+pub fn synthesize_json_schema(required_keys: &[String]) -> String {
+    let mut props = String::from("{");
+    let mut req = String::from("[");
+    for (idx, k) in required_keys.iter().enumerate() {
+        if idx > 0 {
+            props.push(',');
+            req.push(',');
+        }
+        props.push_str(&format!("{}:{{\"type\":\"string\"}}", json_quote(k)));
+        req.push_str(&json_quote(k));
+    }
+    props.push('}');
+    req.push(']');
+    format!(
+        "{{\"type\":\"object\",\"properties\":{props},\"required\":{req},\"additionalProperties\":false}}"
+    )
 }
 
 fn next_val<'a>(args: &'a [String], idx: usize, flag: &str) -> Result<&'a str, String> {
@@ -401,6 +526,7 @@ pub fn synthetic_corpus() -> Vec<CorpusItem> {
                 .to_owned(),
             expected_json_keys: vec!["edit".to_owned()],
             expected_answer: Some("ok".to_owned()),
+            grammar_json: None,
         },
         CorpusItem {
             id: "qk-1".to_owned(),
@@ -408,6 +534,7 @@ pub fn synthetic_corpus() -> Vec<CorpusItem> {
             prompt: "Return JSON {\"tool\":\"read_file\",\"path\":\"Cargo.toml\"}.".to_owned(),
             expected_json_keys: vec!["tool".to_owned(), "path".to_owned()],
             expected_answer: Some("read_file".to_owned()),
+            grammar_json: None,
         },
         CorpusItem {
             id: "lp-1".to_owned(),
@@ -415,6 +542,7 @@ pub fn synthetic_corpus() -> Vec<CorpusItem> {
             prompt: "Return JSON {\"status\":\"clean\",\"summary\":\"verified\"}.".to_owned(),
             expected_json_keys: vec!["status".to_owned(), "summary".to_owned()],
             expected_answer: Some("clean".to_owned()),
+            grammar_json: None,
         },
     ]
 }
@@ -478,7 +606,7 @@ pub fn run_local_16gb(repo_root: &Path, cfg: &BenchConfig) -> Result<BenchReport
     });
 
     let result = match cfg.engine {
-        BenchEngine::SrxLlmLocal => run_bench_pipe(cfg, &items),
+        BenchEngine::SrxLlmLocal => run_bench_pipe(repo_root, cfg, &items),
         BenchEngine::LlamaServer | BenchEngine::MlxLm => run_http_bench(cfg, &items),
     };
 
@@ -527,7 +655,15 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
         idx = idx.saturating_add(1);
         total_calls += 1;
 
-        let (ttft_ms, decode_tps, text) = http_chat_completion(&host, port, &item.prompt)?;
+        let schema_owned = item.grammar_json.clone().or_else(|| {
+            (!item.expected_json_keys.is_empty())
+                .then(|| synthesize_json_schema(&item.expected_json_keys))
+        });
+        let schema_arg = (cfg.engine == BenchEngine::LlamaServer)
+            .then_some(schema_owned.as_deref())
+            .flatten();
+        let (ttft_ms, decode_tps, text) =
+            http_chat_completion(&host, port, &item.prompt, schema_arg)?;
         all_ttft.push(ttft_ms);
         all_decode.push(decode_tps);
         let entry = by_intent.entry(item.intent.clone()).or_default();
@@ -598,12 +734,17 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
     })
 }
 
-fn run_bench_pipe(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport, String> {
+fn run_bench_pipe(
+    repo_root: &Path,
+    cfg: &BenchConfig,
+    items: &[CorpusItem],
+) -> Result<BenchReport, String> {
     let model = cfg
         .model
         .as_ref()
         .ok_or_else(|| "Missing --model for srx-llm-local bench-pipe.".to_owned())?;
-    let mut child = Command::new("srx-llm")
+    let srx_llm_bin = resolve_srx_llm_bin(repo_root, cfg);
+    let mut child = Command::new(&srx_llm_bin)
         .arg("bench-pipe")
         .arg("--model")
         .arg(model)
@@ -611,9 +752,9 @@ fn run_bench_pipe(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
         .arg(&cfg.worker_bin)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Failed to spawn `srx-llm bench-pipe`: {e}"))?;
+        .map_err(|e| format!("Failed to spawn '{}': {e}", srx_llm_bin.display()))?;
 
     let mut stdin = child
         .stdin
@@ -623,12 +764,34 @@ fn run_bench_pipe(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
         .stdout
         .take()
         .ok_or_else(|| "Missing stdout on bench-pipe child.".to_owned())?;
+    let stderr = child.stderr.take();
+    let stderr_tail = thread::spawn(move || {
+        let mut buf = String::new();
+        if let Some(mut s) = stderr {
+            let _ = s.read_to_string(&mut buf);
+        }
+        buf
+    });
     let mut reader = BufReader::new(stdout);
 
     writeln!(stdin, r#"{{"op":"load"}}"#).map_err(|e| e.to_string())?;
     stdin.flush().map_err(|e| e.to_string())?;
     let mut line = String::new();
-    let _ = reader.read_line(&mut line).map_err(|e| e.to_string())?;
+    let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
+    if n == 0 {
+        drop(stdin);
+        let _ = terminate_and_reap(child);
+        let err_txt = stderr_tail.join().unwrap_or_default();
+        return Err(format!("bench-pipe closed during load: {}", err_txt.trim()));
+    }
+    let load_val = parse_json(&line)?;
+    if json_get_bool(&load_val, "ok") != Some(true) {
+        let err_msg = json_get_str(&load_val, "error").unwrap_or("load returned ok=false");
+        drop(stdin);
+        let _ = terminate_and_reap(child);
+        let _ = stderr_tail.join();
+        return Err(format!("srx-llm-local load failed: {err_msg}"));
+    }
 
     let mut all_ttft = Vec::new();
     let mut all_decode = Vec::new();
@@ -649,8 +812,15 @@ fn run_bench_pipe(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
             "LocalPrivate" => "local-private",
             _ => "quick",
         };
+        let grammar_field = match item.grammar_json.clone().or_else(|| {
+            (!item.expected_json_keys.is_empty())
+                .then(|| synthesize_json_schema(&item.expected_json_keys))
+        }) {
+            Some(schema) => json_quote(&schema),
+            None => "null".to_owned(),
+        };
         let req = format!(
-            "{{\"op\":\"infer\",\"id\":{id},\"prompt\":{},\"max_tokens\":256,\"intent\":\"{intent_slug}\",\"model_label\":\"local\",\"grammar_json\":null,\"cancel_after_ms\":null}}",
+            "{{\"op\":\"infer\",\"id\":{id},\"prompt\":{},\"max_tokens\":256,\"intent\":\"{intent_slug}\",\"model_label\":\"local\",\"grammar_json\":{grammar_field},\"cancel_after_ms\":null}}",
             json_quote(&item.prompt)
         );
         writeln!(stdin, "{req}").map_err(|e| e.to_string())?;
@@ -661,6 +831,13 @@ fn run_bench_pipe(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
             break;
         }
         let parsed = parse_json(&line)?;
+        if json_get_bool(&parsed, "ok") == Some(false) {
+            let err_msg = json_get_str(&parsed, "error").unwrap_or("infer failed");
+            drop(stdin);
+            let _ = terminate_and_reap(child);
+            let _ = stderr_tail.join();
+            return Err(format!("srx-llm-local infer failed (id={id}): {err_msg}"));
+        }
         let ttft = json_get_f64(&parsed, "ttft_ms").unwrap_or(0.0);
         let decode = json_get_f64(&parsed, "decode_tok_per_s").unwrap_or(0.0);
         if let Some(cancel_ms) = json_get_f64(&parsed, "cancel_ms") {
@@ -697,8 +874,17 @@ fn run_bench_pipe(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
     }
     let _ = writeln!(stdin, r#"{{"op":"quit"}}"#);
     let _ = stdin.flush();
+    line.clear();
+    let worker_peak_rss_mib = if reader.read_line(&mut line).is_ok()
+        && let Ok(v) = parse_json(&line)
+    {
+        json_get_f64(&v, "peak_rss_mib")
+    } else {
+        None
+    };
     drop(stdin);
     let (reap_ms, linux_rss, oom_kills) = terminate_and_reap(child);
+    let _ = stderr_tail.join();
 
     let mut per_intent = BTreeMap::new();
     for (k, v) in by_intent {
@@ -707,7 +893,7 @@ fn run_bench_pipe(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
     Ok(BenchReport {
         host_ram_gib: 0,
         duration_secs: cfg.duration_secs,
-        peak_rss_mib: linux_rss,
+        peak_rss_mib: worker_peak_rss_mib.or(linux_rss),
         swap_in_mib_per_s_1m_mean_max: 0.0,
         oom_kills,
         ttft_p95_ms: percentile_95(&all_ttft),
@@ -770,7 +956,7 @@ fn spawn_http_worker(
         _ => {
             cmd.arg("--model")
                 .arg(model)
-                .args(["--host", "127.0.0.1", "--port", "0", "--lookup"]);
+                .args(["--host", "127.0.0.1", "--port", "0"]);
         }
     }
     cmd.stdout(Stdio::null()).stderr(Stdio::piped());
@@ -817,6 +1003,19 @@ fn spawn_http_worker(
             let _ = terminate_and_reap(child);
             return Err("llama-server did not report listening port within 30 s.".to_owned());
         };
+        let (h, p) = parse_loopback_url(&url)?;
+        let mut ready = false;
+        while Instant::now() < deadline {
+            if http_get(&h, p, "/health").is_ok() {
+                ready = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        if !ready {
+            let _ = terminate_and_reap(child);
+            return Err("llama-server did not report healthy on /health within 30 s.".to_owned());
+        }
         url
     };
     Ok((child, time_file, url))
@@ -953,9 +1152,20 @@ fn http_post(host: &str, port: u16, path: &str, body: &str) -> Result<String, St
     read_http_body(stream)
 }
 
-fn http_chat_completion(host: &str, port: u16, prompt: &str) -> Result<(f64, f64, String), String> {
+fn http_chat_completion(
+    host: &str,
+    port: u16,
+    prompt: &str,
+    json_schema: Option<&str>,
+) -> Result<(f64, f64, String), String> {
+    let response_format = match json_schema {
+        Some(schema) => {
+            format!(",\"response_format\":{{\"type\":\"json_object\",\"schema\":{schema}}}")
+        }
+        None => String::new(),
+    };
     let body = format!(
-        "{{\"model\":\"local\",\"messages\":[{{\"role\":\"user\",\"content\":{}}}],\"max_tokens\":128,\"stream\":false}}",
+        "{{\"model\":\"local\",\"messages\":[{{\"role\":\"user\",\"content\":{}}}],\"max_tokens\":128,\"stream\":false{response_format}}}",
         json_quote(prompt)
     );
     let t0 = Instant::now();
@@ -1199,12 +1409,14 @@ fn load_corpus(path: &Path) -> Result<Vec<CorpusItem>, String> {
             }
         }
         let expected_answer = json_get_str(&entry, "expected_answer").map(str::to_owned);
+        let grammar_json = json_get_str(&entry, "grammar_json").map(str::to_owned);
         items.push(CorpusItem {
             id,
             intent,
             prompt,
             expected_json_keys,
             expected_answer,
+            grammar_json,
         });
     }
     Ok(items)
@@ -1298,6 +1510,136 @@ fn json_get_str<'a>(val: &'a JsonVal, key: &str) -> Option<&'a str> {
     };
     match map.get(key)? {
         JsonVal::Str(s) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+/// Parses a JSON report emitted by [`format_report_json`].
+pub fn parse_bench_report_json(input: &str) -> Result<BenchReport, String> {
+    let val = parse_json(input)?;
+    let mut per_intent = BTreeMap::new();
+    if let JsonVal::Obj(map) = &val
+        && let Some(JsonVal::Obj(intents_map)) = map.get("per_intent")
+    {
+        for (k, v) in intents_map {
+            let ttft = json_get_f64(v, "ttft_p95_ms").unwrap_or(0.0);
+            let decode = json_get_f64(v, "decode_tok_per_s").unwrap_or(0.0);
+            per_intent.insert(k.clone(), (ttft, decode));
+        }
+    }
+    Ok(BenchReport {
+        host_ram_gib: json_get_f64(&val, "host_ram_gib").unwrap_or(0.0) as u64,
+        duration_secs: json_get_f64(&val, "duration_secs").unwrap_or(0.0) as u64,
+        peak_rss_mib: json_get_f64(&val, "peak_rss_mib"),
+        swap_in_mib_per_s_1m_mean_max: json_get_f64(&val, "swap_in_mib_per_s_1m_mean_max")
+            .unwrap_or(0.0),
+        oom_kills: json_get_f64(&val, "oom_kills").unwrap_or(0.0) as u64,
+        ttft_p95_ms: json_get_f64(&val, "ttft_p95_ms").unwrap_or(0.0),
+        cancel_p95_ms: json_get_f64(&val, "cancel_p95_ms"),
+        decode_tok_per_s: json_get_f64(&val, "decode_tok_per_s").unwrap_or(0.0),
+        soft_unload_p95_ms: json_get_f64(&val, "soft_unload_p95_ms"),
+        reap_max_ms: json_get_f64(&val, "reap_max_ms"),
+        valid_tool_json_pct: json_get_f64(&val, "valid_tool_json_pct").unwrap_or(0.0),
+        semantic_accuracy_pct: json_get_f64(&val, "semantic_accuracy_pct").unwrap_or(0.0),
+        per_intent,
+        passed: json_get_bool(&val, "passed").unwrap_or(false),
+    })
+}
+
+/// Evaluates ADR-0011 Phase 2 promotion parity thresholds against a baseline report.
+pub fn evaluate_parity(candidate: &BenchReport, baseline: &BenchReport) -> ParityReport {
+    let mut failures = Vec::new();
+    let decode_ratio = if baseline.decode_tok_per_s > 0.0 {
+        let ratio = candidate.decode_tok_per_s / baseline.decode_tok_per_s;
+        if ratio < 0.85 {
+            failures.push(format!("decode_ratio {ratio:.3} < 0.850"));
+        }
+        Some(ratio)
+    } else {
+        failures.push("baseline decode_tok_per_s must be > 0".to_owned());
+        None
+    };
+
+    let rss_ratio = match (candidate.peak_rss_mib, baseline.peak_rss_mib) {
+        (Some(cand_rss), Some(base_rss)) if base_rss > 0.0 => {
+            let ratio = cand_rss / base_rss;
+            if ratio > 1.05 {
+                failures.push(format!("rss_ratio {ratio:.3} > 1.050"));
+            }
+            Some(ratio)
+        }
+        _ => {
+            failures.push("peak_rss_mib missing on candidate or baseline".to_owned());
+            None
+        }
+    };
+
+    if candidate.valid_tool_json_pct < 99.5 {
+        failures.push(format!(
+            "valid_tool_json_pct {:.2} < 99.50",
+            candidate.valid_tool_json_pct
+        ));
+    }
+    if candidate.semantic_accuracy_pct < 95.0 {
+        failures.push(format!(
+            "semantic_accuracy_pct {:.2} < 95.00",
+            candidate.semantic_accuracy_pct
+        ));
+    }
+    if candidate.oom_kills > 0 {
+        failures.push(format!("oom_kills {} > 0", candidate.oom_kills));
+    }
+
+    let passed = failures.is_empty();
+    ParityReport {
+        candidate_decode_tok_per_s: candidate.decode_tok_per_s,
+        baseline_decode_tok_per_s: baseline.decode_tok_per_s,
+        decode_ratio,
+        candidate_peak_rss_mib: candidate.peak_rss_mib,
+        baseline_peak_rss_mib: baseline.peak_rss_mib,
+        rss_ratio,
+        valid_tool_json_pct: candidate.valid_tool_json_pct,
+        semantic_accuracy_pct: candidate.semantic_accuracy_pct,
+        oom_kills: candidate.oom_kills,
+        passed,
+        failures,
+    }
+}
+
+/// Formats a [`ParityReport`] as JSON.
+pub fn format_parity_json(r: &ParityReport) -> String {
+    let failures_json = {
+        let mut s = String::from("[");
+        for (i, f) in r.failures.iter().enumerate() {
+            if i > 0 {
+                s.push(',');
+            }
+            s.push_str(&json_quote(f));
+        }
+        s.push(']');
+        s
+    };
+    format!(
+        "{{\"candidate_decode_tok_per_s\":{:.2},\"baseline_decode_tok_per_s\":{:.2},\"decode_ratio\":{},\"candidate_peak_rss_mib\":{},\"baseline_peak_rss_mib\":{},\"rss_ratio\":{},\"valid_tool_json_pct\":{:.2},\"semantic_accuracy_pct\":{:.2},\"oom_kills\":{},\"passed\":{},\"failures\":{failures_json}}}",
+        r.candidate_decode_tok_per_s,
+        r.baseline_decode_tok_per_s,
+        opt_f64_json(r.decode_ratio),
+        opt_f64_json(r.candidate_peak_rss_mib),
+        opt_f64_json(r.baseline_peak_rss_mib),
+        opt_f64_json(r.rss_ratio),
+        r.valid_tool_json_pct,
+        r.semantic_accuracy_pct,
+        r.oom_kills,
+        r.passed
+    )
+}
+
+fn json_get_bool(val: &JsonVal, key: &str) -> Option<bool> {
+    let JsonVal::Obj(map) = val else {
+        return None;
+    };
+    match map.get(key)? {
+        JsonVal::Bool(b) => Some(*b),
         _ => None,
     }
 }

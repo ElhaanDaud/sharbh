@@ -927,8 +927,8 @@ fn write_tiny_real_llama_gguf(path: &std::path::Path) {
     const VOCAB: usize = 64;
     const HIDDEN: usize = 32;
     const INTER: usize = 64;
-    const HEADS: usize = 2;
-    const KV_HEADS: usize = 2;
+    const HEADS: usize = 1;
+    const KV_HEADS: usize = 1;
     const ROPE_DIM: usize = HIDDEN / HEADS;
 
     // Include BOS, EOS, and ASCII chars covering compact JSON booleans/objects plus letters.
@@ -1048,12 +1048,20 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
             .unwrap_or(false)
     );
 
+    let load_timeout = if cfg!(feature = "local-infer-metal") {
+        Duration::from_secs(90)
+    } else {
+        Duration::from_secs(30)
+    };
     let (mut child, client) = spawn_local_worker();
     assert!(
-        client
-            .load(gguf_path.to_string_lossy().into_owned())
-            .await
-            .unwrap_or_else(|e| panic!("load real gguf: {e}"))
+        tokio::time::timeout(
+            load_timeout,
+            client.load(gguf_path.to_string_lossy().into_owned())
+        )
+        .await
+        .unwrap_or_else(|_| panic!("load real gguf timed out after {load_timeout:?}"))
+        .unwrap_or_else(|e| panic!("load real gguf: {e}"))
     );
     assert!(
         client.last_headroom().is_some_and(|h| h.1 >= 1),
@@ -1277,8 +1285,13 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
         }
 
         async fn recv_reply(&mut self) -> (FrameFlags, RpcEnvelope) {
+            let timeout_dur = if cfg!(feature = "local-infer-metal") {
+                Duration::from_secs(60)
+            } else {
+                Duration::from_secs(15)
+            };
             let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
-            tokio::time::timeout(Duration::from_secs(15), self.rd.read_exact(&mut hdr_buf))
+            tokio::time::timeout(timeout_dur, self.rd.read_exact(&mut hdr_buf))
                 .await
                 .unwrap_or_else(|_| panic!("timeout reading frame header"))
                 .unwrap_or_else(|e| panic!("rd hdr: {e}"));
@@ -1289,7 +1302,7 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
             let mut frame = vec![0u8; total];
             frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
             tokio::time::timeout(
-                Duration::from_secs(15),
+                timeout_dur,
                 self.rd.read_exact(&mut frame[FRAME_HEADER_LEN..]),
             )
             .await
@@ -1364,10 +1377,15 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
     assert!(worker_sock.exists(), "srxd did not bind worker.sock");
 
     // Step A: import real Q8_0 GGUF over admin.sock (triggers lazy srx-llm serve --engine local-infer).
+    let rpc_timeout = if cfg!(feature = "local-infer-metal") {
+        Duration::from_secs(60)
+    } else {
+        Duration::from_secs(15)
+    };
     let mut admin = LocalRpcClient::connect(&admin_sock, SocketPlane::Admin)
         .unwrap_or_else(|e| panic!("connect admin.sock: {e}"));
     admin
-        .set_read_timeout(Some(Duration::from_secs(15)))
+        .set_read_timeout(Some(rpc_timeout))
         .unwrap_or_else(|e| panic!("admin timeout: {e}"));
     let import_body = serde_json::to_vec(&ModelImportRequest {
         source_path: gguf_path.to_string_lossy().into_owned(),
@@ -1433,7 +1451,7 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
     let mut client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
         .unwrap_or_else(|e| panic!("connect client.sock: {e}"));
     client
-        .set_read_timeout(Some(Duration::from_secs(15)))
+        .set_read_timeout(Some(rpc_timeout))
         .unwrap_or_else(|e| panic!("client timeout: {e}"));
     let st_bytes = client
         .call_raw(CMD_LLM_STATUS, br#"{}"#.to_vec())

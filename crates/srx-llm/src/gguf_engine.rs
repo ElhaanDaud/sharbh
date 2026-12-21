@@ -17,6 +17,7 @@ use llguidance::api::TopLevelGrammar;
 use llguidance::toktrie::{ApproximateTokEnv, TokEnv, TokRxInfo, TokTrie};
 use llguidance::{Constraint, ParserFactory, token_bytes_from_tokenizer_json};
 use std::fs::File;
+use std::io::{Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 use tokenizers::Tokenizer;
@@ -209,35 +210,35 @@ impl LoadedGgufModel {
         parser_factory.quiet();
 
         let device = select_device();
-        let model =
-            match arch.as_str() {
-                "llama" | "mistral" => {
-                    let w = quantized_llama::ModelWeights::from_gguf(ct, &mut file, &device)
+        let (device, model) = if device.is_metal() {
+            let warmup_tok = bos_token.unwrap_or(eos_token);
+            let metal_res =
+                load_weights_on_device(&arch, ct, &mut file, &device).and_then(|mut w| {
+                    prewarm_model(&mut w, &device, warmup_tok)?;
+                    Ok(w)
+                });
+            match metal_res {
+                Ok(w) => (device, w),
+                Err(err) => {
+                    eprintln!("srx-llm-local: metal warmup failed ({err}); falling back to cpu");
+                    file.seek(SeekFrom::Start(0))
                         .map_err(|e| LlmError::TransportFailed {
-                            detail: format!("load llama gguf weights: {e}"),
+                            detail: format!("rewind gguf {}: {e}", path.display()),
                         })?;
-                    QuantizedModel::Llama(w)
+                    let cpu_ct = gguf_file::Content::read(&mut file).map_err(|e| {
+                        LlmError::TransportFailed {
+                            detail: format!("reparse gguf header {}: {e}", path.display()),
+                        }
+                    })?;
+                    let cpu_dev = Device::Cpu;
+                    let w = load_weights_on_device(&arch, cpu_ct, &mut file, &cpu_dev)?;
+                    (cpu_dev, w)
                 }
-                "qwen2" => {
-                    let w = quantized_qwen2::ModelWeights::from_gguf(ct, &mut file, &device)
-                        .map_err(|e| LlmError::TransportFailed {
-                            detail: format!("load qwen2 gguf weights: {e}"),
-                        })?;
-                    QuantizedModel::Qwen2(w)
-                }
-                "qwen3" => {
-                    let w = quantized_qwen3::ModelWeights::from_gguf(ct, &mut file, &device)
-                        .map_err(|e| LlmError::TransportFailed {
-                            detail: format!("load qwen3 gguf weights: {e}"),
-                        })?;
-                    QuantizedModel::Qwen3(w)
-                }
-                other => {
-                    return Err(LlmError::TransportFailed {
-                        detail: format!("unsupported GGUF architecture: {other}"),
-                    });
-                }
-            };
+            }
+        } else {
+            let w = load_weights_on_device(&arch, ct, &mut file, &device)?;
+            (device, w)
+        };
 
         Ok(Self {
             arch,
@@ -491,7 +492,89 @@ pub fn recommended_working_set_mib() -> u32 {
     10_240
 }
 
+fn load_weights_on_device(
+    arch: &str,
+    ct: gguf_file::Content,
+    file: &mut File,
+    device: &Device,
+) -> Result<QuantizedModel, LlmError> {
+    match arch {
+        "llama" | "mistral" => {
+            let w = quantized_llama::ModelWeights::from_gguf(ct, file, device).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: format!("load llama gguf weights: {e}"),
+                }
+            })?;
+            Ok(QuantizedModel::Llama(w))
+        }
+        "qwen2" => {
+            let w = quantized_qwen2::ModelWeights::from_gguf(ct, file, device).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: format!("load qwen2 gguf weights: {e}"),
+                }
+            })?;
+            Ok(QuantizedModel::Qwen2(w))
+        }
+        "qwen3" => {
+            let w = quantized_qwen3::ModelWeights::from_gguf(ct, file, device).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: format!("load qwen3 gguf weights: {e}"),
+                }
+            })?;
+            Ok(QuantizedModel::Qwen3(w))
+        }
+        other => Err(LlmError::TransportFailed {
+            detail: format!("unsupported GGUF architecture: {other}"),
+        }),
+    }
+}
+
+fn prewarm_model(model: &mut QuantizedModel, device: &Device, token: u32) -> Result<(), LlmError> {
+    let input = Tensor::new(&[token], device)
+        .and_then(|t| t.unsqueeze(0))
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("build prewarm tensor: {e}"),
+        })?;
+    let out = model
+        .forward(&input, 0)
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("prewarm forward failed: {e}"),
+        })?;
+    let flat = match out.dims() {
+        [_b, _seq, _vocab] => {
+            let s_len = out.dim(1).map_err(|e| LlmError::TransportFailed {
+                detail: format!("read prewarm seq dim: {e}"),
+            })?;
+            out.get(0).and_then(|t| t.get(s_len.saturating_sub(1)))
+        }
+        [_b, _vocab] => out.get(0),
+        [_vocab] => Ok(out),
+        other => {
+            return Err(LlmError::TransportFailed {
+                detail: format!("unexpected prewarm logits shape {other:?}"),
+            });
+        }
+    }
+    .map_err(|e| LlmError::TransportFailed {
+        detail: format!("slice prewarm logits: {e}"),
+    })?;
+    let _ = flat
+        .to_dtype(DType::F32)
+        .and_then(|t| t.to_vec1::<f32>())
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("materialize prewarm logits: {e}"),
+        })?;
+    model.clear_kv_cache();
+    Ok(())
+}
+
 fn select_device() -> Device {
+    if std::env::var("SRX_LLM_DEVICE")
+        .ok()
+        .is_some_and(|v| v.eq_ignore_ascii_case("cpu"))
+    {
+        return Device::Cpu;
+    }
     #[cfg(feature = "local-infer-metal")]
     {
         Device::new_metal(0).unwrap_or(Device::Cpu)

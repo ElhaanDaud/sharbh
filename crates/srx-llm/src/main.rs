@@ -255,12 +255,45 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             .build()
             .map_err(|e| e.to_string())?;
         rt.block_on(async move {
-            let mut child = Command::new(&worker_bin)
+            struct TempFileGuard(Option<PathBuf>);
+            impl Drop for TempFileGuard {
+                fn drop(&mut self) {
+                    if let Some(p) = self.0.take() {
+                        let _ = std::fs::remove_file(p);
+                    }
+                }
+            }
+
+            let time_file = if cfg!(target_os = "macos")
+                && std::path::Path::new("/usr/bin/time").is_file()
+            {
+                let nanos = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
+                Some(std::env::temp_dir().join(format!(
+                    "srx-bench-pipe-rss-{}-{nanos}.txt",
+                    std::process::id()
+                )))
+            } else {
+                None
+            };
+            let mut time_guard = TempFileGuard(time_file.clone());
+
+            let mut cmd = if let Some(ref tf) = time_file {
+                let mut c = Command::new("/usr/bin/time");
+                c.arg("-l").arg("-o").arg(tf).arg(&worker_bin);
+                c
+            } else {
+                Command::new(&worker_bin)
+            };
+            let mut child = cmd
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::inherit())
                 .spawn()
                 .map_err(|e| format!("spawn {}: {e}", worker_bin.display()))?;
+            let child_pid = child.id();
             let mut child_stdin = child
                 .stdin
                 .take()
@@ -313,6 +346,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             let client = WorkerPipeClient::new(from_worker_async, to_worker_async);
             let stdin_io = std::io::stdin();
             let mut stdout_io = std::io::stdout();
+            let mut saw_quit = false;
             for line_res in stdin_io.lock().lines() {
                 let line = line_res.map_err(|e| e.to_string())?;
                 let trimmed = line.trim();
@@ -447,12 +481,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                         }
                     }
                     "quit" => {
-                        let reply = serde_json::json!({
-                            "id": 0, "ok": true, "ttft_ms": null, "decode_tok_per_s": null,
-                            "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": null
-                        });
-                        let _ = writeln!(stdout_io, "{reply}");
-                        let _ = stdout_io.flush();
+                        saw_quit = true;
                         break;
                     }
                     other => serde_json::json!({
@@ -465,17 +494,71 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                 stdout_io.flush().map_err(|e| e.to_string())?;
             }
 
+            let linux_rss_mib: Option<f64> = if cfg!(target_os = "linux") {
+                std::fs::read_to_string(format!("/proc/{child_pid}/status"))
+                    .ok()
+                    .and_then(|s| parse_proc_vmhwm_mib(&s))
+            } else {
+                None
+            };
             drop(client);
             let _ = stdin_pump.await;
             let _ = child.wait();
             let _ = stdout_reader.join();
             let _ = stdout_pump.await;
+
+            let macos_rss_mib: Option<f64> = time_guard
+                .0
+                .take()
+                .and_then(|p| {
+                    let txt = std::fs::read_to_string(&p).ok();
+                    let _ = std::fs::remove_file(&p);
+                    txt
+                })
+                .and_then(|s| parse_macos_peak_rss_mib(&s));
+            let peak_rss_mib = macos_rss_mib.or(linux_rss_mib);
+
+            if saw_quit {
+                let reply = serde_json::json!({
+                    "id": 0, "ok": true, "ttft_ms": null, "decode_tok_per_s": null,
+                    "cancel_ms": null, "soft_unload_ms": null, "peak_rss_mib": peak_rss_mib,
+                    "text": null, "error": null
+                });
+                let _ = writeln!(stdout_io, "{reply}");
+                let _ = stdout_io.flush();
+            }
             Ok(())
         })
     });
     handle
         .join()
         .map_err(|_| "bench-pipe thread panicked".to_owned())?
+}
+
+fn parse_macos_peak_rss_mib(text: &str) -> Option<f64> {
+    for line in text.lines() {
+        if line
+            .to_ascii_lowercase()
+            .contains("maximum resident set size")
+        {
+            let bytes = line
+                .split_whitespace()
+                .next()
+                .and_then(|s| s.parse::<u64>().ok())?;
+            return Some(bytes as f64 / 1_048_576.0);
+        }
+    }
+    None
+}
+
+fn parse_proc_vmhwm_mib(text: &str) -> Option<f64> {
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("VmHWM:") {
+            let kib = rest.split_whitespace().next()?.parse::<u64>().ok()?;
+            return Some(kib as f64 / 1_024.0);
+        }
+    }
+    None
 }
 
 #[cfg(unix)]
