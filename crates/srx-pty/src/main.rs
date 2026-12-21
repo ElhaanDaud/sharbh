@@ -3,14 +3,207 @@
 
 //! Persistent workspace-group `srx-pty` multiplexer binary.
 
-use srx_pty::{ShellKind, generate_shell_init};
+use srx_proto::{ClientHello, HandshakeAuth, Ready, ReconnectSecret, RpcEnvelope, SocketPlane};
+use srx_pty::{
+    AttachSessionRequest, BoundedOscParser, ByteOffset, CMD_ATTACH, CMD_FENCED_WRITE,
+    CMD_KILL_GROUP, CMD_LIST_MANIFESTS, CMD_RESIZE, FencedWriteOutcome, FencedWriteRequest,
+    GridSize, IdempotencyKey, KillGroupResponse, Osc8Verdict, ProtoVersion, PtyGroupState,
+    ResizeSessionRequest, SeqId, SessionId, ShellKind, VtSnapshot, WorkspaceGroupId,
+    generate_shell_init, negotiate_protocol_version, validate_osc8_link,
+    verify_reconnect_handshake,
+};
 use std::process::ExitCode;
+
+fn print_help() {
+    println!("srx-pty - Persistent workspace-group terminal multiplexer");
+    println!();
+    println!("USAGE:");
+    println!("  srx-pty [--group-id <hex>]");
+    println!("  srx-pty --shell-init <bash|zsh|fish|pwsh>");
+    println!("  srx-pty --self-test");
+    println!("  srx-pty --version");
+    println!("  srx-pty --help");
+}
+
+fn run_self_test() -> Result<(), String> {
+    // 1. N / N-1 skew negotiation checks.
+    let v10 = ProtoVersion { major: 1, minor: 0 };
+    let v11 = ProtoVersion { major: 1, minor: 1 };
+    let v12 = ProtoVersion { major: 1, minor: 2 };
+    let v20 = ProtoVersion { major: 2, minor: 0 };
+    negotiate_protocol_version(v11, v10).map_err(|e| format!("N-1 check failed: {e}"))?;
+    if negotiate_protocol_version(v12, v10).is_ok() {
+        return Err("N-2 skew was unexpectedly accepted".to_owned());
+    }
+    if negotiate_protocol_version(v20, v10).is_ok() {
+        return Err("major mismatch was unexpectedly accepted".to_owned());
+    }
+
+    // 2. Two-step HMAC-SHA256 ReconnectSecret handshake checks.
+    let secret = ReconnectSecret::from_bytes([0x42u8; 32]);
+    let wrong = ReconnectSecret::from_bytes([0x99u8; 32]);
+    let client_nonce = [0x11u8; 32];
+    let daemon_nonce = [0x22u8; 32];
+    let hello = ClientHello {
+        min_ver: v10,
+        max_ver: v10,
+        plane: SocketPlane::Client,
+        client_nonce,
+        client_caps: 0,
+        auth: HandshakeAuth::ReconnectChallenge,
+    };
+    let good_mac = secret
+        .compute_challenge_mac(&client_nonce, &daemon_nonce)
+        .map_err(|e| format!("compute mac failed: {e}"))?;
+    let ready_ok = Ready {
+        negotiated: v10,
+        reconnect_mac: Some(good_mac),
+    };
+    verify_reconnect_handshake(&secret, &hello, v10, &daemon_nonce, &ready_ok)
+        .map_err(|e| format!("valid handshake rejected: {e}"))?;
+    let bad_mac = wrong
+        .compute_challenge_mac(&client_nonce, &daemon_nonce)
+        .map_err(|e| format!("compute wrong mac failed: {e}"))?;
+    let ready_bad = Ready {
+        negotiated: v10,
+        reconnect_mac: Some(bad_mac),
+    };
+    if verify_reconnect_handshake(&secret, &hello, v10, &daemon_nonce, &ready_bad).is_ok() {
+        return Err("invalid reconnect MAC was unexpectedly accepted".to_owned());
+    }
+
+    // 3. Drive PtyGroupState VT mux through attach -> list -> write -> resize -> kill.
+    let group_id = WorkspaceGroupId([0x01u8; 16]);
+    let session_id = SessionId([0x02u8; 16]);
+    let mut state = PtyGroupState::new(group_id, "self-test.sock", secret);
+
+    let attach_env = RpcEnvelope {
+        proto_version: v10,
+        kind: CMD_ATTACH,
+        body_bytes: postcard::to_allocvec(&AttachSessionRequest {
+            session_id,
+            cols: 80,
+            rows: 24,
+        })
+        .map_err(|e| e.to_string())?,
+        ext_bytes: Vec::new(),
+    };
+    let snap_bytes = state
+        .dispatch_envelope(&attach_env)
+        .map_err(|e| format!("CMD_ATTACH failed: {e}"))?;
+    let snap: VtSnapshot = postcard::from_bytes(&snap_bytes).map_err(|e| e.to_string())?;
+
+    let list_env = RpcEnvelope {
+        proto_version: v10,
+        kind: CMD_LIST_MANIFESTS,
+        body_bytes: Vec::new(),
+        ext_bytes: Vec::new(),
+    };
+    let manifests_bytes = state
+        .dispatch_envelope(&list_env)
+        .map_err(|e| format!("CMD_LIST_MANIFESTS failed: {e}"))?;
+    let manifests: Vec<srx_proto::SessionManifest> =
+        postcard::from_bytes(&manifests_bytes).map_err(|e| e.to_string())?;
+    if manifests.len() != 1 {
+        return Err(format!("expected 1 manifest, got {}", manifests.len()));
+    }
+
+    let write_env = RpcEnvelope {
+        proto_version: v10,
+        kind: CMD_FENCED_WRITE,
+        body_bytes: postcard::to_allocvec(&FencedWriteRequest {
+            session_id,
+            expected_fg_pgid: 0,
+            expected_seq_id: snap.seq_id,
+            idempotency_key: IdempotencyKey([0x03u8; 16]),
+            payload: b"ok\r\n".to_vec(),
+        })
+        .map_err(|e| e.to_string())?,
+        ext_bytes: Vec::new(),
+    };
+    let write_bytes = state
+        .dispatch_envelope(&write_env)
+        .map_err(|e| format!("CMD_FENCED_WRITE failed: {e}"))?;
+    let outcome: FencedWriteOutcome =
+        serde_json::from_slice(&write_bytes).map_err(|e| e.to_string())?;
+    if outcome != (FencedWriteOutcome::Written { bytes: 4 }) {
+        return Err(format!("unexpected write outcome: {outcome:?}"));
+    }
+
+    let resize_env = RpcEnvelope {
+        proto_version: v10,
+        kind: CMD_RESIZE,
+        body_bytes: postcard::to_allocvec(&ResizeSessionRequest {
+            session_id,
+            size: GridSize {
+                cols: 100,
+                rows: 30,
+                ..GridSize::default()
+            },
+        })
+        .map_err(|e| e.to_string())?,
+        ext_bytes: Vec::new(),
+    };
+    let resize_bytes = state
+        .dispatch_envelope(&resize_env)
+        .map_err(|e| format!("CMD_RESIZE failed: {e}"))?;
+    let resized: VtSnapshot = postcard::from_bytes(&resize_bytes).map_err(|e| e.to_string())?;
+    if resized.size.cols != 100 || resized.size.rows != 30 {
+        return Err("CMD_RESIZE did not update grid dimensions".to_owned());
+    }
+
+    let kill_env = RpcEnvelope {
+        proto_version: v10,
+        kind: CMD_KILL_GROUP,
+        body_bytes: Vec::new(),
+        ext_bytes: Vec::new(),
+    };
+    let kill_bytes = state
+        .dispatch_envelope(&kill_env)
+        .map_err(|e| format!("CMD_KILL_GROUP failed: {e}"))?;
+    let killed: KillGroupResponse = postcard::from_bytes(&kill_bytes).map_err(|e| e.to_string())?;
+    if killed.terminated_sessions != 1 || !state.is_shutdown_requested() {
+        return Err("CMD_KILL_GROUP did not terminate session cleanly".to_owned());
+    }
+
+    // 4. OSC 8 guard and BoundedOscParser checks.
+    let mut parser = BoundedOscParser::new([0x02u8; 16], [0x42u8; 32]);
+    let _ = parser.parse_osc(b"7;file:///tmp", SeqId(1), ByteOffset(0));
+    if !matches!(
+        validate_osc8_link("javascript:alert(1)", "click"),
+        Osc8Verdict::Blocked(_)
+    ) {
+        return Err("javascript: OSC 8 link was not blocked".to_owned());
+    }
+    if !matches!(
+        validate_osc8_link("file:////server/share/doc", "share"),
+        Osc8Verdict::Blocked(_)
+    ) {
+        return Err("UNC file:// OSC 8 link was not blocked".to_owned());
+    }
+
+    println!("OK: srx-pty self-test passed (handshake=pass vt_mux=pass osc=pass)");
+    Ok(())
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
     if args.iter().any(|a| a == "--version" || a == "-V") {
         println!("srx-pty {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
+    }
+    if args.iter().any(|a| a == "--self-test") {
+        return match run_self_test() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("ERROR: {err}");
+                ExitCode::FAILURE
+            }
+        };
     }
     if args.first().map(String::as_str) == Some("--shell-init") {
         let Some(name) = args.get(1) else {

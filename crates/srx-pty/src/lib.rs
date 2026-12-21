@@ -18,7 +18,13 @@ pub use actor::{
 };
 pub use images::{InlineImageStore, MAX_SINGLE_IMAGE_BYTES, StoredImage};
 pub use osc::{BoundedOscParser, EscapeGuard, Osc8Verdict, validate_osc8_link};
-pub use server::{encode_manifests, negotiate_protocol_version, verify_reconnect_handshake};
+#[cfg(unix)]
+pub use server::UnixPtyServer;
+pub use server::{
+    AttachSessionRequest, DEFAULT_REPLAY_CAP_BYTES, KillGroupResponse, MAX_GROUP_SESSIONS,
+    MAX_IDEMPOTENCY_KEYS, PtyGroupState, ResizeSessionRequest, encode_manifests,
+    negotiate_protocol_version, verify_reconnect_handshake,
+};
 pub use shell_init::{ShellKind, generate_shell_init};
 pub use types::*;
 pub use vt::{AlacrittyBackendFactory, AlacrittyVtBackend, VtBackend, VtBackendFactory};
