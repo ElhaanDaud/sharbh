@@ -1017,4 +1017,890 @@ pub const NERD_V3_COMPAT_SPECS: &[(u32, &str, &str)] = &[
         "md_language_rust",
         r#"<circle cx="12" cy="12" r="7"/><path d="M9 16V8h4a2.2 2.2 0 0 1 0 4.4H9M13 12.4l3 3.6"/>"#,
     ),
+    // --- Pomicons (U+E000..=U+E00A, 11 glyphs) ---
+    (
+        0xE000,
+        "pom_clean_code",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>"#,
+    ),
+    (
+        0xE001,
+        "pom_pomodoro_done",
+        r#"<circle cx="12" cy="13" r="7"/><path d="M12 6V3M9 4l3 2 3-2"/>"#,
+    ),
+    (
+        0xE002,
+        "pom_pomodoro_estimated",
+        r#"<circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M12 6V3"/>"#,
+    ),
+    (
+        0xE003,
+        "pom_pomodoro_ticking",
+        r#"<circle cx="12" cy="13" r="7"/><path d="M12 13l4-3M12 6V3M9 4l3 2 3-2"/>"#,
+    ),
+    (
+        0xE004,
+        "pom_pomodoro_squashed",
+        r#"<circle cx="12" cy="13" r="7"/><path d="M9 10l6 6M15 10l-6 6"/>"#,
+    ),
+    (0xE005, "pom_short_pause", r#"<path d="M8 6v12M16 6v12"/>"#),
+    (
+        0xE006,
+        "pom_long_pause",
+        r#"<rect x="5" y="6" width="5" height="12"/><rect x="14" y="6" width="5" height="12"/>"#,
+    ),
+    (
+        0xE007,
+        "pom_away",
+        r#"<path d="M18 14A7 7 0 1 1 10 4a5.5 5.5 0 0 0 8 10z"/>"#,
+    ),
+    (
+        0xE008,
+        "pom_pair_programming",
+        r#"<circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 19a5 5 0 0 1 10 0M11 19a5 5 0 0 1 10 0"/>"#,
+    ),
+    (
+        0xE009,
+        "pom_internal_interruption",
+        r#"<path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17h.01"/>"#,
+    ),
+    (
+        0xE00A,
+        "pom_external_interruption",
+        r#"<path d="M13 3L5 14h6l-1 7 9-11h-6z"/>"#,
+    ),
+    // --- IEC Power Symbols (U+23FB..=U+23FE, U+2B58, 5 glyphs) ---
+    (
+        0x23FB,
+        "iec_power",
+        r#"<path d="M12 3v8"/><path d="M7.5 6.5a7.5 7.5 0 1 0 9 0"/>"#,
+    ),
+    (
+        0x23FC,
+        "iec_power_on_off",
+        r#"<path d="M12 3v18"/><path d="M7.5 6.5a7.5 7.5 0 1 0 9 0"/>"#,
+    ),
+    (0x23FD, "iec_power_on", r#"<path d="M12 4v16"/>"#),
+    (
+        0x23FE,
+        "iec_sleep_mode",
+        r#"<path d="M17 15A7 7 0 1 1 9 5a5.5 5.5 0 0 0 8 10z"/>"#,
+    ),
+    (
+        0x2B58,
+        "iec_power_off",
+        r#"<circle cx="12" cy="12" r="8"/>"#,
+    ),
+    // --- Weather Icons (U+E300..=U+E31A, 24 glyphs) ---
+    (
+        0xE300,
+        "weather_day_cloudy_gusts",
+        r#"<path d="M6 16h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 16z"/><path d="M4 20h14"/>"#,
+    ),
+    (
+        0xE301,
+        "weather_day_cloudy_windy",
+        r#"<path d="M6 15h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 15z"/><path d="M5 19h10M8 22h8"/>"#,
+    ),
+    (
+        0xE302,
+        "weather_day_cloudy",
+        r#"<path d="M6 17h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 17z"/>"#,
+    ),
+    (
+        0xE303,
+        "weather_day_fog",
+        r#"<path d="M4 12h16M6 16h12M4 20h16"/>"#,
+    ),
+    (
+        0xE304,
+        "weather_day_hail",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><circle cx="8" cy="18" r="1"/><circle cx="12" cy="20" r="1"/><circle cx="16" cy="18" r="1"/>"#,
+    ),
+    (
+        0xE305,
+        "weather_day_lightning",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><path d="M13 14l-3 5h4l-2 4"/>"#,
+    ),
+    (
+        0xE306,
+        "weather_day_rain_mix",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><path d="M8 17l-1 4M16 17l-1 4"/><circle cx="12" cy="19" r="1"/>"#,
+    ),
+    (
+        0xE307,
+        "weather_day_rain_wind",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><path d="M9 17l-2 4M13 17l-2 4M17 17l-2 4"/>"#,
+    ),
+    (
+        0xE308,
+        "weather_day_rain",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><path d="M8 17v4M12 17v4M16 17v4"/>"#,
+    ),
+    (
+        0xE309,
+        "weather_day_showers",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><path d="M9 18v3M15 18v3"/>"#,
+    ),
+    (
+        0xE30A,
+        "weather_day_snow",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><path d="M12 16v6M9 19h6"/>"#,
+    ),
+    (
+        0xE30B,
+        "weather_day_sprinkle",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><path d="M10 18v2M14 19v2"/>"#,
+    ),
+    (
+        0xE30C,
+        "weather_day_sunny_overcast",
+        r#"<circle cx="9" cy="8" r="3"/><path d="M7 18h11a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 7 18z"/>"#,
+    ),
+    (
+        0xE30D,
+        "weather_day_sunny",
+        r#"<circle cx="12" cy="12" r="4.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>"#,
+    ),
+    (
+        0xE30E,
+        "weather_day_storm_showers",
+        r#"<path d="M6 14h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 14z"/><path d="M12 14l-2 4h3l-1 3"/>"#,
+    ),
+    (
+        0xE310,
+        "weather_solar_eclipse",
+        r#"<circle cx="12" cy="12" r="6"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2"/>"#,
+    ),
+    (
+        0xE311,
+        "weather_hot",
+        r#"<path d="M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0z"/>"#,
+    ),
+    (
+        0xE312,
+        "weather_day_cloudy_high",
+        r#"<path d="M5 17h14a3.5 3.5 0 0 0 0-7 4.5 4.5 0 0 0-8.5-1A3.5 3.5 0 0 0 5 17z"/>"#,
+    ),
+    (
+        0xE313,
+        "weather_day_light_wind",
+        r#"<path d="M3 10h12a2 2 0 1 0-2-2M3 15h15a2 2 0 1 1-2 2"/>"#,
+    ),
+    (
+        0xE314,
+        "weather_fog",
+        r#"<path d="M3 8h18M5 12h14M3 16h18M6 20h12"/>"#,
+    ),
+    (
+        0xE315,
+        "weather_hail",
+        r#"<circle cx="7" cy="10" r="1.5"/><circle cx="12" cy="14" r="1.5"/><circle cx="17" cy="10" r="1.5"/><circle cx="10" cy="19" r="1.5"/>"#,
+    ),
+    (
+        0xE316,
+        "weather_rain",
+        r#"<path d="M6 12h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 12z"/><path d="M7 15v5M12 15v5M17 15v5"/>"#,
+    ),
+    (
+        0xE319,
+        "weather_rain_wind",
+        r#"<path d="M6 12h12a4 4 0 0 0 0-8 5 5 0 0 0-9.5-1.5A3.5 3.5 0 0 0 6 12z"/><path d="M8 15l-2 5M13 15l-2 5M18 15l-2 5"/>"#,
+    ),
+    (
+        0xE31A,
+        "weather_snowflake",
+        r#"<path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1"/>"#,
+    ),
+    // --- Font Logos (U+F300..=U+F31B, 21 glyphs) ---
+    (
+        0xF300,
+        "fl_alpine",
+        r#"<path d="M3 18l6-11 4 7 3-4 5 8z"/>"#,
+    ),
+    (
+        0xF301,
+        "fl_aosc",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M8 16l4-8 4 8"/>"#,
+    ),
+    (
+        0xF302,
+        "fl_apple",
+        r#"<path d="M12 7c3-1 6 1 6 6s-2.5 8-6 8-6-3-6-8 3-7 6-6z"/><path d="M12 7c0-2 1.5-4 4-4"/>"#,
+    ),
+    (
+        0xF303,
+        "fl_archlinux",
+        r#"<path d="M12 3l8 17c-2.5-1.5-5-2.5-8-2.5S6.5 18.5 4 20z"/><path d="M12 13v4"/>"#,
+    ),
+    (
+        0xF304,
+        "fl_centos",
+        r#"<path d="M12 3l9 9-9 9-9-9z"/><path d="M12 3v18M3 12h18"/>"#,
+    ),
+    (
+        0xF305,
+        "fl_coreos",
+        r#"<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>"#,
+    ),
+    (
+        0xF306,
+        "fl_debian",
+        r#"<path d="M15 9a3 3 0 1 0-6 2c0 3 4 4 4 7"/><circle cx="12" cy="12" r="9"/>"#,
+    ),
+    (
+        0xF307,
+        "fl_devuan",
+        r#"<path d="M4 7c6-2 14-1 14 5s-8 7-14 5"/>"#,
+    ),
+    (
+        0xF308,
+        "fl_docker",
+        r#"<rect x="3" y="12" width="18" height="6"/><rect x="6" y="8" width="3" height="4"/><rect x="10" y="8" width="3" height="4"/><rect x="14" y="8" width="3" height="4"/>"#,
+    ),
+    (
+        0xF309,
+        "fl_elementary",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M7 14c2-6 8-6 10-1"/>"#,
+    ),
+    (
+        0xF30A,
+        "fl_fedora",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M12 16V9a2.5 2.5 0 0 1 5 0M9 12h6"/>"#,
+    ),
+    (
+        0xF30C,
+        "fl_freebsd",
+        r#"<circle cx="12" cy="13" r="6"/><path d="M6 8l-2-4 4 2M18 8l2-4-4 2"/>"#,
+    ),
+    (
+        0xF30D,
+        "fl_gentoo",
+        r#"<path d="M4 17l15-5L5 5c3 4 3 8-1 12z"/>"#,
+    ),
+    (
+        0xF30E,
+        "fl_linuxmint",
+        r#"<rect x="3" y="4" width="18" height="16"/><path d="M7 16V9l3 3 3-3v7M17 16V9"/>"#,
+    ),
+    (
+        0xF310,
+        "fl_manjaro",
+        r#"<rect x="4" y="4" width="6" height="16"/><rect x="12" y="10" width="3" height="10"/><rect x="17" y="4" width="3" height="16"/><rect x="12" y="4" width="8" height="4"/>"#,
+    ),
+    (
+        0xF313,
+        "fl_nixos",
+        r#"<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M7 12h10M12 7v10"/>"#,
+    ),
+    (
+        0xF314,
+        "fl_opensuse",
+        r#"<circle cx="12" cy="12" r="8"/><circle cx="14" cy="10" r="1.5"/><path d="M8 15c2 2 6 2 8-1"/>"#,
+    ),
+    (
+        0xF315,
+        "fl_raspberry_pi",
+        r#"<circle cx="12" cy="14" r="6"/><path d="M12 8L8 4M12 8l4-4"/>"#,
+    ),
+    (
+        0xF316,
+        "fl_redhat",
+        r#"<path d="M4 14h16M7 14l2-6h6l2 6"/>"#,
+    ),
+    (
+        0xF31A,
+        "fl_tux",
+        r#"<circle cx="12" cy="7" r="3.5"/><path d="M6 20c0-5 2.5-9 6-9s6 4 6 9z"/>"#,
+    ),
+    (
+        0xF31B,
+        "fl_ubuntu",
+        r#"<circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="4" r="1.5"/><circle cx="5" cy="16" r="1.5"/><circle cx="19" cy="16" r="1.5"/>"#,
+    ),
+    // --- Expanded Seti-UI / Custom (19 extra glyphs) ---
+    (
+        0xE600,
+        "seti_c",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M15 9a4 4 0 1 0 0 6"/>"#,
+    ),
+    (
+        0xE601,
+        "seti_cpp",
+        r#"<path d="M9 9a4 4 0 1 0 0 6M14 12h4M16 10v4M19 12h3"/>"#,
+    ),
+    (
+        0xE602,
+        "seti_css",
+        r#"<path d="M5 4h14l-1.5 14L12 20l-5.5-2z"/>"#,
+    ),
+    (
+        0xE604,
+        "seti_html",
+        r#"<path d="M5 4h14l-1.5 14L12 20l-5.5-2z"/><path d="M9 9l6 0-1 6-2 1-2-1"/>"#,
+    ),
+    (
+        0xE605,
+        "seti_js",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M10 10v5a1.5 1.5 0 0 1-3 0M17 11a2 2 0 0 0-3 0c0 2 3 1.5 3 3.5a2 2 0 0 1-3 1"/>"#,
+    ),
+    (
+        0xE606,
+        "seti_python",
+        r#"<path d="M8 8V5h8v6H8v8h8v-3"/><circle cx="10" cy="7.5" r=".8"/><circle cx="14" cy="16.5" r=".8"/>"#,
+    ),
+    (
+        0xE607,
+        "seti_go",
+        r#"<circle cx="9" cy="12" r="4"/><circle cx="16" cy="12" r="3.5"/>"#,
+    ),
+    (
+        0xE609,
+        "seti_markdown",
+        r#"<rect x="3" y="6" width="18" height="12"/><path d="M6 15V9l2.5 3L11 9v6M16 9v6M14 13l2 2 2-2"/>"#,
+    ),
+    (
+        0xE60A,
+        "seti_shell",
+        r#"<rect x="3" y="5" width="18" height="14"/><path d="M7 10l3 2.5L7 15M12 15h5"/>"#,
+    ),
+    (
+        0xE60D,
+        "seti_git",
+        r#"<path d="M12 3l9 9-9 9-9-9z"/><circle cx="12" cy="12" r="2"/>"#,
+    ),
+    (
+        0xE60E,
+        "seti_image",
+        r#"<rect x="3" y="4" width="18" height="16"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="8" cy="9" r="1.5"/>"#,
+    ),
+    (
+        0xE610,
+        "seti_audio",
+        r#"<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>"#,
+    ),
+    (
+        0xE611,
+        "seti_video",
+        r#"<rect x="3" y="6" width="13" height="12"/><path d="M16 10l5-3v10l-5-3z"/>"#,
+    ),
+    (
+        0xE612,
+        "seti_pdf",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6M9 17h4"/>"#,
+    ),
+    (
+        0xE613,
+        "seti_db",
+        r#"<path d="M5 7c0-2 3-3 7-3s7 1 7 3-3 3-7 3-7-1-7-3z"/><path d="M5 7v10c0 2 3 3 7 3s7-1 7-3V7"/>"#,
+    ),
+    (
+        0xE614,
+        "seti_clock",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>"#,
+    ),
+    (
+        0xE618,
+        "seti_typescript",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M6 10h6M9 10v6M17 11a2 2 0 0 0-3 0c0 2 3 1.5 3 3.5a2 2 0 0 1-3 1"/>"#,
+    ),
+    (0xE620, "seti_zig", r#"<path d="M4 7h10l-6 10h12"/>"#),
+    (
+        0xE621,
+        "seti_wasm",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M7 11l1.5 6 1.5-4 1.5 4 1.5-6"/>"#,
+    ),
+    // --- Expanded Devicons (18 extra glyphs) ---
+    (
+        0xE703,
+        "dev_github",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M9 19v-3M15 19v-3M8 13c0-3 2-5 4-5s4 2 4 5"/>"#,
+    ),
+    (
+        0xE70C,
+        "dev_javascript",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M10 9v6a2 2 0 0 1-3 0"/>"#,
+    ),
+    (
+        0xE70E,
+        "dev_code",
+        r#"<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>"#,
+    ),
+    (
+        0xE70F,
+        "dev_windows",
+        r#"<path d="M4 6l7-1v6H4zM13 5l7-1v7h-7zM4 13h7v6l-7-1zM13 13h7v7l-7-1z"/>"#,
+    ),
+    (
+        0xE714,
+        "dev_css3",
+        r#"<path d="M5 4h14l-1.5 14L12 20l-5.5-2z"/>"#,
+    ),
+    (
+        0xE716,
+        "dev_html5",
+        r#"<path d="M5 4h14l-1.5 14L12 20l-5.5-2z"/><path d="M8 8h8"/>"#,
+    ),
+    (
+        0xE724,
+        "dev_go",
+        r#"<circle cx="9" cy="12" r="4"/><circle cx="16" cy="12" r="3.5"/>"#,
+    ),
+    (
+        0xE727,
+        "dev_vim",
+        r#"<path d="M4 5l8 14L20 5"/><path d="M4 5h5M15 5h5"/>"#,
+    ),
+    (
+        0xE728,
+        "dev_git_commit",
+        r#"<circle cx="12" cy="12" r="3.5"/><path d="M3 12h5.5M15.5 12H21"/>"#,
+    ),
+    (
+        0xE729,
+        "dev_git_compare",
+        r#"<circle cx="6" cy="6" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8a2 2 0 0 0 2 2h8M18 16V8a2 2 0 0 0-2-2H8"/>"#,
+    ),
+    (
+        0xE72A,
+        "dev_git_merge",
+        r#"<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/><path d="M7 8v8M7 10c0 5 10 1 10 6"/>"#,
+    ),
+    (
+        0xE72B,
+        "dev_git_pull",
+        r#"<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8M13 6h3a2 2 0 0 1 2 2v8"/>"#,
+    ),
+    (
+        0xE738,
+        "dev_java",
+        r#"<path d="M6 12h10v4a4 4 0 0 1-8 0zM16 12h2a2 2 0 0 1 0 4h-2M10 4v4M14 4v4"/>"#,
+    ),
+    (
+        0xE73D,
+        "dev_php",
+        r#"<ellipse cx="12" cy="12" rx="9" ry="5.5"/><path d="M8 12h8"/>"#,
+    ),
+    (
+        0xE74E,
+        "dev_npm",
+        r#"<rect x="3" y="7" width="18" height="10"/><path d="M8 7v10M13 10v7"/>"#,
+    ),
+    (
+        0xE76E,
+        "dev_postgres",
+        r#"<path d="M6 6h12v10a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4z"/><path d="M6 10h12"/>"#,
+    ),
+    (
+        0xE777,
+        "dev_haskell",
+        r#"<path d="M4 6l4 6-4 6M10 6l4 6-4 6M15 11h5M16 15h4"/>"#,
+    ),
+    (
+        0xE77F,
+        "dev_dotnet",
+        r#"<circle cx="5" cy="16" r="1.5"/><path d="M10 17V7l7 10V7"/>"#,
+    ),
+    // --- Expanded Codicons (24 extra glyphs) ---
+    (
+        0xEA61,
+        "cod_lightbulb",
+        r#"<circle cx="12" cy="10" r="5"/><path d="M9 18h6M10 21h4"/>"#,
+    ),
+    (
+        0xEA62,
+        "cod_repo",
+        r#"<path d="M5 4h14v16H7a2 2 0 0 1-2-2z"/><path d="M5 16h14M9 8h6"/>"#,
+    ),
+    (
+        0xEA63,
+        "cod_repo_forked",
+        r#"<circle cx="6" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M6 8v3h12V8M12 11v5"/>"#,
+    ),
+    (
+        0xEA64,
+        "cod_git_pull_request",
+        r#"<circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/><path d="M6 8v8M13 6h3a2 2 0 0 1 2 2v8"/>"#,
+    ),
+    (
+        0xEA67,
+        "cod_tag",
+        r#"<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.5" cy="8.5" r="1"/>"#,
+    ),
+    (
+        0xEA69,
+        "cod_person",
+        r#"<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>"#,
+    ),
+    (0xEA6B, "cod_comment", r#"<path d="M4 5h16v11H9l-5 4z"/>"#),
+    (
+        0xEA6D,
+        "cod_search_stop",
+        r#"<circle cx="11" cy="11" r="6"/><path d="M16 16l4 4M9 9l4 4M13 9l-4 4"/>"#,
+    ),
+    (
+        0xEA70,
+        "cod_settings",
+        r#"<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="1.5"/><circle cx="16" cy="12" r="1.5"/><circle cx="10" cy="17" r="1.5"/>"#,
+    ),
+    (
+        0xEA72,
+        "cod_info",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/>"#,
+    ),
+    (0xEA73, "cod_edit", r#"<path d="M4 20h4L19 9l-4-4L4 16z"/>"#),
+    (
+        0xEA75,
+        "cod_lock",
+        r#"<rect x="5" y="11" width="14" height="9"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>"#,
+    ),
+    (
+        0xEA77,
+        "cod_trash",
+        r#"<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>"#,
+    ),
+    (
+        0xEA78,
+        "cod_refresh",
+        r#"<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>"#,
+    ),
+    (
+        0xEA79,
+        "cod_history",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2M4 4v4h4"/>"#,
+    ),
+    (
+        0xEA7A,
+        "cod_eye",
+        r#"<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>"#,
+    ),
+    (
+        0xEA7C,
+        "cod_file_code",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>"#,
+    ),
+    (
+        0xEA7D,
+        "cod_folder_opened",
+        r#"<path d="M3 7h7l2 2h8v3H5l-2 7z"/><path d="M5 12h16l-2 7H3z"/>"#,
+    ),
+    (
+        0xEA7E,
+        "cod_bell",
+        r#"<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>"#,
+    ),
+    (
+        0xEA7F,
+        "cod_bookmark",
+        r#"<path d="M6 4h12v16l-6-4-6 4z"/>"#,
+    ),
+    (
+        0xEA80,
+        "cod_clock",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>"#,
+    ),
+    (
+        0xEA81,
+        "cod_cloud",
+        r#"<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 3.5 3.5 0 0 1 17.5 16H7z"/>"#,
+    ),
+    (
+        0xEB23,
+        "cod_diff_added",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M12 8v8M8 12h8"/>"#,
+    ),
+    (
+        0xEC1E,
+        "cod_verified_filled",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-4.5"/>"#,
+    ),
+    // --- Expanded Font Awesome (26 extra glyphs) ---
+    (
+        0xF004,
+        "fa_heart",
+        r#"<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>"#,
+    ),
+    (
+        0xF005,
+        "fa_star",
+        r#"<path d="M12 3l2.6 5.5 6 .8-4.3 4.2 1 6-5.3-2.9-5.3 2.9 1-6L3.4 9.3l6-.8z"/>"#,
+    ),
+    (
+        0xF007,
+        "fa_user",
+        r#"<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>"#,
+    ),
+    (
+        0xF019,
+        "fa_download",
+        r#"<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>"#,
+    ),
+    (
+        0xF021,
+        "fa_refresh",
+        r#"<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>"#,
+    ),
+    (
+        0xF02B,
+        "fa_tag",
+        r#"<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.5" cy="8.5" r="1"/>"#,
+    ),
+    (
+        0xF02D,
+        "fa_book",
+        r#"<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 0-3 3V4z"/><path d="M5 17h14"/>"#,
+    ),
+    (0xF044, "fa_edit", r#"<path d="M4 20h4L19 9l-4-4L4 16z"/>"#),
+    (0xF04B, "fa_play", r#"<path d="M7 5l12 7-12 7z"/>"#),
+    (0xF04C, "fa_pause", r#"<path d="M8 5v14M16 5v14"/>"#),
+    (
+        0xF04D,
+        "fa_stop",
+        r#"<rect x="6" y="6" width="12" height="12"/>"#,
+    ),
+    (0xF067, "fa_plus", r#"<path d="M12 5v14M5 12h14"/>"#),
+    (0xF068, "fa_minus", r#"<path d="M5 12h14"/>"#),
+    (
+        0xF06E,
+        "fa_eye",
+        r#"<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>"#,
+    ),
+    (
+        0xF070,
+        "fa_eye_slash",
+        r#"<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><path d="M4 4l16 16"/>"#,
+    ),
+    (
+        0xF084,
+        "fa_key",
+        r#"<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2"/>"#,
+    ),
+    (
+        0xF093,
+        "fa_upload",
+        r#"<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>"#,
+    ),
+    (
+        0xF09C,
+        "fa_unlock",
+        r#"<rect x="5" y="11" width="14" height="9"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/>"#,
+    ),
+    (
+        0xF0AD,
+        "fa_wrench",
+        r#"<path d="M15 4a5 5 0 0 0-4.6 7L4 17.4 6.6 20l6.4-6.4A5 5 0 0 0 20 9l-3 3-3-3z"/>"#,
+    ),
+    (
+        0xF0C0,
+        "fa_users",
+        r#"<circle cx="9" cy="8" r="3"/><path d="M3 19a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14a5 5 0 0 1 5 5"/>"#,
+    ),
+    (
+        0xF0C1,
+        "fa_link",
+        r#"<path d="M10 14l4-4M8 17l-2 2a3 3 0 0 1-4-4l3-3M16 7l2-2a3 3 0 0 1 4 4l-3 3"/>"#,
+    ),
+    (
+        0xF0E8,
+        "fa_sitemap",
+        r#"<rect x="9" y="3" width="6" height="5"/><rect x="3" y="16" width="6" height="5"/><rect x="15" y="16" width="6" height="5"/><path d="M12 8v4M6 16v-4h12v4"/>"#,
+    ),
+    (
+        0xF109,
+        "fa_laptop",
+        r#"<rect x="4" y="5" width="16" height="11"/><path d="M2 19h20"/>"#,
+    ),
+    (
+        0xF188,
+        "fa_bug",
+        r#"<ellipse cx="12" cy="13" rx="5" ry="6"/><path d="M9 5l1.5 2M15 5l-1.5 2M3 12h4M17 12h4M4 17l3-2M20 17l-3-2"/>"#,
+    ),
+    (
+        0xF1EB,
+        "fa_wifi",
+        r#"<path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r=".8"/>"#,
+    ),
+    (
+        0xF2DB,
+        "fa_microchip",
+        r#"<rect x="7" y="7" width="10" height="10"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>"#,
+    ),
+    // --- Expanded Octicons (15 extra glyphs) ---
+    (
+        0xF406,
+        "oct_bug",
+        r#"<ellipse cx="12" cy="13" rx="5" ry="6"/><path d="M4 12h3M17 12h3"/>"#,
+    ),
+    (
+        0xF412,
+        "oct_cloud",
+        r#"<path d="M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 3.5 3.5 0 0 1 17.5 16H7z"/>"#,
+    ),
+    (
+        0xF415,
+        "oct_file_code",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>"#,
+    ),
+    (
+        0xF41C,
+        "oct_gear",
+        r#"<circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>"#,
+    ),
+    (
+        0xF420,
+        "oct_issue_opened",
+        r#"<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.5"/>"#,
+    ),
+    (
+        0xF427,
+        "oct_link",
+        r#"<path d="M10 14l4-4M8 17l-2 2a3 3 0 0 1-4-4l3-3M16 7l2-2a3 3 0 0 1 4 4l-3 3"/>"#,
+    ),
+    (
+        0xF42C,
+        "oct_package",
+        r#"<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>"#,
+    ),
+    (
+        0xF431,
+        "oct_tag",
+        r#"<path d="M4 4h7l9 9-7 7-9-9z"/><circle cx="8.5" cy="8.5" r="1"/>"#,
+    ),
+    (
+        0xF435,
+        "oct_clock",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>"#,
+    ),
+    (
+        0xF440,
+        "oct_diff",
+        r#"<path d="M7 4v8M3 8h8M13 16h8M5 20h14"/>"#,
+    ),
+    (
+        0xF449,
+        "oct_star",
+        r#"<path d="M12 3l2.6 5.5 6 .8-4.3 4.2 1 6-5.3-2.9-5.3 2.9 1-6L3.4 9.3l6-.8z"/>"#,
+    ),
+    (
+        0xF467,
+        "oct_diff_added",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M12 8v8M8 12h8"/>"#,
+    ),
+    (
+        0xF468,
+        "oct_diff_removed",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M8 12h8"/>"#,
+    ),
+    (
+        0xF48A,
+        "oct_trash",
+        r#"<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>"#,
+    ),
+    (
+        0xF527,
+        "oct_workflow",
+        r#"<rect x="3" y="4" width="7" height="6"/><rect x="14" y="14" width="7" height="6"/><path d="M6.5 10v7H14"/>"#,
+    ),
+    // --- Expanded Material Design Icons Plane 15 (21 extra glyphs, 55 total) ---
+    (
+        0xF0079,
+        "md_bell",
+        r#"<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>"#,
+    ),
+    (
+        0xF0083,
+        "md_book_open",
+        r#"<path d="M12 6c-3-2-6-2-9 0v13c3-2 6-2 9 0 3-2 6-2 9 0V6c-3-2-6-2-9 0z"/><path d="M12 6v13"/>"#,
+    ),
+    (
+        0xF009A,
+        "md_bug",
+        r#"<ellipse cx="12" cy="13" rx="5" ry="6"/><path d="M4 12h3M17 12h3"/>"#,
+    ),
+    (0xF0156, "md_close", r#"<path d="M6 6l12 12M18 6L6 18"/>"#),
+    (
+        0xF0174,
+        "md_code_tags",
+        r#"<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>"#,
+    ),
+    (
+        0xF01DB,
+        "md_docker_alt",
+        r#"<rect x="4" y="12" width="16" height="6"/><rect x="7" y="8" width="3" height="4"/>"#,
+    ),
+    (
+        0xF01E0,
+        "md_download",
+        r#"<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>"#,
+    ),
+    (
+        0xF0208,
+        "md_eye",
+        r#"<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>"#,
+    ),
+    (
+        0xF029C,
+        "md_fire",
+        r#"<path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 1-5 1-7z"/>"#,
+    ),
+    (
+        0xF02A4,
+        "md_github",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M9 19v-3M15 19v-3"/>"#,
+    ),
+    (
+        0xF0306,
+        "md_key",
+        r#"<circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3"/>"#,
+    ),
+    (
+        0xF030C,
+        "md_keyboard",
+        r#"<rect x="3" y="6" width="18" height="12"/><path d="M7 11h10M8 15h8"/>"#,
+    ),
+    (
+        0xF031D,
+        "md_language_go",
+        r#"<circle cx="9" cy="12" r="4"/><circle cx="16" cy="12" r="3.5"/>"#,
+    ),
+    (
+        0xF031E,
+        "md_language_javascript",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M10 10v5a1.5 1.5 0 0 1-3 0"/>"#,
+    ),
+    (
+        0xF0327,
+        "md_language_typescript",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M6 10h6M9 10v6"/>"#,
+    ),
+    (
+        0xF0337,
+        "md_link",
+        r#"<path d="M10 14l4-4M8 17l-2 2a3 3 0 0 1-4-4l3-3"/>"#,
+    ),
+    (
+        0xF0379,
+        "md_monitor",
+        r#"<rect x="3" y="4" width="18" height="12"/><path d="M8 20h8M12 16v4"/>"#,
+    ),
+    (
+        0xF03D6,
+        "md_package_variant",
+        r#"<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/>"#,
+    ),
+    (
+        0xF0450,
+        "md_refresh",
+        r#"<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/>"#,
+    ),
+    (
+        0xF04CE,
+        "md_star",
+        r#"<path d="M12 3l2.6 5.5 6 .8-4.3 4.2 1 6-5.3-2.9-5.3 2.9 1-6L3.4 9.3l6-.8z"/>"#,
+    ),
+    (
+        0xF0552,
+        "md_upload",
+        r#"<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>"#,
+    ),
 ];

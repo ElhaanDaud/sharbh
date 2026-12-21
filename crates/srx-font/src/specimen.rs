@@ -1,0 +1,110 @@
+//! Self-contained HTML specimen page generator for Sharbh MIT Nerd Fonts.
+
+use crate::nerd::SHARBH_PUA_SPECS;
+use crate::variants::BuiltVariant;
+use std::fmt::Write as _;
+
+/// Generates an interactive, offline HTML specimen showcasing Normal, Mono, Strict Mono,
+/// Italic/BoldItalic, kerning, GSUB ligatures, Box Drawing, Powerline, and all 55 Sharbh PUA glyphs.
+#[must_use]
+pub fn render_specimen_html(variants: &[BuiltVariant]) -> String {
+    let mut out = String::from(
+        r#"<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sharbh MIT Nerd Font Suite — Specimen</title>
+<style>
+"#,
+    );
+    for v in variants {
+        let weight = v.spec.weight.os2_weight_class();
+        let style = if v.spec.style.is_italic() {
+            "italic"
+        } else {
+            "normal"
+        };
+        let _ = writeln!(
+            out,
+            "@font-face {{ font-family: '{}'; src: url('./{}') format('truetype'); font-weight: {weight}; font-style: {style}; }}",
+            v.spec.family, v.spec.filename
+        );
+    }
+    out.push_str(
+        r#":root { color-scheme: dark; }
+body { background: #0D1117; color: #F8FAFC; margin: 0; padding: 32px; font-family: 'Sharbh Nerd Font', system-ui, sans-serif; line-height: 1.5; }
+h1, h2 { margin: 0 0 12px; color: #FDE68A; }
+section { background: #161D29; border: 1px solid #30363D; border-radius: 10px; padding: 20px; margin-bottom: 24px; }
+.mono { font-family: 'Sharbh Mono Nerd Font', monospace; font-feature-settings: "calt" 1, "liga" 1; }
+.strict { font-family: 'Sharbh Mono Nerd Font Mono', monospace; font-feature-settings: "calt" 1, "liga" 1; }
+.sym { font-family: 'Sharbh Symbols Nerd Font', monospace; font-size: 24px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.tile { background: #070A0F; border: 1px solid #30363D; border-radius: 6px; padding: 8px 10px; display: flex; align-items: center; gap: 10px; }
+.glyph { font-family: 'Sharbh Symbols Nerd Font', sans-serif; font-size: 22px; color: #38BDF8; min-width: 28px; text-align: center; }
+.meta { font-size: 12px; color: #94A3B8; }
+.row { font-size: 20px; margin: 6px 0; }
+.pl { font-family: 'Sharbh Mono Nerd Font Mono', monospace; font-size: 20px; padding: 8px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { border-bottom: 1px solid #30363D; padding: 6px 8px; text-align: left; }
+</style>
+</head>
+<body>
+<h1>Sharbh Clean-Room MIT Nerd Font Suite</h1>
+<p class="meta">Zero-dependency pure-Rust generator (crates/srx-font). All 14 deterministic TTF binaries carry MIT License metadata and zero OFL text.</p>
+
+<section>
+<h2>1. Sharbh Nerd Font (Proportional UI Sans + kern)</h2>
+<div class="row" style="font-weight:400;">Regular: AVATAR WAVE To Ty Va We Yo — 0123456789 (slashed zero)</div>
+<div class="row" style="font-weight:700;">Bold: AVATAR WAVE To Ty Va We Yo — 0123456789</div>
+<div class="row" style="font-weight:400;font-style:italic;">Italic: Clean-room MIT typography for Sharbh ADE.</div>
+<div class="row" style="font-weight:700;font-style:italic;">Bold Italic: Deterministic SFNT checksums and zero OFL.</div>
+</section>
+
+<section>
+<h2>2. Sharbh Mono Nerd Font &amp; GSUB Ligatures</h2>
+<div class="row mono">fn route(x: u32) -&gt; bool { x === 0 || x != 1 &amp;&amp; x &lt;= 9 &amp;&amp; x &gt;= 2 }</div>
+<div class="row mono">match state { Ok(v) =&gt; v |&gt; verify &lt;| gate, _ =&gt; 0..=10, /* docs */ // note }</div>
+<div class="row mono" style="font-style:italic;">Italic Mono: let path = srxd::kernel &lt;-&gt; policy;</div>
+<div class="row strict">Strict 1-Cell Mono: &#xE900; &#xE935; &#xE936; &#xF1617; &#xE702; &#xE0A0; main  &#x250C;&#x2500;&#x2500;&#x2500;&#x2510; &#x2502;OK&#x2502; &#x2514;&#x2500;&#x2500;&#x2500;&#x2518;</div>
+<div class="pl"><span style="background:#EA580C;color:#0D1117;padding:0 8px;">&#xE900; sharbh</span><span style="color:#EA580C;background:#1E293B;">&#xE0B0;</span><span style="background:#1E293B;color:#38BDF8;padding:0 8px;">&#xE0A0; main</span><span style="color:#1E293B;">&#xE0B0;</span></div>
+</section>
+
+<section>
+<h2>3. Sharbh Trinity PUA Block (U+E900..=U+E936, 55 glyphs)</h2>
+<div class="grid">
+"#,
+    );
+    for &(cp, name, _) in SHARBH_PUA_SPECS {
+        let _ = writeln!(
+            out,
+            "<div class=\"tile\"><span class=\"glyph\">&#x{cp:X};</span><div><div>{name}</div><div class=\"meta\">U+{cp:04X}</div></div></div>"
+        );
+    }
+    out.push_str(
+        r#"</div>
+</section>
+
+<section>
+<h2>4. Compiled Variants Matrix</h2>
+<table>
+<thead><tr><th>File</th><th>Weight</th><th>Italic</th><th>Fixed</th><th>GSUB</th><th>Kern</th><th>PUA</th><th>Bytes</th></tr></thead>
+<tbody>
+"#,
+    );
+    for v in variants {
+        let _ = writeln!(
+            out,
+            "<tr><td class=\"mono\">{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+            v.spec.filename,
+            v.audit.weight_class,
+            v.audit.is_italic,
+            v.audit.is_fixed_pitch,
+            v.audit.has_gsub,
+            v.audit.kern_pair_count,
+            v.audit.pua_total_present,
+            v.audit.byte_len
+        );
+    }
+    out.push_str("</tbody></table>\n</section>\n</body>\n</html>\n");
+    out
+}

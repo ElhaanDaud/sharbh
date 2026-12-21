@@ -18,6 +18,8 @@ pub const X_HEIGHT: i16 = 1080;
 pub const MONO_ADVANCE: u16 = 1200;
 /// Normal-width Nerd Font icon advance width (1.5x mono cell).
 pub const NORMAL_ICON_ADVANCE: u16 = 1800;
+/// Horizontal shear tangent for -11 degree italic slant (`tan(11°)`).
+pub const ITALIC_SLANT_TAN: f64 = 0.194_380_309_1;
 
 /// Single TrueType contour point.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,6 +148,16 @@ impl GlyphOutline {
 
     pub fn merge(&mut self, mut other: Self) {
         self.contours.append(&mut other.contours);
+    }
+
+    /// Applies horizontal oblique shear for italic styles around `pivot_y`.
+    pub fn shear_italic(&mut self, slant_tan: f64, pivot_y: f64) {
+        for contour in &mut self.contours {
+            for p in &mut contour.0 {
+                let x = f64::from(p.x) + (f64::from(p.y) - pivot_y) * slant_tan;
+                p.x = round_i16(x);
+            }
+        }
     }
 
     /// Applies affine scale and translation, clamping to `i16`.

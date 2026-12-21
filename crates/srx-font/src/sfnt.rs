@@ -15,6 +15,7 @@ pub struct FontMetadata {
     pub unique_id: String,
     pub version_str: String,
     pub weight_class: u16,
+    pub is_italic: bool,
     pub is_fixed_pitch: bool,
     pub panose_proportion: u8,
     pub copyright: String,
@@ -33,6 +34,14 @@ pub struct GsubLigatureRule {
     pub output: u16,
 }
 
+/// One OpenType `kern` Format 0 kerning pair `(left_gid, right_gid, value_funit)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KernPair {
+    pub left: u16,
+    pub right: u16,
+    pub value: i16,
+}
+
 /// Audit report emitted by the independent SFNT parser/verifier.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontAuditReport {
@@ -42,11 +51,14 @@ pub struct FontAuditReport {
     pub glyph_count: u16,
     pub codepoint_count: usize,
     pub is_fixed_pitch: bool,
+    pub is_italic: bool,
     pub weight_class: u16,
     pub min_advance: u16,
     pub max_advance: u16,
     pub has_gsub: bool,
     pub gsub_lookup_count: u16,
+    pub has_kern: bool,
+    pub kern_pair_count: u16,
     pub table_tags: Vec<String>,
     pub family: Option<String>,
     pub subfamily: Option<String>,
@@ -56,6 +68,10 @@ pub struct FontAuditReport {
     pub sharbh_pua_present: usize,
     pub astral_pua_present: usize,
     pub powerline_present: usize,
+    pub pomicons_present: usize,
+    pub weather_present: usize,
+    pub font_logos_present: usize,
+    pub pua_total_present: usize,
     pub box_drawing_present: usize,
     pub checksum_valid: bool,
 }
@@ -84,6 +100,7 @@ pub fn build_ttf(
     meta: &FontMetadata,
     glyphs: &[GeneratedGlyph],
     ligature_rules: &[GsubLigatureRule],
+    kern_pairs: &[KernPair],
 ) -> Result<Vec<u8>, String> {
     if glyphs.is_empty() {
         return Err("Font must contain at least .notdef glyph.".to_owned());
@@ -175,9 +192,18 @@ pub fn build_ttf(
         x_max_all,
         y_max_all,
         meta.weight_class >= 700,
+        meta.is_italic,
     );
     let hhea = encode_hhea(
-        ASCENDER, DESCENDER, LINE_GAP, max_adv, min_lsb, min_rsb, max_extent, num_glyphs,
+        ASCENDER,
+        DESCENDER,
+        LINE_GAP,
+        max_adv,
+        min_lsb,
+        min_rsb,
+        max_extent,
+        num_glyphs,
+        meta.is_italic,
     );
     let maxp = encode_maxp(num_glyphs, max_points, max_contours);
     let os2 = encode_os2(
@@ -191,7 +217,7 @@ pub fn build_ttf(
     );
     let cmap = encode_cmap(&codepoint_map)?;
     let name = encode_name(meta);
-    let post = encode_post_v2(&glyph_names, meta.is_fixed_pitch);
+    let post = encode_post_v2(&glyph_names, meta.is_fixed_pitch, meta.is_italic);
 
     let mut tables: Vec<([u8; 4], Vec<u8>)> = vec![
         (*b"OS/2", os2),
@@ -208,6 +234,10 @@ pub fn build_ttf(
     if !ligature_rules.is_empty() {
         let gsub = encode_gsub(ligature_rules)?;
         tables.push((*b"GSUB", gsub));
+    }
+    if !kern_pairs.is_empty() {
+        let kern = encode_kern(kern_pairs);
+        tables.push((*b"kern", kern));
     }
 
     Ok(assemble_sfnt(&mut tables))
@@ -362,7 +392,16 @@ fn encode_hmtx(entries: &[(u16, i16)]) -> Vec<u8> {
     buf
 }
 
-fn encode_head(upem: u16, x_min: i16, y_min: i16, x_max: i16, y_max: i16, bold: bool) -> Vec<u8> {
+fn encode_head(
+    upem: u16,
+    x_min: i16,
+    y_min: i16,
+    x_max: i16,
+    y_max: i16,
+    bold: bool,
+    italic: bool,
+) -> Vec<u8> {
+    let mac_style = u16::from(bold) | (u16::from(italic) << 1);
     let mut buf = Vec::with_capacity(54);
     buf.extend_from_slice(&1u16.to_be_bytes()); // majorVersion
     buf.extend_from_slice(&0u16.to_be_bytes()); // minorVersion
@@ -377,7 +416,7 @@ fn encode_head(upem: u16, x_min: i16, y_min: i16, x_max: i16, y_max: i16, bold: 
     buf.extend_from_slice(&y_min.to_be_bytes());
     buf.extend_from_slice(&x_max.to_be_bytes());
     buf.extend_from_slice(&y_max.to_be_bytes());
-    buf.extend_from_slice(&(if bold { 1u16 } else { 0u16 }).to_be_bytes()); // macStyle
+    buf.extend_from_slice(&mac_style.to_be_bytes()); // macStyle
     buf.extend_from_slice(&8u16.to_be_bytes()); // lowestRecPPEM
     buf.extend_from_slice(&2i16.to_be_bytes()); // fontDirectionHint
     buf.extend_from_slice(&1i16.to_be_bytes()); // indexToLocFormat = long (32-bit)
@@ -395,6 +434,7 @@ fn encode_hhea(
     min_rsb: i16,
     max_extent: i16,
     num_hmetrics: u16,
+    italic: bool,
 ) -> Vec<u8> {
     let mut buf = Vec::with_capacity(36);
     buf.extend_from_slice(&1u16.to_be_bytes());
@@ -406,8 +446,8 @@ fn encode_hhea(
     buf.extend_from_slice(&min_lsb.to_be_bytes());
     buf.extend_from_slice(&min_rsb.to_be_bytes());
     buf.extend_from_slice(&max_extent.to_be_bytes());
-    buf.extend_from_slice(&1i16.to_be_bytes()); // caretSlopeRise
-    buf.extend_from_slice(&0i16.to_be_bytes()); // caretSlopeRun
+    buf.extend_from_slice(&(if italic { 1000i16 } else { 1i16 }).to_be_bytes()); // caretSlopeRise
+    buf.extend_from_slice(&(if italic { 194i16 } else { 0i16 }).to_be_bytes()); // caretSlopeRun
     buf.extend_from_slice(&0i16.to_be_bytes()); // caretOffset
     for _ in 0..4 {
         buf.extend_from_slice(&0i16.to_be_bytes()); // reserved
@@ -454,7 +494,11 @@ fn encode_os2(
         .unwrap_or(0x007E)
         .min(0xFFFF) as u16;
     let bold = meta.weight_class >= 700;
-    let fs_selection: u16 = if bold { 0x0020 } else { 0x0040 } | 0x0080; // BOLD or REGULAR + USE_TYPO_METRICS
+    let italic = meta.is_italic;
+    let fs_selection: u16 = 0x0080
+        | if bold { 0x0020 } else { 0 }
+        | if italic { 0x0001 } else { 0 }
+        | if !bold && !italic { 0x0040 } else { 0 };
     let mut buf = Vec::with_capacity(96);
     buf.extend_from_slice(&4u16.to_be_bytes()); // version 4
     buf.extend_from_slice(&avg_char_width.to_be_bytes());
@@ -724,10 +768,11 @@ fn encode_name(meta: &FontMetadata) -> Vec<u8> {
     buf
 }
 
-fn encode_post_v2(names: &[String], is_fixed_pitch: bool) -> Vec<u8> {
+fn encode_post_v2(names: &[String], is_fixed_pitch: bool, is_italic: bool) -> Vec<u8> {
     let mut buf = Vec::with_capacity(34 + names.len() * 10);
+    let italic_angle: i32 = if is_italic { (-11i32) << 16 } else { 0 };
     buf.extend_from_slice(&0x0002_0000u32.to_be_bytes()); // v2.0
-    buf.extend_from_slice(&0i32.to_be_bytes()); // italicAngle
+    buf.extend_from_slice(&italic_angle.to_be_bytes()); // italicAngle (Fixed 16.16)
     buf.extend_from_slice(&(-180i16).to_be_bytes()); // underlinePosition
     buf.extend_from_slice(&90i16.to_be_bytes()); // underlineThickness
     buf.extend_from_slice(&(if is_fixed_pitch { 1u32 } else { 0u32 }).to_be_bytes());
@@ -898,6 +943,43 @@ fn encode_gsub(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
     Ok(gsub)
 }
 
+/// Encodes a TrueType `kern` version 0 table with one Format 0 subtable.
+fn encode_kern(raw_pairs: &[KernPair]) -> Vec<u8> {
+    let mut map: BTreeMap<(u16, u16), i16> = BTreeMap::new();
+    for p in raw_pairs {
+        if p.value != 0 {
+            map.insert((p.left, p.right), p.value);
+        }
+    }
+    let n_pairs = map.len() as u16;
+    let mut entry_selector = 0u16;
+    let mut max_pow2 = 1u16;
+    while (max_pow2 << 1) <= n_pairs {
+        max_pow2 <<= 1;
+        entry_selector += 1;
+    }
+    let search_range = max_pow2 * 6;
+    let range_shift = n_pairs * 6 - search_range;
+    let sub_len = 14u16 + n_pairs * 6;
+
+    let mut buf = Vec::with_capacity(4 + sub_len as usize);
+    buf.extend_from_slice(&0u16.to_be_bytes());
+    buf.extend_from_slice(&1u16.to_be_bytes());
+    buf.extend_from_slice(&0u16.to_be_bytes());
+    buf.extend_from_slice(&sub_len.to_be_bytes());
+    buf.extend_from_slice(&0x0001u16.to_be_bytes());
+    buf.extend_from_slice(&n_pairs.to_be_bytes());
+    buf.extend_from_slice(&search_range.to_be_bytes());
+    buf.extend_from_slice(&entry_selector.to_be_bytes());
+    buf.extend_from_slice(&range_shift.to_be_bytes());
+    for ((l, r), val) in map {
+        buf.extend_from_slice(&l.to_be_bytes());
+        buf.extend_from_slice(&r.to_be_bytes());
+        buf.extend_from_slice(&val.to_be_bytes());
+    }
+    buf
+}
+
 /// SFNT directory map: `tag -> (checksum, offset, length)`.
 pub type SfntTableMap = BTreeMap<[u8; 4], (u32, u32, u32)>;
 
@@ -979,6 +1061,8 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         return Err("Invalid head magicNumber.".to_owned());
     }
     let upem = read_u16(head, 18)?;
+    let mac_style = read_u16(head, 44)?;
+    let is_italic = (mac_style & 0x0002) != 0;
 
     let maxp = table_slice(data, &tables, b"maxp")?;
     let glyph_count = read_u16(maxp, 4)?;
@@ -1044,6 +1128,24 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
     let powerline_present = (0xE0A0u32..=0xE0D7)
         .filter(|cp| codepoints.contains(cp))
         .count();
+    let pomicons_present = (0xE000u32..=0xE00A)
+        .filter(|cp| codepoints.contains(cp))
+        .count();
+    let weather_present = (0xE300u32..=0xE32E)
+        .filter(|cp| codepoints.contains(cp))
+        .count();
+    let font_logos_present = (0xF300u32..=0xF32F)
+        .filter(|cp| codepoints.contains(cp))
+        .count();
+    let pua_total_present = codepoints
+        .iter()
+        .filter(|&&cp| {
+            (0xE000..=0xF8FF).contains(&cp)
+                || cp >= 0xF0000
+                || (0x23FB..=0x23FE).contains(&cp)
+                || cp == 0x2B58
+        })
+        .count();
     let box_drawing_present = (0x2500u32..=0x257F)
         .filter(|cp| codepoints.contains(cp))
         .count();
@@ -1055,6 +1157,10 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
             (true, count)
         }
         Err(_) => (false, 0),
+    };
+    let (has_kern, kern_pair_count) = match table_slice(data, &tables, b"kern") {
+        Ok(kern) if kern.len() >= 18 => (true, read_u16(kern, 10)?),
+        _ => (false, 0),
     };
 
     let table_tags: Vec<String> = tables
@@ -1069,11 +1175,14 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         glyph_count,
         codepoint_count: codepoints.len(),
         is_fixed_pitch,
+        is_italic,
         weight_class,
         min_advance: min_adv,
         max_advance: max_adv,
         has_gsub,
         gsub_lookup_count,
+        has_kern,
+        kern_pair_count,
         table_tags,
         family,
         subfamily,
@@ -1083,6 +1192,10 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         sharbh_pua_present,
         astral_pua_present,
         powerline_present,
+        pomicons_present,
+        weather_present,
+        font_logos_present,
+        pua_total_present,
         box_drawing_present,
         checksum_valid,
     })

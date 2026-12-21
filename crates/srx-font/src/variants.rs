@@ -1,14 +1,69 @@
-//! Canonical 8-variant Sharbh MIT Nerd Font suite builder and manifest verifier.
+//! Canonical 14-variant Sharbh MIT Nerd Font suite builder and manifest verifier.
 
 use crate::latin::{
-    FontWeight, GeneratedGlyph, GlyphMetricMode, build_latin_and_symbols, build_notdef,
+    FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, build_latin_and_symbols, build_notdef,
 };
 use crate::ligatures::build_coding_ligatures;
 use crate::nerd::build_nerd_font_glyphs;
-use crate::sfnt::{FontAuditReport, FontMetadata, GsubLigatureRule, build_ttf, verify_ttf};
+use crate::sfnt::{
+    FontAuditReport, FontMetadata, GsubLigatureRule, KernPair, build_ttf, verify_ttf,
+};
 use crate::svg::IconWidthMode;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+
+/// Canonical Latin kerning pairs `(left_char, right_char, value_funits)` for proportional Normal UI Sans.
+pub const LATIN_KERN_PAIRS: &[(char, char, i16)] = &[
+    ('A', 'T', -90),
+    ('A', 'V', -110),
+    ('A', 'W', -90),
+    ('A', 'Y', -110),
+    ('F', 'A', -80),
+    ('L', 'T', -95),
+    ('L', 'V', -100),
+    ('L', 'W', -80),
+    ('L', 'Y', -105),
+    ('P', 'A', -85),
+    ('P', '.', -115),
+    ('P', ',', -115),
+    ('T', 'A', -90),
+    ('T', 'O', -55),
+    ('T', 'o', -75),
+    ('T', 'r', -60),
+    ('T', 'u', -60),
+    ('T', 'w', -55),
+    ('T', 'y', -60),
+    ('T', '.', -110),
+    ('T', ',', -110),
+    ('V', 'A', -110),
+    ('V', 'a', -80),
+    ('V', 'e', -75),
+    ('V', 'o', -75),
+    ('V', '.', -115),
+    ('V', ',', -115),
+    ('W', 'A', -90),
+    ('W', 'a', -65),
+    ('W', 'e', -60),
+    ('W', 'o', -60),
+    ('W', '.', -95),
+    ('W', ',', -95),
+    ('Y', 'A', -110),
+    ('Y', 'a', -85),
+    ('Y', 'e', -80),
+    ('Y', 'o', -80),
+    ('Y', '.', -120),
+    ('Y', ',', -120),
+    ('f', '.', -40),
+    ('f', ',', -40),
+    ('r', '.', -55),
+    ('r', ',', -55),
+    ('v', '.', -60),
+    ('v', ',', -60),
+    ('w', '.', -50),
+    ('w', ',', -50),
+    ('y', '.', -60),
+    ('y', ',', -60),
+];
 
 /// Suite specification for one canonical Sharbh Nerd Font binary.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,48 +71,82 @@ pub struct FontVariantSpec {
     pub filename: &'static str,
     pub family: &'static str,
     pub weight: FontWeight,
+    pub style: FontStyle,
     pub metric_mode: GlyphMetricMode,
     pub icon_mode: IconWidthMode,
     pub include_latin: bool,
     pub include_ligatures: bool,
+    pub include_kern: bool,
     pub is_fixed_pitch: bool,
     pub panose_proportion: u8,
 }
 
-/// All 8 canonical Sharbh clean-room MIT Nerd Font binaries (Normal, Mono, Strict Mono, Symbols).
+/// All 14 canonical Sharbh clean-room MIT Nerd Font binaries.
 pub const FONT_VARIANTS: &[FontVariantSpec] = &[
-    // 1-2: Normal proportional UI sans with Normal-width Nerd Font icons
+    // 1-4: Normal proportional UI sans with Normal-width Nerd Font icons and kern table
     FontVariantSpec {
         filename: "SharbhNerdFont-Regular.ttf",
         family: "Sharbh Nerd Font",
         weight: FontWeight::Regular,
+        style: FontStyle::Upright,
         metric_mode: GlyphMetricMode::Proportional,
         icon_mode: IconWidthMode::Normal,
         include_latin: true,
         include_ligatures: false,
+        include_kern: true,
         is_fixed_pitch: false,
-        panose_proportion: 3, // Modern proportional
+        panose_proportion: 3,
     },
     FontVariantSpec {
         filename: "SharbhNerdFont-Bold.ttf",
         family: "Sharbh Nerd Font",
         weight: FontWeight::Bold,
+        style: FontStyle::Upright,
         metric_mode: GlyphMetricMode::Proportional,
         icon_mode: IconWidthMode::Normal,
         include_latin: true,
         include_ligatures: false,
+        include_kern: true,
         is_fixed_pitch: false,
         panose_proportion: 3,
     },
-    // 3-4: Monospace coding font with Normal-width (1.5x) Nerd Font icons and ligatures
+    FontVariantSpec {
+        filename: "SharbhNerdFont-Italic.ttf",
+        family: "Sharbh Nerd Font",
+        weight: FontWeight::Regular,
+        style: FontStyle::Italic,
+        metric_mode: GlyphMetricMode::Proportional,
+        icon_mode: IconWidthMode::Normal,
+        include_latin: true,
+        include_ligatures: false,
+        include_kern: true,
+        is_fixed_pitch: false,
+        panose_proportion: 3,
+    },
+    FontVariantSpec {
+        filename: "SharbhNerdFont-BoldItalic.ttf",
+        family: "Sharbh Nerd Font",
+        weight: FontWeight::Bold,
+        style: FontStyle::Italic,
+        metric_mode: GlyphMetricMode::Proportional,
+        icon_mode: IconWidthMode::Normal,
+        include_latin: true,
+        include_ligatures: false,
+        include_kern: true,
+        is_fixed_pitch: false,
+        panose_proportion: 3,
+    },
+    // 5-8: Monospace coding font with Normal-width (1.5x) Nerd Font icons and GSUB ligatures
     FontVariantSpec {
         filename: "SharbhMonoNerdFont-Regular.ttf",
         family: "Sharbh Mono Nerd Font",
         weight: FontWeight::Regular,
+        style: FontStyle::Upright,
         metric_mode: GlyphMetricMode::Mono,
         icon_mode: IconWidthMode::Normal,
         include_latin: true,
         include_ligatures: true,
+        include_kern: false,
         is_fixed_pitch: false,
         panose_proportion: 9,
     },
@@ -65,22 +154,52 @@ pub const FONT_VARIANTS: &[FontVariantSpec] = &[
         filename: "SharbhMonoNerdFont-Bold.ttf",
         family: "Sharbh Mono Nerd Font",
         weight: FontWeight::Bold,
+        style: FontStyle::Upright,
         metric_mode: GlyphMetricMode::Mono,
         icon_mode: IconWidthMode::Normal,
         include_latin: true,
         include_ligatures: true,
+        include_kern: false,
         is_fixed_pitch: false,
         panose_proportion: 9,
     },
-    // 5-6: Strict single-cell monospace coding font with Mono Nerd Font icons and ligatures
+    FontVariantSpec {
+        filename: "SharbhMonoNerdFont-Italic.ttf",
+        family: "Sharbh Mono Nerd Font",
+        weight: FontWeight::Regular,
+        style: FontStyle::Italic,
+        metric_mode: GlyphMetricMode::Mono,
+        icon_mode: IconWidthMode::Normal,
+        include_latin: true,
+        include_ligatures: true,
+        include_kern: false,
+        is_fixed_pitch: false,
+        panose_proportion: 9,
+    },
+    FontVariantSpec {
+        filename: "SharbhMonoNerdFont-BoldItalic.ttf",
+        family: "Sharbh Mono Nerd Font",
+        weight: FontWeight::Bold,
+        style: FontStyle::Italic,
+        metric_mode: GlyphMetricMode::Mono,
+        icon_mode: IconWidthMode::Normal,
+        include_latin: true,
+        include_ligatures: true,
+        include_kern: false,
+        is_fixed_pitch: false,
+        panose_proportion: 9,
+    },
+    // 9-12: Strict single-cell monospace coding font with Mono icons and GSUB ligatures
     FontVariantSpec {
         filename: "SharbhMonoNerdFontMono-Regular.ttf",
         family: "Sharbh Mono Nerd Font Mono",
         weight: FontWeight::Regular,
+        style: FontStyle::Upright,
         metric_mode: GlyphMetricMode::Mono,
         icon_mode: IconWidthMode::Mono,
         include_latin: true,
         include_ligatures: true,
+        include_kern: false,
         is_fixed_pitch: true,
         panose_proportion: 9,
     },
@@ -88,22 +207,52 @@ pub const FONT_VARIANTS: &[FontVariantSpec] = &[
         filename: "SharbhMonoNerdFontMono-Bold.ttf",
         family: "Sharbh Mono Nerd Font Mono",
         weight: FontWeight::Bold,
+        style: FontStyle::Upright,
         metric_mode: GlyphMetricMode::Mono,
         icon_mode: IconWidthMode::Mono,
         include_latin: true,
         include_ligatures: true,
+        include_kern: false,
         is_fixed_pitch: true,
         panose_proportion: 9,
     },
-    // 7-8: Symbols-only MIT Nerd Font fallback (Normal & strict Mono)
+    FontVariantSpec {
+        filename: "SharbhMonoNerdFontMono-Italic.ttf",
+        family: "Sharbh Mono Nerd Font Mono",
+        weight: FontWeight::Regular,
+        style: FontStyle::Italic,
+        metric_mode: GlyphMetricMode::Mono,
+        icon_mode: IconWidthMode::Mono,
+        include_latin: true,
+        include_ligatures: true,
+        include_kern: false,
+        is_fixed_pitch: true,
+        panose_proportion: 9,
+    },
+    FontVariantSpec {
+        filename: "SharbhMonoNerdFontMono-BoldItalic.ttf",
+        family: "Sharbh Mono Nerd Font Mono",
+        weight: FontWeight::Bold,
+        style: FontStyle::Italic,
+        metric_mode: GlyphMetricMode::Mono,
+        icon_mode: IconWidthMode::Mono,
+        include_latin: true,
+        include_ligatures: true,
+        include_kern: false,
+        is_fixed_pitch: true,
+        panose_proportion: 9,
+    },
+    // 13-14: Symbols-only MIT Nerd Font fallbacks (Normal & strict Mono)
     FontVariantSpec {
         filename: "SharbhSymbolsNerdFont-Regular.ttf",
         family: "Sharbh Symbols Nerd Font",
         weight: FontWeight::Regular,
+        style: FontStyle::Upright,
         metric_mode: GlyphMetricMode::Proportional,
         icon_mode: IconWidthMode::Normal,
         include_latin: false,
         include_ligatures: false,
+        include_kern: false,
         is_fixed_pitch: false,
         panose_proportion: 3,
     },
@@ -111,10 +260,12 @@ pub const FONT_VARIANTS: &[FontVariantSpec] = &[
         filename: "SharbhSymbolsNerdFontMono-Regular.ttf",
         family: "Sharbh Symbols Nerd Font Mono",
         weight: FontWeight::Regular,
+        style: FontStyle::Upright,
         metric_mode: GlyphMetricMode::Mono,
         icon_mode: IconWidthMode::Mono,
         include_latin: false,
         include_ligatures: false,
+        include_kern: false,
         is_fixed_pitch: true,
         panose_proportion: 9,
     },
@@ -137,7 +288,7 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
     let mut cp_to_gid: BTreeMap<u32, u16> = BTreeMap::new();
 
     if spec.include_latin {
-        for g in build_latin_and_symbols(spec.weight, spec.metric_mode) {
+        for g in build_latin_and_symbols(spec.weight, spec.style, spec.metric_mode) {
             let gid = glyphs.len() as u16;
             for &cp in &g.codepoints {
                 cp_to_gid.entry(cp).or_insert(gid);
@@ -146,6 +297,7 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         }
     }
 
+    // Keep PUA icons upright even in italic fonts so terminal columns/separators align.
     for g in build_nerd_font_glyphs(spec.weight, spec.icon_mode) {
         let gid = glyphs.len() as u16;
         for &cp in &g.codepoints {
@@ -156,7 +308,7 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
 
     let mut lig_rules = Vec::new();
     if spec.include_ligatures && spec.include_latin {
-        for lig in build_coding_ligatures(spec.weight) {
+        for lig in build_coding_ligatures(spec.weight, spec.style) {
             let mut inputs = Vec::with_capacity(lig.sequence.len());
             let mut ok = true;
             for ch in lig.sequence.chars() {
@@ -178,9 +330,24 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         }
     }
 
-    let subfamily = spec.weight.subfamily();
+    let mut kern_pairs = Vec::new();
+    if spec.include_kern && spec.include_latin {
+        for &(l, r, val) in LATIN_KERN_PAIRS {
+            if let (Some(&lg), Some(&rg)) = (cp_to_gid.get(&(l as u32)), cp_to_gid.get(&(r as u32)))
+            {
+                kern_pairs.push(KernPair {
+                    left: lg,
+                    right: rg,
+                    value: val,
+                });
+            }
+        }
+    }
+
+    let subfamily = spec.style.subfamily(spec.weight);
+    let file_suffix = spec.style.file_suffix(spec.weight);
     let full_name = format!("{} {subfamily}", spec.family);
-    let ps_name = format!("{}-{subfamily}", spec.family.replace(' ', ""));
+    let ps_name = format!("{}-{file_suffix}", spec.family.replace(' ', ""));
     let version = env!("CARGO_PKG_VERSION");
 
     let meta = FontMetadata {
@@ -191,6 +358,7 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         unique_id: format!("{version};SRX ;{ps_name}"),
         version_str: format!("Version {version}"),
         weight_class: spec.weight.os2_weight_class(),
+        is_italic: spec.style.is_italic(),
         is_fixed_pitch: spec.is_fixed_pitch,
         panose_proportion: spec.panose_proportion,
         copyright: "Copyright (c) 2026 Sarvex Jatasra and Sharbh Contributors".to_owned(),
@@ -203,20 +371,19 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         license_url: "https://opensource.org/license/mit".to_owned(),
     };
 
-    let bytes = build_ttf(&meta, &glyphs, &lig_rules)?;
+    let bytes = build_ttf(&meta, &glyphs, &lig_rules, &kern_pairs)?;
     let audit = verify_ttf(&bytes, true)?;
 
-    // Enforce core invariants on every emitted binary.
     if audit.sharbh_pua_present != 55 {
         return Err(format!(
             "{}: expected 55 Sharbh PUA glyphs, found {}",
             spec.filename, audit.sharbh_pua_present
         ));
     }
-    if audit.astral_pua_present < 30 {
+    if audit.pua_total_present < 300 {
         return Err(format!(
-            "{}: expected >= 30 Plane-15 MDI glyphs, found {}",
-            spec.filename, audit.astral_pua_present
+            "{}: expected >= 300 total PUA glyphs, found {}",
+            spec.filename, audit.pua_total_present
         ));
     }
     if audit.is_fixed_pitch != spec.is_fixed_pitch {
@@ -225,17 +392,28 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             spec.filename, audit.is_fixed_pitch, spec.is_fixed_pitch
         ));
     }
+    if audit.is_italic != spec.style.is_italic() {
+        return Err(format!(
+            "{}: head.macStyle italic mismatch (got {}, expected {})",
+            spec.filename,
+            audit.is_italic,
+            spec.style.is_italic()
+        ));
+    }
     if spec.include_ligatures && audit.gsub_lookup_count < 1 {
         return Err(format!(
             "{}: expected GSUB ligature lookup table",
             spec.filename
         ));
     }
+    if spec.include_kern && audit.kern_pair_count == 0 {
+        return Err(format!("{}: expected kern pairs table", spec.filename));
+    }
 
     Ok(BuiltVariant { spec, bytes, audit })
 }
 
-/// Builds and verifies all 8 canonical Sharbh Nerd Font binaries.
+/// Builds and verifies all 14 canonical Sharbh Nerd Font binaries.
 ///
 /// # Errors
 /// Returns the first build or verification error encountered.
@@ -274,16 +452,27 @@ pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
         let _ = writeln!(out, "file = \"{}\"", v.spec.filename);
         let _ = writeln!(out, "family = \"{}\"", v.spec.family);
         let _ = writeln!(out, "weight = {}", v.spec.weight.os2_weight_class());
-        let _ = writeln!(out, "subfamily = \"{}\"", v.spec.weight.subfamily());
+        let _ = writeln!(out, "italic = {}", v.audit.is_italic);
+        let _ = writeln!(
+            out,
+            "subfamily = \"{}\"",
+            v.spec.style.subfamily(v.spec.weight)
+        );
         let _ = writeln!(out, "fixed_pitch = {}", v.audit.is_fixed_pitch);
         let _ = writeln!(out, "has_gsub = {}", v.audit.has_gsub);
+        let _ = writeln!(out, "has_kern = {}", v.audit.has_kern);
+        let _ = writeln!(out, "kern_pairs = {}", v.audit.kern_pair_count);
         let _ = writeln!(out, "spdx = \"MIT\"");
         let _ = writeln!(out, "bytes = {}", v.audit.byte_len);
         let _ = writeln!(out, "glyphs = {}", v.audit.glyph_count);
         let _ = writeln!(out, "codepoints = {}", v.audit.codepoint_count);
+        let _ = writeln!(out, "pua_total = {}", v.audit.pua_total_present);
         let _ = writeln!(out, "sharbh_pua = {}", v.audit.sharbh_pua_present);
         let _ = writeln!(out, "astral_pua = {}", v.audit.astral_pua_present);
         let _ = writeln!(out, "powerline = {}", v.audit.powerline_present);
+        let _ = writeln!(out, "pomicons = {}", v.audit.pomicons_present);
+        let _ = writeln!(out, "weather = {}", v.audit.weather_present);
+        let _ = writeln!(out, "font_logos = {}", v.audit.font_logos_present);
         let _ = writeln!(out, "box_drawing = {}", v.audit.box_drawing_present);
         let _ = writeln!(out, "sha256 = \"{}\"", v.audit.sha256);
     }

@@ -1,7 +1,9 @@
 //! Rust and Shulni (`.sn`) programming ligature outlines and OpenType `GSUB` rules.
 
-use crate::latin::{FontWeight, GeneratedGlyph};
-use crate::outline::{CAP_HEIGHT, DESCENDER, GlyphOutline, MONO_ADVANCE, X_HEIGHT};
+use crate::latin::{FontStyle, FontWeight, GeneratedGlyph};
+use crate::outline::{
+    CAP_HEIGHT, DESCENDER, GlyphOutline, ITALIC_SLANT_TAN, MONO_ADVANCE, X_HEIGHT,
+};
 
 /// Ligature definition mapping an ASCII operator sequence to a continuous glyph.
 #[derive(Debug, Clone)]
@@ -13,15 +15,19 @@ pub struct LigatureSpec {
 /// Builds all 19 canonical Rust and Shulni (`.sn`) coding ligatures.
 /// Three-character sequences precede two-character prefixes for longest-match `GSUB` lookup.
 #[must_use]
-pub fn build_coding_ligatures(weight: FontWeight) -> Vec<LigatureSpec> {
+pub fn build_coding_ligatures(weight: FontWeight, style: FontStyle) -> Vec<LigatureSpec> {
     let s = weight.stroke() * 0.88;
     let cy = f64::from(X_HEIGHT) * 0.58;
     let cap = f64::from(CAP_HEIGHT);
     let desc = f64::from(DESCENDER);
     let cell = f64::from(MONO_ADVANCE);
+    let italic_pivot = f64::from(X_HEIGHT) * 0.35;
 
     let mut out = Vec::with_capacity(19);
-    let mut push = |seq: &'static str, name: &str, outline: GlyphOutline| {
+    let mut push = |seq: &'static str, name: &str, mut outline: GlyphOutline| {
+        if style.is_italic() {
+            outline.shear_italic(ITALIC_SLANT_TAN, italic_pivot);
+        }
         let cells = seq.len() as u16;
         out.push(LigatureSpec {
             sequence: seq,

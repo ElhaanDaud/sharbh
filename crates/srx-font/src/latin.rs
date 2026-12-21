@@ -2,7 +2,43 @@
 //!
 //! Emits both proportional Normal (`ui-sans`) metrics and strict fixed-width `1200` Mono metrics.
 
-use crate::outline::{ASCENDER, CAP_HEIGHT, DESCENDER, GlyphOutline, MONO_ADVANCE, X_HEIGHT};
+use crate::outline::{
+    ASCENDER, CAP_HEIGHT, DESCENDER, GlyphOutline, ITALIC_SLANT_TAN, MONO_ADVANCE, X_HEIGHT,
+};
+
+/// Font slope/style selector.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FontStyle {
+    Upright,
+    Italic,
+}
+
+impl FontStyle {
+    #[must_use]
+    pub const fn is_italic(self) -> bool {
+        matches!(self, Self::Italic)
+    }
+
+    #[must_use]
+    pub const fn subfamily(self, weight: FontWeight) -> &'static str {
+        match (weight, self) {
+            (FontWeight::Regular, Self::Upright) => "Regular",
+            (FontWeight::Bold, Self::Upright) => "Bold",
+            (FontWeight::Regular, Self::Italic) => "Italic",
+            (FontWeight::Bold, Self::Italic) => "Bold Italic",
+        }
+    }
+
+    #[must_use]
+    pub const fn file_suffix(self, weight: FontWeight) -> &'static str {
+        match (weight, self) {
+            (FontWeight::Regular, Self::Upright) => "Regular",
+            (FontWeight::Bold, Self::Upright) => "Bold",
+            (FontWeight::Regular, Self::Italic) => "Italic",
+            (FontWeight::Bold, Self::Italic) => "BoldItalic",
+        }
+    }
+}
 
 /// Font weight selector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,12 +114,17 @@ pub fn build_notdef(weight: FontWeight) -> GeneratedGlyph {
 }
 
 /// Generates full Latin, BMP Greek/math/status, Box Drawing, and Block Elements.
+///
+/// Box Drawing (`U+2500..=U+257F`) and Block Elements (`U+2580..=U+259F`) stay strictly
+/// upright even in `FontStyle::Italic` so terminal grid lines join cleanly.
 #[must_use]
 pub fn build_latin_and_symbols(
     weight: FontWeight,
+    style: FontStyle,
     metric_mode: GlyphMetricMode,
 ) -> Vec<GeneratedGlyph> {
     let mut glyphs = Vec::with_capacity(300);
+    let italic_pivot = f64::from(X_HEIGHT) * 0.35;
 
     // Space and NBSP
     let space_adv = match metric_mode {
@@ -101,6 +142,9 @@ pub fn build_latin_and_symbols(
     for cp in 0x0021u32..=0x007Eu32 {
         let ch = char::from_u32(cp).unwrap_or('?');
         let (raw_w, mut o) = draw_ascii(ch, weight);
+        if style.is_italic() {
+            o.shear_italic(ITALIC_SLANT_TAN, italic_pivot);
+        }
         let advance = match metric_mode {
             GlyphMetricMode::Mono => {
                 // Keep natural visual stroke weight, optically center inside strict 1200 cell.
@@ -185,6 +229,9 @@ pub fn build_latin_and_symbols(
     ];
     for &(cp, name) in extras {
         let mut o = draw_extra_symbol(cp, weight);
+        if style.is_italic() {
+            o.shear_italic(ITALIC_SLANT_TAN, italic_pivot);
+        }
         let adv = match metric_mode {
             GlyphMetricMode::Mono => {
                 o.center_in_advance(MONO_ADVANCE);

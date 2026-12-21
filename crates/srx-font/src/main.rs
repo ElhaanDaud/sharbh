@@ -1,5 +1,6 @@
 use srx_font::{
-    build_all_variants, parse_manifest_hashes, patch_ttf_pair, render_manifest_toml, verify_ttf,
+    build_all_variants, parse_manifest_hashes, patch_ttf_pair, render_manifest_toml,
+    render_specimen_html, verify_ttf,
 };
 use std::env;
 use std::fs;
@@ -23,8 +24,9 @@ fn print_usage() {
     );
     println!("  inspect <path.ttf>                            Print SFNT audit report");
     println!(
-        "  install [--dir <path>]                        Build and install all 8 TTFs locally"
+        "  install [--dir <path>]                        Build and install all 14 TTFs locally"
     );
+    println!("  specimen [--out <path.html>]                  Generate offline HTML specimen page");
 }
 
 fn find_arg_value(args: &[String], flag: &str) -> Result<Option<String>, String> {
@@ -96,6 +98,13 @@ fn run() -> Result<(), String> {
                 None => default_user_font_dir()?,
             };
             cmd_install(&dir)
+        }
+        "specimen" => {
+            let out_path = PathBuf::from(
+                find_arg_value(rest, "--out")?
+                    .unwrap_or_else(|| "dist/fonts/specimen.html".to_owned()),
+            );
+            cmd_specimen(&out_path)
         }
         other => {
             print_usage();
@@ -265,6 +274,22 @@ fn cmd_install(target_dir: &Path) -> Result<(), String> {
         variants.len(),
         target_dir.display()
     );
+    Ok(())
+}
+
+fn cmd_specimen(out_path: &Path) -> Result<(), String> {
+    let parent = out_path.parent().unwrap_or_else(|| Path::new("dist/fonts"));
+    fs::create_dir_all(parent).map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    let variants = build_all_variants()?;
+    for v in &variants {
+        let p = parent.join(v.spec.filename);
+        if !p.is_file() {
+            fs::write(&p, &v.bytes).map_err(|e| format!("Cannot write {}: {e}", p.display()))?;
+        }
+    }
+    let html = render_specimen_html(&variants);
+    fs::write(out_path, html).map_err(|e| format!("Cannot write {}: {e}", out_path.display()))?;
+    println!("OK: wrote specimen to {}.", out_path.display());
     Ok(())
 }
 
