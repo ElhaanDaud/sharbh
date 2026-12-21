@@ -1,9 +1,10 @@
 //! Normative `srx-verify` data structures and traits (`specs/verify.md` Sections 2.1 and 2.4).
 
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use srx_proto::{
-    AssuranceRank, Bucket, ByteSpan, ChangeId, Disposition, EvidenceTier, Oid, Sha384Digest,
-    VerificationEnvelope, VerificationStatus, VerifyLane,
+    AssuranceRank, Bucket, ByteSpan, ChangeId, ContentDigest, Disposition, EvidenceTier,
+    IdempotencyKey, Oid, Sha384Digest, VerificationEnvelope, VerificationStatus, VerifyLane,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use thiserror::Error;
@@ -30,6 +31,28 @@ pub struct CacheKey {
     pub tool_version: String,
     pub rule_pack_sha256: [u8; 32],
     pub lane_config_sha256: [u8; 32],
+}
+
+impl CacheKey {
+    /// Computes canonical length-prefixed SHA-256 cache digest (`specs/verify.md` §3.1).
+    pub fn digest_sha256(&self) -> [u8; 32] {
+        let mut hasher = Sha256::new();
+        hasher.update(b"srx.verify.cache/v1\0");
+        hasher.update((self.tree_sha384.0.len() as u32).to_be_bytes());
+        hasher.update(self.tree_sha384.0);
+        hasher.update((self.tool_id.len() as u32).to_be_bytes());
+        hasher.update(self.tool_id.as_bytes());
+        hasher.update((self.tool_version.len() as u32).to_be_bytes());
+        hasher.update(self.tool_version.as_bytes());
+        hasher.update((self.rule_pack_sha256.len() as u32).to_be_bytes());
+        hasher.update(self.rule_pack_sha256);
+        hasher.update((self.lane_config_sha256.len() as u32).to_be_bytes());
+        hasher.update(self.lane_config_sha256);
+        let digest = hasher.finalize();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&digest);
+        out
+    }
 }
 
 /// Structured finding attached to a [`VerifyReport`].
@@ -256,4 +279,55 @@ pub enum SupplyChainError {
     ReplayDetected(String),
     #[error("forbidden license detected: {0}")]
     ForbiddenLicense(String),
+}
+
+/// Summary of an optional mutation-testing pass in `VerifyLane::Lane2` (`W-06`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MutationReport {
+    pub change_id: ChangeId,
+    pub tree_oid: Oid,
+    pub total_mutants: u32,
+    pub killed_mutants: u32,
+    pub survived_mutants: u32,
+    pub survived_ids: Vec<String>,
+    pub assurance_rank: AssuranceRank,
+    pub recorded_ns: i64,
+}
+
+/// Optional mutation-testing hook executed in `VerifyLane::Lane2` (`W-06`).
+pub trait MutationRunner: Send + Sync {
+    fn lane(&self) -> VerifyLane {
+        VerifyLane::Lane2
+    }
+
+    fn run_mutations(
+        &self,
+        req: &VerifyRequest,
+        target_paths: &[String],
+    ) -> Result<MutationReport, VerifyError>;
+}
+
+/// Expand-contract database migration check run before approval (`W-10`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MigrationCheck {
+    pub idempotency_key: IdempotencyKey,
+    pub change_id: ChangeId,
+    pub base_digest: ContentDigest,
+    pub candidate_digest: ContentDigest,
+    pub migration_paths: Vec<String>,
+    pub allow_destructive_drop: bool,
+}
+
+/// Replay verdict from ephemeral `DbBranchProvider` clones (`W-10`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MigrationCheckResult {
+    pub forward_ok: bool,
+    pub backward_compat_ok: bool,
+    pub destructive_drops_found: Vec<String>,
+    pub envelope: VerificationEnvelope,
+    pub disposition: Disposition,
+    pub checked_ns: i64,
 }

@@ -7,22 +7,25 @@ use ed25519_dalek::SigningKey;
 use srx_lint::SteGlossary;
 use srx_policy::CedarPolicyEngine;
 use srx_proto::{
-    AssuranceRank, Bucket, ChangeId, ContentDigest, Disposition, EvidenceTier, Oid, ProtoVersion,
-    RepoHashAlgo, Sha384Digest, TrustRank, Verdict, VerificationEnvelope, VerificationStatus,
-    VerifyLane,
+    AssuranceRank, Bucket, ChangeId, ContentDigest, Disposition, EvidenceTier, IdempotencyKey, Oid,
+    ProtoVersion, RepoHashAlgo, Sha384Digest, TrustRank, Verdict, VerificationEnvelope,
+    VerificationStatus, VerifyLane,
 };
 use srx_sys::ConfinedDir;
 use srx_verify::{
     AdvisoryCache, AdvisoryStore, AiBlameSpan, AssertionBalanceGate, CacheKey, CallGraphEvidence,
-    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, NonCargoComponent,
-    NonceReplayStore, RawTurnInput, ReachabilityGap, ReachabilityState, SteLintBackend,
-    SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner,
-    VerifierBackend, VerifyReport, audit_spdx_expression, audit_symbol_table, decode_base64_strict,
-    encode_base64, evaluate_assertion_balance, evaluate_diff_scope, evaluate_new_code_gate,
+    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, MigrationCheck,
+    MutationReport, NonCargoComponent, NonceReplayStore, RawTurnInput, ReachabilityGap,
+    ReachabilityState, SqliteVerifyCache, SteLintBackend, SupplyChainError, SuppressionActor,
+    SuppressionEvent, TrustRoot, TrustRootSigner, VerifierBackend, VerifyReport,
+    audit_spdx_expression, audit_symbol_table, check_deferred_ratchet,
+    compute_file_assertion_delta, decode_base64_strict, encode_base64, evaluate_assertion_balance,
+    evaluate_diff_scope, evaluate_migration_sql, evaluate_mutation_report, evaluate_new_code_gate,
     evaluate_sca_reachability, evaluate_suppression_event, export_offline_proof_bundle,
     generate_cyclonedx_16_sbom_json, ingest_incident_alert, ingest_sarif_bytes,
-    normalized_code_token_hash, record_replay_tape, replay_tape_offline, scan_secrets_lane0,
-    sign_suppression_event, verify_offline_proof_bundle,
+    normalized_code_token_hash, parse_deferred_register, record_replay_tape, replay_tape_offline,
+    scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
+    verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -280,6 +283,61 @@ fn run_sbom_self_test() -> Result<(), String> {
     Ok(())
 }
 
+fn run_lanes_self_test() -> Result<(), String> {
+    let cache =
+        SqliteVerifyCache::open_in_memory().map_err(|e| format!("sqlite verify_cache: {e}"))?;
+    if cache.count().map_err(|e| e.to_string())? != 0 {
+        return Err("sqlite verify_cache not initially empty".to_owned());
+    }
+    let delta = compute_file_assertion_delta("t.rs", "assert!(a);", "assert!(true);", &[]);
+    if delta.blocked_hits.is_empty() {
+        return Err("assertion anti-cheat self-test failed".to_owned());
+    }
+    let (_, mut_disp, mut_rank) = evaluate_mutation_report(&MutationReport {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [2u8; 32],
+        },
+        total_mutants: 2,
+        killed_mutants: 1,
+        survived_mutants: 1,
+        survived_ids: vec!["m1".to_owned()],
+        assurance_rank: AssuranceRank::ScopedExecutedClean,
+        recorded_ns: 1,
+    });
+    if mut_disp != Disposition::Hold || mut_rank != AssuranceRank::UnverifiedCandidate {
+        return Err("mutation gate self-test failed".to_owned());
+    }
+    let mig = evaluate_migration_sql(
+        &MigrationCheck {
+            idempotency_key: IdempotencyKey([1u8; 16]),
+            change_id: ChangeId([1u8; 16]),
+            base_digest: ContentDigest([0u8; 32]),
+            candidate_digest: ContentDigest([1u8; 32]),
+            migration_paths: vec!["001.sql".to_owned()],
+            allow_destructive_drop: false,
+        },
+        &[("001.sql".to_owned(), "DROP TABLE users;".to_owned())],
+        "2026-12-21T00:00:00Z",
+        1,
+    );
+    if mig.disposition != Disposition::Block {
+        return Err("migration gate self-test failed".to_owned());
+    }
+    let (_, lean_verdict, _, _) =
+        validate_lean4_proof_source("Proof.lean", "theorem t : True := by sorry");
+    if lean_verdict != Verdict::Fail {
+        return Err("lean4 anti-cheat self-test failed".to_owned());
+    }
+    let entries = parse_deferred_register("| DEF-1 | specs/verify.md |  | open |\n");
+    let (_, ratchet_disp, open) = check_deferred_ratchet(0, &entries, false);
+    if open != 1 || ratchet_disp != Disposition::Block {
+        return Err("deferred ratchet self-test failed".to_owned());
+    }
+    Ok(())
+}
+
 fn run_self_test() -> Result<String, String> {
     let backend = SteLintBackend::new(SteGlossary::default());
     let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
@@ -319,8 +377,9 @@ fn run_self_test() -> Result<String, String> {
     run_dsse_self_test()?;
     run_appsec_self_test()?;
     run_sbom_self_test()?;
+    run_lanes_self_test()?;
     Ok(
-        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass"
+        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass"
             .to_owned(),
     )
 }

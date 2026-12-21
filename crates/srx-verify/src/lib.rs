@@ -7,6 +7,7 @@ pub mod advisory;
 pub mod dsse;
 pub mod engine;
 pub mod gates;
+pub mod lanes;
 pub mod lattice;
 pub mod quality;
 pub mod replay;
@@ -34,6 +35,11 @@ pub use engine::{
 pub use gates::{
     MAX_PROMOTION_SIGNATURES, RulePromotionTracker, evaluate_assertion_balance,
     evaluate_diff_scope, verify_trust_root,
+};
+pub use lanes::{
+    SqliteVerifyCache, StructuralAssertionScanner, check_deferred_ratchet,
+    compute_file_assertion_delta, evaluate_bug_refutation, evaluate_migration_sql,
+    evaluate_mutation_report, parse_deferred_register, validate_lean4_proof_source,
 };
 pub use lattice::{
     compute_disposition, enforce_bucket_cap, is_transient_unknown, verify_override_allowed,
@@ -65,6 +71,7 @@ pub use sbom::{
 pub use types::{
     AssertionBalanceGate, AttestationRecord, CacheKey, DeferredEntry, DiffScopeCeiling,
     DiffScopeVerdict, FailureAttribution, FileAssertionDelta, FixturePair, LivenessReport,
-    NonCargoComponent, StructuralRuleEngine, SupplyChainError, TrustRoot, TrustRootSigner,
-    VerificationFinding, VerifierBackend, VerifyError, VerifyReport, VerifyRequest,
+    MigrationCheck, MigrationCheckResult, MutationReport, MutationRunner, NonCargoComponent,
+    StructuralRuleEngine, SupplyChainError, TrustRoot, TrustRootSigner, VerificationFinding,
+    VerifierBackend, VerifyError, VerifyReport, VerifyRequest,
 };
