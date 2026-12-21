@@ -635,6 +635,11 @@ pub fn target_bin_dir(repo_root: &Path, triple: &str, profile: &str) -> PathBuf 
     repo_root.join("target").join(clean_triple).join(profile)
 }
 
+/// Returns `true` when packaging should compile `srx-ui` with `--features gpui-native`.
+pub fn should_build_gpui_native(builder: CargoBuilder, has_desktop: bool) -> bool {
+    has_desktop && builder == CargoBuilder::Native
+}
+
 pub fn run_three_pass_cli_build(
     repo_root: &Path,
     builder: CargoBuilder,
@@ -661,8 +666,12 @@ pub fn run_three_pass_cli_build(
     )?;
 
     // Pass 3: remaining CLI/TUI (and desktop if present) binaries.
+    let build_native_ui = should_build_gpui_native(builder, has_desktop_crates(repo_root));
     let mut pass3: Vec<&str> = Vec::new();
     for pkg in available_pass3_crates(repo_root) {
+        if build_native_ui && *pkg == "srx-ui" {
+            continue;
+        }
         pass3.push("-p");
         pass3.push(pkg);
     }
@@ -674,6 +683,15 @@ pub fn run_three_pass_cli_build(
         pass3.push("srx-relay");
     }
     run_cargo_build_profile(repo_root, builder, profile, Some(triple), &pass3)?;
+    if build_native_ui {
+        run_cargo_build_profile(
+            repo_root,
+            builder,
+            profile,
+            Some(triple),
+            &["-p", "srx-ui", "--features", "gpui-native"],
+        )?;
+    }
     Ok(())
 }
 

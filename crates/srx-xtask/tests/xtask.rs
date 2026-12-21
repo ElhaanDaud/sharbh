@@ -1301,3 +1301,68 @@ fn gui_tui_wall_allows_ratatui_and_rejects_forbidden_crates() {
         assert!(err.contains(bad), "expected {bad} in error: {err}");
     }
 }
+
+#[test]
+fn milestone_backlog_gate_scopes_prerelease_and_native_packaging() {
+    use srx_xtask::package::{CargoBuilder, should_build_gpui_native};
+    use srx_xtask::release::{check_milestone_backlog_ready, parse_semver};
+
+    assert!(should_build_gpui_native(CargoBuilder::Native, true));
+    assert!(!should_build_gpui_native(CargoBuilder::Native, false));
+    assert!(!should_build_gpui_native(CargoBuilder::Xwin, true));
+    assert!(!should_build_gpui_native(
+        CargoBuilder::Zigbuild {
+            glibc_floor: "2.35",
+        },
+        true
+    ));
+
+    let dir = temp_dir("milestone-prerelease-scope");
+    seed_valid_repo(&dir);
+    let _ = fs::create_dir_all(dir.join("plan/tasks"));
+    let write_task = |key: &str, id: &str, status: &str, milestone: &str| {
+        let content = format!(
+            "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"{id}\"\nkey = \"{key}\"\nkind = \"task\"\ntitle = \"{key}\"\nstatus = \"{status}\"\npriority = \"p1\"\ndepends_on = []\nlabels = [\"gate\"]\n\n[ext]\nmilestone = \"{milestone}\"\n```\n\n# {key}\n"
+        );
+        let _ = fs::write(dir.join("plan/tasks").join(format!("{key}.md")), content);
+    };
+    write_task(
+        "t-ui",
+        "01a293eb-ad3a-70be-9a6b-acb97f4ccc01",
+        "done",
+        "v0.1.0-alpha.1",
+    );
+    write_task(
+        "t-mobile",
+        "01a293eb-ad3a-70be-9a6b-acb97f4ccc02",
+        "backlog",
+        "v0.1.0-rc.1",
+    );
+    write_task(
+        "t-verify",
+        "01a293eb-ad3a-70be-9a6b-acb97f4ccc03",
+        "backlog",
+        "v0.1.0",
+    );
+
+    let alpha = parse_semver("0.1.0-alpha.1").unwrap_or_else(|e| panic!("parse alpha: {e}"));
+    let rc = parse_semver("0.1.0-rc.1").unwrap_or_else(|e| panic!("parse rc: {e}"));
+    let ga = parse_semver("0.1.0").unwrap_or_else(|e| panic!("parse ga: {e}"));
+
+    assert!(check_milestone_backlog_ready(&dir, &alpha).is_ok());
+    let rc_err = match check_milestone_backlog_ready(&dir, &rc) {
+        Ok(()) => panic!("expected rc to block on t-mobile"),
+        Err(msg) => msg,
+    };
+    assert!(rc_err.contains("t-mobile"));
+    assert!(!rc_err.contains("t-verify"));
+
+    let ga_err = match check_milestone_backlog_ready(&dir, &ga) {
+        Ok(()) => panic!("expected ga to block on t-mobile and t-verify"),
+        Err(msg) => msg,
+    };
+    assert!(ga_err.contains("t-mobile"));
+    assert!(ga_err.contains("t-verify"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

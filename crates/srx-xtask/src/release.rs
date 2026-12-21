@@ -1244,6 +1244,15 @@ pub fn requires_working_code_gate(version: &SemVer) -> bool {
     version.pre.is_none() && (version.major > 0 || version.minor > 0)
 }
 
+fn pre_rank(pre: Option<(PreKind, u64)>) -> (u8, u64) {
+    match pre {
+        Some((PreKind::Alpha, n)) => (0, n),
+        Some((PreKind::Beta, n)) => (1, n),
+        Some((PreKind::Rc, n)) => (2, n),
+        None => (3, 0),
+    }
+}
+
 pub fn check_milestone_backlog_ready(repo_root: &Path, target: &SemVer) -> Result<(), String> {
     let base = format!("v{}.{}.{}", target.major, target.minor, target.patch);
     let prefix = format!("{base}-");
@@ -1256,10 +1265,17 @@ pub fn check_milestone_backlog_ready(repo_root: &Path, target: &SemVer) -> Resul
         let Some(backlog::ExtValue::Str(milestone)) = item.ext.get("milestone") else {
             continue;
         };
-        if (milestone == &base || milestone.starts_with(&prefix))
-            && item.status != "done"
-            && item.status != "cancelled"
-        {
+        let normalized = milestone.strip_prefix('v').unwrap_or(milestone);
+        let due = match parse_semver(normalized) {
+            Ok(ms) => {
+                (ms.major, ms.minor, ms.patch) == (target.major, target.minor, target.patch)
+                    && pre_rank(ms.pre) <= pre_rank(target.pre)
+            }
+            Err(_) => {
+                milestone == &base || (target.pre.is_none() && milestone.starts_with(&prefix))
+            }
+        };
+        if due && item.status != "done" && item.status != "cancelled" {
             open_tasks.push(format!(
                 "{} (status={}, milestone={})",
                 item.key, item.status, milestone
@@ -1271,7 +1287,7 @@ pub fn check_milestone_backlog_ready(repo_root: &Path, target: &SemVer) -> Resul
     }
     open_tasks.sort();
     Err(format!(
-        "Working-code gate blocked for v{target}: {} unfinished backlog task(s) for {base}:\n  - {}",
+        "Working-code gate blocked for v{target}: {} unfinished backlog task(s):\n  - {}",
         open_tasks.len(),
         open_tasks.join("\n  - ")
     ))
