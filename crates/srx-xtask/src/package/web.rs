@@ -11,6 +11,65 @@ use std::process::{Command, Stdio};
 pub const WEB_PAYLOAD_WARN_BYTES: usize = 1_572_864;
 pub const WEB_PAYLOAD_CAP_BYTES: usize = 2_097_152;
 
+/// Budget verdict returned by [`evaluate_web_payload_budget`] and [`verify_web_stage_bundle`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WebBudgetVerdict {
+    WithinTarget { gzip_bytes: usize },
+    WarnAboveTarget { gzip_bytes: usize },
+}
+
+/// Evaluates a measured gzip payload size against the `1.5 MiB` target and `2.0 MiB` hard cap.
+pub fn evaluate_web_payload_budget(gzip_bytes: usize) -> Result<WebBudgetVerdict, String> {
+    if gzip_bytes == 0 {
+        return Err("srx-web gzip payload must be non-empty.".to_owned());
+    }
+    if gzip_bytes > WEB_PAYLOAD_CAP_BYTES {
+        return Err(format!(
+            "srx-web gzip payload ({gzip_bytes} B) exceeds 2.0 MiB (2,097,152 B) hard cap."
+        ));
+    }
+    if gzip_bytes > WEB_PAYLOAD_WARN_BYTES {
+        return Ok(WebBudgetVerdict::WarnAboveTarget { gzip_bytes });
+    }
+    Ok(WebBudgetVerdict::WithinTarget { gzip_bytes })
+}
+
+/// Measures and validates a staged `srx-web` payload directory against the `W5` size budget.
+pub fn verify_web_stage_bundle(stage: &Path) -> Result<WebBudgetVerdict, String> {
+    let gzip_bytes = measure_gzip_payload(stage)?;
+    evaluate_web_payload_budget(gzip_bytes)
+}
+
+/// Rejects desktop GPU/C-parser tokens and requires an explicit Canvas2D/DOM software fallback marker.
+pub fn check_web_failover_markers(bundle_text: &str) -> Result<(), String> {
+    if bundle_text.trim().is_empty() {
+        return Err("srx-web bundle text must be non-empty.".to_owned());
+    }
+    let lower = bundle_text.to_ascii_lowercase();
+    for banned in ["wgpu", "naga", "vello", "tree_sitter_"] {
+        if lower.contains(banned) {
+            return Err(format!(
+                "srx-web bundle must not embed forbidden token '{banned}'."
+            ));
+        }
+    }
+    let has_failover = [
+        "canvas",
+        "getcontext(\"2d\")",
+        "getcontext('2d')",
+        "dom",
+        "fallback",
+    ]
+    .iter()
+    .any(|marker| lower.contains(marker));
+    if !has_failover {
+        return Err(
+            "srx-web bundle must declare an explicit Canvas2D/DOM failover marker.".to_owned(),
+        );
+    }
+    Ok(())
+}
+
 pub fn has_forbidden_web_deps(cargo_tree_output: &str) -> bool {
     cargo_tree_output.lines().any(|line| {
         let trimmed = line.trim();
@@ -155,15 +214,9 @@ pub fn package_web(
         copy_file(&index_src, &index_dst)?;
     }
 
-    let payload_bytes = measure_gzip_payload(&stage)?;
-    if payload_bytes > WEB_PAYLOAD_CAP_BYTES {
-        return Err(format!(
-            "srx-web gzip payload ({payload_bytes} B) exceeds 2.0 MiB (2,097,152 B) hard cap."
-        ));
-    }
-    if payload_bytes > WEB_PAYLOAD_WARN_BYTES {
+    if let WebBudgetVerdict::WarnAboveTarget { gzip_bytes } = verify_web_stage_bundle(&stage)? {
         eprintln!(
-            "WARNING: srx-web gzip payload ({payload_bytes} B) exceeds 1.5 MiB (1,572,864 B) target."
+            "WARNING: srx-web gzip payload ({gzip_bytes} B) exceeds 1.5 MiB (1,572,864 B) target."
         );
     }
 
@@ -194,7 +247,7 @@ pub fn package_web(
     Ok(())
 }
 
-fn measure_gzip_payload(stage: &Path) -> Result<usize, String> {
+pub fn measure_gzip_payload(stage: &Path) -> Result<usize, String> {
     let mut files = Vec::new();
     for entry in fs::read_dir(stage)
         .map_err(|e| format!("Cannot read {}: {e}", stage.display()))?
@@ -224,18 +277,28 @@ fn measure_gzip_payload(stage: &Path) -> Result<usize, String> {
         .stdout(Stdio::piped())
         .spawn()
         .map_err(|e| format!("Failed to start gzip: {e}"))?;
-    if let Some(mut stdin) = gzip.stdin.take() {
-        for path in &files {
+    let mut stdin = gzip
+        .stdin
+        .take()
+        .ok_or_else(|| "Failed to open gzip stdin pipe.".to_owned())?;
+    let files_for_writer = files;
+    let writer = std::thread::spawn(move || -> Result<(), String> {
+        for path in &files_for_writer {
             let bytes =
                 fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
             stdin
                 .write_all(&bytes)
                 .map_err(|e| format!("Failed writing to gzip stdin: {e}"))?;
         }
-    }
+        drop(stdin);
+        Ok(())
+    });
     let out = gzip
         .wait_with_output()
         .map_err(|e| format!("Failed waiting for gzip: {e}"))?;
+    writer
+        .join()
+        .map_err(|_| "gzip writer thread panicked.".to_owned())??;
     if !out.status.success() {
         return Err("gzip failed while measuring srx-web payload.".to_owned());
     }
