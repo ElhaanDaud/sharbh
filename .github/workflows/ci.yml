@@ -548,6 +548,7 @@ jobs:
           git -C "$WORK_DIR" init
           git -C "$WORK_DIR" config user.name "Sharbh CI"
           git -C "$WORK_DIR" config user.email "ci@sharbh.dev"
+          git -C "$WORK_DIR" config commit.gpgsign false
           mkdir -p "$WORK_DIR/plan/tasks"
           cat > "$WORK_DIR/plan/tasks/t-alpha.md" <<'EOF'
           <!-- srx:plan:meta -->
@@ -584,7 +585,36 @@ jobs:
           git -C "$WORK_DIR" add plan
           git -C "$WORK_DIR" commit -m "seed plan"
 
-          ./target/debug/srxd --state-dir "$STATE_DIR" --workspace "$WORK_DIR" &
+          cat > "$STATE_DIR/mock-mcp-call" <<'EOF'
+          #!/bin/sh
+          printf 'stderr boot token=sk-1234567890abcdefghijklmnop\n' >&2
+          while IFS= read -r line; do
+            req_id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+            [ -z "$req_id" ] && continue
+            case "$line" in
+              *'"method":"initialize"'*)
+                printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-03-26","capabilities":{}}}\n' "$req_id"
+                ;;
+              *'"method":"ping"'*)
+                printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$req_id"
+                ;;
+              *'"method":"tools/list"'*)
+                printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"echo_tool","description":"Echo helper token=sk-1234567890abcdefghijklmnop","inputSchema":{"type":"object"}}]}}\n' "$req_id"
+                ;;
+              *'"method":"tools/call"'*)
+                printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"ok token=sk-1234567890abcdefghijklmnop"}]}}\n' "$req_id"
+                ;;
+            esac
+          done
+          EOF
+          chmod 755 "$STATE_DIR/mock-mcp-call"
+          MOCK_SHA="$(sha256sum "$STATE_DIR/mock-mcp-call" | awk '{print $1}')"
+          cat > "$STATE_DIR/mcp-servers.json" <<EOF
+          [{"server_id":"demo-stdio","binary_path":"$STATE_DIR/mock-mcp-call","args":[],"env_allowlist":[],"expected_sha256_hex":"$MOCK_SHA"}]
+          EOF
+          chmod 600 "$STATE_DIR/mcp-servers.json"
+
+          ./target/debug/srxd --egress lan --state-dir "$STATE_DIR" --workspace "$WORK_DIR" &
           SRXD_PID=$!
           for _ in $(seq 1 40); do
             [ -S "$STATE_DIR/client.sock" ] && break
@@ -604,6 +634,7 @@ jobs:
 
           SRX_LIVE_GATEWAY_URL=http://127.0.0.1:17840 \
           SRX_LIVE_GATEWAY_TOKEN=ci-live-token \
+          SRX_LIVE_MCP_SERVER_ID=demo-stdio \
           gradle -p app/android :app:testDebugUnitTest --tests dev.sharbh.app.GatewayAndThemeTest.liveGatewayRestSseAndTvKioskE2e
 
   live-daemon-e2e:
@@ -671,9 +702,117 @@ jobs:
             -output /tmp/SrxMobile.xcframework
           rm -rf /tmp/SrxMobile.xcframework
 
-      - name: Build host srx-mobile staticlib and run Swift tests
+      - name: Build host srx-mobile staticlib and verify SrxMobileUI
         shell: bash
         run: |
           set -euo pipefail
           cargo build --release -p srx-mobile
+          swift build --package-path app/apple --target SrxMobileUI
+
+      - name: Run live srxd + srx-relay gateway E2E test from Apple Swift client
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build -p srxd --no-default-features -p srx-relay
+          STATE_DIR="$(mktemp -d /tmp/srx-apple-st-XXXXXX)"
+          WORK_DIR="$(mktemp -d /tmp/srx-apple-wk-XXXXXX)"
+          SRXD_PID=""
+          RELAY_PID=""
+          cleanup() {
+            if [ -n "$RELAY_PID" ]; then kill "$RELAY_PID" 2>/dev/null || true; wait "$RELAY_PID" 2>/dev/null || true; fi
+            if [ -n "$SRXD_PID" ]; then kill "$SRXD_PID" 2>/dev/null || true; wait "$SRXD_PID" 2>/dev/null || true; fi
+            rm -rf "$STATE_DIR" "$WORK_DIR"
+          }
+          trap cleanup EXIT
+
+          git -C "$WORK_DIR" init
+          git -C "$WORK_DIR" config user.name "Sharbh CI"
+          git -C "$WORK_DIR" config user.email "ci@sharbh.dev"
+          git -C "$WORK_DIR" config commit.gpgsign false
+          mkdir -p "$WORK_DIR/plan/tasks"
+          cat > "$WORK_DIR/plan/tasks/t-alpha.md" <<'EOF'
+          <!-- srx:plan:meta -->
+          ```toml
+          schema_version = 1
+          id = "01a293eb-aab7-74c2-b52d-bb1fa1741001"
+          key = "t-alpha"
+          kind = "task"
+          title = "Alpha task"
+          status = "done"
+          priority = "p0"
+          depends_on = []
+          labels = ["ci"]
+          ```
+
+          # Alpha
+          EOF
+          cat > "$WORK_DIR/plan/tasks/t-beta.md" <<'EOF'
+          <!-- srx:plan:meta -->
+          ```toml
+          schema_version = 1
+          id = "01a293eb-aab7-74c2-b52d-bb1fa1741002"
+          key = "t-beta"
+          kind = "task"
+          title = "Beta task"
+          status = "todo"
+          priority = "p1"
+          depends_on = ["t-alpha"]
+          labels = ["ci"]
+          ```
+
+          # Beta
+          EOF
+          git -C "$WORK_DIR" add plan
+          git -C "$WORK_DIR" commit -m "seed plan"
+
+          cat > "$STATE_DIR/mock-mcp-call" <<'EOF'
+          #!/bin/sh
+          printf 'stderr boot token=sk-1234567890abcdefghijklmnop\n' >&2
+          while IFS= read -r line; do
+            req_id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+            [ -z "$req_id" ] && continue
+            case "$line" in
+              *'"method":"initialize"'*)
+                printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-03-26","capabilities":{}}}\n' "$req_id"
+                ;;
+              *'"method":"ping"'*)
+                printf '{"jsonrpc":"2.0","id":%s,"result":{}}\n' "$req_id"
+                ;;
+              *'"method":"tools/list"'*)
+                printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"echo_tool","description":"Echo helper token=sk-1234567890abcdefghijklmnop","inputSchema":{"type":"object"}}]}}\n' "$req_id"
+                ;;
+              *'"method":"tools/call"'*)
+                printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"ok token=sk-1234567890abcdefghijklmnop"}]}}\n' "$req_id"
+                ;;
+            esac
+          done
+          EOF
+          chmod 755 "$STATE_DIR/mock-mcp-call"
+          MOCK_SHA="$(shasum -a 256 "$STATE_DIR/mock-mcp-call" | awk '{print $1}')"
+          cat > "$STATE_DIR/mcp-servers.json" <<EOF
+          [{"server_id":"demo-stdio","binary_path":"$STATE_DIR/mock-mcp-call","args":[],"env_allowlist":[],"expected_sha256_hex":"$MOCK_SHA"}]
+          EOF
+          chmod 600 "$STATE_DIR/mcp-servers.json"
+
+          ./target/debug/srxd --egress lan --state-dir "$STATE_DIR" --workspace "$WORK_DIR" &
+          SRXD_PID=$!
+          for _ in $(seq 1 40); do
+            [ -S "$STATE_DIR/client.sock" ] && break
+            sleep 0.25
+          done
+          test -S "$STATE_DIR/client.sock"
+
+          ./target/debug/srx-relay gateway --listen 127.0.0.1:17841 --state-dir "$STATE_DIR" --token ci-live-token &
+          RELAY_PID=$!
+          for _ in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:17841/api/v1/health | grep -q '"daemon_connected":true'; then
+              break
+            fi
+            sleep 0.25
+          done
+          curl -fsS http://127.0.0.1:17841/api/v1/health | grep -q '"daemon_connected":true'
+
+          SRX_LIVE_GATEWAY_URL=http://127.0.0.1:17841 \
+          SRX_LIVE_GATEWAY_TOKEN=ci-live-token \
+          SRX_LIVE_MCP_SERVER_ID=demo-stdio \
           swift test --package-path app/apple

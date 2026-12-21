@@ -477,5 +477,82 @@ final class SrxMobileKitTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
         }
+
+        // Worktree lifecycle + kiosk read-only diff.
+        let wt = try await client.createWorktree(slug: "apple-e2e")
+        XCTAssertFalse(wt.id.isEmpty)
+        XCTAssertEqual(wt.slug, "apple-e2e")
+        let wtMoved = try await client.updateWorktreeCard(id: wt.id, cardState: "in-progress")
+        XCTAssertEqual(wtMoved.cardState, "in-progress")
+        let wtDiff = try await kiosk.worktreeDiff(id: wt.id)
+        XCTAssertEqual(wtDiff.worktreeId, wt.id)
+        try await client.removeWorktree(id: wt.id, force: true)
+
+        // Run + Gate lifecycle.
+        let run = try await client.createRun(name: "apple-ci-run")
+        XCTAssertFalse(run.id.isEmpty)
+        let gate = try await client.createGate(runId: run.id, question: "Ship Apple build?", options: ["approve", "reject"])
+        XCTAssertEqual(gate.status, "open")
+        let openGates = try await client.listGates(runId: run.id)
+        XCTAssertTrue(openGates.contains(where: { $0.id == gate.id }))
+        _ = try await client.resolveGate(gateId: gate.id, decision: "approve")
+        let stoppedRun = try await client.updateRun(runId: run.id, status: "stopped")
+        XCTAssertEqual(stoppedRun.status, "stopped")
+
+        // PTY session lifecycle.
+        let ses = try await client.spawnSession(program: "/bin/sh")
+        XCTAssertFalse(ses.sessionId.isEmpty)
+        try await client.writeSession(sessionId: ses.sessionId, dataUtf8: "echo apple-pty-ok\n")
+        try await client.killSession(sessionId: ses.sessionId)
+
+        // Pair lifecycle.
+        let pair = try await client.createPair(surface: "tv", ttlSecs: 120)
+        XCTAssertFalse(pair.id.isEmpty)
+        XCTAssertFalse(pair.revoked)
+        let pairs = try await client.listPairs()
+        XCTAssertTrue(pairs.contains(where: { $0.id == pair.id }))
+        try await client.revokePair(deviceId: pair.id)
+
+        // MCP lifecycle when seeded by CI.
+        let mcpServerId = env["SRX_LIVE_MCP_SERVER_ID"] ?? ""
+        if !mcpServerId.isEmpty {
+            let probe = try await client.probeMcp(serverId: mcpServerId)
+            XCTAssertTrue(probe.ok)
+            XCTAssertGreaterThanOrEqual(probe.healthyCount, 1)
+            let status = try await kiosk.mcpStatus()
+            XCTAssertGreaterThanOrEqual(status.healthyCount, 1)
+            let grant = try await client.grantMcpTool(
+                sessionId: "apple-e2e",
+                serverId: mcpServerId,
+                toolName: "echo_tool",
+                maxRisk: 0,
+                ttlSecs: 120
+            )
+            XCTAssertEqual(grant.toolName, "echo_tool")
+            let grants = try await kiosk.listMcpGrants(sessionId: "apple-e2e")
+            XCTAssertEqual(grants.grants.count, 1)
+            let call = try await client.callMcpTool(
+                sessionId: "apple-e2e",
+                serverId: mcpServerId,
+                toolName: "echo_tool",
+                argumentsJson: #"{"msg":"ping"}"#
+            )
+            XCTAssertTrue(call.ok)
+            XCTAssertGreaterThanOrEqual(call.redactedSecrets, 1)
+            XCTAssertFalse(call.resultJson.contains("sk-1234567890abcdefghijklmnop"))
+            let revoked = try await client.revokeMcpTool(
+                sessionId: "apple-e2e",
+                serverId: mcpServerId,
+                toolName: "echo_tool"
+            )
+            XCTAssertEqual(revoked.revokedCount, 1)
+            XCTAssertEqual(revoked.remainingGrants, 0)
+            do {
+                _ = try await kiosk.probeMcp()
+                XCTFail("Expected readOnlyTvKiosk error")
+            } catch {
+                XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+            }
+        }
     }
 }

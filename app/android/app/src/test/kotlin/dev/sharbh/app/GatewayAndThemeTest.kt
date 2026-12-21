@@ -383,6 +383,60 @@ class GatewayAndThemeTest {
             assertThrows(IllegalStateException::class.java) {
                 kiosk.createPlanTask("t-kiosk-denied", "Denied")
             }
+
+            // Worktree lifecycle + kiosk read-only diff.
+            val wt = client.createWorktree("android-e2e")
+            assertTrue(wt.id.isNotEmpty())
+            assertEquals("android-e2e", wt.slug)
+            val wtMoved = client.updateWorktreeCard(wt.id, "in-progress")
+            assertEquals("in-progress", wtMoved.cardState)
+            val wtDiff = kiosk.worktreeDiff(wt.id)
+            assertEquals(wt.id, wtDiff.worktreeId)
+            client.removeWorktree(wt.id, force = true)
+
+            // Run + Gate lifecycle.
+            val run = client.createRun("android-ci-run")
+            assertTrue(run.id.isNotEmpty())
+            val gate = client.createGate(run.id, "Ship mobile build?", listOf("approve", "reject"))
+            assertEquals("open", gate.status)
+            val openGates = client.listGates(run.id)
+            assertTrue(openGates.any { it.id == gate.id })
+            client.resolveGate(gate.id, "approve")
+            val stoppedRun = client.updateRun(run.id, "stopped")
+            assertEquals("stopped", stoppedRun.status)
+
+            // PTY session lifecycle.
+            val ses = client.spawnSession(program = "/bin/sh")
+            assertTrue(ses.sessionId.isNotEmpty())
+            client.writeSession(ses.sessionId, "echo android-pty-ok\n")
+            client.killSession(ses.sessionId)
+
+            // Pair lifecycle.
+            val pair = client.createPair("tv", ttlSecs = 120)
+            assertTrue(pair.id.isNotEmpty() && !pair.revoked)
+            assertTrue(client.listPairs().any { it.id == pair.id })
+            client.revokePair(pair.id)
+
+            // MCP lifecycle when seeded by CI.
+            val mcpServerId = System.getenv("SRX_LIVE_MCP_SERVER_ID").orEmpty()
+            if (mcpServerId.isNotEmpty()) {
+                val probe = client.probeMcp(mcpServerId)
+                assertTrue(probe.ok && probe.healthyCount >= 1)
+                val status = kiosk.mcpStatus()
+                assertTrue(status.healthyCount >= 1)
+                val grant = client.grantMcpTool("android-e2e", mcpServerId, "echo_tool", maxRisk = 0, ttlSecs = 120)
+                assertEquals("echo_tool", grant.toolName)
+                val grants = kiosk.listMcpGrants(sessionId = "android-e2e")
+                assertEquals(1, grants.grants.size)
+                val call = client.callMcpTool("android-e2e", mcpServerId, "echo_tool", """{"msg":"ping"}""")
+                assertTrue(call.ok)
+                assertTrue(call.redactedSecrets >= 1)
+                assertFalse(call.resultJson.contains("sk-1234567890abcdefghijklmnop"))
+                val revoked = client.revokeMcpTool("android-e2e", mcpServerId, "echo_tool")
+                assertEquals(1, revoked.revokedCount)
+                assertEquals(0, revoked.remainingGrants)
+                assertThrows(IllegalStateException::class.java) { kiosk.probeMcp() }
+            }
         } finally {
             sseCall.cancel()
             sseThread.join(2_000)
