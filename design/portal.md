@@ -265,8 +265,8 @@ Each surface owns disjoint routes and distinct `<link rel="canonical">` URLs. Al
 
 1. **Zero shared state:** `sarvex.github.io/sharbh` and `sharbh.dev` share zero cookies, Web Storage, `ServiceWorker`, or `rpId` with `app.sharbh.dev`, and block `/r/` routes.
 2. **Hosting reality:** `app.sharbh.dev` runs on an HTTP/3-capable container/VPS edge (`srx web serve` via `cargo xtask package --target web` (`crates/srx-xtask/src/package/web.rs`)) — never GitHub Pages or static Cloudflare Pages. High-assurance and `Airgap-Local` operators run loopback `srx web serve` (`127.0.0.1`) rather than trusting a hosted origin.
-3. **Document vs. Worker CSP split (planned addition to `specs/surfaces.md`):** Top-level `index.html` locks `connect-src 'self'`; only the Dedicated Worker HTTP response header grants `connect-src` scoped to user-confirmed relay URLs (or pinned `relay_urls` in self-hosted `srx web serve`). Camera access (`camera=(self)`) calls `MediaStreamTrack.stop()` immediately after QR decode or modal close.
-4. **Pairing and `/r/<slug>` security (planned addition to `specs/surfaces.md` and `specs/collab.md`):** `PairingTicket` enforces `INV-SURF-07` (`<= 120 s` single-use TTL, rate limits, SAS confirmation), `Noise IK/XX` inner E2EE (`MLS` reserved for multi-peer rooms), best-effort memory wipe on clean logout (relying on short TTL and OS reclaim on crash), and explicit `/r/<slug>` TTL, rate limits, `SRX-WEB-E01..E05`, and `srx-relay` DoS/egress caps.
+3. **Document vs. Worker CSP split ([specs/surfaces.md](../specs/surfaces.md#68-origin-isolated-srx-web-appsharbhdev-v030)):** Top-level `index.html` locks `connect-src 'self'`; only the Dedicated Worker HTTP response header grants `connect-src` scoped to user-confirmed relay URLs (or pinned `relay_urls` in self-hosted `srx web serve`). Camera access (`camera=(self)`) calls `MediaStreamTrack.stop()` immediately after QR decode or modal close.
+4. **Pairing and `/r/<slug>` security ([specs/surfaces.md](../specs/surfaces.md#68-origin-isolated-srx-web-appsharbhdev-v030) and [specs/collab.md](../specs/collab.md#65-ephemeral-web-peer-links-and-relay-dos-bounds-v030)):** `PairingTicket` enforces `INV-SURF-07` (`<= 120 s` single-use TTL, rate limits, SAS confirmation), `Noise IK/XX` inner E2EE (`MLS` reserved for multi-peer rooms), best-effort memory wipe on clean logout (relying on short TTL and OS reclaim on crash), and explicit `/r/<slug>` TTL, rate limits, `SRX-WEB-E01..E05`, and `srx-relay` DoS/egress caps.
 5. **Pre-`v0.3.0` UI honesty:** Neither static site renders an `app.sharbh.dev` login CTA until `v0.3.0` ships.
 
 ---
@@ -502,8 +502,8 @@ Existing repository files use relative Markdown links; new files use exact repos
 
 #### Phase 3: Origin-Isolated Web Workspace (`v0.3.0` — `app.sharbh.dev`)
 
-##### 22. Owning Specs ([design/renderer.md](./renderer.md), [specs/surfaces.md](../specs/surfaces.md), [specs/collab.md](../specs/collab.md)) (Modify at `v0.3.0`)
-* Add the Document vs. Worker CSP split, `MediaStreamTrack.stop()` teardown, `SRX-WEB-E01..E05`, `/r/<slug>` TTL and rate limits, and `srx-relay` DoS/egress bounds to their owning specs.
+##### 22. Owning Specs ([design/renderer.md](./renderer.md), [specs/surfaces.md](../specs/surfaces.md), [specs/collab.md](../specs/collab.md)) (Spec complete; runtime gated on `v0.3.0`)
+* Normative Document vs. Worker CSP split, `MediaStreamTrack.stop()` teardown, `SRX-WEB-E01..E05`, `/r/<slug>` TTL and rate limits, and `srx-relay` DoS/egress bounds are recorded in [specs/surfaces.md](../specs/surfaces.md#68-origin-isolated-srx-web-appsharbhdev-v030) and [specs/collab.md](../specs/collab.md#65-ephemeral-web-peer-links-and-relay-dos-bounds-v030).
 * Enable the `app.sharbh.dev` link in `crates/srx-site/src/routes.rs` once `v0.3.0` ships (`cargo xtask package --target web` (`crates/srx-xtask/src/package/web.rs`) already enforces the `<= 2.0 MiB` gzip cap).
 
 ---

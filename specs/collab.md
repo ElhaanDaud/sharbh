@@ -932,3 +932,20 @@ pub trait RelayPushTransport: Send + Sync {
 | `RLY-02` | `srx-relay` | Stall one SSE client during a `10 MiB` event stream | Disconnects the slow client at byte cap; healthy clients stay responsive. |
 | `RLY-03` | `srx-relay` | Approve prompt on desktop while phone holds active alert | Sends signed `PushEventKind::Clear`; phone dismisses alert without plaintext exposure. |
 | `RLY-04` | `srx-relay` | Attempt inline notification approve on `Non-Reversible` prompt | Rejects with `InlineApprovalForbidden`; demands app-open biometric proof. |
+
+### 6.5 Ephemeral Web Peer Links and Relay DoS Bounds (`v0.3.0`)
+
+`srx-relay` mediates short-lived peer-link handshakes for origin-isolated `srx-web` (`app.sharbh.dev`) without reading plaintext payloads. Static sites (`sharbh.dev` and `sarvex.github.io/sharbh/`) reject `/r/` routes.
+
+* **Opaque `/r/<slug>` contract:** Generate `>= 128`-bit `base32url` slugs with `<= 120 s` single-use TTL (`INV-SURF-07`). Exclude workspace names, hostnames, and bearer tokens from URLs, DNS, and TLS SNI. Invalidate each slug on first claim or expiry (`SRX-WEB-E02`).
+* **Inner E2EE scope:** Negotiate `Noise IK/XX` directly between `srx-web` and `srxd` with `SAS` visual confirmation inside the blind `srx-relay` tunnel. Reserve `MLS` (`mls-rs`) for multi-peer `v0.4.0` rooms.
+* **DoS and egress caps:**
+  * Per-IP `/r/<slug>` claim rate limit: `<= 10 req/min` (burst `5`).
+  * TLS handshake limits: `ClientHello <= 4 KiB` and `<= 2 s` timeout (`CLB-05`).
+  * Active tunnel cap: `<= 16` concurrent tunnels per verified `NodeID`.
+  * Per-tunnel flow limits: `10 MiB/s` default throughput cap and `128 MiB` maximum unacked queue.
+  * Egress closure: zero open-relay forwarding and zero arbitrary DNS dialing.
+
+| ID | Component | Test / Fault Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `RLY-05` | `srx-relay` | Replay claimed `/r/<slug>`, claim expired `121 s` slug, exceed `10 req/min`, open `17th` tunnel for one `NodeID`, and dial unpinned host | Rejects replay, expiry (`SRX-WEB-E02`), flood, excess tunnel, and unpinned destination before forward. |

@@ -1311,3 +1311,28 @@ pub trait ComputerControl: Send + Sync {
 * **IPC-only slash dispatch:** `srx`, `srx-tui`, `srx-kit`, and `srx-ui` never depend on `srx-agent`. Parse slash commands in `srx-proto` and `srx-kit` and send IPC requests to `srxd`.
 * **`PlanProposalBatch` review UX (`v0.1.0`):** Present `apply all`, `select` or `edit`, and `discard` with `tainted_sources`, expanded alias text, and `DeclassificationReceipt` confirmation. Interactive `select` or `edit` re-runs `PlanEngine::validate_graph`, `SecretMatcher`, and computes a fresh `bundle_blake3`.
 * **Live DAG and council panes (`v0.2.0`):** Subscribe strictly to push `ProviderRelay` (`OSC 7501`, `AdeSpanEvent`, `K-INV-16`) with zero SQLite polling.
+
+### 6.8 Origin-Isolated `srx-web` (`app.sharbh.dev`, `v0.3.0`)
+
+`srx-web` runs on its own origin (`https://app.sharbh.dev/` or loopback `http://127.0.0.1` via `srx web serve`). Static surfaces (`sharbh.dev` and `sarvex.github.io/sharbh/`) share zero cookies, Web Storage, `ServiceWorker`, or `rpId` with `app.sharbh.dev`, and reject `/r/` routes.
+
+* **Document vs. Worker CSP split:** Top-level `index.html` sends:
+  * `Cross-Origin-Opener-Policy: same-origin`
+  * `Cross-Origin-Embedder-Policy: require-corp`
+  * `X-Frame-Options: DENY`
+  * `Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`
+  * Only the Dedicated Worker HTTP response header grants `connect-src` scoped to user-confirmed relay URLs (or operator-pinned `relay_urls` in self-hosted `srx web serve`).
+* **QR camera teardown (`camera=(self)`):** Request camera access only after explicit user click. Call `MediaStreamTrack.stop()` immediately after QR decode, pairing error, or modal close.
+* **Pairing, inner E2EE, and logout cleanup (`INV-SURF-06`, `INV-SURF-07`):** `PairingTicket` enforces `<= 120 s` single-use TTL, per-IP and per-session rate limits, `SAS` visual confirmation, and `Noise IK/XX` inner E2EE inside the blind relay tunnel. `MLS` remains reserved for multi-peer `v0.4.0` rooms. Clean logout zeroizes Worker keys (`ZeroizeOnDrop`) and terminates the Worker; crash recovery relies on short TTL and OS memory reclaim.
+
+| Error Code | Variant | Trigger | Required Fail-Closed Action |
+| :--- | :--- | :--- | :--- |
+| `SRX-WEB-E01` | `OriginIsolationMissing` | Browser lacks `crossOriginIsolated` (`COOP`/`COEP`) or `WebCrypto`. | Abort session init and display loopback `srx-tui` / `srx-ui` fallback. |
+| `SRX-WEB-E02` | `PairingTicketRejected` | Ticket or `/r/<slug>` is expired (`> 120 s`), replayed, rate-limited, or malformed. | Reject claim with zero session creation and log security event. |
+| `SRX-WEB-E03` | `RelayConnectBlocked` | Relay URL violates Worker `connect-src` allowlist or `AirgapLocal` closure. | Refuse socket dial and keep local state unchanged. |
+| `SRX-WEB-E04` | `InnerE2eeHandshakeFailed` | `Noise IK/XX` handshake or `SAS` confirmation fails. | Close stream, drop ephemeral keys, and prompt new pairing ticket. |
+| `SRX-WEB-E05` | `CameraAccessAborted` | Camera permission is denied or stream initialization fails. | Stop all `MediaStreamTrack` handles and show manual paste input. |
+
+| Verification ID | Crate | Fault / Test Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `VER-SURF-67` | `srx-web`, `srx-relay` | Probe Document vs. Worker CSP headers, abort QR modal mid-scan, inject `SRX-WEB-E01..E05`, and check cross-origin storage isolation. | Top-level `index.html` locks `connect-src 'self'`; Worker scopes `connect-src` to pinned relays; `MediaStreamTrack.stop()` fires immediately; zero shared cookies or storage with `sharbh.dev`. |
