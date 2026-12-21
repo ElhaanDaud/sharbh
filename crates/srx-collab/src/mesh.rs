@@ -1,0 +1,437 @@
+//! WAN 12-byte frame codec, `MeshTransport`, blind mailboxes, `/teleport` manifests,
+//! and WebRTC SDP glare resolution (`FF-105`, `CLB-07`, `CLB-08`, `CLB-10`).
+
+use crate::{
+    AvRoomTransport, CollabError, EgressTier, MailboxEntry, MeshTransport, PeerIdentity,
+    TransferManifest, TransportPath, decode_sshsig_armor, encode_sshsig_armor, hex_encode,
+};
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
+
+/// Little-endian 2-byte magic header (`"SR"`, `specs/collab.md` §3.3).
+pub const WAN_FRAME_MAGIC: u16 = 0x5352;
+/// WAN wire protocol major version.
+pub const WAN_PROTO_MAJOR: u8 = 1;
+/// WAN wire protocol minor version.
+pub const WAN_PROTO_MINOR: u8 = 0;
+/// Fixed binary header size (`12` bytes).
+pub const WAN_HEADER_LEN: usize = 12;
+/// Maximum frame payload size (`512 KiB`, `CLB-10`).
+pub const MAX_WAN_FRAME_BYTES: usize = 512 * 1024;
+/// Default offline mailbox retention (`14` days in UTC nanoseconds).
+pub const DEFAULT_MAILBOX_TTL_NS: i64 = 14 * 86_400 * 1_000_000_000;
+/// Default `/teleport` / `/handoff` manifest lifetime (`60 s` in UTC nanoseconds).
+pub const DEFAULT_TRANSFER_TTL_NS: i64 = 60 * 1_000_000_000;
+
+const TRANSFER_SIGN_DOMAIN: &[u8] = b"SRX-TRANSFER-V1\0";
+const SDP_SIGN_DOMAIN: &[u8] = b"srx-sdp-v1\0";
+
+/// Framed binary WAN packet (`magic: u16, major: u8, minor: u8, channel: u16, flags: u16, len: u32`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WanFrame {
+    pub channel: u16,
+    pub flags: u16,
+    pub payload: Vec<u8>,
+}
+
+impl WanFrame {
+    /// Encodes `self` into the canonical 12-byte little-endian header plus payload.
+    pub fn encode(&self) -> Result<Vec<u8>, CollabError> {
+        if self.payload.len() > MAX_WAN_FRAME_BYTES {
+            return Err(CollabError::CrdtRssBudgetExceeded {
+                rss_bytes: self.payload.len(),
+                limit_bytes: MAX_WAN_FRAME_BYTES,
+            });
+        }
+        let mut out = Vec::with_capacity(WAN_HEADER_LEN + self.payload.len());
+        out.extend_from_slice(&WAN_FRAME_MAGIC.to_le_bytes());
+        out.push(WAN_PROTO_MAJOR);
+        out.push(WAN_PROTO_MINOR);
+        out.extend_from_slice(&self.channel.to_le_bytes());
+        out.extend_from_slice(&self.flags.to_le_bytes());
+        out.extend_from_slice(&(self.payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(&self.payload);
+        Ok(out)
+    }
+
+    /// Decodes a framed packet safely with zero panics (`CLB-10`).
+    pub fn decode(bytes: &[u8]) -> Result<Self, CollabError> {
+        if bytes.len() < WAN_HEADER_LEN {
+            return Err(CollabError::Transport(
+                "truncated WAN frame header".to_owned(),
+            ));
+        }
+        let magic = u16::from_le_bytes([bytes[0], bytes[1]]);
+        if magic != WAN_FRAME_MAGIC {
+            return Err(CollabError::Transport(format!(
+                "invalid WAN frame magic 0x{magic:04x}"
+            )));
+        }
+        let major = bytes[2];
+        if major != WAN_PROTO_MAJOR {
+            return Err(CollabError::Transport(format!(
+                "unsupported WAN proto major {major}"
+            )));
+        }
+        let channel = u16::from_le_bytes([bytes[4], bytes[5]]);
+        let flags = u16::from_le_bytes([bytes[6], bytes[7]]);
+        let len = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize;
+        if len > MAX_WAN_FRAME_BYTES {
+            return Err(CollabError::CrdtRssBudgetExceeded {
+                rss_bytes: len,
+                limit_bytes: MAX_WAN_FRAME_BYTES,
+            });
+        }
+        let expected = WAN_HEADER_LEN.saturating_add(len);
+        if bytes.len() != expected {
+            return Err(CollabError::Transport(format!(
+                "WAN frame length mismatch: got {}, expected {expected}",
+                bytes.len()
+            )));
+        }
+        Ok(Self {
+            channel,
+            flags,
+            payload: bytes[WAN_HEADER_LEN..].to_vec(),
+        })
+    }
+}
+
+/// Validates outbound proxy URLs, allowing only `http://`, `https://`, and `socks5://`.
+pub fn validate_proxy_url(url: &str) -> Result<(), CollabError> {
+    let trimmed = url.trim();
+    let Some((scheme, rest)) = trimmed.split_once("://") else {
+        return Err(CollabError::ProxySchemeRejected {
+            scheme: trimmed.to_owned(),
+        });
+    };
+    let lower = scheme.to_ascii_lowercase();
+    if !matches!(lower.as_str(), "http" | "https" | "socks5") {
+        return Err(CollabError::ProxySchemeRejected { scheme: lower });
+    }
+    if rest.trim().is_empty() || trimmed.chars().any(char::is_control) {
+        return Err(CollabError::ProxySchemeRejected { scheme: lower });
+    }
+    Ok(())
+}
+
+fn transfer_signing_bytes(m: &TransferManifest) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(128);
+    buf.extend_from_slice(TRANSFER_SIGN_DOMAIN);
+    buf.extend_from_slice(&m.session_id.0);
+    buf.push(m.source_surface as u8);
+    buf.push(m.target_surface as u8);
+    buf.extend_from_slice(&m.change_id.0);
+    buf.extend_from_slice(&(m.crdt_version_hex.len() as u64).to_le_bytes());
+    buf.extend_from_slice(m.crdt_version_hex.as_bytes());
+    buf.extend_from_slice(&m.pty_last_seq_id.to_le_bytes());
+    buf.push(m.direction as u8);
+    buf.extend_from_slice(&m.issued_ns.to_le_bytes());
+    buf.extend_from_slice(&m.expires_ns.to_le_bytes());
+    buf
+}
+
+/// Signs a `/teleport` or `/handoff` [`TransferManifest`] with Ed25519 `SSHSIG`.
+pub fn sign_transfer_manifest(
+    signing_key: &SigningKey,
+    mut manifest: TransferManifest,
+) -> TransferManifest {
+    let sig = signing_key.sign(&transfer_signing_bytes(&manifest));
+    manifest.sshsig_armor = encode_sshsig_armor(&sig.to_bytes());
+    manifest
+}
+
+/// Verifies revocation, expiry, and `SSHSIG` armor on a [`TransferManifest`] (`CLB-08`).
+pub fn verify_transfer_manifest(
+    manifest: &TransferManifest,
+    peer: &PeerIdentity,
+    now_ns: i64,
+) -> Result<(), CollabError> {
+    if peer.revoked {
+        return Err(CollabError::PeerRevoked {
+            node_id_hex: hex_encode(&peer.node_id),
+        });
+    }
+    if now_ns > manifest.expires_ns || manifest.expires_ns < manifest.issued_ns {
+        return Err(CollabError::ManifestExpired);
+    }
+    let sid_hex = hex_encode(&manifest.session_id.0);
+    let vk =
+        VerifyingKey::from_bytes(&peer.node_id).map_err(|_| CollabError::SignatureInvalid {
+            op_id_hex: sid_hex.clone(),
+        })?;
+    let sig_bytes = decode_sshsig_armor(&manifest.sshsig_armor, &sid_hex)?;
+    let sig = Signature::from_bytes(&sig_bytes);
+    vk.verify(&transfer_signing_bytes(manifest), &sig)
+        .map_err(|_| CollabError::SignatureInvalid { op_id_hex: sid_hex })
+}
+
+/// Deterministic in-memory mesh transport implementing blind mailboxes and `/teleport`.
+#[derive(Default)]
+pub struct LocalMeshTransport {
+    mailboxes: Mutex<BTreeMap<[u8; 32], Vec<MailboxEntry>>>,
+    seen_entries: Mutex<BTreeSet<([u8; 32], u64, u64)>>,
+    sent_frames: Mutex<Vec<([u8; 32], Vec<u8>)>>,
+    transfers: Mutex<Vec<TransferManifest>>,
+}
+
+impl LocalMeshTransport {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Prunes expired mailbox entries strictly older than `now_ns`.
+    pub fn prune_expired_mailboxes(&self, now_ns: i64) -> Result<usize, CollabError> {
+        let mut boxes = self
+            .mailboxes
+            .lock()
+            .map_err(|_| CollabError::Storage("mailbox mutex poisoned".to_owned()))?;
+        let mut removed = 0usize;
+        for list in boxes.values_mut() {
+            let before = list.len();
+            list.retain(|e| e.expires_ns >= now_ns);
+            removed += before - list.len();
+        }
+        Ok(removed)
+    }
+
+    pub fn sent_frame_count(&self) -> Result<usize, CollabError> {
+        Ok(self
+            .sent_frames
+            .lock()
+            .map_err(|_| CollabError::Storage("sent_frames mutex poisoned".to_owned()))?
+            .len())
+    }
+}
+
+impl MeshTransport for LocalMeshTransport {
+    fn connect(&self, peer: &PeerIdentity, tier: EgressTier) -> Result<TransportPath, CollabError> {
+        if peer.revoked {
+            return Err(CollabError::PeerRevoked {
+                node_id_hex: hex_encode(&peer.node_id),
+            });
+        }
+        Ok(match tier {
+            EgressTier::AirgapLocal => TransportPath::QueuedOffline,
+            EgressTier::LanVpnMesh => TransportPath::DirectQuic,
+            EgressTier::InternetRelay => TransportPath::SelfHostedIrohRelay,
+        })
+    }
+
+    fn send_frame(
+        &self,
+        peer: &PeerIdentity,
+        channel: u16,
+        bytes: &[u8],
+    ) -> Result<(), CollabError> {
+        if peer.revoked {
+            return Err(CollabError::PeerRevoked {
+                node_id_hex: hex_encode(&peer.node_id),
+            });
+        }
+        let frame = WanFrame {
+            channel,
+            flags: 0,
+            payload: bytes.to_vec(),
+        };
+        let encoded = frame.encode()?;
+        self.sent_frames
+            .lock()
+            .map_err(|_| CollabError::Storage("sent_frames mutex poisoned".to_owned()))?
+            .push((peer.node_id, encoded));
+        Ok(())
+    }
+
+    fn enqueue_mailbox(&self, entry: &MailboxEntry, tier: EgressTier) -> Result<(), CollabError> {
+        if tier == EgressTier::AirgapLocal {
+            return Err(CollabError::RelayDeniedByEgress { tier });
+        }
+        let dedup_key = (entry.sender_node_id, entry.epoch, entry.seq);
+        let mut seen = self
+            .seen_entries
+            .lock()
+            .map_err(|_| CollabError::Storage("seen_entries mutex poisoned".to_owned()))?;
+        if !seen.insert(dedup_key) {
+            return Ok(());
+        }
+        drop(seen);
+        self.mailboxes
+            .lock()
+            .map_err(|_| CollabError::Storage("mailbox mutex poisoned".to_owned()))?
+            .entry(entry.recipient_node_id)
+            .or_default()
+            .push(entry.clone());
+        Ok(())
+    }
+
+    fn drain_mailbox(&self, local_node_id: &[u8; 32]) -> Result<Vec<MailboxEntry>, CollabError> {
+        let mut boxes = self
+            .mailboxes
+            .lock()
+            .map_err(|_| CollabError::Storage("mailbox mutex poisoned".to_owned()))?;
+        Ok(boxes.remove(local_node_id).unwrap_or_default())
+    }
+
+    fn execute_transfer(&self, manifest: &TransferManifest) -> Result<(), CollabError> {
+        if manifest.expires_ns < manifest.issued_ns || manifest.sshsig_armor.trim().is_empty() {
+            return Err(CollabError::ManifestExpired);
+        }
+        self.transfers
+            .lock()
+            .map_err(|_| CollabError::Storage("transfers mutex poisoned".to_owned()))?
+            .push(manifest.clone());
+        Ok(())
+    }
+}
+
+/// Deterministic WebRTC polite/impolite glare role (`CLB-07`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SdpGlareRole {
+    Polite,
+    Impolite,
+}
+
+/// Resolves SDP offer glare deterministically from peer Ed25519 NodeIDs.
+pub fn resolve_sdp_glare(local_node_id: &[u8; 32], remote_node_id: &[u8; 32]) -> SdpGlareRole {
+    if local_node_id < remote_node_id {
+        SdpGlareRole::Polite
+    } else {
+        SdpGlareRole::Impolite
+    }
+}
+
+/// Signed `srx-sdp-v1` offer binding WebRTC DTLS fingerprint to peer Ed25519 NodeID (`CLB-07`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SignedSdpOffer {
+    pub room_id: String,
+    pub sender_node_id: [u8; 32],
+    pub dtls_fingerprint_sha256: [u8; 32],
+    pub sdp: String,
+    pub signature_hex: String,
+}
+
+fn sdp_signing_bytes(offer: &SignedSdpOffer) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(96 + offer.sdp.len());
+    buf.extend_from_slice(SDP_SIGN_DOMAIN);
+    buf.extend_from_slice(&(offer.room_id.len() as u64).to_le_bytes());
+    buf.extend_from_slice(offer.room_id.as_bytes());
+    buf.extend_from_slice(&offer.sender_node_id);
+    buf.extend_from_slice(&offer.dtls_fingerprint_sha256);
+    buf.extend_from_slice(&(offer.sdp.len() as u64).to_le_bytes());
+    buf.extend_from_slice(offer.sdp.as_bytes());
+    buf
+}
+
+/// Signs an `srx-sdp-v1` offer with DTLS fingerprint binding.
+pub fn sign_sdp_offer(
+    signing_key: &SigningKey,
+    room_id: &str,
+    dtls_fingerprint_sha256: [u8; 32],
+    sdp: &str,
+) -> SignedSdpOffer {
+    let mut offer = SignedSdpOffer {
+        room_id: room_id.to_owned(),
+        sender_node_id: signing_key.verifying_key().to_bytes(),
+        dtls_fingerprint_sha256,
+        sdp: sdp.to_owned(),
+        signature_hex: String::new(),
+    };
+    let sig = signing_key.sign(&sdp_signing_bytes(&offer));
+    offer.signature_hex = hex_encode(&sig.to_bytes());
+    offer
+}
+
+/// Verifies an `srx-sdp-v1` offer signature and expected DTLS fingerprint binding.
+pub fn verify_sdp_offer(
+    offer: &SignedSdpOffer,
+    expected_dtls_fp: &[u8; 32],
+) -> Result<(), CollabError> {
+    let hex_id = hex_encode(&offer.sender_node_id);
+    if &offer.dtls_fingerprint_sha256 != expected_dtls_fp {
+        return Err(CollabError::SignatureInvalid { op_id_hex: hex_id });
+    }
+    let vk = VerifyingKey::from_bytes(&offer.sender_node_id).map_err(|_| {
+        CollabError::SignatureInvalid {
+            op_id_hex: hex_id.clone(),
+        }
+    })?;
+    let sig_bytes = crate::hex_decode(&offer.signature_hex)?;
+    let sig_arr: [u8; 64] = sig_bytes
+        .try_into()
+        .map_err(|_| CollabError::SignatureInvalid {
+            op_id_hex: hex_id.clone(),
+        })?;
+    let sig = Signature::from_bytes(&sig_arr);
+    vk.verify(&sdp_signing_bytes(offer), &sig)
+        .map_err(|_| CollabError::SignatureInvalid { op_id_hex: hex_id })
+}
+
+/// Lightweight in-memory A/V room transport with data channels (`ice_servers = []` safe).
+#[derive(Default)]
+pub struct LocalAvRoomTransport {
+    rooms: Mutex<BTreeMap<String, Vec<[u8; 32]>>>,
+    messages: Mutex<Vec<(String, String, Vec<u8>)>>,
+}
+
+impl LocalAvRoomTransport {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn data_messages(&self) -> Result<Vec<(String, String, Vec<u8>)>, CollabError> {
+        Ok(self
+            .messages
+            .lock()
+            .map_err(|_| CollabError::Storage("av messages mutex poisoned".to_owned()))?
+            .clone())
+    }
+}
+
+impl AvRoomTransport for LocalAvRoomTransport {
+    fn join_room(&self, room_id: &str, peer: &PeerIdentity) -> Result<(), CollabError> {
+        if peer.revoked {
+            return Err(CollabError::PeerRevoked {
+                node_id_hex: hex_encode(&peer.node_id),
+            });
+        }
+        let mut rooms = self
+            .rooms
+            .lock()
+            .map_err(|_| CollabError::Storage("av rooms mutex poisoned".to_owned()))?;
+        let members = rooms.entry(room_id.to_owned()).or_default();
+        if !members.contains(&peer.node_id) {
+            members.push(peer.node_id);
+        }
+        Ok(())
+    }
+
+    fn send_data_channel(
+        &self,
+        room_id: &str,
+        label: &str,
+        payload: &[u8],
+    ) -> Result<(), CollabError> {
+        if payload.len() > MAX_WAN_FRAME_BYTES {
+            return Err(CollabError::CrdtRssBudgetExceeded {
+                rss_bytes: payload.len(),
+                limit_bytes: MAX_WAN_FRAME_BYTES,
+            });
+        }
+        self.messages
+            .lock()
+            .map_err(|_| CollabError::Storage("av messages mutex poisoned".to_owned()))?
+            .push((room_id.to_owned(), label.to_owned(), payload.to_vec()));
+        Ok(())
+    }
+
+    fn leave_room(&self, room_id: &str) -> Result<(), CollabError> {
+        self.rooms
+            .lock()
+            .map_err(|_| CollabError::Storage("av rooms mutex poisoned".to_owned()))?
+            .remove(room_id);
+        Ok(())
+    }
+}

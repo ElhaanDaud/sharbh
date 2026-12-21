@@ -5,7 +5,7 @@ id = "01a299a0-1002-7000-8000-000000000312"
 key = "t-crate-srx-collab"
 kind = "task"
 title = "Implement srx-collab loro CRDT workspaces, SSHSIG COBs, and P2P sync"
-status = "todo"
+status = "done"
 priority = "p2"
 epic = "e-v03-collab-web"
 depends_on = ["t-v03-schema-v3-sync"]
@@ -41,3 +41,11 @@ Create the pure-Rust `srx-collab` crate for CRDT collaboration, signed Git COBs,
 * Add unit tests for `SSHSIG` verification, shard limits, SCC cycle quarantine, and `AirgapLocal` `BEP 14` refusal.
 * Add integration tests for multi-peer CRDT convergence and `srx-collab.db` persistence.
 * Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`.
+
+## Verification
+
+* Created pure-Rust `crates/srx-collab` with zero new external dependencies and zero `openssl-sys` linkage.
+* Implemented convergent CRDT store (`srx:pins:v1`, undo barriers, anti-bomb guards) and sharded `plan/` CRDT with pinned genesis, `<= 8` hot shards, Tarjan SCC cycle quarantine, and `export_materialize`.
+* Implemented `SSHSIG`-signed `CobStore` with causal peer revocation frontier and `VerificationEnvelope` badge attachment.
+* Implemented `BEP 52` Merkle pointers (`<= 2048 B`), `BEP 27` private lock, `EgressTier` discovery matrix (`AirgapLocal` disables `BEP 5`/`BEP 14`), WAN 12-byte frame codec, blind mailboxes, `/teleport` manifests, and SDP glare resolution.
+* Implemented `srx-collab.db` WAL store (`4` `STRICT` tables) and `KernelOfflineSyncReplay` over `sync_queue` (`user_version = 3`).

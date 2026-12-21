@@ -13,7 +13,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 14 | **Tasks:** 34 (`27` done, `0` in progress, `0` in review, `0` blocked, `7` todo, `0` backlog, `0` cancelled)
+* **Epics:** 14 | **Tasks:** 34 (`28` done, `0` in progress, `0` in review, `0` blocked, `6` todo, `0` backlog, `0` cancelled)
 * **Next Ready Feature:** [`t-crate-srx-design`](./tasks/t-crate-srx-design.md) (`p1`, Implement srx-design overlays, workspace source-map inspect, and DOM scrubbing)
 <!-- srx:plan:end:summary -->
 
@@ -32,7 +32,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `todo` | `p1` | `v0.2.0` | `1/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
 | [`e-v02-platform`](./epics/e-v02-platform.md) | `done` | `p1` | `v0.2.0` | `4/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
-| [`e-v03-collab-web`](./epics/e-v03-collab-web.md) | `todo` | `p2` | `v0.3.0` | `2/3` | Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web) |
+| [`e-v03-collab-web`](./epics/e-v03-collab-web.md) | `todo` | `p2` | `v0.3.0` | `3/3` | Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web) |
 | [`e-v04-debug-wasm`](./epics/e-v04-debug-wasm.md) | `todo` | `p2` | `v0.4.0` | `0/2` | DAP Debugger and WASI 0.3 WASM Plugin Host (srx-debug, srx-wasm, srx-wit) |
 | [`e-v04-remote-cluster`](./epics/e-v04-remote-cluster.md) | `todo` | `p2` | `v0.4.0` | `1/3` | Remote Hosts, Cluster Scheduler, Telemetry, and Schema v4 |
 | [`e-v04-voice-computer`](./epics/e-v04-voice-computer.md) | `todo` | `p2` | `v0.4.0` | `1/2` | Local Voice Dictation and Three-OS Computer Use (srx-voice, srx-computer) |
@@ -50,7 +50,7 @@ flowchart TD
     n_t_crate_srx_agent["[DONE] Implement srx-agent loop, goal, btw, and compaction"]
     n_t_crate_srx_bots["[DONE] Implement srx-bots runtime, SOUL/MEMORY upkeep, HMAC webhooks, a"]
     n_t_crate_srx_cluster_telemetry["[TODO] Implement srx-cluster K8sJobTarget and local-first srx-telemetry"]
-    n_t_crate_srx_collab["[TODO] Implement srx-collab loro CRDT workspaces, SSHSIG COBs, and P2P "]
+    n_t_crate_srx_collab["[DONE] Implement srx-collab loro CRDT workspaces, SSHSIG COBs, and P2P "]
     n_t_crate_srx_computer["[TODO] Implement srx-computer three-OS accessibility and verified emula"]
     n_t_crate_srx_debug["[TODO] Implement srx-debug DAP debugger, disassembly view, and probe st"]
     n_t_crate_srx_design["[TODO] Implement srx-design overlays, workspace source-map inspect, and"]
@@ -148,11 +148,11 @@ flowchart TD
 | [`t-v02-index-vault-graph`](./tasks/t-v02-index-vault-graph.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Expand srx-index SCIP semantic call graphs and ai-vault transcript search |
 | [`t-v02-schema-v2-loop`](./tasks/t-v02-schema-v2-loop.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-crate-srx-verify-index | Migrate srx-kernel.db to user_version 2 with unified /loop and usage parsers |
 | [`t-crate-srx-cluster-telemetry`](./tasks/t-crate-srx-cluster-telemetry.md) | `todo` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-crate-srx-remote | Implement srx-cluster K8sJobTarget and local-first srx-telemetry OTLP/SARIF |
-| [`t-crate-srx-collab`](./tasks/t-crate-srx-collab.md) | `todo` (ready) | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync | Implement srx-collab loro CRDT workspaces, SSHSIG COBs, and P2P sync |
 | [`t-crate-srx-computer`](./tasks/t-crate-srx-computer.md) | `todo` (ready) | `p2` | `e-v04-voice-computer` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-computer three-OS accessibility and verified emulator interop |
 | [`t-crate-srx-debug`](./tasks/t-crate-srx-debug.md) | `todo` (ready) | `p2` | `e-v04-debug-wasm` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-debug DAP debugger, disassembly view, and probe store |
 | [`t-crate-srx-remote`](./tasks/t-crate-srx-remote.md) | `todo` (ready) | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-remote SSH servers, WSL 2 vsock, cloud VMs, and federated dispatch |
 | [`t-crate-srx-wasm-wit`](./tasks/t-crate-srx-wasm-wit.md) | `todo` (ready) | `p2` | `e-v04-debug-wasm` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-wasm and srx-wit WASI 0.3 plugin host and Codemode chaining |
+| [`t-crate-srx-collab`](./tasks/t-crate-srx-collab.md) | `done` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync | Implement srx-collab loro CRDT workspaces, SSHSIG COBs, and P2P sync |
 | [`t-crate-srx-voice`](./tasks/t-crate-srx-voice.md) | `done` | `p2` | `e-v04-voice-computer` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-voice local dictation and TTS over srx-onnx |
 | [`t-v02-editor-plan-ui`](./tasks/t-v02-editor-plan-ui.md) | `done` | `p2` | `e-v02-platform` | `v0.2.0` | t-v02-index-vault-graph | Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Test Explorer |
 | [`t-v03-schema-v3-sync`](./tasks/t-v03-schema-v3-sync.md) | `done` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v02-schema-v2-loop | Migrate srx-kernel.db to user_version 3 with sync_queue table |
