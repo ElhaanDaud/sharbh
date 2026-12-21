@@ -113,13 +113,46 @@ class GatewayClient {
     await _postJson('/api/v1/worktrees/remove', {'id': id, 'force': force});
   }
 
+  /// Reads a bounded unified Git diff for one worktree (allowed in TV kiosk mode).
+  Future<WorktreeDiffResp> worktreeDiff(String id, {bool cached = false}) async {
+    final resp = await _http.post(
+      _uri('/api/v1/worktrees/diff'),
+      headers: _authHeaders,
+      body: jsonEncode({'id': id, 'cached': cached}),
+    );
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError(
+        'POST /api/v1/worktrees/diff failed (${resp.statusCode}): ${resp.body}',
+      );
+    }
+    return WorktreeDiffResp.fromJson(
+      Map<String, dynamic>.from(jsonDecode(resp.body) as Map),
+    );
+  }
+
   Future<List<RunRecord>> listRuns() async {
     final data = await _getJson('/api/v1/runs') as List<dynamic>;
     return data.whereType<Map<String, dynamic>>().map(RunRecord.fromJson).toList();
   }
 
-  Future<RunRecord> createRun(String name, {int maxDepth = 4}) async {
-    final data = await _postJson('/api/v1/runs', {'name': name, 'max_depth': maxDepth});
+  Future<RunRecord> createRun(
+    String name, {
+    String? worktreeId,
+    int maxDepth = 4,
+  }) async {
+    final data = await _postJson('/api/v1/runs', {
+      'name': name,
+      if (worktreeId != null) 'worktree_id': worktreeId,
+      'max_depth': maxDepth,
+    });
+    return RunRecord.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<RunRecord> updateRun(String runId, String status) async {
+    final data = await _postJson('/api/v1/runs/update', {
+      'run_id': runId,
+      'status': status,
+    });
     return RunRecord.fromJson(Map<String, dynamic>.from(data as Map));
   }
 

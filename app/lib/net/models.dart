@@ -180,14 +180,35 @@ class PairedDeviceRecord {
       );
 }
 
+class WorktreeDiffResp {
+  const WorktreeDiffResp({
+    required this.worktreeId,
+    required this.diffUtf8,
+    required this.truncated,
+  });
+
+  final String worktreeId;
+  final String diffUtf8;
+  final bool truncated;
+
+  factory WorktreeDiffResp.fromJson(Map<String, dynamic> json) =>
+      WorktreeDiffResp(
+        worktreeId: json['worktree_id'] as String? ?? '',
+        diffUtf8: json['diff_utf8'] as String? ?? '',
+        truncated: json['truncated'] as bool? ?? false,
+      );
+}
+
 class GatewaySnapshot {
   const GatewaySnapshot({
     this.worktrees = const [],
+    this.runs = const [],
     this.sessions = const [],
     this.approvals = const [],
   });
 
   final List<WorktreeRecord> worktrees;
+  final List<RunRecord> runs;
   final List<LiveSessionInfo> sessions;
   final List<PendingApprovalRecord> approvals;
 
@@ -198,6 +219,10 @@ class GatewaySnapshot {
         worktrees: (json['worktrees'] as List<dynamic>? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(WorktreeRecord.fromJson)
+            .toList(),
+        runs: (json['runs'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(RunRecord.fromJson)
             .toList(),
         sessions: (json['sessions'] as List<dynamic>? ?? const [])
             .whereType<Map<String, dynamic>>()

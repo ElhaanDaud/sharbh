@@ -8,6 +8,7 @@ import 'net/gateway.dart';
 import 'net/models.dart';
 import 'screens/approvals.dart';
 import 'screens/board.dart';
+import 'screens/diff.dart';
 import 'screens/pair.dart';
 import 'screens/terminal.dart';
 import 'theme/tokens.dart';
@@ -41,6 +42,7 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
   bool _cvdSafe = false;
   int _selectedTab = 0;
   bool _daemonConnected = false;
+  String? _diffWorktreeId;
 
   List<WorktreeRecord> _worktrees = const [];
   List<RunRecord> _runs = const [];
@@ -92,6 +94,7 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
         setState(() {
           _daemonConnected = true;
           _worktrees = snap.worktrees;
+          _runs = snap.runs;
           _sessions = snap.sessions;
           _approvals = snap.approvals;
         });
@@ -142,11 +145,22 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
         worktrees: _worktrees,
         runs: _runs,
         onRefresh: _refresh,
+        onInspectDiff: (id) {
+          setState(() {
+            _diffWorktreeId = id;
+            _selectedTab = 2;
+          });
+        },
       ),
       TerminalScreen(
         client: _client,
         sessions: _sessions,
         onRefresh: _refresh,
+      ),
+      DiffScreen(
+        client: _client,
+        worktrees: _worktrees,
+        initialWorktreeId: _diffWorktreeId,
       ),
       ApprovalsScreen(
         client: _client,
@@ -215,6 +229,10 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
                               label: Text('Terminal'),
                             ),
                             NavigationRailDestination(
+                              icon: Icon(Icons.difference),
+                              label: Text('Diff'),
+                            ),
+                            NavigationRailDestination(
                               icon: Icon(Icons.verified_user_outlined),
                               label: Text('Approvals'),
                             ),
@@ -245,6 +263,10 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
                       NavigationDestination(
                         icon: Icon(Icons.terminal),
                         label: 'Terminal',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.difference),
+                        label: 'Diff',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.verified_user_outlined),

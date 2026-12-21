@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:srx_app/net/gateway.dart';
 import 'package:srx_app/net/models.dart';
 import 'package:srx_app/platform/channels.dart';
@@ -7,7 +11,7 @@ import 'package:srx_app/theme/tokens.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('GatewaySnapshot decodes worktrees, sessions, and pending approvals', () {
+  test('GatewaySnapshot decodes worktrees, runs, sessions, and pending approvals', () {
     final snap = GatewaySnapshot.fromJson({
       'worktrees': [
         {
@@ -17,6 +21,14 @@ void main() {
           'path': '/tmp/alpha',
           'base_ref': 'HEAD',
           'card_state': 'in-progress',
+        },
+      ],
+      'runs': [
+        {
+          'id': 'run-1',
+          'name': 'wave-1',
+          'max_depth': 4,
+          'status': 'active',
         },
       ],
       'sessions': [
@@ -40,6 +52,7 @@ void main() {
       ],
     });
     expect(snap.worktrees.single.slug, 'alpha');
+    expect(snap.runs.single.status, 'active');
     expect(snap.sessions.single.pid, 123);
     expect(snap.pendingApprovalCount, 1);
   });
@@ -57,17 +70,125 @@ void main() {
   });
 
   test('TV kiosk mode rejects mutating gateway calls', () async {
+    final mock = MockClient((req) async {
+      if (req.url.path == '/api/v1/worktrees/diff') {
+        return http.Response(
+          jsonEncode({
+            'worktree_id': 'wt-1',
+            'diff_utf8': '@@ -1 +1 @@\n+ok\n',
+            'truncated': false,
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 500);
+    });
     final client = GatewayClient(
       baseUrl: 'http://127.0.0.1:7840',
       token: 'tok',
       tvKiosk: true,
+      httpClient: mock,
     );
     expect(() => client.createWorktree('blocked'), throwsStateError);
+    expect(() => client.removeWorktree('wt-1'), throwsStateError);
+    expect(() => client.updateRun('run-1', 'stopped'), throwsStateError);
     expect(
       () => client.decideApproval('ap-1', allow: true),
       throwsStateError,
     );
     expect(() => client.createPair('tv'), throwsStateError);
+
+    final diff = await client.worktreeDiff('wt-1');
+    expect(diff.diffUtf8, contains('+ok'));
+    expect(diff.truncated, isFalse);
+  });
+
+  test('GatewayClient contract matches srxd worktree, run update, and diff JSON', () async {
+    final recorded = <String, Map<String, dynamic>>{};
+    final mock = MockClient((req) async {
+      final decoded = req.body.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(jsonDecode(req.body) as Map);
+      recorded['${req.method} ${req.url.path}'] = decoded;
+      return switch ('${req.method} ${req.url.path}') {
+        'POST /api/v1/worktrees' => http.Response(
+            jsonEncode({
+              'id': 'wt-9',
+              'slug': decoded['slug'],
+              'branch': 'task/demo',
+              'path': '/tmp/wt-9',
+              'base_ref': 'HEAD',
+              'card_state': 'todo',
+            }),
+            200,
+          ),
+        'POST /api/v1/worktrees/card' => http.Response(
+            jsonEncode({
+              'id': decoded['id'],
+              'slug': 'demo',
+              'branch': 'task/demo',
+              'path': '/tmp/wt-9',
+              'base_ref': 'HEAD',
+              'card_state': decoded['card_state'],
+            }),
+            200,
+          ),
+        'POST /api/v1/worktrees/remove' => http.Response(
+            jsonEncode({'removed': true}),
+            200,
+          ),
+        'POST /api/v1/runs' => http.Response(
+            jsonEncode({
+              'id': 'run-9',
+              'name': decoded['name'],
+              'max_depth': decoded['max_depth'],
+              'status': 'active',
+            }),
+            200,
+          ),
+        'POST /api/v1/runs/update' => http.Response(
+            jsonEncode({
+              'id': decoded['run_id'],
+              'name': 'wave-9',
+              'max_depth': 4,
+              'status': decoded['status'],
+            }),
+            200,
+          ),
+        'POST /api/v1/worktrees/diff' => http.Response(
+            jsonEncode({
+              'worktree_id': decoded['id'],
+              'diff_utf8': '@@ -1 +1 @@\n+line\n',
+              'truncated': false,
+            }),
+            200,
+          ),
+        _ => http.Response('{"error":"not found"}', 404),
+      };
+    });
+
+    final client = GatewayClient(
+      baseUrl: 'http://127.0.0.1:7840',
+      token: 'tok',
+      httpClient: mock,
+    );
+    final wt = await client.createWorktree('demo');
+    expect(wt.id, 'wt-9');
+    final moved = await client.updateWorktreeCard(wt.id, 'in-review');
+    expect(moved.cardState, 'in-review');
+    final run = await client.createRun('wave-9', worktreeId: wt.id);
+    expect(run.status, 'active');
+    expect(recorded['POST /api/v1/runs']?['worktree_id'], wt.id);
+    final stopped = await client.updateRun(run.id, 'stopped');
+    expect(stopped.status, 'stopped');
+    expect(recorded['POST /api/v1/runs/update']?['run_id'], run.id);
+    expect(recorded['POST /api/v1/runs/update']?['status'], 'stopped');
+    final diff = await client.worktreeDiff(wt.id, cached: true);
+    expect(diff.worktreeId, wt.id);
+    expect(diff.diffUtf8, contains('+line'));
+    expect(recorded['POST /api/v1/worktrees/diff']?['cached'], isTrue);
+    await client.removeWorktree(wt.id, force: true);
+    expect(recorded['POST /api/v1/worktrees/remove']?['force'], isTrue);
   });
 
   test('all 22 schema v2 Sharbh theme slugs and legacy aliases resolve cleanly', () {

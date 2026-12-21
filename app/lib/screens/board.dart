@@ -11,12 +11,14 @@ class BoardScreen extends StatelessWidget {
     required this.worktrees,
     required this.runs,
     required this.onRefresh,
+    this.onInspectDiff,
   });
 
   final GatewayClient client;
   final List<WorktreeRecord> worktrees;
   final List<RunRecord> runs;
   final Future<void> Function() onRefresh;
+  final void Function(String worktreeId)? onInspectDiff;
 
   static const List<String> _states = [
     'todo',
@@ -48,8 +50,42 @@ class BoardScreen extends StatelessWidget {
         ],
       ),
     );
+    controller.dispose();
     if (slug != null && slug.isNotEmpty) {
       await client.createWorktree(slug);
+      await onRefresh();
+    }
+  }
+
+  Future<void> _showCreateRunDialog(BuildContext context) async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Start Run'),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(hintText: 'run-name'),
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+            child: const Text('Start'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name != null && name.isNotEmpty) {
+      await client.createRun(
+        name,
+        worktreeId: worktrees.isNotEmpty ? worktrees.first.id : null,
+      );
       await onRefresh();
     }
   }
@@ -67,6 +103,12 @@ class BoardScreen extends StatelessWidget {
           ),
           if (!client.tvKiosk)
             IconButton(
+              tooltip: 'Start Run',
+              onPressed: () => _showCreateRunDialog(context),
+              icon: const Icon(Icons.play_arrow),
+            ),
+          if (!client.tvKiosk)
+            IconButton(
               tooltip: 'New Worktree',
               onPressed: () => _showCreateDialog(context),
               icon: const Icon(Icons.add),
@@ -77,7 +119,7 @@ class BoardScreen extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         children: [
           if (runs.isNotEmpty) ...[
-            Text('Active Runs (${runs.length})',
+            Text('Runs (${runs.length})',
                 style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             Wrap(
@@ -85,9 +127,22 @@ class BoardScreen extends StatelessWidget {
               runSpacing: 8,
               children: runs
                   .map(
-                    (r) => Chip(
-                      label: Text('${r.name} (depth=${r.maxDepth})'),
-                    ),
+                    (r) => !client.tvKiosk && r.status == 'active'
+                        ? InputChip(
+                            label: Text('${r.name} (${r.status})'),
+                            deleteIcon: const Icon(
+                              Icons.stop_circle_outlined,
+                              size: 18,
+                            ),
+                            deleteButtonTooltipMessage: 'Stop Run',
+                            onDeleted: () async {
+                              await client.updateRun(r.id, 'stopped');
+                              await onRefresh();
+                            },
+                          )
+                        : Chip(
+                            label: Text('${r.name} (${r.status})'),
+                          ),
                   )
                   .toList(),
             ),
@@ -99,6 +154,7 @@ class BoardScreen extends StatelessWidget {
               items: worktrees.where((w) => w.cardState == state).toList(),
               client: client,
               onRefresh: onRefresh,
+              onInspectDiff: onInspectDiff,
             ),
             const SizedBox(height: 12),
           ],
@@ -114,12 +170,14 @@ class _StateSection extends StatelessWidget {
     required this.items,
     required this.client,
     required this.onRefresh,
+    this.onInspectDiff,
   });
 
   final String title;
   final List<WorktreeRecord> items;
   final GatewayClient client;
   final Future<void> Function() onRefresh;
+  final void Function(String worktreeId)? onInspectDiff;
 
   @override
   Widget build(BuildContext context) {
@@ -137,14 +195,28 @@ class _StateSection extends StatelessWidget {
               child: ListTile(
                 title: Text(wt.slug),
                 subtitle: Text('${wt.branch} — ${wt.path}'),
+                onTap: onInspectDiff != null ? () => onInspectDiff!(wt.id) : null,
                 trailing: client.tvKiosk
                     ? Chip(label: Text(wt.cardState))
                     : PopupMenuButton<String>(
                         onSelected: (next) async {
+                          if (next == '__diff__') {
+                            onInspectDiff?.call(wt.id);
+                            return;
+                          }
+                          if (next == '__remove__') {
+                            await client.removeWorktree(wt.id, force: false);
+                            await onRefresh();
+                            return;
+                          }
                           await client.updateWorktreeCard(wt.id, next);
                           await onRefresh();
                         },
                         itemBuilder: (ctx) => const [
+                          PopupMenuItem(
+                            value: '__diff__',
+                            child: Text('View Diff'),
+                          ),
                           PopupMenuItem(value: 'todo', child: Text('Todo')),
                           PopupMenuItem(
                               value: 'in-progress', child: Text('In Progress')),
@@ -152,6 +224,10 @@ class _StateSection extends StatelessWidget {
                               value: 'in-review', child: Text('In Review')),
                           PopupMenuItem(
                               value: 'completed', child: Text('Completed')),
+                          PopupMenuItem(
+                            value: '__remove__',
+                            child: Text('Remove'),
+                          ),
                         ],
                       ),
               ),
