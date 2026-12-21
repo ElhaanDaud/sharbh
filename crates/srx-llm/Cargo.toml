@@ -11,6 +11,7 @@ description = "Airgap-safe LLM router, sticky credential pool, VRAM lease guard,
 [features]
 default = []
 local-infer = []
+cloud-transport = []
 
 [[bin]]
 name = "srx-llm"
@@ -22,8 +23,15 @@ workspace = true
 [dependencies]
 srx-proto.workspace = true
 async-trait.workspace = true
+bytes.workspace = true
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true, features = ["client", "client-legacy", "http1", "tokio"] }
+http-body-util.workspace = true
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
 sha2 = { workspace = true, features = ["std"] }
 thiserror = { workspace = true, features = ["std"] }
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true

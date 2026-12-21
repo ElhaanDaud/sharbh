@@ -1,0 +1,475 @@
+//! Content-addressed GGUF weight storage with `NOFOLLOW` symlink defense and sidecar checks.
+
+use crate::LlmError;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use srx_proto::ModelImportResponse;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+
+const GGUF_MAGIC: &[u8; 4] = b"GGUF";
+const HASH_BUF_BYTES: usize = 64 * 1024;
+const DISK_RESERVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const DEFAULT_CTX_TOKENS: u32 = 8_192;
+
+/// Integrity sidecar persisted as `<weights>/<sha256_hex>/sidecar.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WeightSidecar {
+    pub sha256: String,
+    pub dev: u64,
+    pub ino: u64,
+    pub byte_size: u64,
+    pub mtime_ns: i64,
+}
+
+/// Content-addressed local GGUF model weight store.
+#[derive(Clone, Debug)]
+pub struct WeightCasStore {
+    root: PathBuf,
+    quota_gib: u32,
+}
+
+impl WeightCasStore {
+    /// Creates a store rooted at `root` with the given GiB quota.
+    pub fn new(root: PathBuf, quota_gib: u32) -> Self {
+        Self { root, quota_gib }
+    }
+
+    /// Returns the store root directory.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Imports a `.gguf` file into the CAS directory.
+    pub fn import(&self, src: &Path) -> Result<ModelImportResponse, LlmError> {
+        import_model(src, &self.root, self.quota_gib)
+    }
+
+    /// Returns the `model.gguf` path for a 64-hex SHA-256 entry if present.
+    pub fn model_path(&self, sha256_hex: &str) -> PathBuf {
+        self.root.join(sha256_hex).join("model.gguf")
+    }
+
+    /// Returns the count of complete `<sha256>/model.gguf` + `sidecar.json` entries.
+    pub fn model_count(&self) -> u32 {
+        let Ok(entries) = std::fs::read_dir(&self.root) else {
+            return 0;
+        };
+        let mut count = 0u32;
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.join("model.gguf").is_file() && p.join("sidecar.json").is_file() {
+                count = count.saturating_add(1);
+            }
+        }
+        count
+    }
+
+    /// Finds the sole or newest valid CAS entry `(sha256_hex, model_path)`.
+    pub fn default_model(&self) -> Option<(String, PathBuf)> {
+        let entries = std::fs::read_dir(&self.root).ok()?;
+        let mut found: Vec<(std::time::SystemTime, String, PathBuf)> = Vec::new();
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            let model_path = dir.join("model.gguf");
+            let sidecar_path = dir.join("sidecar.json");
+            if model_path.is_file() && sidecar_path.is_file() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
+                    let mtime = std::fs::metadata(&model_path)
+                        .and_then(|m| m.modified())
+                        .unwrap_or(UNIX_EPOCH);
+                    found.push((mtime, name, model_path));
+                }
+            }
+        }
+        found.sort_by_key(|a| std::cmp::Reverse(a.0));
+        found.into_iter().next().map(|(_, sha, path)| (sha, path))
+    }
+}
+
+/// Resolves the platform default GGUF weight cache directory.
+pub fn default_weights_dir() -> PathBuf {
+    if let Some(xdg) = std::env::var_os("XDG_DATA_HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(xdg).join("srx/weights");
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(home).join("Library/Application Support/srx/weights");
+    }
+    #[cfg(windows)]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()) {
+        return PathBuf::from(local).join("srx").join("weights");
+    }
+    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        return PathBuf::from(home).join(".local/share/srx/weights");
+    }
+    std::env::temp_dir().join("srx-weights")
+}
+
+/// Estimates runtime MiB footprint for `file_size_bytes` and `ctx_tokens`.
+pub fn estimate_model_mib(file_size_bytes: u64, ctx_tokens: u32) -> u32 {
+    let weights_mib = file_size_bytes
+        .saturating_mul(5)
+        .div_ceil(4)
+        .div_ceil(1024 * 1024);
+    let kv_mib = u64::from(ctx_tokens.div_ceil(1024)).saturating_mul(64);
+    u32::try_from(weights_mib.saturating_add(kv_mib)).unwrap_or(u32::MAX)
+}
+
+/// Imports a `.gguf` file into `<weights_dir>/<sha256_hex>/model.gguf` with a `sidecar.json`.
+pub fn import_model(
+    src: &Path,
+    weights_dir: &Path,
+    quota_gib: u32,
+) -> Result<ModelImportResponse, LlmError> {
+    let src_meta = std::fs::symlink_metadata(src).map_err(|e| LlmError::TransportFailed {
+        detail: format!("stat {}: {e}", src.display()),
+    })?;
+    if src_meta.file_type().is_symlink() || !src_meta.file_type().is_file() {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "regular file".to_owned(),
+            actual: "symlink or non-regular".to_owned(),
+        });
+    }
+
+    let mut reader = open_regular_nofollow(src)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; HASH_BUF_BYTES];
+    let mut total_bytes = 0u64;
+    let mut magic = [0u8; 4];
+    let mut magic_filled = 0usize;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("read {}: {e}", src.display()),
+            })?;
+        if n == 0 {
+            break;
+        }
+        if magic_filled < 4 {
+            let take = (4 - magic_filled).min(n);
+            magic[magic_filled..magic_filled + take].copy_from_slice(&buf[..take]);
+            magic_filled += take;
+        }
+        hasher.update(&buf[..n]);
+        total_bytes = total_bytes.saturating_add(n as u64);
+    }
+    if total_bytes == 0 || magic_filled < 4 || &magic != GGUF_MAGIC {
+        return Err(LlmError::TransportFailed {
+            detail: "source file is empty or missing 4-byte GGUF magic".to_owned(),
+        });
+    }
+    let sha_bytes = hasher.finalize();
+    let sha256_hex: String = sha_bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let entry_dir = weights_dir.join(&sha256_hex);
+    let model_dest = entry_dir.join("model.gguf");
+    let sidecar_dest = entry_dir.join("sidecar.json");
+
+    // Idempotent re-import bypasses quota checks when both artifacts already exist.
+    if model_dest.is_file() && sidecar_dest.is_file() {
+        return Ok(ModelImportResponse {
+            sha256: sha256_hex,
+            bytes: total_bytes,
+            estimated_mib: estimate_model_mib(total_bytes, DEFAULT_CTX_TOKENS),
+        });
+    }
+
+    let quota_bytes = u64::from(quota_gib).saturating_mul(1_073_741_824);
+    let current_bytes = sum_cas_model_bytes(weights_dir);
+    if current_bytes.saturating_add(total_bytes) > quota_bytes {
+        let req_mb = u32::try_from(current_bytes.saturating_add(total_bytes).div_ceil(1_048_576))
+            .unwrap_or(u32::MAX);
+        let cap_mb = u32::try_from(quota_bytes / 1_048_576).unwrap_or(u32::MAX);
+        return Err(LlmError::InsufficientMemory {
+            required_mb: req_mb,
+            budget_mb: cap_mb,
+        });
+    }
+
+    std::fs::create_dir_all(weights_dir).map_err(|e| LlmError::TransportFailed {
+        detail: format!("mkdir {}: {e}", weights_dir.display()),
+    })?;
+    check_free_disk_space(weights_dir, total_bytes)?;
+
+    std::fs::create_dir_all(&entry_dir).map_err(|e| LlmError::TransportFailed {
+        detail: format!("mkdir {}: {e}", entry_dir.display()),
+    })?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&entry_dir, std::fs::Permissions::from_mode(0o700)).map_err(
+            |e| LlmError::TransportFailed {
+                detail: format!("chmod {}: {e}", entry_dir.display()),
+            },
+        )?;
+    }
+
+    let tmp_model = entry_dir.join(".model.gguf.tmp");
+    let _ = std::fs::remove_file(&tmp_model);
+    let mut src_copy = open_regular_nofollow(src)?;
+    let mut dst_file = std::fs::File::create(&tmp_model).map_err(|e| LlmError::TransportFailed {
+        detail: format!("create temp model: {e}"),
+    })?;
+    loop {
+        let n = src_copy
+            .read(&mut buf)
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("copy read: {e}"),
+            })?;
+        if n == 0 {
+            break;
+        }
+        dst_file
+            .write_all(&buf[..n])
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("copy write: {e}"),
+            })?;
+    }
+    dst_file.sync_all().map_err(|e| LlmError::TransportFailed {
+        detail: format!("fsync temp model: {e}"),
+    })?;
+    let meta = dst_file.metadata().map_err(|e| LlmError::TransportFailed {
+        detail: format!("fstat temp model: {e}"),
+    })?;
+    let (dev, ino, mtime_ns) = extract_stat_tuple(&meta);
+    drop(dst_file);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp_model, std::fs::Permissions::from_mode(0o400)).map_err(
+            |e| LlmError::TransportFailed {
+                detail: format!("chmod temp model: {e}"),
+            },
+        )?;
+    }
+
+    let sidecar = WeightSidecar {
+        sha256: sha256_hex.clone(),
+        dev,
+        ino,
+        byte_size: meta.len(),
+        mtime_ns,
+    };
+    let sidecar_bytes =
+        serde_json::to_vec(&sidecar).map_err(|e| LlmError::TransportFailed {
+            detail: format!("serialize sidecar: {e}"),
+        })?;
+    let tmp_sidecar = entry_dir.join(".sidecar.json.tmp");
+    let _ = std::fs::remove_file(&tmp_sidecar);
+    let mut sc_file =
+        std::fs::File::create(&tmp_sidecar).map_err(|e| LlmError::TransportFailed {
+            detail: format!("create temp sidecar: {e}"),
+        })?;
+    sc_file
+        .write_all(&sidecar_bytes)
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("write temp sidecar: {e}"),
+        })?;
+    sc_file.sync_all().map_err(|e| LlmError::TransportFailed {
+        detail: format!("fsync temp sidecar: {e}"),
+    })?;
+    drop(sc_file);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&tmp_sidecar, std::fs::Permissions::from_mode(0o400)).map_err(
+            |e| LlmError::TransportFailed {
+                detail: format!("chmod temp sidecar: {e}"),
+            },
+        )?;
+    }
+
+    std::fs::rename(&tmp_sidecar, &sidecar_dest).map_err(|e| LlmError::TransportFailed {
+        detail: format!("rename sidecar: {e}"),
+    })?;
+    std::fs::rename(&tmp_model, &model_dest).map_err(|e| LlmError::TransportFailed {
+        detail: format!("rename model: {e}"),
+    })?;
+
+    Ok(ModelImportResponse {
+        sha256: sha256_hex,
+        bytes: total_bytes,
+        estimated_mib: estimate_model_mib(total_bytes, DEFAULT_CTX_TOKENS),
+    })
+}
+
+/// Fast `<5 ms` symlink + sidecar `(dev, ino, byte_size, mtime_ns)` verification.
+pub fn verify_model(model_path: &Path) -> Result<WeightSidecar, LlmError> {
+    let model_meta = std::fs::symlink_metadata(model_path).map_err(|e| {
+        LlmError::WeightDigestMismatch {
+            expected: "readable model.gguf".to_owned(),
+            actual: e.to_string(),
+        }
+    })?;
+    if model_meta.file_type().is_symlink() || !model_meta.file_type().is_file() {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "regular file".to_owned(),
+            actual: "symlink or non-regular".to_owned(),
+        });
+    }
+    let parent = model_path
+        .parent()
+        .ok_or_else(|| LlmError::WeightDigestMismatch {
+            expected: "CAS parent dir".to_owned(),
+            actual: "none".to_owned(),
+        })?;
+    let sidecar_path = parent.join("sidecar.json");
+    let sc_meta = std::fs::symlink_metadata(&sidecar_path).map_err(|e| {
+        LlmError::WeightDigestMismatch {
+            expected: "readable sidecar.json".to_owned(),
+            actual: e.to_string(),
+        }
+    })?;
+    if sc_meta.file_type().is_symlink() || !sc_meta.file_type().is_file() {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "regular sidecar file".to_owned(),
+            actual: "symlink or non-regular".to_owned(),
+        });
+    }
+
+    let model_file = open_regular_nofollow(model_path)?;
+    let fmeta = model_file
+        .metadata()
+        .map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "model fstat".to_owned(),
+            actual: e.to_string(),
+        })?;
+    drop(model_file);
+
+    let mut sc_file = open_regular_nofollow(&sidecar_path)?;
+    let mut sc_bytes = Vec::new();
+    sc_file
+        .read_to_end(&mut sc_bytes)
+        .map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "sidecar bytes".to_owned(),
+            actual: e.to_string(),
+        })?;
+    let sidecar: WeightSidecar =
+        serde_json::from_slice(&sc_bytes).map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "valid sidecar JSON".to_owned(),
+            actual: e.to_string(),
+        })?;
+
+    let (dev, ino, mtime_ns) = extract_stat_tuple(&fmeta);
+    let size = fmeta.len();
+    #[cfg(unix)]
+    let ok = dev == sidecar.dev
+        && ino == sidecar.ino
+        && size == sidecar.byte_size
+        && mtime_ns == sidecar.mtime_ns;
+    #[cfg(not(unix))]
+    let ok = size == sidecar.byte_size && mtime_ns == sidecar.mtime_ns;
+
+    if !ok {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: format!(
+                "dev={} ino={} size={} mtime_ns={}",
+                sidecar.dev, sidecar.ino, sidecar.byte_size, sidecar.mtime_ns
+            ),
+            actual: format!("dev={dev} ino={ino} size={size} mtime_ns={mtime_ns}"),
+        });
+    }
+    Ok(sidecar)
+}
+
+fn open_regular_nofollow(path: &Path) -> Result<std::fs::File, LlmError> {
+    #[cfg(unix)]
+    {
+        use rustix::fs::{Mode, OFlags, openat};
+        let parent = path.parent().unwrap_or_else(|| Path::new("."));
+        let name = path.file_name().ok_or_else(|| LlmError::WeightDigestMismatch {
+            expected: "file name".to_owned(),
+            actual: "missing".to_owned(),
+        })?;
+        let dir_fd = openat(
+            rustix::fs::CWD,
+            parent,
+            OFlags::RDONLY | OFlags::DIRECTORY,
+            Mode::empty(),
+        )
+        .map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "directory open".to_owned(),
+            actual: e.to_string(),
+        })?;
+        let fd = openat(
+            &dir_fd,
+            name,
+            OFlags::RDONLY | OFlags::NOFOLLOW,
+            Mode::empty(),
+        )
+        .map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "regular non-symlink file".to_owned(),
+            actual: e.to_string(),
+        })?;
+        Ok(std::fs::File::from(fd))
+    }
+    #[cfg(not(unix))]
+    {
+        std::fs::File::open(path).map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "readable file".to_owned(),
+            actual: e.to_string(),
+        })
+    }
+}
+
+fn extract_stat_tuple(meta: &std::fs::Metadata) -> (u64, u64, i64) {
+    let mtime_ns = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .and_then(|d| i64::try_from(d.as_nanos()).ok())
+        .unwrap_or(0);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        (meta.dev(), meta.ino(), mtime_ns)
+    }
+    #[cfg(not(unix))]
+    {
+        (0, 0, mtime_ns)
+    }
+}
+
+fn sum_cas_model_bytes(weights_dir: &Path) -> u64 {
+    let Ok(entries) = std::fs::read_dir(weights_dir) else {
+        return 0;
+    };
+    let mut sum = 0u64;
+    for entry in entries.flatten() {
+        if let Ok(meta) = std::fs::symlink_metadata(entry.path().join("model.gguf"))
+            && meta.file_type().is_file()
+        {
+            sum = sum.saturating_add(meta.len());
+        }
+    }
+    sum
+}
+
+fn check_free_disk_space(dir: &Path, file_size_bytes: u64) -> Result<(), LlmError> {
+    #[cfg(unix)]
+    {
+        let stat = rustix::fs::statvfs(dir).map_err(|e| LlmError::TransportFailed {
+            detail: format!("statvfs {}: {e}", dir.display()),
+        })?;
+        let avail = stat.f_bavail.saturating_mul(stat.f_frsize);
+        let needed = file_size_bytes.saturating_add(DISK_RESERVE_BYTES);
+        if avail < needed {
+            return Err(LlmError::InsufficientMemory {
+                required_mb: u32::try_from(needed.div_ceil(1_048_576)).unwrap_or(u32::MAX),
+                budget_mb: u32::try_from(avail / 1_048_576).unwrap_or(u32::MAX),
+            });
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (dir, file_size_bytes);
+        Ok(())
+    }
+}

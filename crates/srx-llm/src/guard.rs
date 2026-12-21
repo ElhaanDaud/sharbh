@@ -5,14 +5,14 @@ use serde_json::Value;
 use srx_proto::EgressTier;
 use std::time::Duration;
 
-/// Default wait time in milliseconds for cooperative VRAM unload (`V-LLM-05`).
-pub const DEFAULT_SOFT_UNLOAD_MS: u64 = 5_000;
+/// Default wait time in milliseconds for cooperative VRAM unload (`2 s`).
+pub const DEFAULT_SOFT_UNLOAD_MS: u64 = 2_000;
 /// Hysteresis window in milliseconds for Two-Tier Residency (`V-LLM-12`).
 pub const TWO_TIER_HYSTERESIS_MS: u64 = 30_000;
-/// Default unified-memory host threshold for `16 GB` residency checks.
+/// Default unified-memory host threshold for `16 GiB` residency checks.
 pub const UNIFIED_16GB_MB: u32 = 16_384;
-/// Reserved headroom kept for OS and IDE surfaces on `16 GB` hosts.
-pub const OS_HEADROOM_MB: u32 = 6_144;
+/// Active-build spike reserve subtracted from live `available_mib` (`2.5 GiB`).
+pub const SPIKE_RESERVE_MIB: u32 = 2_560;
 
 /// Blocks remote provider routes under [`EgressTier::AirgapLocal`] (`V-LLM-08`).
 #[derive(Clone, Copy, Debug)]
@@ -26,9 +26,17 @@ impl AirgapLlmGate {
         Self { egress_tier }
     }
 
-    /// Rejects remote model calls under `AirgapLocal`.
-    pub fn check_remote_allowed(&self, is_loopback_local: bool) -> Result<(), LlmError> {
-        if self.egress_tier == EgressTier::AirgapLocal && !is_loopback_local {
+    /// Rejects non-supervised calls under `AirgapLocal` and `LocalPrivate`.
+    pub fn check_remote_allowed(
+        &self,
+        intent: ModelIntent,
+        class: Option<crate::RuntimeClass>,
+    ) -> Result<(), LlmError> {
+        let is_supervised = class == Some(crate::RuntimeClass::SupervisedAirgap);
+        if intent == ModelIntent::LocalPrivate && !is_supervised {
+            return Err(LlmError::AirgapBlocked);
+        }
+        if self.egress_tier == EgressTier::AirgapLocal && !is_supervised {
             return Err(LlmError::AirgapBlocked);
         }
         Ok(())
@@ -199,13 +207,13 @@ pub struct ModelResidencyRequest {
     pub kv_quant: String,
 }
 
-/// Enforces cooperative `soft_unload` timeouts and `16 GB` residency caps (`V-LLM-05`, `V-LLM-12`).
+/// Enforces cooperative `soft_unload` timeouts and `16 GiB` residency caps (`V-LLM-05`, `V-LLM-12`).
 #[derive(Clone, Debug)]
 pub struct VramLeaseGuard {
     pub host_memory_mb: u32,
     pub soft_unload_timeout_ms: u64,
     pub hysteresis_ms: u64,
-    last_transition_ms: Option<u64>,
+    last_transition_ns: Option<i64>,
     force_killed: bool,
 }
 
@@ -216,24 +224,25 @@ impl Default for VramLeaseGuard {
 }
 
 impl VramLeaseGuard {
-    /// Creates a guard with a `5 s` unload timeout and `30 s` hysteresis.
+    /// Creates a guard with a `2 s` unload timeout and `30 s` hysteresis.
     pub fn new(host_memory_mb: u32) -> Self {
         Self {
             host_memory_mb,
             soft_unload_timeout_ms: DEFAULT_SOFT_UNLOAD_MS,
             hysteresis_ms: TWO_TIER_HYSTERESIS_MS,
-            last_transition_ms: None,
+            last_transition_ns: None,
             force_killed: false,
         }
     }
 
-    /// Checks if `req` fits in host memory with `Q8_0` KV quantization and hysteresis limits.
+    /// Checks if `req` fits in `available_mib - SPIKE_RESERVE_MIB` with `Q8_0`/`Q4_0` KV quant.
     pub fn admit_model(
         &mut self,
         req: &ModelResidencyRequest,
-        now_ms: u64,
+        available_mib: u32,
+        now_ns: i64,
     ) -> Result<(), LlmError> {
-        let usable_mb = self.host_memory_mb.saturating_sub(OS_HEADROOM_MB);
+        let usable_mb = available_mib.saturating_sub(SPIKE_RESERVE_MIB);
         let required_mb = req.weights_mb.saturating_add(req.kv_cache_q8_mb);
         if required_mb > usable_mb {
             return Err(LlmError::InsufficientMemory {
@@ -241,20 +250,24 @@ impl VramLeaseGuard {
                 budget_mb: usable_mb,
             });
         }
-        if !req.kv_quant.eq_ignore_ascii_case("Q8_0") {
+        if !req.kv_quant.eq_ignore_ascii_case("Q8_0") && !req.kv_quant.eq_ignore_ascii_case("Q4_0")
+        {
             return Err(LlmError::UnsupportedKvQuant {
-                kv_quant: req.kv_quant.clone(),
+                quant: req.kv_quant.clone(),
             });
         }
-        if let Some(prev) = self.last_transition_ms
-            && now_ms.saturating_sub(prev) < self.hysteresis_ms
-        {
-            let wait_ms = self
-                .hysteresis_ms
-                .saturating_sub(now_ms.saturating_sub(prev));
-            return Err(LlmError::HysteresisActive { wait_ms });
+        let hyst_ns = i64::try_from(self.hysteresis_ms)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(1_000_000);
+        if let Some(prev) = self.last_transition_ns {
+            let elapsed_ns = now_ns.saturating_sub(prev).max(0);
+            if elapsed_ns < hyst_ns {
+                let remaining_ns = hyst_ns.saturating_sub(elapsed_ns).max(0) as u64;
+                let retry_after_ms = remaining_ns.div_ceil(1_000_000);
+                return Err(LlmError::ResidencyHysteresisActive { retry_after_ms });
+            }
         }
-        self.last_transition_ms = Some(now_ms);
+        self.last_transition_ns = Some(now_ns);
         Ok(())
     }
 

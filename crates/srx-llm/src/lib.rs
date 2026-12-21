@@ -3,8 +3,12 @@
 
 //! Airgap-safe LLM router, sticky credential pool, VRAM lease guard, offline catalog, and loopback probe.
 
+pub mod cas;
 pub mod catalog;
+#[cfg(unix)]
+pub mod client;
 pub mod guard;
+pub mod http;
 pub mod pool;
 pub mod probe;
 pub mod quota;
@@ -12,18 +16,26 @@ pub mod router;
 pub mod sse;
 pub mod types;
 
-pub use catalog::{CatalogEntry, STATIC_PROVIDERS, StaticModelCatalog};
-pub use guard::{
-    AirgapLlmGate, DEFAULT_SOFT_UNLOAD_MS, GrammarValidator, ModelResidencyRequest, OS_HEADROOM_MB,
-    TWO_TIER_HYSTERESIS_MS, UNIFIED_16GB_MB, VramLeaseGuard,
+pub use cas::{
+    WeightCasStore, WeightSidecar, default_weights_dir, estimate_model_mib, import_model,
+    verify_model,
 };
+pub use catalog::{CatalogEntry, STATIC_PROVIDERS, StaticModelCatalog};
+#[cfg(unix)]
+pub use client::{SrxdWorkerClient, WorkerFrame, encode_req_id, extract_req_id};
+pub use guard::{
+    AirgapLlmGate, DEFAULT_SOFT_UNLOAD_MS, GrammarValidator, ModelResidencyRequest,
+    SPIKE_RESERVE_MIB, TWO_TIER_HYSTERESIS_MS, UNIFIED_16GB_MB, VramLeaseGuard,
+};
+pub use http::{DEFAULT_HTTP_TIMEOUT_MS, EngineKind, HyperLocalClient};
 pub use pool::{
     DEFAULT_REFRESH_TIMEOUT_MS, MAX_ACCOUNTS_PER_PROVIDER, MAX_CONSECUTIVE_FAULTS, MAX_PROVIDERS,
-    MAX_RETRY_ATTEMPTS, MAX_RETRY_WALL_MS, MAX_STICKY_PINS, StickyCredentialPool, TokenRefresher,
+    MAX_RETRY_ATTEMPTS, MAX_RETRY_WALL_MS, MAX_STICKY_PINS, PoolSyncSink, PoolSyncUpdate,
+    StickyCredentialPool, TokenRefresher, derive_account_id,
 };
 pub use probe::{
-    DEFAULT_PROBE_PORTS, DiscoveredLocalEngine, LocalEndpointProbe, LoopbackProxyTransport,
-    MAX_HTTP_HEADER_BYTES, MAX_HTTP_HEADER_COUNT, MAX_HTTP_RESPONSE_BYTES, MAX_PROBE_BUDGET_MS,
+    DEFAULT_PROBE_PORTS, DiscoveredLocalEngine, LocalEndpointProbe, MAX_HTTP_HEADER_BYTES,
+    MAX_HTTP_HEADER_COUNT, MAX_HTTP_RESPONSE_BYTES, MAX_PROBE_BUDGET_MS,
 };
 pub use quota::{
     DEFAULT_FALLBACK_RESET_MS, DEFAULT_LOW_RATIO_BPS, DEFAULT_MAX_PAUSE_MS,
@@ -35,14 +47,15 @@ pub use quota::{
 pub use router::{
     CacheSwitchEstimate, DEFAULT_CACHED_INPUT_DISCOUNT_BPS, DEFAULT_TTL_EXPIRY_NS, FallbackLadder,
     LlmRouter, MAX_POOL_ROTATIONS_PER_CANDIDATE, MAX_ROUTE_ATTEMPTS, MAX_TRACKED_SESSIONS,
-    RouteCandidate, RouteOutcome, estimate_cost_micros,
+    RouteCandidate, RouteDecision, RouteOutcome, RouterState, estimate_cost_micros, select_route,
 };
 pub use sse::{
     ChunkedDecoder, MAX_SSE_EVENT_BYTES, ParsedSseDelta, SseEvent, SseParser, WireProtocol,
     build_provider_request_body, parse_non_stream_response, parse_sse_event,
 };
 pub use types::{
-    AccountHandle, BlobDigest, CacheMissReason, CacheRetention, CancelToken, CredentialPool,
-    GrammarConstraint, LlmError, LlmRequest, LlmTransport, LlmUsage, ModelCatalog, ModelIntent,
-    QuarantineState, RotationStrategy, StreamChunk,
+    AccountHandle, AccountLeaseGuard, AuthKind, BlobDigest, CacheMissReason, CacheRetention,
+    CancelToken, CredentialPool, EngineCapabilities, GrammarConstraint, KvResidencyStats,
+    LeaseRevoke, LeaseRevokeAck, LlmError, LlmRequest, LlmTransport, LlmUsage, ModelCatalog,
+    ModelIntent, QuarantineState, RotationStrategy, RuntimeClass, StreamChunk, WorkerInferReq,
 };

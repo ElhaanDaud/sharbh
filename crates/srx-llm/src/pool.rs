@@ -1,11 +1,13 @@
 //! Sticky-cache credential pool with single-flight OAuth refresh (`V-LLM-01..04`).
 
 use crate::{
-    AccountHandle, BlobDigest, CredentialPool, LlmError, QuarantineState, RotationStrategy,
+    AccountHandle, AccountLeaseGuard, AuthKind, BlobDigest, CredentialPool, LlmError,
+    QuarantineState, RotationStrategy,
 };
 use async_trait::async_trait;
+use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex as AsyncMutex;
@@ -25,6 +27,61 @@ pub const MAX_ACCOUNTS_PER_PROVIDER: usize = 64;
 /// Timeout for one single-flight token refresh call in milliseconds.
 pub const DEFAULT_REFRESH_TIMEOUT_MS: u64 = 10_000;
 
+/// Sync snapshot emitted whenever an account transitions state.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PoolSyncUpdate {
+    pub account_id: [u8; 16],
+    pub provider: String,
+    pub handle_label: String,
+    pub auth_kind: AuthKind,
+    pub status: QuarantineState,
+    pub reason_code: Option<String>,
+    pub consecutive_faults: u8,
+    pub retry_wall_ms: u64,
+    pub weight: u32,
+}
+
+impl PoolSyncUpdate {
+    /// Converts `status` to its canonical `CMD_LLM_POOL_SYNC` wire string.
+    pub const fn status_wire(&self) -> &'static str {
+        match self.status {
+            QuarantineState::Active => "healthy",
+            QuarantineState::Cooldown { .. } => "cooldown",
+            QuarantineState::AuthExpired { .. } => "auth_expired",
+            QuarantineState::Quarantined { .. } => "quarantined",
+        }
+    }
+
+    /// Converts `auth_kind` to its canonical `CMD_LLM_POOL_SYNC` wire string.
+    pub const fn auth_kind_wire(&self) -> &'static str {
+        match self.auth_kind {
+            AuthKind::StaticApiKey => "static_api_key",
+            AuthKind::OAuth => "oauth",
+        }
+    }
+
+    /// Extracts optional `cooldown_until_ns` when in [`QuarantineState::Cooldown`].
+    pub const fn cooldown_until_ns(&self) -> Option<i64> {
+        match self.status {
+            QuarantineState::Cooldown { until_ns, .. } => Some(until_ns),
+            _ => None,
+        }
+    }
+}
+
+/// Sink notified outside `PoolInner` locks on account state transitions.
+pub trait PoolSyncSink: Send + Sync {
+    fn sync_account(&self, row: PoolSyncUpdate);
+}
+
+/// Derives the deterministic 16-byte `account_id` from `handle`.
+pub fn derive_account_id(handle: &AccountHandle) -> [u8; 16] {
+    let digest = Sha256::digest(handle.0.as_bytes());
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&digest[..16]);
+    id
+}
+
 /// Callback called once for each refresh cycle of an expired account.
 #[async_trait]
 pub trait TokenRefresher: Send + Sync + 'static {
@@ -33,13 +90,35 @@ pub trait TokenRefresher: Send + Sync + 'static {
 
 struct AccountSlot {
     handle: AccountHandle,
+    auth_kind: AuthKind,
     weight: u32,
-    active_requests: u32,
+    active_requests: Arc<AtomicU32>,
     state: QuarantineState,
     consecutive_faults: u8,
     retry_wall_ms: u64,
     refresh_epoch: u64,
     refresh_lock: Arc<AsyncMutex<()>>,
+}
+
+impl AccountSlot {
+    fn to_sync_update(&self, provider: &str) -> PoolSyncUpdate {
+        let reason_code = match self.state {
+            QuarantineState::Quarantined { reason_code } => Some(reason_code.to_string()),
+            QuarantineState::AuthExpired { .. } => Some("401".to_owned()),
+            _ => None,
+        };
+        PoolSyncUpdate {
+            account_id: derive_account_id(&self.handle),
+            provider: provider.to_owned(),
+            handle_label: self.handle.0.clone(),
+            auth_kind: self.auth_kind,
+            status: self.state,
+            reason_code,
+            consecutive_faults: self.consecutive_faults,
+            retry_wall_ms: self.retry_wall_ms,
+            weight: self.weight,
+        }
+    }
 }
 
 struct PoolInner {
@@ -83,6 +162,7 @@ impl Drop for RefreshInFlightGuard<'_> {
 pub struct StickyCredentialPool {
     inner: Mutex<PoolInner>,
     refresher: Arc<dyn TokenRefresher>,
+    sync_sink: Mutex<Option<Arc<dyn PoolSyncSink>>>,
     now_ns_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
     total_refreshes: AtomicU64,
 }
@@ -106,15 +186,46 @@ impl StickyCredentialPool {
                 rr_cursor: 0,
             }),
             refresher,
+            sync_sink: Mutex::new(None),
             now_ns_fn,
             total_refreshes: AtomicU64::new(0),
         }
     }
 
-    /// Registers one opaque account handle under `provider`.
-    /// Updates `weight` in place when the handle already exists under that provider.
-    /// Ignores duplicate handles registered under a different provider and enforces pool bounds.
+    /// Attaches a sink notified outside `PoolInner` locks on state transitions.
+    pub fn set_sync_sink(&self, sink: Arc<dyn PoolSyncSink>) {
+        let mut guard = self.sync_sink.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = Some(sink);
+    }
+
+    fn emit_sync(&self, update: Option<PoolSyncUpdate>) {
+        let Some(row) = update else {
+            return;
+        };
+        let sink = self
+            .sync_sink
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if let Some(s) = sink {
+            s.sync_account(row);
+        }
+    }
+
+    /// Registers one opaque account handle under `provider` defaulting to [`AuthKind::OAuth`].
     pub async fn add_account(&self, provider: &str, handle: AccountHandle, weight: u32) {
+        self.add_account_with_kind(provider, handle, weight, AuthKind::OAuth)
+            .await;
+    }
+
+    /// Registers one opaque account handle with an explicit [`AuthKind`].
+    pub async fn add_account_with_kind(
+        &self,
+        provider: &str,
+        handle: AccountHandle,
+        weight: u32,
+        auth_kind: AuthKind,
+    ) {
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         for (existing_provider, slots) in &inner.providers {
             if existing_provider != provider && slots.iter().any(|s| s.handle == handle) {
@@ -127,6 +238,7 @@ impl StickyCredentialPool {
         let slots = inner.providers.entry(provider.to_owned()).or_default();
         if let Some(existing) = slots.iter_mut().find(|s| s.handle == handle) {
             existing.weight = weight.max(1);
+            existing.auth_kind = auth_kind;
             return;
         }
         if slots.len() >= MAX_ACCOUNTS_PER_PROVIDER {
@@ -134,8 +246,9 @@ impl StickyCredentialPool {
         }
         slots.push(AccountSlot {
             handle,
+            auth_kind,
             weight: weight.max(1),
-            active_requests: 0,
+            active_requests: Arc::new(AtomicU32::new(0)),
             state: QuarantineState::Active,
             consecutive_faults: 0,
             retry_wall_ms: 0,
@@ -146,16 +259,47 @@ impl StickyCredentialPool {
 
     /// Resets a quarantined account to [`QuarantineState::Active`].
     pub async fn reset_account(&self, handle: &AccountHandle) -> bool {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        for slots in inner.providers.values_mut() {
-            if let Some(slot) = slots.iter_mut().find(|s| &s.handle == handle) {
-                slot.state = QuarantineState::Active;
-                slot.consecutive_faults = 0;
-                slot.retry_wall_ms = 0;
-                return true;
+        let update = {
+            let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let mut found = None;
+            for (provider, slots) in &mut inner.providers {
+                if let Some(slot) = slots.iter_mut().find(|s| &s.handle == handle) {
+                    slot.state = QuarantineState::Active;
+                    slot.consecutive_faults = 0;
+                    slot.retry_wall_ms = 0;
+                    found = Some(slot.to_sync_update(provider));
+                    break;
+                }
             }
-        }
-        false
+            found
+        };
+        let matched = update.is_some();
+        self.emit_sync(update);
+        matched
+    }
+
+    /// Resets an account matching `sha256(handle.0)[..16] == account_id` back to `Active`.
+    pub async fn reset_account_by_id(&self, account_id: [u8; 16]) -> bool {
+        let update = {
+            let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let mut found = None;
+            for (provider, slots) in &mut inner.providers {
+                if let Some(slot) = slots
+                    .iter_mut()
+                    .find(|s| derive_account_id(&s.handle) == account_id)
+                {
+                    slot.state = QuarantineState::Active;
+                    slot.consecutive_faults = 0;
+                    slot.retry_wall_ms = 0;
+                    found = Some(slot.to_sync_update(provider));
+                    break;
+                }
+            }
+            found
+        };
+        let matched = update.is_some();
+        self.emit_sync(update);
+        matched
     }
 
     /// Returns the total number of completed single-flight refreshes.
@@ -211,7 +355,7 @@ impl CredentialPool for StickyCredentialPool {
         provider: &str,
         strategy: RotationStrategy,
         prefix_hash: BlobDigest,
-    ) -> Result<AccountHandle, LlmError> {
+    ) -> Result<AccountLeaseGuard, LlmError> {
         let now_ns = (self.now_ns_fn)();
         let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
 
@@ -236,7 +380,11 @@ impl CredentialPool for StickyCredentialPool {
             && let Some(slot) = slots.iter_mut().find(|s| s.handle == pin)
             && Self::is_selectable(slot, now_ns)
         {
-            return Ok(slot.handle.clone());
+            slot.active_requests.fetch_add(1, Ordering::SeqCst);
+            return Ok(AccountLeaseGuard::new(
+                slot.handle.clone(),
+                Arc::clone(&slot.active_requests),
+            ));
         }
 
         let healthy_indices: Vec<usize> = slots
@@ -256,7 +404,7 @@ impl CredentialPool for StickyCredentialPool {
             RotationStrategy::LeastLoaded => healthy_indices
                 .iter()
                 .copied()
-                .min_by_key(|idx| slots[*idx].active_requests)
+                .min_by_key(|idx| slots[*idx].active_requests.load(Ordering::SeqCst))
                 .unwrap_or(healthy_indices[0]),
             RotationStrategy::WeightedTier => {
                 let total_weight: usize = healthy_indices.iter().fold(0usize, |acc, idx| {
@@ -277,6 +425,9 @@ impl CredentialPool for StickyCredentialPool {
         };
 
         let chosen = slots[chosen_idx].handle.clone();
+        let active_counter = Arc::clone(&slots[chosen_idx].active_requests);
+        active_counter.fetch_add(1, Ordering::SeqCst);
+
         if strategy == RotationStrategy::WeightedTier {
             inner.rr_cursor = rr.wrapping_add(1);
         }
@@ -294,7 +445,7 @@ impl CredentialPool for StickyCredentialPool {
             }
             inner.sticky_pins.insert(key, chosen.clone());
         }
-        Ok(chosen)
+        Ok(AccountLeaseGuard::new(chosen, active_counter))
     }
 
     async fn report_status(
@@ -304,75 +455,96 @@ impl CredentialPool for StickyCredentialPool {
         retry_after_ms: Option<u64>,
     ) -> QuarantineState {
         let now_ns = (self.now_ns_fn)();
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        for slots in inner.providers.values_mut() {
-            let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) else {
-                continue;
-            };
-            // Only explicit reset_account clears quarantine (V-LLM-03).
-            if matches!(slot.state, QuarantineState::Quarantined { .. }) {
-                return slot.state;
-            }
-            match http_status {
-                200..=299 => {
-                    // Do not let a stale 200 cancel an active token refresh.
-                    if matches!(
-                        slot.state,
-                        QuarantineState::AuthExpired {
-                            refresh_in_flight: true
+        let (state_out, sync_update) = {
+            let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let mut out = (QuarantineState::Quarantined { reason_code: 404 }, None);
+            for (provider, slots) in &mut inner.providers {
+                let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) else {
+                    continue;
+                };
+                // Only explicit reset_account clears quarantine (V-LLM-03).
+                if matches!(slot.state, QuarantineState::Quarantined { .. }) {
+                    out = (slot.state, None);
+                    break;
+                }
+                let prev = slot.state;
+                let mut should_sync = false;
+                match http_status {
+                    200..=299 => {
+                        if matches!(
+                            slot.state,
+                            QuarantineState::AuthExpired {
+                                refresh_in_flight: true
+                            }
+                        ) {
+                            out = (slot.state, None);
+                            break;
                         }
-                    ) {
-                        return slot.state;
+                        if prev != QuarantineState::Active || slot.consecutive_faults > 0 {
+                            should_sync = true;
+                        }
+                        slot.state = QuarantineState::Active;
+                        slot.consecutive_faults = 0;
+                        slot.retry_wall_ms = 0;
                     }
-                    slot.state = QuarantineState::Active;
-                    slot.consecutive_faults = 0;
-                    slot.retry_wall_ms = 0;
-                }
-                402 => {
-                    // Billing caps move directly to Quarantined without 429 retries (V-LLM-03).
-                    slot.state = QuarantineState::Quarantined { reason_code: 402 };
-                }
-                401 => {
-                    slot.state = QuarantineState::AuthExpired {
-                        refresh_in_flight: false,
-                    };
-                }
-                403 => {
-                    slot.state = QuarantineState::Quarantined { reason_code: 403 };
-                }
-                429 | 529 => {
-                    let next_faults = slot.consecutive_faults.saturating_add(1);
-                    let base_delay = retry_after_ms.unwrap_or(1_000);
-                    let jitter = Self::deterministic_jitter_ms(account, next_faults);
-                    let delay_ms = base_delay.saturating_add(jitter);
-                    let next_wall = slot.retry_wall_ms.saturating_add(delay_ms);
-
-                    slot.consecutive_faults = next_faults;
-                    slot.retry_wall_ms = next_wall;
-
-                    if next_faults >= MAX_CONSECUTIVE_FAULTS
-                        || next_faults >= MAX_RETRY_ATTEMPTS
-                        || next_wall > MAX_RETRY_WALL_MS
-                    {
-                        slot.state = QuarantineState::Quarantined {
-                            reason_code: http_status,
-                        };
-                    } else {
-                        let delay_ns = i64::try_from(delay_ms)
-                            .unwrap_or(i64::MAX)
-                            .saturating_mul(1_000_000);
-                        let until_ns = now_ns.saturating_add(delay_ns);
-                        slot.state = QuarantineState::Cooldown {
-                            until_ns,
-                            retry_count: next_faults,
-                        };
+                    402 => {
+                        slot.state = QuarantineState::Quarantined { reason_code: 402 };
+                        should_sync = true;
                     }
+                    401 => {
+                        slot.state = match slot.auth_kind {
+                            AuthKind::StaticApiKey => {
+                                QuarantineState::Quarantined { reason_code: 401 }
+                            }
+                            AuthKind::OAuth => QuarantineState::AuthExpired {
+                                refresh_in_flight: false,
+                            },
+                        };
+                        should_sync = true;
+                    }
+                    403 => {
+                        slot.state = QuarantineState::Quarantined { reason_code: 403 };
+                        should_sync = true;
+                    }
+                    429 | 529 => {
+                        let next_faults = slot.consecutive_faults.saturating_add(1);
+                        let base_delay = retry_after_ms.unwrap_or(1_000);
+                        let jitter = Self::deterministic_jitter_ms(account, next_faults);
+                        let delay_ms = base_delay.saturating_add(jitter);
+                        let next_wall = slot.retry_wall_ms.saturating_add(delay_ms);
+
+                        slot.consecutive_faults = next_faults;
+                        slot.retry_wall_ms = next_wall;
+
+                        if next_faults >= MAX_CONSECUTIVE_FAULTS
+                            || next_faults >= MAX_RETRY_ATTEMPTS
+                            || next_wall > MAX_RETRY_WALL_MS
+                        {
+                            slot.state = QuarantineState::Quarantined {
+                                reason_code: http_status,
+                            };
+                        } else {
+                            let delay_ns = i64::try_from(delay_ms)
+                                .unwrap_or(i64::MAX)
+                                .saturating_mul(1_000_000);
+                            let until_ns = now_ns.saturating_add(delay_ns);
+                            slot.state = QuarantineState::Cooldown {
+                                until_ns,
+                                retry_count: next_faults,
+                            };
+                        }
+                        should_sync = true;
+                    }
+                    _ => {}
                 }
-                _ => {}
+                let sync = should_sync.then(|| slot.to_sync_update(provider));
+                out = (slot.state, sync);
+                break;
             }
-            return slot.state;
-        }
-        QuarantineState::Quarantined { reason_code: 404 }
+            out
+        };
+        self.emit_sync(sync_update);
+        state_out
     }
 
     async fn refresh_once(&self, account: &AccountHandle) -> Result<(), LlmError> {
@@ -381,6 +553,9 @@ impl CredentialPool for StickyCredentialPool {
             let mut found = None;
             for (provider, slots) in &inner.providers {
                 if let Some(slot) = slots.iter().find(|s| &s.handle == account) {
+                    if let QuarantineState::Quarantined { reason_code } = slot.state {
+                        return quarantine_error(reason_code, provider);
+                    }
                     found = Some((
                         provider.clone(),
                         Arc::clone(&slot.refresh_lock),
@@ -441,37 +616,45 @@ impl CredentialPool for StickyCredentialPool {
             })
         });
         guard.armed = false;
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        for slots in inner.providers.values_mut() {
-            if let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) {
-                if let QuarantineState::Quarantined { reason_code } = slot.state {
-                    return quarantine_error(reason_code, &provider_name);
-                }
-                if !matches!(
-                    slot.state,
-                    QuarantineState::AuthExpired {
-                        refresh_in_flight: true
+
+        let (final_res, sync_update) = {
+            let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let mut sync = None;
+            let mut early_err = None;
+            for (provider, slots) in &mut inner.providers {
+                if let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) {
+                    if let QuarantineState::Quarantined { reason_code } = slot.state {
+                        early_err = Some(quarantine_error(reason_code, provider));
+                        break;
                     }
-                ) {
-                    // Concurrent reset_account() updated the state; do not overwrite it.
-                    return result;
-                }
-                match &result {
-                    Ok(()) => {
-                        slot.state = QuarantineState::Active;
-                        slot.consecutive_faults = 0;
-                        slot.retry_wall_ms = 0;
-                        slot.refresh_epoch = slot.refresh_epoch.saturating_add(1);
-                        self.total_refreshes.fetch_add(1, Ordering::SeqCst);
+                    if !matches!(
+                        slot.state,
+                        QuarantineState::AuthExpired {
+                            refresh_in_flight: true
+                        }
+                    ) {
+                        break;
                     }
-                    Err(_) => {
-                        slot.state = QuarantineState::Quarantined { reason_code: 401 };
+                    match &result {
+                        Ok(()) => {
+                            slot.state = QuarantineState::Active;
+                            slot.consecutive_faults = 0;
+                            slot.retry_wall_ms = 0;
+                            slot.refresh_epoch = slot.refresh_epoch.saturating_add(1);
+                            self.total_refreshes.fetch_add(1, Ordering::SeqCst);
+                        }
+                        Err(_) => {
+                            slot.state = QuarantineState::Quarantined { reason_code: 401 };
+                        }
                     }
+                    sync = Some(slot.to_sync_update(provider));
+                    break;
                 }
-                break;
             }
-        }
-        result
+            (early_err.unwrap_or(result), sync)
+        };
+        self.emit_sync(sync_update);
+        final_res
     }
 }
 

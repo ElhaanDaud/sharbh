@@ -2,78 +2,87 @@
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
-use srx_proto::{ContentDigest, IdempotencyKey, SessionId};
+use srx_proto::{IdempotencyKey, SessionId};
+pub use srx_proto::{
+    AccountHandle, BlobDigest, CacheMissReason, CacheRetention, LlmUsage, ModelIntent, StreamChunk,
+};
 use std::fmt;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use thiserror::Error;
-
-/// Opaque credential handle mapped inside the host keyring vault.
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct AccountHandle(pub String);
-
-impl fmt::Debug for AccountHandle {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("AccountHandle([redacted])")
-    }
-}
-
-/// Content-addressed digest for prompt prefixes and catalog snapshots.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct BlobDigest(pub ContentDigest);
-
-impl PartialOrd for BlobDigest {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl Ord for BlobDigest {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.0.0.cmp(&other.0.0)
-    }
-}
-
-impl fmt::Debug for BlobDigest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("BlobDigest([redacted-32b])")
-    }
-}
-
-/// Retention policy for provider prompt caches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CacheRetention {
-    Default,
-    None,
-}
-
-/// Closed reason taxonomy for prompt-cache misses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum CacheMissReason {
-    PrefixChanged,
-    CacheRetentionNone,
-    AccountRotated,
-    TtlExpired,
-    ProviderEvicted,
-}
-
-/// Task intent for fallback ladder selection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum ModelIntent {
-    Quick,
-    Standard,
-    Deep,
-    Verify,
-    LocalPrivate,
-}
+use tokio::sync::mpsc;
 
 /// Rotation strategy for the account pool.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum RotationStrategy {
     StickyCache,
     FillFirst,
     WeightedTier,
     LeastLoaded,
+}
+
+/// Authentication kind for one account slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum AuthKind {
+    StaticApiKey,
+    OAuth,
+}
+
+/// RAII lease guard keeping `active_requests` accurate across async calls.
+#[derive(Clone, Debug)]
+pub struct AccountLeaseGuard {
+    handle: AccountHandle,
+    active_counter: Arc<AtomicU32>,
+}
+
+impl AccountLeaseGuard {
+    /// Constructs a guard for an already-incremented `active_counter`.
+    pub fn new(handle: AccountHandle, active_counter: Arc<AtomicU32>) -> Self {
+        Self {
+            handle,
+            active_counter,
+        }
+    }
+
+    /// Returns the opaque credential handle.
+    pub fn handle(&self) -> &AccountHandle {
+        &self.handle
+    }
+
+    /// Returns the current active request count for this account.
+    pub fn active_count(&self) -> u32 {
+        self.active_counter.load(Ordering::SeqCst)
+    }
+}
+
+impl Drop for AccountLeaseGuard {
+    fn drop(&mut self) {
+        self.active_counter.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// Trust boundary classification for a discovered or supervised local engine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RuntimeClass {
+    SupervisedAirgap,
+    DiscoveredBestEffort,
+}
+
+/// Capabilities reported by an [`LlmTransport`] engine.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EngineCapabilities {
+    pub supports_sse: bool,
+    pub supports_grammar: bool,
+    pub supports_lookup: bool,
+    pub max_ctx_tokens: u32,
+}
+
+/// Resident KV-cache telemetry reported by an [`LlmTransport`] engine.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KvResidencyStats {
+    pub kv_cache_bytes: u64,
+    pub kv_quant: String,
+    pub slot_id: u8,
 }
 
 /// Health and quarantine state for one account handle.
@@ -92,6 +101,34 @@ pub enum GrammarConstraint {
     JsonObject,
     JsonSchema(String),
     Ebnf(String),
+}
+
+/// Wire request sent to the gated Phase 2 `srx-llm-local` worker (`0x031F`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerInferReq {
+    pub req_id: u64,
+    pub model_label: String,
+    pub prompt: String,
+    pub max_tokens: u32,
+    pub grammar: GrammarConstraint,
+    pub intent: ModelIntent,
+}
+
+/// Wire request revoking a worker GPU/memory lease (`0x0321`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeaseRevoke {
+    pub grant_id: [u8; 16],
+    pub grace_ms: u64,
+}
+
+/// Wire acknowledgment for [`LeaseRevoke`] (`0x0321`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeaseRevokeAck {
+    pub grant_id: [u8; 16],
+    pub released: bool,
 }
 
 /// Cooperative cancellation token for LLM streams (`V-LLM-11`).
@@ -126,6 +163,11 @@ impl CancelToken {
         self.cancelled.load(Ordering::SeqCst)
     }
 
+    /// Exposes the underlying `Notify` handle for `biased;` `tokio::select!` loops.
+    pub fn notify_handle(&self) -> &Arc<tokio::sync::Notify> {
+        &self.notify
+    }
+
     /// Resolves when a caller cancels this token, with no lost wakeups.
     pub async fn cancelled(&self) {
         let notified = self.notify.notified();
@@ -150,24 +192,12 @@ pub struct LlmRequest {
     pub grammar: GrammarConstraint,
     pub max_output_tokens: u32,
     pub messages_json: String,
-}
-
-/// Token and cost usage returned by an [`LlmTransport`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LlmUsage {
-    pub input_tokens: u32,
-    pub cached_input_tokens: u32,
-    pub output_tokens: u32,
-    pub cache_miss_reason: Option<CacheMissReason>,
-    pub estimated_usd_micros: u64,
-}
-
-/// One incremental delta from a stream response.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StreamChunk {
-    pub seq: u64,
-    pub text_delta: String,
-    pub done: bool,
+    #[serde(default)]
+    pub declassification_receipt_b64: Option<String>,
+    #[serde(default)]
+    pub upstream_host: Option<String>,
+    #[serde(default)]
+    pub upstream_scheme: Option<String>,
 }
 
 /// Typed errors emitted by `srx-llm`.
@@ -188,12 +218,16 @@ pub enum LlmError {
     GrammarRejected,
     #[error("VRAM soft unload timed out after {timeout_ms} ms")]
     UnloadTimeout { timeout_ms: u64 },
-    #[error("model requires {required_mb} MB but host cap is {budget_mb} MB")]
+    #[error("model requires {required_mb} MiB but host cap is {budget_mb} MiB")]
     InsufficientMemory { required_mb: u32, budget_mb: u32 },
-    #[error("unsupported KV quantization {kv_quant}; expected Q8_0")]
-    UnsupportedKvQuant { kv_quant: String },
-    #[error("residency transition blocked; wait {wait_ms} ms for hysteresis")]
-    HysteresisActive { wait_ms: u64 },
+    #[error("unsupported KV quantization {quant}; expected Q8_0 or Q4_0")]
+    UnsupportedKvQuant { quant: String },
+    #[error("residency transition blocked; retry after {retry_after_ms} ms")]
+    ResidencyHysteresisActive { retry_after_ms: u64 },
+    #[error("prompt length {bytes} exceeds cap {cap_bytes}")]
+    PromptTooLarge { bytes: usize, cap_bytes: usize },
+    #[error("weight digest mismatch: expected {expected}, got {actual}")]
+    WeightDigestMismatch { expected: String, actual: String },
     #[error("airgap policy blocked remote provider")]
     AirgapBlocked,
     #[error("stream cancelled before completion")]
@@ -206,7 +240,7 @@ pub enum LlmError {
     TransportFailed { detail: String },
 }
 
-/// Transport boundary for `.no_auth()` loopback proxy and local engine calls.
+/// Transport boundary for loopback engine and `.no_auth()` proxy calls.
 #[async_trait]
 pub trait LlmTransport: Send + Sync + 'static {
     async fn complete(
@@ -220,9 +254,17 @@ pub trait LlmTransport: Send + Sync + 'static {
         account: &AccountHandle,
         req: LlmRequest,
         cancel: CancelToken,
-    ) -> Result<(Vec<StreamChunk>, LlmUsage), LlmError>;
+    ) -> Result<mpsc::Receiver<Result<StreamChunk, LlmError>>, LlmError>;
 
     async fn soft_unload(&self, timeout_ms: u64) -> Result<(), LlmError>;
+
+    fn capabilities(&self) -> Result<EngineCapabilities, LlmError> {
+        Ok(EngineCapabilities::default())
+    }
+
+    fn kv_stats(&self) -> Result<Option<KvResidencyStats>, LlmError> {
+        Ok(None)
+    }
 }
 
 /// Pool manager with sticky-cache pins, cooldowns, and single-flight refresh.
@@ -233,7 +275,7 @@ pub trait CredentialPool: Send + Sync + 'static {
         provider: &str,
         strategy: RotationStrategy,
         prefix_hash: BlobDigest,
-    ) -> Result<AccountHandle, LlmError>;
+    ) -> Result<AccountLeaseGuard, LlmError>;
 
     async fn report_status(
         &self,

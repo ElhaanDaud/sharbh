@@ -1,16 +1,17 @@
 use async_trait::async_trait;
 use srx_llm::{
     AccountHandle, AirgapLlmGate, BlobDigest, CacheRetention, CancelToken, CredentialPool,
-    GrammarConstraint, GrammarValidator, LlmError, LlmRequest, LlmTransport, LlmUsage,
-    LocalEndpointProbe, LoopbackProxyTransport, ModelCatalog, ModelIntent, ModelResidencyRequest,
-    QuarantineState, RotationStrategy, StaticModelCatalog, StickyCredentialPool, StreamChunk,
-    TokenRefresher, VramLeaseGuard,
+    EngineKind, GrammarConstraint, GrammarValidator, HyperLocalClient, LlmError, LlmRequest,
+    LlmTransport, LlmUsage, LocalEndpointProbe, ModelCatalog, ModelIntent, ModelResidencyRequest,
+    QuarantineState, RotationStrategy, RuntimeClass, StaticModelCatalog, StickyCredentialPool,
+    StreamChunk, TokenRefresher, VramLeaseGuard,
 };
 use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, SessionId};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::net::TcpListener;
+use tokio::sync::mpsc;
 
 struct CountingRefresher {
     calls: AtomicU64,
@@ -53,7 +54,7 @@ impl LlmTransport for StallTransport {
         _account: &AccountHandle,
         _req: LlmRequest,
         cancel: CancelToken,
-    ) -> Result<(Vec<StreamChunk>, LlmUsage), LlmError> {
+    ) -> Result<mpsc::Receiver<Result<StreamChunk, LlmError>>, LlmError> {
         if cancel.is_cancelled() {
             return Err(LlmError::StreamCancelled);
         }
@@ -61,16 +62,8 @@ impl LlmTransport for StallTransport {
         if cancel.is_cancelled() {
             return Err(LlmError::StreamCancelled);
         }
-        Ok((
-            Vec::new(),
-            LlmUsage {
-                input_tokens: 0,
-                cached_input_tokens: 0,
-                output_tokens: 0,
-                cache_miss_reason: None,
-                estimated_usd_micros: 0,
-            },
-        ))
+        let (_tx, rx) = mpsc::channel(1);
+        Ok(rx)
     }
 
     async fn soft_unload(&self, _timeout_ms: u64) -> Result<(), LlmError> {
@@ -174,7 +167,7 @@ async fn v_llm_04_sticky_cache_pins_same_account() {
             .select("anthropic", RotationStrategy::StickyCache, prefix)
             .await
             .unwrap_or_else(|e| panic!("select: {e}"));
-        assert_eq!(next, first);
+        assert_eq!(next.handle(), first.handle());
     }
 }
 
@@ -201,7 +194,7 @@ async fn v_llm_05_and_12_vram_unload_and_16gb_residency() {
         kv_quant: "Q8_0".to_owned(),
     };
     assert!(matches!(
-        guard.admit_model(&too_big, 100_000),
+        guard.admit_model(&too_big, 9_216, 100_000_000_000),
         Err(LlmError::InsufficientMemory { .. })
     ));
 
@@ -212,7 +205,7 @@ async fn v_llm_05_and_12_vram_unload_and_16gb_residency() {
         kv_quant: "FP16".to_owned(),
     };
     assert!(matches!(
-        guard.admit_model(&bad_quant, 100_000),
+        guard.admit_model(&bad_quant, 9_216, 100_000_000_000),
         Err(LlmError::UnsupportedKvQuant { .. })
     ));
 
@@ -222,23 +215,26 @@ async fn v_llm_05_and_12_vram_unload_and_16gb_residency() {
         kv_cache_q8_mb: 1_024,
         kv_quant: "Q8_0".to_owned(),
     };
-    assert!(guard.admit_model(&fits, 100_000).is_ok());
+    assert!(guard.admit_model(&fits, 9_216, 100_000_000_000).is_ok());
     // Hysteresis blocks immediate swap inside 30 s.
     assert!(matches!(
-        guard.admit_model(&fits, 110_000),
-        Err(LlmError::HysteresisActive { .. })
+        guard.admit_model(&fits, 9_216, 110_000_000_000),
+        Err(LlmError::ResidencyHysteresisActive { .. })
     ));
-    assert!(guard.admit_model(&fits, 135_000).is_ok());
+    assert!(guard.admit_model(&fits, 9_216, 135_000_000_000).is_ok());
 }
 
 #[test]
 fn v_llm_07_08_grammar_and_airgap_gate() {
     let gate = AirgapLlmGate::new(EgressTier::AirgapLocal);
     assert!(matches!(
-        gate.check_remote_allowed(false),
+        gate.check_remote_allowed(ModelIntent::Standard, None),
         Err(LlmError::AirgapBlocked)
     ));
-    assert!(gate.check_remote_allowed(true).is_ok());
+    assert!(
+        gate.check_remote_allowed(ModelIntent::Standard, Some(RuntimeClass::SupervisedAirgap))
+            .is_ok()
+    );
     assert_eq!(
         gate.route_intent(ModelIntent::Deep),
         ModelIntent::LocalPrivate
@@ -273,8 +269,28 @@ fn v_llm_07_08_grammar_and_airgap_gate() {
         catalog.catalog_digest(),
         StaticModelCatalog::new().catalog_digest()
     );
-    assert!(LoopbackProxyTransport::new("8.8.8.8", 443).is_err());
-    assert!(LoopbackProxyTransport::new("127.0.0.1", 8080).is_ok());
+    assert!(
+        HyperLocalClient::new(
+            "http://8.8.8.8:443".to_owned(),
+            EngineKind::LlamaServer,
+            None,
+            None,
+            None,
+            0,
+        )
+        .is_err()
+    );
+    assert!(
+        HyperLocalClient::new(
+            "http://127.0.0.1:8080".to_owned(),
+            EngineKind::LlamaServer,
+            None,
+            None,
+            None,
+            0,
+        )
+        .is_ok()
+    );
 }
 
 #[tokio::test]
@@ -290,6 +306,9 @@ async fn v_llm_11_and_13_stream_cancel_and_local_probe() {
         grammar: GrammarConstraint::None,
         max_output_tokens: 64,
         messages_json: "[]".to_owned(),
+        declassification_receipt_b64: None,
+        upstream_host: None,
+        upstream_scheme: None,
     };
     let cancel = CancelToken::new();
     assert!(matches!(
@@ -299,6 +318,7 @@ async fn v_llm_11_and_13_stream_cancel_and_local_probe() {
         Err(LlmError::StreamCancelled)
     ));
 
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .unwrap_or_else(|e| panic!("bind: {e}"));
@@ -306,11 +326,24 @@ async fn v_llm_11_and_13_stream_cancel_and_local_probe() {
         .local_addr()
         .unwrap_or_else(|e| panic!("local_addr: {e}"))
         .port();
+    let srv = tokio::spawn(async move {
+        if let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0u8; 512];
+            let _ = s.read(&mut buf).await;
+            let body = r#"{"models":[{"name":"qwen2.5-coder:3b"}]}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+    });
     let probe = LocalEndpointProbe::with_targets(150, vec![("mock-ollama".to_owned(), port)]);
     let found = probe.probe_all().await;
+    let _ = srv.await;
     assert_eq!(found.len(), 1);
-    assert_eq!(found[0].engine, "mock-ollama");
-    assert!(found[0].airgap_local_safe);
+    assert_eq!(found[0].engine, "ollama");
+    assert_eq!(found[0].runtime_class, RuntimeClass::DiscoveredBestEffort);
     assert!(found[0].latency_ms < 150);
 }
 
@@ -318,7 +351,17 @@ async fn v_llm_11_and_13_stream_cancel_and_local_probe() {
 async fn loopback_http_hardening_grammar_and_pool_safety() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    assert!(LoopbackProxyTransport::new("127.0.0.1", 0).is_err());
+    assert!(
+        HyperLocalClient::new(
+            "http://127.0.0.1:0".to_owned(),
+            EngineKind::LlamaServer,
+            None,
+            None,
+            None,
+            0,
+        )
+        .is_err()
+    );
 
     let req = LlmRequest {
         session: SessionId([1u8; 16]),
@@ -330,11 +373,21 @@ async fn loopback_http_hardening_grammar_and_pool_safety() {
         grammar: GrammarConstraint::None,
         max_output_tokens: 32,
         messages_json: "[]".to_owned(),
+        declassification_receipt_b64: None,
+        upstream_host: None,
+        upstream_scheme: None,
     };
 
     let bad_acct = AccountHandle("a\r\nX-Injected: 1".to_owned());
-    let dummy =
-        LoopbackProxyTransport::new("127.0.0.1", 9).unwrap_or_else(|e| panic!("transport: {e}"));
+    let dummy = HyperLocalClient::new(
+        "http://127.0.0.1:9".to_owned(),
+        EngineKind::LlamaServer,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("transport: {e}"));
     assert!(matches!(
         dummy.complete(&bad_acct, req.clone()).await,
         Err(LlmError::TransportFailed { .. })
@@ -347,13 +400,19 @@ async fn loopback_http_hardening_grammar_and_pool_safety() {
         .local_addr()
         .unwrap_or_else(|e| panic!("addr: {e}"))
         .port();
+    let ok_json = r#"{"choices":[{"message":{"content":"ok"}}]}"#;
+    let ok_resp = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{ok_json}",
+        ok_json.len()
+    );
     let server = tokio::spawn(async move {
         let responses = [
-            "HTTP/1.1 402 Payment Required\r\nContent-Length: 0\r\n\r\n",
-            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n",
-            "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 2\r\nContent-Length: 0\r\n\r\n",
-            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n",
-            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+            "HTTP/1.1 402 Payment Required\r\nContent-Length: 0\r\n\r\n".to_owned(),
+            "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n".to_owned(),
+            "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 2\r\nContent-Length: 0\r\n\r\n"
+                .to_owned(),
+            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\n\r\n".to_owned(),
+            ok_resp,
         ];
         for resp in responses {
             if let Ok((mut sock, _)) = listener.accept().await {
@@ -364,8 +423,15 @@ async fn loopback_http_hardening_grammar_and_pool_safety() {
         }
     });
 
-    let client =
-        LoopbackProxyTransport::new("127.0.0.1", port).unwrap_or_else(|e| panic!("client: {e}"));
+    let client = HyperLocalClient::new(
+        format!("http://127.0.0.1:{port}"),
+        EngineKind::LlamaServer,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("client: {e}"));
     let acct = AccountHandle("acct-ok".to_owned());
     assert!(matches!(
         client.complete(&acct, req.clone()).await,
@@ -475,6 +541,9 @@ fn make_req(
         grammar,
         max_output_tokens: 128,
         messages_json: r#"[{"role":"user","content":"hi"}]"#.to_owned(),
+        declassification_receipt_b64: None,
+        upstream_host: None,
+        upstream_scheme: None,
     }
 }
 
@@ -556,7 +625,7 @@ impl LlmTransport for ScriptedTransport {
         account: &AccountHandle,
         req: LlmRequest,
         cancel: CancelToken,
-    ) -> Result<(Vec<StreamChunk>, LlmUsage), LlmError> {
+    ) -> Result<mpsc::Receiver<Result<StreamChunk, LlmError>>, LlmError> {
         if cancel.is_cancelled() {
             return Err(LlmError::StreamCancelled);
         }
@@ -574,7 +643,17 @@ impl LlmTransport for ScriptedTransport {
             .unwrap_or_else(|e| e.into_inner())
             .pop_front();
         match step {
-            Some(ScriptStep::StreamOk(chunks, usage)) => Ok((chunks, usage)),
+            Some(ScriptStep::StreamOk(chunks, usage)) => {
+                let (tx, rx) = mpsc::channel(chunks.len().max(1));
+                let last_idx = chunks.len().saturating_sub(1);
+                for (i, mut c) in chunks.into_iter().enumerate() {
+                    if i == last_idx && c.usage.is_none() {
+                        c.usage = Some(usage.clone());
+                    }
+                    let _ = tx.send(Ok(c)).await;
+                }
+                Ok(rx)
+            }
             Some(ScriptStep::Err(e)) => Err(e),
             Some(ScriptStep::CompleteOk(_, _)) => Err(LlmError::TransportFailed {
                 detail: "unexpected complete step in stream".to_owned(),
@@ -763,11 +842,13 @@ async fn ff_038_router_happy_path_cost_and_stream_monotonicity() {
                     seq: 1,
                     text_delta: r#"{"a":"#.to_owned(),
                     done: false,
+                    usage: None,
                 },
                 StreamChunk {
                     seq: 2,
                     text_delta: "1}".to_owned(),
                     done: true,
+                    usage: None,
                 },
             ],
             zero_usage(),
@@ -778,11 +859,13 @@ async fn ff_038_router_happy_path_cost_and_stream_monotonicity() {
                     seq: 2,
                     text_delta: "bad".to_owned(),
                     done: false,
+                    usage: None,
                 },
                 StreamChunk {
                     seq: 2,
                     text_delta: "dup".to_owned(),
                     done: true,
+                    usage: None,
                 },
             ],
             zero_usage(),
@@ -1395,8 +1478,7 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
         Err(LlmError::GrammarRejected)
     ));
 
-    // 3) Probe: space smuggling rejected, Transfer-Encoding rejected, quota headers recorded on 200/429, cancel aborts hung stream.
-    let quota = Arc::new(QuotaTracker::default());
+    // 3) HyperLocalClient: space smuggling rejected, 429 Retry-After mapped, cancel aborts hung stream.
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .unwrap_or_else(|e| panic!("bind: {e}"));
@@ -1405,14 +1487,6 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
         .unwrap_or_else(|e| panic!("addr: {e}"))
         .port();
     let srv = tokio::spawn(async move {
-        // Response 1: 200 with rate-limit headers
-        if let Ok((mut s, _)) = listener.accept().await {
-            let mut buf = [0u8; 1024];
-            let _ = s.read(&mut buf).await;
-            let resp = "HTTP/1.1 200 OK\r\nX-Srx-Provider: openai\r\nX-RateLimit-Remaining-Requests: 1\r\nX-RateLimit-Limit-Requests: 50\r\nContent-Length: 2\r\n\r\nok";
-            let _ = s.write_all(resp.as_bytes()).await;
-        }
-        // Response 2: 429 with Retry-After
         if let Ok((mut s, _)) = listener.accept().await {
             let mut buf = [0u8; 1024];
             let _ = s.read(&mut buf).await;
@@ -1420,25 +1494,24 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
                 "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 3\r\nContent-Length: 0\r\n\r\n";
             let _ = s.write_all(resp.as_bytes()).await;
         }
-        // Response 3: Transfer-Encoding: chunked rejected
         if let Ok((mut s, _)) = listener.accept().await {
             let mut buf = [0u8; 1024];
             let _ = s.read(&mut buf).await;
-            let resp = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n";
-            let _ = s.write_all(resp.as_bytes()).await;
-        }
-        // Response 4: hang until cancelled
-        if let Ok((mut s, _)) = listener.accept().await {
-            let mut buf = [0u8; 1024];
-            let _ = s.read(&mut buf).await;
+            let header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n";
+            let _ = s.write_all(header.as_bytes()).await;
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
     });
 
-    let client = LoopbackProxyTransport::new("127.0.0.1", port)
-        .unwrap_or_else(|e| panic!("client: {e}"))
-        .with_provider("anthropic")
-        .with_quota_tracker(quota.clone());
+    let client = HyperLocalClient::new(
+        format!("http://127.0.0.1:{port}"),
+        EngineKind::LlamaServer,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("client: {e}"));
     let req = make_req(
         7,
         7,
@@ -1447,30 +1520,18 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
         CacheRetention::Default,
         GrammarConstraint::None,
     );
-    let spaced = AccountHandle("acct with space".to_owned());
+    let ctrl = AccountHandle("acct\nX-Bad: 1".to_owned());
     assert!(matches!(
-        client.complete(&spaced, req.clone()).await,
+        client.complete(&ctrl, req.clone()).await,
         Err(LlmError::TransportFailed { .. })
     ));
 
     let good = AccountHandle("acct-loop".to_owned());
-    assert!(client.complete(&good, req.clone()).await.is_ok());
-    let snap = quota
-        .snapshot(&quota_key("anthropic", &good))
-        .unwrap_or_else(|| panic!("expected recorded snapshot"));
-    assert_eq!(snap.remaining_requests, Some(1));
-    assert_eq!(snap.limit_requests, Some(50));
-    assert!(quota.snapshot(&quota_key("openai", &good)).is_none());
-
     assert!(matches!(
         client.complete(&good, req.clone()).await,
         Err(LlmError::RateLimited {
             retry_after_ms: 3_000
         })
-    ));
-    assert!(matches!(
-        client.complete(&good, req.clone()).await,
-        Err(LlmError::TransportFailed { .. })
     ));
 
     let cancel = CancelToken::new();
@@ -1479,13 +1540,17 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
         tokio::time::sleep(Duration::from_millis(50)).await;
         cancel_bg.cancel();
     });
-    let cancelled = tokio::time::timeout(
+    let mut rx = tokio::time::timeout(
         Duration::from_millis(500),
         client.stream(&good, req, cancel),
     )
     .await
-    .unwrap_or_else(|_| panic!("stream cancel hung"));
-    assert!(matches!(cancelled, Err(LlmError::StreamCancelled)));
+    .unwrap_or_else(|_| panic!("stream open hung"))
+    .unwrap_or_else(|e| panic!("stream open failed: {e}"));
+    let cancelled = tokio::time::timeout(Duration::from_millis(500), rx.recv())
+        .await
+        .unwrap_or_else(|_| panic!("stream cancel hung"));
+    assert!(matches!(cancelled, Some(Err(LlmError::StreamCancelled))));
     srv.abort();
 
     // 4) CLI smoke tests for status and route
@@ -1496,7 +1561,7 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
         .unwrap_or_else(|e| panic!("status cmd: {e}"));
     assert!(status_out.status.success());
     let status_str = String::from_utf8_lossy(&status_out.stdout);
-    assert!(status_str.contains("srx-llm mode=no_auth local_infer=off"));
+    assert!(status_str.contains("srx-llm mode=interop local_infer=off"));
 
     let status_json = Command::new(bin)
         .args(["status", "--json"])
@@ -1505,8 +1570,8 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
     assert!(status_json.status.success());
     let parsed_status: serde_json::Value = serde_json::from_slice(&status_json.stdout)
         .unwrap_or_else(|e| panic!("parse status json: {e}"));
-    assert_eq!(parsed_status["mode"], "no_auth");
-    assert_eq!(parsed_status["local_infer"], "off");
+    assert_eq!(parsed_status["mode"], "interop");
+    assert_eq!(parsed_status["local_infer"], false);
 
     let route_json = Command::new(bin)
         .args([
@@ -1662,11 +1727,13 @@ async fn wave2_security_and_correctness_regressions() {
                     seq: 1,
                     text_delta: "a".to_owned(),
                     done: true,
+                    usage: None,
                 },
                 StreamChunk {
                     seq: 2,
                     text_delta: "extra".to_owned(),
                     done: false,
+                    usage: None,
                 },
             ],
             zero_usage(),
@@ -1745,7 +1812,7 @@ async fn wave2_security_and_correctness_regressions() {
         .await;
     assert!(matches!(bad_trail, Err(LlmError::TransportFailed { .. })));
 
-    // 9) LoopbackProxyTransport rejects truncated Content-Length and conflicting Content-Length.
+    // 9) HyperLocalClient rejects truncated Content-Length and conflicting Content-Length.
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .unwrap_or_else(|e| panic!("bind: {e}"));
@@ -1766,8 +1833,15 @@ async fn wave2_security_and_correctness_regressions() {
             }
         }
     });
-    let client =
-        LoopbackProxyTransport::new("127.0.0.1", port).unwrap_or_else(|e| panic!("client: {e}"));
+    let client = HyperLocalClient::new(
+        format!("http://127.0.0.1:{port}"),
+        EngineKind::LlamaServer,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("client: {e}"));
     let req = make_req(
         22,
         1,

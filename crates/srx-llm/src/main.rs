@@ -1,15 +1,19 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-//! `srx-llm` CLI binary for catalog inspection, route previews, and loopback probes.
+//! `srx-llm` CLI binary for catalog inspection, loopback probes, and supervised `serve` worker.
 
 use srx_llm::{
-    AccountHandle, BlobDigest, CacheRetention, CancelToken, FallbackLadder, GrammarConstraint,
-    LlmRequest, LlmTransport, LocalEndpointProbe, LoopbackProxyTransport, ModelCatalog,
-    ModelIntent, StaticModelCatalog, WireProtocol,
+    AccountHandle, BlobDigest, CacheRetention, CancelToken, EngineKind, FallbackLadder,
+    GrammarConstraint, HyperLocalClient, LlmRequest, LlmTransport, LocalEndpointProbe,
+    ModelCatalog, ModelIntent, StaticModelCatalog,
 };
-use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, SessionId};
+use srx_proto::{
+    ContentDigest, EgressTier, IdempotencyKey, LlmEngineMode, LlmStatusResponse, SessionId,
+    StandardProfile,
+};
 use std::env;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn print_help() {
@@ -19,12 +23,15 @@ fn print_help() {
     println!("  srx-llm catalog [--json]");
     println!("  srx-llm probe [--json]");
     println!(
-        "  srx-llm route [--intent <quick|standard|deep|verify|local-private>] [--egress <airgap|lan|internet>] [--author-family <family>] [--json]"
+        "  srx-llm route [--intent <quick|standard|deep|verify|local-private|edit-predict>] [--egress <airgap|lan|internet>] [--author-family <family>] [--json]"
     );
     println!(
-        "  srx-llm chat --host 127.0.0.1 --port <p> --model <m> --prompt <text> [--protocol openai|anthropic|srx] [--stream] [--json]"
+        "  srx-llm chat --host 127.0.0.1 --port <p> --model <m> --prompt <text> [--engine <llama-server|ollama|mlx-lm|lm-studio|vllm>] [--stream] [--json]"
     );
-    println!("  srx-llm status [--json]");
+    println!("  srx-llm status [--worker-sock <path>] [--json]");
+    println!(
+        "  srx-llm serve --worker-sock <path> --weight-cache-quota-gib <n> --engine <interop|local-infer> --standard-profile <local-only|hybrid> --egress-tier <airgap-local|lan-vpn-mesh|internet-relay>"
+    );
     println!("  srx-llm --help");
     println!("  srx-llm --version");
 }
@@ -36,6 +43,7 @@ fn parse_intent(raw: &str) -> Option<ModelIntent> {
         "deep" => Some(ModelIntent::Deep),
         "verify" => Some(ModelIntent::Verify),
         "local-private" | "local_private" | "local" => Some(ModelIntent::LocalPrivate),
+        "edit-predict" | "edit_predict" => Some(ModelIntent::EditPredict),
         _ => None,
     }
 }
@@ -53,62 +61,20 @@ fn parse_egress(raw: &str) -> Option<EgressTier> {
     }
 }
 
-struct RouteArgs<'a> {
-    intent: Option<&'a str>,
-    egress: Option<&'a str>,
-    author_family: Option<&'a str>,
-    as_json: bool,
+fn parse_engine_mode(raw: &str) -> Option<LlmEngineMode> {
+    match raw.to_ascii_lowercase().as_str() {
+        "interop" => Some(LlmEngineMode::Interop),
+        "local-infer" | "local_infer" => Some(LlmEngineMode::LocalInfer),
+        _ => None,
+    }
 }
 
-fn parse_route_args(args: &[String]) -> Result<RouteArgs<'_>, String> {
-    let mut out = RouteArgs {
-        intent: None,
-        egress: None,
-        author_family: None,
-        as_json: false,
-    };
-    let mut i = 0;
-    while i < args.len() {
-        let arg = args[i].as_str();
-        let (flag, inline_val) = if let Some((k, v)) = arg.split_once('=') {
-            (k, Some(v))
-        } else {
-            (arg, None)
-        };
-        match flag {
-            "--json" if inline_val.is_none() => out.as_json = true,
-            "--intent" | "--egress" | "--author-family" => {
-                let val = if let Some(v) = inline_val {
-                    if v.is_empty() {
-                        return Err(format!("missing value for {flag}"));
-                    }
-                    v
-                } else {
-                    i += 1;
-                    let Some(next) = args.get(i) else {
-                        return Err(format!("missing value for {flag}"));
-                    };
-                    if next.starts_with('-') {
-                        return Err(format!("missing value for {flag}"));
-                    }
-                    next.as_str()
-                };
-                let slot = match flag {
-                    "--intent" => &mut out.intent,
-                    "--egress" => &mut out.egress,
-                    "--author-family" => &mut out.author_family,
-                    _ => return Err(format!("unknown flag '{flag}'")),
-                };
-                if slot.is_some() {
-                    return Err(format!("duplicate flag '{flag}'"));
-                }
-                *slot = Some(val);
-            }
-            other => return Err(format!("unknown flag '{other}'")),
-        }
-        i += 1;
+fn parse_standard_profile(raw: &str) -> Option<StandardProfile> {
+    match raw.to_ascii_lowercase().as_str() {
+        "local-only" | "local_only" => Some(StandardProfile::LocalOnly),
+        "hybrid" => Some(StandardProfile::Hybrid),
+        _ => None,
     }
-    Ok(out)
 }
 
 fn parse_flag_val<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>, String> {
@@ -128,6 +94,17 @@ fn parse_flag_val<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>,
     Ok(None)
 }
 
+fn default_worker_sock() -> PathBuf {
+    let state_dir = if let Some(xdg) = env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
+        PathBuf::from(xdg).join("srx/daemon")
+    } else if let Some(home) = env::var_os("HOME").filter(|v| !v.is_empty()) {
+        PathBuf::from(home).join(".local/state/srx/daemon")
+    } else {
+        env::temp_dir().join("srx-daemon")
+    };
+    state_dir.join("worker.sock")
+}
+
 async fn run_chat(args: &[String]) -> Result<(), String> {
     let host = parse_flag_val(args, "--host")?.unwrap_or("127.0.0.1");
     let port_raw =
@@ -135,75 +112,1158 @@ async fn run_chat(args: &[String]) -> Result<(), String> {
     let port: u16 = port_raw
         .parse()
         .map_err(|_| format!("invalid --port '{port_raw}'"))?;
-    let model_id = parse_flag_val(args, "--model")?
+    let model = parse_flag_val(args, "--model")?
         .ok_or_else(|| "missing required --model".to_owned())?
         .to_owned();
     let prompt = parse_flag_val(args, "--prompt")?
         .ok_or_else(|| "missing required --prompt".to_owned())?
         .to_owned();
-    let proto_raw = parse_flag_val(args, "--protocol")?.unwrap_or("openai");
-    let protocol = WireProtocol::parse_slug(proto_raw)
-        .ok_or_else(|| format!("unknown --protocol '{proto_raw}'"))?;
-    let stream = args.iter().any(|a| a == "--stream");
+    let engine_raw = parse_flag_val(args, "--engine")?.unwrap_or("llama-server");
+    let kind = EngineKind::parse_slug(engine_raw)
+        .ok_or_else(|| format!("unknown --engine '{engine_raw}'"))?;
+    let do_stream = args.iter().any(|a| a == "--stream");
     let as_json = args.iter().any(|a| a == "--json");
 
-    let transport = LoopbackProxyTransport::new(host, port)
-        .map_err(|e| e.to_string())?
-        .with_protocol(protocol);
+    let base_url = if host.contains(':') {
+        format!("http://[{host}]:{port}")
+    } else {
+        format!("http://{host}:{port}")
+    };
+    let client = HyperLocalClient::new(base_url, kind, None, Some(model.clone()), None, 0)
+        .map_err(|e| e.to_string())?;
+    let messages_json = serde_json::json!([{ "role": "user", "content": prompt }]).to_string();
     let req = LlmRequest {
-        session: SessionId([1u8; 16]),
-        idempotency_key: IdempotencyKey([2u8; 16]),
-        prefix_hash: BlobDigest(ContentDigest([0u8; 32])),
-        model_id,
-        intent: ModelIntent::Standard,
+        session: SessionId([0u8; 16]),
+        idempotency_key: IdempotencyKey([0u8; 16]),
+        prefix_hash: BlobDigest(ContentDigest::compute(prompt.as_bytes())),
+        model_id: model,
+        intent: ModelIntent::Quick,
         cache_retention: CacheRetention::Default,
         grammar: GrammarConstraint::None,
         max_output_tokens: 1024,
-        messages_json: prompt,
+        messages_json,
+        declassification_receipt_b64: None,
+        upstream_host: None,
+        upstream_scheme: None,
     };
-    let account = AccountHandle("local-cli".to_owned());
+    let acct = AccountHandle("local".to_owned());
 
-    if stream {
-        let mut streamed = String::new();
-        let (chunks, usage) = transport
-            .stream_with_callback(&account, req, CancelToken::new(), |c| {
-                if !as_json && !c.text_delta.is_empty() {
-                    print!("{}", c.text_delta);
-                }
-                streamed.push_str(&c.text_delta);
-            })
+    if do_stream {
+        let mut rx = client
+            .stream(&acct, req, CancelToken::new())
             .await
             .map_err(|e| e.to_string())?;
+        let mut full = String::new();
+        let mut usage = None;
+        while let Some(item) = rx.recv().await {
+            let chunk = item.map_err(|e| e.to_string())?;
+            if !as_json && !chunk.text_delta.is_empty() {
+                print!("{}", chunk.text_delta);
+            }
+            full.push_str(&chunk.text_delta);
+            if chunk.usage.is_some() {
+                usage = chunk.usage;
+            }
+        }
         if as_json {
             println!(
                 "{}",
-                serde_json::json!({
-                    "text": streamed,
-                    "chunks": chunks.len(),
-                    "usage": usage,
-                })
+                serde_json::json!({ "text": full, "usage": usage })
             );
         } else {
             println!();
         }
     } else {
-        let (text, usage) = transport
-            .complete(&account, req)
-            .await
-            .map_err(|e| e.to_string())?;
+        let (text, usage) = client.complete(&acct, req).await.map_err(|e| e.to_string())?;
         if as_json {
-            println!(
-                "{}",
-                serde_json::json!({
-                    "text": text,
-                    "usage": usage,
-                })
-            );
+            println!("{}", serde_json::json!({ "text": text, "usage": usage }));
         } else {
             println!("{text}");
         }
     }
     Ok(())
+}
+
+async fn run_status(args: &[String], as_json: bool) -> ExitCode {
+    let local_infer = cfg!(feature = "local-infer");
+    let local_infer_str = if local_infer { "on" } else { "off" };
+    if !as_json {
+        println!("srx-llm mode=interop local_infer={local_infer_str}");
+        return ExitCode::SUCCESS;
+    }
+
+    #[cfg(unix)]
+    {
+        let sock = parse_flag_val(args, "--worker-sock")
+            .ok()
+            .flatten()
+            .map(PathBuf::from)
+            .unwrap_or_else(default_worker_sock);
+        if sock.exists()
+            && let Ok((client, _rx)) = srx_llm::SrxdWorkerClient::connect(&sock).await
+            && let Ok(status) = client
+                .call_json::<_, LlmStatusResponse>(
+                    srx_proto::rpc_kind::CMD_LLM_STATUS,
+                    &serde_json::json!({}),
+                )
+                .await
+            && let Ok(json) = serde_json::to_string(&status)
+        {
+            println!("{json}");
+            return ExitCode::SUCCESS;
+        }
+    }
+    let _ = args;
+
+    let offline = LlmStatusResponse {
+        mode: "interop".to_owned(),
+        local_infer,
+        active_engine: None,
+        resident_model_sha256: None,
+        pressure_level: None,
+        active_grants: 0,
+    };
+    println!(
+        "{}",
+        serde_json::to_string(&offline).unwrap_or_else(|_| "{}".to_owned())
+    );
+    ExitCode::SUCCESS
+}
+
+#[cfg(unix)]
+mod serve_impl {
+    use super::*;
+    use async_trait::async_trait;
+    use sha2::{Digest, Sha256};
+    use srx_llm::{
+        AuthKind, LeaseRevoke, LeaseRevokeAck, LlmError, PoolSyncSink, PoolSyncUpdate,
+        RouteDecision, RouterState, RuntimeClass, SrxdWorkerClient, StickyCredentialPool,
+        TokenRefresher, WeightCasStore, WorkerFrame, default_weights_dir, encode_req_id,
+        estimate_model_mib, extract_req_id, select_route, verify_model,
+    };
+    use srx_proto::rpc_kind::{
+        CMD_AUDIT_ENVELOPE, CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LLM_CANCEL,
+        CMD_LLM_DOCTOR_LOCAL, CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT, CMD_LLM_POOL_SYNC,
+        CMD_LLM_REGISTER, CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
+        CMD_PRESSURE_UPDATE, CMD_SUP_SPAWN_LLAMA, CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER,
+        CMD_SUP_VERIFY_PORT, CMD_WORKER_HEADROOM, CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
+    };
+    use srx_proto::{
+        ComputeReceiptDto, DoctorLocalResponse, ErrorPayload, FrameFlags, LlmInferChunk,
+        LlmInferRequest, ModelImportRequest, PressureLevel, ProtoVersion, ResetQuarantineRequest,
+        ResourceGrantDto, ResourceRequestDto, RouteExplainRequest, RouteExplainResponse,
+        RpcEnvelope, SpawnLlamaResp, WORKER_ID_LLAMA_SERVER_BYTES, WORKER_ID_LLM_LOCAL_BYTES,
+    };
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+    struct NoopRefresher;
+
+    #[async_trait]
+    impl TokenRefresher for NoopRefresher {
+        async fn refresh(&self, _account: &AccountHandle) -> Result<(), LlmError> {
+            Err(LlmError::PermissionDenied { status: 401 })
+        }
+    }
+
+    struct DaemonPoolSync {
+        client: SrxdWorkerClient,
+    }
+
+    impl PoolSyncSink for DaemonPoolSync {
+        fn sync_account(&self, row: PoolSyncUpdate) {
+            let client = self.client.clone();
+            let payload = serde_json::json!({
+                "account_id": row.account_id,
+                "provider": row.provider,
+                "handle_label": row.handle_label,
+                "auth_kind": row.auth_kind_wire(),
+                "status": row.status_wire(),
+                "reason_code": row.reason_code,
+                "consecutive_faults": row.consecutive_faults,
+                "retry_wall_ms": row.retry_wall_ms,
+                "cooldown_until_ns": row.cooldown_until_ns(),
+                "weight": row.weight,
+            });
+            tokio::spawn(async move {
+                let _: Result<serde_json::Value, _> =
+                    client.call_json(CMD_LLM_POOL_SYNC, &payload).await;
+            });
+        }
+    }
+
+    #[derive(Clone)]
+    struct ResidentWorker {
+        worker_id: [u8; 16],
+        model_sha256: String,
+        grant_id: [u8; 16],
+        expires_ns: i64,
+        endpoint_url: Option<String>,
+        uds_path: Option<PathBuf>,
+        api_key: Option<String>,
+    }
+
+    struct ServeState {
+        client: SrxdWorkerClient,
+        cas: WeightCasStore,
+        pool: Arc<StickyCredentialPool>,
+        engine_mode: LlmEngineMode,
+        standard_profile: StandardProfile,
+        egress_ceiling: EgressTier,
+        boot_nonce: [u8; 16],
+        router: Mutex<RouterState>,
+        resident: tokio::sync::Mutex<Option<ResidentWorker>>,
+        active_cancels: Mutex<HashMap<u64, CancelToken>>,
+        active_grants: Mutex<HashMap<[u8; 16], [u8; 16]>>,
+        receipt_buf: Mutex<Vec<ComputeReceiptDto>>,
+    }
+
+    fn now_ns() -> i64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos().min(i64::MAX as u128) as i64)
+            .unwrap_or(0)
+    }
+
+    fn make_boot_nonce() -> [u8; 16] {
+        let mut h = Sha256::new();
+        h.update(now_ns().to_le_bytes());
+        h.update(std::process::id().to_le_bytes());
+        let d = h.finalize();
+        let mut out = [0u8; 16];
+        out.copy_from_slice(&d[..16]);
+        out
+    }
+
+    fn derive_idem_key(boot_nonce: &[u8; 16], session: &[u8; 16], req_id: u64) -> IdempotencyKey {
+        let mut h = Sha256::new();
+        h.update(boot_nonce);
+        h.update(session);
+        h.update(req_id.to_le_bytes());
+        let d = h.finalize();
+        let mut out = [0u8; 16];
+        out.copy_from_slice(&d[..16]);
+        IdempotencyKey(out)
+    }
+
+    async fn send_json_reply<T: serde::Serialize>(
+        client: &SrxdWorkerClient,
+        kind: u16,
+        req_id: Option<u64>,
+        val: &T,
+    ) {
+        let body_bytes = serde_json::to_vec(val).unwrap_or_default();
+        let _ = client
+            .send_frame(WorkerFrame {
+                flags: FrameFlags::RESPONSE,
+                env: RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind,
+                    body_bytes,
+                    ext_bytes: req_id.map(encode_req_id).unwrap_or_default(),
+                },
+            })
+            .await;
+    }
+
+    async fn send_err_reply(
+        client: &SrxdWorkerClient,
+        kind: u16,
+        req_id: Option<u64>,
+        code: &str,
+        message: &str,
+    ) {
+        let body_bytes = serde_json::to_vec(&ErrorPayload {
+            code: code.to_owned(),
+            message: message.to_owned(),
+        })
+        .unwrap_or_default();
+        let _ = client
+            .send_frame(WorkerFrame {
+                flags: FrameFlags::RESPONSE | FrameFlags::ERROR,
+                env: RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind,
+                    body_bytes,
+                    ext_bytes: req_id.map(encode_req_id).unwrap_or_default(),
+                },
+            })
+            .await;
+    }
+
+    pub async fn run_serve(args: &[String]) -> Result<(), String> {
+        let worker_sock = parse_flag_val(args, "--worker-sock")?
+            .map(PathBuf::from)
+            .ok_or_else(|| "missing required --worker-sock".to_owned())?;
+        let quota_gib: u32 = parse_flag_val(args, "--weight-cache-quota-gib")?
+            .unwrap_or("16")
+            .parse()
+            .map_err(|_| "invalid --weight-cache-quota-gib".to_owned())?;
+        let engine_mode = parse_engine_mode(parse_flag_val(args, "--engine")?.unwrap_or("interop"))
+            .ok_or_else(|| "invalid --engine".to_owned())?;
+        let standard_profile = parse_standard_profile(
+            parse_flag_val(args, "--standard-profile")?.unwrap_or("local-only"),
+        )
+        .ok_or_else(|| "invalid --standard-profile".to_owned())?;
+        let egress_ceiling =
+            parse_egress(parse_flag_val(args, "--egress-tier")?.unwrap_or("airgap-local"))
+                .ok_or_else(|| "invalid --egress-tier".to_owned())?;
+
+        let (client, mut inbound_rx) = SrxdWorkerClient::connect(&worker_sock)
+            .await
+            .map_err(|e| e.to_string())?;
+        let _: serde_json::Value = client
+            .call_json(
+                CMD_LLM_REGISTER,
+                &serde_json::json!({
+                    "pid": std::process::id(),
+                    "version": env!("CARGO_PKG_VERSION"),
+                }),
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+
+        let pool = Arc::new(StickyCredentialPool::new(Arc::new(NoopRefresher)));
+        pool.set_sync_sink(Arc::new(DaemonPoolSync {
+            client: client.clone(),
+        }));
+        let _ = pool
+            .add_account_with_kind(
+                "local",
+                AccountHandle("supervised-local".to_owned()),
+                1,
+                AuthKind::StaticApiKey,
+            )
+            .await;
+
+        let state = Arc::new(ServeState {
+            client: client.clone(),
+            cas: WeightCasStore::new(default_weights_dir(), quota_gib),
+            pool,
+            engine_mode,
+            standard_profile,
+            egress_ceiling,
+            boot_nonce: make_boot_nonce(),
+            router: Mutex::new(RouterState::default()),
+            resident: tokio::sync::Mutex::new(None),
+            active_cancels: Mutex::new(HashMap::new()),
+            active_grants: Mutex::new(HashMap::new()),
+            receipt_buf: Mutex::new(Vec::new()),
+        });
+
+        let flush_state = Arc::clone(&state);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                flush_receipts(&flush_state).await;
+            }
+        });
+
+        while let Some(frame) = inbound_rx.recv().await {
+            let st = Arc::clone(&state);
+            tokio::spawn(async move {
+                handle_inbound(st, frame).await;
+            });
+        }
+        flush_receipts(&state).await;
+        Ok(())
+    }
+
+    async fn flush_receipts(state: &ServeState) {
+        let batch: Vec<ComputeReceiptDto> = match state.receipt_buf.lock() {
+            Ok(mut g) => std::mem::take(&mut *g),
+            Err(_) => Vec::new(),
+        };
+        for dto in batch {
+            let payload_json = serde_json::to_string(&dto).unwrap_or_default();
+            let _: Result<serde_json::Value, _> = state
+                .client
+                .call_json(
+                    CMD_AUDIT_ENVELOPE,
+                    &serde_json::json!({
+                        "category": "ComputeReceipt",
+                        "payload_json": payload_json,
+                    }),
+                )
+                .await;
+        }
+    }
+
+    async fn handle_inbound(state: Arc<ServeState>, frame: WorkerFrame) {
+        let kind = frame.env.kind;
+        let req_id = extract_req_id(&frame.env.ext_bytes);
+        match kind {
+            CMD_WORKER_HEADROOM => {
+                // One-way worker headroom push; consume quietly.
+            }
+            CMD_PRESSURE_UPDATE => {
+                handle_pressure_push(&state, &frame.env.body_bytes).await;
+            }
+            CMD_LLM_STATUS => {
+                let res_guard = state.resident.lock().await;
+                let (active_engine, resident_sha) = match res_guard.as_ref() {
+                    Some(r) => {
+                        let eng = if r.worker_id == WORKER_ID_LLM_LOCAL_BYTES {
+                            "srx-llm-local"
+                        } else {
+                            "llama-server"
+                        };
+                        (Some(eng.to_owned()), Some(r.model_sha256.clone()))
+                    }
+                    None => (None, None),
+                };
+                drop(res_guard);
+                let mode = match state.engine_mode {
+                    LlmEngineMode::Interop => "interop",
+                    LlmEngineMode::LocalInfer => "local_infer",
+                };
+                let resp = LlmStatusResponse {
+                    mode: mode.to_owned(),
+                    local_infer: state.engine_mode == LlmEngineMode::LocalInfer,
+                    active_engine,
+                    resident_model_sha256: resident_sha,
+                    pressure_level: None,
+                    active_grants: 0,
+                };
+                send_json_reply(&state.client, kind, req_id, &resp).await;
+            }
+            CMD_LLM_DOCTOR_LOCAL => {
+                let discovered = LocalEndpointProbe::default().probe_all().await;
+                let engines: Vec<String> = discovered
+                    .into_iter()
+                    .map(|e| format!("{}:{}", e.engine, e.port))
+                    .collect();
+                let resp = DoctorLocalResponse {
+                    total_mib: 0,
+                    available_mib: 0,
+                    discovered_engines: engines,
+                    cas_model_count: state.cas.model_count(),
+                };
+                send_json_reply(&state.client, kind, req_id, &resp).await;
+            }
+            CMD_LLM_ROUTE_EXPLAIN => {
+                let Ok(req) = serde_json::from_slice::<RouteExplainRequest>(&frame.env.body_bytes)
+                else {
+                    send_err_reply(&state.client, kind, req_id, "bad_request", "invalid route explain request").await;
+                    return;
+                };
+                let discovered = LocalEndpointProbe::default().probe_all().await;
+                let available_local = {
+                    let res_guard = state.resident.lock().await;
+                    if res_guard.is_some() {
+                        Some((RuntimeClass::SupervisedAirgap, EngineKind::LlamaServer))
+                    } else {
+                        discovered.first().and_then(|e| {
+                            EngineKind::parse_slug(&e.engine).map(|k| (e.runtime_class, k))
+                        })
+                    }
+                };
+                let has_distinct = state
+                    .active_grants
+                    .lock()
+                    .map(|g| g.len() > 1)
+                    .unwrap_or(false);
+                let decision = select_route(
+                    req.intent,
+                    req.egress_tier,
+                    available_local,
+                    has_distinct,
+                    None,
+                    state.standard_profile,
+                );
+                let (dec_str, reason) = match decision {
+                    RouteDecision::Local(class, eng) => (
+                        format!("local:{}", eng.as_str()),
+                        format!("selected {class:?} {}", eng.as_str()),
+                    ),
+                    RouteDecision::LanVpn(ep) => ("lan_vpn".to_owned(), format!("lan endpoint {ep}")),
+                    RouteDecision::CloudProxy => ("cloud_proxy".to_owned(), "remote proxy fallback".to_owned()),
+                    RouteDecision::Hold(r) => ("hold".to_owned(), r),
+                    RouteDecision::Deny(r) => ("deny".to_owned(), r),
+                };
+                send_json_reply(
+                    &state.client,
+                    kind,
+                    req_id,
+                    &RouteExplainResponse {
+                        decision: dec_str,
+                        reason,
+                    },
+                )
+                .await;
+            }
+            CMD_LLM_MODEL_IMPORT => {
+                let Ok(req) = serde_json::from_slice::<ModelImportRequest>(&frame.env.body_bytes)
+                else {
+                    send_err_reply(&state.client, kind, req_id, "bad_request", "invalid model import request").await;
+                    return;
+                };
+                let cas = state.cas.clone();
+                let res = tokio::task::spawn_blocking(move || {
+                    cas.import(std::path::Path::new(&req.source_path))
+                })
+                .await;
+                match res {
+                    Ok(Ok(resp)) => send_json_reply(&state.client, kind, req_id, &resp).await,
+                    Ok(Err(err @ LlmError::InsufficientMemory { .. })) => {
+                        send_err_reply(&state.client, kind, req_id, "insufficient_memory", &err.to_string()).await;
+                    }
+                    Ok(Err(err @ LlmError::WeightDigestMismatch { .. })) => {
+                        send_err_reply(&state.client, kind, req_id, "weight_digest_mismatch", &err.to_string()).await;
+                    }
+                    Ok(Err(err)) => {
+                        send_err_reply(&state.client, kind, req_id, "bad_request", &err.to_string()).await;
+                    }
+                    Err(e) => {
+                        send_err_reply(&state.client, kind, req_id, "worker_crashed", &e.to_string()).await;
+                    }
+                }
+            }
+            CMD_LLM_RESET_QUARANTINE => {
+                let Ok(req) =
+                    serde_json::from_slice::<ResetQuarantineRequest>(&frame.env.body_bytes)
+                else {
+                    send_err_reply(&state.client, kind, req_id, "bad_request", "invalid reset request").await;
+                    return;
+                };
+                let reset = match req.account_id {
+                    Some(aid) => state.pool.reset_account_by_id(aid).await,
+                    None => false,
+                };
+                send_json_reply(
+                    &state.client,
+                    kind,
+                    req_id,
+                    &serde_json::json!({ "reset": reset }),
+                )
+                .await;
+            }
+            CMD_LLM_CANCEL => {
+                #[derive(serde::Deserialize)]
+                struct CancelBody {
+                    req_id: u64,
+                }
+                let Ok(body) = serde_json::from_slice::<CancelBody>(&frame.env.body_bytes) else {
+                    send_err_reply(&state.client, kind, req_id, "bad_request", "invalid cancel payload").await;
+                    return;
+                };
+                let removed = state
+                    .active_cancels
+                    .lock()
+                    .ok()
+                    .and_then(|mut m| m.remove(&body.req_id));
+                let cancelled = if let Some(tok) = removed {
+                    tok.cancel();
+                    send_err_reply(
+                        &state.client,
+                        CMD_LLM_INFER,
+                        Some(body.req_id),
+                        "stream_cancelled",
+                        "stream cancelled by caller",
+                    )
+                    .await;
+                    true
+                } else {
+                    false
+                };
+                send_json_reply(
+                    &state.client,
+                    kind,
+                    req_id,
+                    &serde_json::json!({ "cancelled": cancelled }),
+                )
+                .await;
+            }
+            CMD_LLM_INFER => {
+                handle_infer(state, frame.env.body_bytes, req_id).await;
+            }
+            _ => {
+                send_err_reply(
+                    &state.client,
+                    kind,
+                    req_id,
+                    "bad_request",
+                    &format!("unsupported command {kind:#06x}"),
+                )
+                .await;
+            }
+        }
+    }
+
+    async fn handle_pressure_push(state: &ServeState, body_bytes: &[u8]) {
+        #[derive(serde::Deserialize)]
+        struct PushBody {
+            level: PressureLevel,
+            revoke: Vec<[u8; 16]>,
+            #[serde(default)]
+            advisory_reclaim: bool,
+        }
+        let Ok(push) = serde_json::from_slice::<PushBody>(body_bytes) else {
+            return;
+        };
+        let _ = push.level;
+        for wid in &push.revoke {
+            let grant_id_opt = state
+                .active_grants
+                .lock()
+                .ok()
+                .and_then(|g| g.get(wid).copied());
+            if *wid == WORKER_ID_LLAMA_SERVER_BYTES {
+                let res_snap = state.resident.lock().await.clone();
+                if let Some(res) = res_snap
+                    && res.worker_id == *wid
+                    && let Ok(c) = HyperLocalClient::new(
+                        res.endpoint_url
+                            .clone()
+                            .unwrap_or_else(|| "http://localhost".to_owned()),
+                        EngineKind::LlamaServer,
+                        res.uds_path.clone(),
+                        None,
+                        res.api_key.clone(),
+                        0,
+                    )
+                {
+                    let _ = tokio::time::timeout(Duration::from_secs(2), c.soft_unload(2_000)).await;
+                }
+                let _: Result<serde_json::Value, _> = state
+                    .client
+                    .call_json(
+                        CMD_SUP_STOP_WORKER,
+                        &serde_json::json!({ "worker_id": wid, "grace_ms": 2000u64 }),
+                    )
+                    .await;
+                if let Some(gid) = grant_id_opt {
+                    let _: Result<serde_json::Value, _> = state
+                        .client
+                        .call_json(
+                            CMD_LEASE_RELEASE,
+                            &serde_json::json!({ "grant_id": gid }),
+                        )
+                        .await;
+                }
+            } else if *wid == WORKER_ID_LLM_LOCAL_BYTES {
+                let mut released = false;
+                if let Some(gid) = grant_id_opt {
+                    let ack_res: Result<LeaseRevokeAck, _> = tokio::time::timeout(
+                        Duration::from_secs(2),
+                        state.client.call_json(
+                            CMD_WORKER_LEASE_REVOKE,
+                            &LeaseRevoke {
+                                grant_id: gid,
+                                grace_ms: 2_000,
+                            },
+                        ),
+                    )
+                    .await
+                    .unwrap_or(Err(LlmError::UnloadTimeout { timeout_ms: 2_000 }));
+                    released = ack_res.is_ok_and(|a| a.released);
+                }
+                if !released {
+                    let _: Result<serde_json::Value, _> = state
+                        .client
+                        .call_json(
+                            CMD_SUP_STOP_WORKER,
+                            &serde_json::json!({ "worker_id": wid, "grace_ms": 2000u64 }),
+                        )
+                        .await;
+                }
+                if let Some(gid) = grant_id_opt {
+                    let _: Result<serde_json::Value, _> = state
+                        .client
+                        .call_json(
+                            CMD_LEASE_RELEASE,
+                            &serde_json::json!({ "grant_id": gid }),
+                        )
+                        .await;
+                }
+            }
+            if let Ok(mut g) = state.active_grants.lock() {
+                g.remove(wid);
+            }
+            let mut res_guard = state.resident.lock().await;
+            if res_guard.as_ref().is_some_and(|r| r.worker_id == *wid) {
+                *res_guard = None;
+            }
+        }
+
+        if push.advisory_reclaim {
+            let local_held = state
+                .active_grants
+                .lock()
+                .ok()
+                .is_some_and(|g| g.contains_key(&WORKER_ID_LLM_LOCAL_BYTES))
+                && !push.revoke.contains(&WORKER_ID_LLM_LOCAL_BYTES);
+            if local_held {
+                let _: Result<LeaseRevokeAck, _> = state
+                    .client
+                    .call_json(
+                        CMD_WORKER_LEASE_REVOKE,
+                        &LeaseRevoke {
+                            grant_id: [0u8; 16],
+                            grace_ms: 0,
+                        },
+                    )
+                    .await;
+            }
+        }
+    }
+
+    async fn handle_infer(state: Arc<ServeState>, body_bytes: Vec<u8>, orig_req_id: Option<u64>) {
+        let Ok(req) = serde_json::from_slice::<LlmInferRequest>(&body_bytes) else {
+            send_err_reply(&state.client, CMD_LLM_INFER, orig_req_id, "bad_request", "invalid LlmInferRequest").await;
+            return;
+        };
+        let req_id = req.req_id;
+        if (req.egress_tier as u8) > (state.egress_ceiling as u8) {
+            send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "airgap_blocked", "egress_tier exceeds ceiling").await;
+            return;
+        }
+
+        let cancel = CancelToken::new();
+        if req.intent == ModelIntent::EditPredict {
+            if let Ok(mut r) = state.router.lock() {
+                r.cancel_foreground();
+            }
+        } else if matches!(
+            req.intent,
+            ModelIntent::Quick | ModelIntent::Standard | ModelIntent::LocalPrivate | ModelIntent::Verify
+        ) && let Ok(mut r) = state.router.lock()
+        {
+            r.active_fg_cancel = Some(cancel.clone());
+        }
+        if let Ok(mut m) = state.active_cancels.lock() {
+            m.insert(req_id, cancel.clone());
+        }
+
+        let has_distinct = state
+            .active_grants
+            .lock()
+            .map(|g| g.len() > 1)
+            .unwrap_or(false);
+        let available_local = if state.cas.model_count() > 0 {
+            Some((RuntimeClass::SupervisedAirgap, EngineKind::LlamaServer))
+        } else {
+            let discovered = LocalEndpointProbe::default().probe_all().await;
+            discovered
+                .first()
+                .and_then(|e| EngineKind::parse_slug(&e.engine).map(|k| (e.runtime_class, k)))
+        };
+
+        let decision = select_route(
+            req.intent,
+            req.egress_tier,
+            available_local,
+            has_distinct,
+            None,
+            state.standard_profile,
+        );
+
+        let transport_client = match decision {
+            RouteDecision::Local(RuntimeClass::SupervisedAirgap, _) => {
+                match ensure_supervised_worker(&state, &req.model_id).await {
+                    Ok(c) => c,
+                    Err((code, msg)) => {
+                        if state
+                            .active_cancels
+                            .lock()
+                            .ok()
+                            .and_then(|mut m| m.remove(&req_id))
+                            .is_some()
+                        {
+                            send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), &code, &msg)
+                                .await;
+                        }
+                        clear_fg_if_active(&state, req.intent);
+                        return;
+                    }
+                }
+            }
+            RouteDecision::Local(RuntimeClass::DiscoveredBestEffort, kind) => {
+                let discovered = LocalEndpointProbe::default().probe_all().await;
+                let Some(eng) = discovered.into_iter().find(|e| EngineKind::parse_slug(&e.engine) == Some(kind)) else {
+                    if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
+                        send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "llm_unavailable", "discovered engine vanished").await;
+                    }
+                    clear_fg_if_active(&state, req.intent);
+                    return;
+                };
+                let _: Result<serde_json::Value, _> = state
+                    .client
+                    .call_json(CMD_SUP_VERIFY_PORT, &serde_json::json!({ "port": eng.port }))
+                    .await;
+                let url = if eng.host.contains(':') {
+                    format!("http://[{}]:{}", eng.host, eng.port)
+                } else {
+                    format!("http://{}:{}", eng.host, eng.port)
+                };
+                match HyperLocalClient::new(url, kind, None, None, None, 0) {
+                    Ok(c) => c,
+                    Err(e) => {
+                        if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
+                            send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "llm_unavailable", &e.to_string()).await;
+                        }
+                        clear_fg_if_active(&state, req.intent);
+                        return;
+                    }
+                }
+            }
+            RouteDecision::Hold(reason) | RouteDecision::Deny(reason) => {
+                if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
+                    send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "airgap_blocked", &reason).await;
+                }
+                clear_fg_if_active(&state, req.intent);
+                return;
+            }
+            RouteDecision::LanVpn(_) | RouteDecision::CloudProxy => {
+                if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
+                    send_err_reply(
+                        &state.client,
+                        CMD_LLM_INFER,
+                        Some(req_id),
+                        "policy_denied",
+                        "outbound proxy transport is deferred past Phase 1",
+                    )
+                    .await;
+                }
+                clear_fg_if_active(&state, req.intent);
+                return;
+            }
+        };
+
+        let messages_json =
+            serde_json::json!([{ "role": "user", "content": req.prompt }]).to_string();
+        let grammar = match req.grammar_json {
+            Some(s) if !s.is_empty() => GrammarConstraint::JsonSchema(s),
+            _ => GrammarConstraint::None,
+        };
+        let llm_req = LlmRequest {
+            session: SessionId(req.session),
+            idempotency_key: derive_idem_key(&state.boot_nonce, &req.session, req_id),
+            prefix_hash: BlobDigest(ContentDigest::compute(req.prompt.as_bytes())),
+            model_id: req.model_id,
+            intent: req.intent,
+            cache_retention: req.cache_retention,
+            grammar,
+            max_output_tokens: req.max_tokens,
+            messages_json,
+            declassification_receipt_b64: req.declassification_receipt_b64,
+            upstream_host: req.upstream_host,
+            upstream_scheme: req.upstream_scheme,
+        };
+        let started = std::time::Instant::now();
+        let mut rx = match transport_client
+            .stream(&AccountHandle("supervised-local".to_owned()), llm_req, cancel)
+            .await
+        {
+            Ok(rx) => rx,
+            Err(err) => {
+                if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
+                    send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "llm_unavailable", &err.to_string()).await;
+                }
+                clear_fg_if_active(&state, req.intent);
+                return;
+            }
+        };
+
+        while let Some(item) = rx.recv().await {
+            match item {
+                Ok(chunk) => {
+                    if chunk.done {
+                        if state
+                            .active_cancels
+                            .lock()
+                            .ok()
+                            .and_then(|mut m| m.remove(&req_id))
+                            .is_some()
+                        {
+                            send_json_reply(
+                                &state.client,
+                                CMD_LLM_INFER,
+                                Some(req_id),
+                                &LlmInferChunk { req_id, chunk },
+                            )
+                            .await;
+                        }
+                        break;
+                    }
+                    send_json_reply(
+                        &state.client,
+                        CMD_LLM_INFER,
+                        Some(req_id),
+                        &LlmInferChunk { req_id, chunk },
+                    )
+                    .await;
+                }
+                Err(LlmError::StreamCancelled) => {
+                    if state
+                        .active_cancels
+                        .lock()
+                        .ok()
+                        .and_then(|mut m| m.remove(&req_id))
+                        .is_some()
+                    {
+                        send_err_reply(
+                            &state.client,
+                            CMD_LLM_INFER,
+                            Some(req_id),
+                            "stream_cancelled",
+                            "stream cancelled",
+                        )
+                        .await;
+                    }
+                    break;
+                }
+                Err(err) => {
+                    if state
+                        .active_cancels
+                        .lock()
+                        .ok()
+                        .and_then(|mut m| m.remove(&req_id))
+                        .is_some()
+                    {
+                        send_err_reply(
+                            &state.client,
+                            CMD_LLM_INFER,
+                            Some(req_id),
+                            "llm_unavailable",
+                            &err.to_string(),
+                        )
+                        .await;
+                    }
+                    break;
+                }
+            }
+        }
+
+        if req.intent == ModelIntent::EditPredict {
+            let mut flush_now = false;
+            if let Ok(mut buf) = state.receipt_buf.lock() {
+                buf.push(ComputeReceiptDto {
+                    receipt_id: *uuid_v4_like_bytes(req_id, &req.session),
+                    idempotency_key: derive_idem_key(&state.boot_nonce, &req.session, req_id).0,
+                    request_digest: ContentDigest::compute(req.prompt.as_bytes()).0,
+                    change_id: [0u8; 16],
+                    target_id: "edit_predict".to_owned(),
+                    input_digest: [0u8; 32],
+                    duration_ms: started.elapsed().as_millis() as u64,
+                    llm_ms: started.elapsed().as_millis() as u64,
+                    cost_micro_usd: 0,
+                    ext_jcs: "{}".to_owned(),
+                    created_ns: now_ns(),
+                });
+                flush_now = buf.len() >= 50;
+            }
+            if flush_now {
+                flush_receipts(&state).await;
+            }
+        }
+        clear_fg_if_active(&state, req.intent);
+    }
+
+    fn uuid_v4_like_bytes(req_id: u64, session: &[u8; 16]) -> Box<[u8; 16]> {
+        let mut h = Sha256::new();
+        h.update(req_id.to_le_bytes());
+        h.update(session);
+        h.update(now_ns().to_le_bytes());
+        let d = h.finalize();
+        let mut out = [0u8; 16];
+        out.copy_from_slice(&d[..16]);
+        Box::new(out)
+    }
+
+    fn clear_fg_if_active(state: &ServeState, intent: ModelIntent) {
+        if matches!(
+            intent,
+            ModelIntent::Quick | ModelIntent::Standard | ModelIntent::LocalPrivate | ModelIntent::Verify
+        ) && let Ok(mut r) = state.router.lock()
+        {
+            r.active_fg_cancel = None;
+        }
+    }
+
+    async fn ensure_supervised_worker(
+        state: &ServeState,
+        model_id: &str,
+    ) -> Result<HyperLocalClient, (String, String)> {
+        let (sha256, model_path) = if model_id.len() == 64 && model_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            (model_id.to_ascii_lowercase(), state.cas.model_path(&model_id.to_ascii_lowercase()))
+        } else {
+            state
+                .cas
+                .default_model()
+                .ok_or_else(|| ("bad_request".to_owned(), "no CAS model imported".to_owned()))?
+        };
+        let sidecar = verify_model(&model_path)
+            .map_err(|e| ("weight_digest_mismatch".to_owned(), e.to_string()))?;
+        let estimated_mib = estimate_model_mib(sidecar.byte_size, 8_192);
+        let now = now_ns();
+        let preferred_wid = match state.engine_mode {
+            LlmEngineMode::LocalInfer => WORKER_ID_LLM_LOCAL_BYTES,
+            LlmEngineMode::Interop => WORKER_ID_LLAMA_SERVER_BYTES,
+        };
+
+        let mut res_guard = state.resident.lock().await;
+        if let Some(ref r) = *res_guard
+            && r.worker_id == preferred_wid
+            && r.model_sha256 == sha256
+            && now.saturating_add(30_000_000_000) < r.expires_ns
+        {
+            return HyperLocalClient::new(
+                r.endpoint_url
+                    .clone()
+                    .unwrap_or_else(|| "http://localhost".to_owned()),
+                EngineKind::LlamaServer,
+                r.uds_path.clone(),
+                None,
+                r.api_key.clone(),
+                0,
+            )
+            .map_err(|e| ("llm_unavailable".to_owned(), e.to_string()));
+        }
+
+        if let Some(old) = res_guard.take() {
+            let _: Result<serde_json::Value, _> = state
+                .client
+                .call_json(
+                    CMD_SUP_STOP_WORKER,
+                    &serde_json::json!({ "worker_id": old.worker_id, "grace_ms": 2000u64 }),
+                )
+                .await;
+            let _: Result<serde_json::Value, _> = state
+                .client
+                .call_json(CMD_LEASE_RELEASE, &serde_json::json!({ "grant_id": old.grant_id }))
+                .await;
+            if let Ok(mut g) = state.active_grants.lock() {
+                g.remove(&old.worker_id);
+            }
+        }
+
+        let model_path_str = model_path.to_string_lossy().into_owned();
+        if preferred_wid == WORKER_ID_LLM_LOCAL_BYTES {
+            let grant = request_lease(&state.client, WORKER_ID_LLM_LOCAL_BYTES, estimated_mib, now).await?;
+            if let Ok(mut g) = state.active_grants.lock() {
+                g.insert(WORKER_ID_LLM_LOCAL_BYTES, grant.grant_id);
+            }
+            let spawn_res: Result<serde_json::Value, _> = state
+                .client
+                .call_json(
+                    CMD_SUP_SPAWN_LOCAL,
+                    &serde_json::json!({ "model_path": model_path_str }),
+                )
+                .await;
+            let load_ok = if spawn_res.is_ok() {
+                let load_res: Result<serde_json::Value, _> = state
+                    .client
+                    .call_json(
+                        CMD_WORKER_LOAD,
+                        &serde_json::json!({ "model_path": model_path_str }),
+                    )
+                    .await;
+                if load_res.is_err() {
+                    let _: Result<serde_json::Value, _> = state
+                        .client
+                        .call_json(
+                            CMD_SUP_STOP_WORKER,
+                            &serde_json::json!({ "worker_id": WORKER_ID_LLM_LOCAL_BYTES, "grace_ms": 2000u64 }),
+                        )
+                        .await;
+                }
+                load_res.is_ok()
+            } else {
+                false
+            };
+            if !load_ok {
+                let _: Result<serde_json::Value, _> = state
+                    .client
+                    .call_json(CMD_LEASE_RELEASE, &serde_json::json!({ "grant_id": grant.grant_id }))
+                    .await;
+                if let Ok(mut g) = state.active_grants.lock() {
+                    g.remove(&WORKER_ID_LLM_LOCAL_BYTES);
+                }
+            }
+        }
+
+        // Spawn supervised llama-server (primary in Interop mode, fallback in LocalInfer).
+        let grant = request_lease(&state.client, WORKER_ID_LLAMA_SERVER_BYTES, estimated_mib, now).await?;
+        if let Ok(mut g) = state.active_grants.lock() {
+            g.insert(WORKER_ID_LLAMA_SERVER_BYTES, grant.grant_id);
+        }
+        let spawn_resp: SpawnLlamaResp = match state
+            .client
+            .call_json(
+                CMD_SUP_SPAWN_LLAMA,
+                &serde_json::json!({ "model_path": model_path_str }),
+            )
+            .await
+        {
+            Ok(resp) => resp,
+            Err(err) => {
+                let _: Result<serde_json::Value, _> = state
+                    .client
+                    .call_json(CMD_LEASE_RELEASE, &serde_json::json!({ "grant_id": grant.grant_id }))
+                    .await;
+                if let Ok(mut g) = state.active_grants.lock() {
+                    g.remove(&WORKER_ID_LLAMA_SERVER_BYTES);
+                }
+                return Err(("llm_unavailable".to_owned(), err.to_string()));
+            }
+        };
+        let resident = ResidentWorker {
+            worker_id: WORKER_ID_LLAMA_SERVER_BYTES,
+            model_sha256: sha256,
+            grant_id: grant.grant_id,
+            expires_ns: grant.expires_ns,
+            endpoint_url: spawn_resp.endpoint_url.clone(),
+            uds_path: spawn_resp.uds_path.clone().map(PathBuf::from),
+            api_key: spawn_resp.api_key.clone(),
+        };
+        let client = HyperLocalClient::new(
+            resident
+                .endpoint_url
+                .clone()
+                .unwrap_or_else(|| "http://localhost".to_owned()),
+            EngineKind::LlamaServer,
+            resident.uds_path.clone(),
+            None,
+            resident.api_key.clone(),
+            0,
+        )
+        .map_err(|e| ("llm_unavailable".to_owned(), e.to_string()))?;
+        *res_guard = Some(resident);
+        Ok(client)
+    }
+
+    async fn request_lease(
+        client: &SrxdWorkerClient,
+        holder_id: [u8; 16],
+        estimated_mib: u32,
+        now_ns: i64,
+    ) -> Result<ResourceGrantDto, (String, String)> {
+        let req = ResourceRequestDto {
+            holder_id,
+            task_id: None,
+            priority: 2,
+            cpu_rss_bytes: 0,
+            gpu_vram_bytes: u64::from(estimated_mib).saturating_mul(1_048_576),
+            codec_slots: 0,
+            ttl_ns: 300_000_000_000,
+            parent_grant_id: None,
+            enqueued_ns: now_ns,
+            pid: None,
+            single_gpu_cap: true,
+        };
+        let grant_opt: Option<ResourceGrantDto> = client
+            .call_json(CMD_LEASE_REQUEST, &req)
+            .await
+            .map_err(|e| ("insufficient_memory".to_owned(), e.to_string()))?;
+        grant_opt.ok_or_else(|| {
+            (
+                "insufficient_memory".to_owned(),
+                "resource lease denied by srxd".to_owned(),
+            )
+        })
+    }
 }
 
 #[tokio::main]
@@ -227,12 +1287,14 @@ async fn main() -> ExitCode {
             let digest = catalog.catalog_digest();
             let hex: String = digest.0.0.iter().map(|b| format!("{b:02x}")).collect();
             if as_json {
-                let value = serde_json::json!({
-                    "providers": catalog.provider_count(),
-                    "models": catalog.models().len(),
-                    "digest_sha256": hex,
-                });
-                println!("{value}");
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "providers": catalog.provider_count(),
+                        "models": catalog.models().len(),
+                        "digest_sha256": hex,
+                    })
+                );
             } else {
                 println!(
                     "providers={} models={} digest={hex}",
@@ -257,53 +1319,106 @@ async fn main() -> ExitCode {
             } else {
                 for engine in engines {
                     println!(
-                        "{} 127.0.0.1:{} ({} ms, airgap_safe={})",
-                        engine.engine, engine.port, engine.latency_ms, engine.airgap_local_safe
+                        "{} {}:{} ({} ms, class={:?})",
+                        engine.engine,
+                        engine.host,
+                        engine.port,
+                        engine.latency_ms,
+                        engine.runtime_class
                     );
                 }
             }
             ExitCode::SUCCESS
         }
         "route" => {
-            let parsed = match parse_route_args(rest) {
-                Ok(p) => p,
-                Err(e) => {
-                    eprintln!("error: {e}");
-                    return ExitCode::FAILURE;
+            let mut intent_raw: Option<&str> = None;
+            let mut egress_raw: Option<&str> = None;
+            let mut author_family: Option<&str> = None;
+            let mut i = 0;
+            while i < rest.len() {
+                let arg = rest[i].as_str();
+                match arg {
+                    "--json" => {
+                        i += 1;
+                    }
+                    "--intent" | "--egress" | "--author-family" => {
+                        let Some(val) = rest.get(i + 1).map(String::as_str) else {
+                            eprintln!("error: missing value for {arg}");
+                            return ExitCode::FAILURE;
+                        };
+                        if val.starts_with("--") {
+                            eprintln!("error: flag '{val}' passed as value for {arg}");
+                            return ExitCode::FAILURE;
+                        }
+                        let slot = match arg {
+                            "--intent" => &mut intent_raw,
+                            "--egress" => &mut egress_raw,
+                            _ => &mut author_family,
+                        };
+                        if slot.is_some() {
+                            eprintln!("error: duplicate flag {arg}");
+                            return ExitCode::FAILURE;
+                        }
+                        *slot = Some(val);
+                        i += 2;
+                    }
+                    other => {
+                        let matched = other
+                            .strip_prefix("--intent=")
+                            .map(|v| ("--intent", v))
+                            .or_else(|| other.strip_prefix("--egress=").map(|v| ("--egress", v)))
+                            .or_else(|| {
+                                other
+                                    .strip_prefix("--author-family=")
+                                    .map(|v| ("--author-family", v))
+                            });
+                        let Some((flag, val)) = matched else {
+                            eprintln!("error: unknown flag '{other}'");
+                            return ExitCode::FAILURE;
+                        };
+                        let slot = match flag {
+                            "--intent" => &mut intent_raw,
+                            "--egress" => &mut egress_raw,
+                            _ => &mut author_family,
+                        };
+                        if slot.is_some() {
+                            eprintln!("error: duplicate flag {flag}");
+                            return ExitCode::FAILURE;
+                        }
+                        *slot = Some(val);
+                        i += 1;
+                    }
                 }
-            };
-            let intent_raw = parsed.intent.unwrap_or("standard");
-            let Some(intent) = parse_intent(intent_raw) else {
-                eprintln!(
-                    "error: unknown intent '{intent_raw}' (expected quick, standard, deep, verify, or local-private)"
-                );
+            }
+            let intent_str = intent_raw.unwrap_or("standard");
+            let Some(intent) = parse_intent(intent_str) else {
+                eprintln!("error: unknown intent '{intent_str}'");
                 return ExitCode::FAILURE;
             };
-            let egress_raw = parsed.egress.unwrap_or("airgap");
-            let Some(egress) = parse_egress(egress_raw) else {
-                eprintln!(
-                    "error: unknown egress tier '{egress_raw}' (expected airgap, lan, or internet)"
-                );
+            let egress_str = egress_raw.unwrap_or("airgap");
+            let Some(egress) = parse_egress(egress_str) else {
+                eprintln!("error: unknown egress tier '{egress_str}'");
                 return ExitCode::FAILURE;
             };
 
             let ladder = FallbackLadder::default_ladder();
-            let resolved = match ladder.resolve(intent, egress, parsed.author_family) {
+            let resolved = match ladder.resolve(intent, egress, author_family) {
                 Ok(c) => c,
                 Err(err) => {
                     eprintln!("error: {err}");
                     return ExitCode::FAILURE;
                 }
             };
-
-            if parsed.as_json {
-                let value = serde_json::json!({
-                    "intent": format!("{intent:?}"),
-                    "egress": format!("{egress:?}"),
-                    "author_family": parsed.author_family,
-                    "candidates": resolved,
-                });
-                println!("{value}");
+            if as_json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "intent": format!("{intent:?}"),
+                        "egress": format!("{egress:?}"),
+                        "author_family": author_family,
+                        "candidates": resolved,
+                    })
+                );
             } else {
                 for candidate in resolved {
                     println!(
@@ -324,20 +1439,23 @@ async fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        "status" => {
-            let local_infer = cfg!(feature = "local-infer");
-            let local_infer_str = if local_infer { "on" } else { "off" };
-            if as_json {
-                let value = serde_json::json!({
-                    "mode": "no_auth",
-                    "local_infer": local_infer_str,
-                    "version": env!("CARGO_PKG_VERSION"),
-                });
-                println!("{value}");
-            } else {
-                println!("srx-llm mode=no_auth local_infer={local_infer_str}");
+        "status" => run_status(rest, as_json).await,
+        "serve" => {
+            #[cfg(unix)]
+            {
+                match serve_impl::run_serve(rest).await {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(err) => {
+                        eprintln!("error: {err}");
+                        ExitCode::FAILURE
+                    }
+                }
             }
-            ExitCode::SUCCESS
+            #[cfg(not(unix))]
+            {
+                eprintln!("error: srx-llm serve is not yet supported on non-Unix platforms");
+                ExitCode::FAILURE
+            }
         }
         other => {
             eprintln!("error: unknown command '{other}'");

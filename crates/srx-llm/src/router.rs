@@ -3,12 +3,12 @@
 use crate::quota::system_now_ns;
 use crate::{
     AccountHandle, AirgapLlmGate, BlobDigest, CacheMissReason, CacheRetention, CancelToken,
-    CredentialPool, GrammarValidator, LlmError, LlmRequest, LlmTransport, LlmUsage,
+    CredentialPool, EngineKind, GrammarValidator, LlmError, LlmRequest, LlmTransport, LlmUsage,
     MAX_RETRY_WALL_MS, ModelCatalog, ModelIntent, QuotaDecision, QuotaTracker, RotationStrategy,
-    StreamChunk, quota_key,
+    RuntimeClass, StreamChunk, quota_key,
 };
 use serde::{Deserialize, Serialize};
-use srx_proto::EgressTier;
+use srx_proto::{EgressTier, StandardProfile};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 use std::sync::{Arc, Mutex};
@@ -58,6 +58,108 @@ impl RouteCandidate {
     pub fn with_strategy(mut self, strategy: RotationStrategy) -> Self {
         self.strategy = strategy;
         self
+    }
+}
+
+/// Explicit local-first routing outcome for `select_route`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RouteDecision {
+    Local(RuntimeClass, EngineKind),
+    LanVpn(String),
+    CloudProxy,
+    Hold(String),
+    Deny(String),
+}
+
+/// Mutable router state tracking the active foreground cancellation token.
+#[derive(Clone, Debug, Default)]
+pub struct RouterState {
+    pub active_fg_cancel: Option<CancelToken>,
+}
+
+impl RouterState {
+    /// Cancels and clears the active foreground turn (used on `EditPredict`).
+    pub fn cancel_foreground(&mut self) -> bool {
+        if let Some(tok) = self.active_fg_cancel.take() {
+            tok.cancel();
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// Pure local-first route selector enforcing `RuntimeClass`, `EgressTier`, and `StandardProfile`.
+pub fn select_route(
+    intent: ModelIntent,
+    tier: EgressTier,
+    available_local: Option<(RuntimeClass, EngineKind)>,
+    has_distinct_local: bool,
+    lan_endpoint: Option<&str>,
+    profile: StandardProfile,
+) -> RouteDecision {
+    let eligible_local = available_local.filter(|(class, _)| {
+        !(*class == RuntimeClass::DiscoveredBestEffort
+            && (intent == ModelIntent::LocalPrivate || tier == EgressTier::AirgapLocal))
+    });
+
+    if intent == ModelIntent::LocalPrivate {
+        return match eligible_local {
+            Some((class, kind)) => RouteDecision::Local(class, kind),
+            None => RouteDecision::Hold("no supervised local engine available".to_owned()),
+        };
+    }
+
+    if intent == ModelIntent::Verify {
+        if let Some((class, kind)) = eligible_local
+            && has_distinct_local
+        {
+            return RouteDecision::Local(class, kind);
+        }
+        return match tier {
+            EgressTier::AirgapLocal => {
+                RouteDecision::Hold("distinct verifier required under AirgapLocal".to_owned())
+            }
+            EgressTier::LanVpnMesh => match lan_endpoint {
+                Some(ep) if !ep.is_empty() => RouteDecision::LanVpn(ep.to_owned()),
+                _ => RouteDecision::Hold("distinct verifier required under LanVpnMesh".to_owned()),
+            },
+            EgressTier::InternetRelay => RouteDecision::CloudProxy,
+        };
+    }
+
+    match tier {
+        EgressTier::AirgapLocal => match eligible_local {
+            Some((class, kind)) => RouteDecision::Local(class, kind),
+            None => RouteDecision::Hold("no supervised airgap engine available".to_owned()),
+        },
+        EgressTier::LanVpnMesh => match eligible_local {
+            Some((class, kind)) => RouteDecision::Local(class, kind),
+            None => match lan_endpoint {
+                Some(ep) if !ep.is_empty() => RouteDecision::LanVpn(ep.to_owned()),
+                _ => RouteDecision::Deny("public cloud blocked under LanVpnMesh".to_owned()),
+            },
+        },
+        EgressTier::InternetRelay => match intent {
+            ModelIntent::Quick | ModelIntent::EditPredict => match eligible_local {
+                Some((class, kind)) => RouteDecision::Local(class, kind),
+                None => RouteDecision::CloudProxy,
+            },
+            ModelIntent::Standard => match profile {
+                StandardProfile::LocalOnly => match eligible_local {
+                    Some((class, kind)) => RouteDecision::Local(class, kind),
+                    None => RouteDecision::Hold(
+                        "local_only profile requires an eligible local engine".to_owned(),
+                    ),
+                },
+                StandardProfile::Hybrid => match eligible_local {
+                    Some((class, kind)) => RouteDecision::Local(class, kind),
+                    None => RouteDecision::CloudProxy,
+                },
+            },
+            ModelIntent::Deep => RouteDecision::CloudProxy,
+            ModelIntent::Verify | ModelIntent::LocalPrivate => RouteDecision::CloudProxy,
+        },
     }
 }
 
@@ -118,6 +220,7 @@ impl FallbackLadder {
             ModelIntent::Deep => &self.deep,
             ModelIntent::Verify => &self.verify,
             ModelIntent::LocalPrivate => &self.local_private,
+            ModelIntent::EditPredict => &self.quick,
         }
     }
 
@@ -129,6 +232,7 @@ impl FallbackLadder {
             ModelIntent::Deep => &mut self.deep,
             ModelIntent::Verify => &mut self.verify,
             ModelIntent::LocalPrivate => &mut self.local_private,
+            ModelIntent::EditPredict => &mut self.quick,
         }
     }
 
@@ -465,7 +569,10 @@ impl LlmRouter {
                 );
                 break;
             }
-            if let Err(err) = gate.check_remote_allowed(candidate.is_local) {
+            let class = candidate
+                .is_local
+                .then_some(RuntimeClass::SupervisedAirgap);
+            if let Err(err) = gate.check_remote_allowed(effective_intent, class) {
                 set_root_error(&mut last_root_error, err);
                 continue;
             }
@@ -511,7 +618,7 @@ impl LlmRouter {
                     break 'candidates;
                 }
 
-                let account = match self
+                let account_guard = match self
                     .pool
                     .select(&candidate.provider, candidate.strategy, req.prefix_hash)
                     .await
@@ -522,6 +629,7 @@ impl LlmRouter {
                         break;
                     }
                 };
+                let account = account_guard.handle().clone();
 
                 if !tried_accounts.insert(account.0.clone()) {
                     // Pool handed back an account already tried in this candidate loop.
@@ -560,10 +668,41 @@ impl LlmRouter {
                     attempts = attempts.saturating_add(1);
 
                     let call_result = if is_stream {
-                        transport
+                        match transport
                             .stream(&account, candidate_req.clone(), cancel.clone())
                             .await
-                            .map(|(chunks, usage)| RouteResult::Stream(chunks, usage))
+                        {
+                            Ok(mut rx) => {
+                                let mut chunks = Vec::new();
+                                let mut usage = LlmUsage {
+                                    input_tokens: 0,
+                                    cached_input_tokens: 0,
+                                    output_tokens: 0,
+                                    cache_miss_reason: None,
+                                    estimated_usd_micros: 0,
+                                };
+                                let mut stream_err = None;
+                                while let Some(item) = rx.recv().await {
+                                    match item {
+                                        Ok(chunk) => {
+                                            if let Some(u) = chunk.usage.clone() {
+                                                usage = u;
+                                            }
+                                            chunks.push(chunk);
+                                        }
+                                        Err(e) => {
+                                            stream_err = Some(e);
+                                            break;
+                                        }
+                                    }
+                                }
+                                match stream_err {
+                                    Some(e) => Err(e),
+                                    None => Ok(RouteResult::Stream(chunks, usage)),
+                                }
+                            }
+                            Err(e) => Err(e),
+                        }
                     } else {
                         transport
                             .complete(&account, candidate_req.clone())
