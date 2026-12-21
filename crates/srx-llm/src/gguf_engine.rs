@@ -22,6 +22,7 @@ use std::sync::Arc;
 use tokenizers::Tokenizer;
 
 const STUB_GGUF_MAX_BYTES: u64 = 64;
+const MAX_RAW_PROMPT_BYTES: usize = 512 * 1024;
 const EDIT_PREDICT_MAX_PROMPT_TOKENS: usize = 2_048;
 const DEFAULT_MAX_PROMPT_TOKENS: usize = 8_192;
 const MAX_DECODE_TOKENS: u32 = 4_096;
@@ -100,10 +101,40 @@ impl LoadedGgufModel {
     /// Loads a local quantized GGUF file, builds its embedded BPE tokenizer, and compiles the
     /// `llguidance` token trie strictly offline.
     pub fn load(path: &Path) -> Result<Self, LlmError> {
+        if path.to_string_lossy().chars().any(char::is_control) {
+            return Err(LlmError::TransportFailed {
+                detail: "gguf path contains control characters".to_owned(),
+            });
+        }
+        let link_meta = std::fs::symlink_metadata(path).map_err(|e| LlmError::TransportFailed {
+            detail: format!("stat gguf {}: {e}", path.display()),
+        })?;
+        if link_meta.file_type().is_symlink() || !link_meta.file_type().is_file() {
+            return Err(LlmError::TransportFailed {
+                detail: format!("gguf {} must be a regular non-symlink file", path.display()),
+            });
+        }
         let mut file = File::open(path).map_err(|e| LlmError::TransportFailed {
             detail: format!("open gguf {}: {e}", path.display()),
         })?;
-        let weight_bytes = file.metadata().map(|m| m.len()).unwrap_or(0);
+        let file_meta = file.metadata().map_err(|e| LlmError::TransportFailed {
+            detail: format!("metadata gguf {}: {e}", path.display()),
+        })?;
+        if !file_meta.file_type().is_file() {
+            return Err(LlmError::TransportFailed {
+                detail: format!("opened gguf {} is not a regular file", path.display()),
+            });
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if (file_meta.dev(), file_meta.ino()) != (link_meta.dev(), link_meta.ino()) {
+                return Err(LlmError::TransportFailed {
+                    detail: format!("gguf {} changed between stat and open", path.display()),
+                });
+            }
+        }
+        let weight_bytes = file_meta.len();
         let ct = gguf_file::Content::read(&mut file).map_err(|e| LlmError::TransportFailed {
             detail: format!("parse gguf header {}: {e}", path.display()),
         })?;
@@ -243,6 +274,11 @@ impl LoadedGgufModel {
 
         self.model.clear_kv_cache();
 
+        if req.prompt.len() > MAX_RAW_PROMPT_BYTES {
+            return Err(LlmError::TransportFailed {
+                detail: format!("prompt exceeds {MAX_RAW_PROMPT_BYTES} byte cap"),
+            });
+        }
         let encoding = self
             .tokenizer
             .encode(req.prompt.as_str(), true)
@@ -307,8 +343,10 @@ impl LoadedGgufModel {
                 output_tokens =
                     output_tokens.saturating_add(u32::try_from(emitted.len()).unwrap_or(u32::MAX));
                 seq = seq.saturating_add(1);
-                let is_last =
-                    commit.stop || emitted.contains(&self.eos_token) || step_idx + 1 == max_steps;
+                let is_last = commit.stop
+                    || emitted.contains(&self.eos_token)
+                    || output_tokens >= max_steps as u32
+                    || step_idx + 1 == max_steps;
                 if is_last {
                     emitted_done = true;
                     on_chunk(StreamChunk {
@@ -494,4 +532,39 @@ fn pick_argmax_masked(logits: &[f32], allow: impl Fn(u32) -> bool) -> Option<u32
         }
     }
     best_id
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LoadedGgufModel;
+    use std::path::Path;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn gguf_load_rejects_control_char_path_dir_and_symlink() {
+        assert!(LoadedGgufModel::load(Path::new("/tmp/bad\nmodel.gguf")).is_err());
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("sx-gguf-h-{nanos}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let Ok(()) = std::fs::create_dir_all(&dir) else {
+            return;
+        };
+        assert!(LoadedGgufModel::load(&dir).is_err());
+
+        #[cfg(unix)]
+        {
+            let target = dir.join("real.gguf");
+            let link = dir.join("link.gguf");
+            if std::fs::write(&target, vec![0u8; 128]).is_ok()
+                && std::os::unix::fs::symlink(&target, &link).is_ok()
+            {
+                assert!(LoadedGgufModel::load(&link).is_err());
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

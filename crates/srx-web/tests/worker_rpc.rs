@@ -25,6 +25,7 @@ mod unix_worker_rpc_tests {
 
     struct RawResp {
         status: u16,
+        head: String,
         body: String,
     }
 
@@ -64,6 +65,7 @@ mod unix_worker_rpc_tests {
             .unwrap_or(0);
         RawResp {
             status,
+            head: head.to_owned(),
             body: body_part.to_owned(),
         }
     }
@@ -792,11 +794,22 @@ mod unix_worker_rpc_tests {
             }
         });
 
+        let workspace_dir = state_dir.join("ws");
+        let plan_tasks_dir = workspace_dir.join("plan").join("tasks");
+        fs::create_dir_all(&plan_tasks_dir).unwrap_or_else(|e| panic!("mkdir plan: {e}"));
+        fs::write(
+            plan_tasks_dir.join("t-leak.md"),
+            format!(
+                "---\nkey: t-leak\nkind: task\ntitle: Leak {FAKE_SECRET}\nstatus: todo\npriority: p1\n---\n"
+            ),
+        )
+        .unwrap_or_else(|e| panic!("write plan: {e}"));
+
         let server = Arc::new(
             WebServer::bind(WebSecurityConfig {
                 bind: "127.0.0.1:0".to_owned(),
                 root_dir: None,
-                workspace_dir: None,
+                workspace_dir: Some(workspace_dir),
                 state_dir: Some(state_dir.clone()),
                 relay_urls: Vec::new(),
                 egress: EgressTier::AirgapLocal,
@@ -840,7 +853,21 @@ mod unix_worker_rpc_tests {
         let _ = h.join();
         assert_eq!(bad_max.status, 400);
 
-        // 4. Live SSE returns snapshot -> redacted plan_status_changed swarm -> second snapshot.
+        // 3b. Invalid run_id (wrong length and non-hex) rejected with 400.
+        for bad_run_id in ["abcd", "z".repeat(32).as_str()] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let bad_rid = send_http(
+                addr,
+                "GET",
+                &format!("/api/v1/daemon/events/sse?run_id={bad_run_id}"),
+                &[("Authorization", &op_bearer)],
+                "",
+            );
+            let _ = h.join();
+            assert_eq!(bad_rid.status, 400, "run_id={bad_run_id}");
+        }
+
+        // 4. Live SSE returns security headers and snapshot -> redacted plan_status_changed swarm -> second snapshot.
         let h = spawn_one_shot(Arc::clone(&server));
         let sse_raw = send_http(
             addr,
@@ -851,6 +878,10 @@ mod unix_worker_rpc_tests {
         );
         let _ = h.join();
         assert_eq!(sse_raw.status, 200);
+        let head_lower = sse_raw.head.to_ascii_lowercase();
+        assert!(head_lower.contains("x-accel-buffering: no"));
+        assert!(head_lower.contains("referrer-policy: no-referrer"));
+        assert!(head_lower.contains("content-security-policy: default-src 'none'"));
         assert_eq!(sse_raw.body.matches("event: snapshot").count(), 2);
         assert!(sse_raw.body.contains("event: swarm"));
         assert!(sse_raw.body.contains("plan_status_changed"));

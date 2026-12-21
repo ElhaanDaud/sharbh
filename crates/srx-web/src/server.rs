@@ -25,7 +25,10 @@ use crate::workspace::{
 use serde::Deserialize;
 use serde_json::json;
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
-use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
+use srx_policy::{
+    CedarPolicyEngine, LinearSecretMatcher, PolicyContext, PolicyDecision, PolicyEngine,
+    PolicyRequest, SecretMatcher,
+};
 use srx_proto::{
     ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, LoopConfigDto,
     LoopStartRequest, PairingTicket, PeerRole, PlanMutationOp, RunUpdateReq, SandboxTier,
@@ -41,7 +44,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Maximum accepted HTTP request body size (`64 KiB`).
 pub const MAX_BODY_BYTES: usize = 65_536;
@@ -295,7 +298,8 @@ fn build_web_sse_snapshot(cfg: &WebSecurityConfig, state_dir: &Path) -> serde_js
     let plan_items = list_daemon_plan_items(state_dir)
         .map(|r| r.items)
         .unwrap_or_default();
-    let plan_mermaid = load_plan(cfg).render_mermaid_source();
+    let raw_mermaid = load_plan(cfg).render_mermaid_source();
+    let plan_mermaid = LinearSecretMatcher::new().redact(&raw_mermaid).0;
     json!({
         "daemon": daemon,
         "plan_items": plan_items,
@@ -304,7 +308,14 @@ fn build_web_sse_snapshot(cfg: &WebSecurityConfig, state_dir: &Path) -> serde_js
 }
 
 fn write_sse_frame(stream: &mut TcpStream, event: &str, data: &str) -> std::io::Result<()> {
-    let frame = format!("event: {event}\ndata: {data}\n\n");
+    let safe_event: String = event.chars().filter(|c| !c.is_control()).collect();
+    let mut frame = format!("event: {safe_event}\n");
+    for line in data.replace('\r', "").split('\n') {
+        frame.push_str("data: ");
+        frame.push_str(line);
+        frame.push('\n');
+    }
+    frame.push('\n');
     stream.write_all(frame.as_bytes())?;
     stream.flush()
 }
@@ -415,7 +426,7 @@ fn handle_sse_connection(
         "OK",
     );
 
-    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nConnection: keep-alive\r\n\r\n";
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nX-Accel-Buffering: no\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'\r\nConnection: keep-alive\r\n\r\n";
     if stream.write_all(head.as_bytes()).is_err() || stream.flush().is_err() {
         return;
     }
@@ -429,7 +440,19 @@ fn handle_sse_connection(
     let mut max_seq = 0u64;
     let mut delivered = 0u32;
     let mut idle_ticks = 0u32;
+    let mut last_auth_check = Instant::now();
     let _ = stream_daemon_swarm_events(state_dir, &sub_req, Duration::from_millis(250), |ev_opt| {
+        if last_auth_check.elapsed() >= Duration::from_secs(15) {
+            last_auth_check = Instant::now();
+            let still_valid = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, system_now_ns()))
+                .is_some();
+            if !still_valid {
+                return false;
+            }
+        }
         match ev_opt {
             Some(ev) => {
                 idle_ticks = 0;

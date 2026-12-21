@@ -953,10 +953,13 @@ mod unix {
         } else {
             (req.max_events as usize).min(super::MAX_SWARM_EVENTS)
         };
+        const MAX_UNEXPECTED_PUSH_FRAMES: usize = 64;
         let mut delivered = 0usize;
+        let mut unexpected_frames = 0usize;
         loop {
             match client.try_recv_push() {
                 Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
+                    unexpected_frames = 0;
                     let mut ev: srx_proto::SwarmPushEvent = serde_json::from_slice(&env.body_bytes)
                         .map_err(|e| {
                             WebError::BadRequest(format!("Invalid swarm push JSON: {e}"))
@@ -970,7 +973,14 @@ mod unix {
                         break;
                     }
                 }
-                Ok(Some(_)) => continue,
+                Ok(Some(_)) => {
+                    unexpected_frames = unexpected_frames.saturating_add(1);
+                    if unexpected_frames >= MAX_UNEXPECTED_PUSH_FRAMES {
+                        return Err(WebError::BadRequest(
+                            "srxd push stream exceeded unexpected frame cap".to_owned(),
+                        ));
+                    }
+                }
                 Ok(None) => {
                     if !on_event(None) {
                         break;
