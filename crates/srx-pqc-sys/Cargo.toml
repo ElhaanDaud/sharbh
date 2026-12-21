@@ -10,6 +10,9 @@ description = "Excluded non-LTO C-ABI static archive for Track A and Track B PQC
 name = "srx_pqc_sys"
 crate-type = ["rlib", "staticlib"]
 
+[dependencies]
+libcrux-ml-kem = { version = "0.0.12", default-features = false, features = ["mlkem768"] }
+
 [profile.release]
 lto = false
 codegen-units = 1

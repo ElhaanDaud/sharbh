@@ -63,6 +63,53 @@ int main(void) {
         return 1;
     }
 
+    {
+        uint8_t seed64[SRX_MLKEM768_KEYGEN_SEED_BYTES];
+        uint8_t seed32[SRX_MLKEM768_ENCAP_SEED_BYTES];
+        uint8_t ek[SRX_MLKEM768_EK_BYTES];
+        uint8_t dk[SRX_MLKEM768_DK_BYTES];
+        uint8_t ct[SRX_MLKEM768_CT_BYTES];
+        uint8_t ss_enc[SRX_MLKEM768_SS_BYTES];
+        uint8_t ss_dec[SRX_MLKEM768_SS_BYTES];
+        uint8_t ss_bad[SRX_MLKEM768_SS_BYTES];
+        uint8_t bad_ek[SRX_MLKEM768_EK_BYTES];
+
+        memset(seed64, 0x11, sizeof(seed64));
+        memset(seed32, 0x22, sizeof(seed32));
+        memset(bad_ek, 0xFF, sizeof(bad_ek));
+
+        if (srx_pqc_mlkem768_keypair(seed64, ek, dk) != 1u) {
+            fprintf(stderr, "mlkem768 keypair failed\n");
+            return 1;
+        }
+        if (srx_pqc_mlkem768_encapsulate(bad_ek, seed32, ct, ss_enc) != 0u) {
+            fprintf(stderr, "mlkem768 accepted invalid public key\n");
+            return 1;
+        }
+        if (srx_pqc_mlkem768_encapsulate(ek, seed32, ct, ss_enc) != 1u) {
+            fprintf(stderr, "mlkem768 encapsulate failed\n");
+            return 1;
+        }
+        if (srx_pqc_mlkem768_decapsulate(dk, ct, ss_dec) != 1u) {
+            fprintf(stderr, "mlkem768 decapsulate failed\n");
+            return 1;
+        }
+        if (srx_pqc_ct_eq(ss_enc, ss_dec, SRX_MLKEM768_SS_BYTES) != 1u) {
+            fprintf(stderr, "mlkem768 shared secret mismatch\n");
+            return 1;
+        }
+        ct[0] ^= 0x01u;
+        if (srx_pqc_mlkem768_decapsulate(dk, ct, ss_bad) != 1u ||
+            srx_pqc_ct_eq(ss_enc, ss_bad, SRX_MLKEM768_SS_BYTES) != 0u) {
+            fprintf(stderr, "mlkem768 implicit rejection failed\n");
+            return 1;
+        }
+        srx_pqc_zeroize(dk, sizeof(dk));
+        srx_pqc_zeroize(ss_enc, sizeof(ss_enc));
+        srx_pqc_zeroize(ss_dec, sizeof(ss_dec));
+        srx_pqc_zeroize(ss_bad, sizeof(ss_bad));
+    }
+
     printf("srx_pqc_sys c_abi_harness ok\n");
     return 0;
 }

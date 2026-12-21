@@ -7,11 +7,14 @@ use std::path::Path;
 use std::process::Command;
 
 const PQC_MANIFEST: &str = "crates/srx-pqc-sys/Cargo.toml";
-const REQUIRED_SYMBOLS: [&str; 4] = [
+const REQUIRED_SYMBOLS: [&str; 7] = [
     "srx_pqc_abi_version",
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
     "srx_pqc_suite_metadata",
+    "srx_pqc_mlkem768_keypair",
+    "srx_pqc_mlkem768_encapsulate",
+    "srx_pqc_mlkem768_decapsulate",
 ];
 
 fn print_usage() {
@@ -117,8 +120,9 @@ fn verify_archive(repo_root: &Path) -> Result<(), String> {
     let digest = sha256_file(&archive_path)
         .map_err(|e| format!("Failed hashing '{}': {e}", archive_path.display()))?;
     println!(
-        "OK: G17.3 verified non-LTO archive {} (symbols=4 sha256={digest}).",
-        archive_path.display()
+        "OK: G17.3 verified non-LTO archive {} (symbols={} sha256={digest}).",
+        archive_path.display(),
+        REQUIRED_SYMBOLS.len()
     );
     #[cfg(unix)]
     verify_linked_c_harness(repo_root, &archive_path)?;
@@ -223,6 +227,9 @@ mod tests {
 0000000000000010 T srx_pqc_zeroize
 0000000000000020 T srx_pqc_ct_eq
 0000000000000030 T srx_pqc_suite_metadata
+0000000000000040 T srx_pqc_mlkem768_keypair
+0000000000000050 T srx_pqc_mlkem768_encapsulate
+0000000000000060 T srx_pqc_mlkem768_decapsulate
 ";
         verify_required_symbols(elf)?;
 
@@ -231,6 +238,9 @@ mod tests {
 0000000000000010 T _srx_pqc_zeroize
 0000000000000020 T _srx_pqc_ct_eq
 0000000000000030 T _srx_pqc_suite_metadata
+0000000000000040 T _srx_pqc_mlkem768_keypair
+0000000000000050 T _srx_pqc_mlkem768_encapsulate
+0000000000000060 T _srx_pqc_mlkem768_decapsulate
 ";
         verify_required_symbols(macho)?;
 

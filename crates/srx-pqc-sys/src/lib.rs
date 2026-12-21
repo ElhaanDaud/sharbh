@@ -24,6 +24,24 @@ pub const X25519MLKEM768_CLIENT_SHARE_BYTES: u32 = 1216;
 /// `RFC 10024` `X25519MLKEM768` server key share length in bytes.
 pub const X25519MLKEM768_SERVER_SHARE_BYTES: u32 = 1120;
 
+/// FIPS 203 `ML-KEM-768` encapsulation (public) key length in bytes.
+pub const MLKEM768_EK_BYTES: usize = 1184;
+
+/// FIPS 203 `ML-KEM-768` decapsulation (private) key length in bytes.
+pub const MLKEM768_DK_BYTES: usize = 2400;
+
+/// FIPS 203 `ML-KEM-768` ciphertext length in bytes.
+pub const MLKEM768_CT_BYTES: usize = 1088;
+
+/// FIPS 203 `ML-KEM-768` shared secret length in bytes.
+pub const MLKEM768_SS_BYTES: usize = 32;
+
+/// FIPS 203 `ML-KEM-768` key generation seed length in bytes.
+pub const MLKEM768_KEYGEN_SEED_BYTES: usize = 64;
+
+/// FIPS 203 `ML-KEM-768` encapsulation randomness length in bytes.
+pub const MLKEM768_ENCAP_SEED_BYTES: usize = 32;
+
 /// C-ABI metadata descriptor matching `srx_pqc_suite_meta_t` in `abi/srx_pqc_sys.h`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -137,4 +155,166 @@ pub const fn suite_metadata() -> SrxPqcSuiteMeta {
         xwing_label: XWING_LABEL,
         reserved: [0; 2],
     }
+}
+
+/// Generates a deterministic FIPS 203 `ML-KEM-768` keypair via `libcrux-ml-kem`.
+///
+/// # Safety
+/// Callers must pass non-null valid pointers for `seed64` (64 B), `ek_out` (1,184 B), and `dk_out` (2,400 B).
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mlkem768_keypair(
+    seed64: *const u8,
+    ek_out: *mut u8,
+    dk_out: *mut u8,
+) -> u8 {
+    if seed64.is_null() || ek_out.is_null() || dk_out.is_null() {
+        return 0;
+    }
+    let mut seed = [0u8; MLKEM768_KEYGEN_SEED_BYTES];
+    // SAFETY: Caller guarantees non-null `seed64` is readable for `MLKEM768_KEYGEN_SEED_BYTES`.
+    unsafe {
+        ptr::copy_nonoverlapping(seed64, seed.as_mut_ptr(), MLKEM768_KEYGEN_SEED_BYTES);
+    }
+    let key_pair = libcrux_ml_kem::mlkem768::generate_key_pair(seed);
+    zeroize_slice(&mut seed);
+    // SAFETY: Caller guarantees non-null `ek_out` (1,184 B) and `dk_out` (2,400 B) are writable.
+    unsafe {
+        ptr::copy_nonoverlapping(
+            key_pair.public_key().as_slice().as_ptr(),
+            ek_out,
+            MLKEM768_EK_BYTES,
+        );
+        ptr::copy_nonoverlapping(
+            key_pair.private_key().as_slice().as_ptr(),
+            dk_out,
+            MLKEM768_DK_BYTES,
+        );
+    }
+    1
+}
+
+/// Encapsulates a shared secret to an `ML-KEM-768` public key after FIPS 203 modulus validation.
+///
+/// Returns `1` on success or `0` on null pointer or invalid public key encoding.
+///
+/// # Safety
+/// Callers must pass non-null valid pointers for `ek` (1,184 B), `seed32` (32 B), `ct_out` (1,088 B), and `ss_out` (32 B).
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mlkem768_encapsulate(
+    ek: *const u8,
+    seed32: *const u8,
+    ct_out: *mut u8,
+    ss_out: *mut u8,
+) -> u8 {
+    if ek.is_null() || seed32.is_null() || ct_out.is_null() || ss_out.is_null() {
+        return 0;
+    }
+    let mut ek_arr = [0u8; MLKEM768_EK_BYTES];
+    let mut rand = [0u8; MLKEM768_ENCAP_SEED_BYTES];
+    // SAFETY: Caller guarantees `ek` (1,184 B) and `seed32` (32 B) are readable.
+    unsafe {
+        ptr::copy_nonoverlapping(ek, ek_arr.as_mut_ptr(), MLKEM768_EK_BYTES);
+        ptr::copy_nonoverlapping(seed32, rand.as_mut_ptr(), MLKEM768_ENCAP_SEED_BYTES);
+    }
+    let pk = libcrux_ml_kem::mlkem768::MlKem768PublicKey::from(ek_arr);
+    if !libcrux_ml_kem::mlkem768::validate_public_key(&pk) {
+        zeroize_slice(&mut rand);
+        return 0;
+    }
+    let (ct, mut ss) = libcrux_ml_kem::mlkem768::encapsulate(&pk, rand);
+    zeroize_slice(&mut rand);
+    // SAFETY: Caller guarantees `ct_out` (1,088 B) and `ss_out` (32 B) are writable.
+    unsafe {
+        ptr::copy_nonoverlapping(ct.as_slice().as_ptr(), ct_out, MLKEM768_CT_BYTES);
+        ptr::copy_nonoverlapping(ss.as_ptr(), ss_out, MLKEM768_SS_BYTES);
+    }
+    zeroize_slice(&mut ss);
+    1
+}
+
+/// Decapsulates an `ML-KEM-768` ciphertext with FIPS 203 implicit rejection.
+///
+/// # Safety
+/// Callers must pass non-null valid pointers for `dk` (2,400 B), `ct` (1,088 B), and `ss_out` (32 B).
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mlkem768_decapsulate(
+    dk: *const u8,
+    ct: *const u8,
+    ss_out: *mut u8,
+) -> u8 {
+    if dk.is_null() || ct.is_null() || ss_out.is_null() {
+        return 0;
+    }
+    let mut dk_arr = [0u8; MLKEM768_DK_BYTES];
+    let mut ct_arr = [0u8; MLKEM768_CT_BYTES];
+    // SAFETY: Caller guarantees `dk` (2,400 B) and `ct` (1,088 B) are readable.
+    unsafe {
+        ptr::copy_nonoverlapping(dk, dk_arr.as_mut_ptr(), MLKEM768_DK_BYTES);
+        ptr::copy_nonoverlapping(ct, ct_arr.as_mut_ptr(), MLKEM768_CT_BYTES);
+    }
+    let sk = libcrux_ml_kem::mlkem768::MlKem768PrivateKey::from(dk_arr);
+    let ct_val = libcrux_ml_kem::mlkem768::MlKem768Ciphertext::from(ct_arr);
+    zeroize_slice(&mut dk_arr);
+    let mut ss = libcrux_ml_kem::mlkem768::decapsulate(&sk, &ct_val);
+    // SAFETY: Caller guarantees `ss_out` (32 B) is writable.
+    unsafe {
+        ptr::copy_nonoverlapping(ss.as_ptr(), ss_out, MLKEM768_SS_BYTES);
+    }
+    zeroize_slice(&mut ss);
+    1
+}
+
+/// Safe Rust wrapper for deterministic FIPS 203 `ML-KEM-768` keypair generation.
+#[allow(unsafe_code)]
+pub fn mlkem768_keypair(
+    mut seed64: [u8; MLKEM768_KEYGEN_SEED_BYTES],
+) -> ([u8; MLKEM768_EK_BYTES], [u8; MLKEM768_DK_BYTES]) {
+    let mut ek = [0u8; MLKEM768_EK_BYTES];
+    let mut dk = [0u8; MLKEM768_DK_BYTES];
+    // SAFETY: Fixed-size arrays match the C-ABI buffer lengths exactly.
+    unsafe {
+        srx_pqc_mlkem768_keypair(seed64.as_ptr(), ek.as_mut_ptr(), dk.as_mut_ptr());
+    }
+    zeroize_slice(&mut seed64);
+    (ek, dk)
+}
+
+/// Safe Rust wrapper for FIPS 203 `ML-KEM-768` encapsulation (returns `None` on invalid public key).
+#[allow(unsafe_code)]
+pub fn mlkem768_encapsulate(
+    ek: &[u8; MLKEM768_EK_BYTES],
+    mut seed32: [u8; MLKEM768_ENCAP_SEED_BYTES],
+) -> Option<([u8; MLKEM768_CT_BYTES], [u8; MLKEM768_SS_BYTES])> {
+    let mut ct = [0u8; MLKEM768_CT_BYTES];
+    let mut ss = [0u8; MLKEM768_SS_BYTES];
+    // SAFETY: Fixed-size arrays match the C-ABI buffer lengths exactly.
+    let rc = unsafe {
+        srx_pqc_mlkem768_encapsulate(ek.as_ptr(), seed32.as_ptr(), ct.as_mut_ptr(), ss.as_mut_ptr())
+    };
+    zeroize_slice(&mut seed32);
+    if rc == 1 {
+        Some((ct, ss))
+    } else {
+        None
+    }
+}
+
+/// Safe Rust wrapper for FIPS 203 `ML-KEM-768` decapsulation with implicit rejection.
+#[allow(unsafe_code)]
+pub fn mlkem768_decapsulate(
+    dk: &[u8; MLKEM768_DK_BYTES],
+    ct: &[u8; MLKEM768_CT_BYTES],
+) -> [u8; MLKEM768_SS_BYTES] {
+    let mut ss = [0u8; MLKEM768_SS_BYTES];
+    // SAFETY: Fixed-size arrays match the C-ABI buffer lengths exactly.
+    unsafe {
+        srx_pqc_mlkem768_decapsulate(dk.as_ptr(), ct.as_ptr(), ss.as_mut_ptr());
+    }
+    ss
 }
