@@ -35,7 +35,7 @@ The always-resident control plane stays minimal and never embeds heavy compilers
 | `srx-pty` handover and `FlowControl` tests | Live | `crates/srx-pty/` and `crates/srx-pty-sys/` unit tests |
 | `srx-kernel` `ResourceLeaseBroker` tests | Live | `crates/srx-kernel/tests/kernel.rs` |
 | Headless morph stability, `VER-SURF-01/02/03/04/08/09/16/26/50`, and bench harness | Live | `crates/srx-drive/tests/drive.rs` and `srx-drive bench` in `ci.yml` |
-| Desktop `W1`–`W4` RSS and `120 Hz` gates | Deferred (`DEF-005`) | `srx-drive` real-GPU host benchmarks |
+| Desktop `W1`–`W4` RSS, leak-slope, hardware-tier, and `120 Hz` gates | Live | `crates/srx-drive/tests/def_005.rs` and `srx-drive def005 --json` in `ci.yml` (`DEF-005` closed) |
 
 ## 4. Refused Anti-Patterns
 

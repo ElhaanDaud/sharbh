@@ -13,8 +13,8 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 10 | **Tasks:** 24 (`15` done, `0` in progress, `0` in review, `0` blocked, `9` todo, `0` backlog, `0` cancelled)
-* **Next Ready Feature:** [`t-def-005-gpu-a11y-gates`](./tasks/t-def-005-gpu-a11y-gates.md) (`p1`, Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency gates)
+* **Epics:** 10 | **Tasks:** 24 (`16` done, `0` in progress, `0` in review, `0` blocked, `8` todo, `0` backlog, `0` cancelled)
+* **Next Ready Feature:** [`t-v02-schema-v2-loop`](./tasks/t-v02-schema-v2-loop.md) (`p1`, Migrate srx-kernel.db to user_version 2 with unified /loop and usage parsers)
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -28,7 +28,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `done` | `p1` | `v0.1.0-alpha.1` | `2/2` | 3-OS Native Desktop Workbench |
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `done` | `p1` | `v0.1.0-rc.1` | `1/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
-| [`e-def-gates`](./epics/e-def-gates.md) | `todo` | `p1` | `v0.1.0` | `1/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
+| [`e-def-gates`](./epics/e-def-gates.md) | `todo` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
 | [`e-v02-platform`](./epics/e-v02-platform.md) | `todo` | `p1` | `v0.2.0` | `0/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
@@ -58,7 +58,7 @@ flowchart TD
     n_t_crate_srx_verify_index["[DONE] Implement srx-index, srx-verify, and srx-oracle GA lanes"]
     n_t_crate_srx_webview["[TODO] Implement out-of-process srx-webview browser, PDF view, vault, a"]
     n_t_def_004_cvc5_proofs["[DONE] Close DEF-004 with optional cvc5 Cedar formal policy proofs"]
-    n_t_def_005_gpu_a11y_gates["[TODO] Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency"]
+    n_t_def_005_gpu_a11y_gates["[DONE] Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency"]
     n_t_v02_editor_plan_ui["[TODO] Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Te"]
     n_t_v02_forges_trackers["[TODO] Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tr"]
     n_t_v02_index_vault_graph["[TODO] Expand srx-index SCIP semantic call graphs and ai-vault transcri"]
@@ -111,7 +111,6 @@ flowchart TD
 | [`t-crate-srx-design`](./tasks/t-crate-srx-design.md) | `todo` | `p1` | `e-v02-browser-design` | `v0.2.0` | t-crate-srx-webview | Implement srx-design overlays, workspace source-map inspect, and DOM scrubbing |
 | [`t-crate-srx-dream`](./tasks/t-crate-srx-dream.md) | `todo` | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-crate-srx-verify-index, t-v02-schema-v2-loop | Implement srx-dream offline self-refine worker with Bucket D admission gates |
 | [`t-crate-srx-webview`](./tasks/t-crate-srx-webview.md) | `todo` | `p1` | `e-v02-browser-design` | `v0.2.0` | t-v02-schema-v2-loop | Implement out-of-process srx-webview browser, PDF view, vault, and @eN refs |
-| [`t-def-005-gpu-a11y-gates`](./tasks/t-def-005-gpu-a11y-gates.md) | `todo` (ready) | `p1` | `e-def-gates` | `v0.1.0` | t-crate-srx-ui | Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency gates |
 | [`t-v02-forges-trackers`](./tasks/t-v02-forges-trackers.md) | `todo` | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tracker providers |
 | [`t-v02-index-vault-graph`](./tasks/t-v02-index-vault-graph.md) | `todo` | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Expand srx-index SCIP semantic call graphs and ai-vault transcript search |
 | [`t-v02-schema-v2-loop`](./tasks/t-v02-schema-v2-loop.md) | `todo` (ready) | `p1` | `e-v02-platform` | `v0.2.0` | t-crate-srx-verify-index | Migrate srx-kernel.db to user_version 2 with unified /loop and usage parsers |
@@ -122,5 +121,6 @@ flowchart TD
 | [`t-crate-srx-ui`](./tasks/t-crate-srx-ui.md) | `done` | `p1` | `e-cp0d-desktop` | `v0.1.0-alpha.1` | t-crate-srx-editor, t-crate-srx-tui | Implement srx-ui gpui workbench, srx-kit, srx-icons, and srx-drive |
 | [`t-crate-srx-verify-index`](./tasks/t-crate-srx-verify-index.md) | `done` | `p1` | `e-cp0f-verify` | `v0.1.0` | t-crate-srx-agent, t-crate-srx-vcs | Implement srx-index, srx-verify, and srx-oracle GA lanes |
 | [`t-def-004-cvc5-proofs`](./tasks/t-def-004-cvc5-proofs.md) | `done` | `p1` | `e-def-gates` | `v0.1.0` | t-crate-srx-verify-index | Close DEF-004 with optional cvc5 Cedar formal policy proofs |
+| [`t-def-005-gpu-a11y-gates`](./tasks/t-def-005-gpu-a11y-gates.md) | `done` | `p1` | `e-def-gates` | `v0.1.0` | t-crate-srx-ui | Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency gates |
 | [`t-v02-editor-plan-ui`](./tasks/t-v02-editor-plan-ui.md) | `todo` | `p2` | `e-v02-platform` | `v0.2.0` | t-v02-index-vault-graph | Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Test Explorer |
 <!-- srx:plan:end:kanban -->

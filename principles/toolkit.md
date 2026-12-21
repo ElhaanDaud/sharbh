@@ -36,8 +36,8 @@ All presentation state, ViewModels, layout semantics, focus stacks, and user int
 | `srx-editor` buffer, diff, and `TokenStore` tests | Live | `crates/srx-editor/` unit tests |
 | Headless `StranglerSeam`, SHM, `VER-SURF-01/02/03/04/07/08/09/16/22/26/28/29/30/31/32/33/34/40/41/50/59/62/66`, swarm feed, interactive Roadmap DAG, and 22-theme swatches | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-drive/tests/drive.rs`, `cargo xtask gui tier0` |
 | `srx-web` origin-isolated loopback workspace, PTY terminal, diff viewer, Roadmap DAG, and TV wallboard (`VER-SURF-50/67`) | Live | `crates/srx-web/tests/ver_surf_67.rs` |
-| Desktop `W1`–`W4`, `IME`, `AccessKit`, and `0 Hz` gates | Deferred (`DEF-005`) | `srx-drive` real-GPU host benchmarks |
-| `W5` single-bundle Web size (`<= 2.0 MiB` gzip) and failover check | Live | `crates/srx-xtask/tests/web.rs` (`package/web.rs`) |
+| Desktop `W1`–`W4`, `IME`, `AccessKit`, and `0 Hz` gates | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-drive/tests/def_005.rs` (`DEF-005` closed) |
+| `W5` single-bundle Web size (`<= 2.0 MiB` gzip) and DOM/`Canvas2D` failover check | Live | `crates/srx-web/tests/w5_bundle.rs`, `crates/srx-xtask/tests/web.rs` (`package/web.rs`) |
 
 ## 4. Refused Anti-Patterns
 
