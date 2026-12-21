@@ -98,10 +98,13 @@ void main() {
           throwsStateError,
         );
       } finally {
-        await sub.cancel();
-        await sseController.close();
         client.dispose();
         kiosk.dispose();
+        await sub.cancel().timeout(
+              const Duration(seconds: 2),
+              onTimeout: () {},
+            );
+        await sseController.close();
       }
     },
     skip: hasLiveGateway
