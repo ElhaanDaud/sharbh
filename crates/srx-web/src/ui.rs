@@ -11,7 +11,7 @@ use crate::workspace::{
     WorkspaceSearchHit, parent_rel_dir,
 };
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
-use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
+use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvFocusProfile, TvSanitizedView, canonical_wallboard_grid};
 use srx_policy::PolicyDecision;
 use srx_proto::{EgressTier, SessionReadResp, WorktreeDiffResp};
 
@@ -128,6 +128,8 @@ pub struct TvWallboardView<'a> {
     pub daemon: &'a DaemonSnapshot,
     pub disconnected_secs: u64,
     pub refresh_secs: Option<u16>,
+    pub focus_tile: u64,
+    pub oled_minute_tick: u64,
 }
 
 const BASE_APP_CSS: &str = r#"/* Sharbh Web Workspace (app.sharbh.dev) — 0 B JS · COOP/COEP · Strict CSP */
@@ -372,8 +374,11 @@ textarea { min-height: 120px; resize: vertical; }
 .tv-kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem 1.4rem; min-width: 0; }
 .tv-stat { font-size: clamp(2rem, 3.8vw, 3rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--ink); }
 .tv-label { font-size: 0.86rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 0.35rem; }
-.tv-grid { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+.tv-grid { display: grid; gap: 1.1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 720px) { .tv-grid { grid-template-columns: minmax(0, 1fr); } }
 .tv-card { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem 1.4rem; min-width: 0; }
+.tv-card.tv-focused { outline: 3px solid var(--accent-hi); outline-offset: 2px; border-color: var(--accent-hi); }
+.tv-dpad-nav { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
 .tv-card-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); font-size: 1.05rem; min-width: 0; }
 .tv-card-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .tv-card-row:last-child { border-bottom: 0; }
@@ -1886,6 +1891,56 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
     } else {
         "<a class=\"btn\" href=\"/tv?refresh=10\">Auto-Refresh 10s</a>"
     };
+    let refresh_suffix = view
+        .refresh_secs
+        .map(|secs| format!("&refresh={secs}"))
+        .unwrap_or_default();
+    let mut profile = TvFocusProfile::new(
+        canonical_wallboard_grid(),
+        view.focus_tile.max(1),
+        1920,
+        1080,
+    );
+    profile.minute_tick = view.oled_minute_tick;
+    let active_tile = profile.active_tile;
+    let safe_rect = profile.safe_viewport();
+    let (oled_dx, oled_dy) = profile.oled_offset();
+    let neighbors = profile.neighbors(active_tile);
+    let tile_attrs = |id: u64| -> String {
+        if id == active_tile {
+            format!(
+                "class=\"tv-card tv-focused\" data-tv-tile=\"{id}\" tabindex=\"0\" aria-current=\"true\""
+            )
+        } else {
+            format!("class=\"tv-card\" data-tv-tile=\"{id}\" tabindex=\"-1\"")
+        }
+    };
+    let mut dpad_links = String::new();
+    for (dir_name, target) in [
+        ("up", neighbors.up),
+        ("down", neighbors.down),
+        ("left", neighbors.left),
+        ("right", neighbors.right),
+    ] {
+        if let Some(next_id) = target {
+            dpad_links.push_str(&format!(
+                "<a class=\"btn\" data-dpad-{dir_name}=\"{next_id}\" href=\"/tv?focus={next_id}{refresh_suffix}\">{} &rarr; Tile {next_id}</a>",
+                html_escape(&dir_name.to_ascii_uppercase()),
+            ));
+        }
+    }
+    let daemon_status_text = if view.daemon.connected {
+        "Connected"
+    } else {
+        "Standalone"
+    };
+    let status_rows = format!(
+        "<div class=\"tv-card-row\"><span>Daemon</span><span class=\"badge badge-info\">{daemon_status_text}</span></div>\
+<div class=\"tv-card-row\"><span>Safe Area (5%)</span><span class=\"tv-key\">{}x{}</span></div>\
+<div class=\"tv-card-row\"><span>OLED Shift</span><span class=\"tv-key\">{oled_dx},{oled_dy} px</span></div>\
+<div class=\"tv-card-row\"><span>Active Tile</span><span class=\"tv-key\">Tile {active_tile}</span></div>",
+        safe_rect.width, safe_rect.height,
+    );
     let egress_label = format!("{:?}", view.egress);
     let fams = family_radios();
     format!(
@@ -1903,7 +1958,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-night\">\n\
 <input class=\"sr-only\" type=\"checkbox\" id=\"cvd-safe\">\n\
 {fams}\n\
-<main class=\"tv-shell\">\n\
+<main class=\"tv-shell\" data-tv-active-tile=\"{active_tile}\" data-tv-overscan-rect=\"{},{},{},{}\" data-tv-oled-shift=\"{oled_dx},{oled_dy}\">\n\
 <header class=\"tv-header\">\n\
 <div>\n\
 <div class=\"pills\"><span class=\"badge {badge_cls}\">{}</span>{daemon_tv_badge}<span class=\"badge\">Overscan: {}%</span><span class=\"badge badge-info\">{}</span></div>\n\
@@ -1911,6 +1966,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 </div>\n\
 <div class=\"pills\">{refresh_btn}<a class=\"btn\" href=\"/\">Standard Pairing</a></div>\n\
 </header>\n\
+<nav class=\"tv-dpad-nav\" aria-label=\"D-pad Focus\">{dpad_links}</nav>\n\
 <section class=\"tv-kpis\">\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Epics</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Tasks</div></div>\n\
@@ -1921,15 +1977,20 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Active Sessions</div></div>\n\
 </section>\n\
 <section class=\"tv-grid\">\n\
-<div class=\"tv-card\"><h2>Epics</h2>{epic_rows}</div>\n\
-<div class=\"tv-card\"><h2>Tasks</h2>{task_rows}</div>\n\
-<div class=\"tv-card\"><h2>Live Plan &amp; Swarm Events</h2>{event_rows}</div>\n\
+<div {}><h2>Epics</h2>{epic_rows}</div>\n\
+<div {}><h2>Tasks</h2>{task_rows}</div>\n\
+<div {}><h2>Live Plan &amp; Swarm Events</h2>{event_rows}</div>\n\
+<div {}><h2>Workspace &amp; Daemon Status</h2>{status_rows}</div>\n\
 </section>\n\
 <footer class=\"footer\">Read-Only Kiosk (INV-SURF-10) &middot; OLED Drift Active &middot; 0 Secrets &middot; 0 Cookies &middot; 0 B JS</footer>\n\
 </main>\n\
 </body>\n\
 </html>\n",
         html_escape(&header_view.title),
+        safe_rect.x,
+        safe_rect.y,
+        safe_rect.width,
+        safe_rect.height,
         html_escape(&header_view.status_badge),
         header_view.overscan_margin_pct,
         html_escape(&egress_label),
@@ -1937,6 +1998,10 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
         view.plan_board.epics.len(),
         view.plan_board.tasks.len(),
         view.active_sessions,
+        tile_attrs(1),
+        tile_attrs(2),
+        tile_attrs(3),
+        tile_attrs(4),
     )
 }
 

@@ -24,7 +24,7 @@ use crate::workspace::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
+use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvFocusProfile, TvSanitizedView};
 use srx_policy::{
     CedarPolicyEngine, LinearSecretMatcher, PolicyContext, PolicyDecision, PolicyEngine,
     PolicyRequest, SecretMatcher,
@@ -754,15 +754,32 @@ fn load_daemon(cfg: &WebSecurityConfig) -> DaemonSnapshot {
     query_daemon_snapshot(cfg.state_dir.as_deref())
 }
 
+fn resolve_tv_focus_tile(query: &BTreeMap<String, String>) -> u64 {
+    let mut profile = TvFocusProfile::wallboard_1080p();
+    if let Some(raw_focus) = query.get("focus")
+        && let Ok(tile_id) = raw_focus.parse::<u64>()
+    {
+        let _ = profile.focus_tile(tile_id);
+    }
+    if let Some(raw_dir) = query.get("dir")
+        && let Some(dir) = TvFocusProfile::parse_dpad_dir(raw_dir)
+    {
+        let _ = profile.step(dir);
+    }
+    profile.active_tile
+}
+
 fn render_tv_resp(
     cfg: &WebSecurityConfig,
     auth: &Mutex<WebAuthState>,
     now_ns: i64,
     refresh_secs: Option<u16>,
+    focus_tile: u64,
 ) -> HttpResponse {
     let label = workspace_label(cfg);
     let plan_board = load_plan(cfg);
     let daemon = load_daemon(cfg);
+    let oled_minute_tick = u64::try_from(now_ns.max(0) / 60_000_000_000).unwrap_or(0);
     let view = TvWallboardView {
         egress: cfg.egress,
         workspace_label: &label,
@@ -771,6 +788,8 @@ fn render_tv_resp(
         daemon: &daemon,
         disconnected_secs: 0,
         refresh_secs,
+        focus_tile,
+        oled_minute_tick,
     };
     HttpResponse::html(200, render_tv_wallboard(&view))
 }
@@ -874,7 +893,8 @@ fn dispatch(
                     .get("refresh")
                     .and_then(|s| s.parse::<u16>().ok())
                     .map(|n| n.clamp(5, 300));
-                return render_tv_resp(cfg, auth, now_ns, refresh_secs);
+                let focus_tile = resolve_tv_focus_tile(&req.query);
+                return render_tv_resp(cfg, auth, now_ns, refresh_secs, focus_tile);
             }
             if let Some(root) = &cfg.root_dir
                 && let Ok(bytes) = serve_confined_file(root, "index.html")
@@ -920,7 +940,20 @@ fn dispatch(
                 .get("refresh")
                 .and_then(|s| s.parse::<u16>().ok())
                 .map(|n| n.clamp(5, 300));
-            render_tv_resp(cfg, auth, now_ns, refresh_secs)
+            let focus_tile = resolve_tv_focus_tile(&req.query);
+            render_tv_resp(cfg, auth, now_ns, refresh_secs, focus_tile)
+        }
+        ("POST", "/") if req.query.get("mode").map(String::as_str) == Some("tv") => {
+            let tv =
+                TvSanitizedView::new("Sharbh TV", "READ-ONLY", TV_OVERSCAN_PERCENT as u8, 0, None);
+            let _ = tv.authorize_mutation();
+            record_audit(auth, now_ns, "tv_mutation", "Kiosk", "/?mode=tv", "DENY");
+            HttpResponse::err_html(
+                cfg.egress,
+                &WebError::Forbidden(
+                    "TV kiosk mode is strictly read-only (INV-SURF-10).".to_owned(),
+                ),
+            )
         }
         ("POST", "/tv") => {
             let tv =

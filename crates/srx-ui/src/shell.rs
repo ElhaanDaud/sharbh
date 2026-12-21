@@ -16,8 +16,8 @@ use srx_kit::{
     LiveRegionPoliteness, MAX_SRXCAP_DIR_BYTES, McpAppHost, McpAppManifest, NormalizedTileGrid,
     OverlayDispatcher, PacingTier, PaneId, PaneKind, PartFlushReport, PartRegion, PartViewHost,
     PlanBoardModel, PlanProposalReviewModel, RenderBudget, RenderGuard, SlashDispatchEnvelope,
-    SrxCapRing, SurfaceError, SwarmSlashCommand, ThrottledA11yAdapter, TileSlot, TuiFallbackNode,
-    UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink, WebGpuFailoverState, WorkspaceMode,
+    SrxCapRing, SurfaceError, SwarmSlashCommand, ThrottledA11yAdapter, TuiFallbackNode, UiIntent,
+    UiStateStore, UiTelemetryEvent, UiTelemetrySink, WebGpuFailoverState, WorkspaceMode,
     parse_swarm_slash_command,
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
@@ -78,40 +78,7 @@ pub struct DesktopShell {
 }
 
 fn default_tv_grid() -> NormalizedTileGrid {
-    NormalizedTileGrid {
-        cols: 2,
-        rows: 2,
-        tiles: vec![
-            TileSlot {
-                id: 1,
-                row: 0,
-                col: 0,
-                row_span: 1,
-                col_span: 1,
-            },
-            TileSlot {
-                id: 2,
-                row: 0,
-                col: 1,
-                row_span: 1,
-                col_span: 1,
-            },
-            TileSlot {
-                id: 3,
-                row: 1,
-                col: 0,
-                row_span: 1,
-                col_span: 1,
-            },
-            TileSlot {
-                id: 4,
-                row: 1,
-                col: 1,
-                row_span: 1,
-                col_span: 1,
-            },
-        ],
-    }
+    srx_kit::canonical_wallboard_grid()
 }
 
 impl DesktopShell {

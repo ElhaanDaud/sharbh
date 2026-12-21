@@ -51,6 +51,149 @@ pub struct TileSlot {
     pub col_span: u8,
 }
 
+/// Cardinal neighbors reachable from one TV tile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TvTileNeighbors {
+    pub up: Option<u64>,
+    pub down: Option<u64>,
+    pub left: Option<u64>,
+    pub right: Option<u64>,
+}
+
+/// Returns the canonical 2x2 ten-foot wallboard tile grid shared by `srx-ui --kiosk-tv`
+/// and `srx-web?mode=tv` (`FF-080`).
+pub fn canonical_wallboard_grid() -> NormalizedTileGrid {
+    NormalizedTileGrid {
+        cols: 2,
+        rows: 2,
+        tiles: vec![
+            TileSlot {
+                id: 1,
+                row: 0,
+                col: 0,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 2,
+                row: 0,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 3,
+                row: 1,
+                col: 0,
+                row_span: 1,
+                col_span: 1,
+            },
+            TileSlot {
+                id: 4,
+                row: 1,
+                col: 1,
+                row_span: 1,
+                col_span: 1,
+            },
+        ],
+    }
+}
+
+/// Shared 10-foot TV directional focus profile used across desktop kiosk and web wallboard.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TvFocusProfile {
+    pub grid: NormalizedTileGrid,
+    pub active_tile: u64,
+    pub screen_w: u32,
+    pub screen_h: u32,
+    pub minute_tick: u64,
+}
+
+impl TvFocusProfile {
+    /// Builds the default `1920x1080` canonical 2x2 wallboard profile focused on tile `1`.
+    pub fn wallboard_1080p() -> Self {
+        Self::new(canonical_wallboard_grid(), 1, 1920, 1080)
+    }
+
+    /// Creates a TV focus profile, falling back to the first tile if `initial_tile` is absent.
+    pub fn new(grid: NormalizedTileGrid, initial_tile: u64, screen_w: u32, screen_h: u32) -> Self {
+        let active_tile = if grid.tiles.iter().any(|t| t.id == initial_tile) {
+            initial_tile
+        } else {
+            grid.tiles.first().map(|t| t.id).unwrap_or(initial_tile)
+        };
+        Self {
+            grid,
+            active_tile,
+            screen_w,
+            screen_h,
+            minute_tick: 0,
+        }
+    }
+
+    /// Parses a case-insensitive cardinal D-pad direction (`up`, `down`, `left`, `right`).
+    pub fn parse_dpad_dir(raw: &str) -> Option<DpadDir> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "up" => Some(DpadDir::Up),
+            "down" => Some(DpadDir::Down),
+            "left" => Some(DpadDir::Left),
+            "right" => Some(DpadDir::Right),
+            _ => None,
+        }
+    }
+
+    /// Moves focus directly to `tile_id` when it exists in `self.grid`.
+    pub fn focus_tile(&mut self, tile_id: u64) -> bool {
+        if self.grid.tiles.iter().any(|t| t.id == tile_id) {
+            self.active_tile = tile_id;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Moves focus one step in cardinal direction `dir` and returns the new active tile ID.
+    pub fn step(&mut self, dir: DpadDir) -> Option<u64> {
+        let next = self.grid.navigate(self.active_tile, dir)?;
+        self.active_tile = next;
+        Some(next)
+    }
+
+    /// Returns all four cardinal neighbors reachable from `tile_id`.
+    pub fn neighbors(&self, tile_id: u64) -> TvTileNeighbors {
+        TvTileNeighbors {
+            up: self.grid.navigate(tile_id, DpadDir::Up),
+            down: self.grid.navigate(tile_id, DpadDir::Down),
+            left: self.grid.navigate(tile_id, DpadDir::Left),
+            right: self.grid.navigate(tile_id, DpadDir::Right),
+        }
+    }
+
+    /// Returns the `5%` overscan safe rectangle for the current screen size.
+    pub fn safe_viewport(&self) -> SafeViewportRect {
+        overscan_safe_rect(self.screen_w, self.screen_h)
+    }
+
+    /// Returns the current OLED burn-in pixel shift offset (`[-4, +4] px`).
+    pub const fn oled_offset(&self) -> (i8, i8) {
+        NormalizedTileGrid::oled_shift_px(self.minute_tick)
+    }
+
+    /// Returns `true` when every tile is mutually reachable under D-pad traversal (Tarjan SCC).
+    pub fn is_fully_navigable(&self) -> bool {
+        self.grid.verify_dpad_reachability()
+    }
+
+    /// Enforces read-only TV kiosk role rules (`INV-SURF-10`).
+    pub fn authorize_action(&self, is_mutation: bool) -> Result<(), SurfaceError> {
+        if is_mutation {
+            Err(SurfaceError::TvKioskReadOnly)
+        } else {
+            Ok(())
+        }
+    }
+}
+
 /// Zero-`taffy` logical TV grid with lowest-row/lowest-col spanning tie-break.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NormalizedTileGrid {

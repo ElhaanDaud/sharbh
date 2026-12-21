@@ -9,6 +9,7 @@ pub mod highlight;
 pub mod security;
 pub mod server;
 pub mod ui;
+pub mod wasm_client;
 pub mod workspace;
 
 pub use daemon::{
@@ -33,6 +34,13 @@ pub use server::WebServer;
 pub use ui::{
     PolicyProbeInput, TRINITY_FAMILIES, TvWallboardView, WorkspaceView, build_app_css,
     render_tv_wallboard,
+};
+pub use wasm_client::{
+    Canvas2dDrawOp, FORBIDDEN_WASM_RUNTIME_TOKENS, GLYPH_FLAG_BOLD, GLYPH_FLAG_ITALIC,
+    GLYPH_FLAG_UNDERLINE, GLYPH_INSTANCE_STRIDE_BYTES, GlyphCell, GlyphGrid, MAX_GLYPH_GRID_COLS,
+    MAX_GLYPH_GRID_ROWS, MAX_WEB_BUNDLE_GZIP_BYTES, MAX_WEBTRANSPORT_CERT_DAYS,
+    TARGET_WEB_BUNDLE_GZIP_BYTES, WebClientRuntime, WebEndpointTarget, WebTransportKind,
+    validate_bundle_hygiene, validate_web_endpoint,
 };
 pub use workspace::{
     DiffLineKind, MAX_DIFF_LINES, MAX_DIR_ENTRIES, MAX_PLAN_ITEMS, MAX_PREVIEW_BYTES,

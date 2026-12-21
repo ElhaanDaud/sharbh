@@ -43,7 +43,8 @@ pub use term_import::{
 };
 pub use tv::{
     DpadDir, NormalizedTileGrid, SafeViewportRect, TV_OVERSCAN_PERCENT, TV_STALE_THRESHOLD_SECS,
-    TileSlot, TvSanitizedView, overscan_safe_rect,
+    TileSlot, TvFocusProfile, TvSanitizedView, TvTileNeighbors, canonical_wallboard_grid,
+    overscan_safe_rect,
 };
 pub use types::{
     AllowScopedSession, ApprovalDecisionOption, CommandBlockCard, ComposerCycleMode,
