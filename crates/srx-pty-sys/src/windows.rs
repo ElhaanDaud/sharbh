@@ -161,6 +161,7 @@ pub fn create_nested_kill_on_close_job() -> Result<HANDLE, PtySysError> {
 /// # Safety
 ///
 /// `input_read` and `output_write` must be valid Win32 pipe handles owned by the caller.
+#[allow(unsafe_code)]
 pub unsafe fn create_conpty_handle(
     cols: u16,
     rows: u16,
@@ -172,13 +173,8 @@ pub unsafe fn create_conpty_handle(
         Y: i16::try_from(rows).unwrap_or(i16::MAX),
     };
     let mut hpc: HPCON = 0;
-    let hr = {
-        #[allow(unsafe_code)]
-        // SAFETY: Pipe handles and `hpc` output pointer are valid for the duration of the call.
-        unsafe {
-            CreatePseudoConsole(size, input_read, output_write, 0, &mut hpc)
-        }
-    };
+    // SAFETY: Pipe handles and `hpc` output pointer are valid for the duration of the call.
+    let hr = unsafe { CreatePseudoConsole(size, input_read, output_write, 0, &mut hpc) };
     if hr != 0 || hpc == 0 {
         return Err(PtySysError::Io(format!(
             "CreatePseudoConsole failed: 0x{hr:x}"
