@@ -74,7 +74,12 @@ impl PcmPreRollRing {
 
     /// Pushes one PCM frame, overwriting oldest samples once full.
     pub fn push_frame(&mut self, frame: &[i16]) {
-        for &sample in frame {
+        let tail = if frame.len() > self.cap {
+            &frame[frame.len() - self.cap..]
+        } else {
+            frame
+        };
+        for &sample in tail {
             let write_idx = (self.head + self.len) % self.cap;
             if self.len < self.cap {
                 self.buf[write_idx] = sample;
@@ -132,9 +137,19 @@ impl Default for SileroCompatibleVad {
 impl SileroCompatibleVad {
     /// Constructs a detector with explicit RMS amplitude and zero-crossing thresholds.
     pub fn new(rms_threshold: f64, max_zcr: f64) -> Self {
+        let rms_threshold = if rms_threshold.is_finite() {
+            rms_threshold.max(1.0)
+        } else {
+            450.0
+        };
+        let max_zcr = if max_zcr.is_finite() {
+            max_zcr.clamp(0.01, 1.0)
+        } else {
+            0.45
+        };
         Self {
-            rms_threshold: rms_threshold.max(1.0),
-            max_zcr: max_zcr.clamp(0.01, 1.0),
+            rms_threshold,
+            max_zcr,
         }
     }
 }

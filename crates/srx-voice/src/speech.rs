@@ -7,6 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Maximum code identifiers kept in one [`VoiceVocab`] packet.
 pub const MAX_VOICE_VOCAB_TERMS: usize = 512;
+/// Maximum byte length retained for one voice transcript during reranking and safety checks.
+pub const MAX_TRANSCRIPT_BYTES: usize = 64 * 1024;
+/// Maximum phoneme count accepted in one offline TTS synthesis invocation.
+pub const MAX_TTS_PHONEMES: usize = 8_192;
 /// Maximum audio duration accepted in one offline STT invocation (`60 s` at `16 kHz`).
 pub const MAX_STT_AUDIO_SAMPLES: usize = 16_000 * 60;
 
@@ -25,6 +29,17 @@ impl HalfDuplexLeaseGuard {
     /// Returns the active [`ResourceGrant`] when leased.
     pub fn active_grant(&self) -> Option<&ResourceGrant> {
         self.active.as_ref()
+    }
+
+    /// Verifies an active unexpired half-duplex lease at `now_ns`.
+    pub fn ensure_active(&self, now_ns: i64) -> Result<&ResourceGrant, VoiceError> {
+        let Some(grant) = self.active.as_ref() else {
+            return Err(VoiceError::LeaseRequired);
+        };
+        if grant.expires_ns <= now_ns {
+            return Err(VoiceError::LeaseExpired);
+        }
+        Ok(grant)
     }
 
     /// Acquires an exclusive half-duplex lease, rejecting busy, expired, or undersized grants.
@@ -125,9 +140,12 @@ impl TtsPipeline for OfflineKokoroPipeline {
         phonemes: &[String],
         barge_in: &AtomicBool,
     ) -> Result<Vec<i16>, VoiceError> {
-        if phonemes.is_empty() {
+        if phonemes.is_empty() || phonemes.len() > MAX_TTS_PHONEMES {
             return Err(VoiceError::InvalidInput {
-                detail: "phoneme list must not be empty".to_owned(),
+                detail: format!(
+                    "phoneme count {} out of bounds (1..={MAX_TTS_PHONEMES})",
+                    phonemes.len()
+                ),
             });
         }
         let mut out = Vec::with_capacity(phonemes.len().saturating_mul(64));
@@ -149,44 +167,70 @@ impl TtsPipeline for OfflineKokoroPipeline {
 
 /// Applies bounded alias replacement and phonetic-key matching against `VoiceVocab` (`<= 512`).
 pub fn rerank_transcript_with_vocab(raw: &str, vocab: &VoiceVocab) -> String {
-    let mut text = raw.trim().to_owned();
-    for (spoken, canonical) in vocab.aliases.iter().take(MAX_VOICE_VOCAB_TERMS) {
+    let mut text = truncate_utf8(raw.trim(), MAX_TRANSCRIPT_BYTES).to_owned();
+    let limit = usize::try_from(vocab.max_terms)
+        .unwrap_or(MAX_VOICE_VOCAB_TERMS)
+        .min(MAX_VOICE_VOCAB_TERMS);
+    for (spoken, canonical) in vocab.aliases.iter().take(limit) {
         if !spoken.trim().is_empty() {
-            text = replace_case_insensitive(&text, spoken, canonical);
+            text = replace_case_insensitive(&text, spoken, canonical, MAX_TRANSCRIPT_BYTES);
         }
     }
-    let terms: Vec<&String> = vocab.terms.iter().take(MAX_VOICE_VOCAB_TERMS).collect();
+    let terms: Vec<&String> = vocab.terms.iter().take(limit).collect();
     if terms.is_empty() {
         return text;
     }
-    let mut tokens = Vec::new();
+    let mut out = String::with_capacity(text.len().min(MAX_TRANSCRIPT_BYTES));
     for word in text.split_whitespace() {
         let key = phonetic_key(word);
-        if let Some(best) = terms
+        let chosen = terms
             .iter()
             .find(|t| t.eq_ignore_ascii_case(word) || (!key.is_empty() && phonetic_key(t) == key))
-        {
-            tokens.push((*best).clone());
-        } else {
-            tokens.push(word.to_owned());
+            .map_or(word, |best| best.as_str());
+        let sep = usize::from(!out.is_empty());
+        if out.len().saturating_add(sep).saturating_add(chosen.len()) > MAX_TRANSCRIPT_BYTES {
+            break;
         }
+        if sep == 1 {
+            out.push(' ');
+        }
+        out.push_str(chosen);
     }
-    tokens.join(" ")
+    out
 }
 
-fn replace_case_insensitive(input: &str, needle: &str, replacement: &str) -> String {
+fn truncate_utf8(input: &str, max_bytes: usize) -> &str {
+    let mut end = max_bytes.min(input.len());
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    &input[..end]
+}
+
+fn replace_case_insensitive(
+    input: &str,
+    needle: &str,
+    replacement: &str,
+    max_bytes: usize,
+) -> String {
     let lower_in = input.to_ascii_lowercase();
     let lower_needle = needle.to_ascii_lowercase();
     if lower_needle.is_empty() {
-        return input.to_owned();
+        return truncate_utf8(input, max_bytes).to_owned();
     }
-    let mut out = String::with_capacity(input.len());
+    let mut out = String::with_capacity(input.len().min(max_bytes));
     let mut i = 0usize;
     while i < input.len() {
         if lower_in[i..].starts_with(&lower_needle) {
+            if out.len().saturating_add(replacement.len()) > max_bytes {
+                break;
+            }
             out.push_str(replacement);
             i += lower_needle.len();
         } else if let Some(ch) = input[i..].chars().next() {
+            if out.len().saturating_add(ch.len_utf8()) > max_bytes {
+                break;
+            }
             out.push(ch);
             i += ch.len_utf8();
         } else {

@@ -3,11 +3,16 @@
 use serde::{Deserialize, Serialize};
 use srx_onnx::{OnnxError, OnnxModelKind, OnnxRuntimeGuard};
 use srx_proto::EgressTier;
+use std::collections::BTreeSet;
 use std::path::Path;
 use thiserror::Error;
 
+/// Maximum number of pinned companion files allowed in one [`VoiceModelManifest`].
+pub const MAX_VOICE_MANIFEST_ARTIFACTS: usize = 32;
+
 /// One companion model file pinned by relative path and SHA-256 digest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VoiceModelArtifact {
     pub rel_path: String,
     pub expected_sha256: [u8; 32],
@@ -15,6 +20,7 @@ pub struct VoiceModelArtifact {
 
 /// Declarative offline manifest for one `srx-voice` ONNX model slot.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct VoiceModelManifest {
     pub model_kind: OnnxModelKind,
     pub license: String,
@@ -82,16 +88,40 @@ pub fn verify_voice_manifest(
     ort_dylib_env: Option<&str>,
 ) -> Result<(), VoiceError> {
     validate_weight_license(&manifest.license, manifest.attribution.as_deref())?;
+    if manifest.model_kind == OnnxModelKind::BgeSmallEnV15 {
+        return Err(VoiceError::InvalidInput {
+            detail: "model_kind BgeSmallEnV15 is not a voice model slot".to_owned(),
+        });
+    }
+    let expected_license = manifest.model_kind.license();
+    if manifest.license.trim() != expected_license {
+        return Err(VoiceError::InvalidInput {
+            detail: format!(
+                "manifest license '{}' does not match model_kind {:?} license '{expected_license}'",
+                manifest.license.trim(),
+                manifest.model_kind
+            ),
+        });
+    }
     let guard = OnnxRuntimeGuard::new();
     guard.validate_no_env_override(ort_dylib_env)?;
     guard.validate_cache_dir_mode(dir_mode)?;
     guard.verify_cache_dir(cache_dir)?;
-    if manifest.artifacts.is_empty() {
+    if manifest.artifacts.is_empty() || manifest.artifacts.len() > MAX_VOICE_MANIFEST_ARTIFACTS {
         return Err(VoiceError::InvalidInput {
-            detail: "voice manifest must pin at least one artifact".to_owned(),
+            detail: format!(
+                "voice manifest artifact count {} out of bounds (1..={MAX_VOICE_MANIFEST_ARTIFACTS})",
+                manifest.artifacts.len()
+            ),
         });
     }
+    let mut seen = BTreeSet::new();
     for artifact in &manifest.artifacts {
+        if !seen.insert(artifact.rel_path.as_str()) {
+            return Err(VoiceError::InvalidInput {
+                detail: format!("duplicate artifact rel_path '{}'", artifact.rel_path),
+            });
+        }
         let _ = guard.verify_artifact_sha256(
             cache_dir,
             &artifact.rel_path,

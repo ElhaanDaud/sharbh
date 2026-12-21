@@ -4,7 +4,7 @@
 //! authentication are permanently banned. Actions with `ActionRisk >= ExternalMutation`
 //! require an explicit, unexpired, digest-bound [`ApprovalReceipt`].
 
-use crate::VoiceError;
+use crate::{MAX_TRANSCRIPT_BYTES, VoiceError};
 use srx_proto::{ActionRisk, ApprovalDecision, ApprovalReceipt, ContentDigest};
 
 /// Unconfirmed transcript draft produced by offline speech recognition.
@@ -52,13 +52,33 @@ pub fn evaluate_voice_action_barrier(
     if draft.human_approved {
         return Err(VoiceError::ApprovalReceiptRequired);
     }
+    if draft.text.len() > MAX_TRANSCRIPT_BYTES {
+        return Err(VoiceError::InvalidInput {
+            detail: format!(
+                "voice transcript byte length {} exceeds {MAX_TRANSCRIPT_BYTES}",
+                draft.text.len()
+            ),
+        });
+    }
+    if draft
+        .text
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
+        return Err(VoiceError::InvalidInput {
+            detail: "voice transcript contains disallowed control characters".to_owned(),
+        });
+    }
     if risk < ActionRisk::ExternalMutation {
         return Ok(VoiceActionVerdict::StageDraftOnly);
     }
     let Some(receipt) = approval else {
         return Err(VoiceError::ApprovalReceiptRequired);
     };
-    if receipt.expires_ns <= now_ns || receipt.action_digest != expected_action_digest {
+    if receipt.receipt_id == [0u8; 16]
+        || receipt.expires_ns <= now_ns
+        || receipt.action_digest != expected_action_digest
+    {
         return Err(VoiceError::ApprovalReceiptInvalid);
     }
     match receipt.decision {
