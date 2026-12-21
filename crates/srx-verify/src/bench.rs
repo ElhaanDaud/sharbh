@@ -43,6 +43,7 @@ pub const ALLOWED_UNSAFE_LEAF_CRATES: &[&str] = &[
     "srx-pty-sys",
     "srx-sandbox-sys",
     "srx-pqc-sys",
+    "srx-arcade-sys",
     "srx-mobile",
 ];
 

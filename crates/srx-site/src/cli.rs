@@ -74,6 +74,7 @@ pub struct BuildOptions {
     pub base_path: String,
     pub mode: BuildMode,
     pub release_manifest: Option<PathBuf>,
+    pub arcade_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -83,6 +84,7 @@ pub struct CheckOptions {
     pub mode: BuildMode,
     pub out: Option<PathBuf>,
     pub release_manifest: Option<PathBuf>,
+    pub arcade_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -95,8 +97,8 @@ pub enum Command {
 
 pub fn usage_text() -> &'static str {
     "Usage:
-  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>]
-  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>]
+  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--arcade-dir <dir>]
+  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--arcade-dir <dir>]
   srx-site --help | --version"
 }
 
@@ -134,6 +136,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     let mut base_path: Option<String> = None;
     let mut mode = BuildMode::Slim;
     let mut release_manifest: Option<PathBuf> = None;
+    let mut arcade_dir: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -148,6 +151,9 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
             "--mode" => mode = BuildMode::parse(&next_value(args, &mut i, flag)?)?,
             "--release-manifest" => {
                 release_manifest = Some(PathBuf::from(next_value(args, &mut i, flag)?));
+            }
+            "--arcade-dir" => {
+                arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
             other => {
                 return Err(SiteError::CliUsage(format!(
@@ -172,6 +178,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
         base_path: base_path.unwrap_or_else(|| resolved_target.default_base_path().to_owned()),
         mode,
         release_manifest,
+        arcade_dir,
     }))
 }
 
@@ -181,6 +188,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     let mut mode = BuildMode::Slim;
     let mut out: Option<PathBuf> = None;
     let mut release_manifest: Option<PathBuf> = None;
+    let mut arcade_dir: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -195,6 +203,9 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
             "--out" => out = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
             "--release-manifest" => {
                 release_manifest = Some(PathBuf::from(next_value(args, &mut i, flag)?));
+            }
+            "--arcade-dir" => {
+                arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
             other => {
                 return Err(SiteError::CliUsage(format!(
@@ -215,5 +226,6 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
         mode,
         out,
         release_manifest,
+        arcade_dir,
     }))
 }

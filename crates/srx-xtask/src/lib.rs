@@ -1,3 +1,4 @@
+pub mod arcade;
 pub mod attest;
 pub mod backlog;
 pub mod bench;

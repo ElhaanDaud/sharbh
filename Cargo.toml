@@ -56,6 +56,8 @@ exclude = [
     "crates/srx-track",
     "crates/srx-xtask",
     "crates/srx-pqc-sys",
+    "crates/srx-arcade",
+    "crates/srx-arcade-sys",
     "shulni",
     "prangri",
     "opencode",

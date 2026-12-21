@@ -11,13 +11,14 @@ use crate::learn::{
 use crate::markdown::{
     brand_asset_dimensions, html_escape, render_markdown_doc_with_assets, sanitize_external_url,
 };
-use crate::theme::{THEME_FAMILIES, icon};
+use crate::theme::{ArcadeIntegrity, THEME_FAMILIES, icon};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
 const GH_PAGES_CSP: &str = "default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
-const WEBSITE_HEADERS: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
+const WEBSITE_HEADERS_BASE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
+const WEBSITE_HEADERS_ARCADE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/learn/play/cedar/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
 const WEBSITE_REDIRECTS: &str = "/audit/* /tools/:splat 301\n/games /learn/play/ 301\n/games/* /learn/play/:splat 301\n/docs/features/matrix/ /matrix/ 301\n/docs/features/matrix /matrix/ 301\n/docs/guides/roadmap/ /roadmap/ 301\n/docs/guides/roadmap /roadmap/ 301\n";
 
 #[derive(Debug, Clone)]
@@ -25,6 +26,7 @@ pub struct UrlResolver {
     pub origin: String,
     pub base_path: String,
     pub asset_versions: BTreeMap<String, String>,
+    pub arcade_integrity: Option<ArcadeIntegrity>,
 }
 
 impl UrlResolver {
@@ -40,11 +42,17 @@ impl UrlResolver {
             origin: clean_origin,
             base_path: clean_base,
             asset_versions: BTreeMap::new(),
+            arcade_integrity: None,
         }
     }
 
     pub fn with_asset_versions(mut self, versions: BTreeMap<String, String>) -> Self {
         self.asset_versions = versions;
+        self
+    }
+
+    pub fn with_arcade_integrity(mut self, integrity: Option<ArcadeIntegrity>) -> Self {
+        self.arcade_integrity = integrity;
         self
     }
 
@@ -176,7 +184,12 @@ pub fn emit_site(
             build_gh_pages(data, mode, resolver, git_sha, &mut pages, &mut static_files)?;
         }
         SiteTarget::Website => {
-            static_files.insert("_headers".to_owned(), WEBSITE_HEADERS.to_owned());
+            let headers = if resolver.arcade_integrity.is_some() {
+                WEBSITE_HEADERS_ARCADE
+            } else {
+                WEBSITE_HEADERS_BASE
+            };
+            static_files.insert("_headers".to_owned(), headers.to_owned());
             static_files.insert("_redirects".to_owned(), WEBSITE_REDIRECTS.to_owned());
             build_website(data, mode, resolver, git_sha, &mut pages, &mut static_files)?;
         }
@@ -473,6 +486,34 @@ fn page_shell(
     } else {
         String::new()
     };
+    let (arcade_css_link, arcade_script_tag) = if target == SiteTarget::Website
+        && route == "/learn/play/cedar/"
+        && let Some(sri) = resolver.arcade_integrity.as_ref()
+    {
+        (
+            format!(
+                "<link rel=\"stylesheet\" href=\"{}\">\n",
+                html_escape(&resolver.asset("arcade.css"))
+            ),
+            format!(
+                "<script type=\"module\" src=\"{}\" integrity=\"{}\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
+                html_escape(&resolver.asset("arcade/boot.js")),
+                html_escape(&sri.boot_js_sri),
+                html_escape(&resolver.asset("arcade/srx_arcade.wasm")),
+                html_escape(&sri.wasm_sri),
+            ),
+        )
+    } else {
+        (String::new(), String::new())
+    };
+    let footer_mode_note = if target == SiteTarget::Website
+        && route == "/learn/play/cedar/"
+        && resolver.arcade_integrity.is_some()
+    {
+        "WebGL2 WASM &middot; SHA-256 SRI"
+    } else {
+        "0 B JS &middot; 0 B WASM"
+    };
     let page_title = if title == "Sharbh" {
         "Sharbh — Local-First Rust Runtime for Isolated Code Agents".to_owned()
     } else {
@@ -539,7 +580,7 @@ fn page_shell(
 </div>\
 <div class=\"footer-bottom\"><div class=\"footer-inner\">\
 <span><strong>SHARBH</strong> &middot; MIT License &middot; NOTICE &middot; ASD-STE100 Issue 9</span>\
-<span class=\"nowrap\">0 B JS &middot; 0 B WASM &middot; Commit <code>{}</code></span>\
+<span class=\"nowrap\">{footer_mode_note} &middot; Commit <code>{}</code></span>\
 </div></div></footer>\n",
         html_escape(&resolver.href("/")),
         html_escape(&resolver.href("/docs/")),
@@ -585,7 +626,7 @@ fn page_shell(
 <meta name=\"twitter:card\" content=\"summary_large_image\">\n\
 <link rel=\"icon\" type=\"image/svg+xml\" href=\"{}\">\n\
 <link rel=\"stylesheet\" href=\"{}\">\n\
-{studio_css_link}</head>\n\
+{studio_css_link}{arcade_css_link}</head>\n\
 <body class=\"{body_cls}\">\n\
 <a class=\"skip-link\" href=\"#content\">Skip to content</a>\n\
 {theme_radios}\
@@ -607,7 +648,7 @@ fn page_shell(
 {body_html}\n\
 </div></main>\n\
 {footer_html}\
-</body>\n\
+{arcade_script_tag}</body>\n\
 </html>\n",
         html_escape(&page_title),
         html_escape(description),
@@ -1283,7 +1324,7 @@ fn build_gh_pages(
         &render_games_arcade(&data.scenarios, &href_fn, "/games", &prefix),
     );
     for sc in &data.scenarios {
-        let html = render_drill(sc, &data.scenarios, &route_map, &href_fn, "/games");
+        let html = render_drill(sc, &data.scenarios, &route_map, &href_fn, "/games", false);
         insert(
             &format!("/games/{}/", sc.game),
             &sc.title,
@@ -1452,6 +1493,11 @@ fn build_website(
         )
     };
 
+    let (telemetry_js_lbl, ledger_portal_desc) = if resolver.arcade_integrity.is_some() {
+        ("Non-Arcade JS", "scoped WebGL2 arcade")
+    } else {
+        ("Client JS", "0 B JS / WASM portal")
+    };
     let home = format!(
         "<section class=\"apple-hero\">\n\
 <img class=\"hero-mark\" src=\"{}\" alt=\"\" width=\"64\" height=\"64\">\
@@ -1486,7 +1532,7 @@ fn build_website(
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Audited Tools</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{}</span><span class=\"rail-lbl\">Verified Papers</span></div>\
 <div class=\"rail-cell\"><span class=\"rail-num\">{total_docs}</span><span class=\"rail-lbl\">Normative Docs</span></div>\
-<div class=\"rail-cell\"><span class=\"rail-num\">0 B</span><span class=\"rail-lbl\">Client JS</span></div>\
+<div class=\"rail-cell\"><span class=\"rail-num\">0 B</span><span class=\"rail-lbl\">{telemetry_js_lbl}</span></div>\
 </div></section>\n\
 <section class=\"stack-stage\">\n\
 <div class=\"stack-sticky\">\
@@ -1531,7 +1577,7 @@ fn build_website(
 <tr><td>Pure-Rust workspace crates</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td>{} workspace crates in <code>Cargo.toml</code> (<code>unsafe_code = &quot;forbid&quot;</code> default; audited FFI/<code>-sys</code> quarantine)</td></tr>\
 <tr><td>Cedar policy gate &amp; baseline</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td><code>srx-policy</code> (<code>cedar-policy</code> v4) + verified <code>baseline.cedar</code> invariants</td></tr>\
 <tr><td>OS containment adapters</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td><code>srx-sandbox</code> and <code>srx-sandbox-sys</code> (Linux Landlock/seccomp and macOS Seatbelt)</td></tr>\
-<tr><td>Clean-room audit &amp; docs SSG</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td>{} tool dossiers, {} verified papers, 0 B JS / WASM portal</td></tr>\
+<tr><td>Clean-room audit &amp; docs SSG</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td>{} tool dossiers, {} verified papers, {ledger_portal_desc}</td></tr>\
 <tr><td>Tier 1 microVM sandbox</td><td><span class=\"status-pill status-pill--info\">Planned</span></td><td><code>v0.1.0</code> exit gate (Linux/macOS microVM driver)</td></tr>\
 <tr><td>Signed multi-OS binaries</td><td><span class=\"status-pill status-pill--warn\">Pre-GA</span></td><td><code>v0.1.0</code> signed installers with <code>SHA256SUMS.sig</code></td></tr>\
 <tr><td>Live web workspace (<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\"><code>app.sharbh.dev</code></a>)</td><td><span class=\"status-pill status-pill--ok\">Live Preview</span></td><td>Pure-Rust <code>srx-web</code> and <code>srxd</code> behind Cloudflare Zero Trust Access (blind relay in <code>v0.3.0</code>)</td></tr>\
@@ -1880,8 +1926,16 @@ fn build_website(
         "Pure-HTML/CSS Sharbh learning drills.",
         &render_play_hub(&data.scenarios, &href_fn, "/learn/play"),
     );
+    let arcade_on = resolver.arcade_integrity.is_some();
     for sc in &data.scenarios {
-        let html = render_drill(sc, &data.scenarios, &route_map, &href_fn, "/learn/play");
+        let html = render_drill(
+            sc,
+            &data.scenarios,
+            &route_map,
+            &href_fn,
+            "/learn/play",
+            arcade_on,
+        );
         insert(
             &format!("/learn/play/{}/", sc.game),
             &sc.title,

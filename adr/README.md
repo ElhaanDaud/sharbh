@@ -3,13 +3,13 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
 * **Version:** `0.0.1`
-* **Status:** All 12 Accepted
+* **Status:** All 13 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These twelve records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These thirteen records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 12 | **Version:** `0.0.1`
+* **Accepted Records:** 13 | **Version:** `0.0.1`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -25,6 +25,7 @@ These twelve records lock Sharbh's foundation crates and runtime boundaries. Eac
 | [ADR-0010](./0010-pqc.md) | Track A Post-Quantum Cryptography Trust Plane | **Accepted** | Track A hybrid PQC TLS 1.3 (`X25519MLKEM768`), external non-LTO `srx-pqc-sys` archive, `srx-policy`/`srx-relay`/`srx-sandbox` trust-plane boundaries, and `G17.1`–`G17.7` |
 | [ADR-0011](./0011-inference.md) | Local-First Hybrid LLM Inference | **Accepted** | Local-first hybrid LLM routing, `srxd`-owned supervision, 16 GiB `ResourceLeaseBroker`, gated Phase 2 `srx-llm-local`, and Phase 3 DSL rejection |
 | [ADR-0012](./0012-font.md) | First-Party Clean-Room MIT Nerd Font Suite | **Accepted** | Zero-dependency `crates/srx-font`, `Normal` and `Mono` `MIT` Nerd Font `.ttf` generation, pure-Rust `.ttf` patcher, and `U+E900..=U+E936` `PUA` allocation |
+| [ADR-0013](./0013-arcade.md) | Procedural 3D Developer Arcade (`srx-arcade`) | **Accepted** | — |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -51,6 +52,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0010](./0010-pqc.md) | Track A PQC Trust Plane | **Accepted** | `ring` + `libcrux-ml-kem` `CryptoProvider`, external `-fno-lto` `srx-pqc-sys` (`.a`) | `Apache-2.0` / `MIT` | `OQ-6` closed; `G17.1`–`G17.7` |
 | [ADR-0011](./0011-inference.md) | Local-First Hybrid LLM Inference | **Accepted** | Phase 1 `Interop` (`hyper 1.x`); gated Phase 2 `srx-llm-local` (`mistralrs-core` + `llguidance`) | `MIT` / `Apache-2.0` | [design/inference.md](../design/inference.md) |
 | [ADR-0012](./0012-font.md) | Clean-Room MIT Nerd Font Suite | **Accepted** | Zero-dep `srx-font` (`Normal` + `Mono` + `Symbols` TTFs, patcher, `U+E900..=U+E936` PUA) | `MIT` | [design/font.md](../design/font.md) |
+| [ADR-0013](./0013-arcade.md) | Procedural 3D Developer Arcade | **Accepted** | Excluded zero-dep `srx-arcade` + `srx-arcade-sys` (WebGL2, 6-export ABI, `/learn/play/cedar/*` SRI) | `MIT` | [design/arcade.md](../design/arcade.md) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -68,6 +70,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0010](./0010-pqc.md) | External `.a` build; `CryptoProvider` churn; raw dumps | Pre-strip `objdump`, ACVP KATs, `< 32 B` armor headers | Swap to PQCA `mldsa-native`/`mlkem-native` | Close `OQ-7`, `v0.4.0` `WIT` padded crypto calls |
 | [ADR-0011](./0011-inference.md) | External `Interop` binaries; `mistralrs-core` compile cost | `WeightCasStore`, `2.5 GiB` spike reserve, `local-infer` gate | Retain supervised `llama-server` as default | `HeaderFitPredictor`, `sap.rs`, `SCM_RIGHTS`, outbound TLS |
 | [ADR-0012](./0012-font.md) | Geometric outlines lack hinting; subset NF v3 icons | Pure-Rust `srx-font` emits `Normal`, `Mono`, and `Symbols` + patcher | Keep `srx-font` zero-dep standalone tool; patch `Go` / `Go Mono` | TrueType hinting, full NF v3 coverage, Indic scripts |
+| [ADR-0013](./0013-arcade.md) | WebGL2 only; DOM HUD; no `#r=` replay in M1 and M2 | Classic normal-DOM pure-CSS fallback; `sha256` SRI airlock | Standalone `srx-arcade` (`forbid`) + `srx-arcade-sys` (`deny`) | Titles 2–4, WebGPU, `#r=` replay, submodule aggregation |
 
 ## Dependency Map to `/egm-draft` Specs
 
@@ -85,6 +88,7 @@ flowchart LR
     ADR10["ADR-0010: Track A PQC"] --> S10["ring + libcrux + srx-pqc-sys (.a)"]
     ADR11["ADR-0011: Local-First Inference"] --> S11["srxd leases + Phase 1 Interop + Phase 2 srx-llm-local"]
     ADR12["ADR-0012: MIT Nerd Font Suite"] --> S12["srx-font + Normal/Mono/Symbols TTFs + srx-icons PUA"]
+    ADR13["ADR-0013: Procedural 3D Arcade"] --> S13["srx-arcade + srx-arcade-sys (WebGL2 airlock)"]
 ```
 
 ## Cross-References

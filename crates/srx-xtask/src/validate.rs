@@ -91,6 +91,7 @@ fn check_workspace_hygiene(repo_root: &Path, errors: &mut Vec<String>) {
         "srx-pty-sys",
         "srx-sandbox-sys",
         "srx-pqc-sys",
+        "srx-arcade-sys",
         "srx-mobile",
     ];
     let mut crate_dirs = Vec::new();

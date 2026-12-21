@@ -666,16 +666,28 @@ fn render_console_stage(game: &str) -> String {
     }
 }
 
+pub const ARCADE_ENABLED_GAMES: &[&str] = &["cedar"];
+
 pub fn render_drill(
     scenario: &GameScenario,
     scenarios: &[GameScenario],
     doc_route_map: &BTreeMap<String, String>,
     href: &dyn Fn(&str) -> String,
     games_base: &str,
+    arcade_enabled: bool,
 ) -> String {
     let base = games_base.trim_end_matches('/');
     let spec_url = resolve_doc_ref(&scenario.spec_ref, doc_route_map, href);
     let (category, eyebrow_word, ic, _chip_cls) = game_meta(&scenario.game);
+    let use_arcade = arcade_enabled && ARCADE_ENABLED_GAMES.contains(&scenario.game.as_str());
+
+    let meta_pills = if use_arcade {
+        "<span class=\"status-pill status-pill--accent\"><span class=\"nowrap\">WebGL2 WASM</span></span>\
+<span class=\"status-pill status-pill--info\"><span class=\"nowrap\">SHA-256 SRI</span></span>"
+    } else {
+        "<span class=\"status-pill status-pill--accent\"><span class=\"nowrap\">0 B JS</span></span>\
+<span class=\"status-pill status-pill--info\"><span class=\"nowrap\">0 B WASM</span></span>"
+    };
 
     let mut html = format!(
         "<p class=\"breadcrumb\"><a href=\"{}\">Home</a> / <a href=\"{}\">Drills</a> / {}</p>\n\
@@ -683,8 +695,7 @@ pub fn render_drill(
 <h1>{}</h1>\n\
 <p class=\"lead\">{}</p>\n\
 <div class=\"game-meta\">\
-<span class=\"status-pill status-pill--accent\"><span class=\"nowrap\">0 B JS</span></span>\
-<span class=\"status-pill status-pill--info\"><span class=\"nowrap\">0 B WASM</span></span>\
+{meta_pills}\
 <span class=\"status-pill\">Spec: <a href=\"{}\"><code>{}</code></a></span>\
 </div>\n",
         href("/"),
@@ -696,6 +707,44 @@ pub fn render_drill(
         html_escape(&spec_url),
         html_escape(&scenario.spec_ref)
     );
+
+    if use_arcade {
+        html.push_str(
+            "<div id=\"arcade-root\" class=\"arcade-root\">\n\
+<section class=\"arcade-stage\" aria-label=\"CEDAR BREACH 3D Arcade\">\n\
+<div class=\"arcade-canvas-wrap\">\n\
+<canvas id=\"arcade-canvas\" class=\"arcade-canvas\" width=\"960\" height=\"540\"></canvas>\n\
+<div id=\"arcade-veil\" class=\"arcade-veil\" aria-live=\"polite\">Clickjack veil active. Press X or Dismiss Veil.</div>\n\
+</div>\n\
+<div id=\"arcade-hud\" class=\"arcade-hud\" data-wave=\"1\" data-hp=\"100\" data-score=\"0\" aria-live=\"polite\">\n\
+<div class=\"arcade-hud-metrics\">\
+<span>Wave <strong id=\"arcade-wave\">1</strong>/4</span>\
+<span>Integrity <strong id=\"arcade-hp\">100</strong></span>\
+<span>Score <strong id=\"arcade-score\">0</strong></span>\
+<span>Focus <strong id=\"arcade-focus\">0</strong></span>\
+</div>\
+<span class=\"status-pill status-pill--warn\">Daily Seed (UTC)</span>\
+</div>\n\
+<p id=\"arcade-status\" class=\"arcade-status\" aria-live=\"polite\">Press Ignite Vault to start WebGL2 simulation and synth cues.</p>\n\
+<div class=\"arcade-controls\">\
+<button type=\"button\" id=\"arcade-start\" class=\"btn btn-primary\">Ignite Vault</button>\
+<button type=\"button\" id=\"arcade-xray-btn\" class=\"btn\">X-Ray Blueprint (X)</button>\
+<button type=\"button\" id=\"arcade-copy\" class=\"btn\">Copy Rank Summary</button>\
+</div>\n\
+<div id=\"arcade-presets\" class=\"arcade-presets\" role=\"group\" aria-label=\"Wave 4 Policy Presets\">\
+<button type=\"button\" class=\"btn\" data-preset=\"0\">Preset: BlockPrivateIp</button>\
+<button type=\"button\" class=\"btn\" data-preset=\"1\">Preset: DenySecretRead</button>\
+<button type=\"button\" class=\"btn\" data-preset=\"2\">Preset: RequireApprovalTaint</button>\
+</div>\n\
+<aside id=\"arcade-xray\" class=\"arcade-xray\" aria-label=\"X-Ray Blueprint\">\n\
+<strong>Shulni .sn Policy Mirror &amp; Arcade Telemetry (pg-sbc ABI v1 Schema)</strong>\n\
+<p>Active gate checks Cedar invariants (<code>specs/sandbox.md</code>), static <code>SN-IR-01</code> to <code>SN-IR-05</code> policy summary, and frame telemetry. Press Esc to close or release focus.</p>\n\
+<p><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">sharbh source</a> &middot; <a href=\"https://github.com/SharbhDev/shulni\" rel=\"noopener noreferrer\">SharbhDev/shulni</a> &middot; <a href=\"https://github.com/SharbhDev/prangri\" rel=\"noopener noreferrer\">SharbhDev/prangri</a></p>\n\
+</aside>\n\
+</section>\n\
+<div class=\"arcade-classic-wrap\">\n",
+        );
+    }
 
     html.push_str(&render_console_stage(&scenario.game));
 
@@ -778,6 +827,12 @@ pub fn render_drill(
         scenario.rounds.len(),
         scenario.rounds.len()
     ));
+
+    if use_arcade {
+        html.push_str(
+            "</div>\n<div class=\"arcade-fallback-toggle\"><button type=\"button\" id=\"arcade-classic\" class=\"btn\">Classic Pure-CSS Drill</button></div>\n</div>\n",
+        );
+    }
 
     let current_idx = scenarios
         .iter()

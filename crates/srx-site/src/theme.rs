@@ -1,10 +1,49 @@
+use crate::cli::SiteTarget;
 use crate::error::SiteError;
 use srx_docgen::tokens::{BrandTokens, Rgb8, ThemeResolved};
+use srx_research::sha256::sha256_bytes;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 pub const SITE_CSS: &str = include_str!("../assets/tokens.css");
+pub const ARCADE_CSS: &str = include_str!("../assets/arcade.css");
+
+#[derive(Debug, Clone, Default)]
+pub struct ArcadeIntegrity {
+    pub boot_js_sri: String,
+    pub wasm_sri: String,
+}
+
+pub fn sha256_sri(bytes: &[u8]) -> String {
+    let digest = sha256_bytes(bytes);
+    format!("sha256-{}", base64_encode(&digest))
+}
+
+pub fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    let mut i = 0;
+    while i < input.len() {
+        let b0 = input[i];
+        let b1 = if i + 1 < input.len() { input[i + 1] } else { 0 };
+        let b2 = if i + 2 < input.len() { input[i + 2] } else { 0 };
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if i + 1 < input.len() {
+            out.push(TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if i + 2 < input.len() {
+            out.push(TABLE[(b2 & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        i += 3;
+    }
+    out
+}
 
 /// Canonical 11-family Sharbh Trinity registry:
 /// `(radio_id, family_slug, display_name, subtitle, dark_slug, light_slug)`.
@@ -103,7 +142,9 @@ pub fn write_theme_and_assets(
     repo_root: &Path,
     out_dir: &Path,
     tokens: Option<&BrandTokens>,
-) -> Result<(), SiteError> {
+    target: SiteTarget,
+    arcade_dir: Option<&Path>,
+) -> Result<Option<ArcadeIntegrity>, SiteError> {
     let assets_dir = out_dir.join("assets");
     fs::create_dir_all(&assets_dir)?;
     let mut core_css = String::from(SITE_CSS);
@@ -117,6 +158,31 @@ pub fn write_theme_and_assets(
     }
     fs::write(assets_dir.join("site.css"), core_css)?;
     fs::write(assets_dir.join("studio.css"), studio_css)?;
+
+    let mut arcade_integrity = None;
+    if target == SiteTarget::Website
+        && let Some(src_dir) = arcade_dir
+    {
+        let wasm_src = src_dir.join("srx_arcade.wasm");
+        let boot_src = src_dir.join("boot.js");
+        if !wasm_src.is_file() || !boot_src.is_file() {
+            return Err(SiteError::InvalidManifest(format!(
+                "Arcade dir '{}' must contain srx_arcade.wasm and boot.js.",
+                src_dir.display()
+            )));
+        }
+        let wasm_bytes = fs::read(&wasm_src)?;
+        let boot_bytes = fs::read(&boot_src)?;
+        let arcade_dst = assets_dir.join("arcade");
+        fs::create_dir_all(&arcade_dst)?;
+        fs::write(arcade_dst.join("srx_arcade.wasm"), &wasm_bytes)?;
+        fs::write(arcade_dst.join("boot.js"), &boot_bytes)?;
+        fs::write(assets_dir.join("arcade.css"), ARCADE_CSS)?;
+        arcade_integrity = Some(ArcadeIntegrity {
+            boot_js_sri: sha256_sri(&boot_bytes),
+            wasm_sri: sha256_sri(&wasm_bytes),
+        });
+    }
 
     let brand_src = repo_root.join("brand/assets");
     let brand_dst = assets_dir.join("brand");
@@ -140,7 +206,7 @@ pub fn write_theme_and_assets(
             }
         }
     }
-    Ok(())
+    Ok(arcade_integrity)
 }
 
 /// Removes files in `out_dir/assets/brand` not referenced by any HTML or `assets/site.css`.
@@ -165,7 +231,7 @@ pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> 
 
     let mut scan_files = Vec::new();
     collect_html_files(out_dir, &mut scan_files)?;
-    for css_name in ["assets/site.css", "assets/studio.css"] {
+    for css_name in ["assets/site.css", "assets/studio.css", "assets/arcade.css"] {
         let css_path = out_dir.join(css_name);
         if css_path.is_file() {
             scan_files.push(css_path);

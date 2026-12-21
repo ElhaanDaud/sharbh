@@ -1,4 +1,4 @@
-use srx_xtask::{backlog, bench, dispatch, gui, hook, package, pqc, release, sn, validate};
+use srx_xtask::{arcade, backlog, bench, dispatch, gui, hook, package, pqc, release, sn, validate};
 use std::env;
 use std::process::ExitCode;
 
@@ -12,6 +12,7 @@ fn print_usage() {
     println!("  dossiers [cmd] [args..] Delegate to srx-dossier (alias: design)");
     println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
     println!("  site <build|check>     Delegate to srx-site (pure-HTML/CSS static portal)");
+    println!("  arcade <build|check>   Build and budget-check srx-arcade WASM and boot.js");
     println!(
         "  font <cmd> [args...]   Build, check, patch, inspect, or install Sharbh MIT Nerd Fonts"
     );
@@ -72,6 +73,7 @@ fn run() -> Result<(), String> {
         "research" => dispatch::run_tool(&repo_root, "srx-research", "crates/srx-research", rest),
         "dossiers" | "design" => run_design(&repo_root, rest),
         "site" => dispatch::run_tool(&repo_root, "srx-site", "crates/srx-site", rest),
+        "arcade" => arcade::run(&repo_root, rest),
         "font" => dispatch::run_tool(&repo_root, "srx-font", "crates/srx-font", rest),
         "scout" => run_scout(&repo_root, rest),
         "backlog" => backlog::run(&repo_root, rest),

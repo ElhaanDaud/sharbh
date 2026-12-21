@@ -21,6 +21,12 @@ pub struct BuildManifest {
     pub scenario_round_count: usize,
     pub js_file_count: usize,
     pub wasm_file_count: usize,
+    pub non_arcade_js_file_count: usize,
+    pub non_arcade_wasm_file_count: usize,
+    pub arcade_js_file_count: usize,
+    pub arcade_wasm_file_count: usize,
+    pub arcade_wasm_gzip_bytes: usize,
+    pub arcade_boot_js_gzip_bytes: usize,
     pub tools_page_gzip_bytes: usize,
     pub total_bytes: u64,
     pub release_manifest_sha256: Option<String>,
@@ -53,6 +59,30 @@ impl BuildManifest {
         obj.set(
             "wasm_file_count",
             JsonValue::Int(self.wasm_file_count as i64),
+        );
+        obj.set(
+            "non_arcade_js_file_count",
+            JsonValue::Int(self.non_arcade_js_file_count as i64),
+        );
+        obj.set(
+            "non_arcade_wasm_file_count",
+            JsonValue::Int(self.non_arcade_wasm_file_count as i64),
+        );
+        obj.set(
+            "arcade_js_file_count",
+            JsonValue::Int(self.arcade_js_file_count as i64),
+        );
+        obj.set(
+            "arcade_wasm_file_count",
+            JsonValue::Int(self.arcade_wasm_file_count as i64),
+        );
+        obj.set(
+            "arcade_wasm_gzip_bytes",
+            JsonValue::Int(self.arcade_wasm_gzip_bytes as i64),
+        );
+        obj.set(
+            "arcade_boot_js_gzip_bytes",
+            JsonValue::Int(self.arcade_boot_js_gzip_bytes as i64),
         );
         obj.set(
             "tools_page_gzip_bytes",

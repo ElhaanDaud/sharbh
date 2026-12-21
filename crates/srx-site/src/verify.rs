@@ -1,5 +1,6 @@
 use crate::cli::{BuildMode, SiteTarget};
 use crate::error::SiteError;
+use crate::theme::sha256_sri;
 use flate2::Compression;
 use flate2::GzBuilder;
 use srx_docgen::check::check_public_jargon_text;
@@ -11,6 +12,8 @@ use std::process::Command;
 
 pub const TOOLS_GZIP_HARD_CAP: usize = 153_600;
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
+pub const ARCADE_WASM_GZIP_HARD_CAP: usize = 512_000;
+pub const ARCADE_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
 pub const GH_PAGES_MAX_BYTES: u64 = 25 * 1024 * 1024;
 pub const GH_PAGES_FULL_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -18,6 +21,12 @@ pub const GH_PAGES_FULL_MAX_BYTES: u64 = 32 * 1024 * 1024;
 pub struct VerifyStats {
     pub js_file_count: usize,
     pub wasm_file_count: usize,
+    pub non_arcade_js_file_count: usize,
+    pub non_arcade_wasm_file_count: usize,
+    pub arcade_js_file_count: usize,
+    pub arcade_wasm_file_count: usize,
+    pub arcade_wasm_gzip_bytes: usize,
+    pub arcade_boot_js_gzip_bytes: usize,
     pub tools_page_gzip_bytes: usize,
     pub total_bytes: u64,
     pub broken_link_count: usize,
@@ -39,6 +48,7 @@ pub fn verify_site(
     target: SiteTarget,
     mode: BuildMode,
     base_path: &str,
+    arcade_enabled: bool,
 ) -> Result<VerifyStats, SiteError> {
     let repo_js = count_repo_js_files(repo_root)?;
     if repo_js > 0 {
@@ -47,22 +57,58 @@ pub fn verify_site(
         )));
     }
 
-    let mut js_count = 0usize;
-    let mut wasm_count = 0usize;
-    let mut total_bytes = 0u64;
-    let mut html_files = Vec::new();
-    walk_out(
-        out_dir,
-        &mut js_count,
-        &mut wasm_count,
-        &mut total_bytes,
-        &mut html_files,
-    )?;
+    let mut acc = WalkAcc::default();
+    walk_out(out_dir, out_dir, &mut acc)?;
+    let WalkAcc {
+        non_arcade_js,
+        non_arcade_wasm,
+        arcade_js,
+        arcade_wasm,
+        total_bytes,
+        html_files,
+    } = acc;
 
-    if js_count > 0 || wasm_count > 0 {
+    if non_arcade_js > 0 || non_arcade_wasm > 0 {
         return Err(SiteError::SecurityViolation(format!(
-            "Static output contains {js_count} .js and {wasm_count} .wasm file(s); expected 0."
+            "Non-arcade output contains {non_arcade_js} .js and {non_arcade_wasm} .wasm file(s); expected 0."
         )));
+    }
+
+    let allow_arcade = target == SiteTarget::Website && arcade_enabled;
+    if !allow_arcade && (arcade_js > 0 || arcade_wasm > 0) {
+        return Err(SiteError::SecurityViolation(format!(
+            "Target '{}' must not contain arcade assets (found {arcade_js} .js, {arcade_wasm} .wasm).",
+            target.as_str()
+        )));
+    }
+
+    let mut expected_boot_sri: Option<String> = None;
+    let mut expected_wasm_sri: Option<String> = None;
+    let mut arcade_wasm_gzip = 0usize;
+    let mut arcade_boot_gzip = 0usize;
+    if allow_arcade {
+        let boot_path = out_dir.join("assets/arcade/boot.js");
+        let wasm_path = out_dir.join("assets/arcade/srx_arcade.wasm");
+        if boot_path.is_file() {
+            let bytes = fs::read(&boot_path)?;
+            arcade_boot_gzip = deterministic_gzip_len(&bytes)?;
+            if arcade_boot_gzip > ARCADE_BOOT_JS_GZIP_HARD_CAP {
+                return Err(SiteError::BudgetExceeded(format!(
+                    "assets/arcade/boot.js gzip {arcade_boot_gzip} B exceeds {ARCADE_BOOT_JS_GZIP_HARD_CAP} B cap."
+                )));
+            }
+            expected_boot_sri = Some(sha256_sri(&bytes));
+        }
+        if wasm_path.is_file() {
+            let bytes = fs::read(&wasm_path)?;
+            arcade_wasm_gzip = deterministic_gzip_len(&bytes)?;
+            if arcade_wasm_gzip > ARCADE_WASM_GZIP_HARD_CAP {
+                return Err(SiteError::BudgetExceeded(format!(
+                    "assets/arcade/srx_arcade.wasm gzip {arcade_wasm_gzip} B exceeds {ARCADE_WASM_GZIP_HARD_CAP} B cap."
+                )));
+            }
+            expected_wasm_sri = Some(sha256_sri(&bytes));
+        }
     }
 
     match target {
@@ -90,23 +136,12 @@ pub fn verify_site(
                 ));
             }
             let headers = fs::read_to_string(&headers_path)?;
-            for required in [
-                "script-src 'none'",
-                "frame-ancestors 'none'",
-                "form-action 'none'",
-                "X-Frame-Options: DENY",
-            ] {
-                if !headers.contains(required) {
-                    return Err(SiteError::SecurityViolation(format!(
-                        "_headers missing required directive '{required}'."
-                    )));
-                }
-            }
+            verify_website_headers(&headers, allow_arcade)?;
         }
     }
 
     // Fail on duplicate @keyframes declarations in emitted CSS.
-    for css_name in ["assets/site.css", "assets/studio.css"] {
+    for css_name in ["assets/site.css", "assets/studio.css", "assets/arcade.css"] {
         let css_path = out_dir.join(css_name);
         if css_path.is_file() {
             let css = fs::read_to_string(&css_path)?;
@@ -121,7 +156,6 @@ pub fn verify_site(
         let html = String::from_utf8_lossy(&bytes).into_owned();
         let lower = html.to_ascii_lowercase();
         for banned in [
-            "<script",
             "href=\"javascript:",
             "src=\"javascript:",
             "action=\"javascript:",
@@ -140,15 +174,29 @@ pub fn verify_site(
                 )));
             }
         }
-        check_external_assets(path, &html)?;
-        check_img_dimensions(path, &html)?;
-        check_internal_links(out_dir, path, &html, base_path, &mut broken)?;
-
         let rel_out = path
             .strip_prefix(out_dir)
             .unwrap_or(path)
             .to_string_lossy()
             .replace('\\', "/");
+
+        if allow_arcade && is_arcade_route(&rel_out) {
+            verify_arcade_script_tag(
+                &rel_out,
+                &html,
+                expected_boot_sri.as_deref(),
+                expected_wasm_sri.as_deref(),
+            )?;
+        } else if lower.contains("<script") {
+            return Err(SiteError::SecurityViolation(format!(
+                "{}: forbidden token '<script' detected.",
+                path.display()
+            )));
+        }
+
+        check_external_assets(path, &html)?;
+        check_img_dimensions(path, &html)?;
+        check_internal_links(out_dir, path, &html, base_path, &mut broken)?;
 
         let gz_len = deterministic_gzip_len(&bytes)?;
         if gz_len > PAGE_GZIP_HARD_CAP {
@@ -214,12 +262,144 @@ pub fn verify_site(
     };
 
     Ok(VerifyStats {
-        js_file_count: repo_js + js_count,
-        wasm_file_count: wasm_count,
+        js_file_count: repo_js + non_arcade_js + arcade_js,
+        wasm_file_count: non_arcade_wasm + arcade_wasm,
+        non_arcade_js_file_count: repo_js + non_arcade_js,
+        non_arcade_wasm_file_count: non_arcade_wasm,
+        arcade_js_file_count: arcade_js,
+        arcade_wasm_file_count: arcade_wasm,
+        arcade_wasm_gzip_bytes: arcade_wasm_gzip,
+        arcade_boot_js_gzip_bytes: arcade_boot_gzip,
         tools_page_gzip_bytes: tools_gzip,
         total_bytes,
         broken_link_count: broken,
     })
+}
+
+fn is_arcade_route(rel_out: &str) -> bool {
+    rel_out == "learn/play/cedar/index.html"
+}
+
+fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteError> {
+    let mut sections: HashMap<String, String> = HashMap::new();
+    let mut current_key = String::new();
+    for raw in headers.lines() {
+        if raw.trim().is_empty() {
+            continue;
+        }
+        if !raw.starts_with(' ') && !raw.starts_with('\t') {
+            current_key = raw.trim().to_owned();
+            sections.entry(current_key.clone()).or_default();
+        } else if !current_key.is_empty()
+            && let Some(body) = sections.get_mut(&current_key)
+        {
+            body.push_str(raw.trim());
+            body.push('\n');
+        }
+    }
+
+    let root = sections.get("/*").ok_or_else(|| {
+        SiteError::SecurityViolation("_headers missing '/*' global section.".to_owned())
+    })?;
+    for required in [
+        "script-src 'none'",
+        "frame-ancestors 'none'",
+        "form-action 'none'",
+        "X-Frame-Options: DENY",
+        "Permissions-Policy:",
+    ] {
+        if !root.contains(required) {
+            return Err(SiteError::SecurityViolation(format!(
+                "_headers '/*' missing required directive '{required}'."
+            )));
+        }
+    }
+    if allow_arcade {
+        let cedar = sections.get("/learn/play/cedar/*").ok_or_else(|| {
+            SiteError::SecurityViolation(
+                "_headers missing '/learn/play/cedar/*' arcade section.".to_owned(),
+            )
+        })?;
+        if !cedar.contains("! Content-Security-Policy") {
+            return Err(SiteError::SecurityViolation(
+                "_headers '/learn/play/cedar/*' missing '! Content-Security-Policy' detach."
+                    .to_owned(),
+            ));
+        }
+        if !cedar.contains("script-src 'self' 'wasm-unsafe-eval'") {
+            return Err(SiteError::SecurityViolation(
+                "_headers '/learn/play/cedar/*' missing scoped wasm-unsafe-eval CSP.".to_owned(),
+            ));
+        }
+        for forbidden in [
+            "X-Frame-Options:",
+            "X-Content-Type-Options:",
+            "Referrer-Policy:",
+            "blob:",
+            "data:",
+        ] {
+            if cedar.contains(forbidden) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '/learn/play/cedar/*' must not contain '{forbidden}'."
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn verify_arcade_script_tag(
+    rel_out: &str,
+    html: &str,
+    boot_sri: Option<&str>,
+    wasm_sri: Option<&str>,
+) -> Result<(), SiteError> {
+    let lower = html.to_ascii_lowercase();
+    let count = lower.matches("<script").count();
+    if count != 1 {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: expected exactly 1 <script> tag, found {count}."
+        )));
+    }
+    let Some(start) = lower.find("<script") else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing <script> tag."
+        )));
+    };
+    let Some(open_end_rel) = html[start..].find('>') else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: unclosed <script> tag."
+        )));
+    };
+    let tag = &html[start..start + open_end_rel + 1];
+    let after = &html[start + open_end_rel + 1..];
+    let Some(close_rel) = after.to_ascii_lowercase().find("</script>") else {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing </script> tag."
+        )));
+    };
+    if !after[..close_rel].trim().is_empty() {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: inline script body is forbidden."
+        )));
+    }
+    if let Some(expected) = boot_sri {
+        let needle = format!("integrity=\"{expected}\"");
+        if !tag.contains(&needle) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: boot.js SRI mismatch or missing."
+            )));
+        }
+    }
+    if let Some(expected) = wasm_sri {
+        let needle = format!("data-wasm-integrity=\"{expected}\"");
+        if !tag.contains(&needle) {
+            return Err(SiteError::SecurityViolation(format!(
+                "{rel_out}: srx_arcade.wasm SRI mismatch or missing."
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn count_repo_js_files(repo_root: &Path) -> Result<usize, SiteError> {
@@ -236,26 +416,48 @@ fn count_repo_js_files(repo_root: &Path) -> Result<usize, SiteError> {
     Ok(0)
 }
 
-fn walk_out(
-    dir: &Path,
-    js_count: &mut usize,
-    wasm_count: &mut usize,
-    total_bytes: &mut u64,
-    html_files: &mut Vec<std::path::PathBuf>,
-) -> Result<(), SiteError> {
+#[derive(Default)]
+struct WalkAcc {
+    non_arcade_js: usize,
+    non_arcade_wasm: usize,
+    arcade_js: usize,
+    arcade_wasm: usize,
+    total_bytes: u64,
+    html_files: Vec<std::path::PathBuf>,
+}
+
+fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError> {
     let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
         let path = entry.path();
         let meta = entry.metadata()?;
         if meta.is_dir() {
-            walk_out(&path, js_count, wasm_count, total_bytes, html_files)?;
+            walk_out(root, &path, acc)?;
         } else if meta.is_file() {
-            *total_bytes += meta.len();
+            acc.total_bytes += meta.len();
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let in_arcade = rel.starts_with("assets/arcade/");
             match path.extension().and_then(|e| e.to_str()) {
-                Some("js") | Some("mjs") => *js_count += 1,
-                Some("wasm") => *wasm_count += 1,
-                Some("html") => html_files.push(path),
+                Some("js") | Some("mjs") => {
+                    if in_arcade {
+                        acc.arcade_js += 1;
+                    } else {
+                        acc.non_arcade_js += 1;
+                    }
+                }
+                Some("wasm") => {
+                    if in_arcade {
+                        acc.arcade_wasm += 1;
+                    } else {
+                        acc.non_arcade_wasm += 1;
+                    }
+                }
+                Some("html") => acc.html_files.push(path),
                 _ => {}
             }
         }

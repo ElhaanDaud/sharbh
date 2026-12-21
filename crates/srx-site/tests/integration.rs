@@ -55,6 +55,7 @@ fn live_repo_dual_target_check_passes() {
         mode: BuildMode::Slim,
         out: None,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("check_site failed: {e}"));
 
@@ -83,6 +84,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("build A failed: {e}"));
     let m_b = build_site(&BuildOptions {
@@ -93,6 +95,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("build B failed: {e}"));
 
@@ -163,6 +166,7 @@ fn release_manifest_activates_downloads_page() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: Some(manifest_path),
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("build with manifest failed: {e}"));
 
@@ -194,6 +198,7 @@ fn gh_pages_404_uses_rooted_base_path_assets() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -218,6 +223,7 @@ fn drill_score_banner_follows_round_cards_in_dom() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -259,6 +265,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -270,6 +277,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -351,6 +359,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -362,6 +371,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
 
@@ -598,6 +608,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build A failed: {e}"));
 
@@ -609,6 +620,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build B failed: {e}"));
 
@@ -620,6 +632,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         base_path: "/".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website full build failed: {e}"));
 
@@ -866,6 +879,7 @@ fn regression_security_chips_emails_and_intern_score_order() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
 
@@ -883,4 +897,126 @@ fn regression_security_chips_emails_and_intern_score_order() {
     );
 
     let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
+fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
+    use srx_site::verify::verify_site;
+
+    let root = repo_root();
+    let stage = temp_dir("arcade-stage");
+    fs::create_dir_all(&stage).unwrap_or_else(|e| panic!("mkdir stage: {e}"));
+    fs::write(stage.join("boot.js"), b"export const ok=1;\n")
+        .unwrap_or_else(|e| panic!("write boot.js: {e}"));
+    fs::write(stage.join("srx_arcade.wasm"), b"\0asm\x01\0\0\0")
+        .unwrap_or_else(|e| panic!("write wasm: {e}"));
+
+    let out = temp_dir("arcade-web");
+    let manifest = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: Some(stage.clone()),
+    })
+    .unwrap_or_else(|e| panic!("arcade website build failed: {e}"));
+
+    assert_eq!(manifest.non_arcade_js_file_count, 0);
+    assert_eq!(manifest.non_arcade_wasm_file_count, 0);
+    assert_eq!(manifest.arcade_js_file_count, 1);
+    assert_eq!(manifest.arcade_wasm_file_count, 1);
+    let cedar_html = fs::read_to_string(out.join("learn/play/cedar/index.html"))
+        .unwrap_or_else(|e| panic!("read cedar: {e}"));
+    assert!(cedar_html.contains("integrity=\"sha256-"));
+    assert!(cedar_html.contains("data-wasm-integrity=\"sha256-"));
+    assert!(cedar_html.contains("id=\"arcade-root\""));
+    assert!(!cedar_html.contains("<noscript"));
+    let tokens_html = fs::read_to_string(out.join("learn/play/tokens/index.html"))
+        .unwrap_or_else(|e| panic!("read tokens: {e}"));
+    assert!(!tokens_html.contains("<script"));
+
+    // Negative 1: rogue .js outside assets/arcade/.
+    fs::write(out.join("assets/rogue.js"), b"x").unwrap_or_else(|e| panic!("write rogue.js: {e}"));
+    assert!(verify_site(&root, &out, SiteTarget::Website, BuildMode::Slim, "/", true).is_err());
+    let _ = fs::remove_file(out.join("assets/rogue.js"));
+
+    // Negative 2: tampered boot.js breaks SRI digest match.
+    let orig_boot =
+        fs::read(out.join("assets/arcade/boot.js")).unwrap_or_else(|e| panic!("read boot: {e}"));
+    fs::write(out.join("assets/arcade/boot.js"), b"export const bad=1;\n")
+        .unwrap_or_else(|e| panic!("tamper boot: {e}"));
+    assert!(verify_site(&root, &out, SiteTarget::Website, BuildMode::Slim, "/", true).is_err());
+    fs::write(out.join("assets/arcade/boot.js"), orig_boot)
+        .unwrap_or_else(|e| panic!("restore boot: {e}"));
+
+    // Negative 3: inline script body forbidden on cedar.
+    let inline_cedar = cedar_html.replace("></script>", ">alert(1)</script>");
+    fs::write(out.join("learn/play/cedar/index.html"), inline_cedar)
+        .unwrap_or_else(|e| panic!("write inline cedar: {e}"));
+    assert!(verify_site(&root, &out, SiteTarget::Website, BuildMode::Slim, "/", true).is_err());
+    fs::write(out.join("learn/play/cedar/index.html"), &cedar_html)
+        .unwrap_or_else(|e| panic!("restore cedar: {e}"));
+
+    // Negative 4: missing ! Content-Security-Policy detach.
+    let orig_headers =
+        fs::read_to_string(out.join("_headers")).unwrap_or_else(|e| panic!("read headers: {e}"));
+    fs::write(
+        out.join("_headers"),
+        orig_headers.replace("! Content-Security-Policy\n", ""),
+    )
+    .unwrap_or_else(|e| panic!("write bad headers: {e}"));
+    assert!(verify_site(&root, &out, SiteTarget::Website, BuildMode::Slim, "/", true).is_err());
+    fs::write(out.join("_headers"), orig_headers)
+        .unwrap_or_else(|e| panic!("restore headers: {e}"));
+
+    // Negative 5: JS/WASM forbidden on gh-pages even when arcade_enabled=true.
+    let gh_out = temp_dir("arcade-gh-neg");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        arcade_dir: Some(stage.clone()),
+    })
+    .unwrap_or_else(|e| panic!("gh-pages ignores arcade_dir: {e}"));
+    assert!(!gh_out.join("assets/arcade/boot.js").exists());
+    fs::create_dir_all(gh_out.join("assets/arcade"))
+        .unwrap_or_else(|e| panic!("mkdir gh arcade: {e}"));
+    fs::write(gh_out.join("assets/arcade/boot.js"), b"x")
+        .unwrap_or_else(|e| panic!("write gh boot: {e}"));
+    assert!(
+        verify_site(
+            &root,
+            &gh_out,
+            SiteTarget::GhPages,
+            BuildMode::Slim,
+            "/sharbh",
+            true
+        )
+        .is_err()
+    );
+
+    // Negative 6: oversized .wasm rejected (pseudo-random incompressible bytes > 512_000 B).
+    let mut big = Vec::with_capacity(530_000);
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    for _ in 0..530_000 {
+        state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        big.push((z ^ (z >> 31)) as u8);
+    }
+    fs::write(out.join("assets/arcade/srx_arcade.wasm"), big)
+        .unwrap_or_else(|e| panic!("write big wasm: {e}"));
+    assert!(verify_site(&root, &out, SiteTarget::Website, BuildMode::Slim, "/", true).is_err());
+
+    let _ = fs::remove_dir_all(&stage);
+    let _ = fs::remove_dir_all(&out);
+    let _ = fs::remove_dir_all(&gh_out);
 }

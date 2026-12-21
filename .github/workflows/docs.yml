@@ -160,6 +160,22 @@ jobs:
           command-arguments: ""
           manifest-path: crates/srx-site/Cargo.toml
 
+      - name: Check srx-arcade against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --config deny.toml
+          command-arguments: ""
+          manifest-path: crates/srx-arcade/Cargo.toml
+
+      - name: Check srx-arcade-sys against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --config deny.toml
+          command-arguments: ""
+          manifest-path: crates/srx-arcade-sys/Cargo.toml
+
   site-check:
     runs-on: ubuntu-latest
     permissions:
@@ -174,9 +190,28 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
 
       - name: Verify zero tracked JavaScript files
         run: test -z "$(git ls-files '*.js')"
+
+      - name: Check srx-arcade and srx-arcade-sys formatting, clippy, and tests
+        run: |
+          cargo fmt --manifest-path crates/srx-arcade/Cargo.toml --check
+          cargo fmt --manifest-path crates/srx-arcade-sys/Cargo.toml --check
+          cargo clippy --manifest-path crates/srx-arcade/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/srx-arcade-sys/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/srx-arcade-sys/Cargo.toml --target wasm32-unknown-unknown --lib -- -D warnings
+          cargo test --manifest-path crates/srx-arcade/Cargo.toml
+          cargo test --manifest-path crates/srx-arcade-sys/Cargo.toml
+
+      - name: Build and budget-check srx-arcade
+        run: |
+          SRX_NO_PREBUILT=1 cargo xtask arcade build --out-dir target/arcade
+          SRX_NO_PREBUILT=1 cargo xtask arcade check --out-dir target/arcade
 
       - name: Check srx-site formatting, clippy, and tests
         run: |
@@ -188,3 +223,5 @@ jobs:
         run: |
           SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode slim
           SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode full
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode slim --arcade-dir target/arcade
+          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode full --arcade-dir target/arcade

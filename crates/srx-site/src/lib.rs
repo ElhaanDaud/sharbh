@@ -38,10 +38,17 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     fs::create_dir_all(&opts.out)?;
 
     let tokens_ref = data.facts.tokens.as_ref().and_then(|r| r.as_ref().ok());
-    write_theme_and_assets(&opts.repo, &opts.out, tokens_ref)?;
+    let arcade_integrity = write_theme_and_assets(
+        &opts.repo,
+        &opts.out,
+        tokens_ref,
+        opts.target,
+        opts.arcade_dir.as_deref(),
+    )?;
     let asset_versions = compute_asset_versions(&opts.out.join("assets"))?;
-    let resolver =
-        UrlResolver::new(&opts.origin, &opts.base_path).with_asset_versions(asset_versions);
+    let resolver = UrlResolver::new(&opts.origin, &opts.base_path)
+        .with_asset_versions(asset_versions)
+        .with_arcade_integrity(arcade_integrity.clone());
     let git_sha = resolve_git_sha(&opts.repo);
     let route_count = emit_site(
         &data,
@@ -58,6 +65,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         opts.target,
         opts.mode,
         &resolver.base_path,
+        arcade_integrity.is_some(),
     )?;
 
     let scenario_round_count: usize = data.scenarios.iter().map(|s| s.rounds.len()).sum();
@@ -80,6 +88,12 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         scenario_round_count,
         js_file_count: stats.js_file_count,
         wasm_file_count: stats.wasm_file_count,
+        non_arcade_js_file_count: stats.non_arcade_js_file_count,
+        non_arcade_wasm_file_count: stats.non_arcade_wasm_file_count,
+        arcade_js_file_count: stats.arcade_js_file_count,
+        arcade_wasm_file_count: stats.arcade_wasm_file_count,
+        arcade_wasm_gzip_bytes: stats.arcade_wasm_gzip_bytes,
+        arcade_boot_js_gzip_bytes: stats.arcade_boot_js_gzip_bytes,
         tools_page_gzip_bytes: stats.tools_page_gzip_bytes,
         total_bytes: stats.total_bytes,
         release_manifest_sha256: data.release_manifest.map(|m| m.manifest_sha256),
@@ -149,6 +163,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<CheckReport, SiteError> {
             base_path: target.default_base_path().to_owned(),
             mode: opts.mode,
             release_manifest: opts.release_manifest.clone(),
+            arcade_dir: opts.arcade_dir.clone(),
         };
         let manifest = build_site(&build_opts)?;
         if opts.out.is_none() {
