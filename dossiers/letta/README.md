@@ -116,6 +116,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Clean three-tier virtual memory model (`Core` / `Recall` / `Archival`), explicit auditable memory tools, `@letta-ai/letta-code` CLI, `Apache-2.0`, and `25,777` stars (`0.16.8`).
+* **Weaknesses:** Heavy Python server + Postgres/`pgvector` stack; unrestricted `Core Memory` self-edits risk poisoning; no `TrustRank` lattice; LAN `--host 0.0.0.0` exposure risk.
+* **Opportunities:** Delivers tiered memory over embedded SQLite (`FTS5` + `sqlite-vec`) protected by a `TrustRank × ActionRisk` non-amplification lattice ([ADR-0003](../../adr/0003-search.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** Untrusted PR or web text written into pinned `Core Memory` silently steers all future sessions ("memory injection").
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Letta (`0.16.8`) | Sharbh `srx-agent` + `srx-index` |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` | Clean-room `MIT` core |
+| Idle footprint | Python server + Postgres/`pgvector` | Local SQLite (`srx-index.db`, zero DB ops) |
+| Memory trust | Unrestricted self-edits | `TrustRank` `min(source_ranks)` lattice |
+| Audit separation | Shared server persistence | Separate append-only `srx-audit.db` |
+| Holdout hygiene | No taint-clean export boundary | `holdout_derived` excluded from memory |
+| Optional interop | Standalone port `8283` server | Opt-in external MCP memory backend |
+
+* **Operational TCO:** Eliminating Python server and Postgres/`pgvector` ops cuts solo-developer infrastructure cost while `TrustRank` prevents costly poisoning recovery.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Long-horizon engineer:** Wants explicit, auditable `Core`/`Recall`/`Archival` memory across multi-week engineering tasks.
+* **Local-first operator:** Wants zero Postgres/`pgvector` setup for durable agent memory on one laptop.
+* **Security team:** Wants signed declassification receipts before untrusted observations enter pinned prompt instructions.
+* **Switching costs:** Low; existing Letta servers remain attachable as optional MCP backends during migration to embedded SQLite memory.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Letta (`0.16.8`) | Mitigation in Sharbh (`srx-index` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | `--host 0.0.0.0` exposes port `8283` on LAN | Loopback / partitioned UDS + cap token |
+| **Tampering** | Untrusted web text poisons `Core Memory` | `TrustRank` `min(source_ranks)` non-amplification |
+| **Repudiation** | Self-edits lack signed declassification trail | Record memory promotions in `srx-audit.db` (`specs/kernel.md`) |
+| **Information Disclosure** | Secrets stored inside archival vectors | Scrub secrets before archival writes |
+| **Denial of Service** | Extra memory-edit calls inflate latency/tokens | Read-only sidecar nudging + bounded blocks |
+| **Elevation of Privilege** | Poisoned memory authorizes privileged tools | Require human receipt above `TrustRank` floor |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| `Core Memory` prompt injection | Persistent hijacked behavior | High | `TrustRank` untrusted flag | Block unapproved writes into Core tier |
+| Postgres unavailable locally | Agent memory cannot load | Medium | Connection error on boot | Embedded SQLite `FTS5` + `sqlite-vec` (`ADR-0003`) |
+| `holdout_derived` leak to store | Benchmark/oracle contamination | High | Provenance tag check | Exclude `holdout_derived` from memory exports |
+| Unbounded port `8283` bind | LAN read/write exposure | High | Network bind audit | Bind UDS / `127.0.0.1` only |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -124,9 +181,9 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 * **Native pure-Rust tiered memory inside `srx-agent` + `srx-index`:**
-  * Stores **Core** blocks, **Recall** transcripts (FTS5), and **Archival** vectors (`sqlite-vec` / rebuildable index) over local SQLite—zero Python daemon, zero Postgres required.
-  * **`TrustRank × ActionRisk` non-amplification lattice:** Every memory record carries `rank = min(source_ranks)`. Content originating from external PRs, web fetches, or untrusted MCP outputs cannot escalate into high-trust Core instructions or authorize privileged actions without a signed, scoped human declassification receipt.
-  * **Separate taint-clean compaction & distillation:** Prompt/tool secrets are scrubbed before archival writes; `holdout_derived` entries never enter reusable memory stores or LoRA distillation exports.
+  * Stores **Core** blocks, **Recall** transcripts (FTS5), and **Archival** vectors (`sqlite-vec` / rebuildable index) over local SQLite—zero Python daemon, zero Postgres required ([ADR-0003](../../adr/0003-search.md)).
+  * **`TrustRank × ActionRisk` non-amplification lattice:** Every memory record carries `rank = min(source_ranks)`. Content originating from external PRs, web fetches, or untrusted MCP outputs cannot escalate into high-trust Core instructions or authorize privileged actions without a signed, scoped human declassification receipt ([ADR-0007](../../adr/0007-sandbox.md)).
+  * **Separate taint-clean compaction & distillation:** Prompt/tool secrets are scrubbed before archival writes; `holdout_derived` entries never enter reusable memory stores or LoRA distillation exports ([specs/kernel.md](../../specs/kernel.md)).
   * **Read-only sidecar nudging (`Kibitzer`-style):** Pairs explicit memory tools with a lightweight read-only sidecar that injects concise conflict/staleness reminders without mutating agent prompts silently.
   * **Optional external interop:** Users running an external Letta server can still attach it as an opt-in MCP memory backend.
 

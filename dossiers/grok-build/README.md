@@ -103,6 +103,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Pure-Rust fullscreen mouse-interactive TUI pager (`xai-grok-pager-bin`), live diff scrollbacks, crisp `grok inspect` precedence debugger, TOML `[endpoints]`/`[features]` schema, `ACP` mode, `Apache-2.0`, and `28,333` stars (`v0.96.0`).
+* **Weaknesses:** Early `0.x` weekly churn; terminal-first ceiling without native GPU desktop editor or mobile approval app; interactive approvals without `Cedar` or host egress proxy; no `Refinery` merge queue.
+* **Opportunities:** Ports the `grok inspect` precedence-dump UX cleanly into `srx config inspect` across all 6 surfaces (`ADR-0001`, `specs/kernel.md`).
+* **Threats:** Modal keyboard focus regressions during rapid `0.x` releases erode operator trust in fullscreen TUI dashboards.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Grok Build (`v0.96.0`) | Sharbh `srx-tui` + `srx-ui` |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` | Clean-room `MIT` core |
+| Idle footprint | Native Rust binary (`unmeasured`) | Target `<15 MB` `srxd` base |
+| Config inspection | `grok inspect` TOML dump | `srx config inspect` (all layers) |
+| Policy / sandbox | Interactive modal approvals | `Cedar` + OS sandbox (`ADR-0007`) |
+| Worktree landing | Forks without merge queue | Sequential `Refinery` bisection |
+| Surface reach | CLI, TUI, companion desktop, `ACP` | All 6 surfaces incl. Web/Mobile/TV |
+
+* **Operational TCO:** Unifying `srx-tui` and 3-OS `gpui` desktop on one `srxd` daemon removes multi-client duplication while `Refinery` prevents unverified branch merges.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Terminal-first engineer:** Wants responsive Rust mouse-interactive diff scrollbacks and `grok inspect`-style config debugging.
+* **CI automation operator:** Wants headless `grok -p "..."` scripting mapped to custom OpenAI-compatible `[endpoints]`.
+* **Security engineer:** Wants uniform OS sandboxing and host-side secret injection beyond interactive confirmation modals.
+* **Switching costs:** Low; migrating off `~/.grok/config.toml` keeps custom OpenAI-compatible provider routing and `ACP` parity with zero lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Grok Build (`v0.96.0`) | Mitigation in Sharbh (`srx-sandbox`) |
+| --- | --- | --- |
+| **Spoofing** | Misconfigured `[endpoints]` redirects traffic | Trust-gate repo configs + allowlisted egress |
+| **Tampering** | Forked worktree merges without blind check | Sequential `Refinery` + `srx-oracle` gate |
+| **Repudiation** | Interactive modal lacks immutable audit trail | Record approvals in `blake3` `srx-audit.db` |
+| **Information Disclosure** | Env-key lookup exposes secrets to child shell | OS keyring + `ByoProxyInjected` egress |
+| **Denial of Service** | Stalled background subagent consumes quota | Dashboard cancel + SQLite circuit breakers |
+| **Elevation of Privilege** | Approval-only model lacks kernel confinement | Uniform `Landlock` / `Seatbelt` / `Cedar` (`ADR-0007`) |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Modal focus regression | Wrong approval/deny keypress | Medium | TUI UI test suite | Deterministic focus-trap tests in `srx-tui` |
+| Weekly `0.x` config churn | Broken automated scripts | Low | Schema validation fail | Versioned `.srx/config.toml` + `config inspect` |
+| Forked worktrees clash on merge | Unverified `main` break | High | Post-merge CI failure | Sequential `Refinery` merge queue |
+| Approval-only tool bypass | Unintended host file edit | High | Missing sandbox policy | Enforce `srx-sandbox` (`ADR-0007`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Grok Build Effective Today

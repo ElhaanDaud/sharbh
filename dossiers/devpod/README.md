@@ -108,6 +108,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Server-free zero-DB `devcontainer.json` orchestration, clean `provider.yaml` extensibility (`docker`, `kubernetes`, `ssh`, clouds), `USE_BUILTIN_SSH=true`, and `15,378` stars (`v0.6.15`).
+* **Weaknesses:** **`MPL-2.0` file-level copyleft** (excluded from Sharbh's `MIT` Cargo allowlist); largely stalled since `2025-11-14`; external Docker tax on macOS; unsigned `/tmp/devpod/agent` injection.
+* **Opportunities:** Native pure-Rust `devcontainer.json` parsing behind `SandboxProvider` targets `Firecracker`, `apple/containerization`, `nvx`, and SSH cleanly ([ADR-0007](../../adr/0007-sandbox.md), [ADR-0008](../../adr/0008-microvm.md)).
+* **Threats:** Pushing unverified helper binaries into `/tmp/devpod/agent` over SSH widens supply-chain and lateral-movement risk.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | DevPod (`v0.6.15`) | Sharbh `srx-sandbox` Target |
+| --- | --- | --- |
+| Primary license | `MPL-2.0` (excluded from core) | Clean-room `MIT` core |
+| Idle footprint | Go CLI + Docker Desktop tax | Native microVMs / `Landlock`+`bwrap` |
+| Maintenance health | Last push `2025-11-14` | Active `MIT` development |
+| Remote agent trust | Unsigned `/tmp/devpod/agent` | `sigstore`-verified worker |
+| Egress / secrets | No host credential proxy | `AirgapLocal` + secret proxy (`ADR-0007`) |
+| Control plane | Zero central DB (client-only) | Zero central DB (`SandboxProvider`) |
+
+* **Compliance and ops TCO:** Native Apple Silicon microVMs and `Firecracker`/`nvx` interop remove Docker Desktop licensing cost and stalled `MPL-2.0` upkeep.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Cloud/SSH engineer:** Wants reproducible `devcontainer.json` environments without running a central PostgreSQL control plane.
+* **macOS Apple Silicon developer:** Wants native microVM speed without Docker Desktop memory overhead.
+* **Compliance engineer:** Wants `MIT`-compatible sandbox plumbing free of `MPL-2.0` and unsigned `/tmp` agent pushes.
+* **Switching costs:** Low; existing `.devcontainer/devcontainer.json` specs stay directly reusable inside Sharbh with zero lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in DevPod (`v0.6.15`) | Mitigation in Sharbh (`srx-sandbox` / `ADR-0008`) |
+| --- | --- | --- |
+| **Spoofing** | Unsigned `/tmp/devpod/agent` replaced on host | Verify `sigstore` signature + peer creds |
+| **Tampering** | Stalled Go/SSH deps carry unpatched flaws | Active maintained Rust `srx-sandbox` |
+| **Repudiation** | Remote tunnel actions lack unified audit log | Log sandbox lifecycle in `srx-audit.db` |
+| **Information Disclosure** | Missing `AirgapLocal` egress gate leaks data | Host egress allowlist + secret proxy |
+| **Denial of Service** | Docker VM overhead starves laptop RAM | Native `apple/containerization` / `Firecracker` |
+| **Elevation of Privilege** | World-writable `/tmp` injection path | Private immutable worker exec path + `Cedar` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| `MPL-2.0` code enters core | `MIT` allowlist breach | High | CI license scan | Clean-room trait; zero `MPL-2.0` reuse |
+| Stalled dependency CVE | Unpatched SSH/cloud SDK | High | Last push `2025-11-14` | Use active pure-Rust `SandboxProvider` |
+| `/tmp/devpod/agent` hijack | Remote host compromise | High | Missing `sigstore` check | Verify signed immutable worker binary |
+| Missing Docker on macOS | Devcontainer fails to start | Medium | `srx doctor` check | Target native microVM APIs (`ADR-0008`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -117,9 +174,9 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Native pure-Rust `devcontainer.json` traits (`Supersede`):** Sharbh parses and runs `devcontainer.json` lifecycles inside its `MIT` Rust workspace behind `SandboxProvider`—targeting Linux (`Firecracker`, `Landlock`+`bwrap`), macOS Apple Silicon (`apple/containerization`), SSH, and optional `srx-cluster` K8s runners.
+* **Native pure-Rust `devcontainer.json` traits (`Supersede`):** Sharbh parses and runs `devcontainer.json` lifecycles inside its `MIT` Rust workspace behind `SandboxProvider`—targeting Linux (`Firecracker`, `Landlock`+`bwrap`), macOS Apple Silicon (`apple/containerization`), Windows WHP (`nvx`, [ADR-0008](../../adr/0008-microvm.md)), SSH, and optional `srx-cluster` K8s runners.
 * **Zero `MPL-2.0` or stalled Go dependency:** Removes the maintenance-stalled Go binary and separate desktop wrapper completely.
-* **Integrated `Cedar` + host egress proxy:** Adds secret-injecting egress proxies, `Airgap-Local` offline flags, and `srx doctor` preflight diagnostics absent from DevPod.
+* **Integrated `Cedar` + host egress proxy:** Adds secret-injecting egress proxies, `Airgap-Local` offline flags, and `srx doctor` preflight diagnostics absent from DevPod ([ADR-0007](../../adr/0007-sandbox.md)).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

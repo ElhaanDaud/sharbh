@@ -100,6 +100,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Pure-Rust `wgpu` engine (`sugarloaf`) spanning Metal/Vulkan/DX12/WebGPU, clean `rio-vt`/`librio` crate split, live TOML reload, Kitty graphics/keyboard support, `MIT`, and `7,832` stars (`v0.5.32`).
+* **Weaknesses:** Window-bound PTY lifetime (closing Rio kills child shells); custom `xterm-rio`/`rio` `TERM` SSH friction; `slang-shaders` WebGPU-only asymmetry; terminal-only scope.
+* **Opportunities:** Informs `srx-ui` GPU glyph-atlas rendering while `srx-pty` adds daemon persistence and standard `xterm-256color` SSH compatibility ([ADR-0001](../../adr/0001-ui.md), [ADR-0005](../../adr/0005-vt.md)).
+* **Threats:** Users running long agent jobs inside standalone window-bound emulators lose live state on crashes or GUI restarts.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Rio (`v0.5.32`) | Sharbh `srx-ui` + `srx-pty` |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Idle footprint | Pure-Rust `wgpu` (`unmeasured`) | Target `<15 MB` `srx-pty` base |
+| PTY persistence | Window-bound (requires `tmux`) | Crash-isolated daemon (`ADR-0005`) |
+| SSH `TERM` compat | Custom `xterm-rio` / `rio` | Standard `xterm-256color` + queries |
+| Editor / VCS | External (`[editor] program`) | Built-in `ropey` + `srx-vcs` (`ADR-0001`) |
+| Safety plane | Pure terminal (host privileges) | `Cedar` + `srx-sandbox` + `OSC 7501` |
+
+* **Operational TCO:** Embedding daemon persistence and SSH-safe `TERM` defaults eliminates nested `tmux` setup and remote `terminfo` troubleshooting.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Cross-OS terminal engineer:** Wants fast pure-Rust GPU text rendering and live-reloaded TOML configs on macOS, Linux, and Windows.
+* **Remote SSH operator:** Wants terminals that work on unconfigured hosts without installing custom `terminfo` entries.
+* **Agent-workflow developer:** Wants GUI restarts that never terminate running child shells or coding agents.
+* **Switching costs:** Low; migrating off `~/.config/rio/config.toml` keeps `MIT` Rust GPU speed with zero `tmux` nesting or lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Rio (`v0.5.32`) | Mitigation in Sharbh (`srx-pty` / `ADR-0005`) |
+| --- | --- | --- |
+| **Spoofing** | Malicious OSC sequence spoofs terminal state | Display-only `OSC 133/7501/7577` trust |
+| **Tampering** | Unsanitized escape/paste injects commands | Paste protection + `4,096`-byte OSC cap |
+| **Repudiation** | Plain emulator keeps zero command provenance | Log structured `OSC 133` blocks in `srx-audit.db` |
+| **Information Disclosure** | Host-privileged shells read all user files | Optional `srx-sandbox` + `Cedar` per pane |
+| **Denial of Service** | GUI crash kills all running agent work | Daemon-owned `srx-pty` survives crashes |
+| **Elevation of Privilege** | No policy gate on spawned commands | `Cedar` spawn/signal authorization |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| GUI window closes / crashes | All child PTYs terminated | High | Process exit signal | Persistent `srx-pty` daemon (`ADR-0005`) |
+| Remote host lacks `xterm-rio` | Garbled TUI / key errors | Medium | SSH terminfo warning | Advertise standard `xterm-256color` |
+| Native path lacks `slang-shaders` | Feature mismatch across OS | Low | Backend capability probe | Keep core rendering portable across `wgpu`/`gpui` |
+| Missing editor / VCS panes | Frequent window switching | Low | Terminal-only workflow | Unified `srx-ui` ADE surface (`ADR-0001`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -108,8 +165,8 @@ flowchart LR
 * Supports native GPU-accelerated pane splits with low per-frame rendering cost.
 
 ### How Sharbh Outperforms or Uses It
-* **Unified ADE GPU surface:** Sharbh evaluates `MIT` `sugarloaf` glyph-atlas and shaping patterns alongside its ADR-gated GPU UI candidates (`gpui` Apache-2.0, `rune` MIT, `iced` MIT). Unlike Rio, Sharbh renders terminals, the `ropey` + Tree-sitter editor, structural diffs, command blocks, and agent controls inside one unified GPU surface without duplicating rendering engines.
-* **Crash-isolated daemon persistence:** Every terminal pane attaches to `srx-pty` (`<15 MB` base RSS, surviving window/daemon restarts) rather than tying child shell lifetime to the GUI window.
+* **Unified ADE GPU surface:** Sharbh evaluates `MIT` `sugarloaf` glyph-atlas and shaping patterns alongside its ADR-gated GPU UI candidates (`gpui` Apache-2.0, `rune` MIT, `iced` MIT, [ADR-0001](../../adr/0001-ui.md)). Unlike Rio, Sharbh renders terminals, the `ropey` + Tree-sitter editor, structural diffs, command blocks, and agent controls inside one unified GPU surface without duplicating rendering engines.
+* **Crash-isolated daemon persistence:** Every terminal pane attaches to `srx-pty` (`<15 MB` base RSS, surviving window/daemon restarts, [ADR-0005](../../adr/0005-vt.md)) rather than tying child shell lifetime to the GUI window.
 * **Standard `terminfo` compatibility:** Sharbh advertises well-supported `TERM` values over SSH (`xterm-256color` / negotiated feature queries for Kitty keyboard/graphics and `OSC 133`/`7501`/`7577`) so remote hosts work without custom terminfo installation.
 * **Full-stack security and orchestration:** Integrates CoW worktrees, `Cedar` authorization, `srx-sandbox` isolation, and `VerificationEnvelope` gates inside `srxd`.
 

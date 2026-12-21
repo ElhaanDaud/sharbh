@@ -101,6 +101,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Popularized `.roomodes` role-scoped prompts (`Architect`, `Code`, `Ask`, `Debug`), pre-mutation shadow-Git checkpoints, model-agnostic routing, `Apache-2.0`, and `24,218` stars (`v3.54.0`).
+* **Weaknesses:** **Official repo `ARCHIVED` `2026-05-15`** (pivoted toward cloud `Roomote`); JS/regex role checks only; slow shadow-Git staging on monorepos; VS Code Electron lock-in.
+* **Opportunities:** Compiles role-scoped write rules into Z3-analyzable `Cedar` policies and CoW `clonefile`/`FICLONE` snapshots ([ADR-0006](../../adr/0006-transport.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** Teams staying on the archived extension or fragmented forks (`ZooCode`, legacy `.roomodes`) face unpatched bugs and API drift.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Roo Code (`v3.54.0`, `ARCHIVED`) | Sharbh `srx-agent` + `srx-sandbox` |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` (archived) | Active clean-room `MIT` core |
+| Idle footprint | VS Code Electron extension | Pure Rust `srx-agent` (`<40 MB` target) |
+| Role enforcement | JS regex in extension code | `Cedar` + OS namespaces (`ADR-0007`) |
+| Turn checkpoints | Shadow-Git full-tree staging | CoW `clonefile`/`FICLONE` + `jj op undo` |
+| Maintenance status | `ARCHIVED` `2026-05-15` | Active `MIT` development |
+| Host dependency | VS Code required | Standalone 6-surface ADE |
+
+* **Operational TCO:** Moving off archived extensions onto CoW worktrees removes monorepo shadow-Git stalls and fork-fragmentation maintenance.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Role-driven engineer:** Wants strict `Architect`/`Code`/`Ask`/`Debug` write boundaries so planners never patch source files.
+* **Monorepo team:** Wants fast turn-level undo without full-tree shadow-Git copies over binary build dirs.
+* **Security engineer:** Wants kernel-enforced write scopes instead of TypeScript regex checks.
+* **Switching costs:** Low; teams migrating off `.roomodes` map role rules into `Cedar` policies and `SKILL.md` playbooks with zero VS Code lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Roo Code (`v3.54.0`) | Mitigation in Sharbh (`srx-sandbox` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Fragmented fork impersonates archived upstream | Official signed `srx` releases |
+| **Tampering** | Regex bypass lets `Architect` edit code | Kernel `Landlock`/microVM + `Cedar` deny-wins |
+| **Repudiation** | Turn rollback hides pre-fix security failure | Keep `srx-audit.db` strictly append-only |
+| **Information Disclosure** | Archived extension exposes unpatched secrets | Active `srx-llm` + host secret proxy |
+| **Denial of Service** | Shadow-Git stalls on huge binary trees | CoW `clonefile`/`FICLONE` + size budgets |
+| **Elevation of Privilege** | App-level TS check bypassed by shell tool | Enforce OS sandbox above all tools |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Archived repo unpatched bug | Security or editor failure | High | `ARCHIVED` status flag | Migrate to active `srx-agent` (`ADR-0006`) |
+| Monorepo shadow-Git stall | Slow every-turn snapshot | Medium | Snapshot latency spike | Use CoW worktrees + ignore/size caps |
+| JS regex write-scope bypass | Planner edits source code | High | Path policy audit fail | Enforce `Cedar` + OS namespaces (`ADR-0007`) |
+| Fork divergence across team | Inconsistent `.roomodes` behavior | Low | Config mismatch | Canonical `.srx/` + `AGENTS.md` |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -109,9 +166,9 @@ flowchart LR
 * Model-agnostic configuration avoids vendor lock-in.
 
 ### How Sharbh Outperforms or Uses It
-* **Z3-analyzable `Cedar` role policies:** Sharbh compiles role definitions (analogous to `Architect`, `Code`, `Ask`, `Debug`) into `cedar-policy` rules enforced inside the single `AgentPolicyGate` hop in `srx-sandbox` — backed by OS-level `Landlock`/microVM path confinement rather than prompt compliance or JS regex checks.
+* **Z3-analyzable `Cedar` role policies:** Sharbh compiles role definitions (analogous to `Architect`, `Code`, `Ask`, `Debug`) into `cedar-policy` rules enforced inside the single `AgentPolicyGate` hop in `srx-sandbox` — backed by OS-level `Landlock`/microVM path confinement rather than prompt compliance or JS regex checks ([ADR-0007](../../adr/0007-sandbox.md)).
 * **CoW worktrees + `HolisticCheckpoint`:** Instead of copying large monorepos into shadow Git objects on every turn, Sharbh accelerates isolated agent worktrees with APFS `clonefile` / Linux `FICLONE` CoW cloning (`srx-vcs`) and layers a fast shadow-tree `File/Turn Snapshot` beneath two-phase `HolisticCheckpoint` manifests and `jj op undo`.
-* **First-party Rust runtime with `SKILL.md`:** Replaces `.roomodes` + archived TypeScript extensions with `srx-agent`, `AGENTS.md`, `.srx/`, and CAS-pinned `SKILL.md` playbooks — zero VS Code dependency.
+* **First-party Rust runtime with `SKILL.md`:** Replaces `.roomodes` + archived TypeScript extensions with `srx-agent`, `AGENTS.md`, `.srx/`, and CAS-pinned `SKILL.md` playbooks — zero VS Code dependency ([ADR-0006](../../adr/0006-transport.md)).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * Relying on an archived extension codebase or unverified downstream forks.
@@ -124,6 +181,7 @@ flowchart LR
 
 * [RooCodeInc/Roo-Code GitHub Repository](https://github.com/RooCodeInc/Roo-Code)
 * [Roo Code Releases (`v3.54.0`)](https://github.com/RooCodeInc/Roo-Code/releases)
+* [Apache-2.0 License text](https://www.apache.org/licenses/LICENSE-2.0)
 
 ---
 

@@ -93,6 +93,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Composable multi-agent TypeScript loop (planner, file-picker, editor, reviewer), browser automation, full-stack deploy flows, `Apache-2.0`, and `14,945` stars.
+* **Weaknesses:** `Node.js`/`TypeScript` runtime overhead; executable repo TS agent definitions risk host code execution; undisclosed unified TOML/JSON schema; no `Refinery` or blind oracle.
+* **Opportunities:** Replaces executable JS agent definitions with declarative, sandboxed pure-Rust workflows inside `<50 MB` `srxd` (`ADR-0006`, `ADR-0007`).
+* **Threats:** Bundling full-stack deployment and personal assistant (`Buffy`) workflows enlarges the runtime attack surface.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Codebuff (`Apache-2.0`) | Sharbh `srx-agent` + `srx-kernel` |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` | Clean-room `MIT` core |
+| Idle footprint | `Node.js` / TS monorepo (`unmeasured`) | Target `<50 MB` `srxd` base |
+| Agent definitions | Executable repo TypeScript | Declarative sandboxed workflows |
+| OS sandbox | Undocumented uniform kernel gate | `Landlock` / `Seatbelt` / `Cedar` (`ADR-0007`) |
+| Deploy coupling | Bundled full-stack deploy | Core editor free of cloud deploy |
+| Verification plane | Multi-agent TS review loop | Blinded `srx-oracle` + `Refinery` |
+
+* **Operational TCO:** Keeping core workflows declarative and free of cloud-deployment bloat lowers security audit cost and laptop memory footprint.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Full-stack engineer:** Wants coordinated file picking, editing, shell checks, and browser QA in one workflow.
+* **Security engineer:** Wants untrusted repositories prevented from executing arbitrary TypeScript agent definitions on host rights.
+* **Platform team:** Wants a documented TOML configuration schema and offline-safe local operation.
+* **Switching costs:** Low; migrating off `codebuff` moves agent specs into declarative `.agents/` + `.srx/` workflows with zero cloud lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Codebuff | Mitigation in Sharbh (`srx-sandbox` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Untrusted repo swaps agent definition file | Fail-closed repo trust gate + signed grants |
+| **Tampering** | Executable TS agent alters host files unchecked | Declarative workflows + `WASI 0.3` / `Cedar` |
+| **Repudiation** | Deploy and browser actions lack unified ledger | Record tool and deploy ops in `srx-audit.db` |
+| **Information Disclosure** | `Buffy` / browser tools touch host secrets | Isolated `srx-drive` profile + secret proxy |
+| **Denial of Service** | Unbounded multi-agent TS loop burns tokens | Persistent SQLite circuit breakers |
+| **Elevation of Privilege** | Repo TypeScript executes with host privileges | Never run untrusted repo code on host |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Malicious repo TS definition | Host code execution on open | High | Repo trust check | Ban host-level repo TS execution (`ADR-0007`) |
+| Cloud deploy drift/outage | Workflow fails mid-task | Medium | External API error | Decouple deploy from core `srx` runtime |
+| Undocumented config override | Unpredictable routing/tools | Low | `srx config inspect` | Canonical `.srx/config.toml` schema |
+| Unblinded review pass | Defect ships to `main` | Medium | Missing oracle receipt | Require `srx-oracle` + `Refinery` |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Codebuff Effective Today

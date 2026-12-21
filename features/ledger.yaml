@@ -33558,7 +33558,7 @@ items:
     title: "Surfaces branch, PR status, cwd, and listening ports inside one crisp vertical sidebar ..."
     summary: "Surfaces branch, PR status, cwd, and listening ports inside one crisp vertical sidebar eliminating tab-hunting across parallel agents."
     origin: dossier
-    origin_ref: dossiers/cmux/README.md#L119
+    origin_ref: dossiers/cmux/README.md#L176
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -33578,7 +33578,7 @@ items:
     title: "Attention rings and Cmd+Shift+U global unread jump solve \"wall-of-panes\" blindness clea..."
     summary: "Attention rings and Cmd+Shift+U global unread jump solve \"wall-of-panes\" blindness cleanly."
     origin: dossier
-    origin_ref: dossiers/cmux/README.md#L120
+    origin_ref: dossiers/cmux/README.md#L177
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -33598,7 +33598,7 @@ items:
     title: libghostty integration and cmux ssh deliver responsive macOS UX.
     summary: libghostty integration and cmux ssh deliver responsive macOS UX.
     origin: dossier
-    origin_ref: dossiers/cmux/README.md#L121
+    origin_ref: dossiers/cmux/README.md#L178
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -34058,7 +34058,7 @@ items:
     title: "Composable multi-agent workflow definitions connecting file editing, shell execution, b..."
     summary: "Composable multi-agent workflow definitions connecting file editing, shell execution, browser checks, and deployment."
     origin: dossier
-    origin_ref: dossiers/codebuff/README.md#L100
+    origin_ref: dossiers/codebuff/README.md#L157
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -34078,7 +34078,7 @@ items:
     title: Strong open-source Apache-2.0 adoption and developer reach.
     summary: Strong open-source Apache-2.0 adoption and developer reach.
     origin: dossier
-    origin_ref: dossiers/codebuff/README.md#L101
+    origin_ref: dossiers/codebuff/README.md#L158
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -48738,7 +48738,7 @@ items:
     title: Proves reproducible devcontainer.json workflows need zero central server or PostgreSQL ...
     summary: Proves reproducible devcontainer.json workflows need zero central server or PostgreSQL control plane.
     origin: dossier
-    origin_ref: dossiers/devpod/README.md#L115
+    origin_ref: dossiers/devpod/README.md#L172
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -48758,7 +48758,7 @@ items:
     title: "Clean provider.yaml abstraction spanning local Docker, SSH, Kubernetes, and cloud VMs."
     summary: "Clean provider.yaml abstraction spanning local Docker, SSH, Kubernetes, and cloud VMs."
     origin: dossier
-    origin_ref: dossiers/devpod/README.md#L116
+    origin_ref: dossiers/devpod/README.md#L173
     sharbh_owner: srx-remote
     sharbh_spec: specs/compute.md
     status: approved
@@ -67878,7 +67878,7 @@ items:
     title: High-craft pure-Rust fullscreen mouse-interactive TUI with live diff scrollbacks.
     summary: High-craft pure-Rust fullscreen mouse-interactive TUI with live diff scrollbacks.
     origin: dossier
-    origin_ref: dossiers/grok-build/README.md#L110
+    origin_ref: dossiers/grok-build/README.md#L167
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -67898,7 +67898,7 @@ items:
     title: "Crisp grok inspect config-precedence debugger and clean TOML [endpoints]/[features] sch..."
     summary: "Crisp grok inspect config-precedence debugger and clean TOML [endpoints]/[features] schema."
     origin: dossier
-    origin_ref: dossiers/grok-build/README.md#L111
+    origin_ref: dossiers/grok-build/README.md#L168
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -78138,7 +78138,7 @@ items:
     title: "Local daemon architecture cleanly lets an IDE panel, CLI, and remote client attach to t..."
     summary: "Local daemon architecture cleanly lets an IDE panel, CLI, and remote client attach to the same live session."
     origin: dossier
-    origin_ref: dossiers/kilo-code/README.md#L108
+    origin_ref: dossiers/kilo-code/README.md#L165
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -78158,7 +78158,7 @@ items:
     title: Mid-task model switching lets developers pair fast/cheap models for editing with fronti...
     summary: Mid-task model switching lets developers pair fast/cheap models for editing with frontier reasoning models for planning or debugging.
     origin: dossier
-    origin_ref: dossiers/kilo-code/README.md#L109
+    origin_ref: dossiers/kilo-code/README.md#L166
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -78178,7 +78178,7 @@ items:
     title: Autonomous CI mode (--auto) and Markdown rules keep local and headless workflows aligned.
     summary: Autonomous CI mode (--auto) and Markdown rules keep local and headless workflows aligned.
     origin: dossier
-    origin_ref: dossiers/kilo-code/README.md#L110
+    origin_ref: dossiers/kilo-code/README.md#L167
     sharbh_owner: srx-index
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -82798,7 +82798,7 @@ items:
     title: Clean three-tier mental model (Core / Recall / Archival) gives even small-context local...
     summary: Clean three-tier mental model (Core / Recall / Archival) gives even small-context local models predictable working memory over long engineering projects.
     origin: dossier
-    origin_ref: dossiers/letta/README.md#L122
+    origin_ref: dossiers/letta/README.md#L179
     sharbh_owner: srx-index
     sharbh_spec: specs/verify.md
     status: approved
@@ -82818,7 +82818,7 @@ items:
     title: Explicit tool-driven memory reads/writes are more auditable than opaque black-box RAG p...
     summary: Explicit tool-driven memory reads/writes are more auditable than opaque black-box RAG pipelines.
     origin: dossier
-    origin_ref: dossiers/letta/README.md#L123
+    origin_ref: dossiers/letta/README.md#L180
     sharbh_owner: srx-index
     sharbh_spec: specs/verify.md
     status: approved
@@ -99978,7 +99978,7 @@ items:
     title: Hash-anchored edits cut output tokens and stop malformed-diff retries while failing clo...
     summary: Hash-anchored edits cut output tokens and stop malformed-diff retries while failing closed against stale concurrent writes.
     origin: dossier
-    origin_ref: dossiers/omp/README.md#L115
+    origin_ref: dossiers/omp/README.md#L172
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -99998,7 +99998,7 @@ items:
     title: First-class LSP semantic editing and DAP live debugging move coding agents from blind t...
     summary: First-class LSP semantic editing and DAP live debugging move coding agents from blind text manipulation to compiler- and runtime-grounded engineering.
     origin: dossier
-    origin_ref: dossiers/omp/README.md#L116
+    origin_ref: dossiers/omp/README.md#L173
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -100538,7 +100538,7 @@ items:
     title: Eliminates design-to-code handoff via direct edits to live React and Tailwind apps.
     summary: Eliminates design-to-code handoff via direct edits to live React and Tailwind apps.
     origin: dossier
-    origin_ref: dossiers/onlook/README.md#L110
+    origin_ref: dossiers/onlook/README.md#L167
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -100558,7 +100558,7 @@ items:
     title: Maps rendered DOM nodes back to exact JSX/TSX AST spans for clean Git diffs.
     summary: Maps rendered DOM nodes back to exact JSX/TSX AST spans for clean Git diffs.
     origin: dossier
-    origin_ref: dossiers/onlook/README.md#L111
+    origin_ref: dossiers/onlook/README.md#L168
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -100578,7 +100578,7 @@ items:
     title: Pairs familiar visual controls with scoped component AI prompts.
     summary: Pairs familiar visual controls with scoped component AI prompts.
     origin: dossier
-    origin_ref: dossiers/onlook/README.md#L112
+    origin_ref: dossiers/onlook/README.md#L169
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -124078,7 +124078,7 @@ items:
     title: "Cleanly factors VT emulation (rio-vt, librio) away from presentation chrome under permi..."
     summary: "Cleanly factors VT emulation (rio-vt, librio) away from presentation chrome under permissive MIT terms."
     origin: dossier
-    origin_ref: dossiers/rio/README.md#L107
+    origin_ref: dossiers/rio/README.md#L164
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -124098,7 +124098,7 @@ items:
     title: Supports native GPU-accelerated pane splits with low per-frame rendering cost.
     summary: Supports native GPU-accelerated pane splits with low per-frame rendering cost.
     origin: dossier
-    origin_ref: dossiers/rio/README.md#L108
+    origin_ref: dossiers/rio/README.md#L165
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -124158,7 +124158,7 @@ items:
     title: "Proves pure-Rust wgpu text rendering (sugarloaf) spans macOS, Linux, Windows, and brows..."
     summary: "Proves pure-Rust wgpu text rendering (sugarloaf) spans macOS, Linux, Windows, and browser/WASM targets from one codebase."
     origin: dossier
-    origin_ref: dossiers/rio/README.md#L106
+    origin_ref: dossiers/rio/README.md#L163
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -124698,7 +124698,7 @@ items:
     title: Role-scoped .roomodes cleanly limit what tools and file paths a planning or debugging a...
     summary: Role-scoped .roomodes cleanly limit what tools and file paths a planning or debugging agent should touch.
     origin: dossier
-    origin_ref: dossiers/roo-code/README.md#L107
+    origin_ref: dossiers/roo-code/README.md#L164
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -124718,7 +124718,7 @@ items:
     title: Pre-mutation shadow-Git snapshots give users turn-level undo without contaminating real...
     summary: Pre-mutation shadow-Git snapshots give users turn-level undo without contaminating real Git history.
     origin: dossier
-    origin_ref: dossiers/roo-code/README.md#L108
+    origin_ref: dossiers/roo-code/README.md#L165
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -124738,7 +124738,7 @@ items:
     title: Model-agnostic configuration avoids vendor lock-in.
     summary: Model-agnostic configuration avoids vendor lock-in.
     origin: dossier
-    origin_ref: dossiers/roo-code/README.md#L109
+    origin_ref: dossiers/roo-code/README.md#L166
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -129578,7 +129578,7 @@ items:
     title: Proves symbol-level retrieval and atomic edits cut wasted tokens and reduce patch failu...
     summary: Proves symbol-level retrieval and atomic edits cut wasted tokens and reduce patch failures.
     origin: dossier
-    origin_ref: dossiers/serena/README.md#L112
+    origin_ref: dossiers/serena/README.md#L169
     sharbh_owner: srx-editor
     sharbh_spec: specs/agent.md
     status: approved
@@ -129598,7 +129598,7 @@ items:
     title: Supports more than 40 languages through a unified LSP and optional JetBrains backend.
     summary: Supports more than 40 languages through a unified LSP and optional JetBrains backend.
     origin: dossier
-    origin_ref: dossiers/serena/README.md#L113
+    origin_ref: dossiers/serena/README.md#L170
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -129618,7 +129618,7 @@ items:
     title: Fits standard MCP clients with minimal JSON setup.
     summary: Fits standard MCP clients with minimal JSON setup.
     origin: dossier
-    origin_ref: dossiers/serena/README.md#L114
+    origin_ref: dossiers/serena/README.md#L171
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -137938,7 +137938,7 @@ items:
     title: Clean historical Apache-2.0 Rust reference showing tree-sitter repository chunking tied...
     summary: Clean historical Apache-2.0 Rust reference showing tree-sitter repository chunking tied directly into low-latency FIM inline completions.
     origin: dossier
-    origin_ref: dossiers/tabbyml/README.md#L117
+    origin_ref: dossiers/tabbyml/README.md#L174
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -177038,7 +177038,7 @@ items:
     title: "No GPL-3.0-or-later copyleft code inside Sharbh's MIT codebase."
     summary: "No GPL-3.0-or-later copyleft code inside Sharbh's MIT codebase."
     origin: dossier
-    origin_ref: dossiers/cmux/README.md#L130
+    origin_ref: dossiers/cmux/README.md#L187
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -177058,7 +177058,7 @@ items:
     title: No macOS-only Swift/AppKit architecture excluding Linux developers.
     summary: No macOS-only Swift/AppKit architecture excluding Linux developers.
     origin: dossier
-    origin_ref: dossiers/cmux/README.md#L131
+    origin_ref: dossiers/cmux/README.md#L188
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -177078,7 +177078,7 @@ items:
     title: No app-update SIGHUP loss of running agent PTYs or ambient browser-cookie exposure.
     summary: No app-update SIGHUP loss of running agent PTYs or ambient browser-cookie exposure.
     origin: dossier
-    origin_ref: dossiers/cmux/README.md#L132
+    origin_ref: dossiers/cmux/README.md#L189
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -177438,7 +177438,7 @@ items:
     title: Executing arbitrary untrusted TypeScript agent definitions on host privileges.
     summary: Executing arbitrary untrusted TypeScript agent definitions on host privileges.
     origin: dossier
-    origin_ref: dossiers/codebuff/README.md#L111
+    origin_ref: dossiers/codebuff/README.md#L168
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -177458,7 +177458,7 @@ items:
     title: Bundling cloud-tethered deployment workflows inside core editor/CLI runtime.
     summary: Bundling cloud-tethered deployment workflows inside core editor/CLI runtime.
     origin: dossier
-    origin_ref: dossiers/codebuff/README.md#L112
+    origin_ref: dossiers/codebuff/README.md#L169
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -177478,7 +177478,7 @@ items:
     title: Node.js/TypeScript baseline RAM and dependency sprawl.
     summary: Node.js/TypeScript baseline RAM and dependency sprawl.
     origin: dossier
-    origin_ref: dossiers/codebuff/README.md#L113
+    origin_ref: dossiers/codebuff/README.md#L170
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -187358,7 +187358,7 @@ items:
     title: Relying on a stalled MPL-2.0 Go codebase for core sandbox lifecycle plumbing.
     summary: Relying on a stalled MPL-2.0 Go codebase for core sandbox lifecycle plumbing.
     origin: dossier
-    origin_ref: dossiers/devpod/README.md#L126
+    origin_ref: dossiers/devpod/README.md#L183
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -187378,7 +187378,7 @@ items:
     title: Pushing unverified helper binaries to /tmp/devpod/agent without sigstore or Cedar checks.
     summary: Pushing unverified helper binaries to /tmp/devpod/agent without sigstore or Cedar checks.
     origin: dossier
-    origin_ref: dossiers/devpod/README.md#L127
+    origin_ref: dossiers/devpod/README.md#L184
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -187398,7 +187398,7 @@ items:
     title: Requiring Docker Desktop on Apple Silicon when native microVM APIs exist.
     summary: Requiring Docker Desktop on Apple Silicon when native microVM APIs exist.
     origin: dossier
-    origin_ref: dossiers/devpod/README.md#L128
+    origin_ref: dossiers/devpod/README.md#L185
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -200878,7 +200878,7 @@ items:
     title: Interactive-only tool approvals without uniform kernel sandboxing.
     summary: Interactive-only tool approvals without uniform kernel sandboxing.
     origin: dossier
-    origin_ref: dossiers/grok-build/README.md#L121
+    origin_ref: dossiers/grok-build/README.md#L178
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -200898,7 +200898,7 @@ items:
     title: Single-surface TUI architecture lacking native GPU editor and mobile approval parity.
     summary: Single-surface TUI architecture lacking native GPU editor and mobile approval parity.
     origin: dossier
-    origin_ref: dossiers/grok-build/README.md#L122
+    origin_ref: dossiers/grok-build/README.md#L179
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -200918,7 +200918,7 @@ items:
     title: Forking worktrees without a deterministic Refinery landing queue.
     summary: Forking worktrees without a deterministic Refinery landing queue.
     origin: dossier
-    origin_ref: dossiers/grok-build/README.md#L123
+    origin_ref: dossiers/grok-build/README.md#L180
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -207558,7 +207558,7 @@ items:
     title: Commercial gateway coupling for multi-model routing or team features.
     summary: Commercial gateway coupling for multi-model routing or team features.
     origin: dossier
-    origin_ref: dossiers/kilo-code/README.md#L118
+    origin_ref: dossiers/kilo-code/README.md#L175
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -207578,7 +207578,7 @@ items:
     title: Node.js/TypeScript daemon and indexer processes duplicating memory overhead alongside e...
     summary: Node.js/TypeScript daemon and indexer processes duplicating memory overhead alongside editor and LSP children.
     origin: dossier
-    origin_ref: dossiers/kilo-code/README.md#L119
+    origin_ref: dossiers/kilo-code/README.md#L176
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -207598,7 +207598,7 @@ items:
     title: "Multi-lineage config sprawl; Sharbh standardizes on one layout (AGENTS.md, .srx/, lazy ..."
     summary: "Multi-lineage config sprawl; Sharbh standardizes on one layout (AGENTS.md, .srx/, lazy SKILL.md) and one Task DAG IR."
     origin: dossier
-    origin_ref: dossiers/kilo-code/README.md#L120
+    origin_ref: dossiers/kilo-code/README.md#L177
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -211298,7 +211298,7 @@ items:
     title: Never runs a persistent Python + Postgres/pgvector server just to store local developer...
     summary: Never runs a persistent Python + Postgres/pgvector server just to store local developer/agent memory.
     origin: dossier
-    origin_ref: dossiers/letta/README.md#L134
+    origin_ref: dossiers/letta/README.md#L191
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -211318,7 +211318,7 @@ items:
     title: Never lets untrusted observations write unrestricted text into pinned Core Memory block...
     summary: Never lets untrusted observations write unrestricted text into pinned Core Memory blocks across sessions.
     origin: dossier
-    origin_ref: dossiers/letta/README.md#L135
+    origin_ref: dossiers/letta/README.md#L192
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -211338,7 +211338,7 @@ items:
     title: Never mixes append-only audit/breaker ledgers with mutable agent memory blocks.
     summary: Never mixes append-only audit/breaker ledgers with mutable agent memory blocks.
     origin: dossier
-    origin_ref: dossiers/letta/README.md#L136
+    origin_ref: dossiers/letta/README.md#L193
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: approved
@@ -223418,7 +223418,7 @@ items:
     title: Carrying a Bun/TypeScript orchestration runtime in front of an 80k LOC Rust core.
     summary: Carrying a Bun/TypeScript orchestration runtime in front of an 80k LOC Rust core.
     origin: dossier
-    origin_ref: dossiers/omp/README.md#L125
+    origin_ref: dossiers/omp/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -223438,7 +223438,7 @@ items:
     title: Spawning unmanaged per-worktree LSP/DAP processes with no host-wide RAM/LRU broker.
     summary: Spawning unmanaged per-worktree LSP/DAP processes with no host-wide RAM/LRU broker.
     origin: dossier
-    origin_ref: dossiers/omp/README.md#L126
+    origin_ref: dossiers/omp/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -223458,7 +223458,7 @@ items:
     title: "Ambient-privilege persistent REPL kernels lacking fuel/memory limits, Cedar deny-wins p..."
     summary: "Ambient-privilege persistent REPL kernels lacking fuel/memory limits, Cedar deny-wins policies, or OS egress tiers."
     origin: dossier
-    origin_ref: dossiers/omp/README.md#L127
+    origin_ref: dossiers/omp/README.md#L184
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -223858,7 +223858,7 @@ items:
     title: Heavy Electron desktop shells tied to one web framework ecosystem.
     summary: Heavy Electron desktop shells tied to one web framework ecosystem.
     origin: dossier
-    origin_ref: dossiers/onlook/README.md#L123
+    origin_ref: dossiers/onlook/README.md#L180
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -223878,7 +223878,7 @@ items:
     title: Invasive build-plugin transforms that alter user bundler pipelines.
     summary: Invasive build-plugin transforms that alter user bundler pipelines.
     origin: dossier
-    origin_ref: dossiers/onlook/README.md#L124
+    origin_ref: dossiers/onlook/README.md#L181
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -223898,7 +223898,7 @@ items:
     title: "Visual editors detached from multi-agent orchestration, sandboxes, and verification gates."
     summary: "Visual editors detached from multi-agent orchestration, sandboxes, and verification gates."
     origin: dossier
-    origin_ref: dossiers/onlook/README.md#L125
+    origin_ref: dossiers/onlook/README.md#L182
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -239638,7 +239638,7 @@ items:
     title: Window-bound PTY lifetime where closing or crashing the GUI kills running shells and ag...
     summary: Window-bound PTY lifetime where closing or crashing the GUI kills running shells and agents.
     origin: dossier
-    origin_ref: dossiers/rio/README.md#L117
+    origin_ref: dossiers/rio/README.md#L174
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -239658,7 +239658,7 @@ items:
     title: Non-portable custom TERM identifiers (xterm-rio/rio) that break unconfigured remote SSH...
     summary: Non-portable custom TERM identifiers (xterm-rio/rio) that break unconfigured remote SSH hosts.
     origin: dossier
-    origin_ref: dossiers/rio/README.md#L118
+    origin_ref: dossiers/rio/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -239678,7 +239678,7 @@ items:
     title: Backend-dependent shader features and terminal-only product boundaries lacking persiste...
     summary: "Backend-dependent shader features and terminal-only product boundaries lacking persistence, editor integration, or agent orchestration."
     origin: dossier
-    origin_ref: dossiers/rio/README.md#L119
+    origin_ref: dossiers/rio/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -239698,7 +239698,7 @@ items:
     title: Clean-room boundary
     summary: "Sharbh may reference MIT sugarloaf GPU rendering ideas during the UI framework ADR without inheriting Rio's standalone terminal architecture."
     origin: dossier
-    origin_ref: dossiers/rio/README.md#L120
+    origin_ref: dossiers/rio/README.md#L177
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -239978,7 +239978,7 @@ items:
     title: Relying on an archived extension codebase or unverified downstream forks.
     summary: Relying on an archived extension codebase or unverified downstream forks.
     origin: dossier
-    origin_ref: dossiers/roo-code/README.md#L117
+    origin_ref: dossiers/roo-code/README.md#L174
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -239998,7 +239998,7 @@ items:
     title: Enforcing role write scopes purely in TypeScript application code instead of kernel-enf...
     summary: Enforcing role write scopes purely in TypeScript application code instead of kernel-enforced sandboxes and Cedar deny-wins policies.
     origin: dossier
-    origin_ref: dossiers/roo-code/README.md#L118
+    origin_ref: dossiers/roo-code/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -240018,7 +240018,7 @@ items:
     title: Unbounded shadow-Git staging over binary trees without CoW filesystems or ignore/size b...
     summary: Unbounded shadow-Git staging over binary trees without CoW filesystems or ignore/size budgets.
     origin: dossier
-    origin_ref: dossiers/roo-code/README.md#L119
+    origin_ref: dossiers/roo-code/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -243538,7 +243538,7 @@ items:
     title: Python MCP wrappers that duplicate heavy language-server instances for each agent workt...
     summary: Python MCP wrappers that duplicate heavy language-server instances for each agent worktree.
     origin: dossier
-    origin_ref: dossiers/serena/README.md#L125
+    origin_ref: dossiers/serena/README.md#L182
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -243558,7 +243558,7 @@ items:
     title: Unsandboxed symbol mutation tools detached from ChangeId diffs and intent leases.
     summary: Unsandboxed symbol mutation tools detached from ChangeId diffs and intent leases.
     origin: dossier
-    origin_ref: dossiers/serena/README.md#L126
+    origin_ref: dossiers/serena/README.md#L183
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -243578,7 +243578,7 @@ items:
     title: Disconnected CLI servers with no shared ropey buffer or interactive call-graph UI.
     summary: Disconnected CLI servers with no shared ropey buffer or interactive call-graph UI.
     origin: dossier
-    origin_ref: dossiers/serena/README.md#L127
+    origin_ref: dossiers/serena/README.md#L184
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -250518,7 +250518,7 @@ items:
     title: Depending on an archived open-core server containing proprietary ee/ modules.
     summary: Depending on an archived open-core server containing proprietary ee/ modules.
     origin: dossier
-    origin_ref: dossiers/tabbyml/README.md#L127
+    origin_ref: dossiers/tabbyml/README.md#L184
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -250538,7 +250538,7 @@ items:
     title: Exposing the core daemon to unsafe mmap SIGBUS crashes via unguarded index files.
     summary: Exposing the core daemon to unsafe mmap SIGBUS crashes via unguarded index files.
     origin: dossier
-    origin_ref: dossiers/tabbyml/README.md#L128
+    origin_ref: dossiers/tabbyml/README.md#L185
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -250558,7 +250558,7 @@ items:
     title: Running duplicate standalone Copilot servers disconnected from the Resource Lease Broker.
     summary: Running duplicate standalone Copilot servers disconnected from the Resource Lease Broker.
     origin: dossier
-    origin_ref: dossiers/tabbyml/README.md#L129
+    origin_ref: dossiers/tabbyml/README.md#L186
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
