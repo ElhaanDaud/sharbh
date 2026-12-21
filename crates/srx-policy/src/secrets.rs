@@ -90,6 +90,16 @@ impl LinearSecretMatcher {
     }
 }
 
+fn has_left_boundary(bytes: &[u8], start: usize, matched: &[u8]) -> bool {
+    if start == 0 {
+        return true;
+    }
+    match matched.first() {
+        Some(first) if first.is_ascii_alphanumeric() => !bytes[start - 1].is_ascii_alphanumeric(),
+        _ => true,
+    }
+}
+
 fn is_token_byte(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'/')
 }
@@ -119,6 +129,10 @@ impl SecretMatcher for LinearSecretMatcher {
             let abs_start = cursor + m.start();
             let abs_end = cursor + m.end();
             let matched = &bytes[abs_start..abs_end];
+            if !has_left_boundary(bytes, abs_start, matched) {
+                cursor = abs_start + 1;
+                continue;
+            }
             count = count.saturating_add(1);
             if matched == b"-----BEGIN " {
                 cursor = find_pem_end(bytes, abs_end);
@@ -150,11 +164,16 @@ impl SecretMatcher for LinearSecretMatcher {
             };
             let abs_start = cursor + m.start();
             let abs_end = cursor + m.end();
+            let matched = &bytes[abs_start..abs_end];
+            if !has_left_boundary(bytes, abs_start, matched) {
+                out.push_str(&input[cursor..abs_start + 1]);
+                cursor = abs_start + 1;
+                continue;
+            }
             out.push_str(&input[cursor..abs_start]);
             out.push_str(REDACTION_TOKEN);
             count = count.saturating_add(1);
 
-            let matched = &bytes[abs_start..abs_end];
             if matched == b"-----BEGIN " {
                 cursor = find_pem_end(bytes, abs_end);
             } else {

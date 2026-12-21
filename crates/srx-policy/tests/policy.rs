@@ -371,6 +371,32 @@ fn secret_matcher_scans_and_redacts_in_linear_time() {
     assert_eq!(redacted, "token=[REDACTED:SRX] and key=[REDACTED:SRX]");
 }
 
+#[test]
+fn secret_matcher_avoids_mid_word_false_positives() {
+    let matcher = LinearSecretMatcher::new();
+    let benign = "task-dream disk-cache risk-tier EURASIA";
+    assert_eq!(matcher.scan(benign.as_bytes()), ScrubStatus::Clean);
+    let (redacted_benign, count_benign) = matcher.redact(benign);
+    assert_eq!(redacted_benign, benign);
+    assert_eq!(count_benign, 0);
+
+    for (sample, expected) in [
+        ("sk-123456", "[REDACTED:SRX]"),
+        ("key=sk-proj-xyz", "key=[REDACTED:SRX]"),
+        ("\"sk-ant-abc\"", "\"[REDACTED:SRX]\""),
+        ("foo_sk-123", "foo_[REDACTED:SRX]"),
+    ] {
+        assert_eq!(
+            matcher.scan(sample.as_bytes()),
+            ScrubStatus::SecretFound { match_count: 1 },
+            "expected secret match for {sample}"
+        );
+        let (out, cnt) = matcher.redact(sample);
+        assert_eq!(cnt, 1, "expected 1 redaction for {sample}");
+        assert_eq!(out, expected, "unexpected redaction for {sample}");
+    }
+}
+
 fn make_receipt_with_risk(
     scope: &str,
     digest: ContentDigest,
