@@ -285,20 +285,95 @@ pub fn validate_link_preview_request(
     })
 }
 
-fn strip_html_and_scrub(raw: &str, max_bytes: usize) -> String {
-    let mut out = String::with_capacity(raw.len());
-    let mut in_tag = false;
-    for ch in raw.chars() {
-        match ch {
-            '<' => in_tag = true,
-            '>' => {
-                in_tag = false;
-                if !out.is_empty() && !out.ends_with(' ') {
-                    out.push(' ');
+fn push_single_space(out: &mut String) {
+    if !out.is_empty() && !out.ends_with(' ') {
+        out.push(' ');
+    }
+}
+
+fn is_tag_name_boundary(byte: Option<u8>) -> bool {
+    match byte {
+        None | Some(b'>' | b'/') => true,
+        Some(b) => b.is_ascii_whitespace(),
+    }
+}
+
+fn starts_with_ascii_tag(bytes: &[u8], start: usize, tag: &[u8]) -> bool {
+    let Some(end) = start.checked_add(tag.len()) else {
+        return false;
+    };
+    let Some(slice) = bytes.get(start..end) else {
+        return false;
+    };
+    slice.eq_ignore_ascii_case(tag) && is_tag_name_boundary(bytes.get(end).copied())
+}
+
+fn find_closing_tag_end(bytes: &[u8], from: usize, tag: &[u8]) -> usize {
+    let mut i = from;
+    while i < bytes.len() {
+        if bytes[i] == b'<'
+            && bytes.get(i + 1) == Some(&b'/')
+            && starts_with_ascii_tag(bytes, i + 2, tag)
+        {
+            let mut j = i + 2 + tag.len();
+            while j < bytes.len() {
+                if bytes[j] == b'>' {
+                    return j + 1;
                 }
+                j += 1;
             }
-            c if in_tag || (c.is_control() && c != ' ') => {}
-            c => out.push(c),
+            return bytes.len();
+        }
+        i += 1;
+    }
+    bytes.len()
+}
+
+fn find_tag_end(bytes: &[u8], from: usize) -> usize {
+    let mut i = from;
+    while i < bytes.len() {
+        if bytes[i] == b'>' {
+            return i + 1;
+        }
+        i += 1;
+    }
+    bytes.len()
+}
+
+fn strip_html_and_scrub(raw: &str, max_bytes: usize) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            let block_tag: Option<&[u8]> = if starts_with_ascii_tag(bytes, i + 1, b"script") {
+                Some(b"script")
+            } else if starts_with_ascii_tag(bytes, i + 1, b"style") {
+                Some(b"style")
+            } else {
+                None
+            };
+            if let Some(tag) = block_tag {
+                let open_end = find_tag_end(bytes, i + 1 + tag.len());
+                i = if open_end < bytes.len() {
+                    find_closing_tag_end(bytes, open_end, tag)
+                } else {
+                    bytes.len()
+                };
+            } else {
+                i = find_tag_end(bytes, i + 1);
+            }
+            push_single_space(&mut out);
+            continue;
+        }
+        let Some(ch) = raw.get(i..).and_then(|s| s.chars().next()) else {
+            break;
+        };
+        i += ch.len_utf8();
+        if ch.is_ascii_whitespace() {
+            push_single_space(&mut out);
+        } else if !ch.is_control() {
+            out.push(ch);
         }
     }
     let matcher = LinearSecretMatcher::new();
@@ -333,5 +408,59 @@ pub fn sanitize_link_preview_card(url: &str, title: &str, description: &str) -> 
         url: scrub_url_bounded(url, MAX_URL_BYTES),
         title: strip_html_and_scrub(title, MAX_PREVIEW_TITLE_BYTES),
         description: strip_html_and_scrub(description, MAX_PREVIEW_DESC_BYTES),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_html_and_scrub;
+
+    #[test]
+    fn strip_html_removes_script_body_and_redacts_adjacent_secret() {
+        let out = strip_html_and_scrub("<script>x</script>AKIAIOSFODNN7EXAMPLE123456", 320);
+        assert!(!out.contains("<script>"));
+        assert!(!out.starts_with('x'));
+        assert!(!out.contains("AKIAIOSFODNN7"));
+    }
+
+    #[test]
+    fn strip_html_handles_uppercase_script_with_attributes() {
+        let out = strip_html_and_scrub(
+            "<SCRIPT type=\"text/javascript\">alert(1)</SCRIPT>Docs",
+            320,
+        );
+        assert_eq!(out, "Docs");
+    }
+
+    #[test]
+    fn strip_html_removes_style_body_and_redacts_token() {
+        let out = strip_html_and_scrub(
+            "<style>body{color:red}</style>ghp_abcdefghijklmnopqrstuvwxyz1234567890",
+            320,
+        );
+        assert!(!out.contains("body{color:red}"));
+        assert!(!out.contains("ghp_abcdefghijklmnopqrstuvwxyz"));
+    }
+
+    #[test]
+    fn strip_html_preserves_boundary_space_across_inline_tags() {
+        let out = strip_html_and_scrub("<b>prefix</b>AKIAIOSFODNN7EXAMPLE123456", 320);
+        assert!(out.starts_with("prefix"));
+        assert!(!out.contains("AKIAIOSFODNN7"));
+    }
+
+    #[test]
+    fn strip_html_drops_unclosed_script_tail() {
+        let out = strip_html_and_scrub("safe<script>leak()", 320);
+        assert_eq!(out, "safe");
+    }
+
+    #[test]
+    fn strip_html_keeps_normal_tag_text_and_collapses_whitespace() {
+        assert_eq!(strip_html_and_scrub("<b>Docs</b>", 160), "Docs");
+        assert_eq!(
+            strip_html_and_scrub("  hello\t\n<p>world</p>  ", 160),
+            "hello world"
+        );
     }
 }
