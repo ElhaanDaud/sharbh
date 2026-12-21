@@ -69,6 +69,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v1.0.71`, pushed `2026-11-06`):** Upstream `exo-explore/exo` holds `48,885` GitHub stars under `Apache-2.0` (legacy `GPL-3.0` org repos like `ex-exo` excluded).
+* **Decentralized `v1.0.x` P2P cluster:** Eliminated rigid master-worker setup so Macs discover peers automatically and share ring-memory-weighted tensor/pipeline shards.
+* **Thunderbolt 4/5 `RDMA` support:** Enabled kernel-bypass `RDMA` (`rdma_ctl enable` in macOS Recovery Mode on TB5) to cut inter-device activation latency.
+* **Compatible APIs and dashboard:** Serves OpenAI, Claude Messages, and Ollama endpoints plus a Svelte web topology dashboard on `http://localhost:52415`.
+* **Platform and license boundary:** First-class acceleration anchors on macOS Apple Silicon + `MLX`, while Linux falls back to CPU `mlx[cpu]` (`g++12`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `http://localhost:52415` | API & UI | Serves OpenAI/Claude/Ollama APIs and Svelte cluster dashboard. | Consumed strictly as remote HTTP endpoint via `LlmTransport`. |
+| `rdma_ctl enable` | macOS TB5 | Enables Thunderbolt 5 kernel-bypass `RDMA` in Recovery Mode. | Host OS setup outside Sharbh runtime; zero root automation. |
+| `mlx[cpu]` (`g++12`) | Linux fallback | Runs CPU-only `MLX` when Apple Silicon is unavailable. | Sharbh defaults Linux/solo laptops to `llama.cpp`/`mistral.rs`. |
+| Topology auto-discovery | LAN cluster | Discovers peers and profiles RAM/link bandwidth automatically. | Allowed only toward explicitly trusted `Cedar` LAN endpoints. |
+| Org SPDX pin | Compliance | `exo-explore/exo` v1.0+ is `Apache-2.0`; legacy `ex-exo` is `GPL-3.0`. | Pin strictly to `v1.0+` HTTP endpoints; zero legacy code reuse. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Prepare cluster nodes:** The operator enables optional TB5 `RDMA` on compatible Apple Silicon Macs and launches `exo` nodes on the local network.
+2. **Shard large open weights:** Exo profiles free RAM and link speeds, auto-partitioning `DeepSeek`, `Qwen`, or `Llama` layers across mixed-RAM Macs.
+3. **Point `srx-llm` at API:** Configure `http://localhost:52415` behind Sharbh's circuit-broken `LlmTransport` trait and trusted LAN `Cedar` allowlist.
+4. **Handle disconnect gracefully:** When a peer sleeps or unplugs, Sharbh detects health failure and notifies the user while failing back to single-host `llama.cpp`/`mistral.rs`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `48,885` GitHub stars, release `v1.0.71`, pushed `2026-11-06`, license `Apache-2.0`.
@@ -87,6 +118,61 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Turnkey `Apache-2.0` LAN clustering (`48,885` stars at `v1.0.71`), zero MPI/NCCL setup, Thunderbolt `RDMA`, and OpenAI/Claude/Ollama HTTP parity.
+* **Weaknesses:** Anchored to Apple Silicon + `MLX`, fragile LAN fault domain (laptop sleep/unplug aborts sharded tokens), heavy Python/Rust/Swift/Svelte stack, and legacy `ex-exo` `GPL-3.0` confusion.
+* **Opportunities:** Lets multi-Mac teams run large local open-weight models behind `srx-llm` `LlmTransport` with zero cloud API fees.
+* **Threats:** Unencrypted LAN sharding leaks private repo activations across peers, and mid-token disconnects stall agent runs without circuit-breaker failover.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Auto-discovered LAN peers could impersonate trusted cluster nodes. | Allowlist explicit trusted LAN cluster endpoints via `Cedar` policies. |
+| Tampering | Rogue peer nodes on shared Wi-Fi alter forwarded layer activations. | Prefer direct Thunderbolt `RDMA` or encrypted private LAN links. |
+| Repudiation | Distributed Svelte UI logs sit outside local workspace audit trails. | Log remote endpoint selections and failovers inside `srx-audit.db`. |
+| Information Disclosure | Sharded activations traverse peer machines across local networks. | Restrict context egress strictly via `AgentPolicyGate` allowlists. |
+| Denial of Service | Peer sleep, lid close, or cable unplug drops sharded inference mid-turn. | Wrap calls in circuit-broken `LlmTransport` with local fallback alerts. |
+| Elevation of Privilege | Multi-language Python/Swift/Svelte runtime widens host attack surface. | Keep Exo strictly out-of-process HTTP `Interop`; zero code in `srxd`. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Exo (`v1.0.71`) | Cloud Frontier APIs | Sharbh (`srx-llm` + Optional `Exo`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` (legacy `ex-exo` `GPL-3.0`) | Proprietary SaaS | Core `MIT` (`Interop` HTTP only) |
+| Runtime stack | Python + Rust + Swift + Svelte + `MLX` | Cloud-only | Pure-Rust `LlmTransport` + local engine |
+| Local laptop footprint | Heavy multi-language stack | Zero | `<50 MB` idle `srxd` daemon |
+| Hardware target | Apple Silicon primary (`mlx[cpu]` Linux) | Any device online | Cross-platform + optional Mac cluster |
+| Air-gap / offline mode | Full LAN offline clustering | No offline mode | Single-laptop offline + LAN cluster |
+| Operating cost / TCO | Existing Mac hardware + electricity | Per-token API pricing | Zero API fee + automatic local failover |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Multi-Mac local AI builder:** Needs unified memory pooling across 16–128 GB Macs to run large open weights without cloud bills.
+* **Traveling developer:** Needs automatic warning and fallback to single-laptop `llama.cpp`/`mistral.rs` when cluster peers go offline.
+* **Security / compliance lead:** Needs clear isolation from legacy `GPL-3.0` org repos and strict LAN egress allowlisting.
+* **Switching friction and migration:** Connecting over OpenAI/Claude/Ollama HTTP lets teams add or remove Exo without changing agent workflows.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Mid-token cluster drop | Mac sleeps or Thunderbolt cable unplugs | Stalled or aborted generation | High | Detect via health checks; alert and fail back to local `srx-llm`. |
+| Unintended LAN egress | Auto-discovery connects untrusted Wi-Fi peer | Private prompt activations exposed | Critical | Require explicit `Cedar` allowlist for trusted LAN endpoints. |
+| Legacy `GPL-3.0` mixup | Referencing or pulling older `ex-exo` repo | Copyleft compliance breach | Critical | Pin strictly to `exo-explore/exo` `v1.0+` HTTP `Interop` only. |
+| Linux CPU slowdown | Non-Mac host falls back to `mlx[cpu]` | Poor interactive token latency | Medium | Default non-Apple hosts to `llama.cpp`/`mistral.rs` locally. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -97,7 +183,7 @@ flowchart LR
 ### How Sharbh Outperforms or Uses It
 * **Optional out-of-process `Interop` only:** Connected over HTTP behind Sharbh's circuit-broken `LlmTransport` trait inside `srx-llm`. Never embedded inside `srxd`.
 * **Explicit failover tier warning:** Detects peer sleep or Thunderbolt disconnects via health checks and alerts the user when degrading back to single-device `llama.cpp` or `mistral.rs`.
-* **`Cedar` egress allowlisting:** Ensures private repository context leaves the primary laptop only toward explicitly trusted LAN cluster endpoints approved by `AgentPolicyGate`.
+* **`Cedar` egress allowlisting:** Checks that private repository context leaves the primary laptop only toward explicitly trusted LAN cluster endpoints approved by `AgentPolicyGate`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * No Python + Swift + Svelte + `MLX` control plane embedded in Sharbh's pure-Rust daemon.
@@ -118,4 +204,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 15)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Inference ADR](../../adr/0011-inference.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

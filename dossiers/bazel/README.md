@@ -67,6 +67,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`9.4.0`, pushed `2026-12-19`):** Upstream maintains `26,227` GitHub stars under `Apache-2.0` core (bundled JDK/classpath artifacts carry `GPLv2+CE`).
+* **`Bzlmod` standardization (`9.x`):** Consolidates dependency resolution on `MODULE.bazel`, `MODULE.bazel.lock`, and `BCR`, superseding legacy `WORKSPACE` files.
+* **Canonical `REAPI` / `CAS` / `AC`:** Defines the gRPC remote execution and caching standard shared by `BuildBuddy`, `EngFlow`, `Buildbarn`, `BuildGrid`, and `NativeLink`.
+* **Build Without the Bytes (`BwoB`):** Defaults `--remote_download_outputs=toplevel` to cut intermediate artifact downloads and disk I/O.
+* **Dynamic execution & `BSP`:** Races local vs. remote actions concurrently and exposes `query`/`cquery`/`aquery` plus IDE `BSP` plugins.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `bazelisk` / `.bazelversion` | Version pin | Fetches exact Bazel release (`USE_BAZEL_VERSION`). | Invoked out-of-process from `srx-verify` and Refinery. |
+| `MODULE.bazel` / `.lock` | Dependencies | Pins `Bzlmod` module hashes and extension outputs. | Verified unmodified; zero `BUILD.bazel` forced on Cargo repos. |
+| `--remote_download_outputs=toplevel` | `BwoB` flag | Skips downloading intermediate build outputs locally. | Cuts worktree disk/bandwidth overhead for monorepo CI. |
+| `--output_base` | Server RAM | Spawns one persistent Java `Skyframe` JVM per base path. | Brokered via Resource Lease Broker to cap concurrent JVMs. |
+| `--remote_cache` / `--remote_executor` | `REAPI` | Points at remote `CAS`/`AC` and execution farms. | Write tokens isolated inside host egress proxy + `Cedar`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Detect Bazel monorepo:** `srx-verify` detects `MODULE.bazel` (or `.bazelversion`) and invokes user-installed `bazelisk`/`bazel` out-of-process.
+2. **Coordinate output base:** Sharbh's Resource Lease Broker reuses `--output_base` and caps concurrent JVM servers across parallel agent worktrees.
+3. **Run hermetic graph:** Bazel executes `Skyframe` actions with `BwoB` and optional `REAPI` caching while keeping write tokens inside the host egress proxy.
+4. **Keep Cargo repos native:** Pure-Rust workspaces run `cargo`, `sccache`, `cargo-nextest`, and `cargo test --doc` directly with zero JVM tax.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `26,227` GitHub stars, release `9.4.0`, pushed `2026-12-19`, license `Apache-2.0`.
@@ -82,6 +113,61 @@ flowchart LR
 * **Mixed installer/classpath licenses:** Bundled JDK/classpath components (`GPLv2+CE`) require keeping Bazel strictly out-of-process from Sharbh's `MIT` core.
 * **`REAPI` credential exposure:** Passing remote cache write tokens straight into untrusted worker sandboxes enables cache poisoning attacks.
 * **Cold analysis time:** First-time `Bzlmod` resolution and `Skyframe` graph loading lag simple incremental `cargo check` runs on small repos.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Maturest polyglot hermetic build graph (`26,227` stars at `9.4.0`), `Bzlmod`/`BwoB`, industry-standard `REAPI`/`CAS`/`AC`, and precise `query`/`cquery`/`aquery` introspection.
+* **Weaknesses:** Multi-GB Java `Skyframe` RAM per `--output_base`, high `BUILD.bazel` migration cost for Cargo teams, slow cold analysis, and `GPLv2+CE` installer/classpath artifacts.
+* **Opportunities:** Lets enterprise monorepo teams plug existing `REAPI` farms into `srx-verify` and Refinery without rewriting build definitions.
+* **Threats:** Duplicated JVM servers thrash 16–32 GB laptops across parallel worktrees, and leaking `REAPI` write tokens enables remote cache poisoning.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Unverified remote cache endpoints return substituted build artifacts. | Pin trusted `REAPI` endpoints in user-global egress allowlists. |
+| Tampering | Exposed `REAPI` write tokens let untrusted workers poison shared caches. | Keep remote cache write tokens inside host egress proxy + `Cedar`. |
+| Repudiation | Disconnected remote execution logs lose link to local task IDs. | Record build command hashes and exit metadata in `srx-audit.db`. |
+| Information Disclosure | Action env leaks or remote cache uploads expose private source inputs. | Restrict `REAPI` egress and keep air-gapped repos strictly local. |
+| Denial of Service | One JVM `Skyframe` server per agent worktree exhausts laptop RAM. | Reuse `--output_base` and cap JVM count via Resource Lease Broker. |
+| Elevation of Privilege | Unsandboxed repository rules execute arbitrary scripts during fetch. | Confine `bazel` subprocesses inside scoped `srx-sandbox` profiles. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Bazel (`9.4.0`) | Pure-Rust `cargo` + `sccache` | Sharbh (`cargo` Default + `Bazel` `Interop`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` (`GPLv2+CE` bundled) | `MIT` / `Apache-2.0` | Core `MIT` (out-of-process `Interop`) |
+| Runtime / RAM footprint | Multi-GB JVM per `--output_base` | Lean native compiler + cache | Zero JVM for Cargo; brokered for Bazel |
+| Polyglot monorepo scale | Industry-leading (`C++`/`Java`/`Go`/`Rust`) | Rust-first ecosystem | Supports both without forced migration |
+| Remote cache standard | Native gRPC `REAPI`/`CAS`/`AC` | `sccache` / remote buckets | Integrates existing `REAPI` farms |
+| Air-gap / offline mode | Offline with vendored `Bzlmod` mirror | Offline with Cargo vendor | Full offline default on both paths |
+| Operating cost / TCO | High rule-maintenance + JVM RAM | Low maintenance for Rust repos | Zero JVM overhead unless repo uses Bazel |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Monorepo platform engineer:** Needs reproducible polyglot builds backed by `REAPI`/`CAS` farms and `BwoB` bandwidth savings.
+* **Pure-Rust developer:** Needs fast incremental `cargo check`/`nextest` loops without maintaining parallel `BUILD.bazel` manifests.
+* **Security engineer:** Needs `REAPI` cache write tokens isolated from untrusted worker sandboxes to prevent cache poisoning.
+* **Switching friction and migration:** Invoking existing `bazelisk` pipelines out-of-process adopts Sharbh with zero monorepo build conversion.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Laptop swap thrash | Distinct `--output_base` spawned per worktree | Multi-GB JVM exhaustion | High | Reuse `--output_base` and cap JVMs via Resource Lease Broker. |
+| Remote cache poisoning | `REAPI` write token exposed inside worker env | Compromised artifacts served to team | Critical | Isolate write tokens in host egress proxy; gate via `Cedar`. |
+| Installer license leak | Bundling JDK/`GPLv2+CE` artifacts in `MIT` zip | Release compliance violation | Critical | Keep `bazel` strictly user-installed out-of-process `Interop`. |
+| Slow small-repo feedback | Cold `Bzlmod` + `Skyframe` analysis on Cargo crate | Slower agent inner loop | Medium | Run `cargo` + `sccache` + `nextest` natively for Cargo repos. |
 
 ---
 
@@ -117,4 +203,7 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 12)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Verify Specification](../../specs/verify.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

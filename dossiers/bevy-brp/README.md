@@ -67,6 +67,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v0.20.1`, pushed `2026-12-20`):** Upstream `bevyengine/bevy` holds `50,631` GitHub stars under dual `MIT OR Apache-2.0` licensing (SPDX reports `Apache-2.0`).
+* **Live `ECS` reflection API (`bevy_remote`):** Exposes running entities, components, and resources over `JSON-RPC 2.0` HTTP/WebSockets (`:15702`, render subapp `:15703`).
+* **Companion `MCP` bridge (`bevy_brp_mcp`):** Scans workspaces for Bevy binaries/examples, runs `cargo` builds, launches instances, streams logs, and maps `discover_format` schemas to agents.
+* **Visual & input helpers (`bevy_brp_extras`):** Adds screenshot capture and synthetic keyboard/mouse input injection for automated UI and gameplay regression loops.
+* **Dev-feature boundary:** Ships behind `RemotePlugin` and `RemoteHttpPlugin` Cargo feature guards so mutating ports stay excluded from release builds.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `RemoteHttpPlugin` (`:15702` / `:15703`) | Engine plugin | Binds `JSON-RPC 2.0` HTTP endpoint on loopback by default. | Verify loopback binding and dev/debug feature guards in CI. |
+| `RemotePlugin::default()` | Engine plugin | Registers `ECS` query, spawn, despawn, and reflection endpoints. | Gated behind `AgentPolicyGate` separating read vs. mutate calls. |
+| `discover_format` | Reflection | Emits typed JSON schemas for user-defined Bevy components. | Consumed externally by `bevy_brp_mcp` over `stdio`. |
+| `bevy_brp_extras` | Helper crate | Adds screenshot capture and synthetic input simulation. | Audit helper crate SPDX individually before optional use. |
+| `#[cfg(debug_assertions)]` / `brp` | Cargo guard | Strips remote mutation server from release profiles. | Asserted via `VerificationEnvelope` release-safety checks. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Enable dev plugin:** The game developer adds `RemotePlugin` and `RemoteHttpPlugin` behind a dev/debug Cargo feature binding `127.0.0.1:15702`.
+2. **Start `MCP` bridge:** Run `bevy_brp_mcp` out-of-process over `stdio` so agents compile, launch, and query live `ECS` entities using `discover_format`.
+3. **Verify visual frame:** Optional `bevy_brp_extras` captures screenshots and injects test inputs alongside streamed process logs.
+4. **Gate safely in Sharbh:** Sharbh keeps Bevy outside `<50 MB` `srxd`, enforces `Cedar` read-vs-mutate approvals, and captures screenshots beside `cargo-nextest` results.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `50,631` GitHub stars, release `v0.20.1`, pushed `2026-12-20`, SPDX `Apache-2.0` (`bevyengine/bevy`).
@@ -82,6 +113,61 @@ flowchart LR
 * **No standalone visual scene editor:** Unlike Unity or Godot, Bevy focuses on code-first ECS plus runtime inspection rather than full GUI scene authoring.
 * **Helper crate SPDX gap:** Secondary community crates (`bevy_brp_extras`, `bevy_fairy`, `mcp-bevy-buddy`) must be audited individually rather than assuming `MIT OR Apache-2.0`.
 * **Out-of-domain for `srxd`:** Game-engine dependencies belong strictly outside Sharbh's core ADE daemon.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Massive `MIT OR Apache-2.0` Rust ecosystem (`50,631` stars at `v0.20.1`), zero Node/Python/`.NET` runtime overhead, live `ECS` reflection, and clean `JSON-RPC 2.0` transport.
+* **Weaknesses:** Unauthenticated localhost mutation port (`:15702`/`:15703`), dev-feature gating footgun, no standalone GUI scene editor, and un-audited community helper crate licenses.
+* **Opportunities:** Gives Rust game and `wgpu` teams live visual inspection and `ECS` assertions inside Sharbh review panes over standard `MCP`.
+* **Threats:** Shipping `RemoteHttpPlugin` enabled in release builds or bound to `0.0.0.0` exposes live app state to local or remote tampering.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Any local process can connect to unauthenticated `:15702`/`:15703` ports. | Bind strictly to `127.0.0.1` and mediate `MCP` via `AgentPolicyGate`. |
+| Tampering | Mutating `JSON-RPC` calls alter components, entities, or engine resources. | Separate read vs. mutate permissions with `Cedar` policies. |
+| Repudiation | Direct HTTP calls to running games bypass ADE change logs. | Record `bevy_brp_mcp` tool invocations and screenshots in `srx-audit.db`. |
+| Information Disclosure | Live `ECS` dumps and screenshots expose debug state or user inputs. | Keep `BRP` local-only and exclude from production release binaries. |
+| Denial of Service | Malformed spawns or input floods crash or hang the running `wgpu` app. | Require approval before launching apps or injecting synthetic inputs. |
+| Elevation of Privilege | `bevy_brp_mcp` compiles and launches arbitrary workspace Cargo binaries. | Run app builds and `BRP` sessions inside scoped `srx-sandbox` profiles. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Bevy BRP (`v0.20.1`) | Heavy GUI Game Engines (`Unity`/`Unreal`) | Sharbh (`srx-mcp` + `BRP` `Interop`) |
+| --- | --- | --- | --- |
+| License | `MIT OR Apache-2.0` (core) | Proprietary / revenue-share terms | Core `MIT` (out-of-process `Interop`) |
+| Runtime stack | Pure-Rust `bevy_remote` + `wgpu` | Multi-GB C++/C# editor suites | Zero Bevy crates linked inside `srxd` |
+| Local footprint | Lean game binary + `stdio` bridge | Heavy editor RAM footprint | `<50 MB` idle `srxd` daemon |
+| Agent introspection | Live `ECS` + `discover_format` JSON | Plugin-dependent / GUI-bound | Policy-gated read vs. mutate `MCP` |
+| Air-gap / offline mode | Fully offline macOS and Linux | Often account/license checked | Fully offline local build + test loop |
+| Operating cost / TCO | Free OSS; manual helper SPDX audit | Seat/royalty pricing | Zero engine tax in core ADE installs |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Rust game engineer:** Needs live `ECS` inspection, reflection schemas, and screenshot verification without recompiling for every tweak.
+* **QA / automation developer:** Needs synthetic input injection and process logs paired with `cargo-nextest` results.
+* **Security reviewer:** Needs assurance that `RemoteHttpPlugin` stays stripped from release builds and bound strictly to loopback.
+* **Switching friction and migration:** Attaching `bevy_brp_mcp` over `stdio` preserves existing Bevy `Cargo.toml` workflows with zero ADE lock-in.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Debug port in release | `RemoteHttpPlugin` omitted from dev feature guard | Exposed unauthenticated mutation endpoint | Critical | Assert feature gating and loopback binding via `VerificationEnvelope`. |
+| Helper license drift | Unchecked community crate (`bevy_brp_extras`) | Non-permissive license risk | Medium | Audit each secondary crate SPDX individually before opt-in use. |
+| Unintended app mutation | Agent calls mutating `BRP` method without approval | Corrupt live scene or crash loop | High | Gate mutating `MCP` calls and input injection with `Cedar` policies. |
+| Core daemon bloat | Linking Bevy/`wgpu` engine crates into `srxd` | Huge binary and idle RSS | High | Keep `bevy_brp_mcp` strictly external out-of-process `Interop`. |
 
 ---
 
@@ -117,4 +203,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 11)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [UI ADR](../../adr/0001-ui.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

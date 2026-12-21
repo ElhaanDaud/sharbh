@@ -68,6 +68,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v2.39.7`, pushed `2026-12-20`):** Upstream maintains `17,684` GitHub stars under strong network copyleft `AGPL-3.0` (enterprise RBAC/governance commercial via JWT).
+* **`Terraform` workspace templates:** Standardizes base images, CPU/RAM limits, and security baselines across `Docker`, `Kubernetes`, `Nomad`, and cloud VMs.
+* **`WireGuard` zero-port access:** Connects desktop IDEs (`VS Code`, `JetBrains`) and `SSH`/CLI clients without exposing public SSH ports.
+* **Control-plane `Coder Agents`:** Moves agent loops into `coderd` so LLM API keys never enter untrusted developer containers, paired with governed AI gateways.
+* **Prebuilds and autostop:** Pre-clones repos for fast startup and shuts down idle workspaces automatically on TTL schedules to curb cloud spend.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `CODER_URL` / `CODER_SESSION_TOKEN` | Auth env | Authenticates CLI and SSH clients against `coderd`. | Stored in OS keyring; zero `coderd` bundled in `srxd`. |
+| `CODER_PG_CONNECTION_URL` | Server env | Connects `coderd` control plane to `PostgreSQL`. | Enterprise cluster infra only; never required on laptops. |
+| `coder config-ssh` | SSH bridge | Writes `~/.ssh/config` `ProxyCommand` entries for IDEs. | Primary clean `Interop` attach path from Sharbh clients. |
+| Autostop TTL / prebuilds | Template | Suspends idle workspaces and warms repo pools. | Configured externally in team `Terraform` templates. |
+| Commercial JWT key | Enterprise | Unlocks advanced RBAC, audit compliance, and org governance. | Out-of-scope commercial tier; Sharbh stays `MIT`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Provision remote workspace:** Platform teams author `Terraform` templates for `Docker`, `Kubernetes`, or EC2 and deploy `coderd` + `PostgreSQL`.
+2. **Generate SSH config:** The developer runs `coder config-ssh` so local terminals and IDEs connect transparently over `WireGuard`.
+3. **Run isolated agent loop:** `Coder Agents` execute LLM calls inside `coderd` so API keys never enter untrusted workspace containers.
+4. **Mirror key isolation locally in Sharbh:** Sharbh connects to existing Coder workspaces over `SSH`/CLI as `Interop`, while delivering identical control-plane key isolation natively on solo laptops via `srx-sandbox` and host egress proxies (`<50 MB` `srxd`).
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `17,684` GitHub stars, release `v2.39.7`, pushed `2026-12-20`, license `AGPL-3.0`.
@@ -83,6 +114,61 @@ flowchart LR
 * **Linux/cloud host anchor:** Remote workspaces target Linux containers/VMs; macOS serves mainly as a client machine.
 * **Commercial feature gating:** Enterprise RBAC, audit exports, and governance controls sit behind paid JWT license keys.
 * **Offline break:** Cloud-hosted workspaces cannot operate offline when disconnected from the corporate VPN or internet.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Mature `AGPL-3.0` enterprise `CDE` (`17,684` stars at `v2.39.7`), `Terraform` templates, `WireGuard` tunnels, autostop savings, and control-plane key isolation in `Coder Agents`.
+* **Weaknesses:** Strong network copyleft `AGPL-3.0`, heavy `PostgreSQL` + `Terraform` + Go stack, commercial JWT feature gating, Linux-anchored workspaces, and offline breakage.
+* **Opportunities:** Reinforces Sharbh's host credential-injecting egress proxy pattern while offering clean `SSH`/API `Interop` for enterprises running Coder.
+* **Threats:** Modifying and hosting `AGPL-3.0` code triggers source-disclosure rules, and cloud-only workflows halt completely during VPN or internet outages.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Stolen `CODER_SESSION_TOKEN` grants access to remote team workspaces. | Store tokens in OS keyrings and scope SSH keys per session. |
+| Tampering | Misconfigured `Terraform` templates weaken workspace egress or limits. | Review templates via Git PRs; enforce local `Cedar` policies in Sharbh. |
+| Repudiation | Enterprise audit exports sit behind paid commercial JWT licenses. | Keep full local tamper-evident audit trails inside `srx-audit.db`. |
+| Information Disclosure | Injected workspace secrets risk leakage from compromised build scripts. | Mirror `Coder Agents` separation: keep keys strictly inside host proxy. |
+| Denial of Service | VPN/network loss or exhausted cloud quotas halt remote coding. | Provide full offline-first local CoW worktrees inside Sharbh. |
+| Elevation of Privilege | Embedding `AGPL-3.0` modules or overly permissive container templates. | Connect strictly via `SSH`/CLI `Interop`; zero `coderd` code in `MIT`. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Coder (`v2.39.7`) | Cloud Hosted SaaS CDEs | Sharbh (`srx-sandbox` + `Coder` `Interop`) |
+| --- | --- | --- | --- |
+| License | `AGPL-3.0` (enterprise JWT) | Proprietary SaaS | Core `MIT` (SSH/API `Interop` only) |
+| Control-plane stack | Go `coderd` + `Terraform` + `PostgreSQL` | Closed vendor cloud | `<50 MB` pure-Rust `srxd` daemon |
+| Air-gap / offline mode | Breaks offline from cloud/VPN | Breaks offline | Full offline local CoW worktrees |
+| Key isolation pattern | Control-plane `Coder Agents` | Vendor-managed proxy | Native host credential-injecting proxy |
+| OS workspace target | Primarily Linux containers/VMs | Linux cloud containers | Native macOS + Linux + remote SSH |
+| Operating cost / TCO | Infra + `PostgreSQL` + JWT pricing | Per-seat + compute pricing | Zero DB/Terraform ops for solo work |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Enterprise platform engineer:** Needs reproducible `Terraform`-defined Linux workspaces with autostop scheduling and governed AI gateways.
+* **Security team:** Needs LLM API keys kept completely outside untrusted developer containers and build scripts.
+* **Solo / traveling developer:** Needs full offline coding speed on local CoW worktrees without running `PostgreSQL` or `Terraform`.
+* **Switching friction and migration:** Attaching Sharbh via `coder config-ssh` works alongside existing Coder deployments with zero template rewrite.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| `AGPL-3.0` disclosure trigger | Embedding or modifying `coderd` in hosted service | Source-disclosure compliance obligation | Critical | Strictly external `SSH`/CLI `Interop`; zero `AGPL-3.0` linkage. |
+| Offline workflow halt | Corporate VPN or internet disconnects | Remote workspace becomes unreachable | High | Keep local CoW worktrees and `srx-llm` ready offline on laptop. |
+| Secret leak into container | Long-lived API keys placed in template env | Compromised credentials via build scripts | Critical | Hold keys strictly inside `srxd` host egress proxy outside sandboxes. |
+| Runaway cloud VM bill | Idle autostop timers misconfigured on templates | High wasted EC2/K8s spend | Medium | Rely on local laptop compute for routine solo coding tasks. |
 
 ---
 
@@ -117,4 +203,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 5)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [MicroVM ADR](../../adr/0008-microvm.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)
