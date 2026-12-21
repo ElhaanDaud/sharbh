@@ -21,8 +21,9 @@ pub use palette::{
     relative_luminance,
 };
 pub use repo_icon::{
-    MAX_REPO_ICON_DIM, MAX_REPO_ICON_RASTER_BYTES, MAX_REPO_ICON_SVG_BYTES, REPO_ICON_CANDIDATES,
-    RepoIconError, RepoIconFormat, ValidatedRepoIcon, select_repo_icon, validate_repo_icon,
+    MAX_JPEG_SEGMENTS, MAX_REPO_ICON_DIM, MAX_REPO_ICON_RASTER_BYTES, MAX_REPO_ICON_SVG_BYTES,
+    MAX_REPO_ICON_SVG_DEPTH, MAX_REPO_ICON_SVG_ELEMENTS, REPO_ICON_CANDIDATES, RepoIconError,
+    RepoIconFormat, ValidatedRepoIcon, select_repo_icon, validate_repo_icon,
 };
 
 use glyphs::{ALL_GLYPH_SPECS, GLYPH_ENTRIES};

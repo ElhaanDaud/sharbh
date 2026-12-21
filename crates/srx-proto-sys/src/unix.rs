@@ -86,12 +86,36 @@ fn set_cloexec(fd: RawFd) -> Result<(), SysIpcError> {
 
 /// Verifies that `dir` is a real directory (not a symlink) with zero group, world, or special bits.
 pub fn verify_private_socket_dir(dir: &Path) -> Result<OsSocketProbe, SysIpcError> {
-    let display = dir.to_string_lossy().into_owned();
+    let raw_display = dir.to_string_lossy();
+    let display = crate::sanitize_display_path(&raw_display);
     let raw_bytes = dir.as_os_str().as_bytes();
     if raw_bytes.is_empty() {
         return Err(SysIpcError::Io(io::Error::new(
             io::ErrorKind::InvalidInput,
             "empty socket directory path",
+        )));
+    }
+    if raw_bytes.len() > crate::MAX_SOCKET_DIR_PATH_BYTES {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "socket directory path exceeds maximum length",
+        )));
+    }
+    if raw_bytes.iter().any(|&b| b < 0x20 || b == 0x7F)
+        || raw_display.chars().any(crate::is_bidi_control)
+    {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "socket directory path contains control or bidi characters",
+        )));
+    }
+    if raw_bytes
+        .split(|&b| b == b'/')
+        .any(|seg| seg == b"." || seg == b"..")
+    {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "socket directory path must not contain '.' or '..' segments",
         )));
     }
     let mut trimmed = raw_bytes;
@@ -149,6 +173,18 @@ pub fn verify_private_socket_dir(dir: &Path) -> Result<OsSocketProbe, SysIpcErro
     let frc = unsafe { libc::fstat(fd.as_raw_fd(), &mut stat_buf) };
     if frc != 0 {
         return Err(SysIpcError::Io(io::Error::last_os_error()));
+    }
+    if (stat_buf.st_mode & libc::S_IFMT) != libc::S_IFDIR {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "socket path is not a directory",
+        )));
+    }
+    if lstat_buf.st_dev != stat_buf.st_dev || lstat_buf.st_ino != stat_buf.st_ino {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "socket directory changed during verification",
+        )));
     }
 
     #[allow(clippy::useless_conversion)]
@@ -293,7 +329,7 @@ pub fn query_unix_peer_cred(stream: &UnixStream) -> Result<OsPeerCred, SysIpcErr
         if rc_tok != 0 {
             return Err(SysIpcError::Io(io::Error::last_os_error()));
         }
-        if token_len as usize != mem::size_of::<[u32; 8]>() {
+        if token_len as usize != mem::size_of::<[u32; 8]>() || audit_token == [0u32; 8] {
             return Err(SysIpcError::Io(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "invalid LOCAL_PEERTOKEN payload",
@@ -380,11 +416,14 @@ pub fn send_with_fds(
             msg.msg_controllen = control_len as _;
         }
 
+        let mut cmsg_err = false;
         #[allow(unsafe_code)]
         // SAFETY: `msg.msg_control` is properly aligned (`u64`) and large enough for one `cmsghdr` plus `fds_bytes_len`.
         unsafe {
             let cmsg = libc::CMSG_FIRSTHDR(&msg);
-            if !cmsg.is_null() {
+            if cmsg.is_null() {
+                cmsg_err = true;
+            } else {
                 (*cmsg).cmsg_level = libc::SOL_SOCKET;
                 (*cmsg).cmsg_type = libc::SCM_RIGHTS;
                 (*cmsg).cmsg_len = libc::CMSG_LEN(fds_bytes_len as u32) as _;
@@ -394,6 +433,11 @@ pub fn send_with_fds(
                     fds_bytes_len,
                 );
             }
+        }
+        if cmsg_err {
+            return Err(SysIpcError::Io(io::Error::other(
+                "CMSG_FIRSTHDR returned null",
+            )));
         }
     }
 
@@ -481,6 +525,7 @@ pub fn recv_with_fds(
     };
 
     let cmsg_buf_start = cmsg_buf.as_ptr().cast::<u8>();
+    let effective_space = (msg.msg_controllen as usize).min(cmsg_space);
     let mut owned_fds = Vec::new();
     let mut overflow = false;
     let mut malformed_cmsg = false;
@@ -492,14 +537,18 @@ pub fn recv_with_fds(
         #[allow(unsafe_code)]
         // SAFETY: `cmsg` was produced by `CMSG_FIRSTHDR`/`CMSG_NXTHDR` inside `cmsg_buf`.
         let offset = unsafe { cmsg.cast::<u8>().offset_from(cmsg_buf_start) };
-        if offset < 0 || offset as usize >= cmsg_space {
+        if offset < 0
+            || (offset as usize)
+                .checked_add(mem::size_of::<libc::cmsghdr>())
+                .is_none_or(|end| end > effective_space)
+        {
             malformed_cmsg = true;
             break;
         }
-        let remaining = cmsg_space - offset as usize;
+        let remaining = effective_space - offset as usize;
 
         #[allow(unsafe_code)]
-        // SAFETY: `cmsg` is non-null and points inside `cmsg_buf` returned by `recvmsg`.
+        // SAFETY: `cmsg` is non-null and its full `cmsghdr` fits within `effective_space`.
         let (level, ty, cmsg_len, data_ptr) = unsafe {
             (
                 (*cmsg).cmsg_level,
@@ -512,33 +561,46 @@ pub fn recv_with_fds(
             #[allow(unsafe_code)]
             // SAFETY: `CMSG_LEN(0)` is a pure header-size calculation.
             let hdr_len = unsafe { libc::CMSG_LEN(0) } as usize;
-            let bounded_len = cmsg_len.min(remaining);
-            if bounded_len >= hdr_len {
-                let data_bytes = bounded_len - hdr_len;
-                let fd_count = data_bytes / mem::size_of::<RawFd>();
-                for idx in 0..fd_count {
-                    let mut raw_fd: RawFd = -1;
-                    #[allow(unsafe_code)]
-                    // SAFETY: `idx` is bounded by `fd_count` within `bounded_len <= remaining`.
-                    unsafe {
-                        ptr::copy_nonoverlapping(
-                            data_ptr.add(idx * mem::size_of::<RawFd>()),
-                            (&mut raw_fd as *mut RawFd).cast::<u8>(),
-                            mem::size_of::<RawFd>(),
-                        );
-                    }
-                    if raw_fd < 0 {
-                        saw_negative_fd = true;
-                        continue;
-                    }
-                    #[allow(unsafe_code)]
-                    // SAFETY: The kernel transferred ownership of valid non-negative `raw_fd` via `SCM_RIGHTS`.
-                    let fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
-                    if owned_fds.len() >= MAX_ANCILLARY_FDS {
-                        overflow = true;
-                    }
-                    owned_fds.push(fd);
+            if cmsg_len < hdr_len || cmsg_len > remaining {
+                malformed_cmsg = true;
+                break;
+            }
+            let data_bytes = cmsg_len - hdr_len;
+            let fd_count = data_bytes / mem::size_of::<RawFd>();
+            #[allow(unsafe_code)]
+            // SAFETY: `data_ptr` is derived from `cmsg` inside `cmsg_buf`.
+            let data_offset = unsafe { data_ptr.offset_from(cmsg_buf_start) };
+            let total_fd_bytes = fd_count.checked_mul(mem::size_of::<RawFd>());
+            let data_in_bounds = data_offset >= 0
+                && total_fd_bytes
+                    .and_then(|n| (data_offset as usize).checked_add(n))
+                    .is_some_and(|end| end <= effective_space);
+            if !data_in_bounds {
+                malformed_cmsg = true;
+                break;
+            }
+            for idx in 0..fd_count {
+                let mut raw_fd: RawFd = -1;
+                #[allow(unsafe_code)]
+                // SAFETY: `idx` is bounded by `fd_count` within `effective_space`.
+                unsafe {
+                    ptr::copy_nonoverlapping(
+                        data_ptr.add(idx * mem::size_of::<RawFd>()),
+                        (&mut raw_fd as *mut RawFd).cast::<u8>(),
+                        mem::size_of::<RawFd>(),
+                    );
                 }
+                if raw_fd < 0 {
+                    saw_negative_fd = true;
+                    continue;
+                }
+                #[allow(unsafe_code)]
+                // SAFETY: The kernel transferred ownership of valid non-negative `raw_fd` via `SCM_RIGHTS`.
+                let fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
+                if owned_fds.len() >= MAX_ANCILLARY_FDS {
+                    overflow = true;
+                }
+                owned_fds.push(fd);
             }
         }
         cmsg = {
@@ -847,5 +909,43 @@ mod tests {
             recv_with_fds(&b, &mut buf),
             Err(SysIpcError::TooManyFds { count: 5, limit: 4 })
         ));
+    }
+
+    #[test]
+    fn socketpair_and_received_fds_have_cloexec_set() {
+        let (a, b) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("socketpair failed: {e}"),
+        };
+        for fd in [a.as_raw_fd(), b.as_raw_fd()] {
+            #[allow(unsafe_code)]
+            // SAFETY: `fd` is a valid open socket descriptor owned by this test.
+            let flags = unsafe { libc::fcntl(fd, libc::F_GETFD) };
+            assert!(flags >= 0);
+            assert_ne!(flags & libc::FD_CLOEXEC, 0, "socketpair fd missing CLOEXEC");
+        }
+
+        let (extra_a, _extra_b) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("extra socketpair failed: {e}"),
+        };
+        if let Err(e) = send_with_fds(&a, b"c", &[extra_a.as_fd()]) {
+            panic!("send_with_fds failed: {e}");
+        }
+        let mut buf = [0u8; 8];
+        let (_len, received) = match recv_with_fds(&b, &mut buf) {
+            Ok(res) => res,
+            Err(e) => panic!("recv_with_fds failed: {e}"),
+        };
+        assert_eq!(received.len(), 1);
+        #[allow(unsafe_code)]
+        // SAFETY: `received[0]` is a valid open descriptor owned by this test.
+        let recv_flags = unsafe { libc::fcntl(received[0].as_raw_fd(), libc::F_GETFD) };
+        assert!(recv_flags >= 0);
+        assert_ne!(
+            recv_flags & libc::FD_CLOEXEC,
+            0,
+            "received SCM_RIGHTS fd missing CLOEXEC"
+        );
     }
 }

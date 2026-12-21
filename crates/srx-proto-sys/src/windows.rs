@@ -21,6 +21,12 @@ pub fn query_windows_pipe_peer(handle: BorrowedHandle<'_>) -> Result<OsPeerCred,
     if ok == 0 {
         return Err(SysIpcError::Io(io::Error::last_os_error()));
     }
+    if pid == 0 {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "windows pipe client returned pid 0",
+        )));
+    }
 
     #[allow(unsafe_code)]
     // SAFETY: Opens a limited-query handle to the authenticated pipe client process.
@@ -103,7 +109,8 @@ pub fn query_windows_pipe_peer(handle: BorrowedHandle<'_>) -> Result<OsPeerCred,
     let sid_len = unsafe { GetLengthSid(sid_ptr) } as usize;
     let buf_start = buf.as_ptr() as usize;
     let buf_len_bytes = buf.len() * std::mem::size_of::<usize>();
-    let buf_end = buf_start.checked_add(buf_len_bytes).ok_or_else(|| {
+    let init_len = (needed as usize).min(buf_len_bytes);
+    let buf_end = buf_start.checked_add(init_len).ok_or_else(|| {
         SysIpcError::Io(io::Error::new(
             io::ErrorKind::InvalidData,
             "windows token user buffer bounds overflow",

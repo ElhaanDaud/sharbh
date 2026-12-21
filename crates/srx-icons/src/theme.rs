@@ -76,24 +76,65 @@ pub fn format_ansi_fg(color: AnsiColor) -> String {
     }
 }
 
-/// Strips ANSI CSI/ESC escape sequences and control characters from untrusted capsule text.
+/// Strips ANSI CSI/OSC/DCS/ESC escape sequences, control characters, and Unicode Bidi controls.
 fn sanitize_capsule_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
     while let Some(ch) = chars.next() {
-        if ch == '\x1b' {
-            if chars.peek() == Some(&'[') {
-                let _ = chars.next();
+        match ch {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' || next == '\u{009C}' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    for next in chars.by_ref() {
+                        if !('\x20'..='\x2F').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                None => {}
+            },
+            '\u{009B}' => {
                 for next in chars.by_ref() {
                     if ('@'..='~').contains(&next) {
                         break;
                     }
                 }
             }
-            continue;
-        }
-        if !ch.is_control() {
-            out.push(ch);
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}' => {
+                while let Some(next) = chars.next() {
+                    if next == '\x07' || next == '\u{009C}' {
+                        break;
+                    }
+                    if next == '\x1b' && chars.peek() == Some(&'\\') {
+                        let _ = chars.next();
+                        break;
+                    }
+                }
+            }
+            _ => {
+                if !ch.is_control() && !crate::repo_icon::is_bidi_control(ch) {
+                    out.push(ch);
+                }
+            }
         }
     }
     out

@@ -8,6 +8,21 @@ use std::io;
 
 /// Maximum number of ancillary file descriptors per IPC frame.
 pub const MAX_ANCILLARY_FDS: usize = 4;
+/// Maximum byte length of a socket directory path accepted by verification.
+pub const MAX_SOCKET_DIR_PATH_BYTES: usize = 4096;
+
+pub(crate) fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+pub(crate) fn sanitize_display_path(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| !c.is_control() && !is_bidi_control(c))
+        .collect()
+}
 
 /// Platform-specific peer authentication evidence returned by the OS kernel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,9 +76,15 @@ pub enum SysIpcError {
 impl fmt::Display for SysIpcError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::SymlinkRejected(path) => write!(f, "symlink rejected: {path}"),
+            Self::SymlinkRejected(path) => {
+                write!(f, "symlink rejected: {}", sanitize_display_path(path))
+            }
             Self::InsecurePermissions { path, mode } => {
-                write!(f, "insecure directory mode {mode:#o}: {path}")
+                write!(
+                    f,
+                    "insecure directory mode {mode:#o}: {}",
+                    sanitize_display_path(path)
+                )
             }
             Self::WrongOwner {
                 path,
@@ -71,7 +92,8 @@ impl fmt::Display for SysIpcError {
                 actual_uid,
             } => write!(
                 f,
-                "directory owned by uid {actual_uid}, expected {expected_uid}: {path}"
+                "directory owned by uid {actual_uid}, expected {expected_uid}: {}",
+                sanitize_display_path(path)
             ),
             Self::TooManyFds { count, limit } => {
                 write!(f, "descriptor count {count} exceeds limit {limit}")
