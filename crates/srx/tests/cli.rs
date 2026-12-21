@@ -4,6 +4,13 @@ fn srx_cmd() -> Command {
     Command::new(env!("CARGO_BIN_EXE_srx"))
 }
 
+fn srx_plan_cmd(state_home: &std::path::Path) -> Command {
+    let mut cmd = srx_cmd();
+    cmd.env_remove("XDG_RUNTIME_DIR")
+        .env("XDG_STATE_HOME", state_home);
+    cmd
+}
+
 #[test]
 fn doctor_json_and_sarif_pass_in_clean_home() -> Result<(), Box<dyn std::error::Error>> {
     let clean_home = std::env::temp_dir().join(format!("srx-clean-home-{}", std::process::id()));
@@ -987,6 +994,7 @@ fn plan_doc(id: &str, key: &str, kind: &str, title: &str, deps: &[&str], extra: 
 fn plan_check_graph_sync_happy_path_and_fence_preservation()
 -> Result<(), Box<dyn std::error::Error>> {
     let repo = unique_plan_dir("happy");
+    let state_home = unique_plan_dir("happy-state");
     std::fs::create_dir_all(repo.join("plan/epics"))?;
     std::fs::create_dir_all(repo.join("plan/tasks"))?;
 
@@ -1048,7 +1056,7 @@ fn plan_check_graph_sync_happy_path_and_fence_preservation()
     );
 
     // Dry-run does not create plan/README.md.
-    let dry = srx_cmd()
+    let dry = srx_plan_cmd(&state_home)
         .args([
             "plan",
             "sync",
@@ -1065,22 +1073,30 @@ fn plan_check_graph_sync_happy_path_and_fence_preservation()
     assert!(!repo.join("plan/README.md").exists());
 
     // Real sync creates plan/README.md; second sync is idempotent.
-    let s1 = srx_cmd()
+    let s1 = srx_plan_cmd(&state_home)
         .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
         .output()?;
-    assert!(s1.status.success());
+    assert!(
+        s1.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&s1.stderr)
+    );
     let s1_json: serde_json::Value = serde_json::from_slice(&s1.stdout)?;
     assert_eq!(s1_json["changed"], true);
 
-    let s2 = srx_cmd()
+    let s2 = srx_plan_cmd(&state_home)
         .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
         .output()?;
-    assert!(s2.status.success());
+    assert!(
+        s2.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&s2.stderr)
+    );
     let s2_json: serde_json::Value = serde_json::from_slice(&s2.stdout)?;
     assert_eq!(s2_json["changed"], false);
 
     // Check passes on clean README.
-    let chk_ok = srx_cmd()
+    let chk_ok = srx_plan_cmd(&state_home)
         .args([
             "plan",
             "sync",
@@ -1100,7 +1116,7 @@ fn plan_check_graph_sync_happy_path_and_fence_preservation()
         current.replace("Total items: 3", "Total items: 999")
     );
     std::fs::write(&readme_path, custom)?;
-    let chk_bad = srx_cmd()
+    let chk_bad = srx_plan_cmd(&state_home)
         .args([
             "plan",
             "sync",
@@ -1115,16 +1131,21 @@ fn plan_check_graph_sync_happy_path_and_fence_preservation()
     assert_eq!(bad_json["ok"], false);
     assert_eq!(bad_json["changed"], true);
 
-    let fix = srx_cmd()
+    let fix = srx_plan_cmd(&state_home)
         .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
         .output()?;
-    assert!(fix.status.success());
+    assert!(
+        fix.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&fix.stderr)
+    );
     let fixed = std::fs::read_to_string(&readme_path)?;
     assert!(fixed.contains("Custom intro"));
     assert!(fixed.contains("literal example"));
     assert!(fixed.contains("Total items: 3"));
 
     let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&state_home);
     Ok(())
 }
 
@@ -1237,13 +1258,28 @@ fn plan_check_detects_cycles_self_loop_unresolved_dups_and_kind_mismatch()
         assert!(codes.contains(&expected), "missing {expected} in {codes:?}");
     }
 
-    let sync = srx_cmd()
+    let state_home = unique_plan_dir("cycles-state");
+    let sync = srx_plan_cmd(&state_home)
         .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
         .output()?;
     assert!(!sync.status.success());
+    let sync_json: serde_json::Value = serde_json::from_slice(&sync.stdout)?;
+    let sync_diags = sync_json["diagnostics"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|d| d["code"].as_str())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    assert!(
+        sync_diags.contains(&"PLAN_CYCLE"),
+        "expected PLAN_CYCLE in {sync_json}"
+    );
     assert!(!repo.join("plan/README.md").exists());
 
     let _ = std::fs::remove_dir_all(&repo);
+    let _ = std::fs::remove_dir_all(&state_home);
     Ok(())
 }
 
@@ -1323,13 +1359,20 @@ fn plan_security_bounds_forbidden_ext_oversize_and_symlinks()
 
         // Symlinked plan/README.md rejected by sync with JSON error envelope.
         let _ = std::fs::remove_file(repo.join("plan/tasks/t-evil.md"));
+        let state_home = unique_plan_dir("sec-state");
         std::os::unix::fs::symlink(&secret, repo.join("plan/README.md"))?;
-        let sym_readme = srx_cmd()
+        let sym_readme = srx_plan_cmd(&state_home)
             .args(["plan", "sync", "--repo", &repo.to_string_lossy(), "--json"])
             .output()?;
         assert!(!sym_readme.status.success());
         let sym_readme_json: serde_json::Value = serde_json::from_slice(&sym_readme.stdout)?;
         assert_eq!(sym_readme_json["ok"], false);
+        let err_msg = sym_readme_json["error"].as_str().unwrap_or("");
+        assert!(
+            err_msg.contains("symlink"),
+            "expected symlink rejection, got {sym_readme_json}"
+        );
+        let _ = std::fs::remove_dir_all(&state_home);
 
         // Symlinked plan/tasks directory rejected by check.
         let _ = std::fs::remove_file(repo.join("plan/README.md"));
