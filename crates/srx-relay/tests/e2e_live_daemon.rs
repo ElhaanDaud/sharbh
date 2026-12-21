@@ -1,0 +1,415 @@
+//! End-to-end integration test driving real `srxd` and real `srx-relay gateway`.
+
+#[cfg(unix)]
+mod unix_e2e_tests {
+    use serde_json::Value;
+    use srx_relay::{GatewayConfig, compute_websocket_accept, serve_gateway};
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command};
+    use std::sync::Arc;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::Notify;
+
+    struct ChildGuard(Child);
+
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+            % 1_000_000_000;
+        let dir = std::env::temp_dir().join(format!("srx-e2e-{tag}-{nanos}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        dir
+    }
+
+    fn find_srxd() -> Option<PathBuf> {
+        let relay_bin = Path::new(env!("CARGO_BIN_EXE_srx-relay"));
+        let dir = relay_bin.parent()?;
+        let candidate = dir.join("srxd");
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+        let parent_candidate = dir.parent()?.join("srxd");
+        if parent_candidate.is_file() {
+            return Some(parent_candidate);
+        }
+        None
+    }
+
+    async fn http_raw(port: u16, raw: &str) -> (String, String) {
+        let mut s = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("connect: {e}"));
+        s.write_all(raw.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("write: {e}"));
+        let mut out = Vec::new();
+        let _ = tokio::time::timeout(Duration::from_secs(5), s.read_to_end(&mut out))
+            .await
+            .unwrap_or_else(|_| panic!("http read timeout for: {raw}"));
+        let text = String::from_utf8_lossy(&out).into_owned();
+        let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+        (head.to_owned(), body.to_owned())
+    }
+
+    async fn http_get(port: u16, path: &str, token: Option<&str>) -> (String, String) {
+        let auth = token
+            .map(|t| format!("Authorization: Bearer {t}\r\n"))
+            .unwrap_or_default();
+        let raw = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\n{auth}\r\n");
+        http_raw(port, &raw).await
+    }
+
+    async fn http_post(port: u16, path: &str, token: &str, body: &str) -> (String, String) {
+        let raw = format!(
+            "POST {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        http_raw(port, &raw).await
+    }
+
+    fn encode_masked_text_frame(payload: &[u8]) -> Vec<u8> {
+        let mask = [0x11u8, 0x22, 0x33, 0x44];
+        let mut frame = vec![0x81u8];
+        if payload.len() < 126 {
+            frame.push(0x80 | (payload.len() as u8));
+        } else {
+            frame.push(0x80 | 126u8);
+            frame.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+        }
+        frame.extend_from_slice(&mask);
+        for (idx, byte) in payload.iter().enumerate() {
+            frame.push(byte ^ mask[idx % 4]);
+        }
+        frame
+    }
+
+    fn decode_server_ws_frames(buf: &mut Vec<u8>) -> String {
+        let mut out = String::new();
+        while buf.len() >= 2 {
+            let opcode = buf[0] & 0x0f;
+            let len_byte = (buf[1] & 0x7f) as usize;
+            let (payload_len, hdr_len) = if len_byte == 126 {
+                if buf.len() < 4 {
+                    break;
+                }
+                let n = u16::from_be_bytes([buf[2], buf[3]]) as usize;
+                (n, 4usize)
+            } else if len_byte == 127 {
+                if buf.len() < 10 {
+                    break;
+                }
+                let n = u64::from_be_bytes([
+                    buf[2], buf[3], buf[4], buf[5], buf[6], buf[7], buf[8], buf[9],
+                ]) as usize;
+                (n, 10usize)
+            } else {
+                (len_byte, 2usize)
+            };
+            if buf.len() < hdr_len + payload_len {
+                break;
+            }
+            let payload = &buf[hdr_len..hdr_len + payload_len];
+            if opcode == 0x1 {
+                out.push_str(&String::from_utf8_lossy(payload));
+            }
+            buf.drain(..hdr_len + payload_len);
+        }
+        out
+    }
+
+    #[tokio::test]
+    async fn live_srxd_and_relay_gateway_e2e_rest_pairing_sse_and_ws_pty() {
+        let Some(srxd_bin) = find_srxd() else {
+            eprintln!("skipping e2e_live_daemon test: sibling srxd binary not yet built");
+            return;
+        };
+
+        let state_dir = temp_dir("st");
+        let work_dir = temp_dir("wk");
+        let state_str = state_dir.to_string_lossy().into_owned();
+        let work_str = work_dir.to_string_lossy().into_owned();
+
+        let child = Command::new(&srxd_bin)
+            .args(["--state-dir", &state_str, "--workspace", &work_str])
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn srxd: {e}"));
+        let _srxd = ChildGuard(child);
+
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && !sock.exists() {
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(sock.exists(), "srxd did not bind {}", sock.display());
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind http: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("local addr: {e}"))
+            .port();
+        let root_token = "phase4-root-token";
+        let mut cfg = GatewayConfig::loopback(state_dir.clone());
+        cfg.listen_addr = format!("127.0.0.1:{port}");
+        cfg.bearer_token = Some(root_token.to_owned());
+        let shutdown = Arc::new(Notify::new());
+        let srv = tokio::spawn(serve_gateway(cfg, listener, Arc::clone(&shutdown)));
+
+        // 1. Health endpoint is unauthenticated and reports live daemon connection.
+        let (h_head, h_body) = http_get(port, "/api/v1/health", None).await;
+        assert!(
+            h_head.starts_with("HTTP/1.1 200 OK"),
+            "health head={h_head}"
+        );
+        assert!(
+            h_body.contains("\"daemon_connected\":true"),
+            "health body={h_body}"
+        );
+
+        // 2. Unauthenticated status request fails closed with 401.
+        let (u_head, _) = http_get(port, "/api/v1/status", None).await;
+        assert!(
+            u_head.starts_with("HTTP/1.1 401 Unauthorized"),
+            "unauth head={u_head}"
+        );
+
+        // 3. Root bearer token succeeds.
+        let (s_head, s_body) = http_get(port, "/api/v1/status", Some(root_token)).await;
+        assert!(
+            s_head.starts_with("HTTP/1.1 200 OK"),
+            "status head={s_head}"
+        );
+        assert!(!s_body.is_empty(), "empty status body");
+
+        // 4. Worktree create, list, and card-state update.
+        let (wt_head, wt_body) = http_post(
+            port,
+            "/api/v1/worktrees",
+            root_token,
+            r#"{"slug":"e2e-wt","branch":"task/e2e-wt","cow_seed":false}"#,
+        )
+        .await;
+        assert!(
+            wt_head.starts_with("HTTP/1.1 200 OK"),
+            "wt create={wt_head} {wt_body}"
+        );
+        let wt_json: Value =
+            serde_json::from_str(&wt_body).unwrap_or_else(|e| panic!("wt json: {e} {wt_body}"));
+        let wt_id = wt_json["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing wt id: {wt_body}"))
+            .to_owned();
+
+        let (wtl_head, wtl_body) = http_get(port, "/api/v1/worktrees", Some(root_token)).await;
+        assert!(wtl_head.starts_with("HTTP/1.1 200 OK"));
+        assert!(wtl_body.contains("e2e-wt"), "wt list={wtl_body}");
+
+        let card_req = format!(r#"{{"id":"{wt_id}","card_state":"in-progress"}}"#);
+        let (card_head, card_body) =
+            http_post(port, "/api/v1/worktrees/card", root_token, &card_req).await;
+        assert!(
+            card_head.starts_with("HTTP/1.1 200 OK"),
+            "card={card_head} {card_body}"
+        );
+        assert!(
+            card_body.contains("\"card_state\":\"in-progress\""),
+            "card body={card_body}"
+        );
+
+        // 5. Run and task creation.
+        let run_req = format!(r#"{{"name":"e2e-run","worktree_id":"{wt_id}","max_depth":2}}"#);
+        let (run_head, run_body) = http_post(port, "/api/v1/runs", root_token, &run_req).await;
+        assert!(
+            run_head.starts_with("HTTP/1.1 200 OK"),
+            "run={run_head} {run_body}"
+        );
+        let run_json: Value =
+            serde_json::from_str(&run_body).unwrap_or_else(|e| panic!("run json: {e}"));
+        let run_id = run_json["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing run id: {run_body}"))
+            .to_owned();
+
+        let task_req = format!(
+            r#"{{"run_id":"{run_id}","title":"Verify relay","spec":"E2E","depends_on":[]}}"#
+        );
+        let (task_head, task_body) = http_post(port, "/api/v1/tasks", root_token, &task_req).await;
+        assert!(
+            task_head.starts_with("HTTP/1.1 200 OK"),
+            "task={task_head} {task_body}"
+        );
+
+        // 6. Dynamic mobile pairing ticket lifecycle (create -> authorize -> revoke -> 401).
+        let (pair_head, pair_body) = http_post(
+            port,
+            "/api/v1/pairs",
+            root_token,
+            r#"{"surface":"mobile","ttl_secs":300}"#,
+        )
+        .await;
+        assert!(
+            pair_head.starts_with("HTTP/1.1 200 OK"),
+            "pair={pair_head} {pair_body}"
+        );
+        let pair_json: Value =
+            serde_json::from_str(&pair_body).unwrap_or_else(|e| panic!("pair json: {e}"));
+        let pair_id = pair_json["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing pair id: {pair_body}"))
+            .to_owned();
+        let ticket_code = pair_json["ticket_code"]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing ticket_code: {pair_body}"))
+            .to_owned();
+
+        let (ps_head, _) = http_get(port, "/api/v1/status", Some(&ticket_code)).await;
+        assert!(
+            ps_head.starts_with("HTTP/1.1 200 OK"),
+            "pair ticket should authorize: {ps_head}"
+        );
+
+        let rev_req = format!(r#"{{"device_id":"{pair_id}"}}"#);
+        let (rev_head, rev_body) =
+            http_post(port, "/api/v1/pairs/revoke", root_token, &rev_req).await;
+        assert!(
+            rev_head.starts_with("HTTP/1.1 200 OK"),
+            "revoke={rev_head} {rev_body}"
+        );
+
+        let (rp_head, _) = http_get(port, "/api/v1/status", Some(&ticket_code)).await;
+        assert!(
+            rp_head.starts_with("HTTP/1.1 401 Unauthorized"),
+            "revoked pair ticket must fail closed: {rp_head}"
+        );
+
+        // 7. Spawn real PTY session through srxd.
+        let (sess_head, sess_body) = http_post(
+            port,
+            "/api/v1/sessions",
+            root_token,
+            r#"{"program":"/bin/sh","args":[],"cols":80,"rows":24}"#,
+        )
+        .await;
+        assert!(
+            sess_head.starts_with("HTTP/1.1 200 OK"),
+            "session spawn={sess_head} {sess_body}"
+        );
+        let sess_json: Value =
+            serde_json::from_str(&sess_body).unwrap_or_else(|e| panic!("sess json: {e}"));
+        let session_id = sess_json["session_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("missing session_id: {sess_body}"))
+            .to_owned();
+
+        // 8. SSE snapshot includes live worktree and spawned PTY session.
+        let mut sse = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("sse connect: {e}"));
+        let sse_req = format!(
+            "GET /api/v1/events/sse?token={root_token} HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        );
+        sse.write_all(sse_req.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("sse write: {e}"));
+        let mut sse_buf = [0u8; 2048];
+        let mut sse_text = String::new();
+        while !sse_text.contains("event: snapshot")
+            || !sse_text.contains("e2e-wt")
+            || !sse_text.contains(&session_id)
+        {
+            let n = tokio::time::timeout(Duration::from_secs(3), sse.read(&mut sse_buf))
+                .await
+                .unwrap_or_else(|_| panic!("sse timeout; got={sse_text}"))
+                .unwrap_or_else(|e| panic!("sse read: {e}"));
+            assert!(n > 0, "sse closed early; got={sse_text}");
+            sse_text.push_str(&String::from_utf8_lossy(&sse_buf[..n]));
+        }
+        drop(sse);
+
+        // 9. RFC 6455 WebSocket upgrade streams real /bin/sh PTY I/O.
+        let mut ws = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("ws connect: {e}"));
+        let client_key = "dGhlIHNhbXBsZSBub25jZQ==";
+        let expected_accept = compute_websocket_accept(client_key);
+        assert_eq!(expected_accept, "s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+        let upgrade = format!(
+            "GET /api/v1/sessions/ws?id={session_id}&token={root_token} HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {client_key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        );
+        ws.write_all(upgrade.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("ws upgrade write: {e}"));
+        let mut ws_buf = vec![0u8; 4096];
+        let mut acc = Vec::new();
+        let header_end = loop {
+            let n = tokio::time::timeout(Duration::from_secs(3), ws.read(&mut ws_buf))
+                .await
+                .unwrap_or_else(|_| panic!("ws header timeout"))
+                .unwrap_or_else(|e| panic!("ws read: {e}"));
+            assert!(n > 0, "ws closed before upgrade response");
+            acc.extend_from_slice(&ws_buf[..n]);
+            if let Some(pos) = acc.windows(4).position(|w| w == b"\r\n\r\n") {
+                break pos;
+            }
+        };
+        let hdr = String::from_utf8_lossy(&acc[..header_end]);
+        assert!(
+            hdr.starts_with("HTTP/1.1 101 Switching Protocols"),
+            "ws hdr={hdr}"
+        );
+        assert!(hdr.contains(&expected_accept), "ws missing accept in {hdr}");
+
+        let mut frame_buf = acc[header_end + 4..].to_vec();
+        let cmd_frame = encode_masked_text_frame(b"echo SHARBH_E2E_FLUTTER_OK\n");
+        ws.write_all(&cmd_frame)
+            .await
+            .unwrap_or_else(|e| panic!("ws send cmd: {e}"));
+
+        let mut transcript = decode_server_ws_frames(&mut frame_buf);
+        let ws_deadline = Instant::now() + Duration::from_secs(5);
+        while !transcript.contains("SHARBH_E2E_FLUTTER_OK") && Instant::now() < ws_deadline {
+            match tokio::time::timeout(Duration::from_millis(500), ws.read(&mut ws_buf)).await {
+                Ok(Ok(n)) if n > 0 => {
+                    frame_buf.extend_from_slice(&ws_buf[..n]);
+                    transcript.push_str(&decode_server_ws_frames(&mut frame_buf));
+                }
+                Ok(Ok(_)) => break,
+                Ok(Err(err)) => panic!("ws stream read error: {err}"),
+                Err(_) => {}
+            }
+        }
+        assert!(
+            transcript.contains("SHARBH_E2E_FLUTTER_OK"),
+            "expected PTY output over WebSocket, got: {transcript:?}"
+        );
+        drop(ws);
+
+        // 10. Cleanly terminate PTY session.
+        let kill_req = format!(r#"{{"session_id":"{session_id}"}}"#);
+        let (kill_head, kill_body) =
+            http_post(port, "/api/v1/sessions/kill", root_token, &kill_req).await;
+        assert!(
+            kill_head.starts_with("HTTP/1.1 200 OK"),
+            "kill={kill_head} {kill_body}"
+        );
+
+        shutdown.notify_waiters();
+        let _ = tokio::time::timeout(Duration::from_secs(2), srv).await;
+        drop(_srxd);
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
+}
