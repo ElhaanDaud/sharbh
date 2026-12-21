@@ -2,42 +2,42 @@
   <title id="t">Sharbh Platform Topology (Dark)</title>
   <desc id="d">Diagram of the three separate web origins, six native Sharbh surfaces, blind srx-relay bridge, and local srxd daemon.</desc>
   <rect width="880" height="410" rx="14" fill="#070A0F" stroke="#30363D"/>
-  <text x="440" y="34" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Sharbh Three-Surface Web and Six-Surface Native Topology</text>
-  <text x="440" y="54" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">Strict origin isolation · Zero JS and zero WASM on static surfaces · Inner E2EE via blind relay</text>
+  <text x="440" y="34" text-anchor="middle" fill="#F8FAFC" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="16" font-weight="700">Sharbh Three-Surface Web and Six-Surface Native Topology</text>
+  <text x="440" y="54" text-anchor="middle" fill="#94A3B8" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="12">Strict origin isolation · Zero JS and zero WASM on static surfaces · Inner E2EE via blind relay</text>
 
   <rect x="28" y="80" width="256" height="106" rx="10" fill="#0D1117" stroke="#38BDF8"/>
-  <text x="44" y="106" fill="#38BDF8" font-family="system-ui, sans-serif" font-size="12" font-weight="700">SURFACE 1 · GITHUB PAGES</text>
-  <text x="44" y="128" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="12">sharbhdev.github.io/sharbh</text>
-  <text x="44" y="150" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">Specs · ADRs · Research · Audit · llms.txt</text>
-  <text x="44" y="170" fill="#16A34A" font-family="system-ui, sans-serif" font-size="11" font-weight="600">0 B JS · 0 B WASM · .nojekyll</text>
+  <text x="44" y="106" fill="#38BDF8" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="12" font-weight="700">SURFACE 1 · GITHUB PAGES</text>
+  <text x="44" y="128" fill="#F8FAFC" font-family="'Sharbh Mono Nerd Font', ui-monospace, monospace" font-size="12">sharbhdev.github.io/sharbh</text>
+  <text x="44" y="150" fill="#94A3B8" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="11">Specs · ADRs · Research · Audit · llms.txt</text>
+  <text x="44" y="170" fill="#16A34A" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="11" font-weight="600">0 B JS · 0 B WASM · .nojekyll</text>
 
   <rect x="312" y="80" width="256" height="106" rx="10" fill="#0D1117" stroke="#EA580C"/>
-  <text x="328" y="106" fill="#EA580C" font-family="system-ui, sans-serif" font-size="12" font-weight="700">SURFACE 2 · CLOUDFLARE PAGES</text>
-  <text x="328" y="128" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="12">sharbh.dev</text>
-  <text x="328" y="150" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">Showcase · Tools · Matrix · Learn · Drills</text>
-  <text x="328" y="170" fill="#16A34A" font-family="system-ui, sans-serif" font-size="11" font-weight="600">0 B JS · 0 B WASM · script-src none</text>
+  <text x="328" y="106" fill="#EA580C" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="12" font-weight="700">SURFACE 2 · CLOUDFLARE PAGES</text>
+  <text x="328" y="128" fill="#F8FAFC" font-family="'Sharbh Mono Nerd Font', ui-monospace, monospace" font-size="12">sharbh.dev</text>
+  <text x="328" y="150" fill="#94A3B8" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="11">Showcase · Tools · Matrix · Learn · Drills</text>
+  <text x="328" y="170" fill="#16A34A" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="11" font-weight="600">0 B JS · 0 B WASM · script-src none</text>
 
   <rect x="596" y="80" width="256" height="106" rx="10" fill="#0D1117" stroke="#F59E0B"/>
-  <text x="612" y="106" fill="#F59E0B" font-family="system-ui, sans-serif" font-size="12" font-weight="700">SURFACE 3 · ISOLATED APP (v0.3.0)</text>
-  <text x="612" y="128" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="12">app.sharbh.dev</text>
-  <text x="612" y="150" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">srx-web · Live Labs · /r/slug links</text>
-  <text x="612" y="170" fill="#FDE68A" font-family="system-ui, sans-serif" font-size="11" font-weight="600">COOP · COEP · Zero Stored Secrets</text>
+  <text x="612" y="106" fill="#F59E0B" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="12" font-weight="700">SURFACE 3 · ISOLATED APP (v0.3.0)</text>
+  <text x="612" y="128" fill="#F8FAFC" font-family="'Sharbh Mono Nerd Font', ui-monospace, monospace" font-size="12">app.sharbh.dev</text>
+  <text x="612" y="150" fill="#94A3B8" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="11">srx-web · Live Labs · /r/slug links</text>
+  <text x="612" y="170" fill="#FDE68A" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="11" font-weight="600">COOP · COEP · Zero Stored Secrets</text>
 
   <line x1="284" y1="133" x2="312" y2="133" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="4 3"/>
   <line x1="568" y1="133" x2="596" y2="133" stroke="#F59E0B" stroke-width="1.5" stroke-dasharray="4 3"/>
 
   <rect x="596" y="216" width="256" height="60" rx="10" fill="#0D1117" stroke="#30363D"/>
-  <text x="724" y="242" text-anchor="middle" fill="#F8FAFC" font-family="ui-monospace, monospace" font-size="12" font-weight="700">srx-relay (Blind Ciphertext)</text>
-  <text x="724" y="261" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="11">WebTransport / WSS to iroh QUIC</text>
+  <text x="724" y="242" text-anchor="middle" fill="#F8FAFC" font-family="'Sharbh Mono Nerd Font', ui-monospace, monospace" font-size="12" font-weight="700">srx-relay (Blind Ciphertext)</text>
+  <text x="724" y="261" text-anchor="middle" fill="#94A3B8" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="11">WebTransport / WSS to iroh QUIC</text>
   <line x1="724" y1="186" x2="724" y2="216" stroke="#F59E0B" stroke-width="2"/>
 
   <rect x="28" y="216" width="540" height="60" rx="10" fill="#0D1117" stroke="#30363D"/>
-  <text x="298" y="241" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="12" font-weight="700">Six Native Surfaces (Zero Web Dependency)</text>
-  <text x="298" y="261" text-anchor="middle" fill="#94A3B8" font-family="ui-monospace, monospace" font-size="11">CLI · TUI · Desktop GUI · Web (srx-web) · Mobile/Tablet · TV Kiosk</text>
+  <text x="298" y="241" text-anchor="middle" fill="#F8FAFC" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="12" font-weight="700">Six Native Surfaces (Zero Web Dependency)</text>
+  <text x="298" y="261" text-anchor="middle" fill="#94A3B8" font-family="'Sharbh Mono Nerd Font', ui-monospace, monospace" font-size="11">CLI · TUI · Desktop GUI · Web (srx-web) · Mobile/Tablet · TV Kiosk</text>
 
   <rect x="28" y="308" width="824" height="72" rx="10" fill="#0D1117" stroke="#16A34A" stroke-width="1.5"/>
-  <text x="440" y="336" text-anchor="middle" fill="#16A34A" font-family="ui-monospace, monospace" font-size="13" font-weight="700">User-Owned srxd Kernel Daemon (Local-First · Airgap-Local Default)</text>
-  <text x="440" y="359" text-anchor="middle" fill="#94A3B8" font-family="system-ui, sans-serif" font-size="12">Trishula Policy Axes (Autonomy · Sandbox Tier 1-3 · Egress) · CAS /undo Checkpoints · Typed IPC</text>
+  <text x="440" y="336" text-anchor="middle" fill="#16A34A" font-family="'Sharbh Mono Nerd Font', ui-monospace, monospace" font-size="13" font-weight="700">User-Owned srxd Kernel Daemon (Local-First · Airgap-Local Default)</text>
+  <text x="440" y="359" text-anchor="middle" fill="#94A3B8" font-family="'Sharbh Nerd Font', system-ui, sans-serif" font-size="12">Trishula Policy Axes (Autonomy · Sandbox Tier 1-3 · Egress) · CAS /undo Checkpoints · Typed IPC</text>
 
   <line x1="298" y1="276" x2="298" y2="308" stroke="#16A34A" stroke-width="2"/>
   <line x1="724" y1="276" x2="724" y2="308" stroke="#16A34A" stroke-width="2"/>

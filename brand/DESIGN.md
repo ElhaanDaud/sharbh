@@ -46,7 +46,7 @@ max_flash_hz: 3
 * **Version:** `0.0.1`
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Iconography](./ICONOGRAPHY.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md) | [Sensible Defaults](../features/defaults.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Iconography](./ICONOGRAPHY.md) | [Font Guide](./fonts/README.md) | [Font Spec](../design/font.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md) | [Sensible Defaults](../features/defaults.md) | [Workspace Rules](../AGENTS.md)
 
 This document defines the visual grammar, semantic colors, typography rules, and security contracts for all six Sharbh surfaces: `srx` CLI, `srx-tui`, `srx-ui`, `srx-web`, `srx-mobile`, and `srx-kit::tv`.
 
@@ -142,6 +142,14 @@ Sharbh ships **10 symmetric light/dark Indic-Scholarly families (`20` themes)** 
 ## 4. Typography Profiles and Motion
 
 All six surfaces default to native OS font stacks (`0 B` bundled font binaries in `srx-icons`, `srx`, `srx-tui`, `srx-mobile`, and `srx-web`).
+
+The official Sharbh brand typography uses four first-party `MIT` font families: `Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`, and `Sharbh Symbols Nerd Font`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/typography-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./assets/typography-light.svg" />
+  <img alt="Sharbh clean-room MIT Nerd Font specimen with Normal UI sans, Mono coding ligatures, and Symbols fallback" src="./assets/typography-dark.svg" width="100%" />
+</picture>
 
 <!-- srx:sync:start:brand_fonts_table -->
 | Profile Slug | Source | SPDX | UI Family | Monospace Family |

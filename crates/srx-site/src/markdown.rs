@@ -558,6 +558,7 @@ pub fn brand_asset_dimensions(file: &str) -> (u32, u32) {
         "emblem.jpg" | "icon.jpg" | "prangri-emblem.jpg" | "prangri-icon.jpg"
         | "shulni-emblem.jpg" | "shulni-icon.jpg" => (1024, 1024),
         "topology-dark.svg" | "topology-light.svg" => (880, 410),
+        "typography-dark.svg" | "typography-light.svg" => (880, 410),
         "budgets-dark.svg" | "budgets-light.svg" => (880, 356),
         "terminal-dark.svg" | "terminal-light.svg" => (880, 360),
         "mark.svg" | "mono.svg" | "prangri-mark.svg" | "prangri-mono.svg" | "shulni-mark.svg"

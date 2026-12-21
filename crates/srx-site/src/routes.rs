@@ -2420,7 +2420,7 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
         "<div class=\"eyebrow\">{} DESIGN SYSTEM &amp; VISUAL GALLERY</div>\n\
 <h1>Brand Kit &amp; 10-Family Trinity Studio</h1>\n\
 <p class=\"lead\">Preview every Trinity theme family and the CVD-Safe overlay from <code>brand/tokens.toml</code> (10 symmetric families plus High Contrast, 22 themes, 44 states) strictly on this studio page.</p>\n\
-<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Design System Spec {}</a><a class=\"btn\" href=\"{}\">Iconography Spec {}</a></div>\n\
+<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Design System Spec {}</a><a class=\"btn\" href=\"{}\">Iconography Spec {}</a><a class=\"btn\" href=\"{}\">Font Guide {}</a></div>\n\
 <input class=\"filter-input\" type=\"checkbox\" id=\"brand-preview-light\">\
 <label class=\"btn\" for=\"brand-preview-light\">Toggle Light / Dark Card Preview</label>\
 <div class=\"brand-preview-box\"><strong>Sharbh Preview Card</strong><p>Primary CTA contrast passes WCAG AA/AAA in both modes.</p><span class=\"preview-cta\">Explore Tools</span></div>\n\
@@ -2430,6 +2430,8 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
         resolver.href(&format!("{}/design-system/", p.guides)),
         icon("arrow-right"),
         resolver.href(&format!("{}/iconography/", p.guides)),
+        icon("arrow-right"),
+        resolver.href(&format!("{}/fonts/", p.guides)),
         icon("arrow-right")
     );
     for (idx, &(radio_id, _, _, _, _, _)) in THEME_FAMILIES.iter().enumerate() {
@@ -2464,7 +2466,17 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
         ));
     }
     s.push_str(
-        "</tbody></table></div>\n<h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n",
+        "</tbody></table></div>\n\
+<h2>Sharbh Nerd Font Typography</h2>\n\
+<p class=\"muted\">First-party clean-room <code>MIT</code> font suite (14 TrueType variants across Normal UI sans, Mono coding ligatures, and Symbols fallback). Zero web font binaries are bundled (<code>0 B</code> over the wire); install locally with <code>cargo xtask font install</code>.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Profile Slug</th><th>Source</th><th>SPDX</th><th>UI Family</th><th>Monospace Family</th></tr></thead><tbody>\n\
+<tr><td><code>sharbh-nf</code></td><td><code>first-party-sidecar</code></td><td><code>MIT</code></td><td><code>Sharbh Nerd Font</code></td><td><code>Sharbh Mono Nerd Font</code></td></tr>\n\
+<tr><td><code>sharbh-nf-mono</code></td><td><code>first-party-sidecar</code></td><td><code>MIT</code></td><td><code>Sharbh Nerd Font</code></td><td><code>Sharbh Mono Nerd Font Mono</code></td></tr>\n\
+<tr><td><code>sharbh-go</code></td><td><code>desktop-sidecar</code></td><td><code>BSD-3-Clause</code></td><td><code>Go</code></td><td><code>Go Mono</code></td></tr>\n\
+<tr><td><code>system-native</code></td><td><code>os</code></td><td><code>Host OS</code></td><td><code>system-ui</code></td><td><code>ui-monospace</code></td></tr>\n\
+</tbody></table></div>\n\
+<div class=\"brand-preview-box\"><strong>Sharbh Nerd Font — Normal UI Sans</strong><p>Regular, <strong>Bold</strong>, and <em>Italic</em> proportional text with OpenType <code>kern</code> pairs.</p><p><code>fn main() -&gt; Result&lt;(), Error&gt; { a != b &amp;&amp; c &gt;= d }</code></p></div>\n\
+<h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n",
     );
     let gallery: &[(&str, &str, &str)] = &[
         (
@@ -2491,6 +2503,11 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
         ("terminal-dark.svg", "Terminal Preview", "gallery-img--svg"),
         ("topology-dark.svg", "Platform Topology", "gallery-img--svg"),
         ("budgets-dark.svg", "Target Budgets", "gallery-img--svg"),
+        (
+            "typography-dark.svg",
+            "Sharbh Nerd Font Specimen",
+            "gallery-img--svg",
+        ),
     ];
     for (file, label, img_cls) in gallery {
         let url = resolver.asset(&format!("brand/{file}"));

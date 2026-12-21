@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Approved (EGM Stages 5-9 reviewed and reconciled)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Master Architecture](./architecture.md) | [GUI & Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Verify Spec](../specs/verify.md) | [Sensible Defaults](../features/defaults.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Font Spec](./font.md) | [ADR-0012](../adr/0012-font.md) | [Master Architecture](./architecture.md) | [GUI & Web Renderer](./renderer.md) | [Release Roadmap](./roadmap.md) | [Design Index](../dossiers/README.md) | [Surfaces Spec](../specs/surfaces.md) | [Verify Spec](../specs/verify.md) | [Sensible Defaults](../features/defaults.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -37,7 +37,7 @@ Sharbh has no unified token system today. Five defects block multi-surface parit
 * **Perceptual `OKLCH` color system:** Keep the 10 Sharabheshwara anchors (`forged-rust`, `molten-amber`, `luminous-gold`, `silver-crescent`, and others) plus `#DC2626` (`crimson-fill`) and 8 promoted SVG tones. Expand them into `OKLCH` ramps for four elevation surfaces, borders, interactive states, `Safety Capsule` styles, diff tints, `ANSI-16` colors, 20 Tree-sitter syntax roles, and `MermaidThemeTokens` (`INV-SURF-20`).
 * **Seven polarity themes plus `CVD` mode (`v0.1.0`):** Ship four baseline themes (`dark`, `light`, `hc-dark`, `hc-light`) and three curated themes (`parchment`, `twilight`, `oled`), plus `system` auto-select, in `< 20 KiB` static tables. This amends [surfaces.md](../specs/surfaces.md) (`1248`). Use `hc-dark` and `hc-light` as canonical slugs, and keep `high-contrast-dark` and `high-contrast-light` as deprecated aliases. Compose `cvd_safe = true` across every polarity (14 materialized states), and keep `cvd-safe` as a preset alias.
 * **Deterministic accessibility and downgrade checks:** Verify in `srx-docgen check` that foreground and blended background pairs pass `WCAG` 2.1. Require `>= 4.5:1` for standard text, syntax, `ANSI 0..=15`, and Mermaid. Require `>= 7.0:1` for `hc-*` text and `hc-*` focus rings. Require `>= 3.0:1` for standard borders, icons, focus rings, and disabled text. Require Machado (2009) `CVD` separation `ΔE_OK >= 0.12` for `cvd_safe` and `Safety Capsule` pairs. Verify `OKLab` `ANSI-256` (`16..=255`), explicit `ANSI-16`, and `NO_COLOR` fallback. Use a three-tier CI verification pyramid instead of full PR screenshot suites.
-* **License-safe typography and asset caps:** Default all six surfaces to native OS font stacks with monospace tabular numerals (`tnum`). Keep `0 B` of font binaries inside `srx-icons`, `srx`, `srx-tui`, `srx-mobile`, and `srx-web`. Stage `Go Regular`, `Go Bold`, `Go Mono`, and `Go Mono Bold` (`BSD-3-Clause`) as desktop `srx-ui` sidecar assets at Checkpoint `0D`. Audit staged fonts at `0D` Gate 2 CI with `brand/fonts/go/MANIFEST.toml`, root [NOTICE](../NOTICE), CycloneDX `1.6` `SBOM`, and `ttf-parser` plus `sha2` checks.
+* **License-safe typography and asset caps:** Default all six surfaces to native OS font stacks with monospace tabular numerals (`tnum`). Keep `0 B` of font binaries in Git and inside `srx-icons`, `srx`, `srx-tui`, `srx-mobile`, and `srx-web`. Ship the 14-variant first-party `MIT` `Sharbh Nerd Font` suite (`crates/srx-font`, profiles `sharbh-nf` and `sharbh-nf-mono`, `brand/fonts/sharbh/MANIFEST.toml`) as desktop `srx-ui` sidecar assets alongside optional `Go` and `Go Mono` (`BSD-3-Clause`, `sharbh-go`). Audit staged fonts with `MANIFEST.toml` SHA-256 digests, `SFNT` `name` checks, and `VER-SURF-64`.
 * **Fail-closed security and telemetry:** Limit `[theme]`, `[fonts]`, `reduced_motion` relaxation, and `nerd-font` opt-in to `UserGlobal`, `OrgMdm`, and `Cli` layers (`INV-SURF-02`). Reject repo-local `.srx/config.toml` chrome-style keys. Isolate `<workspace>/DESIGN.md` inside `v0.2.0` `srx-design`. Seal `SafetyCapsuleStyle` behind private fields and constructors. Record non-`PII` theme, font-fallback, and rejected-key fields in `srx doctor` and `.srxcap`.
 
 ---
@@ -298,7 +298,7 @@ flowchart TD
 
 * **Pros:** Zero sidecars shrink desktop installers. Optional `Monoid` adds a ligature monospace choice. Detached metrics avoid font outlines.
 * **Cons:** Zero sidecars remove uniform `srx-ui` output on minimal Linux hosts. Dual-licensed `Monoid` (`MIT OR OFL-1.1`) adds license audit friction in `v0.1.0`. Detached metrics misalign carets on unmatched OS outlines.
-* **Reason for Rejection:** Ship `Go` and `Go Mono` (`BSD-3-Clause`) as desktop `srx-ui` sidecars at `0D`, drop `Monoid` from `v0.1.0`, and never pair detached metrics with unmatched outlines.
+* **Reason for Rejection:** Ship the 14-variant `MIT` `Sharbh Nerd Font` suite (`crates/srx-font`) and optional `Go` and `Go Mono` (`BSD-3-Clause`) as desktop `srx-ui` sidecars at `0D`, drop `Monoid` from `v0.1.0`, and never pair detached metrics with unmatched outlines.
 
 ### Alternative E: Runtime `OKLCH` Math, Custom `.toml` Overrides in `v0.1.0`, or `toml` in `srx-docgen`
 
@@ -366,7 +366,7 @@ flowchart TD
 * **`v0.2.0` custom theme files:** Compile `~/.config/srx/themes/<slug>.toml` overrides ahead of time into a hash-keyed cache with full `WCAG` and `CVD` checks.
 * **`v0.2.0` `srx-design` live audit:** Check target workspace `DESIGN.md` tokens against Sharbh contrast rules. Never alter `ADE` chrome.
 * **`v0.4.0` `WASI` theme packs:** Allow sandboxed user theme plugins inside `srx-wasm` while `SafetyCapsuleStyle` stays sealed at compile time.
-* **First-party `MIT` typeface track:** Evaluate original Sharbh `MIT` sans and monospace fonts if desktop coverage needs expand beyond `Go` and `Go Mono`.
+* **First-party `MIT` typeface track (shipped in `crates/srx-font`):** Zero-dependency pure-Rust compiler generates 14 `MIT` Normal, Mono, and Symbols Nerd Font variants (`sharbh-nf`, `sharbh-nf-mono`) with `kern` Format 0, `GSUB` ligatures, and `320+` Nerd Font v3 PUA glyphs.
 * **Wave 2 `brand/generated/tokens.sn` emission (`ADR-0009`):** After Gates `G0`, `G2`, and `G14` pass, emit hash-stamped `tokens.sn` (with `RGB565` and `DRM_FORMAT_C8` LUT checks) outside `.githooks/pre-commit`.
 
 ---
@@ -477,7 +477,7 @@ flowchart TD
   * Run `SRX_NO_PREBUILT=1 cargo xtask docs sync` and `SRX_NO_PREBUILT=1 cargo xtask docs check`. Require exit `0`, token check `< 100 ms` on the CI runner, and zero drift across `brand/DESIGN.md`, `brand/ICONOGRAPHY.md`, `brand/generated/tokens.rs`, and `brand/assets/*.svg`.
 * **Normative verification gates (`VER-SURF-63..66` in `specs/surfaces.md` §6.6):**
   * **`VER-SURF-63`:** Check strict TOML parse rules, `OKLCH` gamut clamp, `WCAG` 2.1 matrix (separate `Focus Ring` column), and Machado `CVD` `ΔE_OK >= 0.12`. Check Markdown, SVG, and `tokens.rs` drift across all 7 polarity themes and `cvd_safe`.
-  * **`VER-SURF-64`:** At Checkpoint `0D` Gate 2 CI, check `brand/fonts/go/MANIFEST.toml` SHA-256, `BSD-3-Clause` SPDX, and `SFNT` `name` IDs `0`, `8`, `10`, `13`, and `14`. Check `NOTICE` parity, CycloneDX `1.6` `SBOM`, and `0 B` font binaries in `srx-icons` and `srx-web`.
+  * **`VER-SURF-64`:** Verify `brand/fonts/sharbh/MANIFEST.toml` (`MIT`) and optional `brand/fonts/go/MANIFEST.toml` (`BSD-3-Clause`) SHA-256 digests, `SFNT` `name` IDs `0`, `8`, `10`, `13`, and `14`, `NOTICE` parity, CycloneDX `1.6` `SBOM`, and `0 B` font binaries in Git, `srx-icons`, and `srx-web`.
   * **`VER-SURF-65`:** Reject repo-local chrome, `reduced_motion` relaxation, and `nerd-font` keys (`INV-SURF-02`). Verify sealed `SafetyCapsuleStyle` immutability, unknown slug fallback with `theme_fallback_reason`, legacy `[icons].theme` warning, and `K-INV-12`-scrubbed `UiTelemetryEvent`.
   * **`VER-SURF-66`:** Check terminal fallback (`NO_COLOR`/`TERM=dumb` > `ANSI-16` > `ANSI-256` > `TrueColor`), `< 20 KiB` static tables, `< 1 MB` `srx-icons`, and `<= 2.0 MiB` `srx-web`. Run the 3-tier CI `pixeldiff` pyramid: PR math, TUI text snapshots, baseline GPU `pixeldiff`, and 1 swatch sheet per curated theme. Run the full matrix nightly and at release.
 

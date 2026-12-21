@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Design System](./DESIGN.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md) | [Design Index](../dossiers/README.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
+* **References:** [Design System](./DESIGN.md) | [Font Guide](./fonts/README.md) | [Font Spec](../design/font.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md) | [Design Index](../dossiers/README.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 
 This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
 
@@ -89,7 +89,7 @@ Color tokens work in both dark-mode and light-mode shells. Contrast ratios meet 
 
 ## 3. Brand Asset Suite and Sizing Contract
 
-Store all `15` official Sharbh and shared Trinity assets in `brand/assets/`. Store Sharbh and Trinity iteration drafts in `brand/drafts/`. Store social media platform assets for X, YouTube, Instagram, Threads, and LinkedIn in `brand/social/` (see [brand/social/README.md](./social/README.md)). Pillar-specific assets and drafts reside in `prangri/brand/` (`SharbhDev/prangri`) and `shulni/brand/` (`SharbhDev/shulni`). Do not link external image hosts for core brand marks.
+Store all `17` official Sharbh and shared Trinity assets in `brand/assets/`. Store Sharbh and Trinity iteration drafts in `brand/drafts/`. Store social media platform assets for X, YouTube, Instagram, Threads, and LinkedIn in `brand/social/` (see [brand/social/README.md](./social/README.md)). Pillar-specific assets and drafts reside in `prangri/brand/` (`SharbhDev/prangri`) and `shulni/brand/` (`SharbhDev/shulni`). Do not link external image hosts for core brand marks.
 
 | Asset File | Format and Ratio | Role | Sizing and Clear-Space Rule |
 | :--- | :--- | :--- | :--- |
@@ -108,6 +108,8 @@ Store all `15` official Sharbh and shared Trinity assets in `brand/assets/`. Sto
 | `./assets/budgets-light.svg` | SVG, `880×356` | `README.md` light-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: light`. |
 | `./assets/topology-dark.svg` | SVG, `880×410` | `sharbh.dev` dark-theme three-surface web and native topology diagram. | Use inside `<picture>` with `prefers-color-scheme: dark`. |
 | `./assets/topology-light.svg` | SVG, `880×410` | `sharbh.dev` light-theme three-surface web and native topology diagram. | Use inside `<picture>` with `prefers-color-scheme: light`. |
+| `./assets/typography-dark.svg` | SVG, `880×410` | Dark-theme `Sharbh Nerd Font` specimen card (Normal, Mono, Symbols, PUA). | Use inside `<picture>` with `prefers-color-scheme: dark`. |
+| `./assets/typography-light.svg` | SVG, `880×410` | Light-theme `Sharbh Nerd Font` specimen card (Normal, Mono, Symbols, PUA). | Use inside `<picture>` with `prefers-color-scheme: light`. |
 
 ### Monochrome Tray Variant
 

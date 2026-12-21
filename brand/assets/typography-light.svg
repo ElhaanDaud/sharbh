@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 410" width="880" height="410" role="img" aria-label="Sharbh Clean-Room MIT Nerd Font Suite specimen (light theme): Normal UI sans, Mono coding ligatures, Symbols fallback, and PUA icon coverage">
+  <defs>
+    <style>
+      /* srx:sync:start:svg_palette_light */
+      :root { --srx-bg: #FFFFFF; --srx-recessed: #F6F8FA; --srx-elevated: #EEF2F6; --srx-border: #475569; --srx-fg: #0F172A; --srx-muted: #475569; --srx-accent: #C2410C; --srx-pass: #166534; --srx-warn: #92400E; --srx-fail: #B91C1C; --srx-info: #0369A1; }
+      /* srx:sync:end:svg_palette_light */
+      .sans { font-family: "Sharbh Nerd Font", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: "Sharbh Mono Nerd Font", "Sharbh Mono Nerd Font Mono", "Sharbh Symbols Nerd Font", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer card -->
+  <rect x="1" y="1" width="878" height="408" rx="12" fill="#FFFFFF" stroke="#D0D7DE" stroke-width="1.5" />
+
+  <!-- Header -->
+  <text x="28" y="39" class="sans" font-size="16" font-weight="700" fill="#0F172A">Sharbh Clean-Room MIT Nerd Font Suite</text>
+  <rect x="642" y="20" width="210" height="26" rx="13" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" />
+  <text x="747" y="36.5" text-anchor="middle" class="sans" font-size="10" font-weight="600" letter-spacing="0.6" fill="#92400E">14 TTF · PURE RUST · MIT</text>
+  <line x1="28" y1="60" x2="852" y2="60" stroke="#D0D7DE" stroke-width="1" />
+
+  <!-- Section 1: Normal UI Sans -->
+  <rect x="28" y="76" width="824" height="84" rx="8" fill="#EEF2F6" stroke="#D0D7DE" stroke-width="1" />
+  <text x="44" y="98" class="sans" font-size="11" font-weight="700" letter-spacing="0.5" fill="#0369A1">NORMAL UI SANS · SHARBH NERD FONT (PROPORTIONAL + KERN)</text>
+  <text x="44" y="124" class="sans" font-size="17" font-weight="400" fill="#0F172A">
+    <tspan font-weight="400">Regular</tspan>
+    <tspan fill="#475569"> · </tspan>
+    <tspan font-weight="700">Bold</tspan>
+    <tspan fill="#475569"> · </tspan>
+    <tspan font-style="italic">Italic</tspan>
+    <tspan fill="#475569"> · </tspan>
+    <tspan font-weight="700" font-style="italic">BoldItalic</tspan>
+  </text>
+  <text x="44" y="146" class="sans" font-size="12.5" fill="#475569">AV To Wa Yo · Typography &amp; Chrome · 49 OpenType kern Format 0 pairs · 707 glyphs</text>
+
+  <!-- Section 2: Coding Monospace -->
+  <rect x="28" y="174" width="824" height="92" rx="8" fill="#EEF2F6" stroke="#D0D7DE" stroke-width="1" />
+  <text x="44" y="196" class="sans" font-size="11" font-weight="700" letter-spacing="0.5" fill="#C2410C">CODING MONOSPACE · SHARBH MONO NERD FONT &amp; MONO (1200 UPEM + GSUB)</text>
+  <text x="44" y="222" class="mono" font-size="14.5" font-weight="400" fill="#0F172A">
+    <tspan fill="#92400E">fn</tspan>
+    <tspan> main() </tspan>
+    <tspan fill="#0369A1">-&gt;</tspan>
+    <tspan> Result&lt;(), Err&gt; { </tspan>
+    <tspan fill="#166534">a != b &amp;&amp; c &gt;= d</tspan>
+    <tspan> }</tspan>
+  </text>
+  <text x="44" y="248" class="mono" font-size="12.5" fill="#475569">
+    <tspan fill="#92400E">=&gt;  -&gt;  !=  ==  &lt;=  &gt;=  ::  |&gt;  &amp;&amp;  ||</tspan>
+    <tspan>  ·  Regular / Bold / Italic / BoldItalic  ·  726 glyphs</tspan>
+  </text>
+
+  <!-- Section 3: Symbols & Coverage Cards -->
+  <rect x="28" y="280" width="264" height="62" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" />
+  <text x="44" y="303" class="sans" font-size="11" font-weight="700" fill="#166534">SYMBOLS FALLBACK</text>
+  <text x="44" y="325" class="mono" font-size="12" fill="#0F172A">Sharbh Symbols Nerd Font</text>
+
+  <rect x="308" y="280" width="264" height="62" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" />
+  <text x="324" y="303" class="sans" font-size="11" font-weight="700" fill="#92400E">TRINITY PUA BLOCK</text>
+  <text x="324" y="325" class="mono" font-size="12" fill="#0F172A">55 icons · U+E900..=U+E936</text>
+
+  <rect x="588" y="280" width="264" height="62" rx="8" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" />
+  <text x="604" y="303" class="sans" font-size="11" font-weight="700" fill="#0369A1">NERD V3 &amp; ASSET POLICY</text>
+  <text x="604" y="325" class="mono" font-size="12" fill="#0F172A">320+ PUA · 0 B in Git</text>
+
+  <!-- Footer command bar -->
+  <rect x="28" y="356" width="824" height="34" rx="6" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" />
+  <text x="44" y="378" class="mono" font-size="12.5" fill="#0F172A">
+    <tspan fill="#C2410C">$</tspan>
+    <tspan> cargo xtask font build &amp;&amp; cargo xtask font install</tspan>
+  </text>
+  <text x="836" y="378" text-anchor="end" class="mono" font-size="11" fill="#166534">VER-SURF-64 · MIT</text>
+</svg>

@@ -484,6 +484,8 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "id=\"cvd-safe\"",
         "a11y-baseline-bar",
         "grid-5",
+        "Sharbh Nerd Font",
+        "Sharbh Mono Nerd Font",
     ] {
         assert!(web_brand.contains(needle), "brand page missing '{needle}'");
     }
@@ -495,6 +497,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "emblem.jpg",
         "mark.svg",
         "mono.svg",
+        "typography-dark.svg",
     ] {
         assert!(web_brand.contains(asset), "brand page missing '{asset}'");
     }
@@ -644,7 +647,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         "llms-full.txt must exclude auto-generated features/unified.md"
     );
     assert!(
-        !llms_full.contains("/README.md -->"),
+        !llms_full.contains("<!-- source: dossiers/"),
         "llms-full.txt must exclude competitor dossier README files"
     );
 

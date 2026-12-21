@@ -293,6 +293,7 @@ The **Sharbh Trinity** pairs **Sharbh (`sr` / `srx`, center)** with two private 
 * [design/sharbh.md](./design/sharbh.md) — Concept brief and cross-track analysis.
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.
+* [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `MIT` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).
 * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager (2 manifests/tools, dry-run ready ahead of `v0.1.0`).
 <!-- srx:sync:end:readme_research_drawer -->
 
