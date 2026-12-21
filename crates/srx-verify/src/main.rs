@@ -13,18 +13,19 @@ use srx_proto::{
 };
 use srx_sys::{ConfinedDir, OsFs};
 use srx_verify::{
-    AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample, AdvisoryCache,
-    AdvisoryStore, AiBlameSpan, AssertionBalanceGate, COMPSIG_MLDSA65_ED25519_LABEL, CacheKey,
-    CallGraphEvidence, Cvc5BinaryPin, Cvc5RunnerConfig, DEFAULT_CVC5_TIMEOUT_MS, DiffScopeCeiling,
-    FailureAttribution, FileAssertionDelta, HunkSnapshot, HybridManifestArtifact,
+    ALLOWED_UNSAFE_LEAF_CRATES, AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample,
+    AdvisoryCache, AdvisoryStore, AiBlameSpan, AssertionBalanceGate, COMPSIG_MLDSA65_ED25519_LABEL,
+    CacheKey, CallGraphEvidence, Cvc5BinaryPin, Cvc5RunnerConfig, DEFAULT_CVC5_TIMEOUT_MS,
+    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, HybridManifestArtifact,
     HybridReleaseManifest, HybridSignerKey, MAX_SARIF_BYTES, MLDSA65_SIG_BYTES, MLDSA65_VK_BYTES,
     MigrationCheck, MiriBoundarySample, MlDsa65Verifier, MutationReport, NonCargoComponent,
     NonceReplayStore, OID_MLDSA65_ED25519_SHA512, PQC_RELEASE_MANIFEST_SCHEMA_V1,
     PqcConstantTimeSample, RawTurnInput, ReachabilityGap, ReachabilityState, ReplayTokenRunSample,
     Rp2350BudgetSample, Rp2350Isa, Rp2350PqcRole, SmtOutcome, SmtPolicyProofSample, SmtSolverKind,
     SqliteVerifyCache, SteLintBackend, SupplyChainError, SuppressionActor, SuppressionEvent,
-    TrustRoot, TrustRootSigner, VerifierBackend, VerifyError, VerifyReport, VerifyRequest,
-    VerifyScheduler, VerusOutcome, VerusProofSample, audit_spdx_expression, audit_symbol_table,
+    TrustRoot, TrustRootSigner, UnsafeSafetyAuditReport, VerifierBackend, VerifyError,
+    VerifyReport, VerifyRequest, VerifyScheduler, VerusOutcome, VerusProofSample,
+    audit_spdx_expression, audit_symbol_table, audit_unsafe_leaf_safety_comments,
     canonical_manifest_signing_bytes, check_deferred_ratchet, composite_mldsa65_ed25519_prehash,
     compute_file_assertion_delta, decode_base64_strict, emit_cedar_invariants_smt2, encode_base64,
     evaluate_ade_bench, evaluate_adebench_memory, evaluate_ademark, evaluate_assertion_balance,
@@ -32,11 +33,12 @@ use srx_verify::{
     evaluate_new_code_gate, evaluate_pqc_constant_time, evaluate_replay_token_run,
     evaluate_rp2350_pqc_budget, evaluate_sca_reachability, evaluate_smt_policy_proof,
     evaluate_suppression_event, evaluate_verus_proof, export_offline_proof_bundle,
-    generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384, ingest_incident_alert,
-    ingest_sarif_bytes, is_valid_rfc3339_utc, normalized_code_token_hash, parse_deferred_register,
-    record_replay_tape, replay_tape_offline, run_cedar_invariant_witness_checks,
-    run_cvc5_formal_proof, scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
-    verify_hybrid_release_manifest, verify_offline_proof_bundle,
+    extract_tree_borrows_advisories, generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384,
+    ingest_incident_alert, ingest_sarif_bytes, is_valid_rfc3339_utc, normalized_code_token_hash,
+    parse_deferred_register, record_replay_tape, replay_tape_offline,
+    run_cedar_invariant_witness_checks, run_cvc5_formal_proof, scan_secrets_lane0,
+    sign_suppression_event, validate_lean4_proof_source, verify_hybrid_release_manifest,
+    verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -64,6 +66,10 @@ fn print_help() {
         "  srx-verify cedar-proof [--cvc5 <path> --cvc5-sha256 <hex>] [--timeout-ms <ms>] [--policy <path>] [--emit-smt2 <path>] [--json]"
     );
     println!("  srx-verify cache --db <path> [--clear] [--json]");
+    println!(
+        "  srx-verify miri --crate <name> --exit-code <N> [--stderr <path>] [--tree-stderr <path>] [--duration-ms <ms>] [--eval-utc <rfc3339>] [--cache-db <path>] [--json]"
+    );
+    println!("  srx-verify miri --audit-safety --workspace <dir> [--json]");
     println!("  srx-verify --self-test");
     println!("  srx-verify --help");
     println!("  srx-verify --version");
@@ -1004,6 +1010,22 @@ fn run_miri_self_test() -> Result<(), String> {
     ) {
         return Err("miri non-leaf crate was not rejected".to_owned());
     }
+    let clean_audit = audit_unsafe_leaf_safety_comments(
+        "srx-proto-sys",
+        &[("src/lib.rs", "// SAFETY: valid pointer.\nunsafe { }\n")],
+    );
+    if !clean_audit.findings.is_empty() || clean_audit.unsafe_sites_checked != 1 {
+        return Err("miri safety audit clean sample failed".to_owned());
+    }
+    let bad_audit =
+        audit_unsafe_leaf_safety_comments("srx-proto-sys", &[("src/lib.rs", "unsafe { }\n")]);
+    if bad_audit.findings.len() != 1 {
+        return Err("miri safety audit missing comment did not fail".to_owned());
+    }
+    let tb = extract_tree_borrows_advisories("info\nerror: Undefined Behavior: Tree Borrows\n");
+    if tb.len() != 1 {
+        return Err("miri tree borrows extractor failed".to_owned());
+    }
     Ok(())
 }
 
@@ -1650,9 +1672,266 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        ["miri", ..] => match run_cli_miri(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
         _ => {
             eprintln!("ERROR: invalid arguments: {}", args.join(" "));
             ExitCode::FAILURE
         }
     }
+}
+
+fn read_regular_text_bounded(path: &Path, label: &str, max_bytes: u64) -> Result<String, String> {
+    ensure_existing_regular_file(path, label)?;
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("cannot stat '{label}': {e}"))?;
+    if meta.len() > max_bytes {
+        return Err(format!("'{label}' exceeds {max_bytes} byte cap"));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow());
+    }
+    let mut file = opts
+        .open(path)
+        .map_err(|e| format!("cannot open '{label}': {e}"))?;
+    let mut buf = Vec::new();
+    (&mut file)
+        .take(max_bytes + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("cannot read '{label}': {e}"))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!("'{label}' exceeds {max_bytes} byte cap"));
+    }
+    String::from_utf8(buf).map_err(|e| format!("'{label}' is not valid UTF-8: {e}"))
+}
+
+fn collect_rs_files_under(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("cannot read directory '{}': {e}", dir.display())),
+    };
+    let mut sorted = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("read_dir entry failed: {e}"))?;
+        sorted.push(entry.path());
+    }
+    sorted.sort();
+    for path in sorted {
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("cannot inspect '{}': {e}", path.display()))?;
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.file_type().is_dir() {
+            collect_rs_files_under(&path, out)?;
+        } else if meta.file_type().is_file()
+            && path.extension().and_then(|s| s.to_str()) == Some("rs")
+        {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn run_cli_miri(args: &[String]) -> Result<ExitCode, String> {
+    let mut audit_safety = false;
+    let mut json_out = false;
+    let mut workspace: Option<PathBuf> = None;
+    let mut crate_name: Option<String> = None;
+    let mut exit_code: Option<i32> = None;
+    let mut stderr_path: Option<PathBuf> = None;
+    let mut tree_stderr_path: Option<PathBuf> = None;
+    let mut duration_ms: u64 = 0;
+    let mut eval_utc: Option<String> = None;
+    let mut cache_db: Option<PathBuf> = None;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--audit-safety" => audit_safety = true,
+            "--json" => json_out = true,
+            "--workspace" => {
+                set_once(
+                    &mut workspace,
+                    PathBuf::from(next_flag(args, &mut i, "--workspace")?),
+                    "--workspace",
+                )?;
+            }
+            "--crate" => {
+                set_once(
+                    &mut crate_name,
+                    next_flag(args, &mut i, "--crate")?.to_owned(),
+                    "--crate",
+                )?;
+            }
+            "--exit-code" => {
+                let raw = next_flag(args, &mut i, "--exit-code")?;
+                let parsed = raw
+                    .parse::<i32>()
+                    .map_err(|_| format!("invalid --exit-code '{raw}'"))?;
+                set_once(&mut exit_code, parsed, "--exit-code")?;
+            }
+            "--stderr" => {
+                set_once(
+                    &mut stderr_path,
+                    PathBuf::from(next_flag(args, &mut i, "--stderr")?),
+                    "--stderr",
+                )?;
+            }
+            "--tree-stderr" => {
+                set_once(
+                    &mut tree_stderr_path,
+                    PathBuf::from(next_flag(args, &mut i, "--tree-stderr")?),
+                    "--tree-stderr",
+                )?;
+            }
+            "--duration-ms" => {
+                let raw = next_flag(args, &mut i, "--duration-ms")?;
+                duration_ms = raw
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --duration-ms '{raw}'"))?;
+            }
+            "--eval-utc" => {
+                set_once(
+                    &mut eval_utc,
+                    next_flag(args, &mut i, "--eval-utc")?.to_owned(),
+                    "--eval-utc",
+                )?;
+            }
+            "--cache-db" => {
+                set_once(
+                    &mut cache_db,
+                    PathBuf::from(next_flag(args, &mut i, "--cache-db")?),
+                    "--cache-db",
+                )?;
+            }
+            other => return Err(format!("unknown miri flag '{other}'")),
+        }
+        i += 1;
+    }
+
+    if audit_safety {
+        let root = workspace.ok_or_else(|| "missing --workspace for --audit-safety".to_owned())?;
+        let mut merged = UnsafeSafetyAuditReport {
+            crates_checked: 0,
+            unsafe_sites_checked: 0,
+            findings: Vec::new(),
+        };
+        for leaf in ALLOWED_UNSAFE_LEAF_CRATES {
+            let src_dir = root.join("crates").join(leaf).join("src");
+            let mut paths = Vec::new();
+            collect_rs_files_under(&src_dir, &mut paths)?;
+            let mut loaded: Vec<(String, String)> = Vec::new();
+            for p in paths {
+                let rel = p
+                    .strip_prefix(&root)
+                    .unwrap_or(&p)
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let text = read_regular_text_bounded(&p, &rel, MAX_CLI_FILE_BYTES)?;
+                loaded.push((rel, text));
+            }
+            let refs: Vec<(&str, &str)> = loaded
+                .iter()
+                .map(|(rel, text)| (rel.as_str(), text.as_str()))
+                .collect();
+            let report = audit_unsafe_leaf_safety_comments(leaf, &refs);
+            merged.crates_checked += report.crates_checked;
+            merged.unsafe_sites_checked += report.unsafe_sites_checked;
+            merged.findings.extend(report.findings);
+        }
+        if json_out {
+            let encoded = serde_json::to_string(&merged)
+                .map_err(|e| format!("serialize audit report: {e}"))?;
+            println!("{encoded}");
+        } else {
+            println!(
+                "srx-verify miri audit: crates={} unsafe_sites={} findings={}",
+                merged.crates_checked,
+                merged.unsafe_sites_checked,
+                merged.findings.len()
+            );
+            for f in &merged.findings {
+                println!(
+                    "  {}:{} [{}] {}",
+                    f.rel_path, f.line_no, f.rule_id, f.snippet
+                );
+            }
+        }
+        return Ok(if merged.findings.is_empty() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
+
+    let crate_name = crate_name.ok_or_else(|| "missing --crate for miri mode".to_owned())?;
+    let stacked_borrows_exit_code =
+        exit_code.ok_or_else(|| "missing --exit-code for miri mode".to_owned())?;
+    let stacked_borrows_stderr = match stderr_path {
+        Some(p) => read_regular_text_bounded(&p, "stderr", MAX_CLI_FILE_BYTES)?,
+        None => String::new(),
+    };
+    let tree_borrows_advisory_warnings = match tree_stderr_path {
+        Some(p) => {
+            let raw = read_regular_text_bounded(&p, "tree-stderr", MAX_CLI_FILE_BYTES)?;
+            extract_tree_borrows_advisories(&raw)
+        }
+        None => Vec::new(),
+    };
+    let (_, recorded_ns) = now_utc_and_ns();
+    let eval_utc = eval_utc.unwrap_or_else(|| "2026-01-01T00:00:00Z".to_owned());
+    let sample = MiriBoundarySample {
+        change_id: ChangeId([0u8; 16]),
+        tree_oid: Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [0u8; 32],
+        },
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc,
+        duration_ms,
+        crate_name,
+        stacked_borrows_exit_code,
+        stacked_borrows_stderr,
+        tree_borrows_advisory_warnings,
+        recorded_ns,
+    };
+    let report =
+        evaluate_miri_boundary(&sample).map_err(|e| format!("miri evaluation failed: {e}"))?;
+    if let Some(db_path) = cache_db {
+        let cache =
+            SqliteVerifyCache::open(&db_path).map_err(|e| format!("cannot open cache DB: {e}"))?;
+        let _ = cache
+            .insert(&report, recorded_ns)
+            .map_err(|e| format!("cannot insert cache report: {e}"))?;
+    }
+    if json_out {
+        let encoded =
+            serde_json::to_string(&report).map_err(|e| format!("serialize miri report: {e}"))?;
+        println!("{encoded}");
+    } else {
+        println!(
+            "srx-verify miri: crate={} verdict={:?} disposition={:?} findings={}",
+            sample.crate_name,
+            report.envelope.verdict,
+            report.disposition,
+            report.findings.len()
+        );
+    }
+    let ok =
+        report.disposition == Disposition::ShipEligible && report.envelope.verdict == Verdict::Pass;
+    Ok(if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }

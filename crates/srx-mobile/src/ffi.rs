@@ -78,6 +78,11 @@ fn next_handle() -> u64 {
     }
 }
 
+/// Transfers ownership of `data` into caller-provided output pointers.
+///
+/// # Safety
+/// Non-null `out_ptr` and `out_len` must be valid, writable, and aligned; callers
+/// must release non-empty buffers with `srx_mobile_free_buf`.
 #[allow(unsafe_code)]
 unsafe fn write_out_buf(data: Vec<u8>, out_ptr: *mut *mut u8, out_len: *mut usize) {
     if out_ptr.is_null() || out_len.is_null() {

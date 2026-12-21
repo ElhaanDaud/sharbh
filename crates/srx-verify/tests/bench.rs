@@ -290,3 +290,129 @@ fn sqlite_verify_cache_accepts_benchmark_and_miri_reports() {
     assert!(cache.insert(&miri, 11).unwrap_or(false));
     assert_eq!(cache.count().unwrap_or(0), 2);
 }
+
+#[test]
+fn unsafe_safety_comment_auditor_and_tree_borrows_extractor() {
+    use srx_verify::{audit_unsafe_leaf_safety_comments, extract_tree_borrows_advisories};
+
+    let clean = audit_unsafe_leaf_safety_comments(
+        "srx-proto-sys",
+        &[
+            (
+                "src/a.rs",
+                "// SAFETY: pointer is valid.\n#[allow(unsafe_code)]\nunsafe { }\n",
+            ),
+            (
+                "src/b.rs",
+                "/// # Safety\n/// Caller supplies valid non-null ptr.\npub unsafe extern \"C\" fn f() {}\n",
+            ),
+            (
+                "src/c.rs",
+                "let s = \"unsafe { not real }\";\n#[cfg(test)]\nmod tests { unsafe { } }\n",
+            ),
+        ],
+    );
+    assert_eq!(clean.crates_checked, 1);
+    assert_eq!(clean.unsafe_sites_checked, 2);
+    assert!(
+        clean.findings.is_empty(),
+        "unexpected findings: {:?}",
+        clean.findings
+    );
+
+    let missing = audit_unsafe_leaf_safety_comments(
+        "srx-sandbox-sys",
+        &[("src/bad.rs", "fn f() {\n    unsafe { }\n}\n")],
+    );
+    assert_eq!(missing.findings.len(), 1);
+    assert_eq!(missing.findings[0].rule_id, "UNSAFE-MISSING-SAFETY-COMMENT");
+
+    let forbidden = audit_unsafe_leaf_safety_comments(
+        "srx-kernel",
+        &[("src/bad.rs", "// SAFETY: still forbidden\nunsafe { }\n")],
+    );
+    assert_eq!(forbidden.findings.len(), 1);
+    assert_eq!(forbidden.findings[0].rule_id, "UNSAFE-FORBIDDEN-CRATE");
+
+    let advisories = extract_tree_borrows_advisories(
+        "ok\nwarning: Tree Borrows retag note\nerror: Undefined Behavior: invalid tag\nnoise\n",
+    );
+    assert_eq!(advisories.len(), 2);
+}
+
+#[test]
+fn miri_cli_evaluates_stacked_borrows_and_audits_leaf_crates() {
+    use std::path::PathBuf;
+    use std::process::Command;
+
+    let bin = env!("CARGO_BIN_EXE_srx-verify");
+
+    let ok_out = Command::new(bin)
+        .args([
+            "miri",
+            "--crate",
+            "srx-proto-sys",
+            "--exit-code",
+            "0",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx-verify: {e}"));
+    assert!(
+        ok_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+    let ok_json = String::from_utf8_lossy(&ok_out.stdout);
+    let ok_report: srx_verify::VerifyReport =
+        serde_json::from_str(&ok_json).unwrap_or_else(|e| panic!("parse ok json: {e}: {ok_json}"));
+    assert_eq!(ok_report.envelope.verdict, Verdict::Pass);
+    assert_eq!(ok_report.disposition, Disposition::ShipEligible);
+
+    let ub_path = std::env::temp_dir().join(format!("srx-miri-ub-{}.log", std::process::id()));
+    std::fs::write(
+        &ub_path,
+        "error: Undefined Behavior: Stacked Borrows violation\n",
+    )
+    .unwrap_or_else(|e| panic!("write ub log: {e}"));
+    let ub_out = Command::new(bin)
+        .args([
+            "miri",
+            "--crate",
+            "srx-proto-sys",
+            "--exit-code",
+            "1",
+            "--stderr",
+            ub_path.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx-verify ub: {e}"));
+    let _ = std::fs::remove_file(&ub_path);
+    assert!(!ub_out.status.success());
+    let ub_json = String::from_utf8_lossy(&ub_out.stdout);
+    assert!(ub_json.contains("MIRI-STACKED-BORROWS-UB"));
+
+    let workspace = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or_else(|| panic!("workspace root missing"))
+        .to_path_buf();
+    let audit_out = Command::new(bin)
+        .args([
+            "miri",
+            "--audit-safety",
+            "--workspace",
+            workspace.to_str().unwrap_or("."),
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx-verify audit: {e}"));
+    let audit_json = String::from_utf8_lossy(&audit_out.stdout);
+    assert!(
+        audit_out.status.success(),
+        "audit failed: stdout={audit_json} stderr={}",
+        String::from_utf8_lossy(&audit_out.stderr)
+    );
+    assert!(audit_json.contains("\"crates_checked\":5"));
+}

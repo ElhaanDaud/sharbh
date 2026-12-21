@@ -782,3 +782,187 @@ pub fn evaluate_miri_boundary(sample: &MiriBoundarySample) -> Result<VerifyRepor
         metadata,
     }))
 }
+
+const MAX_TREE_BORROWS_ADVISORIES: usize = 32;
+const MAX_TREE_BORROWS_LINE_BYTES: usize = 256;
+const MAX_SAFETY_LOOKBACK_LINES: usize = 8;
+
+/// Finding emitted by [`audit_unsafe_leaf_safety_comments`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnsafeSafetyAuditFinding {
+    pub crate_name: String,
+    pub rel_path: String,
+    pub line_no: usize,
+    pub rule_id: String,
+    pub snippet: String,
+}
+
+/// Aggregated report emitted by [`audit_unsafe_leaf_safety_comments`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UnsafeSafetyAuditReport {
+    pub crates_checked: usize,
+    pub unsafe_sites_checked: usize,
+    pub findings: Vec<UnsafeSafetyAuditFinding>,
+}
+
+/// Extracts bounded advisory Tree Borrows lines from Miri stderr output (`V-TEST-10`).
+pub fn extract_tree_borrows_advisories(stderr: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in stderr.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.contains("undefined behavior")
+            || lower.contains("tree borrows")
+            || lower.contains("warning:")
+        {
+            let mut capped = trimmed.to_owned();
+            if capped.len() > MAX_TREE_BORROWS_LINE_BYTES {
+                let mut cut = MAX_TREE_BORROWS_LINE_BYTES;
+                while cut > 0 && !capped.is_char_boundary(cut) {
+                    cut -= 1;
+                }
+                capped.truncate(cut);
+            }
+            out.push(capped);
+            if out.len() >= MAX_TREE_BORROWS_ADVISORIES {
+                break;
+            }
+        }
+    }
+    out
+}
+
+fn strip_code_strings_and_comment(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0usize;
+    let mut in_str = false;
+    let mut escape = false;
+    while i < chars.len() {
+        let ch = chars[i];
+        if in_str {
+            if escape {
+                escape = false;
+            } else if ch == '\\' {
+                escape = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
+        }
+        if ch == '/' && i + 1 < chars.len() && chars[i + 1] == '/' {
+            break;
+        }
+        if ch == '"' {
+            in_str = true;
+            i += 1;
+            continue;
+        }
+        out.push(ch);
+        i += 1;
+    }
+    out
+}
+
+fn is_unsafe_site(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with("//")
+        || trimmed.starts_with("/*")
+        || trimmed.starts_with('*')
+        || trimmed.starts_with("#[")
+        || trimmed.starts_with("#![")
+    {
+        return false;
+    }
+    let code = strip_code_strings_and_comment(trimmed);
+    let c = code.trim();
+    c.contains("unsafe {")
+        || c.starts_with("unsafe fn ")
+        || c.starts_with("pub unsafe fn ")
+        || c.starts_with("pub(crate) unsafe fn ")
+        || c.starts_with("unsafe extern ")
+        || c.starts_with("pub unsafe extern ")
+        || c.starts_with("unsafe impl ")
+        || c.starts_with("unsafe trait ")
+        || c.contains(" unsafe {")
+}
+
+fn has_preceding_safety_contract(lines: &[&str], idx: usize) -> bool {
+    let mut steps = 0usize;
+    let mut cur = idx;
+    while cur > 0 && steps < MAX_SAFETY_LOOKBACK_LINES {
+        cur -= 1;
+        steps += 1;
+        let trimmed = lines[cur].trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if lower.contains("safety:") || lower.contains("# safety") || lower.contains("/* safety:") {
+            return true;
+        }
+        if trimmed.is_empty()
+            || trimmed.starts_with('#')
+            || trimmed.starts_with("///")
+            || trimmed.starts_with("//")
+            || trimmed.ends_with('=')
+            || trimmed.starts_with("} else")
+            || trimmed.starts_with("else {")
+            || trimmed == "&[]"
+            || (trimmed.starts_with("let ") && trimmed.ends_with('{'))
+        {
+            continue;
+        }
+        break;
+    }
+    false
+}
+
+/// Audits production `unsafe` sites in `files` for allowlist membership and `SAFETY:` contracts.
+pub fn audit_unsafe_leaf_safety_comments(
+    crate_name: &str,
+    files: &[(&str, &str)],
+) -> UnsafeSafetyAuditReport {
+    let is_allowed = ALLOWED_UNSAFE_LEAF_CRATES.contains(&crate_name);
+    let mut unsafe_sites_checked = 0usize;
+    let mut findings = Vec::new();
+
+    for (rel_path, source) in files {
+        let lines: Vec<&str> = source.lines().collect();
+        for (idx, line) in lines.iter().enumerate() {
+            let trimmed = line.trim();
+            if trimmed == "#[cfg(test)]" {
+                break;
+            }
+            if !is_unsafe_site(line) {
+                continue;
+            }
+            unsafe_sites_checked = unsafe_sites_checked.saturating_add(1);
+            if !is_allowed {
+                findings.push(UnsafeSafetyAuditFinding {
+                    crate_name: crate_name.to_owned(),
+                    rel_path: (*rel_path).to_owned(),
+                    line_no: idx + 1,
+                    rule_id: "UNSAFE-FORBIDDEN-CRATE".to_owned(),
+                    snippet: trimmed.chars().take(120).collect(),
+                });
+            } else if !has_preceding_safety_contract(&lines, idx) {
+                findings.push(UnsafeSafetyAuditFinding {
+                    crate_name: crate_name.to_owned(),
+                    rel_path: (*rel_path).to_owned(),
+                    line_no: idx + 1,
+                    rule_id: "UNSAFE-MISSING-SAFETY-COMMENT".to_owned(),
+                    snippet: trimmed.chars().take(120).collect(),
+                });
+            }
+        }
+    }
+
+    UnsafeSafetyAuditReport {
+        crates_checked: 1,
+        unsafe_sites_checked,
+        findings,
+    }
+}

@@ -30,8 +30,9 @@ pub use bench::{
     ADEMARK_MAX_HELLO_TAX_TOKENS, ADEMARK_MAX_SRXD_IDLE_RSS_MIB, ADEMARK_MAX_STUB_TOKENS,
     ADEMARK_MAX_TUI_IDLE_RSS_MIB, ADEMARK_MAX_TYPING_LAG_P95_MS, ADEMARK_MAX_UI_IDLE_RSS_MIB,
     ALLOWED_UNSAFE_LEAF_CRATES, AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample,
-    BenchSuite, MiriBoundarySample, evaluate_ade_bench, evaluate_adebench_memory, evaluate_ademark,
-    evaluate_miri_boundary,
+    BenchSuite, MiriBoundarySample, UnsafeSafetyAuditFinding, UnsafeSafetyAuditReport,
+    audit_unsafe_leaf_safety_comments, evaluate_ade_bench, evaluate_adebench_memory,
+    evaluate_ademark, evaluate_miri_boundary, extract_tree_borrows_advisories,
 };
 pub use cedar_smt::{
     BASELINE_ADVICE_INVARIANT_ID, BASELINE_FORBID_INVARIANT_IDS, CedarFormalProofOutcome,
