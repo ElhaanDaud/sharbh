@@ -120,7 +120,62 @@ fn verify_archive(repo_root: &Path) -> Result<(), String> {
         "OK: G17.3 verified non-LTO archive {} (symbols=4 sha256={digest}).",
         archive_path.display()
     );
+    #[cfg(unix)]
+    verify_linked_c_harness(repo_root, &archive_path)?;
     Ok(())
+}
+
+#[cfg(unix)]
+fn verify_linked_c_harness(repo_root: &Path, archive_path: &Path) -> Result<(), String> {
+    use std::fs;
+    let cc = ["clang", "cc"]
+        .into_iter()
+        .find(|bin| Command::new(bin).arg("--version").output().is_ok_and(|o| o.status.success()))
+        .ok_or_else(|| "No host ISO C11 compiler (clang or cc) found on PATH.".to_owned())?;
+
+    let tmp_dir = repo_root.join("target/pqc-harness-tmp");
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir)
+        .map_err(|e| format!("Failed creating '{}': {e}", tmp_dir.display()))?;
+
+    let result = (|| -> Result<(), String> {
+        let bin_path = tmp_dir.join("c_abi_harness");
+        let abi_dir = repo_root.join("crates/srx-pqc-sys/abi");
+        let harness_c = repo_root.join("crates/srx-pqc-sys/tests/c_abi_harness.c");
+        let link_status = Command::new(cc)
+            .args([
+                "-std=c11",
+                "-pedantic-errors",
+                "-Werror",
+                "-ffp-contract=off",
+                "-I",
+            ])
+            .arg(&abi_dir)
+            .arg(&harness_c)
+            .arg(archive_path)
+            .args(["-lpthread", "-lm", "-o"])
+            .arg(&bin_path)
+            .status()
+            .map_err(|e| format!("Failed spawning {cc}: {e}"))?;
+        if !link_status.success() {
+            return Err(format!("{cc} failed linking c_abi_harness ({link_status})."));
+        }
+
+        let run_status = Command::new(&bin_path)
+            .status()
+            .map_err(|e| format!("Failed running c_abi_harness: {e}"))?;
+        if !run_status.success() {
+            return Err(format!("c_abi_harness exited with {run_status}."));
+        }
+
+        let exe_syms = dump_archive_symbols(&bin_path)?;
+        verify_required_symbols(&exe_syms)?;
+        println!("OK: G17.3 linked C11 harness executed and retained non-inlined srx_pqc_zeroize symbol.");
+        Ok(())
+    })();
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+    result
 }
 
 fn dump_archive_symbols(archive_path: &Path) -> Result<String, String> {

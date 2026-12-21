@@ -305,3 +305,94 @@ fn phase3_bench_manifest_defines_30_three_arm_tasks() -> Result<(), String> {
     assert!(task_count >= 30, "expected >= 30 tasks, got {task_count}");
     Ok(())
 }
+
+#[test]
+fn v_sn_03_ten_thousand_loc_check_runs_without_smt() -> Result<(), String> {
+    let mut src = String::with_capacity(200_000);
+    for i in 0..2_500usize {
+        src.push_str(&format!(
+            "fn f{i}(x: U32) -> U32 ! {{}} {{\n    let y = x + 1\n    y\n}}\n"
+        ));
+    }
+    assert_eq!(src.lines().count(), 10_000);
+
+    // Warm-up run.
+    let warm = check_source("bench10k.sn", &src).map_err(|e| format!("{e:?}"))?;
+    assert_eq!(warm.functions.len(), 2_500);
+
+    let start = std::time::Instant::now();
+    let module = check_source("bench10k.sn", &src).map_err(|e| format!("{e:?}"))?;
+    let elapsed_ms = start.elapsed().as_millis();
+    assert_eq!(module.functions.len(), 2_500);
+
+    let budget_ms: u128 = if cfg!(debug_assertions) { 5_000 } else { 100 };
+    assert!(
+        elapsed_ms <= budget_ms,
+        "V-SN-03 10k LOC check took {elapsed_ms} ms (budget {budget_ms} ms)"
+    );
+    Ok(())
+}
+
+#[test]
+fn v_sn_04_emitted_c11_passes_ubsan_and_has_zero_setjmp_symbols() -> Result<(), String> {
+    let src = "\
+extern fn tick() -> Unit ! {Timer}
+pub fn step(x: U32) -> U32 ! {Timer} {
+    tick()
+    x
+}
+";
+    let module = check_source("ubsan.sn", src).map_err(|e| format!("{e:?}"))?;
+    let artifacts = emit_c11(&module, "ubsan").map_err(|e| format!("{e:?}"))?;
+
+    let dir = temp_dir("ubsan");
+    let out_dir = dir.join("out");
+    let abi_dir = dir.join("abi");
+    write_artifacts(&artifacts, &out_dir, &abi_dir, "ubsan")?;
+    let c_path = out_dir.join("ubsan.c");
+    let o_path = out_dir.join("ubsan.o");
+
+    let cc = if Command::new("clang").arg("--version").output().is_ok() {
+        "clang"
+    } else {
+        "cc"
+    };
+    let status = Command::new(cc)
+        .args([
+            "-std=c11",
+            "-pedantic-errors",
+            "-Werror",
+            "-ffp-contract=off",
+            "-fsanitize=undefined",
+            "-I",
+        ])
+        .arg(&abi_dir)
+        .args(["-c"])
+        .arg(&c_path)
+        .args(["-o"])
+        .arg(&o_path)
+        .status()
+        .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+    if !status.success() {
+        let _ = fs::remove_dir_all(&dir);
+        return Err(format!("{cc} failed UBSan strict ISO C11 compile"));
+    }
+
+    let sym_out = Command::new("nm")
+        .arg(&o_path)
+        .output()
+        .or_else(|_| Command::new("llvm-objdump").args(["-t"]).arg(&o_path).output())
+        .map_err(|e| format!("failed inspecting object symbols: {e}"))?;
+    let _ = fs::remove_dir_all(&dir);
+    if !sym_out.status.success() {
+        return Err("symbol inspector failed on ubsan.o".to_owned());
+    }
+    let text = String::from_utf8_lossy(&sym_out.stdout);
+    for forbidden in ["setjmp", "longjmp", "_setjmp", "_longjmp"] {
+        let hit = text
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|tok| tok == forbidden);
+        assert!(!hit, "forbidden symbol '{forbidden}' found in ubsan.o");
+    }
+    Ok(())
+}
