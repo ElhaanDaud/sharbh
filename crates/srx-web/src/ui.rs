@@ -4,11 +4,12 @@
 //! and all 10 symmetric Sharbh Trinity families + High Contrast sourced directly from `srx-icons`.
 
 use crate::highlight::highlight_line;
-use crate::security::WebSessionSummary;
+use crate::security::{WebAuditEvent, WebSessionSummary};
 use crate::workspace::{
     WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard, WorkspaceSearchHit, parent_rel_dir,
 };
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
+use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
 use srx_policy::PolicyDecision;
 use srx_proto::EgressTier;
 
@@ -101,12 +102,23 @@ pub struct WorkspaceView<'a> {
     pub entries: &'a [WorkspaceEntry],
     pub open_file: Option<&'a WorkspaceFileView>,
     pub search_query: &'a str,
+    pub search_scope_dir: bool,
     pub search_hits: &'a [WorkspaceSearchHit],
     pub plan_board: &'a WorkspacePlanBoard,
+    pub audit_events: &'a [WebAuditEvent],
     pub probe_form: &'a PolicyProbeInput,
     pub decision: Option<(&'a str, &'a PolicyDecision)>,
     pub minted_invite: Option<(&'a str, i64)>,
     pub notice: Option<(&'a str, &'a str)>,
+}
+
+/// Sanitized read-only view rendered on the 10-foot `?mode=tv` wallboard (`VER-SURF-50`).
+pub struct TvWallboardView<'a> {
+    pub egress: EgressTier,
+    pub workspace_label: &'a str,
+    pub active_sessions: usize,
+    pub plan_board: &'a WorkspacePlanBoard,
+    pub disconnected_secs: u64,
 }
 
 const BASE_APP_CSS: &str = r#"/* Sharbh Web Workspace (app.sharbh.dev) — 0 B JS · COOP/COEP · Strict CSP */
@@ -279,6 +291,42 @@ textarea { min-height: 120px; resize: vertical; }
 .status-done { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
 .status-todo { border-color: var(--info); background: var(--info-soft); color: var(--info); }
 .status-backlog { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+.search-wrap { display: flex; flex-direction: column; gap: 0.36rem; margin: 0.5rem 0 0.65rem; }
+.search-wrap .search-form { margin: 0; }
+.scope-chk { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.74rem; color: var(--muted); cursor: pointer; }
+.audit-list { display: flex; flex-direction: column; gap: 0.28rem; max-height: 260px; overflow-y: auto; margin-top: 0.55rem; }
+.audit-row {
+  display: grid; grid-template-columns: 124px 88px minmax(0, 1fr) auto; gap: 0.55rem; align-items: center;
+  padding: 0.36rem 0.6rem; border-radius: 8px; border: 1px solid var(--border); background: var(--bg);
+  font-family: var(--font-mono); font-size: 0.74rem; color: var(--prose);
+}
+.audit-kind { color: var(--ink); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.audit-target { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--prose); }
+@keyframes tv-oled-drift {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(4px, -2px); }
+  50% { transform: translate(-4px, 2px); }
+  75% { transform: translate(2px, 3px); }
+  100% { transform: translate(0, 0); }
+}
+.tv-shell {
+  padding: 5vh 5vw; min-height: 100vh; width: 100%; max-width: 100%; overflow-x: clip;
+  display: flex; flex-direction: column; gap: 1.4rem;
+  animation: tv-oled-drift 90s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) { .tv-shell { animation: none; } }
+.tv-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; min-width: 0; }
+.tv-title { font-size: clamp(2rem, 4.4vw, 3.4rem); letter-spacing: -0.03em; margin: 0; line-height: 1.08; }
+.tv-kpis { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.tv-kpi { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem 1.4rem; min-width: 0; }
+.tv-stat { font-size: clamp(2rem, 3.8vw, 3rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; color: var(--ink); }
+.tv-label { font-size: 0.86rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 0.35rem; }
+.tv-grid { display: grid; gap: 1.1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+.tv-card { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 1.25rem 1.4rem; min-width: 0; }
+.tv-card-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); font-size: 1.05rem; min-width: 0; }
+.tv-card-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.tv-card-row:last-child { border-bottom: 0; }
+.tv-key { font-family: var(--font-mono); font-size: 0.9rem; color: var(--accent-hi); font-weight: 700; }
 .alert {
   padding: 0.82rem 1rem; border-radius: 12px; border: 1px solid var(--border);
   background: var(--info-soft); color: var(--ink); margin-bottom: 1rem; font-size: 0.9rem;
@@ -502,10 +550,13 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 {fams}\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand\" href=\"/\">SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
+<div class=\"pills\">\
+<a class=\"badge\" href=\"/?mode=tv\">TV Wallboard</a>\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
 <label class=\"mode-opt\" for=\"mode-day\">Day</label>\
 <label class=\"mode-opt\" for=\"mode-auto\">Auto</label>\
 <label class=\"mode-opt\" for=\"mode-night\">Night</label>\
+</div>\
 </div>\n\
 </div></header>\n\
 <main class=\"wrap\">{body}</main>\n\
@@ -846,6 +897,44 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         String::new()
     };
 
+    let scope_chk = if view.search_scope_dir {
+        " checked"
+    } else {
+        ""
+    };
+    let scope_label = if view.current_dir.is_empty() {
+        "/"
+    } else {
+        view.current_dir
+    };
+    let audit_html = if view.audit_events.is_empty() {
+        "<p class=\"badge\">No audit events recorded yet.</p>".to_owned()
+    } else {
+        let mut rows = String::new();
+        for ev in view.audit_events {
+            let v_cls = if ev.verdict.contains("DENY") || ev.verdict.contains("FORBID") {
+                "badge-bad"
+            } else if ev.verdict.contains("OK") || ev.verdict.contains("PERMIT") {
+                "badge-ok"
+            } else {
+                "badge-info"
+            };
+            rows.push_str(&format!(
+                "<div class=\"audit-row\">\
+<span class=\"audit-kind\">{}</span>\
+<span class=\"badge\">{}</span>\
+<span class=\"audit-target\">{}</span>\
+<span class=\"badge {v_cls}\">{}</span>\
+</div>",
+                html_escape(&ev.kind),
+                html_escape(&ev.actor_role),
+                html_escape(&ev.target),
+                html_escape(&ev.verdict),
+            ));
+        }
+        format!("<div class=\"audit-list\">{rows}</div>")
+    };
+
     let body = format!(
         "<section class=\"hero\">\
 <div class=\"pills\">\
@@ -868,11 +957,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div class=\"ws-grid\">\n\
 <div class=\"card\">\
 <h2>Explorer <span class=\"badge\">{}</span></h2>\
-<form class=\"search-form\" method=\"post\" action=\"/workspace/search\">\
+<form class=\"search-wrap\" method=\"post\" action=\"/workspace/search\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"search-form\">\
 <input type=\"text\" name=\"query\" value=\"{search_q_esc}\" placeholder=\"Search workspace...\">\
 <button class=\"btn\" type=\"submit\">Search</button>\
+</div>\
+<label class=\"scope-chk\"><input type=\"checkbox\" name=\"scope_dir\" value=\"1\"{scope_chk}> Scope to current folder ({})</label>\
 </form>\
 {search_hits_html}\
 <div class=\"file-list\">{file_rows}</div>\
@@ -880,7 +972,12 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div class=\"card card-hi\">{code_panel}</div>\n\
 </div>\n\
 {plan_html}\
-<div class=\"grid grid-2\">\n\
+<div class=\"card card-spacer\">\
+<h2>Live Audit &amp; Telemetry Ledger <span class=\"badge\">{} event(s)</span></h2>\
+<p>Bounded in-memory ring scrubbed with <code>LinearSecretMatcher</code>; zero raw session tokens or secrets stored.</p>\
+{audit_html}\
+</div>\n\
+<div class=\"grid grid-2 card-spacer\">\n\
 <div class=\"card card-hi\">\
 <h2>Live Cedar Policy Evaluator</h2>\
 <p>Evaluate real <code>srx-policy::CedarPolicyEngine</code> rules; submitted inputs remain sticky.</p>\
@@ -930,6 +1027,8 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         html_escape(&view.session.gpu_backend),
         html_escape(view.workspace_label),
         html_escape(dir_label),
+        html_escape(scope_label),
+        view.audit_events.len(),
         html_escape(&p.resource_id),
         html_escape(&view.session.sas_code),
         html_escape(&view.session.role),
@@ -939,6 +1038,131 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         fbar = family_bar(),
     );
     page_shell("Workspace", view.egress, &body)
+}
+
+/// Renders a strictly read-only 10-foot TV wallboard (`?mode=tv` / `GET /tv`, `VER-SURF-50`).
+///
+/// Emits zero `<form>` elements, zero session tokens, zero secrets, and zero `PairingTicket` data.
+pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
+    let header_view = TvSanitizedView::new(
+        format!("Sharbh Wallboard — {}", view.workspace_label),
+        "LIVE READ-ONLY",
+        TV_OVERSCAN_PERCENT as u8,
+        view.disconnected_secs,
+        None,
+    );
+    let badge_cls = if header_view.stale {
+        "badge-warn"
+    } else {
+        "badge-ok"
+    };
+    let done_count = view
+        .plan_board
+        .tasks
+        .iter()
+        .filter(|t| t.status == "done")
+        .count();
+    let open_count = view.plan_board.tasks.len().saturating_sub(done_count);
+
+    let mut epic_rows = String::new();
+    for item in &view.plan_board.epics {
+        let san = TvSanitizedView::new(
+            &item.title,
+            &item.status,
+            TV_OVERSCAN_PERCENT as u8,
+            0,
+            None,
+        );
+        let st_cls = match san.status_badge.as_str() {
+            "done" => "status-done",
+            "backlog" => "status-backlog",
+            _ => "status-todo",
+        };
+        epic_rows.push_str(&format!(
+            "<div class=\"tv-card-row\"><span><span class=\"tv-key\">{}</span> · {}</span><span class=\"badge {st_cls}\">{}</span></div>",
+            html_escape(&item.key),
+            html_escape(&san.title),
+            html_escape(&san.status_badge),
+        ));
+    }
+    if epic_rows.is_empty() {
+        epic_rows.push_str("<div class=\"tv-card-row\">No epics indexed.</div>");
+    }
+
+    let mut task_rows = String::new();
+    for item in view.plan_board.tasks.iter().take(16) {
+        let san = TvSanitizedView::new(
+            &item.title,
+            &item.status,
+            TV_OVERSCAN_PERCENT as u8,
+            0,
+            None,
+        );
+        let st_cls = match san.status_badge.as_str() {
+            "done" => "status-done",
+            "backlog" => "status-backlog",
+            _ => "status-todo",
+        };
+        task_rows.push_str(&format!(
+            "<div class=\"tv-card-row\"><span><span class=\"tv-key\">{}</span> · {}</span><span class=\"badge {st_cls}\">{}</span></div>",
+            html_escape(&item.key),
+            html_escape(&san.title),
+            html_escape(&san.status_badge),
+        ));
+    }
+    if task_rows.is_empty() {
+        task_rows.push_str("<div class=\"tv-card-row\">No tasks indexed.</div>");
+    }
+
+    let egress_label = format!("{:?}", view.egress);
+    let fams = family_radios();
+    format!(
+        "<!doctype html>\n\
+<html lang=\"en\">\n\
+<head>\n\
+<meta charset=\"utf-8\">\n\
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
+<title>{} — Sharbh TV</title>\n\
+<link rel=\"stylesheet\" href=\"/assets/app.css\">\n\
+</head>\n\
+<body>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-auto\" checked>\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-day\">\n\
+<input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-night\">\n\
+<input class=\"sr-only\" type=\"checkbox\" id=\"cvd-safe\">\n\
+{fams}\n\
+<main class=\"tv-shell\">\n\
+<header class=\"tv-header\">\n\
+<div>\n\
+<div class=\"pills\"><span class=\"badge {badge_cls}\">{}</span><span class=\"badge\">Overscan: {}%</span><span class=\"badge badge-info\">{}</span></div>\n\
+<h1 class=\"tv-title\">{}</h1>\n\
+</div>\n\
+<div class=\"pills\"><a class=\"btn\" href=\"/\">Standard Pairing</a></div>\n\
+</header>\n\
+<section class=\"tv-kpis\">\n\
+<div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Epics</div></div>\n\
+<div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Tasks</div></div>\n\
+<div class=\"tv-kpi\"><div class=\"tv-stat\">{done_count}</div><div class=\"tv-label\">Done</div></div>\n\
+<div class=\"tv-kpi\"><div class=\"tv-stat\">{open_count}</div><div class=\"tv-label\">Open</div></div>\n\
+<div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Active Sessions</div></div>\n\
+</section>\n\
+<section class=\"tv-grid\">\n\
+<div class=\"tv-card\"><h2>Epics</h2>{epic_rows}</div>\n\
+<div class=\"tv-card\"><h2>Tasks</h2>{task_rows}</div>\n\
+</section>\n\
+<footer class=\"footer\">Read-Only Kiosk (INV-SURF-10) &middot; OLED Drift Active &middot; 0 Secrets &middot; 0 Cookies &middot; 0 B JS</footer>\n\
+</main>\n\
+</body>\n\
+</html>\n",
+        html_escape(&header_view.title),
+        html_escape(&header_view.status_badge),
+        header_view.overscan_margin_pct,
+        html_escape(&egress_label),
+        html_escape(&header_view.title),
+        view.plan_board.epics.len(),
+        view.plan_board.tasks.len(),
+        view.active_sessions,
+    )
 }
 
 /// Renders a fail-closed error page carrying the exact `SRX-WEB-E0*` code.

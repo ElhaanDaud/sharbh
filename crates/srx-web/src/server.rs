@@ -6,15 +6,16 @@ use crate::security::{
     system_now_ns, validate_config, worker_headers,
 };
 use crate::ui::{
-    PolicyProbeInput, WorkspaceView, build_app_css, render_error_page, render_pairing_page,
-    render_slug_page, render_workspace_page,
+    PolicyProbeInput, TvWallboardView, WorkspaceView, build_app_css, render_error_page,
+    render_pairing_page, render_slug_page, render_tv_wallboard, render_workspace_page,
 };
 use crate::workspace::{
     WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit, list_workspace_dir, load_plan_board,
-    read_workspace_file, search_workspace_files,
+    read_workspace_file, search_workspace_files_scoped,
 };
 use serde::Deserialize;
 use serde_json::json;
+use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, EgressTier, PairingTicket, PeerRole, SandboxTier,
@@ -471,6 +472,36 @@ fn active_count(auth: &Mutex<WebAuthState>, now_ns: i64) -> usize {
         .unwrap_or(0)
 }
 
+fn record_audit(
+    auth: &Mutex<WebAuthState>,
+    ts_ns: i64,
+    kind: &str,
+    actor_role: &str,
+    target: &str,
+    verdict: &str,
+) {
+    if let Ok(mut a) = auth.lock() {
+        a.record_audit(ts_ns, kind, actor_role, target, verdict);
+    }
+}
+
+fn render_tv_resp(
+    cfg: &WebSecurityConfig,
+    auth: &Mutex<WebAuthState>,
+    now_ns: i64,
+) -> HttpResponse {
+    let label = workspace_label(cfg);
+    let plan_board = load_plan(cfg);
+    let view = TvWallboardView {
+        egress: cfg.egress,
+        workspace_label: &label,
+        active_sessions: active_count(auth, now_ns),
+        plan_board: &plan_board,
+        disconnected_secs: 0,
+    };
+    HttpResponse::html(200, render_tv_wallboard(&view))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_ws_html(
     cfg: &WebSecurityConfig,
@@ -481,6 +512,7 @@ fn render_ws_html(
     entries: &[WorkspaceEntry],
     open_file: Option<&crate::workspace::WorkspaceFileView>,
     search_query: &str,
+    search_scope_dir: bool,
     search_hits: &[WorkspaceSearchHit],
     probe_form: &PolicyProbeInput,
     decision: Option<(&str, &PolicyDecision)>,
@@ -489,6 +521,7 @@ fn render_ws_html(
 ) -> HttpResponse {
     let label = workspace_label(cfg);
     let plan_board = load_plan(cfg);
+    let audit_events = auth.lock().map(|a| a.recent_audit(16)).unwrap_or_default();
     let view = WorkspaceView {
         egress: cfg.egress,
         session,
@@ -498,8 +531,10 @@ fn render_ws_html(
         entries,
         open_file,
         search_query,
+        search_scope_dir,
         search_hits,
         plan_board: &plan_board,
+        audit_events: &audit_events,
         probe_form,
         decision,
         minted_invite,
@@ -532,6 +567,9 @@ fn dispatch(
 
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/") => {
+            if req.query.get("mode").map(String::as_str) == Some("tv") {
+                return render_tv_resp(cfg, auth, now_ns);
+            }
             if let Some(root) = &cfg.root_dir
                 && let Ok(bytes) = serve_confined_file(root, "index.html")
             {
@@ -550,6 +588,19 @@ fn dispatch(
             HttpResponse::html(
                 200,
                 render_pairing_page(cfg.egress, loopback, &node_hex, None, cfg.relay_urls.len()),
+            )
+        }
+        ("GET", "/tv") => render_tv_resp(cfg, auth, now_ns),
+        ("POST", "/tv") => {
+            let tv =
+                TvSanitizedView::new("Sharbh TV", "READ-ONLY", TV_OVERSCAN_PERCENT as u8, 0, None);
+            let _ = tv.authorize_mutation();
+            record_audit(auth, now_ns, "tv_mutation", "Kiosk", "/tv", "DENY");
+            HttpResponse::err_html(
+                cfg.egress,
+                &WebError::Forbidden(
+                    "TV kiosk mode is strictly read-only (INV-SURF-10).".to_owned(),
+                ),
             )
         }
         ("GET", "/assets/app.css") => HttpResponse {
@@ -602,6 +653,14 @@ fn dispatch(
                 });
             match res {
                 Ok(session) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "pair_claim",
+                        &session.role,
+                        "/pair/local",
+                        "OK",
+                    );
                     let entries = load_dir_entries(cfg, "").unwrap_or_default();
                     let probe = PolicyProbeInput::default();
                     render_ws_html(
@@ -613,6 +672,7 @@ fn dispatch(
                         &entries,
                         None,
                         "",
+                        false,
                         &[],
                         &probe,
                         None,
@@ -640,6 +700,14 @@ fn dispatch(
             });
             match res {
                 Ok(session) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "pair_claim",
+                        &session.role,
+                        "/pair/local",
+                        "OK",
+                    );
                     let entries = load_dir_entries(cfg, "").unwrap_or_default();
                     let probe = PolicyProbeInput::default();
                     render_ws_html(
@@ -651,6 +719,7 @@ fn dispatch(
                         &entries,
                         None,
                         "",
+                        false,
                         &[],
                         &probe,
                         None,
@@ -690,6 +759,7 @@ fn dispatch(
                         &root_entries,
                         None,
                         "",
+                        false,
                         &[],
                         &probe,
                         None,
@@ -707,8 +777,21 @@ fn dispatch(
             {
                 if let Some(root) = &cfg.workspace_dir {
                     match read_workspace_file(root, file_rel, cfg.egress) {
-                        Ok(fv) => open_file = Some(fv),
-                        Err(err) => notice_owned = Some(err.to_string()),
+                        Ok(fv) => {
+                            record_audit(auth, now_ns, "file_read", &session.role, file_rel, "OK");
+                            open_file = Some(fv);
+                        }
+                        Err(err) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "file_read",
+                                &session.role,
+                                file_rel,
+                                "DENY",
+                            );
+                            notice_owned = Some(err.to_string());
+                        }
                     }
                 } else {
                     notice_owned = Some("No --workspace directory configured.".to_owned());
@@ -725,6 +808,7 @@ fn dispatch(
                 &entries,
                 open_file.as_ref(),
                 "",
+                false,
                 &[],
                 &probe,
                 None,
@@ -747,13 +831,28 @@ fn dispatch(
             };
             let dir = form.get("dir").map(String::as_str).unwrap_or("");
             let query = form.get("query").map(String::as_str).unwrap_or("");
+            let scope_dir = form.contains_key("scope_dir");
+            let scope_rel = if scope_dir { dir } else { "" };
             let entries = load_dir_entries(cfg, dir).unwrap_or_default();
             let probe = PolicyProbeInput::default();
             let (hits, notice_owned) = match &cfg.workspace_dir {
-                Some(root) => match search_workspace_files(root, query, cfg.egress) {
-                    Ok(h) => (h, None),
-                    Err(e) => (Vec::new(), Some(e.to_string())),
-                },
+                Some(root) => {
+                    match search_workspace_files_scoped(root, scope_rel, query, cfg.egress) {
+                        Ok(h) => {
+                            let target = if scope_rel.is_empty() {
+                                query.to_owned()
+                            } else {
+                                format!("{scope_rel}: {query}")
+                            };
+                            record_audit(auth, now_ns, "search", &session.role, &target, "OK");
+                            (h, None)
+                        }
+                        Err(e) => {
+                            record_audit(auth, now_ns, "search", &session.role, scope_rel, "DENY");
+                            (Vec::new(), Some(e.to_string()))
+                        }
+                    }
+                }
                 None => (
                     Vec::new(),
                     Some("No --workspace directory configured.".to_owned()),
@@ -761,8 +860,8 @@ fn dispatch(
             };
             let notice = notice_owned.as_deref().map(|m| ("alert-bad", m));
             render_ws_html(
-                cfg, auth, now_ns, &session, dir, &entries, None, query, &hits, &probe, None, None,
-                notice,
+                cfg, auth, now_ns, &session, dir, &entries, None, query, scope_dir, &hits, &probe,
+                None, None, notice,
             )
         }
         ("POST", "/workspace/policy") => {
@@ -811,6 +910,19 @@ fn dispatch(
             ) {
                 Ok(dec) => {
                     let summary = format!("{} on {}", probe.action, probe.resource_id);
+                    let verdict = if dec.cedar_allow && !dec.cedar_forbid {
+                        "PERMIT"
+                    } else {
+                        "FORBID"
+                    };
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "policy_check",
+                        &session.role,
+                        &summary,
+                        verdict,
+                    );
                     render_ws_html(
                         cfg,
                         auth,
@@ -820,6 +932,7 @@ fn dispatch(
                         &entries,
                         None,
                         "",
+                        false,
                         &[],
                         &probe,
                         Some((&summary, &dec)),
@@ -852,21 +965,32 @@ fn dispatch(
                 .and_then(|mut a| a.mint_slug_for_session(token, role, 60, now_ns));
             let probe = PolicyProbeInput::default();
             match res {
-                Ok((slug, exp)) => render_ws_html(
-                    cfg,
-                    auth,
-                    now_ns,
-                    &session,
-                    dir,
-                    &entries,
-                    None,
-                    "",
-                    &[],
-                    &probe,
-                    None,
-                    Some((&slug, exp)),
-                    Some(("alert-ok", "Minted single-use /r/<slug> invite (60 s TTL).")),
-                ),
+                Ok((slug, exp)) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "invite_mint",
+                        &session.role,
+                        &format!("{role:?}"),
+                        "OK",
+                    );
+                    render_ws_html(
+                        cfg,
+                        auth,
+                        now_ns,
+                        &session,
+                        dir,
+                        &entries,
+                        None,
+                        "",
+                        false,
+                        &[],
+                        &probe,
+                        None,
+                        Some((&slug, exp)),
+                        Some(("alert-ok", "Minted single-use /r/<slug> invite (60 s TTL).")),
+                    )
+                }
                 Err(err) => {
                     let msg = err.to_string();
                     render_ws_html(
@@ -878,6 +1002,7 @@ fn dispatch(
                         &entries,
                         None,
                         "",
+                        false,
                         &[],
                         &probe,
                         None,
@@ -898,7 +1023,17 @@ fn dispatch(
                     Ok((count, a.host_node_id_hex()))
                 });
             let (revoked, node_hex) = match res {
-                Ok(pair) => pair,
+                Ok(pair) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "revoke_all",
+                        "Operator",
+                        &format!("{} session(s)", pair.0),
+                        "OK",
+                    );
+                    pair
+                }
                 Err(err) => return HttpResponse::err_html(cfg.egress, &err),
             };
             let msg = format!("Revoked {revoked} session(s) and zeroized all ephemeral keys.");
@@ -918,6 +1053,7 @@ fn dispatch(
             let token = form.get("session_token").map(String::as_str).unwrap_or("");
             let node_hex = if let Ok(mut a) = auth.lock() {
                 let _ = a.logout(token);
+                a.record_audit(now_ns, "logout", "Session", "/logout", "OK");
                 a.host_node_id_hex()
             } else {
                 String::new()
@@ -980,7 +1116,17 @@ fn dispatch(
                 )
             });
             match res {
-                Ok(summary) => HttpResponse::json(200, json!(summary)),
+                Ok(summary) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "pair_claim",
+                        &summary.role,
+                        "/api/v1/pair/claim",
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(summary))
+                }
                 Err(err) => HttpResponse::err_json(&err),
             }
         }
@@ -1045,6 +1191,53 @@ fn dispatch(
                     "Missing Bearer session token.".to_owned(),
                 ));
             };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            #[derive(Deserialize)]
+            struct SearchBody {
+                query: String,
+                #[serde(default)]
+                scope: Option<String>,
+            }
+            let parsed: Result<SearchBody, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid search JSON: {e}")));
+            match parsed.and_then(|sb| {
+                let root = cfg
+                    .workspace_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::Forbidden("No workspace directory set.".to_owned()))?;
+                let scope_rel = sb.scope.as_deref().unwrap_or("");
+                let hits = search_workspace_files_scoped(root, scope_rel, &sb.query, cfg.egress)?;
+                Ok((sb.query, scope_rel.to_owned(), hits))
+            }) {
+                Ok((query, scope, hits)) => {
+                    let target = if scope.is_empty() {
+                        query.clone()
+                    } else {
+                        format!("{scope}: {query}")
+                    };
+                    record_audit(auth, now_ns, "search", &session.role, &target, "OK");
+                    HttpResponse::json(200, json!({ "query": query, "scope": scope, "hits": hits }))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "search", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("GET", "/api/v1/workspace/audit") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
             let active = auth
                 .lock()
                 .ok()
@@ -1055,25 +1248,8 @@ fn dispatch(
                     "Invalid or revoked session token.".to_owned(),
                 ));
             }
-            #[derive(Deserialize)]
-            struct SearchBody {
-                query: String,
-            }
-            let parsed: Result<SearchBody, WebError> = serde_json::from_slice(&req.body)
-                .map_err(|e| WebError::BadRequest(format!("Invalid search JSON: {e}")));
-            match parsed.and_then(|sb| {
-                let root = cfg
-                    .workspace_dir
-                    .as_deref()
-                    .ok_or_else(|| WebError::Forbidden("No workspace directory set.".to_owned()))?;
-                let hits = search_workspace_files(root, &sb.query, cfg.egress)?;
-                Ok((sb.query, hits))
-            }) {
-                Ok((query, hits)) => {
-                    HttpResponse::json(200, json!({ "query": query, "hits": hits }))
-                }
-                Err(err) => HttpResponse::err_json(&err),
-            }
+            let events = auth.lock().map(|a| a.recent_audit(32)).unwrap_or_default();
+            HttpResponse::json(200, json!({ "events": events }))
         }
         ("GET", "/api/v1/workspace/plan") => {
             let Some(token) = bearer_token(&req.headers) else {
@@ -1126,14 +1302,24 @@ fn dispatch(
                 a.mint_slug_for_session(token, role, ttl, now_ns)
             });
             match res {
-                Ok((slug, expires_ns)) => HttpResponse::json(
-                    200,
-                    json!({
-                        "slug": slug,
-                        "handoff_path": format!("/r/{slug}"),
-                        "expires_ns": expires_ns,
-                    }),
-                ),
+                Ok((slug, expires_ns)) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "invite_mint",
+                        "Operator",
+                        "/api/v1/workspace/invite",
+                        "OK",
+                    );
+                    HttpResponse::json(
+                        200,
+                        json!({
+                            "slug": slug,
+                            "handoff_path": format!("/r/{slug}"),
+                            "expires_ns": expires_ns,
+                        }),
+                    )
+                }
                 Err(err) => HttpResponse::err_json(&err),
             }
         }
@@ -1178,8 +1364,24 @@ fn dispatch(
                     p.tainted,
                     p.human_approved,
                 )
+                .map(|dec| (p.action, p.resource_id, dec))
             }) {
-                Ok(dec) => HttpResponse::json(200, json!(dec)),
+                Ok((action, resource_id, dec)) => {
+                    let verdict = if dec.cedar_allow && !dec.cedar_forbid {
+                        "PERMIT"
+                    } else {
+                        "FORBID"
+                    };
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "policy_check",
+                        "Session",
+                        &format!("{action} on {resource_id}"),
+                        verdict,
+                    );
+                    HttpResponse::json(200, json!(dec))
+                }
                 Err(err) => HttpResponse::err_json(&err),
             }
         }
@@ -1190,6 +1392,9 @@ fn dispatch(
                 ));
             };
             let revoked = auth.lock().map(|mut a| a.logout(token)).unwrap_or(false);
+            if revoked {
+                record_audit(auth, now_ns, "logout", "Session", "/api/v1/logout", "OK");
+            }
             HttpResponse::json(200, json!({ "revoked": revoked, "zeroized": revoked }))
         }
         _ => dispatch_dynamic(req, &client_ip, now_ns, cfg, auth),
@@ -1219,6 +1424,7 @@ fn dispatch_dynamic(
                     .and_then(|mut a| a.claim_slug(slug, client_ip, now_ns));
                 match res {
                     Ok(session) => {
+                        record_audit(auth, now_ns, "pair_slug", &session.role, "/r/<slug>", "OK");
                         let entries = load_dir_entries(cfg, "").unwrap_or_default();
                         let probe = PolicyProbeInput::default();
                         render_ws_html(
@@ -1230,6 +1436,7 @@ fn dispatch_dynamic(
                             &entries,
                             None,
                             "",
+                            false,
                             &[],
                             &probe,
                             None,

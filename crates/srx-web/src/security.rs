@@ -5,9 +5,10 @@ use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_kit::WebGpuFailoverState;
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{EgressTier, PairingTicket, PeerRole, SurfaceKind};
-use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
+use std::collections::{BTreeMap, VecDeque};
 use std::hash::{BuildHasher, Hasher};
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -31,6 +32,8 @@ pub const MAX_USED_NONCES: usize = 4096;
 pub const MAX_ACTIVE_SESSIONS: usize = 256;
 /// Maximum tracked client IP rate-limit buckets.
 pub const MAX_IP_RATE_BUCKETS: usize = 4096;
+/// Maximum in-memory audit events retained by `WebAuthState`.
+pub const MAX_AUDIT_EVENTS: usize = 64;
 /// Normative Document CSP (`connect-src 'self'`; zero remote hosts).
 pub const DOCUMENT_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 
@@ -354,13 +357,24 @@ impl From<&WebSession> for WebSessionSummary {
     }
 }
 
-/// Stateful single-use ticket, slug, rate-limit, and session registry.
+/// Redacted in-memory audit event recorded for web workspace actions.
+#[derive(Debug, Clone, Serialize)]
+pub struct WebAuditEvent {
+    pub ts_ns: i64,
+    pub kind: String,
+    pub actor_role: String,
+    pub target: String,
+    pub verdict: String,
+}
+
+/// Stateful single-use ticket, slug, rate-limit, audit ring, and session registry.
 pub struct WebAuthState {
     host_key: SigningKey,
     used_nonces: BTreeMap<[u8; 32], i64>,
     ip_attempts: BTreeMap<String, (i64, u32)>,
     slugs: BTreeMap<String, (PairingTicket, i64)>,
     sessions: BTreeMap<String, WebSession>,
+    audit_log: VecDeque<WebAuditEvent>,
     counter: u64,
 }
 
@@ -382,6 +396,7 @@ impl WebAuthState {
             ip_attempts: BTreeMap::new(),
             slugs: BTreeMap::new(),
             sessions: BTreeMap::new(),
+            audit_log: VecDeque::new(),
             counter: 1,
         }
     }
@@ -640,6 +655,40 @@ impl WebAuthState {
     /// Reports a QR camera abort (`SRX-WEB-E05`) instructing manual paste fallback.
     pub fn handle_camera_abort(reason: &str) -> WebError {
         WebError::CameraAccessAborted(reason.to_owned())
+    }
+
+    /// Appends one secret-scrubbed event to the bounded in-memory audit ring.
+    pub fn record_audit(
+        &mut self,
+        ts_ns: i64,
+        kind: &str,
+        actor_role: &str,
+        target: &str,
+        verdict: &str,
+    ) {
+        let matcher = LinearSecretMatcher::new();
+        let (redacted, _) = matcher.redact(target);
+        let safe_target: String = redacted
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(160)
+            .collect();
+        if self.audit_log.len() >= MAX_AUDIT_EVENTS {
+            self.audit_log.pop_front();
+        }
+        self.audit_log.push_back(WebAuditEvent {
+            ts_ns,
+            kind: kind.to_owned(),
+            actor_role: actor_role.to_owned(),
+            target: safe_target,
+            verdict: verdict.to_owned(),
+        });
+    }
+
+    /// Returns up to `limit` newest-first redacted audit events.
+    pub fn recent_audit(&self, limit: usize) -> Vec<WebAuditEvent> {
+        let cap = limit.min(MAX_AUDIT_EVENTS);
+        self.audit_log.iter().rev().take(cap).cloned().collect()
     }
 
     fn check_rate_limit(&mut self, client_ip: &str, now_ns: i64) -> Result<(), WebError> {

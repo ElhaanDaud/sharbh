@@ -1095,3 +1095,142 @@ fn ver_surf_67_workspace_symlink_bypass_and_observer_revoke_all_denied() {
 
     let _ = fs::remove_dir_all(&ws);
 }
+
+#[test]
+fn ver_surf_67_tv_wallboard_scoped_search_and_audit_ledger() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let ws = std::env::temp_dir().join(format!("srx-web-tv-{nanos}"));
+    let _ = fs::create_dir_all(ws.join("src"));
+    let _ = fs::create_dir_all(ws.join("docs"));
+    let _ = fs::create_dir_all(ws.join(".git"));
+    let _ = fs::create_dir_all(ws.join("plan/tasks"));
+    fs::write(ws.join("src/lib.rs"), "pub fn hello() -> u32 { 42 }\n")
+        .unwrap_or_else(|e| panic!("write lib.rs: {e}"));
+    fs::write(ws.join("docs/guide.md"), "hello from docs\n")
+        .unwrap_or_else(|e| panic!("write guide.md: {e}"));
+    fs::write(ws.join(".git/config"), "hello from git\n")
+        .unwrap_or_else(|e| panic!("write git config: {e}"));
+    fs::write(
+        ws.join("plan/tasks/t-tv.md"),
+        "<!-- srx:plan:meta -->\n```toml\nkey = \"t-tv\"\nkind = \"task\"\ntitle = \"Rotate sk-1234567890abcdefghijklmnop safely\"\nstatus = \"done\"\npriority = \"p0\"\nepic = \"e-demo\"\n```\n# TV\n",
+    )
+    .unwrap_or_else(|e| panic!("write plan task: {e}"));
+
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            workspace_dir: Some(ws.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    // 1. GET /?mode=tv renders read-only 10-foot wallboard with 5% overscan, zero forms, redacted secrets.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let tv = send_http(addr, "GET", "/?mode=tv", &[], "");
+    let _ = h.join();
+    assert_eq!(tv.status, 200);
+    assert_eq!(
+        tv.headers
+            .get("cross-origin-opener-policy")
+            .map(String::as_str),
+        Some("same-origin")
+    );
+    assert_eq!(
+        tv.headers
+            .get("cross-origin-embedder-policy")
+            .map(String::as_str),
+        Some("require-corp")
+    );
+    assert!(tv.body.contains("tv-shell"));
+    assert!(tv.body.contains("Overscan: 5%"));
+    assert!(tv.body.contains("LIVE READ-ONLY"));
+    assert!(!tv.body.contains("<form"));
+    assert!(!tv.body.contains("session_token"));
+    assert!(!tv.body.contains("PairingTicket"));
+    assert!(!tv.body.contains("sk-1234567890abcdefghijklmnop"));
+
+    // 2. POST /tv rejected fail-closed with 403 (INV-SURF-10).
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let tv_post = send_http(addr, "POST", "/tv", &[], "");
+    let _ = h.join();
+    assert_eq!(tv_post.status, 403);
+
+    // 3. Audit endpoint rejects unauthenticated requests.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let unauth_audit = send_http(addr, "GET", "/api/v1/workspace/audit", &[], "");
+    let _ = h.join();
+    assert_eq!(unauth_audit.status, 401);
+
+    // 4. Pair session, run scoped search, reject traversal/.git scopes, verify audit ring has zero raw tokens.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let minted = send_http(addr, "POST", "/api/v1/pair/mint", &[], "");
+    let _ = h.join();
+    let mv: Value = serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("{e}"));
+    let claim_body = serde_json::json!({ "ticket": mv["ticket"] }).to_string();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let claimed = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &claim_body,
+    );
+    let _ = h.join();
+    let cv: Value = serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("{e}"));
+    let tok = cv["session_token"].as_str().unwrap_or("").to_owned();
+    let bearer = format!("Bearer {tok}");
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let scoped = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/search",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"query":"hello","scope":"src"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(scoped.status, 200);
+    assert!(scoped.body.contains("src/lib.rs"));
+    assert!(!scoped.body.contains("docs/guide.md"));
+
+    for bad_scope in ["../", ".git"] {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let bad = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/search",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &bearer),
+            ],
+            &serde_json::json!({ "query": "hello", "scope": bad_scope }).to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(bad.status, 403, "expected 403 for scope {bad_scope}");
+    }
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let audit = send_http(
+        addr,
+        "GET",
+        "/api/v1/workspace/audit",
+        &[("Authorization", &bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(audit.status, 200);
+    assert!(audit.body.contains("pair_claim"));
+    assert!(audit.body.contains("search"));
+    assert!(audit.body.contains("tv_mutation"));
+    assert!(!audit.body.contains(&tok));
+
+    let _ = fs::remove_dir_all(&ws);
+}

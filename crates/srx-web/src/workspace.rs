@@ -348,6 +348,16 @@ pub fn search_workspace_files(
     query: &str,
     egress: EgressTier,
 ) -> Result<Vec<WorkspaceSearchHit>, WebError> {
+    search_workspace_files_scoped(root, "", query, egress)
+}
+
+/// Performs a bounded, confined, Cedar-gated case-insensitive search scoped to `rel_scope`.
+pub fn search_workspace_files_scoped(
+    root: &Path,
+    rel_scope: &str,
+    query: &str,
+    egress: EgressTier,
+) -> Result<Vec<WorkspaceSearchHit>, WebError> {
     let needle = query.trim();
     if needle.is_empty() {
         return Ok(Vec::new());
@@ -357,12 +367,29 @@ pub fn search_workspace_files(
             "Search query exceeds {MAX_SEARCH_QUERY_LEN} bytes."
         )));
     }
-    check_cedar_read(".", egress)?;
+    let clean_scope = rel_scope.trim().trim_matches('/');
+    let cedar_target = if clean_scope.is_empty() {
+        "."
+    } else {
+        clean_scope
+    };
+    check_cedar_read(cedar_target, egress)?;
     let canon_root = fs::canonicalize(root)
         .map_err(|_| WebError::Forbidden("Workspace root is unavailable.".to_owned()))?;
+    let start_dir = if clean_scope.is_empty() {
+        canon_root.clone()
+    } else {
+        let resolved = resolve_confined_workspace_path(root, clean_scope)?;
+        if !resolved.is_dir() {
+            return Err(WebError::BadRequest(format!(
+                "Search scope '{clean_scope}' is not a directory."
+            )));
+        }
+        resolved
+    };
     let needle_lower = needle.to_ascii_lowercase();
 
-    let mut queue = VecDeque::from([(canon_root.clone(), String::new())]);
+    let mut queue = VecDeque::from([(start_dir, clean_scope.to_owned())]);
     let mut scanned = 0usize;
     let mut hits = Vec::new();
 
@@ -666,6 +693,51 @@ mod tests {
         assert_eq!(board.tasks[0].title, "Demo Task");
         assert_eq!(board.tasks[0].status, "done");
         assert_eq!(board.tasks[0].epic, "e-demo");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scoped_search_limits_to_dir_and_rejects_traversal() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("srx-ws-scoped-{nanos}"));
+        let _ = fs::create_dir_all(root.join("src"));
+        let _ = fs::create_dir_all(root.join("docs"));
+        let _ = fs::create_dir_all(root.join(".git"));
+        let _ = fs::write(root.join("src/mod.rs"), "pub fn scoped_needle() {}\n");
+        let _ = fs::write(root.join("docs/note.md"), "scoped_needle in docs\n");
+        let _ = fs::write(root.join(".git/config"), "scoped_needle in git\n");
+
+        let hits = super::search_workspace_files_scoped(
+            &root,
+            "src",
+            "scoped_needle",
+            EgressTier::AirgapLocal,
+        )
+        .unwrap_or_else(|e| panic!("scoped search failed: {e}"));
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].rel_path, "src/mod.rs");
+
+        assert!(
+            super::search_workspace_files_scoped(
+                &root,
+                "../",
+                "scoped_needle",
+                EgressTier::AirgapLocal
+            )
+            .is_err()
+        );
+        assert!(
+            super::search_workspace_files_scoped(
+                &root,
+                ".git",
+                "scoped_needle",
+                EgressTier::AirgapLocal
+            )
+            .is_err()
+        );
         let _ = fs::remove_dir_all(&root);
     }
 }
