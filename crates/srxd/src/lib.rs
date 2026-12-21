@@ -38,9 +38,10 @@ use srx_proto::{
     GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
     HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse,
     LoopTickWorkerRequest, LoopTickWorkerResponse, MailboxCheckReq, MailboxSendReq, MapRpcNode,
-    MapRpcRequest, MapRpcResponse, McpProbeReq, PairCreateReq, PairRevokeReq, PlanGetRequest,
-    PlanGetResponse, PlanItemId, PlanItemSummary, PlanKind, PlanListItem, PlanListResponse,
-    PlanMutationOp, PlanMutationResponse, PlanOp, PlanPriority, PlanProposalApplyRequest,
+    MapRpcRequest, MapRpcResponse, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq,
+    McpRevokeReq, PairCreateReq, PairRevokeReq, PlanGetRequest, PlanGetResponse, PlanItemId,
+    PlanItemSummary, PlanKind, PlanListItem, PlanListResponse, PlanMutationOp,
+    PlanMutationResponse, PlanOp, PlanPriority, PlanProposalApplyRequest,
     PlanProposalApplyResponse, PlanProposalBatch, PlanProposalConflict, PlanProposalEntry,
     PlanProposeRequest, PlanProposeResponse, PlanScalarField, PlanStatus, ProtoVersion, Ready,
     ResetQuarantineRequest, ResourceGrantDto, ResourceRequestDto, RouteDecisionDto, RpcEnvelope,
@@ -55,12 +56,13 @@ use srx_proto::{
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
     CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_MAILBOX_CHECK,
-    CMD_MAILBOX_SEND, CMD_MCP_PROBE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-    CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
-    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
-    CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
+    CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
+    CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
+    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
+    CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_TASK_CREATE,
+    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE,
+    CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
     CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, IndexStatusResp,
     RelayProbeResp, RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
 };
@@ -660,6 +662,35 @@ impl DaemonRuntime {
                     decode_json(&env.body_bytes)?
                 };
                 encode_json(&self.handle_mcp_probe(req)?)
+            }
+            CMD_MCP_GRANT => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_MCP_GRANT));
+                }
+                let req: McpGrantReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_mcp_grant(req)?)
+            }
+            CMD_MCP_REVOKE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_MCP_REVOKE));
+                }
+                let req: McpRevokeReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_mcp_revoke(req)?)
+            }
+            CMD_MCP_GRANTS_LIST => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_MCP_GRANTS_LIST));
+                }
+                let req: McpGrantsListReq = if env.body_bytes.is_empty() {
+                    McpGrantsListReq::default()
+                } else {
+                    decode_json(&env.body_bytes)?
+                };
+                encode_json(&self.handle_mcp_grants_list(req)?)
+            }
+            CMD_MCP_CALL => {
+                let req: McpCallReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_mcp_call(req, plane)?)
             }
             CMD_INDEX_STATUS => {
                 if plane == SocketPlane::Worker {

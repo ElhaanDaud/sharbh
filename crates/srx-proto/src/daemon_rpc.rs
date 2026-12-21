@@ -1,6 +1,6 @@
 //! Canonical live control-plane RPC commands and payloads for `srxd`, `srx`, `srx-tui`, and UIs.
 
-use crate::EgressTier;
+use crate::{ActionRisk, EgressTier, TrustRank};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
@@ -55,6 +55,10 @@ pub const CMD_PAIR_REVOKE: u16 = 0x0054;
 // Out-of-process worker RPC opcodes (scoped in reserved `rpc_kind` ranges).
 pub const CMD_MCP_STATUS: u16 = 0x0340;
 pub const CMD_MCP_PROBE: u16 = 0x0341;
+pub const CMD_MCP_GRANT: u16 = 0x0342;
+pub const CMD_MCP_REVOKE: u16 = 0x0343;
+pub const CMD_MCP_GRANTS_LIST: u16 = 0x0344;
+pub const CMD_MCP_CALL: u16 = 0x0345;
 pub const CMD_INDEX_STATUS: u16 = 0x0801;
 pub const CMD_VERIFY_SELF_TEST: u16 = 0x0900;
 pub const CMD_VERIFY_STATUS: u16 = 0x0901;
@@ -592,4 +596,110 @@ pub struct McpProbeResp {
     pub summary: String,
     pub servers: Vec<McpServerStatusDto>,
     pub tools: Vec<McpToolStubDto>,
+}
+
+/// Request payload for `CMD_MCP_GRANT` (`0x0342`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpGrantReq {
+    pub session_id: String,
+    pub server_id: String,
+    pub tool_name: String,
+    #[serde(default)]
+    pub max_risk: Option<ActionRisk>,
+    #[serde(default)]
+    pub ttl_secs: Option<u64>,
+}
+
+/// Active per-session MCP tool grant summary returned by `CMD_MCP_GRANT` and `CMD_MCP_GRANTS_LIST`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpGrantDto {
+    pub session_id: String,
+    pub server_id: String,
+    pub tool_name: String,
+    pub schema_digest_hex: String,
+    pub tool_fingerprint_hex: String,
+    pub max_risk: ActionRisk,
+    pub granted_ns: i64,
+    pub expires_ns: i64,
+}
+
+/// Request payload for `CMD_MCP_REVOKE` (`0x0343`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpRevokeReq {
+    pub session_id: String,
+    #[serde(default)]
+    pub server_id: Option<String>,
+    #[serde(default)]
+    pub tool_name: Option<String>,
+}
+
+/// Response returned by `CMD_MCP_REVOKE` (`0x0343`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpRevokeResp {
+    pub revoked_count: u32,
+    pub remaining_grants: u32,
+}
+
+/// Optional filter request for `CMD_MCP_GRANTS_LIST` (`0x0344`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpGrantsListReq {
+    #[serde(default)]
+    pub session_id: Option<String>,
+    #[serde(default)]
+    pub server_id: Option<String>,
+}
+
+/// Response returned by `CMD_MCP_GRANTS_LIST` (`0x0344`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpGrantsListResp {
+    pub grants: Vec<McpGrantDto>,
+}
+
+/// Request payload for `CMD_MCP_CALL` (`0x0345`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpCallReq {
+    pub session_id: String,
+    pub server_id: String,
+    pub tool_name: String,
+    #[serde(default)]
+    pub arguments_json: Option<String>,
+    #[serde(default)]
+    pub agent_mode: Option<String>,
+    #[serde(default)]
+    pub action_risk: Option<ActionRisk>,
+    #[serde(default)]
+    pub tainted_by_untrusted_read: bool,
+    #[serde(default)]
+    pub action_consumes_tainted_input: bool,
+    #[serde(default)]
+    pub human_approved: bool,
+    #[serde(default)]
+    pub expected_schema_digest_hex: Option<String>,
+}
+
+/// Response returned by `CMD_MCP_CALL` (`0x0345`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct McpCallResp {
+    pub ok: bool,
+    pub server_id: String,
+    pub tool_name: String,
+    pub session_id: String,
+    pub schema_digest_hex: String,
+    pub tool_fingerprint_hex: String,
+    pub trust_rank: TrustRank,
+    pub policy_verdict: String,
+    pub result_json: String,
+    pub truncated: bool,
+    pub redacted_secrets: u32,
+    pub elapsed_ms: u64,
+    pub error: Option<String>,
+    pub stderr_tail: Option<String>,
 }

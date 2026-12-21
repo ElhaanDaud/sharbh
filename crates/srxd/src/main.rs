@@ -15,6 +15,7 @@ async fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut state_dir_opt: Option<PathBuf> = None;
     let mut workspace_opt: Option<PathBuf> = None;
+    let mut egress_override: Option<String> = None;
     let mut once_ready_print = false;
     let mut i = 0usize;
     while i < args.len() {
@@ -33,7 +34,7 @@ async fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
                 println!(
-                    "srxd - Resident control-plane daemon\nUSAGE: srxd [--state-dir <path>] [--workspace <path>] [--once-ready-print]"
+                    "srxd - Resident control-plane daemon\nUSAGE: srxd [--state-dir <path>] [--workspace <path>] [--egress <airgap|lan|internet>] [--once-ready-print]"
                 );
                 return ExitCode::SUCCESS;
             }
@@ -53,6 +54,23 @@ async fn main() -> ExitCode {
                 workspace_opt = Some(PathBuf::from(val));
                 i += 2;
             }
+            "--egress" => {
+                let Some(val) = args.get(i + 1).filter(|v| !v.is_empty()) else {
+                    eprintln!("ERROR: missing value for --egress");
+                    return ExitCode::FAILURE;
+                };
+                let jcs = match val.as_str() {
+                    "airgap" => None,
+                    "lan" => Some(r#"{"egress":"LanVpnMesh"}"#.to_owned()),
+                    "internet" => Some(r#"{"egress":"InternetRelay"}"#.to_owned()),
+                    other => {
+                        eprintln!("ERROR: invalid --egress value: {other}");
+                        return ExitCode::FAILURE;
+                    }
+                };
+                egress_override = jcs;
+                i += 2;
+            }
             "--once-ready-print" => {
                 once_ready_print = true;
                 i += 1;
@@ -67,7 +85,9 @@ async fn main() -> ExitCode {
     let state_dir = state_dir_opt.unwrap_or_else(default_state_dir);
     let workspace_root = workspace_opt.unwrap_or_else(|| PathBuf::from("."));
 
-    let runtime = match DaemonRuntime::open(DaemonConfig::zero_config(state_dir, workspace_root)) {
+    let mut cfg = DaemonConfig::zero_config(state_dir, workspace_root);
+    cfg.cli_overrides_jcs = egress_override;
+    let runtime = match DaemonRuntime::open(cfg) {
         Ok(rt) => Arc::new(rt),
         Err(err) => {
             eprintln!("ERROR: {err}");

@@ -1,16 +1,24 @@
-//! Bounded live MCP stdio server discovery, pinning verification, and diagnostics for `srxd`.
+//! Bounded live MCP stdio server discovery, pinning, session grants, Cedar gating, and `tools/call` for `srxd`.
 
 use crate::{DaemonError, DaemonRuntime, check_regular_non_symlink};
 use serde::Deserialize;
-use srx_mcp::{MCP_PROTOCOL_VERSION, McpServerSpec, StdioMcpClient, scrub_mcp_text};
+use srx_mcp::{
+    MAX_JSON_NESTING_DEPTH, MCP_PROTOCOL_VERSION, McpServerSpec, REDACTED_ENCODED_SECRET,
+    StdioMcpClient, check_json_depth, check_outbound_json_secrets, compute_schema_digest,
+    compute_tool_fingerprint, scrub_mcp_text,
+};
+use srx_policy::{PolicyContext, PolicyEngine, PolicyRequest, PolicyVerdict};
 use srx_proto::{
-    ContentDigest, McpProbeReq, McpProbeResp, McpServerStatusDto, McpStatusResp, McpToolStubDto,
+    ActionRisk, AgentMode, ContentDigest, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq,
+    McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp,
+    McpServerStatusDto, McpStatusResp, McpToolStubDto, SessionId, SocketPlane, SurfaceKind,
+    TrustRank,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::OpenOptions;
 use std::io::Read;
 use std::path::{Component, Path};
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const MCP_CONFIG_FILENAME: &str = "mcp-servers.json";
 const MAX_MCP_CONFIG_BYTES: usize = 64 * 1024;
@@ -25,6 +33,13 @@ const MAX_MCP_ARG_BYTES: usize = 4_096;
 const MAX_MCP_ENV_KEYS: usize = 64;
 const MAX_MCP_ENV_KEY_BYTES: usize = 128;
 const MAX_MCP_PATH_BYTES: usize = 4_096;
+const MAX_MCP_TOOL_SCHEMA_BYTES: usize = 32 * 1024;
+const MAX_MCP_CALL_ARGS_BYTES: usize = 64 * 1024;
+const MAX_MCP_CALL_RESULT_BYTES: usize = 64 * 1024;
+const MAX_MCP_GRANTS: usize = 512;
+const DEFAULT_GRANT_TTL_SECS: u64 = 3_600;
+const MAX_GRANT_TTL_SECS: u64 = 86_400;
+const REDACTED_PLAIN_MARKER: &str = "[REDACTED:SRX]";
 
 const FORBIDDEN_MCP_ENV_KEYS: &[&str] = &[
     "LD_PRELOAD",
@@ -82,6 +97,28 @@ struct McpServerConfigEntry {
     expected_sha256_hex: Option<String>,
 }
 
+/// Cached canonical metadata for one discovered MCP tool.
+#[derive(Clone, Debug)]
+struct CachedToolMeta {
+    schema_digest: ContentDigest,
+    tool_fingerprint: ContentDigest,
+    action_risk: ActionRisk,
+}
+
+/// Explicit per-session grant pinned to binary digest, schema digest, and tool fingerprint.
+#[derive(Clone, Debug)]
+struct StoredSessionGrant {
+    session_id: String,
+    server_id: String,
+    tool_name: String,
+    binary_sha256_hex: String,
+    schema_digest: ContentDigest,
+    tool_fingerprint: ContentDigest,
+    max_risk: ActionRisk,
+    granted_ns: i64,
+    expires_ns: i64,
+}
+
 /// Cached diagnostic snapshot for one MCP stdio server.
 #[derive(Clone, Debug)]
 struct CachedServerDiag {
@@ -91,14 +128,25 @@ struct CachedServerDiag {
     last_elapsed_ms: Option<u64>,
     last_error: Option<String>,
     stderr_tail: Option<String>,
+    binary_sha256_hex: Option<String>,
     tools: Vec<McpToolStubDto>,
+    tool_meta: BTreeMap<String, CachedToolMeta>,
 }
 
-/// In-memory diagnostic state held by `DaemonRuntime` (zero background threads).
+/// In-memory diagnostic and grant state held by `DaemonRuntime` (zero background threads).
 #[derive(Debug, Default)]
 pub(crate) struct McpRuntimeState {
     servers: BTreeMap<String, CachedServerDiag>,
+    grants: BTreeMap<(String, String, String), StoredSessionGrant>,
     last_diagnostic: Option<String>,
+}
+
+fn now_unix_ns() -> i64 {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    i64::try_from(nanos).unwrap_or(i64::MAX)
 }
 
 fn truncate_utf8_prefix(text: &str, max_bytes: usize) -> String {
@@ -189,6 +237,30 @@ fn scrub_bounded_tail(text: &str, max_bytes: usize) -> Option<String> {
     if tail.is_empty() { None } else { Some(tail) }
 }
 
+fn count_redaction_markers(text: &str) -> u32 {
+    let plain = text.matches(REDACTED_PLAIN_MARKER).count();
+    let encoded = text.matches(REDACTED_ENCODED_SECRET).count();
+    u32::try_from(plain.saturating_add(encoded)).unwrap_or(u32::MAX)
+}
+
+fn digest_to_hex(digest: &ContentDigest) -> String {
+    let mut out = String::with_capacity(64);
+    for b in digest.0 {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn bytes_to_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
 fn parse_sha256_hex(hex: &str) -> Option<ContentDigest> {
     let trimmed = hex.trim();
     if trimmed.len() != 64 || !trimmed.is_ascii() {
@@ -222,6 +294,86 @@ fn is_valid_server_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn is_valid_session_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn is_valid_tool_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_MCP_NAME_BYTES
+        && !name
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace())
+}
+
+fn derive_session_id(raw: &str) -> SessionId {
+    if let Ok(uuid) = uuid::Uuid::parse_str(raw) {
+        return SessionId(*uuid.as_bytes());
+    }
+    let digest = compute_schema_digest(&format!("srx.mcp.session.v1:{raw}"));
+    let mut id = [0u8; 16];
+    id.copy_from_slice(&digest.0[..16]);
+    SessionId(id)
+}
+
+fn parse_agent_mode(raw: Option<&str>) -> Result<AgentMode, DaemonError> {
+    match raw.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(AgentMode::Build),
+        Some(mode) => match mode.to_ascii_lowercase().as_str() {
+            "build" => Ok(AgentMode::Build),
+            "plan" => Ok(AgentMode::Plan),
+            "explore" => Ok(AgentMode::Explore),
+            "general" => Ok(AgentMode::General),
+            other => Err(DaemonError::BadRequest(format!(
+                "invalid agent_mode '{other}'; expected build, plan, explore, or general"
+            ))),
+        },
+    }
+}
+
+fn infer_tool_action_risk(item: &serde_json::Value) -> ActionRisk {
+    let Some(ann) = item.get("annotations").and_then(|v| v.as_object()) else {
+        return ActionRisk::ReadOnly;
+    };
+    if ann.get("destructiveHint").and_then(|v| v.as_bool()) == Some(true) {
+        return ActionRisk::DestructiveOrPrivilege;
+    }
+    if ann.get("readOnlyHint").and_then(|v| v.as_bool()) == Some(true) {
+        return ActionRisk::ReadOnly;
+    }
+    if ann.get("openWorldHint").and_then(|v| v.as_bool()) == Some(true) {
+        return ActionRisk::ExternalMutation;
+    }
+    if ann.get("readOnlyHint").and_then(|v| v.as_bool()) == Some(false) {
+        return ActionRisk::LocalStateWrite;
+    }
+    ActionRisk::ReadOnly
+}
+
+fn grant_to_dto(grant: &StoredSessionGrant) -> McpGrantDto {
+    McpGrantDto {
+        session_id: grant.session_id.clone(),
+        server_id: grant.server_id.clone(),
+        tool_name: grant.tool_name.clone(),
+        schema_digest_hex: digest_to_hex(&grant.schema_digest),
+        tool_fingerprint_hex: digest_to_hex(&grant.tool_fingerprint),
+        max_risk: grant.max_risk,
+        granted_ns: grant.granted_ns,
+        expires_ns: grant.expires_ns,
+    }
+}
+
+fn prune_expired_grants(
+    grants: &mut BTreeMap<(String, String, String), StoredSessionGrant>,
+    now_ns: i64,
+) {
+    grants.retain(|_, g| now_ns < g.expires_ns);
 }
 
 fn load_mcp_entries(state_dir: &std::path::Path) -> Result<Vec<McpServerConfigEntry>, DaemonError> {
@@ -361,11 +513,15 @@ fn entry_to_spec(entry: &McpServerConfigEntry) -> Result<McpServerSpec, String> 
     })
 }
 
-fn extract_tool_stubs(server_id: &str, list_result: &serde_json::Value) -> Vec<McpToolStubDto> {
+fn extract_tools(
+    server_id: &str,
+    list_result: &serde_json::Value,
+) -> (Vec<McpToolStubDto>, BTreeMap<String, CachedToolMeta>) {
     let Some(items) = list_result.get("tools").and_then(|v| v.as_array()) else {
-        return Vec::new();
+        return (Vec::new(), BTreeMap::new());
     };
-    let mut out = Vec::new();
+    let mut stubs = Vec::new();
+    let mut meta_map = BTreeMap::new();
     for item in items.iter().take(MAX_MCP_TOOL_STUBS) {
         let Some(name_raw) = item.get("name").and_then(|v| v.as_str()) else {
             continue;
@@ -379,13 +535,36 @@ fn extract_tool_stubs(server_id: &str, list_result: &serde_json::Value) -> Vec<M
             .and_then(|v| v.as_str())
             .unwrap_or("");
         let description = scrub_bounded_prefix(desc_raw, MAX_MCP_DESC_BYTES);
-        out.push(McpToolStubDto {
+        let schema_json = match item.get("inputSchema") {
+            Some(val) => {
+                let encoded = serde_json::to_string(val).unwrap_or_else(|_| "{}".to_owned());
+                if encoded.len() > MAX_MCP_TOOL_SCHEMA_BYTES {
+                    truncate_utf8_prefix(&encoded, MAX_MCP_TOOL_SCHEMA_BYTES)
+                } else {
+                    encoded
+                }
+            }
+            None => "{}".to_owned(),
+        };
+        let action_risk = infer_tool_action_risk(item);
+        let schema_digest = compute_schema_digest(&schema_json);
+        let tool_fingerprint =
+            compute_tool_fingerprint(server_id, &name, &description, &schema_json, action_risk);
+        stubs.push(McpToolStubDto {
             server_id: server_id.to_owned(),
-            name,
+            name: name.clone(),
             description,
         });
+        meta_map.insert(
+            name,
+            CachedToolMeta {
+                schema_digest,
+                tool_fingerprint,
+                action_risk,
+            },
+        );
     }
-    out
+    (stubs, meta_map)
 }
 
 fn build_server_dto(
@@ -464,11 +643,13 @@ fn probe_single_entry(
                 last_elapsed_ms: Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(0)),
                 last_error: Some(scrub_bounded_prefix(&msg, MAX_MCP_ERROR_BYTES)),
                 stderr_tail: None,
+                binary_sha256_hex: None,
                 tools: Vec::new(),
+                tool_meta: BTreeMap::new(),
             };
         }
     };
-    if spec.expected_sha256.is_none() {
+    let Some(expected_digest) = spec.expected_sha256 else {
         return CachedServerDiag {
             lifecycle: "unpinned".to_owned(),
             tool_count: 0,
@@ -476,9 +657,12 @@ fn probe_single_entry(
             last_elapsed_ms: Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(0)),
             last_error: Some("expected_sha256_hex required for live stdio spawn".to_owned()),
             stderr_tail: None,
+            binary_sha256_hex: None,
             tools: Vec::new(),
+            tool_meta: BTreeMap::new(),
         };
-    }
+    };
+    let sha_hex = digest_to_hex(&expected_digest);
     let mut client = match StdioMcpClient::spawn(&spec, host_env) {
         Ok(c) => c,
         Err(err) => {
@@ -494,7 +678,9 @@ fn probe_single_entry(
                 last_elapsed_ms: Some(u64::try_from(started.elapsed().as_millis()).unwrap_or(0)),
                 last_error: Some(scrub_bounded_prefix(&err.to_string(), MAX_MCP_ERROR_BYTES)),
                 stderr_tail: None,
+                binary_sha256_hex: Some(sha_hex),
                 tools: Vec::new(),
+                tool_meta: BTreeMap::new(),
             };
         }
     };
@@ -507,7 +693,7 @@ fn probe_single_entry(
     let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     match handshake {
         Ok(list_result) => {
-            let tools = extract_tool_stubs(&entry.server_id, &list_result);
+            let (tools, tool_meta) = extract_tools(&entry.server_id, &list_result);
             let tool_count = u32::try_from(tools.len()).unwrap_or(u32::MAX);
             CachedServerDiag {
                 lifecycle: "ok".to_owned(),
@@ -516,7 +702,9 @@ fn probe_single_entry(
                 last_elapsed_ms: Some(elapsed_ms),
                 last_error: None,
                 stderr_tail,
+                binary_sha256_hex: Some(sha_hex),
                 tools,
+                tool_meta,
             }
         }
         Err(err) => CachedServerDiag {
@@ -526,8 +714,44 @@ fn probe_single_entry(
             last_elapsed_ms: Some(elapsed_ms),
             last_error: Some(scrub_bounded_prefix(&err.to_string(), MAX_MCP_ERROR_BYTES)),
             stderr_tail,
+            binary_sha256_hex: Some(sha_hex),
             tools: Vec::new(),
+            tool_meta: BTreeMap::new(),
         },
+    }
+}
+
+fn revoke_drifted_grants(
+    grants: &mut BTreeMap<(String, String, String), StoredSessionGrant>,
+    server_id: &str,
+    diag: &CachedServerDiag,
+) {
+    grants.retain(|(_, sid, tname), grant| {
+        if sid != server_id {
+            return true;
+        }
+        if diag.last_probe_ok != Some(true) {
+            return false;
+        }
+        if diag.binary_sha256_hex.as_deref() != Some(grant.binary_sha256_hex.as_str()) {
+            return false;
+        }
+        match diag.tool_meta.get(tname) {
+            Some(meta) => {
+                meta.schema_digest == grant.schema_digest
+                    && meta.tool_fingerprint == grant.tool_fingerprint
+            }
+            None => false,
+        }
+    });
+}
+
+fn verdict_label(verdict: &PolicyVerdict) -> &'static str {
+    match verdict {
+        PolicyVerdict::Permit => "Permit",
+        PolicyVerdict::RequireApproval { .. } => "RequireApproval",
+        PolicyVerdict::RequireDeclassification { .. } => "RequireDeclassification",
+        PolicyVerdict::Forbid { .. } => "Forbid",
     }
 }
 
@@ -541,6 +765,9 @@ impl DaemonRuntime {
             .lock()
             .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
         guard.servers.retain(|k, _| active.contains(k.as_str()));
+        guard
+            .grants
+            .retain(|(_, sid, _), _| active.contains(sid.as_str()));
         let servers: Vec<McpServerStatusDto> = entries
             .iter()
             .map(|e| build_server_dto(e, guard.servers.get(&e.server_id)))
@@ -598,7 +825,11 @@ impl DaemonRuntime {
                 .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
             let active: BTreeSet<&str> = entries.iter().map(|e| e.server_id.as_str()).collect();
             guard.servers.retain(|k, _| active.contains(k.as_str()));
+            guard
+                .grants
+                .retain(|(_, sid, _), _| active.contains(sid.as_str()));
             for (server_id, diag) in results {
+                revoke_drifted_grants(&mut guard.grants, &server_id, &diag);
                 guard.servers.insert(server_id, diag);
             }
             let servers: Vec<McpServerStatusDto> = entries
@@ -664,6 +895,556 @@ impl DaemonRuntime {
             summary,
             servers,
             tools,
+        })
+    }
+
+    /// Creates or refreshes an explicit per-session grant pinned to binary, schema, and fingerprint.
+    pub fn handle_mcp_grant(&self, req: McpGrantReq) -> Result<McpGrantDto, DaemonError> {
+        if !is_valid_session_id(&req.session_id) {
+            return Err(DaemonError::BadRequest("invalid MCP session_id".to_owned()));
+        }
+        if !is_valid_server_id(&req.server_id) {
+            return Err(DaemonError::BadRequest("invalid MCP server_id".to_owned()));
+        }
+        if !is_valid_tool_name(&req.tool_name) {
+            return Err(DaemonError::BadRequest("invalid MCP tool_name".to_owned()));
+        }
+        let ttl_secs = req.ttl_secs.unwrap_or(DEFAULT_GRANT_TTL_SECS);
+        if ttl_secs == 0 || ttl_secs > MAX_GRANT_TTL_SECS {
+            return Err(DaemonError::BadRequest(format!(
+                "ttl_secs must be in 1..={MAX_GRANT_TTL_SECS}"
+            )));
+        }
+        let entries = load_mcp_entries(&self.config.state_dir)?;
+        let Some(entry) = entries.iter().find(|e| e.server_id == req.server_id) else {
+            return Err(DaemonError::BadRequest(format!(
+                "unknown MCP server '{}'",
+                req.server_id
+            )));
+        };
+        let Some(binary_digest) = entry
+            .expected_sha256_hex
+            .as_deref()
+            .and_then(parse_sha256_hex)
+        else {
+            return Err(DaemonError::Policy(
+                "expected_sha256_hex required to grant MCP tool".to_owned(),
+            ));
+        };
+        let binary_sha256_hex = digest_to_hex(&binary_digest);
+        let now_ns = now_unix_ns();
+        let ttl_ns = i64::try_from(ttl_secs)
+            .unwrap_or(i64::MAX / 1_000_000_000)
+            .saturating_mul(1_000_000_000);
+        let expires_ns = now_ns.saturating_add(ttl_ns);
+
+        let dto = {
+            let mut guard = self
+                .mcp_state
+                .lock()
+                .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
+            prune_expired_grants(&mut guard.grants, now_ns);
+            let Some(server_diag) = guard.servers.get(&req.server_id) else {
+                return Err(DaemonError::BadRequest(
+                    "tool not discovered; run mcp probe first".to_owned(),
+                ));
+            };
+            if server_diag.last_probe_ok != Some(true) {
+                return Err(DaemonError::BadRequest(
+                    "MCP server probe is not healthy; run mcp probe first".to_owned(),
+                ));
+            }
+            if server_diag.binary_sha256_hex.as_deref() != Some(binary_sha256_hex.as_str()) {
+                return Err(DaemonError::Policy(
+                    "MCP binary digest changed since last probe; re-probe required".to_owned(),
+                ));
+            }
+            let Some(meta) = server_diag.tool_meta.get(&req.tool_name) else {
+                return Err(DaemonError::BadRequest(
+                    "tool not discovered; run mcp probe first".to_owned(),
+                ));
+            };
+            let key = (
+                req.session_id.clone(),
+                req.server_id.clone(),
+                req.tool_name.clone(),
+            );
+            if !guard.grants.contains_key(&key) && guard.grants.len() >= MAX_MCP_GRANTS {
+                return Err(DaemonError::BadRequest(format!(
+                    "MCP grant table exceeds {MAX_MCP_GRANTS} entries"
+                )));
+            }
+            let grant = StoredSessionGrant {
+                session_id: req.session_id.clone(),
+                server_id: req.server_id.clone(),
+                tool_name: req.tool_name.clone(),
+                binary_sha256_hex,
+                schema_digest: meta.schema_digest,
+                tool_fingerprint: meta.tool_fingerprint,
+                max_risk: req.max_risk.unwrap_or(meta.action_risk),
+                granted_ns: now_ns,
+                expires_ns,
+            };
+            let dto = grant_to_dto(&grant);
+            guard.grants.insert(key, grant);
+            dto
+        };
+        self.append_worker_audit(
+            "srx-mcp",
+            serde_json::json!({
+                "event": "mcp_grant",
+                "session_id": dto.session_id,
+                "server_id": dto.server_id,
+                "tool_name": dto.tool_name,
+                "max_risk": dto.max_risk as u8,
+                "expires_ns": dto.expires_ns,
+            }),
+        )?;
+        Ok(dto)
+    }
+
+    /// Revokes matching per-session MCP tool grants.
+    pub fn handle_mcp_revoke(&self, req: McpRevokeReq) -> Result<McpRevokeResp, DaemonError> {
+        if !is_valid_session_id(&req.session_id) {
+            return Err(DaemonError::BadRequest("invalid MCP session_id".to_owned()));
+        }
+        if let Some(ref sid) = req.server_id
+            && !is_valid_server_id(sid)
+        {
+            return Err(DaemonError::BadRequest("invalid MCP server_id".to_owned()));
+        }
+        if let Some(ref tname) = req.tool_name
+            && !is_valid_tool_name(tname)
+        {
+            return Err(DaemonError::BadRequest("invalid MCP tool_name".to_owned()));
+        }
+        let (revoked_count, remaining_grants) = {
+            let mut guard = self
+                .mcp_state
+                .lock()
+                .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
+            let before = guard.grants.len();
+            guard.grants.retain(|(sess, srv, tool), _| {
+                if sess != &req.session_id {
+                    return true;
+                }
+                if let Some(ref filter_srv) = req.server_id
+                    && srv != filter_srv
+                {
+                    return true;
+                }
+                if let Some(ref filter_tool) = req.tool_name
+                    && tool != filter_tool
+                {
+                    return true;
+                }
+                false
+            });
+            let after = guard.grants.len();
+            (
+                u32::try_from(before.saturating_sub(after)).unwrap_or(u32::MAX),
+                u32::try_from(after).unwrap_or(u32::MAX),
+            )
+        };
+        self.append_worker_audit(
+            "srx-mcp",
+            serde_json::json!({
+                "event": "mcp_revoke",
+                "session_id": req.session_id,
+                "server_id": req.server_id,
+                "tool_name": req.tool_name,
+                "revoked_count": revoked_count,
+                "remaining_grants": remaining_grants,
+            }),
+        )?;
+        Ok(McpRevokeResp {
+            revoked_count,
+            remaining_grants,
+        })
+    }
+
+    /// Lists active non-expired per-session MCP tool grants in deterministic order.
+    pub fn handle_mcp_grants_list(
+        &self,
+        req: McpGrantsListReq,
+    ) -> Result<McpGrantsListResp, DaemonError> {
+        if let Some(ref sess) = req.session_id
+            && !is_valid_session_id(sess)
+        {
+            return Err(DaemonError::BadRequest("invalid MCP session_id".to_owned()));
+        }
+        if let Some(ref srv) = req.server_id
+            && !is_valid_server_id(srv)
+        {
+            return Err(DaemonError::BadRequest("invalid MCP server_id".to_owned()));
+        }
+        let now_ns = now_unix_ns();
+        let grants = {
+            let mut guard = self
+                .mcp_state
+                .lock()
+                .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
+            prune_expired_grants(&mut guard.grants, now_ns);
+            guard
+                .grants
+                .values()
+                .filter(|g| {
+                    req.session_id.as_deref().is_none_or(|s| g.session_id == s)
+                        && req.server_id.as_deref().is_none_or(|s| g.server_id == s)
+                })
+                .map(grant_to_dto)
+                .collect()
+        };
+        Ok(McpGrantsListResp { grants })
+    }
+
+    /// Invokes one pinned MCP stdio tool after grant, outbound-secret, Cedar, and live anti-rug-pull checks.
+    pub fn handle_mcp_call(
+        &self,
+        req: McpCallReq,
+        plane: SocketPlane,
+    ) -> Result<McpCallResp, DaemonError> {
+        let started = Instant::now();
+        if !is_valid_session_id(&req.session_id) {
+            return Err(DaemonError::BadRequest("invalid MCP session_id".to_owned()));
+        }
+        if !is_valid_server_id(&req.server_id) {
+            return Err(DaemonError::BadRequest("invalid MCP server_id".to_owned()));
+        }
+        if !is_valid_tool_name(&req.tool_name) {
+            return Err(DaemonError::BadRequest("invalid MCP tool_name".to_owned()));
+        }
+        let agent_mode = parse_agent_mode(req.agent_mode.as_deref())?;
+        let args_str = req.arguments_json.as_deref().unwrap_or("{}");
+        if args_str.len() > MAX_MCP_CALL_ARGS_BYTES {
+            return Err(DaemonError::BadRequest(format!(
+                "arguments_json exceeds {MAX_MCP_CALL_ARGS_BYTES} byte cap"
+            )));
+        }
+        let args_val: serde_json::Value = serde_json::from_str(args_str)
+            .map_err(|e| DaemonError::BadRequest(format!("invalid arguments_json: {e}")))?;
+        if !args_val.is_object() {
+            return Err(DaemonError::BadRequest(
+                "arguments_json must be a JSON object".to_owned(),
+            ));
+        }
+        check_json_depth(&args_val, MAX_JSON_NESTING_DEPTH)
+            .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+
+        if let Err(err) = check_outbound_json_secrets(&args_val) {
+            let _ = self.append_worker_audit(
+                "srx-mcp",
+                serde_json::json!({
+                    "event": "mcp_call_denied",
+                    "session_id": req.session_id,
+                    "server_id": req.server_id,
+                    "tool_name": req.tool_name,
+                    "reason": "secret_egress_blocked",
+                }),
+            );
+            return Err(DaemonError::Policy(err.to_string()));
+        }
+
+        let expected_schema_opt = match req.expected_schema_digest_hex.as_deref() {
+            Some(raw) => {
+                let Some(digest) = parse_sha256_hex(raw) else {
+                    return Err(DaemonError::BadRequest(
+                        "expected_schema_digest_hex must be 64 hex characters".to_owned(),
+                    ));
+                };
+                Some(digest)
+            }
+            None => None,
+        };
+
+        let entries = load_mcp_entries(&self.config.state_dir)?;
+        let Some(entry) = entries.iter().find(|e| e.server_id == req.server_id) else {
+            return Err(DaemonError::BadRequest(format!(
+                "unknown MCP server '{}'",
+                req.server_id
+            )));
+        };
+        let spec = entry_to_spec(entry).map_err(DaemonError::Policy)?;
+        let Some(current_binary_digest) = spec.expected_sha256 else {
+            return Err(DaemonError::Policy(
+                "expected_sha256_hex required for live MCP tool call".to_owned(),
+            ));
+        };
+        let current_sha_hex = digest_to_hex(&current_binary_digest);
+        let now_ns = now_unix_ns();
+        let grant_key = (
+            req.session_id.clone(),
+            req.server_id.clone(),
+            req.tool_name.clone(),
+        );
+
+        let (grant, effective_risk) = {
+            let mut guard = self
+                .mcp_state
+                .lock()
+                .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
+            prune_expired_grants(&mut guard.grants, now_ns);
+            let Some(grant) = guard.grants.get(&grant_key).cloned() else {
+                drop(guard);
+                let _ = self.append_worker_audit(
+                    "srx-mcp",
+                    serde_json::json!({
+                        "event": "mcp_call_denied",
+                        "session_id": req.session_id,
+                        "server_id": req.server_id,
+                        "tool_name": req.tool_name,
+                        "reason": "missing_grant",
+                    }),
+                );
+                return Err(DaemonError::Policy(
+                    "explicit session tool grant required".to_owned(),
+                ));
+            };
+            if grant.binary_sha256_hex != current_sha_hex {
+                guard.grants.remove(&grant_key);
+                drop(guard);
+                let _ = self.append_worker_audit(
+                    "srx-mcp",
+                    serde_json::json!({
+                        "event": "mcp_call_denied",
+                        "session_id": req.session_id,
+                        "server_id": req.server_id,
+                        "tool_name": req.tool_name,
+                        "reason": "binary_digest_changed",
+                    }),
+                );
+                return Err(DaemonError::Policy(
+                    "MCP binary digest changed; grant revoked".to_owned(),
+                ));
+            }
+            let Some(meta) = guard
+                .servers
+                .get(&req.server_id)
+                .and_then(|s| s.tool_meta.get(&req.tool_name))
+            else {
+                guard.grants.remove(&grant_key);
+                drop(guard);
+                return Err(DaemonError::Policy(
+                    "cached tool metadata missing; re-probe and re-grant required".to_owned(),
+                ));
+            };
+            if meta.schema_digest != grant.schema_digest
+                || meta.tool_fingerprint != grant.tool_fingerprint
+            {
+                guard.grants.remove(&grant_key);
+                drop(guard);
+                return Err(DaemonError::Policy(
+                    "cached tool fingerprint drifted; grant revoked".to_owned(),
+                ));
+            }
+            if let Some(expected_schema) = expected_schema_opt
+                && expected_schema != grant.schema_digest
+            {
+                return Err(DaemonError::Policy(
+                    "expected_schema_digest_hex does not match granted schema digest".to_owned(),
+                ));
+            }
+            let effective_risk = meta
+                .action_risk
+                .max(req.action_risk.unwrap_or(ActionRisk::ReadOnly));
+            if effective_risk > grant.max_risk {
+                drop(guard);
+                let _ = self.append_worker_audit(
+                    "srx-mcp",
+                    serde_json::json!({
+                        "event": "mcp_call_denied",
+                        "session_id": req.session_id,
+                        "server_id": req.server_id,
+                        "tool_name": req.tool_name,
+                        "reason": "risk_exceeded",
+                    }),
+                );
+                return Err(DaemonError::Policy(
+                    "effective tool risk exceeds granted max_risk".to_owned(),
+                ));
+            }
+            (grant, effective_risk)
+        };
+
+        let session_uuid = derive_session_id(&req.session_id);
+        let effective_human_approved = if plane == SocketPlane::Worker {
+            false
+        } else {
+            req.human_approved
+        };
+        let policy_req = PolicyRequest {
+            principal_type: "Agent".to_owned(),
+            principal_id: bytes_to_hex(&session_uuid.0),
+            action: "CallMcp".to_owned(),
+            resource_type: "Tool".to_owned(),
+            resource_id: format!("{}:{}", req.server_id, req.tool_name),
+            context: PolicyContext {
+                session_id: session_uuid,
+                autonomy_mode: self.axes.autonomy,
+                sandbox_tier: self.axes.sandbox,
+                egress_tier: self.axes.egress,
+                agent_mode,
+                tainted_by_untrusted_read: req.tainted_by_untrusted_read,
+                action_consumes_tainted_input: req.action_consumes_tainted_input,
+                target_is_pinned_llm_provider: false,
+                source_trust_rank: TrustRank::ToolOutput,
+                action_risk: effective_risk,
+                human_approved: effective_human_approved,
+                hardware_biometric_verified: false,
+                voice_confirmed: false,
+                has_verified_tier3_override: false,
+                pinned_allowlist_match: true,
+                room_shared: false,
+                scrubbed_clean: true,
+                surface_kind: SurfaceKind::Cli,
+                peer_role: "Operator".to_owned(),
+                peer_verified: true,
+                peer_revoked: false,
+                target_url_scheme: None,
+                target_url_host: None,
+                target_url_path: None,
+                expected_source_digest: Some(compute_schema_digest(args_str)),
+                declassification: None,
+            },
+        };
+        let decision = self
+            .policy
+            .evaluate(&policy_req, now_ns)
+            .map_err(|e| DaemonError::Policy(e.to_string()))?;
+        if decision.verdict != PolicyVerdict::Permit {
+            let _ = self.append_worker_audit(
+                "srx-mcp",
+                serde_json::json!({
+                    "event": "mcp_call_denied",
+                    "session_id": req.session_id,
+                    "server_id": req.server_id,
+                    "tool_name": req.tool_name,
+                    "verdict": verdict_label(&decision.verdict),
+                    "policies": decision.determining_policy_ids,
+                }),
+            );
+            return Err(DaemonError::Policy(format!(
+                "Cedar denied CallMcp: {:?} ({:?})",
+                decision.verdict, decision.determining_policy_ids
+            )));
+        }
+
+        let host_env: BTreeMap<String, String> = std::env::vars().collect();
+        let mut client = StdioMcpClient::spawn(&spec, &host_env).map_err(|e| {
+            DaemonError::Io(scrub_bounded_prefix(&e.to_string(), MAX_MCP_ERROR_BYTES))
+        })?;
+        if let Err(err) = client.initialize("srxd", env!("CARGO_PKG_VERSION")) {
+            let _ = client.shutdown();
+            return Err(DaemonError::Io(scrub_bounded_prefix(
+                &err.to_string(),
+                MAX_MCP_ERROR_BYTES,
+            )));
+        }
+        let live_list = match client.list_tools() {
+            Ok(v) => v,
+            Err(err) => {
+                let _ = client.shutdown();
+                return Err(DaemonError::Io(scrub_bounded_prefix(
+                    &err.to_string(),
+                    MAX_MCP_ERROR_BYTES,
+                )));
+            }
+        };
+        let (_, live_meta) = extract_tools(&req.server_id, &live_list);
+        let live_ok = live_meta.get(&req.tool_name).is_some_and(|meta| {
+            meta.schema_digest == grant.schema_digest
+                && meta.tool_fingerprint == grant.tool_fingerprint
+        });
+        if !live_ok {
+            let _ = client.shutdown();
+            if let Ok(mut guard) = self.mcp_state.lock() {
+                guard.grants.remove(&grant_key);
+            }
+            let _ = self.append_worker_audit(
+                "srx-mcp",
+                serde_json::json!({
+                    "event": "mcp_rug_pull_blocked",
+                    "session_id": req.session_id,
+                    "server_id": req.server_id,
+                    "tool_name": req.tool_name,
+                }),
+            );
+            return Err(DaemonError::Policy(
+                "tool fingerprint drifted during live call; grant revoked".to_owned(),
+            ));
+        }
+
+        let rpc_res = client.call_tool(&req.tool_name, args_val);
+        let stderr_tail = scrub_bounded_tail(&client.stderr_contents(), MAX_MCP_STDERR_TAIL_BYTES);
+        let _ = client.shutdown();
+        let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+
+        let schema_digest_hex = digest_to_hex(&grant.schema_digest);
+        let tool_fingerprint_hex = digest_to_hex(&grant.tool_fingerprint);
+
+        let (ok, raw_result_json, error_msg) = match rpc_res {
+            Ok(resp) => {
+                if let Some(err) = resp.error {
+                    let msg = format!("{}: {}", err.code, err.message);
+                    (
+                        false,
+                        "{}".to_owned(),
+                        Some(scrub_bounded_prefix(&msg, MAX_MCP_ERROR_BYTES)),
+                    )
+                } else {
+                    let encoded =
+                        serde_json::to_string(&resp.result.unwrap_or(serde_json::Value::Null))
+                            .unwrap_or_else(|_| "null".to_owned());
+                    (true, encoded, None)
+                }
+            }
+            Err(err) => (
+                false,
+                "{}".to_owned(),
+                Some(scrub_bounded_prefix(&err.to_string(), MAX_MCP_ERROR_BYTES)),
+            ),
+        };
+
+        let (clean_json, fresh_redactions) = scrub_mcp_text(&raw_result_json);
+        let marker_redactions = count_redaction_markers(&clean_json);
+        let redacted_secrets = fresh_redactions.saturating_add(marker_redactions);
+        let truncated = clean_json.len() > MAX_MCP_CALL_RESULT_BYTES;
+        let result_json = if truncated {
+            truncate_utf8_prefix(&clean_json, MAX_MCP_CALL_RESULT_BYTES)
+        } else {
+            clean_json
+        };
+
+        self.append_worker_audit(
+            "srx-mcp",
+            serde_json::json!({
+                "event": "mcp_call",
+                "ok": ok,
+                "server_id": req.server_id,
+                "tool_name": req.tool_name,
+                "session_id": req.session_id,
+                "policy_verdict": "Permit",
+                "elapsed_ms": elapsed_ms,
+                "redacted_secrets": redacted_secrets,
+                "truncated": truncated,
+            }),
+        )?;
+
+        Ok(McpCallResp {
+            ok,
+            server_id: req.server_id,
+            tool_name: req.tool_name,
+            session_id: req.session_id,
+            schema_digest_hex,
+            tool_fingerprint_hex,
+            trust_rank: TrustRank::ToolOutput,
+            policy_verdict: "Permit".to_owned(),
+            result_json,
+            truncated,
+            redacted_secrets,
+            elapsed_ms,
+            error: error_msg,
+            stderr_tail,
         })
     }
 }

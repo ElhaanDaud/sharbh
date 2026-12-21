@@ -719,6 +719,33 @@ mod unix_e2e_tests {
         assert_eq!(mcp_op_probe_json["ok"], true);
         assert_eq!(mcp_op_probe_json["probed_count"], 0);
 
+        let (mcp_grants_head, mcp_grants_body) =
+            http_get(port, "/api/v1/mcp/grants", Some(root_token)).await;
+        assert!(
+            mcp_grants_head.starts_with("HTTP/1.1 200 OK"),
+            "op mcp grants={mcp_grants_head} {mcp_grants_body}"
+        );
+        let mcp_grants_json: serde_json::Value =
+            serde_json::from_str(&mcp_grants_body).unwrap_or_default();
+        assert_eq!(
+            mcp_grants_json["grants"]
+                .as_array()
+                .map(|a| a.len())
+                .unwrap_or(99),
+            0
+        );
+        for blocked_path in [
+            "/api/v1/mcp/grant",
+            "/api/v1/mcp/revoke",
+            "/api/v1/mcp/call",
+        ] {
+            let (kiosk_head, _) = http_post(port, blocked_path, tv_token, "{}").await;
+            assert!(
+                kiosk_head.starts_with("HTTP/1.1 403"),
+                "expected kiosk {blocked_path} 403, got {kiosk_head}"
+            );
+        }
+
         // 10. Cleanly terminate PTY session.
         let kill_req = format!(r#"{{"session_id":"{session_id}"}}"#);
         let (kill_head, kill_body) =
