@@ -235,7 +235,7 @@ sources:
     license: "Open-source, Apache-2.0"
     dossier_path: dossiers/aider-desk/README.md
     local_checkout: null
-    upstream_repo: hotovo/aider-desk
+    upstream_repo: magiksoft/aider-desk
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
@@ -367,7 +367,7 @@ sources:
     license: Mixed — ASD-STE100 Issue 9 text/dictionary copyrighted by ASD (EU Trademark 017966390); Vale MIT (Go); ste_checker Bl...
     dossier_path: dossiers/asd-ste100-linters/README.md
     local_checkout: null
-    upstream_repo: errata-ai/vale
+    upstream_repo: vale-cli/vale
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
@@ -764,7 +764,7 @@ sources:
     dossier_path: dossiers/canario/README.md
     local_checkout: null
     upstream_repo: raphamorim/rio
-    poll_tier: tier2-supersede
+    poll_tier: none
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -880,7 +880,7 @@ sources:
     name: CI Agent Runners and Event-Driven Cloud Actions
     track: "Section 12. CI/CD, Build, Monorepo, and Release Automation (Domain D)"
     verdict: Interop
-    license: Official vendor Actions and AWS sample code (exact licenses unverified in harvest metadata)
+    license: "Mixed — anthropics/claude-code-action MIT (verified), community runners MIT / Apache-2.0, other official vendor Actio..."
     dossier_path: dossiers/ci-agent-runners/README.md
     local_checkout: null
     upstream_repo: anthropics/claude-code-action
@@ -1087,7 +1087,7 @@ sources:
     license: "Open-source, Apache-2.0"
     dossier_path: dossiers/codebuff/README.md
     local_checkout: null
-    upstream_repo: CodebuffAI/codebuff
+    upstream_repo: CodebuffAI/freebuff
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
@@ -2188,7 +2188,7 @@ sources:
     name: Zhipu GLM-5 Harnesses (zai-org/GLM-5)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
     verdict: Interop
-    license: Model weights MIT (zai-org/GLM-5; verify SPDX per later release checkpoint such as GLM-5.2/5.3); hosted Z.ai API Comm...
+    license: GitHub repository (zai-org/GLM-5) Apache-2.0; Hugging Face model weights MIT (verify SPDX per later release checkpoin...
     dossier_path: dossiers/glm-5/README.md
     local_checkout: null
     upstream_repo: zai-org/GLM-5
@@ -3056,7 +3056,7 @@ sources:
     dossier_path: dossiers/macos-seatbelt/README.md
     local_checkout: null
     upstream_repo: apple/containerization
-    poll_tier: tier4-interop
+    poll_tier: none
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -3331,7 +3331,7 @@ sources:
     license: "Open-source, Apache-2.0 (both avante.nvim and codecompanion.nvim)"
     dossier_path: dossiers/neovim-ai/README.md
     local_checkout: null
-    upstream_repo: yetone/avante.nvim
+    upstream_repo: avante-corp/avante.nvim
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
@@ -4108,10 +4108,10 @@ sources:
     name: Prisma
     track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
     verdict: Interop
-    license: Core ORM (prisma/prisma) Apache-2.0; archived local MCP (prisma/mcp) unmaintained; official remote MCP (https://mcp.p...
+    license: "Core ORM (prisma/orm, formerly prisma/prisma) Apache-2.0; archived local MCP (prisma/mcp) unmaintained; official remo..."
     dossier_path: dossiers/prisma/README.md
     local_checkout: null
-    upstream_repo: prisma/prisma
+    upstream_repo: prisma/orm
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -4576,7 +4576,7 @@ sources:
     name: Smithery
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
     verdict: Disqualified
-    license: Companion CLI (arcadeai-labs/smithery-cli) AGPL-3.0; directory backend proprietary/unverified; managed execution prox...
+    license: "Companion CLI (arcadeai-labs/smithery-cli, HTTP 404 / removed as of 2026-12-21) AGPL-3.0; directory backend proprieta..."
     dossier_path: dossiers/smithery/README.md
     local_checkout: null
     upstream_repo: arcadeai-labs/smithery-cli
@@ -4684,7 +4684,7 @@ sources:
     name: Storybook @storybook/addon-mcp
     track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
     verdict: Interop
-    license: "Open-source, MIT (@storybook/addon-mcp, @storybook/mcp, storybookjs/mcp, storybookjs/storybook)"
+    license: "Open-source, MIT (@storybook/addon-mcp, @storybook/mcp, storybookjs/mcp now ARCHIVED on GitHub, storybookjs/storybook..."
     dossier_path: dossiers/storybook-mcp/README.md
     local_checkout: null
     upstream_repo: storybookjs/mcp
@@ -4724,7 +4724,7 @@ sources:
     dossier_path: dossiers/sublime-text/README.md
     local_checkout: null
     upstream_repo: sublimelsp/LSP
-    poll_tier: tier2-supersede
+    poll_tier: none
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -149790,7 +149790,7 @@ items:
     title: Permissive MIT license and local-first HTTP MCP endpoint (localhost:6006/mcp) with macO...
     summary: Permissive MIT license and local-first HTTP MCP endpoint (localhost:6006/mcp) with macOS/Linux parity.
     origin: dossier
-    origin_ref: dossiers/storybook-mcp/README.md#L182
+    origin_ref: dossiers/storybook-mcp/README.md#L183
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -149810,7 +149810,7 @@ items:
     title: "Uses Vite's real module graph to target impacted stories and run Vitest + a11y checks."
     summary: "Uses Vite's real module graph to target impacted stories and run Vitest + a11y checks."
     origin: dossier
-    origin_ref: dossiers/storybook-mcp/README.md#L183
+    origin_ref: dossiers/storybook-mcp/README.md#L184
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -149830,7 +149830,7 @@ items:
     title: Compact component manifests cut prompt token waste sharply.
     summary: Compact component manifests cut prompt token waste sharply.
     origin: dossier
-    origin_ref: dossiers/storybook-mcp/README.md#L184
+    origin_ref: dossiers/storybook-mcp/README.md#L185
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -267450,7 +267450,7 @@ items:
     title: Never spawn unmanaged background dev servers outside the Resource Lease Broker.
     summary: Never spawn unmanaged background dev servers outside the Resource Lease Broker.
     origin: dossier
-    origin_ref: dossiers/storybook-mcp/README.md#L196
+    origin_ref: dossiers/storybook-mcp/README.md#L197
     sharbh_owner: srxd
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -267470,7 +267470,7 @@ items:
     title: "Never embed Node.js, Vite, or headless Chromium inside Sharbh's core MIT binary."
     summary: "Never embed Node.js, Vite, or headless Chromium inside Sharbh's core MIT binary."
     origin: dossier
-    origin_ref: dossiers/storybook-mcp/README.md#L194
+    origin_ref: dossiers/storybook-mcp/README.md#L195
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -267490,7 +267490,7 @@ items:
     title: "Never treat a transient dev-server graph as the repo's system of record."
     summary: "Never treat a transient dev-server graph as the repo's system of record."
     origin: dossier
-    origin_ref: dossiers/storybook-mcp/README.md#L195
+    origin_ref: dossiers/storybook-mcp/README.md#L196
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval

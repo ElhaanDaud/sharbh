@@ -37,10 +37,10 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 | Verdict `Interop` | 158 |
 | Verdict `Disqualified` | 47 |
 | Poll tier `tier1-submodule` | 3 |
-| Poll tier `tier2-supersede` | 161 |
+| Poll tier `tier2-supersede` | 159 |
 | Poll tier `tier3-foundation` | 54 |
-| Poll tier `tier4-interop` | 145 |
-| Poll tier `none` | 97 |
+| Poll tier `tier4-interop` | 144 |
+| Poll tier `none` | 100 |
 
 ### 1.2 Tracked Items by Kind and Status
 
@@ -182,12 +182,6 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-BERNSTEIN-015` | `feature` | [bernstein](../dossiers/bernstein/README.md) | Signed agent cards (Ed25519 / EdDSA detached JWS) | `dossier` | `cargo xtask track approve FEAT-BERNSTEIN-015` |
 | `FEAT-BERNSTEIN-016` | `feature` | [bernstein](../dossiers/bernstein/README.md) | Python & blind-oracle gap | `dossier` | `cargo xtask track approve FEAT-BERNSTEIN-016` |
 | `FEAT-BERNSTEIN-017` | `feature` | [bernstein](../dossiers/bernstein/README.md) | Proves deterministic scheduling costs zero coordinator LLM tokens (1,224 stars, Apache-... | `dossier` | `cargo xtask track approve FEAT-BERNSTEIN-017` |
-| `FEAT-CANARIO-018` | `feature` | [canario](../dossiers/canario/README.md) | Confirm-gated deep links | `dossier` | `cargo xtask track approve FEAT-CANARIO-018` |
-| `FEAT-CANARIO-019` | `feature` | [canario](../dossiers/canario/README.md) | Punycode URL safety | `dossier` | `cargo xtask track approve FEAT-CANARIO-019` |
-| `FEAT-CANARIO-020` | `feature` | [canario](../dossiers/canario/README.md) | Picture-in-Picture (PiP) panes | `dossier` | `cargo xtask track approve FEAT-CANARIO-020` |
-| `FEAT-CANARIO-021` | `feature` | [canario](../dossiers/canario/README.md) | Inherited Rio launch flags | `dossier` | `cargo xtask track approve FEAT-CANARIO-021` |
-| `FEAT-CANARIO-022` | `feature` | [canario](../dossiers/canario/README.md) | Zero-telemetry posture | `dossier` | `cargo xtask track approve FEAT-CANARIO-022` |
-| `FEAT-CANARIO-023` | `feature` | [canario](../dossiers/canario/README.md) | Pure-Rust srx-pty upgrade | `dossier` | `cargo xtask track approve FEAT-CANARIO-023` |
 | `FEAT-CANVAS-IDES-005` | `feature` | [canvas-ides](../dossiers/canvas-ides/README.md) | Infinite 2D viewport | `dossier` | `cargo xtask track approve FEAT-CANVAS-IDES-005` |
 | `FEAT-CANVAS-IDES-006` | `feature` | [canvas-ides](../dossiers/canvas-ides/README.md) | Native GPU tile host | `dossier` | `cargo xtask track approve FEAT-CANVAS-IDES-006` |
 | `FEAT-CANVAS-IDES-007` | `feature` | [canvas-ides](../dossiers/canvas-ides/README.md) | Tauri hybrid IPC | `dossier` | `cargo xtask track approve FEAT-CANVAS-IDES-007` |
@@ -877,13 +871,6 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-SCULPTOR-019` | `feature` | [sculptor](../dossiers/sculptor/README.md) | Uses structured harness streams (Claude Code, Pi) for clean context meters, plan views,... | `dossier` | `cargo xtask track approve FEAT-SCULPTOR-019` |
 | `FEAT-SCULPTOR-020` | `feature` | [sculptor](../dossiers/sculptor/README.md) | Ships Pairing Mode for quick handoffs into external IDEs. | `dossier` | `cargo xtask track approve FEAT-SCULPTOR-020` |
 | `FEAT-SERENA-009` | `feature` | [serena](../dossiers/serena/README.md) | Profile-scoped MCP server | `dossier` | `cargo xtask track approve FEAT-SERENA-009` |
-| `FEAT-SUBLIME-TEXT-014` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Native GPU text rendering | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-014` |
-| `FEAT-SUBLIME-TEXT-015` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Hot-exit session snapshots | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-015` |
-| `FEAT-SUBLIME-TEXT-016` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Embedded Python 3.8 plugin host | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-016` |
-| `FEAT-SUBLIME-TEXT-017` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Terminal launcher (subl) | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-017` |
-| `FEAT-SUBLIME-TEXT-018` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Companion Git client split | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-018` |
-| `FEAT-SUBLIME-TEXT-019` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Desktop-only architecture | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-019` |
-| `FEAT-SUBLIME-TEXT-020` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Sets the native GPU speed bar (<100 ms startup, 30-80 MB RAM, fast multi-cursor editing). | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-020` |
 | `FEAT-SUPERPLANE-008` | `feature` | [superplane](../dossiers/superplane/README.md) | Task intake and scoring | `dossier` | `cargo xtask track approve FEAT-SUPERPLANE-008` |
 | `FEAT-SUPERPLANE-009` | `feature` | [superplane](../dossiers/superplane/README.md) | Isolated Docker agent runners | `dossier` | `cargo xtask track approve FEAT-SUPERPLANE-009` |
 | `FEAT-SUPERPLANE-010` | `feature` | [superplane](../dossiers/superplane/README.md) | Automated CI feedback loops | `dossier` | `cargo xtask track approve FEAT-SUPERPLANE-010` |
@@ -1201,7 +1188,6 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-SCULPTOR-009` | `pain-point` | [sculptor](../dossiers/sculptor/README.md) | Optional Docker dependency for process isolation where native OS sandboxes suffice. | `dossier` | `cargo xtask track approve PAIN-SCULPTOR-009` |
 | `PAIN-SCULPTOR-010` | `pain-point` | [sculptor](../dossiers/sculptor/README.md) | Desktop-only reach omitting Windows, SSH TUI, Web, Mobile, Tablet, and TV. | `dossier` | `cargo xtask track approve PAIN-SCULPTOR-010` |
 | `PAIN-SCULPTOR-011` | `pain-point` | [sculptor](../dossiers/sculptor/README.md) | Clean-room boundary | `dossier` | `cargo xtask track approve PAIN-SCULPTOR-011` |
-| `PAIN-SUBLIME-TEXT-014` | `pain-point` | [sublime-text](../dossiers/sublime-text/README.md) | Never restrict fast native editing to desktop GUI only without TUI or remote attach. | `dossier` | `cargo xtask track approve PAIN-SUBLIME-TEXT-014` |
 | `PAIN-SUPERPLANE-008` | `pain-point` | [superplane](../dossiers/superplane/README.md) | Server-first detachment | `dossier` | `cargo xtask track approve PAIN-SUPERPLANE-008` |
 | `PAIN-SUPERPLANE-009` | `pain-point` | [superplane](../dossiers/superplane/README.md) | Missing local Cedar and blind holdouts | `dossier` | `cargo xtask track approve PAIN-SUPERPLANE-009` |
 | `PAIN-SUPERPLANE-010` | `pain-point` | [superplane](../dossiers/superplane/README.md) | Docker runner overhead | `dossier` | `cargo xtask track approve PAIN-SUPERPLANE-010` |
@@ -2271,13 +2257,6 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-LEAN-4-024` | `feature` | [lean-4](../dossiers/lean-4/README.md) | No direct Rust code proofs | `dossier` | `cargo xtask track approve FEAT-LEAN-4-024` |
 | `FEAT-LEAN-4-025` | `feature` | [lean-4](../dossiers/lean-4/README.md) | Small audited TCB kernel stops LLM proof hallucinations with mathematical soundness und... | `dossier` | `cargo xtask track approve FEAT-LEAN-4-025` |
 | `FEAT-LEAN-4-026` | `feature` | [lean-4](../dossiers/lean-4/README.md) | Pantograph gives agents clean structured proof-state branching and backtracking without... | `dossier` | `cargo xtask track approve FEAT-LEAN-4-026` |
-| `FEAT-MACOS-SEATBELT-011` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Path-scoped filesystem rules | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-011` |
-| `FEAT-MACOS-SEATBELT-012` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Socket egress rule | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-012` |
-| `FEAT-MACOS-SEATBELT-013` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Known Mach/XPC indirect egress gap | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-013` |
-| `FEAT-MACOS-SEATBELT-014` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Deprecation status | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-014` |
-| `FEAT-MACOS-SEATBELT-015` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Companion apple/containerization (v1.0.0+) | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-015` |
-| `FEAT-MACOS-SEATBELT-016` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | No env-var scrubbing built in | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-016` |
-| `FEAT-MACOS-SEATBELT-017` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | srx doctor upgrade probe | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-017` |
 | `FEAT-MEM0-013` | `feature` | [mem0](../dossiers/mem0/README.md) | 2026 Temporal Reasoning | `dossier` | `cargo xtask track approve FEAT-MEM0-013` |
 | `FEAT-MEM0-014` | `feature` | [mem0](../dossiers/mem0/README.md) | LLM turn reconciliation | `dossier` | `cargo xtask track approve FEAT-MEM0-014` |
 | `FEAT-MEM0-015` | `feature` | [mem0](../dossiers/mem0/README.md) | OSS initialization API | `dossier` | `cargo xtask track approve FEAT-MEM0-015` |
@@ -3275,6 +3254,12 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-BUILDER-IO-022` | `feature` | [builder-io](../dossiers/builder-io/README.md) | Reuses existing repository components and design tokens instead of emitting throwaway s... | `dossier` | `cargo xtask track approve FEAT-BUILDER-IO-022` |
 | `FEAT-BUTTERCUP-015` | `feature` | [buttercup](../dossiers/buttercup/README.md) | Showed at DARPA AIxCC finals (28 vulnerabilities across 20 CWEs) that pairing tree-sitt... | `dossier` | `cargo xtask track approve FEAT-BUTTERCUP-015` |
 | `FEAT-CAI-015` | `feature` | [cai](../dossiers/cai/README.md) | Showed compact multi-provider CLI ergonomics and structured workspace audit logging for... | `dossier` | `cargo xtask track approve FEAT-CAI-015` |
+| `FEAT-CANARIO-018` | `feature` | [canario](../dossiers/canario/README.md) | Confirm-gated deep links | `dossier` | `cargo xtask track approve FEAT-CANARIO-018` |
+| `FEAT-CANARIO-019` | `feature` | [canario](../dossiers/canario/README.md) | Punycode URL safety | `dossier` | `cargo xtask track approve FEAT-CANARIO-019` |
+| `FEAT-CANARIO-020` | `feature` | [canario](../dossiers/canario/README.md) | Picture-in-Picture (PiP) panes | `dossier` | `cargo xtask track approve FEAT-CANARIO-020` |
+| `FEAT-CANARIO-021` | `feature` | [canario](../dossiers/canario/README.md) | Inherited Rio launch flags | `dossier` | `cargo xtask track approve FEAT-CANARIO-021` |
+| `FEAT-CANARIO-022` | `feature` | [canario](../dossiers/canario/README.md) | Zero-telemetry posture | `dossier` | `cargo xtask track approve FEAT-CANARIO-022` |
+| `FEAT-CANARIO-023` | `feature` | [canario](../dossiers/canario/README.md) | Pure-Rust srx-pty upgrade | `dossier` | `cargo xtask track approve FEAT-CANARIO-023` |
 | `FEAT-CLAUDE-CODE-WEB-011` | `feature` | [claude-code-web](../dossiers/claude-code-web/README.md) | Refspec-validated push gate | `dossier` | `cargo xtask track approve FEAT-CLAUDE-CODE-WEB-011` |
 | `FEAT-CLAUDE-CODE-WEB-012` | `feature` | [claude-code-web](../dossiers/claude-code-web/README.md) | Local-to-cloud --cloud handoff | `dossier` | `cargo xtask track approve FEAT-CLAUDE-CODE-WEB-012` |
 | `FEAT-CLAUDE-CODE-WEB-013` | `feature` | [claude-code-web](../dossiers/claude-code-web/README.md) | Cloud-to-local --teleport resume | `dossier` | `cargo xtask track approve FEAT-CLAUDE-CODE-WEB-013` |
@@ -3498,6 +3483,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-LM-STUDIO-016` | `feature` | [lm-studio](../dossiers/lm-studio/README.md) | Proprietary terms | `dossier` | `cargo xtask track approve FEAT-LM-STUDIO-016` |
 | `FEAT-LM-STUDIO-017` | `feature` | [lm-studio](../dossiers/lm-studio/README.md) | Unmanaged VRAM risk | `dossier` | `cargo xtask track approve FEAT-LM-STUDIO-017` |
 | `FEAT-LM-STUDIO-018` | `feature` | [lm-studio](../dossiers/lm-studio/README.md) | Headless llmster daemon and lms CLI enable scripted boot-time serving without the Elect... | `dossier` | `cargo xtask track approve FEAT-LM-STUDIO-018` |
+| `FEAT-MACOS-SEATBELT-011` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Path-scoped filesystem rules | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-011` |
+| `FEAT-MACOS-SEATBELT-012` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Socket egress rule | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-012` |
+| `FEAT-MACOS-SEATBELT-013` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Known Mach/XPC indirect egress gap | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-013` |
+| `FEAT-MACOS-SEATBELT-014` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Deprecation status | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-014` |
+| `FEAT-MACOS-SEATBELT-015` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | Companion apple/containerization (v1.0.0+) | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-015` |
+| `FEAT-MACOS-SEATBELT-016` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | No env-var scrubbing built in | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-016` |
+| `FEAT-MACOS-SEATBELT-017` | `feature` | [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | srx doctor upgrade probe | `dossier` | `cargo xtask track approve FEAT-MACOS-SEATBELT-017` |
 | `FEAT-METAGPT-CHATDEV-015` | `feature` | [metagpt-chatdev](../dossiers/metagpt-chatdev/README.md) | Dynamic workflow shift (AFlow / MGX) | `dossier` | `cargo xtask track approve FEAT-METAGPT-CHATDEV-015` |
 | `FEAT-MISTRAL-RS-013` | `feature` | [mistral-rs](../dossiers/mistral-rs/README.md) | Anthropic and OpenAI API parity | `dossier` | `cargo xtask track approve FEAT-MISTRAL-RS-013` |
 | `FEAT-MISTRAL-RS-014` | `feature` | [mistral-rs](../dossiers/mistral-rs/README.md) | Metal PagedAttention default (v0.9.5) | `dossier` | `cargo xtask track approve FEAT-MISTRAL-RS-014` |
@@ -3572,6 +3564,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-SONARQUBE-015` | `feature` | [sonarqube](../dossiers/sonarqube/README.md) | Dual license split | `dossier` | `cargo xtask track approve FEAT-SONARQUBE-015` |
 | `FEAT-SONARQUBE-016` | `feature` | [sonarqube](../dossiers/sonarqube/README.md) | Exclusion-glob blind spot | `dossier` | `cargo xtask track approve FEAT-SONARQUBE-016` |
 | `FEAT-SONARQUBE-017` | `feature` | [sonarqube](../dossiers/sonarqube/README.md) | Unified quality gates across CLI, CI, and IDE create one shared release contract for te... | `dossier` | `cargo xtask track approve FEAT-SONARQUBE-017` |
+| `FEAT-SUBLIME-TEXT-014` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Native GPU text rendering | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-014` |
+| `FEAT-SUBLIME-TEXT-015` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Hot-exit session snapshots | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-015` |
+| `FEAT-SUBLIME-TEXT-016` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Embedded Python 3.8 plugin host | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-016` |
+| `FEAT-SUBLIME-TEXT-017` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Terminal launcher (subl) | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-017` |
+| `FEAT-SUBLIME-TEXT-018` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Companion Git client split | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-018` |
+| `FEAT-SUBLIME-TEXT-019` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Desktop-only architecture | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-019` |
+| `FEAT-SUBLIME-TEXT-020` | `feature` | [sublime-text](../dossiers/sublime-text/README.md) | Sets the native GPU speed bar (<100 ms startup, 30-80 MB RAM, fast multi-cursor editing). | `dossier` | `cargo xtask track approve FEAT-SUBLIME-TEXT-020` |
 | `FEAT-TRAE-013` | `feature` | [trae](../dossiers/trae/README.md) | Dual IDE and SOLO mode switching | `dossier` | `cargo xtask track approve FEAT-TRAE-013` |
 | `FEAT-TRAE-014` | `feature` | [trae](../dossiers/trae/README.md) | Tiered concurrent cloud caps | `dossier` | `cargo xtask track approve FEAT-TRAE-014` |
 | `FEAT-TRAE-015` | `feature` | [trae](../dossiers/trae/README.md) | Multi-provider closed routing | `dossier` | `cargo xtask track approve FEAT-TRAE-015` |
@@ -3652,6 +3651,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-SOCKET-DEV-013` | `pain-point` | [socket-dev](../dossiers/socket-dev/README.md) | Never bury policy denials behind noisy multi-screen logs or silent bypass flags. | `dossier` | `cargo xtask track approve PAIN-SOCKET-DEV-013` |
 | `PAIN-SONARQUBE-010` | `pain-point` | [sonarqube](../dossiers/sonarqube/README.md) | Never incorporate LGPL-3.0 SonarQube code or proprietary commercial analyzers into MIT ... | `dossier` | `cargo xtask track approve PAIN-SONARQUBE-010` |
 | `PAIN-SONARQUBE-011` | `pain-point` | [sonarqube](../dossiers/sonarqube/README.md) | Never let file exclusion globs produce a clean verdict without explicit CoverageGap att... | `dossier` | `cargo xtask track approve PAIN-SONARQUBE-011` |
+| `PAIN-SUBLIME-TEXT-014` | `pain-point` | [sublime-text](../dossiers/sublime-text/README.md) | Never restrict fast native editing to desktop GUI only without TUI or remote attach. | `dossier` | `cargo xtask track approve PAIN-SUBLIME-TEXT-014` |
 | `PAIN-TRUFFLEHOG-010` | `pain-point` | [trufflehog](../dossiers/trufflehog/README.md) | Never sends candidate secrets over the internet for automatic live verification under A... | `dossier` | `cargo xtask track approve PAIN-TRUFFLEHOG-010` |
 | `PAIN-TRUFFLEHOG-011` | `pain-point` | [trufflehog](../dossiers/trufflehog/README.md) | Never grants an ADE daemon org-wide Slack, Jira, or S3 tokens to scan source trees. | `dossier` | `cargo xtask track approve PAIN-TRUFFLEHOG-011` |
 | `PAIN-ZED-DELTA-015` | `pain-point` | [zed-delta](../dossiers/zed-delta/README.md) | Never depend on proprietary binaries, closed cloud backends, or unverified open-sourcin... | `dossier` | `cargo xtask track approve PAIN-ZED-DELTA-015` |
@@ -18147,7 +18147,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [agtx](../dossiers/agtx/README.md) | `Foundation` | [fynnfluegge/agtx](https://github.com/fynnfluegge/agtx) | `tier3-foundation` | 22 | 14 | 0 | 15 | 16 |
 | [ai-design-tools](../dossiers/ai-design-tools/README.md) | `Supersede` | [opencoworkai/open-codesign](https://github.com/opencoworkai/open-codesign) | `tier2-supersede` | 4 | 8 | 0 | 0 | 12 |
 | [aider](../dossiers/aider/README.md) | `Supersede` | [Aider-AI/aider](https://github.com/Aider-AI/aider) | `tier2-supersede` | 28 | 14 | 5 | 3 | 38 |
-| [aider-desk](../dossiers/aider-desk/README.md) | `Supersede` | [hotovo/aider-desk](https://github.com/hotovo/aider-desk) | `tier2-supersede` | 12 | 6 | 0 | 4 | 14 |
+| [aider-desk](../dossiers/aider-desk/README.md) | `Supersede` | [magiksoft/aider-desk](https://github.com/magiksoft/aider-desk) | `tier2-supersede` | 12 | 6 | 0 | 4 | 14 |
 | [aikido-security](../dossiers/aikido-security/README.md) | `Supersede` | — | `none` | 17 | 13 | 0 | 12 | 18 |
 | [alacritty](../dossiers/alacritty/README.md) | `Foundation` | [alacritty/alacritty](https://github.com/alacritty/alacritty) | `tier3-foundation` | 22 | 14 | 5 | 3 | 28 |
 | [amp](../dossiers/amp/README.md) | `Interop` | — | `none` | 18 | 10 | 0 | 6 | 10 |
@@ -18158,7 +18158,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [argo-workflows-tekton](../dossiers/argo-workflows-tekton/README.md) | `Interop` | [argoproj/argo-workflows](https://github.com/argoproj/argo-workflows) | `tier4-interop` | 26 | 16 | 0 | 30 | 8 |
 | [arize-phoenix](../dossiers/arize-phoenix/README.md) | `Interop` | [Arize-ai/phoenix](https://github.com/Arize-ai/phoenix) | `tier4-interop` | 28 | 14 | 0 | 12 | 13 |
 | [artiphishell](../dossiers/artiphishell/README.md) | `Supersede` | [shellphish/artiphishell](https://github.com/shellphish/artiphishell) | `tier2-supersede` | 16 | 15 | 0 | 3 | 27 |
-| [asd-ste100-linters](../dossiers/asd-ste100-linters/README.md) | `Supersede` | [errata-ai/vale](https://github.com/errata-ai/vale) | `tier2-supersede` | 21 | 10 | 0 | 8 | 23 |
+| [asd-ste100-linters](../dossiers/asd-ste100-linters/README.md) | `Supersede` | [vale-cli/vale](https://github.com/vale-cli/vale) | `tier2-supersede` | 21 | 10 | 0 | 8 | 23 |
 | [ast-grep-core](../dossiers/ast-grep-core/README.md) | `Foundation` | [ast-grep/ast-grep](https://github.com/ast-grep/ast-grep) | `tier3-foundation` | 18 | 7 | 3 | 6 | 14 |
 | [async-nats](../dossiers/async-nats/README.md) | `Foundation` | — | `none` | 11 | 12 | 0 | 0 | 23 |
 | [async-openai](../dossiers/async-openai/README.md) | `Disqualified` | [64bit/async-openai](https://github.com/64bit/async-openai) | `none` | 15 | 9 | 0 | 0 | 23 |
@@ -18191,7 +18191,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [buildkite](../dossiers/buildkite/README.md) | `Interop` | [buildkite/agent](https://github.com/buildkite/agent) | `tier4-interop` | 21 | 12 | 0 | 10 | 12 |
 | [buttercup](../dossiers/buttercup/README.md) | `Disqualified` | [trailofbits/buttercup](https://github.com/trailofbits/buttercup) | `none` | 15 | 11 | 0 | 1 | 25 |
 | [cai](../dossiers/cai/README.md) | `Disqualified` | [aliasrobotics/cai](https://github.com/aliasrobotics/cai) | `none` | 15 | 12 | 0 | 1 | 26 |
-| [canario](../dossiers/canario/README.md) | `Supersede` | [raphamorim/rio](https://github.com/raphamorim/rio) | `tier2-supersede` | 23 | 14 | 0 | 6 | 31 |
+| [canario](../dossiers/canario/README.md) | `Supersede` | [raphamorim/rio](https://github.com/raphamorim/rio) | `none` | 23 | 14 | 0 | 6 | 31 |
 | [candle](../dossiers/candle/README.md) | `Foundation` | [huggingface/candle](https://github.com/huggingface/candle) | `tier3-foundation` | 18 | 14 | 0 | 0 | 32 |
 | [canvas-ides](../dossiers/canvas-ides/README.md) | `Supersede` | [0-ai-ug/cate](https://github.com/0-ai-ug/cate) | `tier2-supersede` | 10 | 9 | 0 | 6 | 13 |
 | [cargo-nextest](../dossiers/cargo-nextest/README.md) | `Interop` | [nextest-rs/nextest](https://github.com/nextest-rs/nextest) | `tier4-interop` | 25 | 15 | 3 | 26 | 6 |
@@ -18218,7 +18218,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [cloudflare-os](../dossiers/cloudflare-os/README.md) | `Interop` | [cloudflare/cloudflare-os](https://github.com/cloudflare/cloudflare-os) | `tier4-interop` | 17 | 8 | 0 | 11 | 6 |
 | [cmux](../dossiers/cmux/README.md) | `Supersede` | [manaflow-ai/cmux](https://github.com/manaflow-ai/cmux) | `tier2-supersede` | 23 | 21 | 5 | 0 | 45 |
 | [code2prompt](../dossiers/code2prompt/README.md) | `Supersede` | [mufeedvh/code2prompt](https://github.com/mufeedvh/code2prompt) | `tier2-supersede` | 19 | 14 | 0 | 0 | 32 |
-| [codebuff](../dossiers/codebuff/README.md) | `Supersede` | [CodebuffAI/codebuff](https://github.com/CodebuffAI/codebuff) | `tier2-supersede` | 5 | 6 | 0 | 0 | 11 |
+| [codebuff](../dossiers/codebuff/README.md) | `Supersede` | [CodebuffAI/freebuff](https://github.com/CodebuffAI/freebuff) | `tier2-supersede` | 5 | 6 | 0 | 0 | 11 |
 | [codenomad](../dossiers/codenomad/README.md) | `Supersede` | [NeuralNomadsAI/CodeNomad](https://github.com/NeuralNomadsAI/CodeNomad) | `tier2-supersede` | 20 | 12 | 0 | 14 | 17 |
 | [codeql](../dossiers/codeql/README.md) | `Disqualified` | [github/codeql](https://github.com/github/codeql) | `none` | 15 | 13 | 0 | 0 | 28 |
 | [coder](../dossiers/coder/README.md) | `Interop` | [coder/coder](https://github.com/coder/coder) | `tier4-interop` | 23 | 13 | 0 | 20 | 6 |
@@ -18382,7 +18382,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [loro-automerge-yrs](../dossiers/loro-automerge-yrs/README.md) | `Foundation` | [loro-dev/loro](https://github.com/loro-dev/loro) | `tier3-foundation` | 17 | 15 | 0 | 4 | 28 |
 | [lsif-stack-graphs](../dossiers/lsif-stack-graphs/README.md) | `Disqualified` | [github/stack-graphs](https://github.com/github/stack-graphs) | `none` | 13 | 14 | 0 | 0 | 27 |
 | [lsp-dap](../dossiers/lsp-dap/README.md) | `Foundation` | [microsoft/language-server-protocol](https://github.com/microsoft/language-server-protocol) | `tier3-foundation` | 12 | 14 | 0 | 0 | 26 |
-| [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | `Interop` | [apple/containerization](https://github.com/apple/containerization) | `tier4-interop` | 17 | 12 | 0 | 7 | 12 |
+| [macos-seatbelt](../dossiers/macos-seatbelt/README.md) | `Interop` | [apple/containerization](https://github.com/apple/containerization) | `none` | 17 | 12 | 0 | 7 | 12 |
 | [manifest](../dossiers/manifest/README.md) | `Supersede` | [mnfst/llm-gateway](https://github.com/mnfst/llm-gateway) | `tier2-supersede` | 18 | 9 | 0 | 11 | 16 |
 | [mcp](../dossiers/mcp/README.md) | `Foundation` | [modelcontextprotocol/modelcontextprotocol](https://github.com/modelcontextprotocol/modelcontextprotocol) | `tier3-foundation` | 20 | 15 | 0 | 5 | 30 |
 | [mem0](../dossiers/mem0/README.md) | `Interop` | [mem0ai/mem0](https://github.com/mem0ai/mem0) | `tier4-interop` | 18 | 9 | 1 | 6 | 9 |
@@ -18405,7 +18405,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [nats-server](../dossiers/nats-server/README.md) | `Interop` | [nats-io/nats-server](https://github.com/nats-io/nats-server) | `tier4-interop` | 22 | 13 | 0 | 6 | 13 |
 | [neon](../dossiers/neon/README.md) | `Interop` | [neondatabase/neon](https://github.com/neondatabase/neon) | `tier4-interop` | 27 | 13 | 0 | 10 | 13 |
 | [neovim](../dossiers/neovim/README.md) | `Supersede` | [neovim/neovim](https://github.com/neovim/neovim) | `tier2-supersede` | 15 | 7 | 0 | 5 | 13 |
-| [neovim-ai](../dossiers/neovim-ai/README.md) | `Supersede` | [yetone/avante.nvim](https://github.com/yetone/avante.nvim) | `tier2-supersede` | 16 | 12 | 0 | 5 | 23 |
+| [neovim-ai](../dossiers/neovim-ai/README.md) | `Supersede` | [avante-corp/avante.nvim](https://github.com/avante-corp/avante.nvim) | `tier2-supersede` | 16 | 12 | 0 | 5 | 23 |
 | [nightmail](../dossiers/nightmail/README.md) | `Disqualified` | [anomalyco/nightmail](https://github.com/anomalyco/nightmail) | `none` | 14 | 13 | 0 | 1 | 24 |
 | [nimbalyst](../dossiers/nimbalyst/README.md) | `Supersede` | [nimbalyst/nimbalyst](https://github.com/nimbalyst/nimbalyst) | `tier2-supersede` | 18 | 11 | 0 | 11 | 17 |
 | [nvx](../dossiers/nvx/README.md) | `Interop` | [microsoft/nvx](https://github.com/microsoft/nvx) | `tier4-interop` | 22 | 10 | 0 | 15 | 7 |
@@ -18470,7 +18470,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [playwright-mcp](../dossiers/playwright-mcp/README.md) | `Interop` | [microsoft/playwright-mcp](https://github.com/microsoft/playwright-mcp) | `tier4-interop` | 18 | 9 | 0 | 6 | 9 |
 | [portkey-gateway](../dossiers/portkey-gateway/README.md) | `Interop` | [Portkey-AI/gateway](https://github.com/Portkey-AI/gateway) | `tier4-interop` | 24 | 14 | 0 | 0 | 14 |
 | [pr-agent-qodo](../dossiers/pr-agent-qodo/README.md) | `Supersede` | [The-PR-Agent/pr-agent](https://github.com/The-PR-Agent/pr-agent) | `tier2-supersede` | 24 | 10 | 0 | 14 | 20 |
-| [prisma](../dossiers/prisma/README.md) | `Interop` | [prisma/prisma](https://github.com/prisma/prisma) | `tier4-interop` | 16 | 12 | 0 | 7 | 12 |
+| [prisma](../dossiers/prisma/README.md) | `Interop` | [prisma/orm](https://github.com/prisma/orm) | `tier4-interop` | 16 | 12 | 0 | 7 | 12 |
 | [promptfoo](../dossiers/promptfoo/README.md) | `Interop` | [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo) | `tier4-interop` | 19 | 13 | 0 | 0 | 13 |
 | [proptest-cargo-fuzz](../dossiers/proptest-cargo-fuzz/README.md) | `Foundation` | [proptest-rs/proptest](https://github.com/proptest-rs/proptest) | `tier3-foundation` | 18 | 15 | 0 | 0 | 33 |
 | [psychoscript](../dossiers/psychoscript/README.md) | `Foundation` | [anomalyco/psychoscript](https://github.com/anomalyco/psychoscript) | `tier3-foundation` | 19 | 13 | 0 | 0 | 31 |
@@ -18521,7 +18521,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [storybook-mcp](../dossiers/storybook-mcp/README.md) | `Interop` | [storybookjs/mcp](https://github.com/storybookjs/mcp) | `tier4-interop` | 26 | 15 | 0 | 14 | 13 |
 | [strix](../dossiers/strix/README.md) | `Interop` | [usestrix/strix](https://github.com/usestrix/strix) | `tier4-interop` | 19 | 10 | 1 | 12 | 7 |
 | [strobe](../dossiers/strobe/README.md) | `Interop` | [anomalyco/strobe](https://github.com/anomalyco/strobe) | `tier4-interop` | 21 | 14 | 0 | 0 | 14 |
-| [sublime-text](../dossiers/sublime-text/README.md) | `Supersede` | [sublimelsp/LSP](https://github.com/sublimelsp/LSP) | `tier2-supersede` | 20 | 14 | 0 | 8 | 26 |
+| [sublime-text](../dossiers/sublime-text/README.md) | `Supersede` | [sublimelsp/LSP](https://github.com/sublimelsp/LSP) | `none` | 20 | 14 | 0 | 8 | 26 |
 | [supabase-mcp](../dossiers/supabase-mcp/README.md) | `Interop` | [supabase/mcp](https://github.com/supabase/mcp) | `tier4-interop` | 30 | 17 | 2 | 12 | 16 |
 | [superplane](../dossiers/superplane/README.md) | `Supersede` | [superplanehq/superplane](https://github.com/superplanehq/superplane) | `tier2-supersede` | 17 | 13 | 0 | 16 | 13 |
 | [superpowers](../dossiers/superpowers/README.md) | `Supersede` | [obra/superpowers](https://github.com/obra/superpowers) | `tier2-supersede` | 20 | 18 | 5 | 0 | 37 |
