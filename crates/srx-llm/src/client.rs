@@ -14,10 +14,27 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::{mpsc, oneshot};
+
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_PENDING_RPCS: usize = 256;
+
+struct PendingGuard {
+    pending: Arc<Mutex<HashMap<u64, oneshot::Sender<WorkerFrame>>>>,
+    req_id: u64,
+}
+
+impl Drop for PendingGuard {
+    fn drop(&mut self) {
+        if let Ok(mut g) = self.pending.lock() {
+            g.remove(&self.req_id);
+        }
+    }
+}
 
 /// Outbound frame queued to the `worker.sock` writer task.
 #[derive(Debug, Clone)]
@@ -41,34 +58,42 @@ impl SrxdWorkerClient {
     pub async fn connect(
         worker_sock: &Path,
     ) -> Result<(Self, mpsc::Receiver<WorkerFrame>), LlmError> {
-        let stream = UnixStream::connect(worker_sock)
-            .await
-            .map_err(|e| LlmError::TransportFailed {
-                detail: format!("connect {}: {e}", worker_sock.display()),
-            })?;
-        let (mut reader, mut writer) = stream.into_split();
+        let (mut reader, mut writer) = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
+            let stream =
+                UnixStream::connect(worker_sock)
+                    .await
+                    .map_err(|e| LlmError::TransportFailed {
+                        detail: format!("connect {}: {e}", worker_sock.display()),
+                    })?;
+            let (mut reader, mut writer) = stream.into_split();
 
-        let hello = ClientHello {
-            min_ver: ProtoVersion::CURRENT,
-            max_ver: ProtoVersion::CURRENT,
-            plane: SocketPlane::Worker,
-            client_nonce: fresh_nonce(),
-            client_caps: 0,
-            auth: HandshakeAuth::OsPeerCredOnly,
-        };
-        write_handshake(&mut writer, &hello).await?;
-        let reply: ServerHandshakeReply = read_handshake(&mut reader).await?;
-        let negotiated = match reply {
-            ServerHandshakeReply::Ok(sh) => sh.negotiated,
-            ServerHandshakeReply::Reject(rej) => {
-                return Err(LlmError::PermissionDenied { status: rej.code });
-            }
-        };
-        let ready = Ready {
-            negotiated,
-            reconnect_mac: None,
-        };
-        write_handshake(&mut writer, &ready).await?;
+            let hello = ClientHello {
+                min_ver: ProtoVersion::CURRENT,
+                max_ver: ProtoVersion::CURRENT,
+                plane: SocketPlane::Worker,
+                client_nonce: fresh_nonce(),
+                client_caps: 0,
+                auth: HandshakeAuth::OsPeerCredOnly,
+            };
+            write_handshake(&mut writer, &hello).await?;
+            let reply: ServerHandshakeReply = read_handshake(&mut reader).await?;
+            let negotiated = match reply {
+                ServerHandshakeReply::Ok(sh) => sh.negotiated,
+                ServerHandshakeReply::Reject(rej) => {
+                    return Err(LlmError::PermissionDenied { status: rej.code });
+                }
+            };
+            let ready = Ready {
+                negotiated,
+                reconnect_mac: None,
+            };
+            write_handshake(&mut writer, &ready).await?;
+            Ok((reader, writer))
+        })
+        .await
+        .map_err(|_| LlmError::TransportFailed {
+            detail: "worker socket handshake timed out".to_owned(),
+        })??;
 
         let (out_tx, mut out_rx) = mpsc::channel::<WorkerFrame>(64);
         let (in_tx, in_rx) = mpsc::channel::<WorkerFrame>(64);
@@ -107,7 +132,11 @@ impl SrxdWorkerClient {
                 }
                 let mut frame = vec![0u8; total_len];
                 frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
-                if reader.read_exact(&mut frame[FRAME_HEADER_LEN..]).await.is_err() {
+                if reader
+                    .read_exact(&mut frame[FRAME_HEADER_LEN..])
+                    .await
+                    .is_err()
+                {
                     break;
                 }
                 let Ok((fhdr, env)) = decode_worker_frame(&frame, &mut recv_seq) else {
@@ -120,7 +149,10 @@ impl SrxdWorkerClient {
                 if wf.flags.contains(FrameFlags::RESPONSE)
                     && let Some(req_id) = extract_req_id(&wf.env.ext_bytes)
                 {
-                    let waiter = pending_reader.lock().ok().and_then(|mut g| g.remove(&req_id));
+                    let waiter = pending_reader
+                        .lock()
+                        .ok()
+                        .and_then(|mut g| g.remove(&req_id));
                     if let Some(tx) = waiter {
                         let _ = tx.send(wf);
                         continue;
@@ -129,6 +161,9 @@ impl SrxdWorkerClient {
                 if in_tx.send(wf).await.is_err() {
                     break;
                 }
+            }
+            if let Ok(mut g) = pending_reader.lock() {
+                g.clear();
             }
         });
 
@@ -154,9 +189,21 @@ impl SrxdWorkerClient {
         })?;
         let ext_bytes = encode_req_id(req_id);
         let (tx, rx) = oneshot::channel();
-        if let Ok(mut g) = self.pending.lock() {
+        {
+            let mut g = self.pending.lock().map_err(|_| LlmError::TransportFailed {
+                detail: "pending rpc map poisoned".to_owned(),
+            })?;
+            if g.len() >= MAX_PENDING_RPCS {
+                return Err(LlmError::TransportFailed {
+                    detail: "too many pending worker RPCs".to_owned(),
+                });
+            }
             g.insert(req_id, tx);
         }
+        let _guard = PendingGuard {
+            pending: Arc::clone(&self.pending),
+            req_id,
+        };
         self.out_tx
             .send(WorkerFrame {
                 flags: FrameFlags::empty(),
@@ -230,9 +277,12 @@ async fn write_handshake<T: serde::Serialize>(
         .map_err(|e| LlmError::TransportFailed {
             detail: e.to_string(),
         })?;
-    writer.flush().await.map_err(|e| LlmError::TransportFailed {
-        detail: e.to_string(),
-    })?;
+    writer
+        .flush()
+        .await
+        .map_err(|e| LlmError::TransportFailed {
+            detail: e.to_string(),
+        })?;
     Ok(())
 }
 
@@ -271,6 +321,20 @@ async fn read_handshake<T: serde::de::DeserializeOwned>(
 }
 
 fn fresh_nonce() -> [u8; 32] {
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        let mut out = [0u8; 32];
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom")
+            && f.read_exact(&mut out).is_ok()
+        {
+            if out == [0u8; 32] {
+                out[0] = 1;
+            }
+            return out;
+        }
+    }
+
     use std::collections::hash_map::RandomState;
     use std::hash::{BuildHasher, Hasher};
     use std::time::{SystemTime, UNIX_EPOCH};

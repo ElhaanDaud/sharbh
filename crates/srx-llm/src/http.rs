@@ -19,6 +19,9 @@ use tokio::sync::mpsc;
 
 /// Default HTTP request timeout in milliseconds.
 pub const DEFAULT_HTTP_TIMEOUT_MS: u64 = 30_000;
+/// Maximum `Retry-After` delay accepted from HTTP responses (`5 min`).
+pub const MAX_RETRY_AFTER_MS: u64 = 300_000;
+const MAX_STREAM_LINE_BYTES: usize = crate::MAX_SSE_EVENT_BYTES;
 
 /// Target engine dialect spoken by [`HyperLocalClient`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -114,22 +117,24 @@ impl HyperLocalClient {
 
         let (tcp_addr, host_header) = if uds_path.is_some() {
             if !authority.eq_ignore_ascii_case("localhost") {
-                let parsed: SocketAddr = authority
-                    .parse()
-                    .map_err(|_| LlmError::NonLoopbackRejected {
-                        endpoint: base_url.clone(),
-                    })?;
+                let parsed: SocketAddr =
+                    authority
+                        .parse()
+                        .map_err(|_| LlmError::NonLoopbackRejected {
+                            endpoint: base_url.clone(),
+                        })?;
                 if !parsed.ip().is_loopback() {
                     return Err(LlmError::NonLoopbackRejected { endpoint: base_url });
                 }
             }
             (None, authority.to_owned())
         } else {
-            let parsed: SocketAddr = authority
-                .parse()
-                .map_err(|_| LlmError::NonLoopbackRejected {
-                    endpoint: base_url.clone(),
-                })?;
+            let parsed: SocketAddr =
+                authority
+                    .parse()
+                    .map_err(|_| LlmError::NonLoopbackRejected {
+                        endpoint: base_url.clone(),
+                    })?;
             if !parsed.ip().is_loopback() || parsed.port() == 0 {
                 return Err(LlmError::NonLoopbackRejected { endpoint: base_url });
             }
@@ -190,11 +195,12 @@ impl HyperLocalClient {
         if let Some(receipt) = receipt_hdr {
             builder = builder.header("x-srx-declassification-receipt", receipt);
         }
-        let req = builder
-            .body(Full::new(Bytes::from(body)))
-            .map_err(|e| LlmError::TransportFailed {
-                detail: format!("build http request: {e}"),
-            })?;
+        let req =
+            builder
+                .body(Full::new(Bytes::from(body)))
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("build http request: {e}"),
+                })?;
 
         let send_fut = async {
             #[cfg(unix)]
@@ -205,11 +211,12 @@ impl HyperLocalClient {
                         detail: format!("connect uds {}: {e}", sock_path.display()),
                     })?;
                 let io = TokioIo::new(stream);
-                let (mut sender, conn) = hyper::client::conn::http1::handshake(io)
-                    .await
-                    .map_err(|e| LlmError::TransportFailed {
-                        detail: format!("http1 handshake: {e}"),
-                    })?;
+                let (mut sender, conn) =
+                    hyper::client::conn::http1::handshake(io)
+                        .await
+                        .map_err(|e| LlmError::TransportFailed {
+                            detail: format!("http1 handshake: {e}"),
+                        })?;
                 tokio::spawn(async move {
                     let _ = conn.await;
                 });
@@ -229,11 +236,12 @@ impl HyperLocalClient {
                     detail: format!("connect {addr}: {e}"),
                 })?;
             let io = TokioIo::new(stream);
-            let (mut sender, conn) = hyper::client::conn::http1::handshake(io)
-                .await
-                .map_err(|e| LlmError::TransportFailed {
-                    detail: format!("http1 handshake: {e}"),
-                })?;
+            let (mut sender, conn) =
+                hyper::client::conn::http1::handshake(io)
+                    .await
+                    .map_err(|e| LlmError::TransportFailed {
+                        detail: format!("http1 handshake: {e}"),
+                    })?;
             tokio::spawn(async move {
                 let _ = conn.await;
             });
@@ -283,7 +291,10 @@ impl HyperLocalClient {
                 }
             }
             EngineKind::LlamaServer => {
-                obj.insert("max_tokens".to_owned(), serde_json::json!(req.max_output_tokens));
+                obj.insert(
+                    "max_tokens".to_owned(),
+                    serde_json::json!(req.max_output_tokens),
+                );
                 if stream {
                     obj.insert(
                         "stream_options".to_owned(),
@@ -315,7 +326,10 @@ impl HyperLocalClient {
                 }
             }
             EngineKind::MlxLm | EngineKind::LmStudio | EngineKind::Vllm | EngineKind::Proxy => {
-                obj.insert("max_tokens".to_owned(), serde_json::json!(req.max_output_tokens));
+                obj.insert(
+                    "max_tokens".to_owned(),
+                    serde_json::json!(req.max_output_tokens),
+                );
                 if stream {
                     obj.insert(
                         "stream_options".to_owned(),
@@ -362,9 +376,21 @@ impl HyperLocalClient {
                 detail: "missing upstream_host for proxy".to_owned(),
             });
         };
+        if host.trim().is_empty()
+            || host
+                .chars()
+                .any(|c| c.is_whitespace() || matches!(c, '/' | '@' | '?' | '#'))
+        {
+            return Err(LlmError::TransportFailed {
+                detail: "invalid upstream_host for proxy".to_owned(),
+            });
+        }
         let Some(receipt) = req.declassification_receipt_b64.as_deref() else {
             return Err(LlmError::AirgapBlocked);
         };
+        if receipt.trim().is_empty() {
+            return Err(LlmError::AirgapBlocked);
+        }
         Ok((Some(host), Some(receipt)))
     }
 }
@@ -380,14 +406,27 @@ impl LlmTransport for HyperLocalClient {
         let (host_ov, receipt_hdr) = self.proxy_headers(&req)?;
         let payload = self.build_chat_body(&req, false)?;
         let resp = self
-            .send_request(Method::POST, self.endpoint_path(), payload, host_ov, receipt_hdr)
+            .send_request(
+                Method::POST,
+                self.endpoint_path(),
+                payload,
+                host_ov,
+                receipt_hdr,
+            )
             .await?;
         let status = resp.status().as_u16();
         let retry_after = parse_retry_after_header(resp.headers());
         if !(200..300).contains(&status) {
             return Err(map_http_status(status, retry_after));
         }
-        let body_bytes = read_bounded_body(resp.into_body()).await?;
+        let body_bytes = tokio::time::timeout(
+            Duration::from_millis(DEFAULT_HTTP_TIMEOUT_MS),
+            read_bounded_body(resp.into_body()),
+        )
+        .await
+        .map_err(|_| LlmError::TransportFailed {
+            detail: "http response body timed out".to_owned(),
+        })??;
         let val: serde_json::Value =
             serde_json::from_slice(&body_bytes).map_err(|e| LlmError::TransportFailed {
                 detail: format!("invalid JSON response: {e}"),
@@ -427,7 +466,13 @@ impl LlmTransport for HyperLocalClient {
         let (host_ov, receipt_hdr) = self.proxy_headers(&req)?;
         let payload = self.build_chat_body(&req, true)?;
         let resp = self
-            .send_request(Method::POST, self.endpoint_path(), payload, host_ov, receipt_hdr)
+            .send_request(
+                Method::POST,
+                self.endpoint_path(),
+                payload,
+                host_ov,
+                receipt_hdr,
+            )
             .await?;
         let status = resp.status().as_u16();
         let retry_after = parse_retry_after_header(resp.headers());
@@ -494,85 +539,65 @@ impl LlmTransport for HyperLocalClient {
 
                 while let Some(nl_pos) = buf.iter().position(|&b| b == b'\n') {
                     let line_bytes: Vec<u8> = buf.drain(..=nl_pos).collect();
+                    if line_bytes.len() > MAX_STREAM_LINE_BYTES {
+                        let _ = tx
+                            .send(Err(LlmError::TransportFailed {
+                                detail: "stream line exceeded 1 MiB cap".to_owned(),
+                            }))
+                            .await;
+                        return;
+                    }
                     let line = String::from_utf8_lossy(&line_bytes);
                     let trimmed = line.trim();
                     if trimmed.is_empty() {
                         continue;
                     }
-                    if is_ollama {
-                        let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) else {
-                            continue;
-                        };
-                        let delta = val
-                            .pointer("/message/content")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_owned();
-                        let done = val.get("done").and_then(|v| v.as_bool()).unwrap_or(false);
-                        let usage = done.then(|| parse_ollama_usage(&val));
-                        if done {
-                            sent_done = true;
-                        }
-                        if !delta.is_empty() || done {
-                            if tx
-                                .send(Ok(StreamChunk {
-                                    seq,
-                                    text_delta: delta,
-                                    done,
-                                    usage,
-                                }))
-                                .await
-                                .is_err()
-                            {
-                                return;
-                            }
-                            seq = seq.saturating_add(1);
-                        }
-                    } else if let Some(payload_str) = trimmed.strip_prefix("data:") {
-                        let payload = payload_str.trim();
-                        if payload == "[DONE]" {
-                            if !sent_done {
-                                let _ = tx
-                                    .send(Ok(StreamChunk {
-                                        seq,
-                                        text_delta: String::new(),
-                                        done: true,
-                                        usage: last_usage.take(),
-                                    }))
-                                    .await;
-                            }
-                            return;
-                        }
-                        let Ok(val) = serde_json::from_str::<serde_json::Value>(payload) else {
-                            continue;
-                        };
-                        if val.get("usage").is_some_and(|u| !u.is_null()) {
-                            last_usage = Some(parse_openai_usage(&val));
-                        }
-                        let delta = val
-                            .pointer("/choices/0/delta/content")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_owned();
-                        let finish = val
-                            .pointer("/choices/0/finish_reason")
-                            .is_some_and(|v| !v.is_null());
-                        if !delta.is_empty() || (finish && last_usage.is_some()) {
-                            if tx
-                                .send(Ok(StreamChunk {
-                                    seq,
-                                    text_delta: delta,
-                                    done: false,
-                                    usage: None,
-                                }))
-                                .await
-                                .is_err()
-                            {
-                                return;
-                            }
-                            seq = seq.saturating_add(1);
-                        }
+                    if !process_stream_line(
+                        trimmed,
+                        is_ollama,
+                        &mut seq,
+                        &mut last_usage,
+                        &mut sent_done,
+                        &tx,
+                    )
+                    .await
+                    {
+                        return;
                     }
+                }
+                if buf.len() > MAX_STREAM_LINE_BYTES {
+                    let _ = tx
+                        .send(Err(LlmError::TransportFailed {
+                            detail: "stream line exceeded 1 MiB cap".to_owned(),
+                        }))
+                        .await;
+                    return;
+                }
+            }
+
+            if !buf.is_empty() {
+                if buf.len() > MAX_STREAM_LINE_BYTES {
+                    let _ = tx
+                        .send(Err(LlmError::TransportFailed {
+                            detail: "stream line exceeded 1 MiB cap".to_owned(),
+                        }))
+                        .await;
+                    return;
+                }
+                let line = String::from_utf8_lossy(&buf);
+                let trimmed = line.trim();
+                if !trimmed.is_empty()
+                    && !process_stream_line(
+                        trimmed,
+                        is_ollama,
+                        &mut seq,
+                        &mut last_usage,
+                        &mut sent_done,
+                        &tx,
+                    )
+                    .await
+                {
+                    return;
                 }
             }
 
@@ -591,7 +616,8 @@ impl LlmTransport for HyperLocalClient {
         Ok(rx)
     }
 
-    async fn soft_unload(&self, _timeout_ms: u64) -> Result<(), LlmError> {
+    async fn soft_unload(&self, timeout_ms: u64) -> Result<(), LlmError> {
+        let budget = Duration::from_millis(timeout_ms.max(1));
         match self.kind {
             EngineKind::Ollama => {
                 let Some(ref model) = self.active_model else {
@@ -602,9 +628,12 @@ impl LlmTransport for HyperLocalClient {
                     "keep_alive": 0,
                 }))
                 .unwrap_or_default();
-                let resp = self
-                    .send_request(Method::POST, "/api/chat", body, None, None)
-                    .await?;
+                let resp = tokio::time::timeout(
+                    budget,
+                    self.send_request(Method::POST, "/api/chat", body, None, None),
+                )
+                .await
+                .map_err(|_| LlmError::UnloadTimeout { timeout_ms })??;
                 let status = resp.status().as_u16();
                 if !(200..300).contains(&status) {
                     return Err(map_http_status(status, None));
@@ -613,9 +642,12 @@ impl LlmTransport for HyperLocalClient {
             }
             EngineKind::LlamaServer => {
                 let path = format!("/slots/{}?action=erase", self.slot_id);
-                let resp = self
-                    .send_request(Method::POST, &path, Vec::new(), None, None)
-                    .await?;
+                let resp = tokio::time::timeout(
+                    budget,
+                    self.send_request(Method::POST, &path, Vec::new(), None, None),
+                )
+                .await
+                .map_err(|_| LlmError::UnloadTimeout { timeout_ms })??;
                 let status = resp.status().as_u16();
                 if !(200..300).contains(&status) {
                     return Err(map_http_status(status, None));
@@ -627,6 +659,95 @@ impl LlmTransport for HyperLocalClient {
             }
         }
     }
+}
+
+async fn process_stream_line(
+    trimmed: &str,
+    is_ollama: bool,
+    seq: &mut u64,
+    last_usage: &mut Option<LlmUsage>,
+    sent_done: &mut bool,
+    tx: &mpsc::Sender<Result<StreamChunk, LlmError>>,
+) -> bool {
+    if is_ollama {
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) else {
+            return true;
+        };
+        let delta = val
+            .pointer("/message/content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let done = val.get("done").and_then(|v| v.as_bool()).unwrap_or(false);
+        let usage = done.then(|| parse_ollama_usage(&val));
+        if done {
+            *sent_done = true;
+        }
+        if !delta.is_empty() || done {
+            if tx
+                .send(Ok(StreamChunk {
+                    seq: *seq,
+                    text_delta: delta,
+                    done,
+                    usage,
+                }))
+                .await
+                .is_err()
+            {
+                return false;
+            }
+            *seq = seq.saturating_add(1);
+        }
+        return true;
+    }
+
+    if let Some(payload_str) = trimmed.strip_prefix("data:") {
+        let payload = payload_str.trim();
+        if payload == "[DONE]" {
+            if !*sent_done {
+                let _ = tx
+                    .send(Ok(StreamChunk {
+                        seq: *seq,
+                        text_delta: String::new(),
+                        done: true,
+                        usage: last_usage.take(),
+                    }))
+                    .await;
+                *sent_done = true;
+            }
+            return false;
+        }
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(payload) else {
+            return true;
+        };
+        if val.get("usage").is_some_and(|u| !u.is_null()) {
+            *last_usage = Some(parse_openai_usage(&val));
+        }
+        let delta = val
+            .pointer("/choices/0/delta/content")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_owned();
+        let finish = val
+            .pointer("/choices/0/finish_reason")
+            .is_some_and(|v| !v.is_null());
+        if !delta.is_empty() || (finish && last_usage.is_some()) {
+            if tx
+                .send(Ok(StreamChunk {
+                    seq: *seq,
+                    text_delta: delta,
+                    done: false,
+                    usage: None,
+                }))
+                .await
+                .is_err()
+            {
+                return false;
+            }
+            *seq = seq.saturating_add(1);
+        }
+    }
+    true
 }
 
 fn reject_control_chars(raw: &str, field: &str) -> Result<(), LlmError> {
@@ -654,7 +775,7 @@ fn map_http_status(status: u16, retry_after_ms: Option<u64>) -> LlmError {
 fn parse_retry_after_header(headers: &hyper::HeaderMap) -> Option<u64> {
     let raw = headers.get("retry-after")?.to_str().ok()?.trim();
     if let Ok(secs) = raw.parse::<u64>() {
-        return Some(secs.saturating_mul(1_000));
+        return Some(secs.saturating_mul(1_000).min(MAX_RETRY_AFTER_MS));
     }
     None
 }

@@ -124,10 +124,15 @@ async fn run_chat(args: &[String]) -> Result<(), String> {
     let do_stream = args.iter().any(|a| a == "--stream");
     let as_json = args.iter().any(|a| a == "--json");
 
-    let base_url = if host.contains(':') {
-        format!("http://[{host}]:{port}")
+    let norm_host = if host.eq_ignore_ascii_case("localhost") {
+        "127.0.0.1"
     } else {
-        format!("http://{host}:{port}")
+        host
+    };
+    let base_url = if norm_host.contains(':') && !norm_host.starts_with('[') {
+        format!("http://[{norm_host}]:{port}")
+    } else {
+        format!("http://{norm_host}:{port}")
     };
     let client = HyperLocalClient::new(base_url, kind, None, Some(model.clone()), None, 0)
         .map_err(|e| e.to_string())?;
@@ -166,15 +171,15 @@ async fn run_chat(args: &[String]) -> Result<(), String> {
             }
         }
         if as_json {
-            println!(
-                "{}",
-                serde_json::json!({ "text": full, "usage": usage })
-            );
+            println!("{}", serde_json::json!({ "text": full, "usage": usage }));
         } else {
             println!();
         }
     } else {
-        let (text, usage) = client.complete(&acct, req).await.map_err(|e| e.to_string())?;
+        let (text, usage) = client
+            .complete(&acct, req)
+            .await
+            .map_err(|e| e.to_string())?;
         if as_json {
             println!("{}", serde_json::json!({ "text": text, "usage": usage }));
         } else {
@@ -304,6 +309,24 @@ mod serve_impl {
         api_key: Option<String>,
     }
 
+    const MAX_INBOUND_CONCURRENCY: usize = 32;
+    const MAX_ACTIVE_CANCELS: usize = 256;
+    const MAX_RECEIPT_BUF: usize = 512;
+    const MAX_INFER_PROMPT_BYTES: usize = 4 * 1024 * 1024;
+
+    struct ActiveCancelGuard {
+        state: Arc<ServeState>,
+        req_id: u64,
+    }
+
+    impl Drop for ActiveCancelGuard {
+        fn drop(&mut self) {
+            if let Ok(mut m) = self.state.active_cancels.lock() {
+                m.remove(&self.req_id);
+            }
+        }
+    }
+
     struct ServeState {
         client: SrxdWorkerClient,
         cas: WeightCasStore,
@@ -316,6 +339,7 @@ mod serve_impl {
         resident: tokio::sync::Mutex<Option<ResidentWorker>>,
         active_cancels: Mutex<HashMap<u64, CancelToken>>,
         active_grants: Mutex<HashMap<[u8; 16], [u8; 16]>>,
+        last_pressure: Mutex<Option<PressureLevel>>,
         receipt_buf: Mutex<Vec<ComputeReceiptDto>>,
     }
 
@@ -449,6 +473,7 @@ mod serve_impl {
             resident: tokio::sync::Mutex::new(None),
             active_cancels: Mutex::new(HashMap::new()),
             active_grants: Mutex::new(HashMap::new()),
+            last_pressure: Mutex::new(None),
             receipt_buf: Mutex::new(Vec::new()),
         });
 
@@ -460,9 +485,27 @@ mod serve_impl {
             }
         });
 
+        let sem = Arc::new(tokio::sync::Semaphore::new(MAX_INBOUND_CONCURRENCY));
         while let Some(frame) = inbound_rx.recv().await {
+            let Ok(permit) = Arc::clone(&sem).try_acquire_owned() else {
+                let req_id = extract_req_id(&frame.env.ext_bytes);
+                if req_id.is_some()
+                    && !matches!(frame.env.kind, CMD_WORKER_HEADROOM | CMD_PRESSURE_UPDATE)
+                {
+                    send_err_reply(
+                        &state.client,
+                        frame.env.kind,
+                        req_id,
+                        "overloaded",
+                        "too many concurrent worker requests",
+                    )
+                    .await;
+                }
+                continue;
+            };
             let st = Arc::clone(&state);
             tokio::spawn(async move {
+                let _permit = permit;
                 handle_inbound(st, frame).await;
             });
         }
@@ -518,13 +561,19 @@ mod serve_impl {
                     LlmEngineMode::Interop => "interop",
                     LlmEngineMode::LocalInfer => "local_infer",
                 };
+                let pressure_level = state.last_pressure.lock().ok().and_then(|g| *g);
+                let active_grants = state
+                    .active_grants
+                    .lock()
+                    .map(|g| u32::try_from(g.len()).unwrap_or(u32::MAX))
+                    .unwrap_or(0);
                 let resp = LlmStatusResponse {
                     mode: mode.to_owned(),
                     local_infer: state.engine_mode == LlmEngineMode::LocalInfer,
                     active_engine,
                     resident_model_sha256: resident_sha,
-                    pressure_level: None,
-                    active_grants: 0,
+                    pressure_level,
+                    active_grants,
                 };
                 send_json_reply(&state.client, kind, req_id, &resp).await;
             }
@@ -545,9 +594,29 @@ mod serve_impl {
             CMD_LLM_ROUTE_EXPLAIN => {
                 let Ok(req) = serde_json::from_slice::<RouteExplainRequest>(&frame.env.body_bytes)
                 else {
-                    send_err_reply(&state.client, kind, req_id, "bad_request", "invalid route explain request").await;
+                    send_err_reply(
+                        &state.client,
+                        kind,
+                        req_id,
+                        "bad_request",
+                        "invalid route explain request",
+                    )
+                    .await;
                     return;
                 };
+                if (req.egress_tier as u8) > (state.egress_ceiling as u8) {
+                    send_json_reply(
+                        &state.client,
+                        kind,
+                        req_id,
+                        &RouteExplainResponse {
+                            decision: "deny".to_owned(),
+                            reason: "egress_tier exceeds daemon ceiling".to_owned(),
+                        },
+                    )
+                    .await;
+                    return;
+                }
                 let discovered = LocalEndpointProbe::default().probe_all().await;
                 let available_local = {
                     let res_guard = state.resident.lock().await;
@@ -577,8 +646,12 @@ mod serve_impl {
                         format!("local:{}", eng.as_str()),
                         format!("selected {class:?} {}", eng.as_str()),
                     ),
-                    RouteDecision::LanVpn(ep) => ("lan_vpn".to_owned(), format!("lan endpoint {ep}")),
-                    RouteDecision::CloudProxy => ("cloud_proxy".to_owned(), "remote proxy fallback".to_owned()),
+                    RouteDecision::LanVpn(ep) => {
+                        ("lan_vpn".to_owned(), format!("lan endpoint {ep}"))
+                    }
+                    RouteDecision::CloudProxy => {
+                        ("cloud_proxy".to_owned(), "remote proxy fallback".to_owned())
+                    }
                     RouteDecision::Hold(r) => ("hold".to_owned(), r),
                     RouteDecision::Deny(r) => ("deny".to_owned(), r),
                 };
@@ -596,7 +669,14 @@ mod serve_impl {
             CMD_LLM_MODEL_IMPORT => {
                 let Ok(req) = serde_json::from_slice::<ModelImportRequest>(&frame.env.body_bytes)
                 else {
-                    send_err_reply(&state.client, kind, req_id, "bad_request", "invalid model import request").await;
+                    send_err_reply(
+                        &state.client,
+                        kind,
+                        req_id,
+                        "bad_request",
+                        "invalid model import request",
+                    )
+                    .await;
                     return;
                 };
                 let cas = state.cas.clone();
@@ -607,16 +687,44 @@ mod serve_impl {
                 match res {
                     Ok(Ok(resp)) => send_json_reply(&state.client, kind, req_id, &resp).await,
                     Ok(Err(err @ LlmError::InsufficientMemory { .. })) => {
-                        send_err_reply(&state.client, kind, req_id, "insufficient_memory", &err.to_string()).await;
+                        send_err_reply(
+                            &state.client,
+                            kind,
+                            req_id,
+                            "insufficient_memory",
+                            &err.to_string(),
+                        )
+                        .await;
                     }
                     Ok(Err(err @ LlmError::WeightDigestMismatch { .. })) => {
-                        send_err_reply(&state.client, kind, req_id, "weight_digest_mismatch", &err.to_string()).await;
+                        send_err_reply(
+                            &state.client,
+                            kind,
+                            req_id,
+                            "weight_digest_mismatch",
+                            &err.to_string(),
+                        )
+                        .await;
                     }
                     Ok(Err(err)) => {
-                        send_err_reply(&state.client, kind, req_id, "bad_request", &err.to_string()).await;
+                        send_err_reply(
+                            &state.client,
+                            kind,
+                            req_id,
+                            "bad_request",
+                            &err.to_string(),
+                        )
+                        .await;
                     }
                     Err(e) => {
-                        send_err_reply(&state.client, kind, req_id, "worker_crashed", &e.to_string()).await;
+                        send_err_reply(
+                            &state.client,
+                            kind,
+                            req_id,
+                            "worker_crashed",
+                            &e.to_string(),
+                        )
+                        .await;
                     }
                 }
             }
@@ -624,7 +732,14 @@ mod serve_impl {
                 let Ok(req) =
                     serde_json::from_slice::<ResetQuarantineRequest>(&frame.env.body_bytes)
                 else {
-                    send_err_reply(&state.client, kind, req_id, "bad_request", "invalid reset request").await;
+                    send_err_reply(
+                        &state.client,
+                        kind,
+                        req_id,
+                        "bad_request",
+                        "invalid reset request",
+                    )
+                    .await;
                     return;
                 };
                 let reset = match req.account_id {
@@ -645,7 +760,14 @@ mod serve_impl {
                     req_id: u64,
                 }
                 let Ok(body) = serde_json::from_slice::<CancelBody>(&frame.env.body_bytes) else {
-                    send_err_reply(&state.client, kind, req_id, "bad_request", "invalid cancel payload").await;
+                    send_err_reply(
+                        &state.client,
+                        kind,
+                        req_id,
+                        "bad_request",
+                        "invalid cancel payload",
+                    )
+                    .await;
                     return;
                 };
                 let removed = state
@@ -702,7 +824,9 @@ mod serve_impl {
         let Ok(push) = serde_json::from_slice::<PushBody>(body_bytes) else {
             return;
         };
-        let _ = push.level;
+        if let Ok(mut lp) = state.last_pressure.lock() {
+            *lp = Some(push.level);
+        }
         for wid in &push.revoke {
             let grant_id_opt = state
                 .active_grants
@@ -724,7 +848,8 @@ mod serve_impl {
                         0,
                     )
                 {
-                    let _ = tokio::time::timeout(Duration::from_secs(2), c.soft_unload(2_000)).await;
+                    let _ =
+                        tokio::time::timeout(Duration::from_secs(2), c.soft_unload(2_000)).await;
                 }
                 let _: Result<serde_json::Value, _> = state
                     .client
@@ -736,10 +861,7 @@ mod serve_impl {
                 if let Some(gid) = grant_id_opt {
                     let _: Result<serde_json::Value, _> = state
                         .client
-                        .call_json(
-                            CMD_LEASE_RELEASE,
-                            &serde_json::json!({ "grant_id": gid }),
-                        )
+                        .call_json(CMD_LEASE_RELEASE, &serde_json::json!({ "grant_id": gid }))
                         .await;
                 }
             } else if *wid == WORKER_ID_LLM_LOCAL_BYTES {
@@ -771,10 +893,7 @@ mod serve_impl {
                 if let Some(gid) = grant_id_opt {
                     let _: Result<serde_json::Value, _> = state
                         .client
-                        .call_json(
-                            CMD_LEASE_RELEASE,
-                            &serde_json::json!({ "grant_id": gid }),
-                        )
+                        .call_json(CMD_LEASE_RELEASE, &serde_json::json!({ "grant_id": gid }))
                         .await;
                 }
             }
@@ -811,29 +930,82 @@ mod serve_impl {
 
     async fn handle_infer(state: Arc<ServeState>, body_bytes: Vec<u8>, orig_req_id: Option<u64>) {
         let Ok(req) = serde_json::from_slice::<LlmInferRequest>(&body_bytes) else {
-            send_err_reply(&state.client, CMD_LLM_INFER, orig_req_id, "bad_request", "invalid LlmInferRequest").await;
+            send_err_reply(
+                &state.client,
+                CMD_LLM_INFER,
+                orig_req_id,
+                "bad_request",
+                "invalid LlmInferRequest",
+            )
+            .await;
             return;
         };
         let req_id = req.req_id;
+        if req.prompt.len() > MAX_INFER_PROMPT_BYTES {
+            send_err_reply(
+                &state.client,
+                CMD_LLM_INFER,
+                Some(req_id),
+                "bad_request",
+                "prompt exceeds 4 MiB cap",
+            )
+            .await;
+            return;
+        }
         if (req.egress_tier as u8) > (state.egress_ceiling as u8) {
-            send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "airgap_blocked", "egress_tier exceeds ceiling").await;
+            send_err_reply(
+                &state.client,
+                CMD_LLM_INFER,
+                Some(req_id),
+                "airgap_blocked",
+                "egress_tier exceeds ceiling",
+            )
+            .await;
             return;
         }
 
         let cancel = CancelToken::new();
+        let insert_err = match state.active_cancels.lock() {
+            Ok(mut m) => {
+                if m.contains_key(&req_id) {
+                    Some("duplicate in-flight req_id")
+                } else if m.len() >= MAX_ACTIVE_CANCELS {
+                    Some("too many active inference requests")
+                } else {
+                    m.insert(req_id, cancel.clone());
+                    None
+                }
+            }
+            Err(_) => Some("active cancel ledger poisoned"),
+        };
+        if let Some(msg) = insert_err {
+            send_err_reply(
+                &state.client,
+                CMD_LLM_INFER,
+                Some(req_id),
+                "bad_request",
+                msg,
+            )
+            .await;
+            return;
+        }
+        let _cancel_guard = ActiveCancelGuard {
+            state: Arc::clone(&state),
+            req_id,
+        };
         if req.intent == ModelIntent::EditPredict {
             if let Ok(mut r) = state.router.lock() {
                 r.cancel_foreground();
             }
         } else if matches!(
             req.intent,
-            ModelIntent::Quick | ModelIntent::Standard | ModelIntent::LocalPrivate | ModelIntent::Verify
+            ModelIntent::Quick
+                | ModelIntent::Standard
+                | ModelIntent::LocalPrivate
+                | ModelIntent::Verify
         ) && let Ok(mut r) = state.router.lock()
         {
             r.active_fg_cancel = Some(cancel.clone());
-        }
-        if let Ok(mut m) = state.active_cancels.lock() {
-            m.insert(req_id, cancel.clone());
         }
 
         let has_distinct = state
@@ -881,17 +1053,76 @@ mod serve_impl {
             }
             RouteDecision::Local(RuntimeClass::DiscoveredBestEffort, kind) => {
                 let discovered = LocalEndpointProbe::default().probe_all().await;
-                let Some(eng) = discovered.into_iter().find(|e| EngineKind::parse_slug(&e.engine) == Some(kind)) else {
-                    if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
-                        send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "llm_unavailable", "discovered engine vanished").await;
+                let Some(eng) = discovered
+                    .into_iter()
+                    .find(|e| EngineKind::parse_slug(&e.engine) == Some(kind))
+                else {
+                    if state
+                        .active_cancels
+                        .lock()
+                        .ok()
+                        .and_then(|mut m| m.remove(&req_id))
+                        .is_some()
+                    {
+                        send_err_reply(
+                            &state.client,
+                            CMD_LLM_INFER,
+                            Some(req_id),
+                            "llm_unavailable",
+                            "discovered engine vanished",
+                        )
+                        .await;
                     }
                     clear_fg_if_active(&state, req.intent);
                     return;
                 };
-                let _: Result<serde_json::Value, _> = state
+                #[derive(serde::Deserialize)]
+                struct VerifyPortResp {
+                    exe_path: Option<String>,
+                }
+                let verify_res: Result<VerifyPortResp, _> = state
                     .client
-                    .call_json(CMD_SUP_VERIFY_PORT, &serde_json::json!({ "port": eng.port }))
+                    .call_json(
+                        CMD_SUP_VERIFY_PORT,
+                        &serde_json::json!({ "port": eng.port }),
+                    )
                     .await;
+                let verified_ok = match verify_res {
+                    Ok(v) => {
+                        #[cfg(any(target_os = "linux", target_os = "macos"))]
+                        {
+                            v.exe_path.is_some_and(|p| {
+                                !p.trim().is_empty() && !p.chars().any(char::is_control)
+                            })
+                        }
+                        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+                        {
+                            let _ = v.exe_path;
+                            true
+                        }
+                    }
+                    Err(_) => false,
+                };
+                if !verified_ok {
+                    if state
+                        .active_cancels
+                        .lock()
+                        .ok()
+                        .and_then(|mut m| m.remove(&req_id))
+                        .is_some()
+                    {
+                        send_err_reply(
+                            &state.client,
+                            CMD_LLM_INFER,
+                            Some(req_id),
+                            "llm_unavailable",
+                            "discovered local port verification failed",
+                        )
+                        .await;
+                    }
+                    clear_fg_if_active(&state, req.intent);
+                    return;
+                }
                 let url = if eng.host.contains(':') {
                     format!("http://[{}]:{}", eng.host, eng.port)
                 } else {
@@ -900,8 +1131,21 @@ mod serve_impl {
                 match HyperLocalClient::new(url, kind, None, None, None, 0) {
                     Ok(c) => c,
                     Err(e) => {
-                        if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
-                            send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "llm_unavailable", &e.to_string()).await;
+                        if state
+                            .active_cancels
+                            .lock()
+                            .ok()
+                            .and_then(|mut m| m.remove(&req_id))
+                            .is_some()
+                        {
+                            send_err_reply(
+                                &state.client,
+                                CMD_LLM_INFER,
+                                Some(req_id),
+                                "llm_unavailable",
+                                &e.to_string(),
+                            )
+                            .await;
                         }
                         clear_fg_if_active(&state, req.intent);
                         return;
@@ -909,14 +1153,33 @@ mod serve_impl {
                 }
             }
             RouteDecision::Hold(reason) | RouteDecision::Deny(reason) => {
-                if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
-                    send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "airgap_blocked", &reason).await;
+                if state
+                    .active_cancels
+                    .lock()
+                    .ok()
+                    .and_then(|mut m| m.remove(&req_id))
+                    .is_some()
+                {
+                    send_err_reply(
+                        &state.client,
+                        CMD_LLM_INFER,
+                        Some(req_id),
+                        "airgap_blocked",
+                        &reason,
+                    )
+                    .await;
                 }
                 clear_fg_if_active(&state, req.intent);
                 return;
             }
             RouteDecision::LanVpn(_) | RouteDecision::CloudProxy => {
-                if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
+                if state
+                    .active_cancels
+                    .lock()
+                    .ok()
+                    .and_then(|mut m| m.remove(&req_id))
+                    .is_some()
+                {
                     send_err_reply(
                         &state.client,
                         CMD_LLM_INFER,
@@ -953,13 +1216,30 @@ mod serve_impl {
         };
         let started = std::time::Instant::now();
         let mut rx = match transport_client
-            .stream(&AccountHandle("supervised-local".to_owned()), llm_req, cancel)
+            .stream(
+                &AccountHandle("supervised-local".to_owned()),
+                llm_req,
+                cancel,
+            )
             .await
         {
             Ok(rx) => rx,
             Err(err) => {
-                if state.active_cancels.lock().ok().and_then(|mut m| m.remove(&req_id)).is_some() {
-                    send_err_reply(&state.client, CMD_LLM_INFER, Some(req_id), "llm_unavailable", &err.to_string()).await;
+                if state
+                    .active_cancels
+                    .lock()
+                    .ok()
+                    .and_then(|mut m| m.remove(&req_id))
+                    .is_some()
+                {
+                    send_err_reply(
+                        &state.client,
+                        CMD_LLM_INFER,
+                        Some(req_id),
+                        "llm_unavailable",
+                        &err.to_string(),
+                    )
+                    .await;
                 }
                 clear_fg_if_active(&state, req.intent);
                 return;
@@ -1039,6 +1319,9 @@ mod serve_impl {
         if req.intent == ModelIntent::EditPredict {
             let mut flush_now = false;
             if let Ok(mut buf) = state.receipt_buf.lock() {
+                if buf.len() >= MAX_RECEIPT_BUF {
+                    buf.remove(0);
+                }
                 buf.push(ComputeReceiptDto {
                     receipt_id: *uuid_v4_like_bytes(req_id, &req.session),
                     idempotency_key: derive_idem_key(&state.boot_nonce, &req.session, req_id).0,
@@ -1075,7 +1358,10 @@ mod serve_impl {
     fn clear_fg_if_active(state: &ServeState, intent: ModelIntent) {
         if matches!(
             intent,
-            ModelIntent::Quick | ModelIntent::Standard | ModelIntent::LocalPrivate | ModelIntent::Verify
+            ModelIntent::Quick
+                | ModelIntent::Standard
+                | ModelIntent::LocalPrivate
+                | ModelIntent::Verify
         ) && let Ok(mut r) = state.router.lock()
         {
             r.active_fg_cancel = None;
@@ -1086,14 +1372,18 @@ mod serve_impl {
         state: &ServeState,
         model_id: &str,
     ) -> Result<HyperLocalClient, (String, String)> {
-        let (sha256, model_path) = if model_id.len() == 64 && model_id.bytes().all(|b| b.is_ascii_hexdigit()) {
-            (model_id.to_ascii_lowercase(), state.cas.model_path(&model_id.to_ascii_lowercase()))
-        } else {
-            state
-                .cas
-                .default_model()
-                .ok_or_else(|| ("bad_request".to_owned(), "no CAS model imported".to_owned()))?
-        };
+        let (sha256, model_path) =
+            if model_id.len() == 64 && model_id.bytes().all(|b| b.is_ascii_hexdigit()) {
+                (
+                    model_id.to_ascii_lowercase(),
+                    state.cas.model_path(&model_id.to_ascii_lowercase()),
+                )
+            } else {
+                state
+                    .cas
+                    .default_model()
+                    .ok_or_else(|| ("bad_request".to_owned(), "no CAS model imported".to_owned()))?
+            };
         let sidecar = verify_model(&model_path)
             .map_err(|e| ("weight_digest_mismatch".to_owned(), e.to_string()))?;
         let estimated_mib = estimate_model_mib(sidecar.byte_size, 8_192);
@@ -1132,7 +1422,10 @@ mod serve_impl {
                 .await;
             let _: Result<serde_json::Value, _> = state
                 .client
-                .call_json(CMD_LEASE_RELEASE, &serde_json::json!({ "grant_id": old.grant_id }))
+                .call_json(
+                    CMD_LEASE_RELEASE,
+                    &serde_json::json!({ "grant_id": old.grant_id }),
+                )
                 .await;
             if let Ok(mut g) = state.active_grants.lock() {
                 g.remove(&old.worker_id);
@@ -1141,7 +1434,8 @@ mod serve_impl {
 
         let model_path_str = model_path.to_string_lossy().into_owned();
         if preferred_wid == WORKER_ID_LLM_LOCAL_BYTES {
-            let grant = request_lease(&state.client, WORKER_ID_LLM_LOCAL_BYTES, estimated_mib, now).await?;
+            let grant =
+                request_lease(&state.client, WORKER_ID_LLM_LOCAL_BYTES, estimated_mib, now).await?;
             if let Ok(mut g) = state.active_grants.lock() {
                 g.insert(WORKER_ID_LLM_LOCAL_BYTES, grant.grant_id);
             }
@@ -1173,19 +1467,35 @@ mod serve_impl {
             } else {
                 false
             };
-            if !load_ok {
+            if load_ok {
                 let _: Result<serde_json::Value, _> = state
                     .client
-                    .call_json(CMD_LEASE_RELEASE, &serde_json::json!({ "grant_id": grant.grant_id }))
+                    .call_json(
+                        CMD_SUP_STOP_WORKER,
+                        &serde_json::json!({ "worker_id": WORKER_ID_LLM_LOCAL_BYTES, "grace_ms": 2000u64 }),
+                    )
                     .await;
-                if let Ok(mut g) = state.active_grants.lock() {
-                    g.remove(&WORKER_ID_LLM_LOCAL_BYTES);
-                }
+            }
+            let _: Result<serde_json::Value, _> = state
+                .client
+                .call_json(
+                    CMD_LEASE_RELEASE,
+                    &serde_json::json!({ "grant_id": grant.grant_id }),
+                )
+                .await;
+            if let Ok(mut g) = state.active_grants.lock() {
+                g.remove(&WORKER_ID_LLM_LOCAL_BYTES);
             }
         }
 
         // Spawn supervised llama-server (primary in Interop mode, fallback in LocalInfer).
-        let grant = request_lease(&state.client, WORKER_ID_LLAMA_SERVER_BYTES, estimated_mib, now).await?;
+        let grant = request_lease(
+            &state.client,
+            WORKER_ID_LLAMA_SERVER_BYTES,
+            estimated_mib,
+            now,
+        )
+        .await?;
         if let Ok(mut g) = state.active_grants.lock() {
             g.insert(WORKER_ID_LLAMA_SERVER_BYTES, grant.grant_id);
         }
@@ -1201,7 +1511,10 @@ mod serve_impl {
             Err(err) => {
                 let _: Result<serde_json::Value, _> = state
                     .client
-                    .call_json(CMD_LEASE_RELEASE, &serde_json::json!({ "grant_id": grant.grant_id }))
+                    .call_json(
+                        CMD_LEASE_RELEASE,
+                        &serde_json::json!({ "grant_id": grant.grant_id }),
+                    )
                     .await;
                 if let Ok(mut g) = state.active_grants.lock() {
                     g.remove(&WORKER_ID_LLAMA_SERVER_BYTES);
@@ -1218,7 +1531,7 @@ mod serve_impl {
             uds_path: spawn_resp.uds_path.clone().map(PathBuf::from),
             api_key: spawn_resp.api_key.clone(),
         };
-        let client = HyperLocalClient::new(
+        let client = match HyperLocalClient::new(
             resident
                 .endpoint_url
                 .clone()
@@ -1228,8 +1541,29 @@ mod serve_impl {
             None,
             resident.api_key.clone(),
             0,
-        )
-        .map_err(|e| ("llm_unavailable".to_owned(), e.to_string()))?;
+        ) {
+            Ok(c) => c,
+            Err(e) => {
+                let _: Result<serde_json::Value, _> = state
+                    .client
+                    .call_json(
+                        CMD_SUP_STOP_WORKER,
+                        &serde_json::json!({ "worker_id": WORKER_ID_LLAMA_SERVER_BYTES, "grace_ms": 2000u64 }),
+                    )
+                    .await;
+                let _: Result<serde_json::Value, _> = state
+                    .client
+                    .call_json(
+                        CMD_LEASE_RELEASE,
+                        &serde_json::json!({ "grant_id": grant.grant_id }),
+                    )
+                    .await;
+                if let Ok(mut g) = state.active_grants.lock() {
+                    g.remove(&WORKER_ID_LLAMA_SERVER_BYTES);
+                }
+                return Err(("llm_unavailable".to_owned(), e.to_string()));
+            }
+        };
         *res_guard = Some(resident);
         Ok(client)
     }
@@ -1253,10 +1587,11 @@ mod serve_impl {
             pid: None,
             single_gpu_cap: true,
         };
-        let grant_opt: Option<ResourceGrantDto> = client
-            .call_json(CMD_LEASE_REQUEST, &req)
-            .await
-            .map_err(|e| ("insufficient_memory".to_owned(), e.to_string()))?;
+        let grant_opt: Option<ResourceGrantDto> =
+            client
+                .call_json(CMD_LEASE_REQUEST, &req)
+                .await
+                .map_err(|e| ("insufficient_memory".to_owned(), e.to_string()))?;
         grant_opt.ok_or_else(|| {
             (
                 "insufficient_memory".to_owned(),

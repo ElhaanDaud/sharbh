@@ -5,8 +5,7 @@ use srx_llm::{
     AccountHandle, AuthKind, BlobDigest, CacheRetention, CancelToken, CredentialPool, EngineKind,
     GrammarConstraint, HyperLocalClient, LlmError, LlmRequest, LlmTransport, LocalEndpointProbe,
     ModelIntent, QuarantineState, RotationStrategy, RouteDecision, RouterState, RuntimeClass,
-    StickyCredentialPool, TokenRefresher, VramLeaseGuard, import_model, select_route,
-    verify_model,
+    StickyCredentialPool, TokenRefresher, VramLeaseGuard, import_model, select_route, verify_model,
 };
 use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, SessionId, StandardProfile};
 use std::path::PathBuf;
@@ -371,7 +370,10 @@ async fn http_sse_unload_and_vram_errors() {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .unwrap_or_else(|e| panic!("bind: {e}"));
-    let port = listener.local_addr().unwrap_or_else(|e| panic!("{e}")).port();
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .port();
     let seen = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
     let seen_srv = seen.clone();
 
@@ -427,7 +429,10 @@ async fn http_sse_unload_and_vram_errors() {
     let (txt, usage) = llama
         .complete(
             &AccountHandle("local".to_owned()),
-            sample_req("local-gguf", GrammarConstraint::Ebnf("root ::= \"ok\"".to_owned())),
+            sample_req(
+                "local-gguf",
+                GrammarConstraint::Ebnf("root ::= \"ok\"".to_owned()),
+            ),
         )
         .await
         .unwrap_or_else(|e| panic!("complete: {e}"));
@@ -470,4 +475,310 @@ async fn http_sse_unload_and_vram_errors() {
         guard.admit_model(&bad, 9_216, 150_000_000_000),
         Err(LlmError::UnsupportedKvQuant { .. })
     ));
+}
+
+#[test]
+fn cas_hardening_symlink_root_sidecar_sha_cap_and_reimport() {
+    use srx_llm::WeightCasStore;
+
+    let dir = short_tmp("cas-hard");
+    let src = dir.join("tiny.gguf");
+    std::fs::write(&src, b"GGUF\x03\x00\x00\x00hardening-bytes")
+        .unwrap_or_else(|e| panic!("write gguf: {e}"));
+
+    let real_weights = dir.join("real-weights");
+    std::fs::create_dir_all(&real_weights).unwrap_or_else(|e| panic!("mkdir real: {e}"));
+
+    #[cfg(unix)]
+    {
+        let link_weights = dir.join("link-weights");
+        std::os::unix::fs::symlink(&real_weights, &link_weights)
+            .unwrap_or_else(|e| panic!("symlink weights: {e}"));
+        assert!(matches!(
+            import_model(&src, &link_weights, 1),
+            Err(LlmError::WeightDigestMismatch { .. })
+        ));
+    }
+
+    let imported = import_model(&src, &real_weights, 1).unwrap_or_else(|e| panic!("import: {e}"));
+    let entry_dir = real_weights.join(&imported.sha256);
+    let model_path = entry_dir.join("model.gguf");
+    let sidecar_path = entry_dir.join("sidecar.json");
+
+    // Symlinked subdirectory inside weights_dir is ignored by model_count and default_model.
+    #[cfg(unix)]
+    {
+        let fake_sha = "a".repeat(64);
+        let fake_dir = real_weights.join(&fake_sha);
+        std::os::unix::fs::symlink(&entry_dir, &fake_dir)
+            .unwrap_or_else(|e| panic!("symlink entry: {e}"));
+        let store = WeightCasStore::new(real_weights.clone(), 1);
+        assert_eq!(store.model_count(), 1);
+        assert_eq!(
+            store.default_model().map(|(sha, _)| sha),
+            Some(imported.sha256.clone())
+        );
+        let _ = std::fs::remove_file(&fake_dir);
+    }
+
+    // Tamper sidecar sha256 against parent CAS directory name -> rejected.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&sidecar_path, std::fs::Permissions::from_mode(0o600));
+    }
+    let sc_text = std::fs::read_to_string(&sidecar_path).unwrap_or_else(|e| panic!("{e}"));
+    let mut sc_val: serde_json::Value =
+        serde_json::from_str(&sc_text).unwrap_or_else(|e| panic!("{e}"));
+    sc_val["sha256"] = serde_json::json!("b".repeat(64));
+    std::fs::write(
+        &sidecar_path,
+        serde_json::to_vec(&sc_val).unwrap_or_else(|e| panic!("{e}")),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert!(matches!(
+        verify_model(&model_path),
+        Err(LlmError::WeightDigestMismatch { .. })
+    ));
+
+    // Oversized sidecar (> 64 KiB) -> rejected.
+    let bloated = vec![b' '; 65 * 1024];
+    std::fs::write(&sidecar_path, bloated).unwrap_or_else(|e| panic!("{e}"));
+    assert!(matches!(
+        verify_model(&model_path),
+        Err(LlmError::WeightDigestMismatch { .. })
+    ));
+
+    // Re-importing after sidecar tampering must NOT take the idempotent shortcut and must repair it.
+    let reimported =
+        import_model(&src, &real_weights, 1).unwrap_or_else(|e| panic!("reimport: {e}"));
+    assert_eq!(reimported.sha256, imported.sha256);
+    assert!(verify_model(&model_path).is_ok());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn http_hardening_proxy_headers_unload_timeout_line_cap_and_eof_ndjson() {
+    // 1. Proxy rejects invalid upstream_host and blank declassification_receipt_b64.
+    let proxy = HyperLocalClient::new(
+        "http://127.0.0.1:9".to_owned(),
+        EngineKind::Proxy,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("proxy: {e}"));
+    let mut bad_host = sample_req("m", GrammarConstraint::None);
+    bad_host.upstream_host = Some("api.example.com/evil".to_owned());
+    bad_host.declassification_receipt_b64 = Some("valid-receipt".to_owned());
+    assert!(matches!(
+        proxy
+            .complete(&AccountHandle("a".to_owned()), bad_host)
+            .await,
+        Err(LlmError::TransportFailed { .. })
+    ));
+    let mut blank_receipt = sample_req("m", GrammarConstraint::None);
+    blank_receipt.upstream_host = Some("api.example.com".to_owned());
+    blank_receipt.declassification_receipt_b64 = Some("   ".to_owned());
+    assert!(matches!(
+        proxy
+            .complete(&AccountHandle("a".to_owned()), blank_receipt)
+            .await,
+        Err(LlmError::AirgapBlocked)
+    ));
+
+    // 2. soft_unload honors timeout_ms against a stalling listener.
+    let stall_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind stall: {e}"));
+    let stall_port = stall_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .port();
+    let stall_task = tokio::spawn(async move {
+        if let Ok((_sock, _)) = stall_listener.accept().await {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    });
+    let llama_stall = HyperLocalClient::new(
+        format!("http://127.0.0.1:{stall_port}"),
+        EngineKind::LlamaServer,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("llama_stall: {e}"));
+    assert!(matches!(
+        llama_stall.soft_unload(50).await,
+        Err(LlmError::UnloadTimeout { timeout_ms: 50 })
+    ));
+    stall_task.abort();
+
+    // 3. stream() rejects an unterminated > 1 MiB line.
+    let big_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind big: {e}"));
+    let big_port = big_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .port();
+    let big_task = tokio::spawn(async move {
+        if let Ok((mut s, _)) = big_listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let _ = s.read(&mut buf).await;
+            let body = vec![b'x'; 1024 * 1024 + 64];
+            let hdr = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n",
+                body.len()
+            );
+            let _ = s.write_all(hdr.as_bytes()).await;
+            let _ = s.write_all(&body).await;
+        }
+    });
+    let big_client = HyperLocalClient::new(
+        format!("http://127.0.0.1:{big_port}"),
+        EngineKind::LlamaServer,
+        None,
+        None,
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("big_client: {e}"));
+    let mut rx = big_client
+        .stream(
+            &AccountHandle("local".to_owned()),
+            sample_req("m", GrammarConstraint::None),
+            CancelToken::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("stream big: {e}"));
+    let first = rx.recv().await;
+    assert!(matches!(first, Some(Err(LlmError::TransportFailed { .. }))));
+    big_task.abort();
+
+    // 4. stream() decodes a trailing Ollama NDJSON done line with no trailing newline.
+    let eof_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind eof: {e}"));
+    let eof_port = eof_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("{e}"))
+        .port();
+    let eof_task = tokio::spawn(async move {
+        if let Ok((mut s, _)) = eof_listener.accept().await {
+            let mut buf = [0u8; 2048];
+            let _ = s.read(&mut buf).await;
+            let body = r#"{"message":{"content":"eof-ok"},"done":true,"prompt_eval_count":3,"eval_count":2}"#;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = s.write_all(resp.as_bytes()).await;
+        }
+    });
+    let ollama_eof = HyperLocalClient::new(
+        format!("http://127.0.0.1:{eof_port}"),
+        EngineKind::Ollama,
+        None,
+        Some("qwen".to_owned()),
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("ollama_eof: {e}"));
+    let mut rx = ollama_eof
+        .stream(
+            &AccountHandle("local".to_owned()),
+            sample_req("qwen", GrammarConstraint::None),
+            CancelToken::new(),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("stream eof: {e}"));
+    let chunk = rx
+        .recv()
+        .await
+        .unwrap_or_else(|| panic!("missing eof chunk"))
+        .unwrap_or_else(|e| panic!("eof chunk err: {e}"));
+    assert_eq!(chunk.text_delta, "eof-ok");
+    assert!(chunk.done);
+    assert_eq!(chunk.usage.map(|u| u.output_tokens), Some(2));
+    eof_task.abort();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn worker_client_wakes_pending_calls_on_disconnect() {
+    use srx_llm::SrxdWorkerClient;
+    use srx_proto::{
+        ClientHello, ProtoVersion, Ready, ServerHandshakeReply, ServerHello, decode_handshake_msg,
+        encode_handshake_msg,
+    };
+    use tokio::net::UnixListener;
+
+    let dir = short_tmp("cli-disc");
+    let sock_path = dir.join("w.sock");
+    let listener = UnixListener::bind(&sock_path).unwrap_or_else(|e| panic!("bind uds: {e}"));
+
+    let srv = tokio::spawn(async move {
+        let Ok((mut s, _)) = listener.accept().await else {
+            return;
+        };
+        let mut len_buf = [0u8; 4];
+        if s.read_exact(&mut len_buf).await.is_err() {
+            return;
+        }
+        let body_len = u32::from_le_bytes(len_buf) as usize;
+        let mut buf = vec![0u8; 4 + body_len];
+        buf[..4].copy_from_slice(&len_buf);
+        if s.read_exact(&mut buf[4..]).await.is_err() {
+            return;
+        }
+        let Ok(_hello) = decode_handshake_msg::<ClientHello>(&buf) else {
+            return;
+        };
+        let reply = ServerHandshakeReply::Ok(ServerHello {
+            negotiated: ProtoVersion::CURRENT,
+            daemon_nonce: [7u8; 32],
+            requires_reconnect_mac: false,
+            session_caps: 0,
+        });
+        let Ok(bytes) = encode_handshake_msg(&reply) else {
+            return;
+        };
+        if s.write_all(&bytes).await.is_err() {
+            return;
+        }
+        if s.read_exact(&mut len_buf).await.is_err() {
+            return;
+        }
+        let body_len = u32::from_le_bytes(len_buf) as usize;
+        let mut rbuf = vec![0u8; 4 + body_len];
+        rbuf[..4].copy_from_slice(&len_buf);
+        if s.read_exact(&mut rbuf[4..]).await.is_err() {
+            return;
+        }
+        let Ok(_ready) = decode_handshake_msg::<Ready>(&rbuf) else {
+            return;
+        };
+        // Read the RPC request frame and drop the socket without replying.
+        let mut hdr = [0u8; 16];
+        let _ = s.read(&mut hdr).await;
+        drop(s);
+    });
+
+    let (client, _inbound_rx) = SrxdWorkerClient::connect(&sock_path)
+        .await
+        .unwrap_or_else(|e| panic!("connect: {e}"));
+    let call_res: Result<serde_json::Value, LlmError> = tokio::time::timeout(
+        Duration::from_secs(1),
+        client.call_json(srx_proto::rpc_kind::CMD_LLM_STATUS, &serde_json::json!({})),
+    )
+    .await
+    .unwrap_or_else(|_| panic!("call_json hung after server disconnect"));
+    assert!(matches!(call_res, Err(LlmError::TransportFailed { .. })));
+
+    let _ = srv.await;
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -4,14 +4,82 @@ use crate::LlmError;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_proto::ModelImportResponse;
+use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 const GGUF_MAGIC: &[u8; 4] = b"GGUF";
 const HASH_BUF_BYTES: usize = 64 * 1024;
+const MAX_SIDECAR_BYTES: u64 = 64 * 1024;
 const DISK_RESERVE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const DEFAULT_CTX_TOKENS: u32 = 8_192;
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn is_valid_sha256_hex(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn is_regular_non_symlink(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
+}
+
+fn ensure_private_dir(path: &Path) -> Result<(), LlmError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(LlmError::WeightDigestMismatch {
+                    expected: "regular directory".to_owned(),
+                    actual: "symlink or non-directory".to_owned(),
+                });
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            std::fs::create_dir_all(path).map_err(|err| LlmError::TransportFailed {
+                detail: format!("mkdir {}: {err}", path.display()),
+            })?;
+            let meta =
+                std::fs::symlink_metadata(path).map_err(|err| LlmError::TransportFailed {
+                    detail: format!("stat {}: {err}", path.display()),
+                })?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(LlmError::WeightDigestMismatch {
+                    expected: "regular directory".to_owned(),
+                    actual: "symlink or non-directory".to_owned(),
+                });
+            }
+        }
+        Err(e) => {
+            return Err(LlmError::TransportFailed {
+                detail: format!("stat {}: {e}", path.display()),
+            });
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(|e| {
+            LlmError::TransportFailed {
+                detail: format!("chmod {}: {e}", path.display()),
+            }
+        })?;
+    }
+    Ok(())
+}
+
+fn create_temp_file(path: &Path) -> Result<std::fs::File, LlmError> {
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path).map_err(|e| LlmError::TransportFailed {
+        detail: format!("create temp file {}: {e}", path.display()),
+    })
+}
 
 /// Integrity sidecar persisted as `<weights>/<sha256_hex>/sidecar.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,8 +127,17 @@ impl WeightCasStore {
         };
         let mut count = 0u32;
         for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|ft| ft.is_dir()) {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !is_valid_sha256_hex(&name) {
+                continue;
+            }
             let p = entry.path();
-            if p.join("model.gguf").is_file() && p.join("sidecar.json").is_file() {
+            if is_regular_non_symlink(&p.join("model.gguf"))
+                && is_regular_non_symlink(&p.join("sidecar.json"))
+            {
                 count = count.saturating_add(1);
             }
         }
@@ -72,13 +149,16 @@ impl WeightCasStore {
         let entries = std::fs::read_dir(&self.root).ok()?;
         let mut found: Vec<(std::time::SystemTime, String, PathBuf)> = Vec::new();
         for entry in entries.flatten() {
+            if !entry.file_type().is_ok_and(|ft| ft.is_dir()) {
+                continue;
+            }
             let dir = entry.path();
             let model_path = dir.join("model.gguf");
             let sidecar_path = dir.join("sidecar.json");
-            if model_path.is_file() && sidecar_path.is_file() {
+            if is_regular_non_symlink(&model_path) && is_regular_non_symlink(&sidecar_path) {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                if name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
-                    let mtime = std::fs::metadata(&model_path)
+                if is_valid_sha256_hex(&name) {
+                    let mtime = std::fs::symlink_metadata(&model_path)
                         .and_then(|m| m.modified())
                         .unwrap_or(UNIX_EPOCH);
                     found.push((mtime, name, model_path));
@@ -169,8 +249,21 @@ pub fn import_model(
     let model_dest = entry_dir.join("model.gguf");
     let sidecar_dest = entry_dir.join("sidecar.json");
 
-    // Idempotent re-import bypasses quota checks when both artifacts already exist.
-    if model_dest.is_file() && sidecar_dest.is_file() {
+    // Reject symlinked or non-directory weights_dir before any reads or writes.
+    if let Ok(meta) = std::fs::symlink_metadata(weights_dir)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+    {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "regular directory".to_owned(),
+            actual: "symlink or non-directory".to_owned(),
+        });
+    }
+
+    // Idempotent re-import bypasses quota checks only when existing model+sidecar verify cleanly.
+    if let Ok(sc) = verify_model(&model_dest)
+        && sc.sha256 == sha256_hex
+        && sc.byte_size == total_bytes
+    {
         return Ok(ModelImportResponse {
             sha256: sha256_hex,
             bytes: total_bytes,
@@ -181,8 +274,12 @@ pub fn import_model(
     let quota_bytes = u64::from(quota_gib).saturating_mul(1_073_741_824);
     let current_bytes = sum_cas_model_bytes(weights_dir);
     if current_bytes.saturating_add(total_bytes) > quota_bytes {
-        let req_mb = u32::try_from(current_bytes.saturating_add(total_bytes).div_ceil(1_048_576))
-            .unwrap_or(u32::MAX);
+        let req_mb = u32::try_from(
+            current_bytes
+                .saturating_add(total_bytes)
+                .div_ceil(1_048_576),
+        )
+        .unwrap_or(u32::MAX);
         let cap_mb = u32::try_from(quota_bytes / 1_048_576).unwrap_or(u32::MAX);
         return Err(LlmError::InsufficientMemory {
             required_mb: req_mb,
@@ -190,107 +287,132 @@ pub fn import_model(
         });
     }
 
-    std::fs::create_dir_all(weights_dir).map_err(|e| LlmError::TransportFailed {
-        detail: format!("mkdir {}: {e}", weights_dir.display()),
-    })?;
+    ensure_private_dir(weights_dir)?;
     check_free_disk_space(weights_dir, total_bytes)?;
+    ensure_private_dir(&entry_dir)?;
 
-    std::fs::create_dir_all(&entry_dir).map_err(|e| LlmError::TransportFailed {
-        detail: format!("mkdir {}: {e}", entry_dir.display()),
-    })?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&entry_dir, std::fs::Permissions::from_mode(0o700)).map_err(
-            |e| LlmError::TransportFailed {
-                detail: format!("chmod {}: {e}", entry_dir.display()),
-            },
-        )?;
-    }
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_model = entry_dir.join(format!(".model.gguf.tmp.{pid}.{seq}"));
+    let tmp_sidecar = entry_dir.join(format!(".sidecar.json.tmp.{pid}.{seq}"));
 
-    let tmp_model = entry_dir.join(".model.gguf.tmp");
-    let _ = std::fs::remove_file(&tmp_model);
     let mut src_copy = open_regular_nofollow(src)?;
-    let mut dst_file = std::fs::File::create(&tmp_model).map_err(|e| LlmError::TransportFailed {
-        detail: format!("create temp model: {e}"),
-    })?;
-    loop {
-        let n = src_copy
-            .read(&mut buf)
-            .map_err(|e| LlmError::TransportFailed {
-                detail: format!("copy read: {e}"),
-            })?;
-        if n == 0 {
-            break;
+    let mut dst_file = create_temp_file(&tmp_model)?;
+    let mut copy_hasher = Sha256::new();
+    let mut copied_bytes = 0u64;
+    let copy_res: Result<(u64, u64, i64, u64), LlmError> = (|| {
+        loop {
+            let n = src_copy
+                .read(&mut buf)
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("copy read: {e}"),
+                })?;
+            if n == 0 {
+                break;
+            }
+            copy_hasher.update(&buf[..n]);
+            copied_bytes = copied_bytes.saturating_add(n as u64);
+            dst_file
+                .write_all(&buf[..n])
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("copy write: {e}"),
+                })?;
         }
-        dst_file
-            .write_all(&buf[..n])
-            .map_err(|e| LlmError::TransportFailed {
-                detail: format!("copy write: {e}"),
-            })?;
-    }
-    dst_file.sync_all().map_err(|e| LlmError::TransportFailed {
-        detail: format!("fsync temp model: {e}"),
-    })?;
-    let meta = dst_file.metadata().map_err(|e| LlmError::TransportFailed {
-        detail: format!("fstat temp model: {e}"),
-    })?;
-    let (dev, ino, mtime_ns) = extract_stat_tuple(&meta);
+        let copy_sha_bytes = copy_hasher.finalize();
+        let copy_sha256: String = copy_sha_bytes.iter().map(|b| format!("{b:02x}")).collect();
+        if copied_bytes != total_bytes || copy_sha256 != sha256_hex {
+            return Err(LlmError::WeightDigestMismatch {
+                expected: sha256_hex.clone(),
+                actual: copy_sha256,
+            });
+        }
+        dst_file.sync_all().map_err(|e| LlmError::TransportFailed {
+            detail: format!("fsync temp model: {e}"),
+        })?;
+        let meta = dst_file.metadata().map_err(|e| LlmError::TransportFailed {
+            detail: format!("fstat temp model: {e}"),
+        })?;
+        let (dev, ino, mtime_ns) = extract_stat_tuple(&meta);
+        Ok((dev, ino, mtime_ns, meta.len()))
+    })();
     drop(dst_file);
 
+    let (dev, ino, mtime_ns, byte_size) = match copy_res {
+        Ok(tuple) => tuple,
+        Err(err) => {
+            let _ = std::fs::remove_file(&tmp_model);
+            return Err(err);
+        }
+    };
+
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp_model, std::fs::Permissions::from_mode(0o400)).map_err(
-            |e| LlmError::TransportFailed {
+        if let Err(e) = std::fs::set_permissions(&tmp_model, std::fs::Permissions::from_mode(0o400))
+        {
+            let _ = std::fs::remove_file(&tmp_model);
+            return Err(LlmError::TransportFailed {
                 detail: format!("chmod temp model: {e}"),
-            },
-        )?;
+            });
+        }
     }
 
     let sidecar = WeightSidecar {
         sha256: sha256_hex.clone(),
         dev,
         ino,
-        byte_size: meta.len(),
+        byte_size,
         mtime_ns,
     };
-    let sidecar_bytes =
-        serde_json::to_vec(&sidecar).map_err(|e| LlmError::TransportFailed {
-            detail: format!("serialize sidecar: {e}"),
+    let sidecar_bytes = match serde_json::to_vec(&sidecar) {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = std::fs::remove_file(&tmp_model);
+            return Err(LlmError::TransportFailed {
+                detail: format!("serialize sidecar: {e}"),
+            });
+        }
+    };
+    let sc_write_res: Result<(), LlmError> = (|| {
+        let mut sc_file = create_temp_file(&tmp_sidecar)?;
+        sc_file
+            .write_all(&sidecar_bytes)
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("write temp sidecar: {e}"),
+            })?;
+        sc_file.sync_all().map_err(|e| LlmError::TransportFailed {
+            detail: format!("fsync temp sidecar: {e}"),
         })?;
-    let tmp_sidecar = entry_dir.join(".sidecar.json.tmp");
-    let _ = std::fs::remove_file(&tmp_sidecar);
-    let mut sc_file =
-        std::fs::File::create(&tmp_sidecar).map_err(|e| LlmError::TransportFailed {
-            detail: format!("create temp sidecar: {e}"),
-        })?;
-    sc_file
-        .write_all(&sidecar_bytes)
-        .map_err(|e| LlmError::TransportFailed {
-            detail: format!("write temp sidecar: {e}"),
-        })?;
-    sc_file.sync_all().map_err(|e| LlmError::TransportFailed {
-        detail: format!("fsync temp sidecar: {e}"),
-    })?;
-    drop(sc_file);
-
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp_sidecar, std::fs::Permissions::from_mode(0o400)).map_err(
-            |e| LlmError::TransportFailed {
-                detail: format!("chmod temp sidecar: {e}"),
-            },
-        )?;
+        drop(sc_file);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp_sidecar, std::fs::Permissions::from_mode(0o400))
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("chmod temp sidecar: {e}"),
+                })?;
+        }
+        Ok(())
+    })();
+    if let Err(err) = sc_write_res {
+        let _ = std::fs::remove_file(&tmp_sidecar);
+        let _ = std::fs::remove_file(&tmp_model);
+        return Err(err);
     }
 
-    std::fs::rename(&tmp_sidecar, &sidecar_dest).map_err(|e| LlmError::TransportFailed {
-        detail: format!("rename sidecar: {e}"),
-    })?;
-    std::fs::rename(&tmp_model, &model_dest).map_err(|e| LlmError::TransportFailed {
-        detail: format!("rename model: {e}"),
-    })?;
+    if let Err(e) = std::fs::rename(&tmp_model, &model_dest) {
+        let _ = std::fs::remove_file(&tmp_sidecar);
+        let _ = std::fs::remove_file(&tmp_model);
+        return Err(LlmError::TransportFailed {
+            detail: format!("rename model: {e}"),
+        });
+    }
+    if let Err(e) = std::fs::rename(&tmp_sidecar, &sidecar_dest) {
+        let _ = std::fs::remove_file(&tmp_sidecar);
+        return Err(LlmError::TransportFailed {
+            detail: format!("rename sidecar: {e}"),
+        });
+    }
 
     Ok(ModelImportResponse {
         sha256: sha256_hex,
@@ -301,12 +423,11 @@ pub fn import_model(
 
 /// Fast `<5 ms` symlink + sidecar `(dev, ino, byte_size, mtime_ns)` verification.
 pub fn verify_model(model_path: &Path) -> Result<WeightSidecar, LlmError> {
-    let model_meta = std::fs::symlink_metadata(model_path).map_err(|e| {
-        LlmError::WeightDigestMismatch {
+    let model_meta =
+        std::fs::symlink_metadata(model_path).map_err(|e| LlmError::WeightDigestMismatch {
             expected: "readable model.gguf".to_owned(),
             actual: e.to_string(),
-        }
-    })?;
+        })?;
     if model_meta.file_type().is_symlink() || !model_meta.file_type().is_file() {
         return Err(LlmError::WeightDigestMismatch {
             expected: "regular file".to_owned(),
@@ -320,12 +441,11 @@ pub fn verify_model(model_path: &Path) -> Result<WeightSidecar, LlmError> {
             actual: "none".to_owned(),
         })?;
     let sidecar_path = parent.join("sidecar.json");
-    let sc_meta = std::fs::symlink_metadata(&sidecar_path).map_err(|e| {
-        LlmError::WeightDigestMismatch {
+    let sc_meta =
+        std::fs::symlink_metadata(&sidecar_path).map_err(|e| LlmError::WeightDigestMismatch {
             expected: "readable sidecar.json".to_owned(),
             actual: e.to_string(),
-        }
-    })?;
+        })?;
     if sc_meta.file_type().is_symlink() || !sc_meta.file_type().is_file() {
         return Err(LlmError::WeightDigestMismatch {
             expected: "regular sidecar file".to_owned(),
@@ -342,19 +462,42 @@ pub fn verify_model(model_path: &Path) -> Result<WeightSidecar, LlmError> {
         })?;
     drop(model_file);
 
-    let mut sc_file = open_regular_nofollow(&sidecar_path)?;
+    let sc_file = open_regular_nofollow(&sidecar_path)?;
     let mut sc_bytes = Vec::new();
     sc_file
+        .take(MAX_SIDECAR_BYTES + 1)
         .read_to_end(&mut sc_bytes)
         .map_err(|e| LlmError::WeightDigestMismatch {
             expected: "sidecar bytes".to_owned(),
             actual: e.to_string(),
         })?;
+    if sc_bytes.len() as u64 > MAX_SIDECAR_BYTES {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "sidecar <= 64 KiB".to_owned(),
+            actual: format!("{} bytes", sc_bytes.len()),
+        });
+    }
     let sidecar: WeightSidecar =
         serde_json::from_slice(&sc_bytes).map_err(|e| LlmError::WeightDigestMismatch {
             expected: "valid sidecar JSON".to_owned(),
             actual: e.to_string(),
         })?;
+    if !is_valid_sha256_hex(&sidecar.sha256) {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "64 lowercase hex sha256".to_owned(),
+            actual: sidecar.sha256,
+        });
+    }
+    if let Some(parent_name) = parent.file_name().and_then(|n| n.to_str())
+        && parent_name.len() == 64
+        && parent_name.bytes().all(|b| b.is_ascii_hexdigit())
+        && !parent_name.eq_ignore_ascii_case(&sidecar.sha256)
+    {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: parent_name.to_owned(),
+            actual: sidecar.sha256,
+        });
+    }
 
     let (dev, ino, mtime_ns) = extract_stat_tuple(&fmeta);
     let size = fmeta.len();
@@ -383,10 +526,12 @@ fn open_regular_nofollow(path: &Path) -> Result<std::fs::File, LlmError> {
     {
         use rustix::fs::{Mode, OFlags, openat};
         let parent = path.parent().unwrap_or_else(|| Path::new("."));
-        let name = path.file_name().ok_or_else(|| LlmError::WeightDigestMismatch {
-            expected: "file name".to_owned(),
-            actual: "missing".to_owned(),
-        })?;
+        let name = path
+            .file_name()
+            .ok_or_else(|| LlmError::WeightDigestMismatch {
+                expected: "file name".to_owned(),
+                actual: "missing".to_owned(),
+            })?;
         let dir_fd = openat(
             rustix::fs::CWD,
             parent,
@@ -400,21 +545,47 @@ fn open_regular_nofollow(path: &Path) -> Result<std::fs::File, LlmError> {
         let fd = openat(
             &dir_fd,
             name,
-            OFlags::RDONLY | OFlags::NOFOLLOW,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
             Mode::empty(),
         )
         .map_err(|e| LlmError::WeightDigestMismatch {
             expected: "regular non-symlink file".to_owned(),
             actual: e.to_string(),
         })?;
-        Ok(std::fs::File::from(fd))
+        let file = std::fs::File::from(fd);
+        let meta = file
+            .metadata()
+            .map_err(|e| LlmError::WeightDigestMismatch {
+                expected: "regular file metadata".to_owned(),
+                actual: e.to_string(),
+            })?;
+        if !meta.file_type().is_file() {
+            return Err(LlmError::WeightDigestMismatch {
+                expected: "regular file".to_owned(),
+                actual: "non-regular file".to_owned(),
+            });
+        }
+        Ok(file)
     }
     #[cfg(not(unix))]
     {
-        std::fs::File::open(path).map_err(|e| LlmError::WeightDigestMismatch {
+        let file = std::fs::File::open(path).map_err(|e| LlmError::WeightDigestMismatch {
             expected: "readable file".to_owned(),
             actual: e.to_string(),
-        })
+        })?;
+        let meta = file
+            .metadata()
+            .map_err(|e| LlmError::WeightDigestMismatch {
+                expected: "regular file metadata".to_owned(),
+                actual: e.to_string(),
+            })?;
+        if !meta.file_type().is_file() {
+            return Err(LlmError::WeightDigestMismatch {
+                expected: "regular file".to_owned(),
+                actual: "non-regular file".to_owned(),
+            });
+        }
+        Ok(file)
     }
 }
 
@@ -442,6 +613,9 @@ fn sum_cas_model_bytes(weights_dir: &Path) -> u64 {
     };
     let mut sum = 0u64;
     for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|ft| ft.is_dir()) {
+            continue;
+        }
         if let Ok(meta) = std::fs::symlink_metadata(entry.path().join("model.gguf"))
             && meta.file_type().is_file()
         {
