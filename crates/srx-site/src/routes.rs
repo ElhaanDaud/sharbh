@@ -1464,8 +1464,8 @@ fn build_website(
 <div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh Trinity panoramic banner showing Prangri, Sharbh, and Shulni\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\n\
 <div class=\"grid grid-3\">\
 <div class=\"gallery-card\"><img src=\"{}\" alt=\"Prangri hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Prangri (pg)</span><a href=\"{}\">prangri-hero.jpg</a></div></div>\
-<div class=\"gallery-card\"><img src=\"{}\" alt=\"Sharbh hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Sharbh (srx)</span><a href=\"{}\">hero.jpg</a></div></div>\
-<div class=\"gallery-card\"><img src=\"{}\" alt=\"Shulni hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Shulni (.sn)</span><a href=\"{}\">shulni-hero.jpg</a></div></div>\
+<div class=\"gallery-card\"><img src=\"{}\" alt=\"Sharbh hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Sharbh (sr / srx)</span><a href=\"{}\">hero.jpg</a></div></div>\
+<div class=\"gallery-card\"><img src=\"{}\" alt=\"Shulni hero artwork\" loading=\"lazy\"><div class=\"gallery-label\"><span>Shulni (sn / .sn)</span><a href=\"{}\">shulni-hero.jpg</a></div></div>\
 </div>\n\
 <div class=\"grid grid-2\">\
 <div class=\"cinema-frame\"><img class=\"cinema-img\" src=\"{}\" alt=\"Sharbh flagship artwork\" width=\"1280\" height=\"720\" loading=\"lazy\"></div>\

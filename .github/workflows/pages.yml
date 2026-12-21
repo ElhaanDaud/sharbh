@@ -48,7 +48,7 @@ jobs:
             --mode full \
             --repo . \
             --out dist/gh-pages \
-            --origin https://sarvex.github.io \
+            --origin https://sharbhdev.github.io \
             --base-path /sharbh
 
       - name: Verify gh-pages target and archive limits
