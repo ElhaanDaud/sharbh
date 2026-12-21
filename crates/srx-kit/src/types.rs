@@ -10,6 +10,10 @@ use thiserror::Error;
 pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
 /// Maximum persisted `ui-state.v1.json` size (`1 MiB`).
 pub const MAX_UI_STATE_BYTES: usize = 1024 * 1024;
+/// Maximum byte length accepted for one swarm slash command line.
+pub const MAX_SLASH_COMMAND_BYTES: usize = 4_096;
+/// Maximum `--max-rounds` accepted for swarm slash commands.
+pub const MAX_SLASH_ROUNDS: u32 = 1_000;
 /// Maximum entries kept in [`NavHistory`].
 pub const MAX_NAV_HISTORY_ENTRIES: usize = 256;
 /// Minimum WCAG contrast percentage (`450` = `4.5:1`) for inline Mermaid themes (`U-09`).
@@ -79,6 +83,7 @@ pub enum PaneKind {
 
 /// Machine-local UI geometry persisted at `$XDG_STATE_HOME/srx/ui-state.v1.json` (`<= 1 MiB`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct UiStateStore {
     pub schema_ver: u16,
     pub repo_root_hash: [u8; 32],
@@ -689,6 +694,7 @@ pub enum SwarmSlashCommand {
 
 /// Parsed flags and positional topic for a swarm slash command.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SlashCommandArgs {
     pub topic: String,
     pub dry_run: bool,
@@ -706,6 +712,7 @@ pub struct SlashCommandArgs {
 
 /// IPC dispatch envelope produced by `srx-kit` for CLI, TUI, and Desktop surfaces.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SlashDispatchEnvelope {
     pub command: SwarmSlashCommand,
     pub rpc_kind: u16,
@@ -715,10 +722,13 @@ pub struct SlashDispatchEnvelope {
 
 const FORBIDDEN_SLASH_FLAGS: &[&str] = &[
     "--sandbox",
+    "--no-sandbox",
     "--autonomy",
     "--egress",
     "--tier3-override",
-    "--tier3_override",
+    "--tier-3-override",
+    "--dangerously-skip-permissions",
+    "--yolo",
 ];
 
 fn split_slash_tokens(input: &str) -> Result<Vec<String>, SurfaceError> {
@@ -770,6 +780,31 @@ pub fn parse_swarm_slash_command(
     input: &str,
     expanded_from_alias: Option<(String, String)>,
 ) -> Result<Option<SlashDispatchEnvelope>, SurfaceError> {
+    if input.len() > MAX_SLASH_COMMAND_BYTES {
+        return Err(SurfaceError::Platform(
+            "slash command exceeds maximum length".to_owned(),
+        ));
+    }
+    if input
+        .chars()
+        .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+    {
+        return Err(SurfaceError::Platform(
+            "slash command contains forbidden control or bidi characters".to_owned(),
+        ));
+    }
+    if let Some((alias, expanded)) = &expanded_from_alias
+        && (alias
+            .chars()
+            .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+            || expanded
+                .chars()
+                .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c)))
+    {
+        return Err(SurfaceError::Platform(
+            "expanded alias contains forbidden control or bidi characters".to_owned(),
+        ));
+    }
     let trimmed = input.trim();
     if !trimmed.starts_with('/') {
         return Ok(None);
@@ -811,7 +846,8 @@ pub fn parse_swarm_slash_command(
     let mut topic_parts = Vec::new();
     while let Some(tok) = tokens.next() {
         let flag_name = tok.split('=').next().unwrap_or(tok);
-        if FORBIDDEN_SLASH_FLAGS.contains(&flag_name) {
+        let normalized_flag = flag_name.to_ascii_lowercase().replace('_', "-");
+        if FORBIDDEN_SLASH_FLAGS.contains(&normalized_flag.as_str()) {
             return Err(SurfaceError::Platform(format!(
                 "forbidden privilege flag `{flag_name}` in slash command"
             )));
@@ -823,25 +859,51 @@ pub fn parse_swarm_slash_command(
         } else if tok == "--council" {
             args.council = true;
         } else if let Some(val) = tok.strip_prefix("--verify=") {
+            if val.trim().is_empty() {
+                return Err(SurfaceError::Platform(
+                    "empty value for --verify".to_owned(),
+                ));
+            }
             args.verify_cmd = Some(val.to_owned());
         } else if tok == "--verify" {
             let val = tokens
                 .next()
                 .ok_or_else(|| SurfaceError::Platform("missing value for --verify".to_owned()))?;
+            if val.trim().is_empty() {
+                return Err(SurfaceError::Platform(
+                    "empty value for --verify".to_owned(),
+                ));
+            }
             args.verify_cmd = Some(val.to_owned());
         } else if let Some(val) = tok.strip_prefix("--preset=") {
+            if val.trim().is_empty() {
+                return Err(SurfaceError::Platform(
+                    "empty value for --preset".to_owned(),
+                ));
+            }
             args.preset = Some(val.to_owned());
         } else if tok == "--preset" {
             let val = tokens
                 .next()
                 .ok_or_else(|| SurfaceError::Platform("missing value for --preset".to_owned()))?;
+            if val.trim().is_empty() {
+                return Err(SurfaceError::Platform(
+                    "empty value for --preset".to_owned(),
+                ));
+            }
             args.preset = Some(val.to_owned());
         } else if let Some(val) = tok.strip_prefix("--epic=") {
+            if val.trim().is_empty() {
+                return Err(SurfaceError::Platform("empty value for --epic".to_owned()));
+            }
             args.epic = Some(val.to_owned());
         } else if tok == "--epic" {
             let val = tokens
                 .next()
                 .ok_or_else(|| SurfaceError::Platform("missing value for --epic".to_owned()))?;
+            if val.trim().is_empty() {
+                return Err(SurfaceError::Platform("empty value for --epic".to_owned()));
+            }
             args.epic = Some(val.to_owned());
         } else if let Some(val) = tok.strip_prefix("--budget=") {
             let parsed = val
@@ -860,6 +922,11 @@ pub fn parse_swarm_slash_command(
             let parsed = val.parse::<u32>().map_err(|_| {
                 SurfaceError::Platform(format!("invalid --max-rounds value `{val}`"))
             })?;
+            if parsed == 0 || parsed > MAX_SLASH_ROUNDS {
+                return Err(SurfaceError::Platform(format!(
+                    "--max-rounds must be in 1..={MAX_SLASH_ROUNDS}"
+                )));
+            }
             args.max_rounds = Some(parsed);
         } else if tok == "--max-rounds" {
             let val = tokens.next().ok_or_else(|| {
@@ -868,6 +935,11 @@ pub fn parse_swarm_slash_command(
             let parsed = val.parse::<u32>().map_err(|_| {
                 SurfaceError::Platform(format!("invalid --max-rounds value `{val}`"))
             })?;
+            if parsed == 0 || parsed > MAX_SLASH_ROUNDS {
+                return Err(SurfaceError::Platform(format!(
+                    "--max-rounds must be in 1..={MAX_SLASH_ROUNDS}"
+                )));
+            }
             args.max_rounds = Some(parsed);
         } else {
             topic_parts.push(tok);

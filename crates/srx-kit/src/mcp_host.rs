@@ -86,11 +86,64 @@ struct MountedWidget {
     msg_count: u32,
 }
 
-fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
+fn validate_fallback_text(text: &str, max_bytes: usize) -> Result<(), SurfaceError> {
+    if text.len() > max_bytes
+        || text
+            .chars()
+            .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
+    {
+        return Err(SurfaceError::Platform(
+            "widget fallback node contains invalid or oversized text".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_tui_fallback_node(node: &TuiFallbackNode) -> Result<(), SurfaceError> {
+    match node {
+        TuiFallbackNode::Heading(s) | TuiFallbackNode::Text(s) => validate_fallback_text(s, 1_024),
+        TuiFallbackNode::StatusRow {
+            icon_id,
+            label,
+            value,
+        } => {
+            validate_fallback_text(icon_id, 256)?;
+            validate_fallback_text(label, 256)?;
+            validate_fallback_text(value, 256)
+        }
+        TuiFallbackNode::Table { headers, rows } => {
+            if headers.len() > 32 || rows.len() > 256 {
+                return Err(SurfaceError::Platform(
+                    "widget fallback table exceeds dimension cap".to_owned(),
+                ));
+            }
+            for header in headers {
+                validate_fallback_text(header, 256)?;
+            }
+            for row in rows {
+                if row.len() > 32 {
+                    return Err(SurfaceError::Platform(
+                        "widget fallback table row exceeds column cap".to_owned(),
+                    ));
+                }
+                for cell in row {
+                    validate_fallback_text(cell, 256)?;
+                }
+            }
+            Ok(())
+        }
+        TuiFallbackNode::ActionButton {
+            action_id, label, ..
+        } => {
+            if action_id.trim().is_empty() {
+                return Err(SurfaceError::Platform(
+                    "widget action button id must be non-empty".to_owned(),
+                ));
+            }
+            validate_fallback_text(action_id, 128)?;
+            validate_fallback_text(label, 128)
+        }
+    }
 }
 
 fn validate_widget_uri(uri: &str) -> Result<(), SurfaceError> {
@@ -106,10 +159,9 @@ fn validate_widget_uri(uri: &str) -> Result<(), SurfaceError> {
     if rest.is_empty() {
         return Err(invalid());
     }
-    if uri
-        .chars()
-        .any(|c| c.is_control() || is_bidi_override(c) || c.is_whitespace())
-        || uri.bytes().any(|b| matches!(b, b'\\' | b'?' | b'#'))
+    if uri.chars().any(|c| {
+        c.is_control() || crate::overlay::is_bidi_or_invisible_control(c) || c.is_whitespace()
+    }) || uri.bytes().any(|b| matches!(b, b'\\' | b'?' | b'#' | b'@'))
     {
         return Err(invalid());
     }
@@ -118,6 +170,9 @@ fn validate_widget_uri(uri: &str) -> Result<(), SurfaceError> {
         || lower.contains("%2f")
         || lower.contains("%5c")
         || lower.contains("%00")
+        || lower.contains("%25")
+        || lower.contains("%0a")
+        || lower.contains("%0d")
     {
         return Err(invalid());
     }
@@ -162,7 +217,7 @@ impl McpAppHost for DefaultMcpAppHost {
             || manifest
                 .title
                 .chars()
-                .any(|c| c.is_control() || is_bidi_override(c))
+                .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
         {
             return Err(SurfaceError::Platform(
                 "widget manifest title invalid".to_owned(),
@@ -175,12 +230,18 @@ impl McpAppHost for DefaultMcpAppHost {
                 "widget manifest exceeds node or capability cap".to_owned(),
             ));
         }
+        for node in &manifest.tui_fallback {
+            validate_tui_fallback_node(node)?;
+        }
         let mime = manifest.mime_type.as_str();
         if mime.trim().is_empty()
             || mime.len() > MAX_WIDGET_MIME_BYTES
-            || mime
-                .chars()
-                .any(|c| c.is_control() || is_bidi_override(c) || c == '<' || c == '>')
+            || mime.chars().any(|c| {
+                c.is_control()
+                    || crate::overlay::is_bidi_or_invisible_control(c)
+                    || c == '<'
+                    || c == '>'
+            })
         {
             return Err(SurfaceError::Platform(
                 "widget manifest mime_type rejected".to_owned(),
@@ -269,8 +330,13 @@ impl McpAppHost for DefaultMcpAppHost {
             self.mounts.remove(&mount_id);
             return Err(SurfaceError::WidgetRateLimited { mount_id });
         }
-        serde_json::from_slice::<serde_json::Value>(json_bytes)
+        let parsed: serde_json::Value = serde_json::from_slice(json_bytes)
             .map_err(|e| SurfaceError::Platform(format!("invalid widget JSON payload: {e}")))?;
+        if !parsed.is_object() {
+            return Err(SurfaceError::Platform(
+                "widget JSON payload must be a JSON object".to_owned(),
+            ));
+        }
         Ok(b"{\"ok\":true}".to_vec())
     }
 
@@ -359,7 +425,7 @@ fn sanitize_single_line(s: &str) -> String {
     for ch in s.chars() {
         if ch == '\r' || ch == '\n' {
             out.push(' ');
-        } else if !ch.is_control() && !is_bidi_override(ch) {
+        } else if !ch.is_control() && !crate::overlay::is_bidi_or_invisible_control(ch) {
             out.push(ch);
         }
     }
@@ -368,12 +434,31 @@ fn sanitize_single_line(s: &str) -> String {
 
 impl UiTelemetrySink for SrxCapRing {
     fn record(&mut self, mut event: UiTelemetryEvent) {
+        if event.category.len() > MAX_SRXCAP_RING_BYTES
+            || event.detail.len() > MAX_SRXCAP_RING_BYTES
+        {
+            return;
+        }
         let stripped_category = crate::overlay::strip_unsafe_before_redact(&event.category);
         let (clean_category, _) = self.secrets.redact(&stripped_category);
-        event.category = sanitize_single_line(&clean_category);
+        let mut single_category = sanitize_single_line(&clean_category);
+        if matches!(
+            self.secrets.scan(single_category.as_bytes()),
+            ScrubStatus::SecretFound { .. }
+        ) {
+            single_category = self.secrets.redact(&single_category).0;
+        }
+        event.category = single_category;
         let stripped_detail = crate::overlay::strip_unsafe_before_redact(&event.detail);
         let (clean_detail, _) = self.secrets.redact(&stripped_detail);
-        event.detail = sanitize_single_line(&clean_detail);
+        let mut single_detail = sanitize_single_line(&clean_detail);
+        if matches!(
+            self.secrets.scan(single_detail.as_bytes()),
+            ScrubStatus::SecretFound { .. }
+        ) {
+            single_detail = self.secrets.redact(&single_detail).0;
+        }
+        event.detail = single_detail;
         let cost = event
             .category
             .len()

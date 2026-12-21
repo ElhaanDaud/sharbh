@@ -80,17 +80,30 @@ const UNSAFE_KEYS: &[&str] = &[
     "on_start",
     "on-start",
     "custom-shader",
+    "custom_shader",
+    "shader",
     "shell-integration",
     "shell_integration",
+    "geninclude",
+    "globinclude",
+    "envinclude",
+    "exe_search_path",
+    "exe-search-path",
+    "allow-remote-control",
+    "remote-control-password",
+    "remote_control",
+    "remote-control",
+    "listen-on",
+    "action-alias",
+    "startup-session",
+    "pre-command",
+    "post-command",
+    "init-command",
+    "command-on-exit",
+    "command_on_exit",
+    "confirm-os-window-close",
     "map",
 ];
-
-fn is_bidi_or_invisible(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}'
-    )
-}
 
 fn is_unsafe_key(key: &str) -> bool {
     let lower = key.trim().to_ascii_lowercase();
@@ -98,14 +111,21 @@ fn is_unsafe_key(key: &str) -> bool {
 }
 
 fn contains_shell_subst(val: &str) -> bool {
-    val.contains("$(")
-        || val.contains('`')
-        || val.contains("${")
-        || val.contains(';')
-        || val.contains('|')
-        || val.contains("&&")
-        || val.contains("||")
-        || val.contains(['\r', '\n', '\0'])
+    let stripped: String = val
+        .chars()
+        .filter(|c| !crate::overlay::is_bidi_or_invisible_control(*c))
+        .collect();
+    let check = |s: &str| {
+        s.contains("$(")
+            || s.contains('`')
+            || s.contains("${")
+            || s.contains(';')
+            || s.contains('|')
+            || s.contains("&&")
+            || s.contains("||")
+            || s.contains(['\r', '\n', '\0'])
+    };
+    check(val) || check(&stripped)
 }
 
 fn normalize_hex(val: &str) -> Option<String> {
@@ -123,7 +143,7 @@ fn clean_str(val: &str) -> Option<String> {
     if trimmed.is_empty()
         || trimmed
             .chars()
-            .any(|c| c.is_control() || is_bidi_or_invisible(c))
+            .any(|c| c.is_control() || crate::overlay::is_bidi_or_invisible_control(c))
     {
         None
     } else {
@@ -160,14 +180,21 @@ pub fn import_terminal_config(
         let Some((raw_key, raw_val)) = split_kv(format, trimmed) else {
             continue;
         };
-        let key = raw_key.trim().to_ascii_lowercase();
+        let key_trimmed = raw_key.trim();
+        let key_unlisted = key_trimmed.strip_prefix("- ").unwrap_or(key_trimmed).trim();
+        let key = key_unlisted
+            .trim_matches(|c| c == '"' || c == '\'')
+            .trim()
+            .to_ascii_lowercase();
         let val = raw_val.trim();
 
         if is_unsafe_key(&key) || contains_shell_subst(val) {
             if cfg.ignored_unsafe_keys.len() < MAX_IGNORED_UNSAFE_KEYS {
                 let sanitized: String = key
                     .chars()
-                    .filter(|c| !c.is_control() && !is_bidi_or_invisible(*c))
+                    .filter(|c| {
+                        !c.is_control() && !crate::overlay::is_bidi_or_invisible_control(*c)
+                    })
                     .take(64)
                     .collect();
                 cfg.ignored_unsafe_keys.push(sanitized);

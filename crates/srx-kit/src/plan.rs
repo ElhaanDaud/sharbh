@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 
 /// Hard node cap for lean `plan/` DAG rendering (`specs/surfaces.md` Section 6.7).
 pub const MAX_PLAN_DAG_NODES: usize = 250;
+/// Hard edge cap for parsed Mermaid DAG flowcharts.
+pub const MAX_PLAN_DAG_EDGES: usize = 1_024;
 /// Hard byte cap for Mermaid DAG source (`32 KiB`).
 pub const MAX_PLAN_DAG_BYTES: usize = 32 * 1024;
 
@@ -408,13 +410,6 @@ impl PlanBoardModel {
     }
 }
 
-fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
-
 /// Strips dangerous Mermaid directives (`click`, `href`, `%%{init}%%`, URLs, raw HTML) (`VER-SURF-60`).
 pub fn sanitize_mermaid_block(raw: &str) -> Result<String, SurfaceError> {
     if raw.len() > MAX_PLAN_DAG_BYTES {
@@ -424,10 +419,9 @@ pub fn sanitize_mermaid_block(raw: &str) -> Result<String, SurfaceError> {
     }
     let mut kept = Vec::new();
     for line in raw.lines() {
-        if line
-            .chars()
-            .any(|c| (c.is_control() && c != '\t') || is_bidi_override(c))
-        {
+        if line.chars().any(|c| {
+            (c.is_control() && c != '\t') || crate::overlay::is_bidi_or_invisible_control(c)
+        }) {
             continue;
         }
         let trimmed = line.trim();
@@ -527,6 +521,7 @@ fn parse_mermaid_node_token(raw_token: &str) -> Option<(String, Option<String>, 
     };
     let id = id_part.trim().to_owned();
     if id.is_empty()
+        || id.len() > 128
         || !id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
@@ -535,7 +530,16 @@ fn parse_mermaid_node_token(raw_token: &str) -> Option<(String, Option<String>, 
     }
     if let Some(lbl) = label_part {
         let (status, clean_label) = extract_status_and_label(lbl);
-        Some((id, Some(clean_label), Some(status)))
+        let bounded_label = if clean_label.len() <= 256 {
+            clean_label
+        } else {
+            let mut end = 256;
+            while end > 0 && !clean_label.is_char_boundary(end) {
+                end -= 1;
+            }
+            clean_label[..end].to_owned()
+        };
+        Some((id, Some(bounded_label), Some(status)))
     } else {
         Some((id, None, None))
     }
@@ -597,6 +601,11 @@ fn find_mermaid_edge_op(line: &str) -> Option<(usize, usize)> {
 
 /// Parses a sanitized Mermaid flowchart (raw or fenced) into a bounded [`PlanBoardModel`].
 pub fn parse_mermaid_flowchart_to_board(raw: &str) -> Result<PlanBoardModel, SurfaceError> {
+    if raw.len() > MAX_PLAN_DAG_BYTES {
+        return Err(SurfaceError::PlanCapExceeded {
+            detail: format!("Mermaid block {} B exceeds 32 KiB", raw.len()),
+        });
+    }
     let unfenced = strip_mermaid_fence(raw);
     let sanitized = sanitize_mermaid_block(unfenced)?;
     let mut nodes: Vec<PlanNode> = Vec::new();
@@ -631,7 +640,10 @@ pub fn parse_mermaid_flowchart_to_board(raw: &str) -> Result<PlanBoardModel, Sur
             {
                 upsert_mermaid_node(&mut nodes, &mut index, from_id.clone(), from_lbl, from_st);
                 upsert_mermaid_node(&mut nodes, &mut index, to_id.clone(), to_lbl, to_st);
-                if index.contains_key(&from_id) && index.contains_key(&to_id) {
+                if index.contains_key(&from_id)
+                    && index.contains_key(&to_id)
+                    && edges.len() < MAX_PLAN_DAG_EDGES
+                {
                     edges.push(PlanEdge {
                         from: from_id,
                         to: to_id,
@@ -769,14 +781,32 @@ impl PlanProposalReviewModel {
         &self,
         refreshed_batch: Option<srx_proto::PlanProposalBatch>,
     ) -> Result<srx_proto::PlanProposalApplyRequest, SurfaceError> {
-        if self.requires_declassification() {
+        let selected_count = self.selected.iter().filter(|&&s| s).count();
+        if selected_count == 0 {
             return Err(SurfaceError::Platform(
-                "declassification receipt required for tainted_sources".to_owned(),
+                "no proposal entries selected".to_owned(),
             ));
         }
-        let all_selected = self.selected.iter().all(|&s| s);
+        let all_selected = selected_count == self.selected.len();
         let batch = match refreshed_batch {
-            Some(b) => b,
+            Some(b) => {
+                if b.entries.len() != selected_count {
+                    return Err(SurfaceError::Platform(
+                        "recomputed batch entry count does not match selection".to_owned(),
+                    ));
+                }
+                if self
+                    .batch
+                    .tainted_sources
+                    .iter()
+                    .any(|src| !b.tainted_sources.contains(src))
+                {
+                    return Err(SurfaceError::Platform(
+                        "recomputed batch dropped tainted_sources".to_owned(),
+                    ));
+                }
+                b
+            }
             None if all_selected => self.batch.clone(),
             None => {
                 return Err(SurfaceError::Platform(
@@ -784,6 +814,24 @@ impl PlanProposalReviewModel {
                 ));
             }
         };
+        if !batch.tainted_sources.is_empty() {
+            let Some(receipt) = &self.declassification else {
+                return Err(SurfaceError::Platform(
+                    "declassification receipt required for tainted_sources".to_owned(),
+                ));
+            };
+            if receipt.receipt_id == [0u8; 16]
+                || receipt.signature == [0u8; 64]
+                || receipt.approved_by.trim().is_empty()
+                || receipt.destination_scope.trim().is_empty()
+                || receipt.expires_ns <= 0
+                || !batch.tainted_sources.contains(&receipt.source_digest)
+            {
+                return Err(SurfaceError::Platform(
+                    "declassification receipt invalid or mismatched".to_owned(),
+                ));
+            }
+        }
         Ok(srx_proto::PlanProposalApplyRequest {
             batch,
             declassification: self.declassification.clone(),
@@ -806,7 +854,17 @@ impl PlanProposalReviewModel {
             "Proposal review: selected={selected}/{total} tainted_sources={tainted} declassification={declass_state}"
         )];
         if let Some((alias, expanded)) = &self.expanded_alias {
-            lines.push(format!("Expanded alias: /{alias} -> {expanded}"));
+            let clean_alias: String = alias
+                .chars()
+                .filter(|c| !c.is_control() && !crate::overlay::is_bidi_or_invisible_control(*c))
+                .collect();
+            let clean_expanded: String = expanded
+                .chars()
+                .filter(|c| !c.is_control() && !crate::overlay::is_bidi_or_invisible_control(*c))
+                .collect();
+            lines.push(format!(
+                "Expanded alias: /{clean_alias} -> {clean_expanded}"
+            ));
         }
         lines.join("\n")
     }

@@ -23,19 +23,19 @@ pub use overlay::{
     A11Y_MIN_STREAM_HZ, A11yAdapter, A11yLatencyBudget, A11yLatencyReport, A11ySemanticBlock,
     AdaptiveFramePacer, ContextKeyExpr, DefaultRenderGuard, IntentEffect, KeybindingResolver,
     KeybindingRule, LiveRegionAnnouncement, LiveRegionPoliteness, MAX_LIVE_ANNOUNCEMENTS,
-    MAX_LIVE_REGION_BYTES, MAX_LIVE_REGION_RAW_BYTES, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher,
-    OverlayKind, PacingTier, RenderBudget, RenderGuard, TabArbitrationPolicy, TabOwner,
-    ThrottledA11yAdapter, UiIntent, resolve_tab,
+    MAX_LIVE_REGION_BYTES, MAX_LIVE_REGION_RAW_BYTES, MAX_OVERLAY_STACK_DEPTH,
+    MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, PacingTier, RenderBudget, RenderGuard,
+    TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, UiIntent, resolve_tab,
 };
 pub use part::{
     FocusRegionRing, PART_PANE_ID_BASE, PART_REGION_COUNT, PartFlushReport, PartRegion,
     PartViewHost, RovingTabIndex,
 };
 pub use plan::{
-    KanbanBoardView, KanbanColumnKind, LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES,
-    ManhattanPoint, PlanBoardModel, PlanDagLayout, PlanEdge, PlanNode, PlanNodeRect,
-    PlanProposalReviewModel, PlanViewport, ProposalReviewAction, RoutedPlanEdge, VisiblePlanFrame,
-    parse_mermaid_flowchart_to_board, sanitize_mermaid_block,
+    KanbanBoardView, KanbanColumnKind, LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_EDGES,
+    MAX_PLAN_DAG_NODES, ManhattanPoint, PlanBoardModel, PlanDagLayout, PlanEdge, PlanNode,
+    PlanNodeRect, PlanProposalReviewModel, PlanViewport, ProposalReviewAction, RoutedPlanEdge,
+    VisiblePlanFrame, parse_mermaid_flowchart_to_board, sanitize_mermaid_block,
 };
 pub use term_import::{
     ImportedTerminalConfig, MAX_TERMINAL_CONFIG_BYTES, TerminalImportError, TerminalImportFormat,
@@ -50,11 +50,12 @@ pub use types::{
     AllowScopedSession, ApprovalDecisionOption, CommandBlockCard, ComposerCycleMode,
     ContextAuditSnapshot, ContextSegment, ContextSegmentKind, CssTokenControl,
     DEFAULT_UNDO_TOAST_TTL_MS, DiffReviewController, DiffScopeMode, HeadlessDiffReview,
-    MAX_NAV_HISTORY_ENTRIES, MAX_UI_STATE_BYTES, MIN_MERMAID_CONTRAST_PCT, MentionKind,
-    MermaidThemeTokens, NavHistory, PaneId, PaneKind, PreviewPinAnnotation, ResourceMetricKind,
-    ResourceSparkline, ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel,
-    SlashCommandArgs, SlashDispatchEnvelope, SparklineProvider, StreamLayoutBudget, SurfaceChoice,
-    SurfaceError, SurfaceSelector, SwarmSlashCommand, ThreadCardKind, UiStateStore, UndoToast,
-    WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
-    WorkspaceMode, parse_swarm_slash_command,
+    MAX_NAV_HISTORY_ENTRIES, MAX_SLASH_COMMAND_BYTES, MAX_SLASH_ROUNDS, MAX_UI_STATE_BYTES,
+    MIN_MERMAID_CONTRAST_PCT, MentionKind, MermaidThemeTokens, NavHistory, PaneId, PaneKind,
+    PreviewPinAnnotation, ResourceMetricKind, ResourceSparkline, ReviewFindingCard,
+    ReviewHunkEntry, ReviewWalkthroughModel, SlashCommandArgs, SlashDispatchEnvelope,
+    SparklineProvider, StreamLayoutBudget, SurfaceChoice, SurfaceError, SurfaceSelector,
+    SwarmSlashCommand, ThreadCardKind, UiStateStore, UndoToast, WEB_GPU_REINIT_BUDGET_MS,
+    WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend, WorkspaceMode,
+    parse_swarm_slash_command,
 };

@@ -12,6 +12,8 @@ use std::time::Duration;
 
 /// Maximum buffered `AccessKit` semantic blocks before eviction of oldest entries.
 pub const MAX_PENDING_A11Y_BLOCKS: usize = 1_024;
+/// Maximum stacked overlays retained in [`OverlayDispatcher`].
+pub const MAX_OVERLAY_STACK_DEPTH: usize = 64;
 /// Maximum retained live-region announcements before eviction of oldest entries.
 pub const MAX_LIVE_ANNOUNCEMENTS: usize = 64;
 /// Maximum length in bytes of raw input before ANSI removal and redaction.
@@ -68,8 +70,11 @@ impl OverlayDispatcher {
         Self::default()
     }
 
-    /// Pushes an overlay onto the top of the LIFO stack.
+    /// Pushes an overlay onto the top of the LIFO stack up to [`MAX_OVERLAY_STACK_DEPTH`].
     pub fn push(&mut self, kind: OverlayKind) {
+        if self.stack.len() >= MAX_OVERLAY_STACK_DEPTH {
+            return;
+        }
         self.stack.push(kind);
     }
 
@@ -393,13 +398,14 @@ fn truncate_utf8(input: &str, max_bytes: usize) -> &str {
     &input[..end]
 }
 
-fn is_bidi_or_invisible_control(ch: char) -> bool {
+pub(crate) fn is_bidi_or_invisible_control(ch: char) -> bool {
     matches!(
         ch,
         '\u{00AD}'
             | '\u{061C}'
             | '\u{200B}'
             | '\u{200C}'
+            | '\u{200D}'
             | '\u{200E}'
             | '\u{200F}'
             | '\u{202A}'..='\u{202E}'
@@ -508,6 +514,7 @@ fn collapse_live_region_whitespace(redacted: &str) -> String {
 
 /// Budget enforced by [`ThrottledA11yAdapter::evaluate_latency_gate`] (`INV-SURF-12`, `DEF-005`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct A11yLatencyBudget {
     pub min_interval_ms: u64,
     pub max_interval_ms: u64,
@@ -530,6 +537,7 @@ impl Default for A11yLatencyBudget {
 
 /// Evaluation report emitted by [`ThrottledA11yAdapter::evaluate_latency_gate`].
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct A11yLatencyReport {
     pub min_commit_interval_ms: u64,
     pub observed_min_interval_ms: Option<u64>,
@@ -716,6 +724,19 @@ impl ThrottledA11yAdapter {
     pub fn drain_live_announcements(&mut self) -> Vec<LiveRegionAnnouncement> {
         self.live_announcements.drain(..).collect()
     }
+    fn sanitize_field(&self, raw: &str) -> String {
+        let bounded = truncate_utf8(raw, MAX_LIVE_REGION_RAW_BYTES);
+        let stripped = strip_unsafe_before_redact(bounded);
+        let (redacted, _) = self.secret_matcher.redact(&stripped);
+        let mut cleaned = collapse_live_region_whitespace(&redacted);
+        if matches!(
+            srx_policy::SecretMatcher::scan(&self.secret_matcher, cleaned.as_bytes()),
+            srx_policy::ScrubStatus::SecretFound { .. }
+        ) {
+            cleaned = self.secret_matcher.redact(&cleaned).0;
+        }
+        cleaned
+    }
 }
 
 impl A11yAdapter for ThrottledA11yAdapter {
@@ -723,7 +744,13 @@ impl A11yAdapter for ThrottledA11yAdapter {
         Duration::from_millis(self.min_interval_ms)
     }
 
-    fn enqueue_semantic_block(&mut self, block: A11ySemanticBlock) {
+    fn enqueue_semantic_block(&mut self, mut block: A11ySemanticBlock) {
+        block.role = self.sanitize_field(&block.role);
+        block.label = self.sanitize_field(&block.label);
+        block.osc7501_state = block
+            .osc7501_state
+            .as_deref()
+            .map(|s| self.sanitize_field(s));
         if self.pending.len() >= MAX_PENDING_A11Y_BLOCKS {
             let _ = self.pending.pop_front();
             self.dropped_stream_blocks = self.dropped_stream_blocks.saturating_add(1);
