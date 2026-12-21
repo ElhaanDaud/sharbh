@@ -1,0 +1,432 @@
+use super::deb::semver_to_rpm_version_release;
+use crate::sha256::sha256_hex;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+const RPM_LEAD_MAGIC: [u8; 4] = [0xED, 0xAB, 0xEE, 0xDB];
+const RPM_HEADER_MAGIC: [u8; 8] = [0x8E, 0xAD, 0xE8, 0x01, 0x00, 0x00, 0x00, 0x00];
+
+const RPM_TYPE_INT16: u32 = 3;
+const RPM_TYPE_INT32: u32 = 4;
+const RPM_TYPE_STRING: u32 = 6;
+const RPM_TYPE_STRING_ARRAY: u32 = 8;
+const RPM_TYPE_I18NSTRING: u32 = 9;
+
+const RPMSIGTAG_SHA256: u32 = 273;
+const RPMSIGTAG_SIZE: u32 = 1000;
+const RPMSIGTAG_PAYLOADSIZE: u32 = 1007;
+
+const RPMTAG_NAME: u32 = 1000;
+const RPMTAG_VERSION: u32 = 1001;
+const RPMTAG_RELEASE: u32 = 1002;
+const RPMTAG_SUMMARY: u32 = 1004;
+const RPMTAG_DESCRIPTION: u32 = 1005;
+const RPMTAG_SIZE: u32 = 1009;
+const RPMTAG_LICENSE: u32 = 1014;
+const RPMTAG_GROUP: u32 = 1016;
+const RPMTAG_URL: u32 = 1020;
+const RPMTAG_OS: u32 = 1021;
+const RPMTAG_ARCH: u32 = 1022;
+const RPMTAG_FILESIZES: u32 = 1028;
+const RPMTAG_FILEMODES: u32 = 1030;
+const RPMTAG_FILEDIGESTS: u32 = 1035;
+const RPMTAG_FILEFLAGS: u32 = 1037;
+const RPMTAG_FILEUSERNAME: u32 = 1039;
+const RPMTAG_FILEGROUPNAME: u32 = 1040;
+const RPMTAG_DIRINDEXES: u32 = 1116;
+const RPMTAG_BASENAMES: u32 = 1117;
+const RPMTAG_DIRNAMES: u32 = 1118;
+const RPMTAG_PAYLOADFORMAT: u32 = 1124;
+const RPMTAG_PAYLOADCOMPRESSOR: u32 = 1125;
+const RPMTAG_PAYLOADFLAGS: u32 = 1126;
+const RPMTAG_FILEDIGESTALGO: u32 = 5011;
+
+const PGPHASHALGO_SHA256: i32 = 8;
+
+#[derive(Clone)]
+struct Entry {
+    rel_path: String,
+    is_dir: bool,
+    mode: u16,
+    data: Vec<u8>,
+}
+
+enum HeaderVal {
+    Int16Array(Vec<u16>),
+    Int32(i32),
+    Int32Array(Vec<i32>),
+    String(String),
+    StringArray(Vec<String>),
+    I18nString(String),
+}
+
+struct HeaderBuilder {
+    tags: BTreeMap<u32, HeaderVal>,
+}
+
+impl HeaderBuilder {
+    fn new() -> Self {
+        Self {
+            tags: BTreeMap::new(),
+        }
+    }
+
+    fn insert(&mut self, tag: u32, val: HeaderVal) {
+        self.tags.insert(tag, val);
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        let mut index = Vec::with_capacity(self.tags.len() * 16);
+        let mut store = Vec::new();
+
+        for (&tag, val) in &self.tags {
+            let (ty, count) = match val {
+                HeaderVal::Int16Array(vals) => {
+                    pad_to_align(&mut store, 2);
+                    let offset = store.len() as u32;
+                    for v in vals {
+                        store.extend_from_slice(&v.to_be_bytes());
+                    }
+                    (RPM_TYPE_INT16, vals.len() as u32).pipe_entry(&mut index, tag, offset)
+                }
+                HeaderVal::Int32(v) => {
+                    pad_to_align(&mut store, 4);
+                    let offset = store.len() as u32;
+                    store.extend_from_slice(&v.to_be_bytes());
+                    (RPM_TYPE_INT32, 1u32).pipe_entry(&mut index, tag, offset)
+                }
+                HeaderVal::Int32Array(vals) => {
+                    pad_to_align(&mut store, 4);
+                    let offset = store.len() as u32;
+                    for v in vals {
+                        store.extend_from_slice(&v.to_be_bytes());
+                    }
+                    (RPM_TYPE_INT32, vals.len() as u32).pipe_entry(&mut index, tag, offset)
+                }
+                HeaderVal::String(s) => {
+                    let offset = store.len() as u32;
+                    store.extend_from_slice(s.as_bytes());
+                    store.push(0);
+                    (RPM_TYPE_STRING, 1u32).pipe_entry(&mut index, tag, offset)
+                }
+                HeaderVal::StringArray(vals) => {
+                    let offset = store.len() as u32;
+                    for s in vals {
+                        store.extend_from_slice(s.as_bytes());
+                        store.push(0);
+                    }
+                    (RPM_TYPE_STRING_ARRAY, vals.len() as u32).pipe_entry(&mut index, tag, offset)
+                }
+                HeaderVal::I18nString(s) => {
+                    let offset = store.len() as u32;
+                    store.extend_from_slice(s.as_bytes());
+                    store.push(0);
+                    (RPM_TYPE_I18NSTRING, 1u32).pipe_entry(&mut index, tag, offset)
+                }
+            };
+            let _ = (ty, count);
+        }
+
+        let mut out = Vec::with_capacity(16 + index.len() + store.len());
+        out.extend_from_slice(&RPM_HEADER_MAGIC);
+        out.extend_from_slice(&(self.tags.len() as u32).to_be_bytes());
+        out.extend_from_slice(&(store.len() as u32).to_be_bytes());
+        out.extend_from_slice(&index);
+        out.extend_from_slice(&store);
+        out
+    }
+}
+
+trait EntryPush {
+    fn pipe_entry(self, index: &mut Vec<u8>, tag: u32, offset: u32) -> (u32, u32);
+}
+
+impl EntryPush for (u32, u32) {
+    fn pipe_entry(self, index: &mut Vec<u8>, tag: u32, offset: u32) -> (u32, u32) {
+        index.extend_from_slice(&tag.to_be_bytes());
+        index.extend_from_slice(&self.0.to_be_bytes());
+        index.extend_from_slice(&offset.to_be_bytes());
+        index.extend_from_slice(&self.1.to_be_bytes());
+        self
+    }
+}
+
+fn pad_to_align(buf: &mut Vec<u8>, align: usize) {
+    let rem = buf.len() % align;
+    if rem != 0 {
+        buf.resize(buf.len() + (align - rem), 0);
+    }
+}
+
+fn collect_entries(root: &Path, current: &Path, out: &mut Vec<Entry>) -> Result<(), String> {
+    let mut dir_items: Vec<_> = fs::read_dir(current)
+        .map_err(|e| format!("Cannot read {}: {e}", current.display()))?
+        .flatten()
+        .collect();
+    dir_items.sort_by_key(|e| e.file_name());
+
+    for item in dir_items {
+        let path = item.path();
+        let rel = path
+            .strip_prefix(root)
+            .map_err(|e| format!("Cannot strip prefix {}: {e}", path.display()))?;
+        let rel_str = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+            .join("/");
+        if rel_str.is_empty() {
+            continue;
+        }
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+        if meta.is_dir() {
+            out.push(Entry {
+                rel_path: rel_str,
+                is_dir: true,
+                mode: 0o040755,
+                data: Vec::new(),
+            });
+            collect_entries(root, &path, out)?;
+        } else if meta.is_file() {
+            let mode = if rel_str.starts_with("usr/bin/") {
+                0o100755
+            } else {
+                0o100644
+            };
+            let data =
+                fs::read(&path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+            out.push(Entry {
+                rel_path: rel_str,
+                is_dir: false,
+                mode,
+                data,
+            });
+        }
+    }
+    Ok(())
+}
+
+fn write_cpio_entry(out: &mut Vec<u8>, ino: u32, mode: u32, nlink: u32, name: &str, data: &[u8]) {
+    let namesize = name.len() + 1;
+    let header = format!(
+        "070701{ino:08X}{mode:08X}{uid:08X}{gid:08X}{nlink:08X}{mtime:08X}{filesize:08X}{devmaj:08X}{devmin:08X}{rdevmaj:08X}{rdevmin:08X}{namesize:08X}{check:08X}",
+        uid = 0u32,
+        gid = 0u32,
+        mtime = 0u32,
+        filesize = data.len() as u32,
+        devmaj = 0u32,
+        devmin = 0u32,
+        rdevmaj = 0u32,
+        rdevmin = 0u32,
+        check = 0u32,
+    );
+    out.extend_from_slice(header.as_bytes());
+    out.extend_from_slice(name.as_bytes());
+    out.push(0);
+    pad_to_align(out, 4);
+    out.extend_from_slice(data);
+    pad_to_align(out, 4);
+}
+
+fn build_cpio_payload(entries: &[Entry]) -> Vec<u8> {
+    let mut cpio = Vec::new();
+    for (idx, entry) in entries.iter().enumerate() {
+        let ino = (idx + 1) as u32;
+        let name = format!("./{}", entry.rel_path);
+        let nlink = if entry.is_dir { 2 } else { 1 };
+        write_cpio_entry(
+            &mut cpio,
+            ino,
+            u32::from(entry.mode),
+            nlink,
+            &name,
+            &entry.data,
+        );
+    }
+    write_cpio_entry(&mut cpio, 0, 0, 1, "TRAILER!!!", &[]);
+    cpio
+}
+
+fn gzip_compress(data: &[u8]) -> Result<Vec<u8>, String> {
+    let mut child = Command::new("gzip")
+        .args(["-9", "-c"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("Failed to start gzip: {e}"))?;
+    let Some(mut stdin) = child.stdin.take() else {
+        return Err("Failed to open gzip stdin.".to_owned());
+    };
+    stdin
+        .write_all(data)
+        .map_err(|e| format!("Failed to write gzip stdin: {e}"))?;
+    drop(stdin);
+    let output = child
+        .wait_with_output()
+        .map_err(|e| format!("Failed waiting for gzip: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "gzip exited with code {}: {}",
+            output.status.code().unwrap_or(1),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    Ok(output.stdout)
+}
+
+fn encode_lead(name: &str, rpm_arch: &str) -> [u8; 96] {
+    let mut lead = [0u8; 96];
+    lead[0..4].copy_from_slice(&RPM_LEAD_MAGIC);
+    lead[4] = 3; // major version 3
+    lead[5] = 0; // minor version 0
+    lead[6..8].copy_from_slice(&0u16.to_be_bytes()); // binary package
+    let archnum: u16 = if rpm_arch == "aarch64" { 19 } else { 1 };
+    lead[8..10].copy_from_slice(&archnum.to_be_bytes());
+    let name_bytes = name.as_bytes();
+    let copy_len = name_bytes.len().min(65);
+    lead[10..10 + copy_len].copy_from_slice(&name_bytes[..copy_len]);
+    lead[76..78].copy_from_slice(&1u16.to_be_bytes()); // Linux OS
+    lead[78..80].copy_from_slice(&5u16.to_be_bytes()); // RPMSIGTYPE_HEADERSIG
+    lead
+}
+
+pub fn build_rpm_pure_rust(
+    stage_root: &Path,
+    out_rpm: &Path,
+    version: &str,
+    rpm_arch: &str,
+) -> Result<(), String> {
+    let (rpm_ver, rpm_rel) = semver_to_rpm_version_release(version);
+    let mut entries = Vec::new();
+    collect_entries(stage_root, stage_root, &mut entries)?;
+    if entries.is_empty() {
+        return Err(format!(
+            "Cannot build RPM from empty stage directory {}.",
+            stage_root.display()
+        ));
+    }
+
+    let cpio_raw = build_cpio_payload(&entries);
+    let payload_gz = gzip_compress(&cpio_raw)?;
+
+    let mut dir_map: BTreeMap<String, i32> = BTreeMap::new();
+    let mut dir_names: Vec<String> = Vec::new();
+    let mut dir_indexes: Vec<i32> = Vec::with_capacity(entries.len());
+    let mut base_names: Vec<String> = Vec::with_capacity(entries.len());
+    let mut file_sizes: Vec<i32> = Vec::with_capacity(entries.len());
+    let mut file_modes: Vec<u16> = Vec::with_capacity(entries.len());
+    let mut file_digests: Vec<String> = Vec::with_capacity(entries.len());
+    let mut file_flags: Vec<i32> = Vec::with_capacity(entries.len());
+    let mut file_users: Vec<String> = Vec::with_capacity(entries.len());
+    let mut file_groups: Vec<String> = Vec::with_capacity(entries.len());
+    let mut total_size: i64 = 0;
+
+    for entry in &entries {
+        let (dir_str, base_str) = match entry.rel_path.rsplit_once('/') {
+            Some((d, b)) => (format!("/{d}/"), b.to_owned()),
+            None => ("/".to_owned(), entry.rel_path.clone()),
+        };
+        let dir_idx = match dir_map.get(&dir_str) {
+            Some(&idx) => idx,
+            None => {
+                let idx = dir_names.len() as i32;
+                dir_names.push(dir_str.clone());
+                dir_map.insert(dir_str, idx);
+                idx
+            }
+        };
+        dir_indexes.push(dir_idx);
+        base_names.push(base_str);
+        if entry.is_dir {
+            file_sizes.push(0);
+            file_digests.push(String::new());
+        } else {
+            let sz = entry.data.len() as i64;
+            total_size += sz;
+            file_sizes.push(i32::try_from(entry.data.len()).unwrap_or(i32::MAX));
+            file_digests.push(sha256_hex(&entry.data));
+        }
+        file_modes.push(entry.mode);
+        file_flags.push(0);
+        file_users.push("root".to_owned());
+        file_groups.push("root".to_owned());
+    }
+
+    let mut hdr = HeaderBuilder::new();
+    hdr.insert(RPMTAG_NAME, HeaderVal::String("sharbh".to_owned()));
+    hdr.insert(RPMTAG_VERSION, HeaderVal::String(rpm_ver.clone()));
+    hdr.insert(RPMTAG_RELEASE, HeaderVal::String(rpm_rel.clone()));
+    hdr.insert(
+        RPMTAG_SUMMARY,
+        HeaderVal::I18nString("Modular pure-Rust Agentic Development Environment".to_owned()),
+    );
+    hdr.insert(
+        RPMTAG_DESCRIPTION,
+        HeaderVal::I18nString(
+            "Pure-Rust daemon, sandbox, PTY, CLI, TUI, and agent workspace binaries.".to_owned(),
+        ),
+    );
+    hdr.insert(
+        RPMTAG_SIZE,
+        HeaderVal::Int32(i32::try_from(total_size).unwrap_or(i32::MAX)),
+    );
+    hdr.insert(RPMTAG_LICENSE, HeaderVal::String("MIT".to_owned()));
+    hdr.insert(
+        RPMTAG_GROUP,
+        HeaderVal::I18nString("Development/Tools".to_owned()),
+    );
+    hdr.insert(
+        RPMTAG_URL,
+        HeaderVal::String("https://sharbh.dev".to_owned()),
+    );
+    hdr.insert(RPMTAG_OS, HeaderVal::String("linux".to_owned()));
+    hdr.insert(RPMTAG_ARCH, HeaderVal::String(rpm_arch.to_owned()));
+    hdr.insert(RPMTAG_FILESIZES, HeaderVal::Int32Array(file_sizes));
+    hdr.insert(RPMTAG_FILEMODES, HeaderVal::Int16Array(file_modes));
+    hdr.insert(RPMTAG_FILEDIGESTS, HeaderVal::StringArray(file_digests));
+    hdr.insert(RPMTAG_FILEFLAGS, HeaderVal::Int32Array(file_flags));
+    hdr.insert(RPMTAG_FILEUSERNAME, HeaderVal::StringArray(file_users));
+    hdr.insert(RPMTAG_FILEGROUPNAME, HeaderVal::StringArray(file_groups));
+    hdr.insert(RPMTAG_DIRINDEXES, HeaderVal::Int32Array(dir_indexes));
+    hdr.insert(RPMTAG_BASENAMES, HeaderVal::StringArray(base_names));
+    hdr.insert(RPMTAG_DIRNAMES, HeaderVal::StringArray(dir_names));
+    hdr.insert(RPMTAG_PAYLOADFORMAT, HeaderVal::String("cpio".to_owned()));
+    hdr.insert(
+        RPMTAG_PAYLOADCOMPRESSOR,
+        HeaderVal::String("gzip".to_owned()),
+    );
+    hdr.insert(RPMTAG_PAYLOADFLAGS, HeaderVal::String("9".to_owned()));
+    hdr.insert(RPMTAG_FILEDIGESTALGO, HeaderVal::Int32(PGPHASHALGO_SHA256));
+    let header_bytes = hdr.encode();
+
+    let header_sha256 = sha256_hex(&header_bytes);
+    let combined_size = i32::try_from(header_bytes.len() + payload_gz.len()).unwrap_or(i32::MAX);
+    let payload_size = i32::try_from(cpio_raw.len()).unwrap_or(i32::MAX);
+
+    let mut sig = HeaderBuilder::new();
+    sig.insert(RPMSIGTAG_SHA256, HeaderVal::String(header_sha256));
+    sig.insert(RPMSIGTAG_SIZE, HeaderVal::Int32(combined_size));
+    sig.insert(RPMSIGTAG_PAYLOADSIZE, HeaderVal::Int32(payload_size));
+    let mut sig_bytes = sig.encode();
+    pad_to_align(&mut sig_bytes, 8);
+
+    let nevra = format!("sharbh-{rpm_ver}-{rpm_rel}.{rpm_arch}");
+    let lead = encode_lead(&nevra, rpm_arch);
+
+    if let Some(parent) = out_rpm.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+    }
+    let mut rpm_bytes =
+        Vec::with_capacity(lead.len() + sig_bytes.len() + header_bytes.len() + payload_gz.len());
+    rpm_bytes.extend_from_slice(&lead);
+    rpm_bytes.extend_from_slice(&sig_bytes);
+    rpm_bytes.extend_from_slice(&header_bytes);
+    rpm_bytes.extend_from_slice(&payload_gz);
+    fs::write(out_rpm, rpm_bytes).map_err(|e| format!("Cannot write {}: {e}", out_rpm.display()))
+}

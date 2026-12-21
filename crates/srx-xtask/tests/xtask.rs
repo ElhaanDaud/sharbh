@@ -892,3 +892,160 @@ fn gui_gpui_native_wall_and_web_storage_hygiene_catch_drift() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn working_code_gate_blocks_minor_major_and_allows_prerelease() {
+    use srx_xtask::release::{
+        check_milestone_backlog_ready, parse_semver, requires_working_code_gate,
+    };
+
+    for raw in ["0.0.1", "0.1.0-alpha.2", "0.1.0-beta.1", "0.1.0-rc.1"] {
+        let v = parse_semver(raw).unwrap_or_else(|e| panic!("parse {raw}: {e}"));
+        assert!(
+            !requires_working_code_gate(&v),
+            "expected prerelease/patch0 {raw} to bypass working-code gate"
+        );
+    }
+    for raw in ["0.1.0", "0.2.0", "1.0.0", "2.3.4"] {
+        let v = parse_semver(raw).unwrap_or_else(|e| panic!("parse {raw}: {e}"));
+        assert!(
+            requires_working_code_gate(&v),
+            "expected stable minor/major {raw} to require working-code gate"
+        );
+    }
+
+    let dir = temp_dir("working-code-gate");
+    seed_valid_repo(&dir);
+    let _ = fs::write(dir.join("VERSION"), "0.0.1\n");
+    let _ = fs::create_dir_all(dir.join("plan/tasks"));
+    let task_path = dir.join("plan/tasks/t-demo-gate.md");
+    let make_task = |status: &str| {
+        format!(
+            "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01a293eb-ad3a-70be-9a6b-acb97f4ccc99\"\nkey = \"t-demo-gate\"\nkind = \"task\"\ntitle = \"Demo gate task\"\nstatus = \"{status}\"\npriority = \"p1\"\ndepends_on = []\nlabels = [\"gate\"]\n\n[ext]\nmilestone = \"v0.1.0-beta.1\"\n```\n\n# Demo gate task\n"
+        )
+    };
+    let _ = fs::write(&task_path, make_task("backlog"));
+
+    let target = parse_semver("0.1.0").unwrap_or_else(|e| panic!("parse 0.1.0: {e}"));
+    let err = match check_milestone_backlog_ready(&dir, &target) {
+        Ok(()) => panic!("expected open backlog task to block 0.1.0"),
+        Err(msg) => msg,
+    };
+    assert!(
+        err.contains("t-demo-gate"),
+        "expected blocking task key in error: {err}"
+    );
+
+    let prep_args: Vec<String> = ["prepare", "--bump", "minor", "--date", "2026-12-21"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(srx_xtask::release::run(&dir, &prep_args).is_err());
+    let ver_after = fs::read_to_string(dir.join("VERSION")).unwrap_or_default();
+    assert_eq!(
+        ver_after.trim(),
+        "0.0.1",
+        "VERSION must remain unchanged when working-code gate fails"
+    );
+
+    let _ = fs::write(&task_path, make_task("done"));
+    check_milestone_backlog_ready(&dir, &target)
+        .unwrap_or_else(|e| panic!("expected done task to pass gate: {e}"));
+
+    let ready_args: Vec<String> = ["readiness", "--version", "0.1.0", "--skip-tests"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    srx_xtask::release::run(&dir, &ready_args)
+        .unwrap_or_else(|e| panic!("expected readiness --skip-tests to pass: {e}"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn pure_rust_rpm_builder_produces_valid_lead_headers_and_cpio() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let dir = temp_dir("pure-rust-rpm");
+    let stage = dir.join("stage");
+    let bin_dir = stage.join("usr/bin");
+    let doc_dir = stage.join("usr/share/doc/sharbh");
+    let _ = fs::create_dir_all(&bin_dir);
+    let _ = fs::create_dir_all(&doc_dir);
+    let _ = fs::write(bin_dir.join("srx"), b"fake-srx-binary");
+    let _ = fs::write(doc_dir.join("LICENSE"), b"MIT License\n");
+
+    let out_x64 = dir.join("sharbh-v0.1.0-alpha.2-x86_64.rpm");
+    srx_xtask::package::rpm::build_rpm_pure_rust(&stage, &out_x64, "0.1.0-alpha.2", "x86_64")
+        .unwrap_or_else(|e| panic!("build_rpm_pure_rust x86_64 failed: {e}"));
+
+    let bytes = fs::read(&out_x64).unwrap_or_else(|e| panic!("read rpm: {e}"));
+    assert!(bytes.len() > 96 + 16 + 16);
+    assert_eq!(&bytes[0..4], &[0xED, 0xAB, 0xEE, 0xDB]);
+    assert_eq!(bytes[4], 3);
+    assert_eq!(bytes[5], 0);
+    assert_eq!(u16::from_be_bytes([bytes[8], bytes[9]]), 1); // x86_64
+    assert_eq!(u16::from_be_bytes([bytes[76], bytes[77]]), 1); // Linux
+    assert_eq!(u16::from_be_bytes([bytes[78], bytes[79]]), 5); // RPMSIGTYPE_HEADERSIG
+
+    let hdr_magic = [0x8E, 0xAD, 0xE8, 0x01, 0x00, 0x00, 0x00, 0x00];
+    assert_eq!(&bytes[96..104], &hdr_magic);
+
+    let sig_nindex = u32::from_be_bytes([bytes[104], bytes[105], bytes[106], bytes[107]]) as usize;
+    let sig_hsize = u32::from_be_bytes([bytes[108], bytes[109], bytes[110], bytes[111]]) as usize;
+    let sig_raw_len = 16 + sig_nindex * 16 + sig_hsize;
+    let sig_padded_len = sig_raw_len.div_ceil(8) * 8;
+    let main_off = 96 + sig_padded_len;
+    assert_eq!(&bytes[main_off..main_off + 8], &hdr_magic);
+
+    let main_nindex = u32::from_be_bytes([
+        bytes[main_off + 8],
+        bytes[main_off + 9],
+        bytes[main_off + 10],
+        bytes[main_off + 11],
+    ]) as usize;
+    let main_hsize = u32::from_be_bytes([
+        bytes[main_off + 12],
+        bytes[main_off + 13],
+        bytes[main_off + 14],
+        bytes[main_off + 15],
+    ]) as usize;
+    let payload_off = main_off + 16 + main_nindex * 16 + main_hsize;
+    assert_eq!(
+        &bytes[payload_off..payload_off + 3],
+        &[0x1F, 0x8B, 0x08],
+        "expected gzip payload immediately after main RPM header"
+    );
+
+    let mut child = Command::new("gzip")
+        .args(["-dc"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn gzip -dc: {e}"));
+    let Some(mut stdin) = child.stdin.take() else {
+        panic!("missing gzip stdin");
+    };
+    stdin
+        .write_all(&bytes[payload_off..])
+        .unwrap_or_else(|e| panic!("write gzip stdin: {e}"));
+    drop(stdin);
+    let output = child
+        .wait_with_output()
+        .unwrap_or_else(|e| panic!("wait gzip -dc: {e}"));
+    assert!(output.status.success(), "gzip -dc failed");
+    assert!(output.stdout.starts_with(b"070701"));
+    let text = String::from_utf8_lossy(&output.stdout);
+    assert!(text.contains("./usr/bin/srx"));
+    assert!(text.contains("./usr/share/doc/sharbh/LICENSE"));
+    assert!(text.contains("TRAILER!!!"));
+
+    let out_arm = dir.join("sharbh-v0.1.0-alpha.2-aarch64.rpm");
+    srx_xtask::package::rpm::build_rpm_pure_rust(&stage, &out_arm, "0.1.0-alpha.2", "aarch64")
+        .unwrap_or_else(|e| panic!("build_rpm_pure_rust aarch64 failed: {e}"));
+    let arm_bytes = fs::read(&out_arm).unwrap_or_else(|e| panic!("read arm rpm: {e}"));
+    assert_eq!(u16::from_be_bytes([arm_bytes[8], arm_bytes[9]]), 19); // aarch64
+
+    let _ = fs::remove_dir_all(&dir);
+}

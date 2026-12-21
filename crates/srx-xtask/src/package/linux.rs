@@ -1,8 +1,8 @@
 use super::{
     CargoBuilder, PackageOpts, V01_DESKTOP_BINS, available_bundle_bins, copy_file, create_tar_zst,
     deb, ensure_runtime_crate, has_desktop_crates, host_triple, installed_rustup_targets,
-    reset_dir, run_cmd, run_three_pass_cli_build, select_cargo_builder, set_executable_if_unix,
-    target_bin_dir,
+    reset_dir, rpm, run_cmd, run_three_pass_cli_build, select_cargo_builder,
+    set_executable_if_unix, target_bin_dir,
 };
 use crate::dispatch::command_exists;
 use std::collections::BTreeSet;
@@ -156,23 +156,12 @@ pub fn package_triple(
         )?;
     }
 
-    // RPM via rpmbuild (or cargo-generate-rpm when desktop metadata exists).
+    // RPM via rpmbuild when installed, otherwise zero-dependency pure-Rust builder.
     let rpm_out = opts
         .out_dir
         .join(format!("sharbh-v{version}-{rpm_arch}.rpm"));
-    if !deb::build_rpm(&appdir, &rpm_out, version, rpm_arch, bins)?
-        && desktop
-        && command_exists("cargo-generate-rpm")
-    {
-        let mut cmd = Command::new("cargo");
-        cmd.args(["generate-rpm", "--target", triple, "--output"])
-            .arg(&rpm_out)
-            .current_dir(repo_root);
-        run_cmd(cmd, "cargo generate-rpm")?;
-    } else if !rpm_out.is_file() {
-        println!(
-            "SKIP RPM for {triple}: rpmbuild not installed on this host (built automatically on CI Linux runners)."
-        );
+    if !deb::build_rpm(&appdir, &rpm_out, version, rpm_arch, bins)? {
+        rpm::build_rpm_pure_rust(&appdir, &rpm_out, version, rpm_arch)?;
     }
 
     if desktop && command_exists("appimagetool") {
@@ -238,7 +227,7 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
                 opts.out_dir.display()
             );
             println!(
-                "      rpmbuild (when available) -> {}/sharbh-v{version}-{rpm_arch}.rpm",
+                "      pure-Rust .rpm (or rpmbuild) -> {}/sharbh-v{version}-{rpm_arch}.rpm",
                 opts.out_dir.display()
             );
             if desktop {

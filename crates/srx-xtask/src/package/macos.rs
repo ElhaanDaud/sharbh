@@ -1,6 +1,6 @@
 use super::{
-    CargoBuilder, PackageOpts, V01_DESKTOP_BINS, available_bundle_bins, copy_file, create_tar_gz,
-    create_tar_zst, deb, ensure_runtime_crate, has_desktop_crates, host_triple,
+    CargoBuilder, PackageOpts, V01_CLI_BINS, V01_DESKTOP_BINS, available_bundle_bins, copy_file,
+    create_tar_gz, create_tar_zst, deb, ensure_runtime_crate, has_desktop_crates, host_triple,
     installed_rustup_targets, reset_dir, run_cmd, run_three_pass_cli_build, select_cargo_builder,
     set_executable_if_unix, target_bin_dir,
 };
@@ -63,19 +63,31 @@ pub fn package_single_triple(
 }
 
 pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
+    let has_desktop = has_desktop_crates(repo_root);
     if opts.dry_run {
         println!("[macos-universal v{version}] Dry-run plan:");
         println!(
             "  - Combine aarch64-apple-darwin and x86_64-apple-darwin binaries with lipo -> universal"
         );
         println!(
-            "  - Emit {}/sharbh-cli-v{version}-universal-apple-darwin.tar.gz (+ .tar.zst)",
+            "  - Emit {}/sharbh-cli-v{version}-universal-apple-darwin.tar.gz (+ .tar.zst, 9 CLI binaries)",
             opts.out_dir.display()
         );
-        println!(
-            "  - Emit {}/sharbh-v{version}-macos-universal.pkg and .dmg",
-            opts.out_dir.display()
-        );
+        if has_desktop {
+            println!(
+                "  - Assemble {}/Sharbh.app (14 universal binaries, Sharbh.icns, Info.plist)",
+                opts.out_dir.display()
+            );
+            println!(
+                "  - Emit {}/sharbh-v{version}-macos-universal.dmg and .pkg (/Applications/Sharbh.app)",
+                opts.out_dir.display()
+            );
+        } else {
+            println!(
+                "  - Emit {}/sharbh-v{version}-macos-universal.pkg and .dmg (/usr/local)",
+                opts.out_dir.display()
+            );
+        }
         return Ok(());
     }
     if env::consts::OS != "macos" {
@@ -136,14 +148,16 @@ pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> R
             .arg(&out_bin);
         run_cmd(cmd, "lipo")?;
         set_executable_if_unix(&out_bin)?;
-        copy_file(&out_bin, &uni_cli_stage.join(bin))?;
-        set_executable_if_unix(&uni_cli_stage.join(bin))?;
     }
 
     sign_binaries_if_configured(&payload_bin)?;
-    for bin in bins {
-        copy_file(&payload_bin.join(bin), &uni_cli_stage.join(bin))?;
-        set_executable_if_unix(&uni_cli_stage.join(bin))?;
+    let cli_bins = if has_desktop { V01_CLI_BINS } else { bins };
+    for bin in cli_bins {
+        let src = payload_bin.join(bin);
+        if src.is_file() {
+            copy_file(&src, &uni_cli_stage.join(bin))?;
+            set_executable_if_unix(&uni_cli_stage.join(bin))?;
+        }
     }
     for doc in ["LICENSE", "NOTICE", "README.md"] {
         copy_file(&repo_root.join(doc), &payload_doc.join(doc))?;
@@ -173,9 +187,29 @@ pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> R
         .join(format!("sharbh-v{version}-macos-universal.pkg"));
     let pkg_version = deb::semver_to_msi_version(version);
 
-    build_dmg(&stage, &dmg_path)?;
-    build_cli_pkg(&stage, &pkg_path, &pkg_version)?;
-    notarize_if_configured(&dmg_path)?;
+    let can_build_desktop_app = has_desktop
+        && command_exists("sips")
+        && command_exists("iconutil")
+        && repo_root.join("brand/assets/icon.jpg").is_file()
+        && V01_DESKTOP_BINS
+            .iter()
+            .all(|b| payload_bin.join(b).is_file());
+
+    if can_build_desktop_app {
+        let app_dir = opts.out_dir.join("Sharbh.app");
+        assemble_desktop_app_bundle(
+            repo_root,
+            version,
+            &app_dir,
+            &payload_bin,
+            &dmg_path,
+            &pkg_path,
+        )?;
+    } else {
+        build_dmg(&stage, &dmg_path)?;
+        build_cli_pkg(&stage, &pkg_path, &pkg_version)?;
+        notarize_if_configured(&dmg_path)?;
+    }
 
     let _ = fs::remove_dir_all(&work);
     Ok(())
@@ -292,12 +326,8 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
         }
     }
 
-    let macos_dir = app_dir.join("Contents/MacOS");
-    let res_dir = app_dir.join("Contents/Resources");
-    fs::create_dir_all(&macos_dir)
-        .map_err(|e| format!("Cannot create {}: {e}", macos_dir.display()))?;
-    fs::create_dir_all(&res_dir)
-        .map_err(|e| format!("Cannot create {}: {e}", res_dir.display()))?;
+    let uni_bins = opts.out_dir.join(".tmp-macos-desktop-bins");
+    reset_dir(&uni_bins)?;
 
     for t in ["aarch64-apple-darwin", "x86_64-apple-darwin"] {
         run_three_pass_cli_build(repo_root, CargoBuilder::Native, &opts.profile, t, true)?;
@@ -311,11 +341,41 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
             .arg(arm_dir.join(bin))
             .arg(x64_dir.join(bin))
             .arg("-output")
-            .arg(macos_dir.join(bin));
+            .arg(uni_bins.join(bin));
         run_cmd(cmd, "lipo")?;
     }
 
-    let iconset = opts.out_dir.join("Sharbh.iconset");
+    let res = assemble_desktop_app_bundle(
+        repo_root, version, &app_dir, &uni_bins, &dmg_path, &pkg_path,
+    );
+    let _ = fs::remove_dir_all(&uni_bins);
+    res
+}
+
+fn assemble_desktop_app_bundle(
+    repo_root: &Path,
+    version: &str,
+    app_dir: &Path,
+    universal_bin_dir: &Path,
+    dmg_path: &Path,
+    pkg_path: &Path,
+) -> Result<(), String> {
+    let macos_dir = app_dir.join("Contents/MacOS");
+    let res_dir = app_dir.join("Contents/Resources");
+    reset_dir(app_dir)?;
+    fs::create_dir_all(&macos_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", macos_dir.display()))?;
+    fs::create_dir_all(&res_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", res_dir.display()))?;
+
+    for bin in V01_DESKTOP_BINS {
+        let dst = macos_dir.join(bin);
+        copy_file(&universal_bin_dir.join(bin), &dst)?;
+        set_executable_if_unix(&dst)?;
+    }
+
+    let parent_dir = app_dir.parent().unwrap_or_else(|| Path::new("."));
+    let iconset = parent_dir.join("Sharbh.iconset");
     reset_dir(&iconset)?;
     let icon_src = repo_root.join("brand/assets/icon.jpg");
     for sz in [16u32, 32, 128, 256, 512] {
@@ -364,14 +424,17 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
                 "--sign",
                 &identity,
             ])
-            .arg(&app_dir);
+            .arg(app_dir);
         run_cmd(cs_app, "codesign")?;
     }
 
-    build_dmg(&app_dir, &dmg_path)?;
+    build_dmg(app_dir, dmg_path)?;
+    if pkg_path.exists() {
+        let _ = fs::remove_file(pkg_path);
+    }
     let mut pkg = Command::new("pkgbuild");
     pkg.arg("--root")
-        .arg(&app_dir)
+        .arg(app_dir)
         .args([
             "--install-location",
             "/Applications/Sharbh.app",
@@ -380,9 +443,9 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
             "--version",
             &deb::semver_to_msi_version(version),
         ])
-        .arg(&pkg_path);
+        .arg(pkg_path);
     run_cmd(pkg, "pkgbuild")?;
-    notarize_if_configured(&dmg_path)?;
+    notarize_if_configured(dmg_path)?;
     Ok(())
 }
 

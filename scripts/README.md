@@ -42,8 +42,9 @@ flowchart LR
 
 | Command | Interface / OS | Formats Produced | Required Host Tooling (Non-Dry-Run) |
 | :--- | :--- | :--- | :--- |
-| `cargo xtask release dist` | Dual-mode release orchestrator | All buildable archives, native installers, manifests, `SHA256SUMS`; optional `--publish` | `cargo`, optional `zig`/`cargo-zigbuild`, `cargo-xwin`, `zstd`, `rpmbuild`, `wix`, `gh` |
+| `cargo xtask release dist` | Dual-mode release orchestrator | All buildable archives, native installers, manifests, `SHA256SUMS`; optional `--publish` | `cargo`, optional `zig`/`cargo-zigbuild`, `cargo-xwin`, `zstd`, `gzip`, `wix`, `gh` |
 | `cargo xtask release doctor` | Local toolchain audit | Ready or missing status for all 6 triples, packagers, and `gh` | `cargo`, `srx-xtask` (zero external crates) |
+| `cargo xtask release readiness` | Working-code release gate | Fails closed for stable `MINOR` or `MAJOR` with open tasks or test failures | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release publish` | Zero-CI-minute release upload | Manifest bundle, notes, and GitHub Release via free `gh` CLI | `gh`, `tar`, `srx-xtask` (zero external crates) |
 | `cargo xtask release assemble` | Manifest and checksum assembly | Homebrew, Scoop, WinGet, AUR, Chocolatey, Nix, `release-manifest.yaml`, `SHA256SUMS` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release notes` | Release notes extraction | Markdown release notes from `CHANGELOG.md` | `cargo`, `srx-xtask` (zero external crates) |
@@ -51,8 +52,8 @@ flowchart LR
 | `cargo xtask package` | Per-target packager | `SHA256SUMS` (pure Rust) and optional `SSHSIG` | `cargo`, optional `ssh-keygen` |
 | `cargo xtask package --target cli` | CLI and TUI (`6` triples) | `.tar.gz`, `.tar.zst`, `.zip`, all manifests | `cargo`, `tar`, `zip`, optional `zstd` |
 | `cargo xtask package --target macos` | macOS (`arm64`, `x86_64`, universal) | `.pkg`, `.dmg`, `Sharbh.app` (when `srx-ui` exists) | `cargo`, `lipo`, `hdiutil`, `pkgbuild` |
-| `cargo xtask package --target macos-universal` | macOS universal merge | Universal `.tar.gz`, `.tar.zst`, `.pkg`, `.dmg` | `lipo`, `tar`, `hdiutil`, `pkgbuild` |
-| `cargo xtask package --target linux` | Linux (`x86_64`, `aarch64`) | Pure-Rust `.deb`, `.pkg.tar.zst`, `.rpm`, `.tar.zst`, optional `.AppImage` | `cargo`, optional `zstd`, `rpmbuild`, `appimagetool` |
+| `cargo xtask package --target macos-universal` | macOS universal merge | Lean 9-binary CLI archives, plus `Sharbh.app`, `.pkg`, `.dmg` when desktop crates exist | `lipo`, `tar`, `hdiutil`, `pkgbuild`, optional `sips`, `iconutil` |
+| `cargo xtask package --target linux` | Linux (`x86_64`, `aarch64`) | Pure-Rust `.deb` and `.rpm`, `.pkg.tar.zst`, `.tar.zst`, optional `.AppImage` | `cargo`, `gzip`, optional `zstd`, `rpmbuild`, `appimagetool` |
 | `cargo xtask package --target windows` | Windows (`x64`, `arm64`) | `.zip`, `.msi` ([sharbh.wxs](./sharbh.wxs)), `.msix`, `winget` v1.6.0 | `cargo` (or `cargo-xwin`), `zip`, optional WiX v4, `makeappx` |
 | `cargo xtask package --target web` | Web (`wasm32`) | `sharbh-web-v<VERSION>.tar.gz` (`<= 2.0 MiB` payload), `Containerfile` | `cargo`, `trunk` or `wasm-bindgen`, `wasm-opt` (`>= 119`), `gzip` |
 | `cargo xtask package --target mobile` | Universal Mobile and Tablet | `SrxMobile.xcframework` zip, `16 KB` ELF `cdylib` tar | `cargo-ndk` (`-P 26`), `xcodebuild` (macOS), `zip`, `llvm-readelf` |
@@ -73,6 +74,12 @@ flowchart LR
 ---
 
 ## Single-Command Release Usage
+
+Check the working-code gate before a stable `MINOR` or `MAJOR` release:
+
+```bash
+cargo xtask release readiness --version 0.1.0
+```
 
 Check local cross-compilers, packagers, and `gh` before you build:
 
@@ -168,7 +175,9 @@ git push origin v0.1.0-alpha.2
 
 * **Pure-Rust tooling:** Keep all automation and packaging inside zero-dependency `crates/srx-xtask`. Keep `.githooks/*` as 4-line POSIX trampolines.
 * **Three isolated Cargo passes:** Build `srxd`, `srx-sandbox --bins --features proxy,jail`, and pass-3 binaries separately to block feature unification.
-* **Pure-Rust `.deb` and Arch packages:** `package/deb.rs` writes standard GNU `ar` `.deb` archives and `.pkg.tar.zst` packages without `dpkg-deb`.
+* **Pure-Rust `.deb`, `.rpm`, and Arch packages:** `package/deb.rs` writes `.deb` and `.pkg.tar.zst` archives. `package/rpm.rs` writes `.rpm` packages with gzip CPIO payloads when `rpmbuild` is absent.
+* **Working-code release gate:** `release prepare` and `release publish` block stable `MINOR` and `MAJOR` releases until milestone tasks close and smoke tests pass.
+* **macOS universal bundles:** `merge_universal` emits lean 9-binary CLI archives and builds `Sharbh.app` (14 universal binaries) when desktop crates exist.
 * **macOS signing:** Use inside-out `codesign` with `--timestamp`. Never pass `--deep`.
 * **Linux checks:** Verify `GLIBC <= 2.35` and confirm `ldd` lists zero `libwebkit*`, `libgtk*`, or `libssl*`.
 * **Windows packaging:** Pass numeric `MAJOR.MINOR.PATCH.REV` versions to WiX v4. Stage CLI-only `.wxs` manifests outside `scripts/`.

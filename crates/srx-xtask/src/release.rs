@@ -219,6 +219,7 @@ fn print_usage() {
     );
     println!("  assemble [--out <dir>] [--dry-run]");
     println!("  publish [--out <dir>] [--draft] [--dry-run]");
+    println!("  readiness [--version <semver>] [--skip-tests]");
     println!("  notes [--version <semver>]");
     println!("Bumps: alpha, beta, rc, graduate, patch, minor, major");
 }
@@ -240,6 +241,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "dist" => cmd_dist(repo_root, rest),
         "assemble" => cmd_assemble(repo_root, rest),
         "publish" => cmd_publish(repo_root, rest),
+        "readiness" => cmd_readiness(repo_root, rest),
         "notes" => cmd_notes(repo_root, rest),
         other => Err(format!("Unknown release subcommand '{other}'.")),
     }
@@ -465,6 +467,156 @@ fn cmd_publish(repo_root: &Path, args: &[String]) -> Result<(), String> {
     publish_release_dir(repo_root, &version, &out_dir, draft, dry_run)
 }
 
+pub fn requires_working_code_gate(version: &SemVer) -> bool {
+    version.pre.is_none() && (version.major > 0 || version.minor > 0)
+}
+
+pub fn check_milestone_backlog_ready(repo_root: &Path, target: &SemVer) -> Result<(), String> {
+    let base = format!("v{}.{}.{}", target.major, target.minor, target.patch);
+    let prefix = format!("{base}-");
+    let items = backlog::load_all_items(repo_root)?;
+    let mut open_tasks: Vec<String> = Vec::new();
+    for item in items {
+        if item.kind != "task" {
+            continue;
+        }
+        let Some(backlog::ExtValue::Str(milestone)) = item.ext.get("milestone") else {
+            continue;
+        };
+        if (milestone == &base || milestone.starts_with(&prefix))
+            && item.status != "done"
+            && item.status != "cancelled"
+        {
+            open_tasks.push(format!(
+                "{} (status={}, milestone={})",
+                item.key, item.status, milestone
+            ));
+        }
+    }
+    if open_tasks.is_empty() {
+        return Ok(());
+    }
+    open_tasks.sort();
+    Err(format!(
+        "Working-code gate blocked for v{target}: {} unfinished backlog task(s) for {base}:\n  - {}",
+        open_tasks.len(),
+        open_tasks.join("\n  - ")
+    ))
+}
+
+pub fn check_working_code_readiness(
+    repo_root: &Path,
+    target: &SemVer,
+    skip_tests: bool,
+) -> Result<(), String> {
+    check_milestone_backlog_ready(repo_root, target)?;
+    if skip_tests {
+        return Ok(());
+    }
+    let cargo = dispatch::resolved_cargo_program();
+    let path_env = dispatch::enriched_path_env();
+
+    let mut test_ws = Command::new(&cargo);
+    test_ws
+        .env("PATH", &path_env)
+        .args(["test", "--workspace"])
+        .current_dir(repo_root);
+    package::run_cmd(test_ws, "cargo test --workspace")?;
+
+    let mut test_sb = Command::new(&cargo);
+    test_sb
+        .env("PATH", &path_env)
+        .args(["test", "-p", "srx-sandbox", "--features", "proxy,jail"])
+        .current_dir(repo_root);
+    package::run_cmd(test_sb, "cargo test -p srx-sandbox --features proxy,jail")?;
+
+    let mut smoke_ver = Command::new(&cargo);
+    smoke_ver
+        .env("PATH", &path_env)
+        .args(["run", "-p", "srx", "--", "--version"])
+        .current_dir(repo_root);
+    package::run_cmd(smoke_ver, "srx --version")?;
+
+    let pid = std::process::id();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_home = std::env::temp_dir().join(format!("srx-readiness-home-{pid}-{stamp}"));
+    fs::create_dir_all(&tmp_home)
+        .map_err(|e| format!("Cannot create {}: {e}", tmp_home.display()))?;
+    let mut smoke_doctor = Command::new(&cargo);
+    smoke_doctor
+        .env("PATH", &path_env)
+        .env("HOME", &tmp_home)
+        .args(["run", "-p", "srx", "--", "doctor", "--json"])
+        .current_dir(repo_root);
+    let doctor_res = package::run_cmd(smoke_doctor, "srx doctor --json");
+    let _ = fs::remove_dir_all(&tmp_home);
+    doctor_res?;
+
+    let mut smoke_tui = Command::new(&cargo);
+    smoke_tui
+        .env("PATH", &path_env)
+        .args(["run", "-p", "srx-tui", "--", "--smoke-render"])
+        .current_dir(repo_root);
+    package::run_cmd(smoke_tui, "srx-tui --smoke-render")?;
+
+    let mut smoke_daemon = Command::new(&cargo);
+    smoke_daemon
+        .env("PATH", &path_env)
+        .args([
+            "run",
+            "-p",
+            "srxd",
+            "--no-default-features",
+            "--",
+            "--once-ready-print",
+        ])
+        .current_dir(repo_root);
+    package::run_cmd(smoke_daemon, "srxd --once-ready-print")?;
+
+    Ok(())
+}
+
+fn cmd_readiness(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let mut explicit_version: Option<SemVer> = None;
+    let mut skip_tests = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--version" => {
+                explicit_version = Some(parse_semver(next_val(args, &mut i, "--version")?)?);
+            }
+            "--skip-tests" => skip_tests = true,
+            other => return Err(format!("Unknown release readiness argument '{other}'.")),
+        }
+        i += 1;
+    }
+
+    let target = match explicit_version {
+        Some(v) => v,
+        None => {
+            let current = parse_semver(&dispatch::read_version(repo_root)?)?;
+            SemVer {
+                pre: None,
+                ..current
+            }
+        }
+    };
+    check_working_code_readiness(repo_root, &target, skip_tests)?;
+    println!(
+        "OK: working-code readiness checks passed for v{target}{}",
+        if skip_tests {
+            " (backlog only; --skip-tests)"
+        } else {
+            ""
+        }
+    );
+    Ok(())
+}
+
 fn is_prerelease(version: &str) -> bool {
     version.contains("-alpha.") || version.contains("-beta.") || version.contains("-rc.")
 }
@@ -483,6 +635,14 @@ fn publish_release_dir(
 
     if dry_run {
         println!("[publish {tag}] Dry-run plan (0 GitHub Actions minutes via free `gh` CLI):");
+        if let Ok(ver) = parse_semver(version)
+            && requires_working_code_gate(&ver)
+        {
+            match check_milestone_backlog_ready(repo_root, &ver) {
+                Ok(()) => println!("  - Working-code gate: [READY]"),
+                Err(reason) => println!("  - Working-code gate: [BLOCKED] {reason}"),
+            }
+        }
         println!(
             "  - Stage manifest bundle + convenience copies in {}",
             out_dir.display()
@@ -495,6 +655,12 @@ fn publish_release_dir(
         let preview: String = notes.lines().take(3).collect::<Vec<_>>().join(" | ");
         println!("  - Notes preview: {preview}");
         return Ok(());
+    }
+
+    if let Ok(ver) = parse_semver(version)
+        && requires_working_code_gate(&ver)
+    {
+        check_working_code_readiness(repo_root, &ver, false)?;
     }
 
     if !dispatch::command_exists("gh") {
@@ -775,6 +941,12 @@ fn cmd_prepare(repo_root: &Path, args: &[String]) -> Result<(), String> {
 
     if dry_run {
         println!("DRY RUN: release prepare {current} -> {target_str} ({release_date})");
+        if requires_working_code_gate(&target) {
+            match check_milestone_backlog_ready(repo_root, &target) {
+                Ok(()) => println!("Working-code gate: [READY]"),
+                Err(reason) => println!("Working-code gate: [BLOCKED] {reason}"),
+            }
+        }
         println!("Would update:");
         println!("  - VERSION");
         if repo_root.join("Cargo.toml").is_file() {
@@ -790,6 +962,10 @@ fn cmd_prepare(repo_root: &Path, args: &[String]) -> Result<(), String> {
         println!("  - Cargo.lock files via `cargo metadata`");
         print_handoff_commands(&target_str);
         return Ok(());
+    }
+
+    if !skip_verify && requires_working_code_gate(&target) {
+        check_working_code_readiness(repo_root, &target, false)?;
     }
 
     // 1. Update VERSION.
