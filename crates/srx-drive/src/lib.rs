@@ -3,9 +3,21 @@
 
 //! Dev and CI headless UI pixeldiff, swatch audit, and `0x0E00..=0x0EFF` driver for Sharbh.
 
+pub mod gates;
 pub mod pixeldiff;
 pub mod protocol;
 pub mod workloads;
+
+pub use gates::{
+    DEF005_LEAK_PROBE_FRAMES, Def005GateReport, FORBIDDEN_UI_LIBS, FOUR_K_RSS_BONUS_BYTES,
+    HardwareTier, HardwareTierMetadata, MAX_ACTIVE_RSS_BYTES, MAX_IDLE_RSS_BYTES,
+    MAX_LEAK_BYTES_PER_1K_FRAMES, MAX_TYPING_P99_US, MAX_W5_FAILOVER_MS, MAX_W5_GZIP_BYTES,
+    MAX_WARM_READY_MS, RssLeakSample, RssLeakVerdict, TARGET_GPU_LEAK_BYTES_PER_1K_FRAMES,
+    TARGET_IDLE_RSS_BYTES, W5GateInput, W5GateReport, WARN_W5_GZIP_BYTES,
+    compute_leak_bytes_per_1k_frames, evaluate_forbidden_linkage, evaluate_release_exclusion,
+    evaluate_rss_and_leak_budget, evaluate_w5_gate, measure_gzip_bytes_for_payload,
+    parse_proc_status_vmrss_bytes, sample_process_rss_bytes,
+};
 
 pub use pixeldiff::{
     ALL_THEME_IDS, DiffBoundingBox, MAX_DIFF_IMAGE_BYTES, MAX_DIFF_IMAGE_DIM, PixelDiffConfig,

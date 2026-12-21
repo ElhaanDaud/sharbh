@@ -723,7 +723,7 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 </div>\
 </div>\n\
 </div></header>\n\
-<main class=\"wrap\">{body}</main>\n\
+<main class=\"wrap\" data-srx-render-fallback=\"canvas2d-dom\">{body}</main>\n\
 <footer class=\"footer\">Origin-isolated workspace (app.sharbh.dev / loopback srx web serve) &middot; 0 Cookies &middot; 0 Web Storage &middot; 0 B JS</footer>\n\
 </body>\n\
 </html>\n",

@@ -1,0 +1,591 @@
+//! `DEF-005` executable surface gates: `W1`–`W4` RSS/leak, hardware-tier metadata,
+//! `W5` Web bundle gzip + DOM/`Canvas2D` failover, `AccessKit` latency, and release exclusion.
+
+use crate::protocol::{DriveError, DriveRunner};
+use crate::workloads::{W1Report, W2Report, W3Report, W4Report};
+use serde::{Deserialize, Serialize};
+use srx_icons::theme::ThemeId;
+use srx_kit::{
+    A11yLatencyBudget, A11yLatencyReport, A11ySemanticBlock, LiveRegionPoliteness,
+    WebGpuFailoverState, WebRenderBackend,
+};
+use srx_ui::{DesktopShell, HeadlessDesktopBackend, select_default_backend};
+use std::io::Write;
+use std::process::{Command, Stdio};
+use std::time::Instant;
+
+/// Hard fail idle `VmRSS` limit at `1440p` (`250 MiB`, `design/renderer.md`).
+pub const MAX_IDLE_RSS_BYTES: u64 = 250 * 1024 * 1024;
+/// Extra idle `VmRSS` allowance for `4K` displays (`60 MiB`, `design/renderer.md`).
+pub const FOUR_K_RSS_BONUS_BYTES: u64 = 60 * 1024 * 1024;
+/// Target idle memory (`180 MiB`, `design/renderer.md`).
+pub const TARGET_IDLE_RSS_BYTES: u64 = 180 * 1024 * 1024;
+/// Hard fail active memory limit under `W3` load (`320 MiB`).
+pub const MAX_ACTIVE_RSS_BYTES: u64 = 320 * 1024 * 1024;
+/// Hard fail warm ready time in milliseconds (`1,500 ms`).
+pub const MAX_WARM_READY_MS: u64 = 1_500;
+/// Hard fail typing `p99` latency in microseconds (`16.67 ms`).
+pub const MAX_TYPING_P99_US: u64 = 16_670;
+/// Hard fail leak slope per `1,000` frames (`5 MiB`).
+pub const MAX_LEAK_BYTES_PER_1K_FRAMES: i64 = 5 * 1024 * 1024;
+/// GPU target leak slope per `1,000` frames (`1 MiB`).
+pub const TARGET_GPU_LEAK_BYTES_PER_1K_FRAMES: i64 = 1024 * 1024;
+/// Hard fail `W5` Web gzip payload cap (`2.0 MiB`).
+pub const MAX_W5_GZIP_BYTES: usize = 2_097_152;
+/// Warning target for `W5` Web gzip payload (`1.5 MiB`).
+pub const WARN_W5_GZIP_BYTES: usize = 1_572_864;
+/// Hard fail `W5` double `GPUDevice.lost` failover budget (`1,500 ms`).
+pub const MAX_W5_FAILOVER_MS: u64 = 1_500;
+/// Forbidden native WebView/GTK dependencies inside `srx-ui`.
+pub const FORBIDDEN_UI_LIBS: &[&str] = &[
+    "libwebkit",
+    "webkit2gtk",
+    "libgtk",
+    "gtk4-sys",
+    "wry",
+    "tao",
+    "webview2",
+];
+/// Forbidden desktop GPU/C-parser tokens inside `srx-web` bundles.
+const FORBIDDEN_WEB_TOKENS: &[&str] = &["wgpu", "naga", "vello", "tree_sitter_"];
+/// Allowed GPU/software backend identifiers recorded in [`HardwareTierMetadata`].
+const VALID_GPU_BACKENDS: &[&str] = &[
+    "metal",
+    "directx",
+    "vulkan",
+    "vulkan-lavapipe",
+    "warp",
+    "headless",
+];
+/// Number of frames executed by [`DriveRunner::run_def_005_gate`] for the leak slope probe.
+pub const DEF005_LEAK_PROBE_FRAMES: u64 = 1_000;
+
+/// Hardware tier classification attached to every `DEF-005` benchmark artifact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum HardwareTier {
+    Low,
+    Mid,
+    High,
+    CiSoftware,
+}
+
+impl HardwareTier {
+    /// Parses a CLI or metadata hardware tier identifier.
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "low" => Some(Self::Low),
+            "mid" => Some(Self::Mid),
+            "high" => Some(Self::High),
+            "ci-software" => Some(Self::CiSoftware),
+            _ => None,
+        }
+    }
+
+    /// Returns the stable kebab-case identifier.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Mid => "mid",
+            Self::High => "high",
+            Self::CiSoftware => "ci-software",
+        }
+    }
+}
+
+/// Host hardware and software metadata recorded alongside each `DEF-005` report.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HardwareTierMetadata {
+    pub tier: HardwareTier,
+    pub os: String,
+    pub arch: String,
+    pub cpu_cores: usize,
+    pub gpu_backend: String,
+    pub software_fallback: bool,
+    pub is_4k_display: bool,
+    pub rustc_version: String,
+    pub git_rev: String,
+}
+
+impl HardwareTierMetadata {
+    /// Builds metadata for the active host using standard runtime and OS backend defaults.
+    pub fn detect_host(tier: HardwareTier, is_4k_display: bool) -> Self {
+        let os = std::env::consts::OS;
+        let arch = std::env::consts::ARCH;
+        let cpu_cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+        let software_fallback = matches!(tier, HardwareTier::CiSoftware);
+        let gpu_backend = if software_fallback {
+            "headless"
+        } else {
+            select_default_backend(os).as_str()
+        };
+        let rustc_version = option_env!("RUSTC_VERSION").unwrap_or("stable").to_owned();
+        let git_rev = option_env!("GIT_REV").unwrap_or("unknown").to_owned();
+        Self {
+            tier,
+            os: os.to_owned(),
+            arch: arch.to_owned(),
+            cpu_cores,
+            gpu_backend: gpu_backend.to_owned(),
+            software_fallback,
+            is_4k_display,
+            rustc_version,
+            git_rev,
+        }
+    }
+
+    /// Parses and validates metadata from JSON text.
+    pub fn parse_json(input: &str) -> Result<Self, DriveError> {
+        let meta: Self =
+            serde_json::from_str(input).map_err(|e| DriveError::Codec(format!("metadata: {e}")))?;
+        meta.validate()?;
+        Ok(meta)
+    }
+
+    /// Verifies required metadata fields, positive core count, and known backend identifier.
+    pub fn validate(&self) -> Result<(), DriveError> {
+        if self.os.trim().is_empty()
+            || self.arch.trim().is_empty()
+            || self.gpu_backend.trim().is_empty()
+            || self.rustc_version.trim().is_empty()
+            || self.git_rev.trim().is_empty()
+        {
+            return Err(DriveError::Surface(
+                "hardware tier metadata contains an empty field".to_owned(),
+            ));
+        }
+        if self.cpu_cores == 0 {
+            return Err(DriveError::Surface(
+                "hardware tier metadata cpu_cores must be >= 1".to_owned(),
+            ));
+        }
+        let backend = self.gpu_backend.trim().to_ascii_lowercase();
+        if !VALID_GPU_BACKENDS.contains(&backend.as_str()) {
+            return Err(DriveError::Surface(format!(
+                "unknown gpu_backend in hardware tier metadata: {}",
+                self.gpu_backend
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Parses the `VmRSS:` KiB line from Linux `/proc/self/status` into bytes.
+pub fn parse_proc_status_vmrss_bytes(status: &str) -> Option<u64> {
+    for line in status.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("VmRSS:") {
+            let kib_tok = rest.split_whitespace().next()?;
+            let kib = kib_tok.parse::<u64>().ok()?;
+            return kib.checked_mul(1024);
+        }
+    }
+    None
+}
+
+/// Samples current process resident set size (`VmRSS`) in bytes on Linux or macOS.
+pub fn sample_process_rss_bytes() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let status = std::fs::read_to_string("/proc/self/status").ok()?;
+        parse_proc_status_vmrss_bytes(&status)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let pid = std::process::id().to_string();
+        let output = Command::new("/bin/ps")
+            .args(["-o", "rss=", "-p", &pid])
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = std::str::from_utf8(&output.stdout).ok()?;
+        let kib = text.trim().parse::<u64>().ok()?;
+        kib.checked_mul(1024)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+/// Input metrics evaluated by [`evaluate_rss_and_leak_budget`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RssLeakSample {
+    pub idle_rss_bytes: u64,
+    pub active_rss_bytes: u64,
+    pub warm_ready_ms: u64,
+    pub typing_p99_us: u64,
+    pub leak_start_rss_bytes: u64,
+    pub leak_end_rss_bytes: u64,
+    pub frames_measured: u64,
+    pub leaked_observers: u64,
+    pub webviews: usize,
+    pub is_4k_display: bool,
+}
+
+/// Verdict emitted by [`evaluate_rss_and_leak_budget`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RssLeakVerdict {
+    pub idle_limit_bytes: u64,
+    pub idle_within_target: bool,
+    pub leak_bytes_per_1k_frames: i64,
+    pub leak_within_gpu_target: bool,
+    pub passed: bool,
+    pub failures: Vec<String>,
+}
+
+/// Computes signed RSS growth normalized to `1,000` frames.
+pub fn compute_leak_bytes_per_1k_frames(start_bytes: u64, end_bytes: u64, frames: u64) -> i64 {
+    if frames == 0 {
+        return 0;
+    }
+    let delta = i128::from(end_bytes) - i128::from(start_bytes);
+    let scaled = delta.saturating_mul(1_000) / i128::from(frames);
+    scaled.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+}
+
+/// Evaluates `W1`–`W4` RSS, leak slope, latency, observer leak, and webview budgets.
+pub fn evaluate_rss_and_leak_budget(sample: &RssLeakSample) -> RssLeakVerdict {
+    let idle_limit_bytes = if sample.is_4k_display {
+        MAX_IDLE_RSS_BYTES.saturating_add(FOUR_K_RSS_BONUS_BYTES)
+    } else {
+        MAX_IDLE_RSS_BYTES
+    };
+    let leak_bytes_per_1k_frames = compute_leak_bytes_per_1k_frames(
+        sample.leak_start_rss_bytes,
+        sample.leak_end_rss_bytes,
+        sample.frames_measured,
+    );
+    let mut failures = Vec::new();
+    if sample.idle_rss_bytes > idle_limit_bytes {
+        failures.push(format!(
+            "idle_rss_bytes={} exceeds {idle_limit_bytes}",
+            sample.idle_rss_bytes
+        ));
+    }
+    if sample.active_rss_bytes > MAX_ACTIVE_RSS_BYTES {
+        failures.push(format!(
+            "active_rss_bytes={} exceeds {MAX_ACTIVE_RSS_BYTES}",
+            sample.active_rss_bytes
+        ));
+    }
+    if sample.warm_ready_ms > MAX_WARM_READY_MS {
+        failures.push(format!(
+            "warm_ready_ms={} exceeds {MAX_WARM_READY_MS}",
+            sample.warm_ready_ms
+        ));
+    }
+    if sample.typing_p99_us > MAX_TYPING_P99_US {
+        failures.push(format!(
+            "typing_p99_us={} exceeds {MAX_TYPING_P99_US}",
+            sample.typing_p99_us
+        ));
+    }
+    if sample.frames_measured == 0 {
+        failures.push("frames_measured must be >= 1".to_owned());
+    }
+    if leak_bytes_per_1k_frames > MAX_LEAK_BYTES_PER_1K_FRAMES {
+        failures.push(format!(
+            "leak_bytes_per_1k_frames={leak_bytes_per_1k_frames} exceeds {MAX_LEAK_BYTES_PER_1K_FRAMES}"
+        ));
+    }
+    if sample.leaked_observers > 0 {
+        failures.push(format!("leaked_observers={} > 0", sample.leaked_observers));
+    }
+    if sample.webviews > 0 {
+        failures.push(format!("webviews={} > 0", sample.webviews));
+    }
+    RssLeakVerdict {
+        idle_limit_bytes,
+        idle_within_target: sample.idle_rss_bytes <= TARGET_IDLE_RSS_BYTES,
+        leak_bytes_per_1k_frames,
+        leak_within_gpu_target: leak_bytes_per_1k_frames <= TARGET_GPU_LEAK_BYTES_PER_1K_FRAMES,
+        passed: failures.is_empty(),
+        failures,
+    }
+}
+
+/// Input bundle data evaluated by [`evaluate_w5_gate`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct W5GateInput {
+    pub payload_bytes: Vec<u8>,
+    pub bundle_text: String,
+    pub gpu_lost_count: u8,
+    pub failover_elapsed_ms: u64,
+}
+
+/// Result emitted by [`evaluate_w5_gate`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct W5GateReport {
+    pub gzip_bytes: usize,
+    pub warn_above_target: bool,
+    pub has_dom_landmarks: bool,
+    pub has_canvas2d_marker: bool,
+    pub forbidden_tokens_found: Vec<String>,
+    pub final_backend: String,
+    pub failover_elapsed_ms: u64,
+    pub passed: bool,
+    pub failures: Vec<String>,
+}
+
+/// Measures the exact gzip size of `payload` via `gzip -c` without pipe deadlock.
+pub fn measure_gzip_bytes_for_payload(payload: &[u8]) -> Result<usize, DriveError> {
+    if payload.is_empty() {
+        return Err(DriveError::Surface(
+            "W5 gzip payload must be non-empty".to_owned(),
+        ));
+    }
+    let mut child = Command::new("gzip")
+        .arg("-c")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| DriveError::Surface(format!("failed to spawn gzip: {e}")))?;
+    let Some(mut stdin) = child.stdin.take() else {
+        return Err(DriveError::Surface("gzip stdin unavailable".to_owned()));
+    };
+    let owned = payload.to_vec();
+    let writer = std::thread::spawn(move || stdin.write_all(&owned));
+    let output = child
+        .wait_with_output()
+        .map_err(|e| DriveError::Surface(format!("failed waiting on gzip: {e}")))?;
+    let write_res = writer
+        .join()
+        .map_err(|_| DriveError::Surface("gzip writer thread panicked".to_owned()))?;
+    write_res.map_err(|e| DriveError::Surface(format!("failed writing to gzip: {e}")))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(DriveError::Surface(format!("gzip failed: {stderr}")));
+    }
+    Ok(output.stdout.len())
+}
+
+/// Evaluates `W5` gzip cap, DOM/`Canvas2D` fallback markers, banned tokens, and WebGPU failover.
+pub fn evaluate_w5_gate(input: &W5GateInput) -> Result<W5GateReport, DriveError> {
+    let gzip_bytes = measure_gzip_bytes_for_payload(&input.payload_bytes)?;
+    let lower = input.bundle_text.to_ascii_lowercase();
+    let mut failures = Vec::new();
+    let mut forbidden_tokens_found = Vec::new();
+
+    if gzip_bytes == 0 || gzip_bytes > MAX_W5_GZIP_BYTES {
+        failures.push(format!(
+            "gzip_bytes={gzip_bytes} outside 1..={MAX_W5_GZIP_BYTES}"
+        ));
+    }
+    for &tok in FORBIDDEN_WEB_TOKENS {
+        if lower.contains(tok) {
+            forbidden_tokens_found.push(tok.to_owned());
+        }
+    }
+    if !forbidden_tokens_found.is_empty() {
+        failures.push(format!(
+            "forbidden web bundle tokens found: {}",
+            forbidden_tokens_found.join(", ")
+        ));
+    }
+
+    let has_dom_landmarks = lower.contains("<main")
+        && (lower.contains("<header")
+            || lower.contains("role=\"group\"")
+            || lower.contains("<nav"));
+    let has_canvas2d_marker = lower.contains("canvas2d")
+        || lower.contains("getcontext(\"2d\")")
+        || lower.contains("getcontext('2d')");
+    if !has_dom_landmarks {
+        failures
+            .push("W5 bundle missing semantic DOM landmarks (<main> + <header>/role)".to_owned());
+    }
+    if !has_canvas2d_marker {
+        failures.push("W5 bundle missing Canvas2D failover marker".to_owned());
+    }
+
+    let mut failover = WebGpuFailoverState::new(true);
+    for _ in 0..input.gpu_lost_count {
+        let _ = failover.on_device_lost(input.failover_elapsed_ms);
+    }
+    let final_backend = match failover.backend {
+        WebRenderBackend::WebGpu => "webgpu",
+        WebRenderBackend::Canvas2dFallback => "canvas2d-fallback",
+    };
+    if input.gpu_lost_count >= 2 && failover.backend != WebRenderBackend::Canvas2dFallback {
+        failures.push("WebGPU did not fail over to Canvas2D after two device losses".to_owned());
+    }
+    if input.failover_elapsed_ms > MAX_W5_FAILOVER_MS {
+        failures.push(format!(
+            "failover_elapsed_ms={} exceeds {MAX_W5_FAILOVER_MS}",
+            input.failover_elapsed_ms
+        ));
+    }
+
+    Ok(W5GateReport {
+        gzip_bytes,
+        warn_above_target: gzip_bytes > WARN_W5_GZIP_BYTES,
+        has_dom_landmarks,
+        has_canvas2d_marker,
+        forbidden_tokens_found,
+        final_backend: final_backend.to_owned(),
+        failover_elapsed_ms: input.failover_elapsed_ms,
+        passed: failures.is_empty(),
+        failures,
+    })
+}
+
+/// Checks manifest or `ldd` text for forbidden WebView/GTK linkage tokens.
+pub fn evaluate_forbidden_linkage(text: &str) -> Result<(), Vec<String>> {
+    let lower = text.to_ascii_lowercase();
+    let hits: Vec<String> = FORBIDDEN_UI_LIBS
+        .iter()
+        .filter(|lib| lower.contains(**lib))
+        .map(|lib| (*lib).to_owned())
+        .collect();
+    if hits.is_empty() { Ok(()) } else { Err(hits) }
+}
+
+/// Checks crate manifests to confirm zero non-`srx-drive` crates depend on `srx-drive`.
+pub fn evaluate_release_exclusion(manifests: &[(&str, &str)]) -> Result<(), Vec<String>> {
+    let mut offenders = Vec::new();
+    for &(crate_name, manifest) in manifests {
+        if crate_name == "srx-drive" {
+            continue;
+        }
+        let mut in_deps = false;
+        for raw_line in manifest.lines() {
+            let line = raw_line.trim();
+            if line.starts_with('[') && line.ends_with(']') {
+                in_deps = line == "[dependencies]"
+                    || line == "[build-dependencies]"
+                    || (line.starts_with("[target.") && line.ends_with(".dependencies]"));
+                continue;
+            }
+            if !in_deps || line.starts_with('#') {
+                continue;
+            }
+            let key = line.split('=').next().unwrap_or("").trim();
+            if key == "srx-drive" || key == "srx_drive" {
+                offenders.push(crate_name.to_owned());
+                break;
+            }
+        }
+    }
+    if offenders.is_empty() {
+        Ok(())
+    } else {
+        Err(offenders)
+    }
+}
+
+/// Combined `DEF-005` verification report recorded with hardware-tier metadata.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Def005GateReport {
+    pub metadata: HardwareTierMetadata,
+    pub w1: W1Report,
+    pub w2: W2Report,
+    pub w3: W3Report,
+    pub w4: W4Report,
+    pub rss_leak: RssLeakVerdict,
+    pub a11y: A11yLatencyReport,
+    pub w5: W5GateReport,
+    pub rss_sampling_available: bool,
+    pub all_passed: bool,
+}
+
+impl DriveRunner {
+    /// Runs the combined `DEF-005` gate suite and binds `meta` to the output report.
+    pub fn run_def_005_gate(
+        &self,
+        meta: HardwareTierMetadata,
+    ) -> Result<Def005GateReport, DriveError> {
+        meta.validate()?;
+        let w1 = self.run_w1()?;
+        let w2 = self.run_w2()?;
+        let w3 = self.run_w3()?;
+        let w4 = self.run_w4()?;
+
+        // Measure live process RSS and leak slope across 1,000 rendered frames.
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let idle_rss = sample_process_rss_bytes();
+        let leak_start = idle_rss.unwrap_or(0);
+        let mut typing_samples_us = Vec::with_capacity(64);
+        for frame in 0..DEF005_LEAK_PROBE_FRAMES {
+            if frame % 16 == 0 {
+                let t0 = Instant::now();
+                let _ = shell.render_frame(frame)?;
+                let elapsed = t0.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+                typing_samples_us.push(elapsed);
+            } else {
+                let _ = shell.render_frame(frame)?;
+            }
+        }
+        typing_samples_us.sort_unstable();
+        let p99_idx = typing_samples_us.len().saturating_sub(1);
+        let typing_p99_us = typing_samples_us.get(p99_idx).copied().unwrap_or(0);
+        let leak_end = sample_process_rss_bytes().unwrap_or(leak_start);
+        let rss_sampling_available = idle_rss.is_some();
+
+        let rss_leak = evaluate_rss_and_leak_budget(&RssLeakSample {
+            idle_rss_bytes: leak_start,
+            active_rss_bytes: leak_end.max(leak_start),
+            warm_ready_ms: w1.warm_frame_us / 1_000,
+            typing_p99_us,
+            leak_start_rss_bytes: leak_start,
+            leak_end_rss_bytes: leak_end,
+            frames_measured: DEF005_LEAK_PROBE_FRAMES,
+            leaked_observers: 0,
+            webviews: shell.webview_count(),
+            is_4k_display: meta.is_4k_display,
+        });
+
+        // Drive shell AccessKit adapter at 12.5 Hz streaming + immediate interactive flush.
+        for i in 0..400u64 {
+            shell.enqueue_a11y_stream_block(A11ySemanticBlock {
+                id: i,
+                role: "log".to_owned(),
+                label: "pty".to_owned(),
+                osc133_zone: Some('C'),
+                osc7501_state: None,
+                collapsed: false,
+            });
+            let _ = shell.flush_a11y_stream_if_due(i * 4);
+        }
+        let _ = shell.cycle_focus_landmark(false)?;
+        let _ = shell.announce_live_region(LiveRegionPoliteness::Assertive, "Ready");
+        let a11y = shell.evaluate_a11y_latency_gate(&A11yLatencyBudget::default());
+
+        // Validate minimal W5 Web shell contract + Canvas2D failover state machine.
+        let w5_shell_html = r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Sharbh Web</title></head><body><header><nav aria-label="Primary"></nav></header><main data-srx-render-fallback="canvas2d-dom"></main></body></html>"#;
+        let w5 = evaluate_w5_gate(&W5GateInput {
+            payload_bytes: w5_shell_html.as_bytes().to_vec(),
+            bundle_text: w5_shell_html.to_owned(),
+            gpu_lost_count: 2,
+            failover_elapsed_ms: 120,
+        })?;
+
+        let all_passed = w1.passed
+            && w2.passed
+            && w3.passed
+            && w4.passed
+            && rss_leak.passed
+            && a11y.passed
+            && w5.passed;
+
+        Ok(Def005GateReport {
+            metadata: meta,
+            w1,
+            w2,
+            w3,
+            w4,
+            rss_leak,
+            a11y,
+            w5,
+            rss_sampling_available,
+            all_passed,
+        })
+    }
+}

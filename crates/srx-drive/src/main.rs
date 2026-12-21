@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-use srx_drive::DriveRunner;
+use srx_drive::{DriveRunner, HardwareTier, HardwareTierMetadata};
 use srx_icons::theme::ThemeId;
 use srx_ui::{DesktopShell, HeadlessDesktopBackend};
 use std::process::ExitCode;
@@ -12,6 +12,7 @@ fn print_help() {
     println!("  srx-drive smoke");
     println!("  srx-drive swatches [--cvd-safe]");
     println!("  srx-drive bench [--frames <N>]");
+    println!("  srx-drive def005 [--json] [--hardware-tier <low|mid|high|ci-software>] [--4k]");
     println!(
         "  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-01|ver-surf-02|ver-surf-03|ver-surf-04|ver-surf-07|ver-surf-08|ver-surf-09|ver-surf-16|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-26|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-37|ver-surf-38|ver-surf-39|ver-surf-40|ver-surf-41|ver-surf-44|ver-surf-49|ver-surf-50|ver-surf-55|ver-surf-58|ver-surf-59|ver-surf-60|ver-surf-62|ver-surf-65|ver-surf-66|all] [--json]"
     );
@@ -1047,6 +1048,53 @@ fn run() -> Result<(), String> {
                 other => Err(format!(
                     "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-01|ver-surf-02|ver-surf-03|ver-surf-04|ver-surf-07|ver-surf-08|ver-surf-09|ver-surf-16|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-26|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-37|ver-surf-38|ver-surf-39|ver-surf-40|ver-surf-41|ver-surf-44|ver-surf-49|ver-surf-50|ver-surf-55|ver-surf-58|ver-surf-59|ver-surf-60|ver-surf-62|ver-surf-65|ver-surf-66|all)"
                 )),
+            }
+        }
+        "def005" => {
+            let mut json = false;
+            let mut tier = HardwareTier::CiSoftware;
+            let mut is_4k = false;
+            let mut i = 1usize;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--json" => json = true,
+                    "--4k" => is_4k = true,
+                    "--hardware-tier" => {
+                        let Some(val) = args.get(i + 1) else {
+                            return Err("missing value for --hardware-tier".to_owned());
+                        };
+                        tier = HardwareTier::parse(val)
+                            .ok_or_else(|| format!("invalid --hardware-tier value: {val}"))?;
+                        i += 1;
+                    }
+                    other => {
+                        return Err(format!("unknown def005 option: {other}"));
+                    }
+                }
+                i += 1;
+            }
+            let meta = HardwareTierMetadata::detect_host(tier, is_4k);
+            let report = runner.run_def_005_gate(meta).map_err(|e| e.to_string())?;
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&report).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!(
+                    "srx-drive def005: tier={} backend={} leak_per_1k={}B a11y_hz={:.2} w5_gzip={}B passed={}",
+                    report.metadata.tier.as_str(),
+                    report.metadata.gpu_backend,
+                    report.rss_leak.leak_bytes_per_1k_frames,
+                    report.a11y.observed_stream_hz,
+                    report.w5.gzip_bytes,
+                    report.all_passed
+                );
+            }
+            if report.all_passed {
+                Ok(())
+            } else {
+                Err("DEF-005 gate failed".to_owned())
             }
         }
         "send" => run_send(&args[1..]),
