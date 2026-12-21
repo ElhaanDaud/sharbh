@@ -16,29 +16,38 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Partial | `xcrun mcpbridge` exposes Xcode XPC services over `stdio` MCP alongside `xcodebuild`. |
+| **CLI** | Partial | `xcrun mcpbridge` exposes Xcode XPC services over `stdio` `MCP` alongside `xcodebuild`. |
 | **TUI** | None | No native terminal UI ships; external TUI agents attach over `stdio`. |
-| **Desktop GUI** | Full | Requires the Xcode GUI application open on macOS with Intelligence opt-in enabled. |
+| **Desktop GUI** | Full | Requires the Xcode GUI application open on `macOS` with Intelligence opt-in enabled. |
 | **IDE** | Full | Primary Apple-platform IDE with Predictive Completion and external agent slots (`Settings > Intelligence`). |
-| **Web** | None | Strictly macOS-local desktop tooling. |
-| **Mobile** | Indirect | Targets iOS, iPadOS, watchOS, and visionOS simulator/device builds. |
-| **Tablet** | None | No iPadOS Xcode MCP host ships. |
-| **TV** | Indirect | Targets tvOS simulator/device builds only. |
+| **Web** | None | Strictly `macOS`-local desktop tooling. |
+| **Mobile** | Partial | Targets `iOS`, `iPadOS`, `watchOS`, and `visionOS` simulator/device builds. |
+| **Tablet** | None | No `iPadOS` Xcode `MCP` host ships. |
+| **TV** | Partial | Targets `tvOS` simulator/device builds only. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **`xcrun mcpbridge` transport:** Translates standard JSON-RPC `stdio` MCP calls into Xcode's private XPC IPC services with zero third-party daemon required.
+* **`xcrun mcpbridge` transport:** Translates standard JSON-RPC `stdio` `MCP` calls into Xcode's private `XPC` IPC services with zero third-party daemon required.
 * **Live SwiftUI Preview rendering (`RenderPreview`):** Exposes compiled preview snapshots so external agents visually inspect layout regressions and iterate on SwiftUI code.
 * **Opt-in external agent slots:** Xcode 26+ provides **Settings > Intelligence** slots for third-party agents (such as Claude Agent and Codex).
 * **On-device completion:** Apple Silicon Predictive Code Completion (Xcode 16+) executes Swift and Objective-C completions locally.
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Official XPC-to-MCP adapter:** Grants external agents safe, supported access to Xcode schemes, workspace files, documentation search, builds, tests, and compiler diagnostics without fragile `.xcodeproj` scraping.
-* **Visual SwiftUI loop:** Combines `RenderPreview` snapshots with compiler error reporting inside one MCP server.
-* **Local-only Apple Silicon execution:** Runs builds, indexing, and predictive completion locally without mandatory third-party cloud hops.
+`Xcode Intelligence` and `xcrun mcpbridge` (`Xcode 26.3+`) provide Apple's official proprietary `stdio` `MCP` bridge into private `Xcode` `XPC` services, giving external agents supported access to Apple-platform builds, diagnostics, and `SwiftUI` previews.
+
+* **Official `XPC`-to-`MCP` adapter:** Translates `JSON-RPC` `stdio` `MCP` calls directly into private `Xcode` `XPC` services with zero third-party daemon.
+* **Workspace & scheme access:** Queries schemes, workspace files, documentation, builds, tests, and compiler diagnostics without fragile `.xcodeproj` scraping.
+* **Visual `SwiftUI` loop (`RenderPreview`):** Returns compiled preview snapshots so external agents detect layout regressions visually.
+* **Opt-in external agent slots:** `Xcode 26+` exposes **Settings > Intelligence** slots for third-party agents (`Claude Agent`, `Codex`).
+* **On-device completion (`Xcode 16+`):** Runs `Swift` and `Objective-C` Predictive Code Completion locally on `Apple Silicon`.
+* **Local-only Apple build stack:** Runs indexing, builds, and simulators locally without mandatory third-party cloud hops.
+* **Multi-device Apple target range:** Builds and tests `iOS`, `iPadOS`, `watchOS`, `visionOS`, and `tvOS` simulator targets.
+* **Strict `macOS` + `Apple Silicon` boundary:** Unavailable (`0%`) on `Linux`, `Windows`, and headless `x86_64` CI hosts.
+* **Closed `EULA` license boundary:** Proprietary `Swift`/`Objective-C` internals forbid code reuse or bundling into `MIT` Sharbh crates.
+* **Normalized `VerificationEnvelope` integration:** Sharbh invokes `xcrun mcpbridge` strictly out-of-process on opted-in `macOS` hosts behind `Cedar` + `AgentPolicyGate`.
 
 ```mermaid
 flowchart LR
@@ -48,6 +57,35 @@ flowchart LR
     Xpc --> Tools["Schemes / Build / Test / Diagnostics / RenderPreview"]
     Tools --> Env["VerificationEnvelope + Diff Review"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`Xcode 16+` Predictive Code Completion:** Shipped on-device `Apple Silicon` `Swift`/`Objective-C` code completion.
+* **`Xcode 26.3+` `xcrun mcpbridge` (verified `2026-12-20`):** Introduced official `stdio` `MCP`-to-`XPC` bridge, `RenderPreview` snapshots, and **Settings > Intelligence** agent slots.
+* **Sharbh intake status:** Permanent optional `macOS`-only **`Interop`** target—zero Apple SDK linkage in cross-platform binaries.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Setting | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `xcrun mcpbridge` | CLI / `MCP` | `stdio` `MCP` bridge to private `XPC` | Opt-in `macOS` `Interop` behind `Cedar` |
+| `Settings > Intelligence` | Xcode GUI | Manual user opt-in for external agents | Explicit user consent required |
+| `RenderPreview` | `MCP` tool | Compiled `SwiftUI` preview snapshot | Visual diff check in `VerificationEnvelope` |
+| `xcodebuild` | CLI | Headless build/test runner | Companion `srx-verify` runner |
+| Apple Developer `EULA` | Legal | Proprietary closed-source terms | Zero core linkage / `Linux` clean |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Opt in on `macOS`:** Developer opens Xcode (`26.3+`) on `Apple Silicon` and enables external access under **Settings > Intelligence**.
+2. **Spawn `mcpbridge`:** Sharbh launches `xcrun mcpbridge` over `stdio` behind `Cedar` policy and `AgentPolicyGate`.
+3. **Iterate with previews:** Agent queries schemes, builds, compiler diagnostics, and `RenderPreview` snapshots without scraping `.xcodeproj`.
+4. **Keep cross-OS clean:** Non-Apple and `Linux` `Refinery` runners execute `cargo-nextest` and core lanes with zero Apple SDK dependency.
 
 ---
 
@@ -61,18 +99,76 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Strict macOS Apple Silicon lock-in:** Requires macOS Sequoia or newer on Apple Silicon; unavailable on Linux and `x86_64` environments.
-* **Proprietary EULA boundary:** Closed Swift/Objective-C internals forbid code reuse, redistribution, or headless reverse-engineering into Linux toolchains.
-* **Interactive GUI dependency:** Demands an open Xcode window with manual user opt-in under **Settings > Intelligence**, restricting unattended CI workers.
-* **Subprocess build script trust:** Triggering Xcode build phases executes arbitrary repository Run Script phases unless confined carefully.
+* **Strict `macOS` Apple Silicon lock-in (pain point):** Requires `macOS` Sequoia or newer on Apple Silicon; unavailable on `Linux` and `x86_64` environments.
+* **Proprietary `EULA` boundary:** Closed `Swift`/`Objective-C` internals forbid code reuse, redistribution, or headless reverse-engineering into Linux toolchains.
+* **Interactive GUI dependency (pain point):** Demands an open Xcode window with manual user opt-in under **Settings > Intelligence**, restricting unattended CI workers.
+* **Subprocess build script trust:** Triggering Xcode build phases executes arbitrary repository `Run Script` phases unless confined carefully.
+* **CVEs and advisories:** Proprietary closed Apple toolchain; internal vulnerability patching tracks Apple security updates (`Undisclosed` source audit).
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Apple-ecosystem scope only:** Unsuitable for Rust, web, Android, or Linux server repositories.
-* **GUI lifecycle fragility:** Closing Xcode or losing user session focus disrupts `mcpbridge` XPC channels.
-* **No unified cross-OS merge gate:** Cannot run standalone on Linux Refinery CI runners.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Only official first-party bridge into private `Xcode` `XPC` services; `RenderPreview` snapshots; Apple-signed builds & local `Apple Silicon` completion. |
+| **Weaknesses** | Strict `macOS` + `Apple Silicon` lock-in (`0%` Linux/Windows); proprietary `EULA`; requires open GUI window; arbitrary `Run Script` phase risk. |
+| **Opportunities** | Normalizing `xcrun mcpbridge` diagnostics and `RenderPreview` snapshots cleanly into `VerificationEnvelope` on opted-in `macOS` hosts. |
+| **Threats** | Arbitrary code exec via untrusted `.xcodeproj` `Run Script` phases and broken CI portability if workflows depend on `macOS`-only `XPC`. |
+
+### Strategic Takeaways
+
+* **SO:** Spawn `xcrun mcpbridge` strictly on opted-in `macOS` hosts behind `Cedar` and `AgentPolicyGate`, normalizing outputs into `VerificationEnvelope` (`FF-MOB-002`).
+* **WO:** Keep `Linux` and `Windows` Sharbh builds completely free of Apple SDK references.
+* **ST:** Never link proprietary `macOS` `XPC` internals inside Sharbh's cross-platform `MIT` core (`ADR-0001`, `ADR-0006`).
+* **WT:** Treat untrusted `.xcodeproj` `Run Script` phases as executable code requiring explicit human trust review.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `xcrun mcpbridge` (`Interop`) | Direct `xcodebuild` | `Sharbh` (`srx-verify`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Proprietary Apple `EULA` | Proprietary Apple `EULA` | `MIT` core (`$0`) | Zero lock-in |
+| **Idle Footprint** | `16–32 GB` Xcode + sim | CLI-only on `macOS` | `<50 MB` local `srxd` | Zero Linux tax |
+| **Offline / Air-Gap** | Local `Apple Silicon` | Local `Apple Silicon` | Full `AirgapLocal` default | Local-first |
+| **Cross-OS Support** | `0%` Linux / Windows | `0%` Linux / Windows | `macOS` + `Linux` + `Win` | Portable core |
+| **Sharbh Status** | Optional `macOS` `Interop` | Optional `macOS` runner | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **iOS / macOS Developer** | Build & visually inspect `SwiftUI`. | `.xcodeproj` scraping is fragile. | Zero on `macOS` (`xcrun` built-in). | `mcpbridge` + `RenderPreview` gate. |
+| **Cross-Platform Lead** | Keep Linux CI fast & clean. | Xcode GUI unavailable on Linux. | Zero; zero Apple deps on Linux. | Portable `srx-verify` lanes. |
+| **Security Engineer** | Guard untrusted `Run Script` phases. | Builds execute arbitrary scripts. | Zero; fail-closed trust gate. | `Cedar` + `AgentPolicyGate`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue binary mimics `mcpbridge` on `PATH`. | Hardcode `/usr/bin/xcrun`. | Absolute path check in `srxd`. |
+| **Tampering** | Untrusted `.xcodeproj` alters `Run Script`. | User trust review. | Committed-`HEAD` trust gate. |
+| **Repudiation** | Disputed build/preview check on release. | `Xcode` log pane. | Signed `VerificationEnvelope` receipt. |
+| **Information Disclosure** | Signing certs or tokens leak in build logs. | Local execution. | `srx-redact` masking on logs. |
+| **Denial of Service** | Parallel simulators exhaust `16 GB` RAM. | Manual sim shutdown. | Broker lease cap on sim jobs. |
+| **Elevation of Privilege** | Malicious `Run Script` phase runs host shell. | Standard user perms. | Explicit trust prompt + `Seatbelt`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Closed Xcode window drops `XPC` bridge** | Medium | High | Failed `mcpbridge` call | Connection error | Prompt relaunch or fall back to `xcodebuild`. |
+| **Untrusted `Run Script` executes hostile code** | Critical | Medium | Host file/key compromise | Trust check | Require explicit approval + `Seatbelt`. |
+| **`16 GB` laptop OOM with Xcode + local LLM** | High | High | Severe swap / slow build | RSS monitor | Disable local LLM during parallel builds. |
+| **`Linux` CI tries Apple-only check** | Low | Medium | Failed CI step | OS check | Gate `mcpbridge` jobs to `macOS` only. |
+| **`Xcode` update alters `MCP` tool shape** | Medium | Medium | Broken adapter call | Schema error | Version-check `mcpbridge` capabilities. |
 
 ---
 

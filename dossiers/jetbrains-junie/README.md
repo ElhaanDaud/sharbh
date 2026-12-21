@@ -27,18 +27,27 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **ACP server mode (`junie --acp true`):** Speaks the open Agent Client Protocol (`ACP`), reusing MCP JSON framing with coding-specific inline diffs and Markdown blocks so external editors drive Junie cleanly.
+* **ACP server mode (`junie --acp true`):** Speaks the open Agent Client Protocol (`ACP`), reusing `MCP` JSON framing with coding-specific inline diffs and Markdown blocks so external editors drive Junie cleanly.
 * **Live IDE-to-CLI semantic bridge:** Lets headless `Junie CLI` call into an active IntelliJ index and refactoring engine for type-safe renames and inspections.
-* **Multi-agent cockpit (`JetBrains Air`):** Coordinates concurrent ACP and MCP agents alongside visual diff review panels.
-* **Open-weight `Mellum` MoE (`Apache-2.0`):** `12B` parameter Mixture-of-Experts model tuned for low-latency completion, FIM, RAG, and sub-agent routing offline (via Ollama/vLLM/etc.).
+* **Multi-agent cockpit (`JetBrains Air`):** Coordinates concurrent `ACP` and `MCP` agents alongside visual diff review panels.
+* **Open-weight `Mellum` MoE (`Apache-2.0`):** `12B` parameter Mixture-of-Experts model tuned for low-latency completion, `FIM`, `RAG`, and sub-agent routing offline (via `Ollama`/`vLLM`/etc.).
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Hybrid proprietary/open strategy:** Keeps IDE/CLI orchestration proprietary while co-stewarding open `ACP` and releasing permissive `Apache-2.0` Mellum code models.
-* **Semantic refactor bridge:** Grounds autonomous edits in mature IntelliJ PSI AST indexes instead of raw grep/regex patches.
-* **LLM-agnostic BYOK CLI:** Allows `Junie CLI` to target OpenAI, Anthropic, Google, or local models independently of JetBrains AI cloud quotas.
+JetBrains pairs proprietary `JVM`/`Kotlin` IDE agent products (`Junie`, `AI Assistant`, `JetBrains Air`) with open `ACP` interoperability (`junie --acp true`) and permissive `Apache-2.0` `Mellum` `12B` `MoE` open-weight code models.
+
+* **Hybrid proprietary/open strategy:** Keeps IDE/CLI orchestration proprietary while co-stewarding open `ACP` and releasing `Apache-2.0` `Mellum` weights.
+* **Semantic refactor bridge:** Grounds autonomous edits in mature `IntelliJ` `PSI` `AST` indexes instead of raw `grep`/`regex` patches.
+* **LLM-agnostic `BYOK` CLI:** Lets `Junie CLI` target `OpenAI`, `Anthropic`, `Google`, or local models independently of JetBrains AI cloud quotas.
+* **Open `ACP` stdio framing (`junie --acp true`):** Reuses `MCP` JSON framing with inline diffs and Markdown blocks for external ADE attachment.
+* **Multi-agent cockpit (`JetBrains Air`):** Coordinates concurrent `ACP` and `MCP` agents with visual diff review panels.
+* **Headless `CI` runner (`Junie Lite`):** Executes scoped automated coding tasks outside interactive desktop windows.
+* **Open-weight `Mellum 2 / 2.1` (`12B` `MoE`):** `Apache-2.0` code-focused model tuned for low-latency `FIM`, completion, `RAG`, and sub-agent routing.
+* **Full `IntelliJ` family reach:** Integrates into `IntelliJ IDEA`, `RustRover`, `PyCharm`, `GoLand`, and `Rider`.
+* **Proprietary binary boundary:** Keeps plugin/CLI source closed, limiting Sharbh integration strictly to out-of-process `ACP` `Interop`.
+* **`JVM` resource footprint:** Running full `IntelliJ` indexes alongside local models pressures `16–32 GB` developer laptops.
 
 ```mermaid
 flowchart LR
@@ -51,28 +60,115 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`Junie CLI` + `ACP` (`junie --acp true`):** Added standalone `BYOK` CLI, `Junie Lite`, and open `ACP` stdio server mode for third-party hosts.
+* **`JetBrains Air`:** Launched multi-agent desktop cockpit coordinating concurrent `ACP`/`MCP` agents with visual diffs.
+* **`Mellum 2 / 2.1` (`12B` `MoE`, `Apache-2.0`, verified `2026-12-20`):** Released open-weight code-focused `MoE` models usable offline in `srx-llm`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Product | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `junie --acp true` | `ACP` mode | Stdio `ACP` agent server | Out-of-process `Interop` behind `Cedar` |
+| `BYOK` provider config | `Junie CLI` | `OpenAI`/`Anthropic`/`Google`/local | Native `srx-llm` multi-provider router |
+| `Mellum 2 / 2.1` | Weights | `12B` `MoE` (`Apache-2.0`) | Optional local `FIM` in `srx-llm` |
+| `IntelliJ PSI` bridge | IDE | Semantic rename/inspection hooks | `tree-sitter` + `SCIP` + `LSP` (`srx-index`) |
+| `JetBrains Air` | Cockpit | Multi-agent `ACP`/`MCP` desktop UI | Native `<50 MB` `srxd` + `srx-ui` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Optional BYO attach:** User with an existing JetBrains license runs `junie --acp true` out-of-process behind `srx-sandbox` and `AgentPolicyGate`.
+2. **Optional local `Mellum`:** Developer loads `Apache-2.0` `Mellum` `12B` `MoE` weights locally inside `srx-llm` for low-latency `FIM`/routing (tracked in non-Cargo SBOM checks).
+3. **Core pure-Rust loop:** Standard Sharbh sessions use `tree-sitter` + `SCIP` + `LSP` inside `<50 MB` `srxd` with zero `JVM` memory tax.
+4. **Cross-surface continuity:** Agents survive UI restarts across `CLI`, `TUI`, desktop, web, and mobile without requiring an open `IntelliJ` window.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **JVM memory footprint:** Running IntelliJ Platform IDEs alongside `Junie` and builds consumes substantial workstation RAM (`Unmeasured` exact peak RSS vs. `srxd` `<50 MB` target).
-* **Mellum `12B` MoE footprint:** Compact active-parameter design targets fast laptop/server FIM and completion (`Unmeasured` exact tok/s inside Sharbh `srx-llm`).
-* **Junie SWE pass rate:** Independent standardized December 2026 scores vary by configured BYOK model (`Unmeasured` inside Sharbh CI).
+* **Mellum `12B` MoE footprint:** Compact active-parameter design targets fast laptop/server `FIM` and completion (`Unmeasured` exact tok/s inside Sharbh `srx-llm`).
+* **Junie SWE pass rate:** Independent standardized December 2026 scores vary by configured `BYOK` model (`Unmeasured` inside Sharbh CI).
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
 * **Proprietary plugin/CLI binaries:** Closed IntelliJ/Junie internals prevent source auditing or bundling inside `MIT` Sharbh packages.
-* **Heavy JVM resource contention:** Full IntelliJ IDEs plus compilers and local LLMs pressure 16–32 GB laptops heavily.
-* **Subscription and licensing complexity:** Separate commercial plans cover AI Assistant, Junie, Air, and enterprise seat management.
-* **IDE-dependent semantic bridge:** Headless CI runners lose deep PSI refactor hooks when no IntelliJ GUI instance is running.
+* **Heavy `JVM` resource contention (pain point):** Full IntelliJ IDEs plus compilers and local LLMs pressure `16–32 GB` laptops heavily.
+* **Subscription and licensing complexity (pain point):** Separate commercial plans cover AI Assistant, Junie, Air, and enterprise seat management.
+* **IDE-dependent semantic bridge:** Headless CI runners lose deep `PSI` refactor hooks when no IntelliJ GUI instance is running.
+* **CVEs and advisories:** Proprietary closed binaries limit source audit (`Undisclosed` internal advisory details).
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Closed commercial core:** Unavailable as a permissive open-source ADE foundation.
-* **Heavyweight JVM stack:** Unsuitable for sub-16 ms lightweight single-binary editing across SSH/mobile/tablet/TV.
-* **No unified cross-surface PTY mux:** Lacks decoupled `srx-pty` daemons or `iroh` P2P rooms.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Strong open `ACP` stewardship (`junie --acp true`); mature `IntelliJ` `PSI` refactoring; permissive `Apache-2.0` `Mellum` `12B` `MoE` weights; `BYOK` CLI. |
+| **Weaknesses** | Proprietary closed plugin/CLI/Air binaries; heavy `JVM` RAM contention (`16–32 GB` laptops); complex commercial seat tiers; GUI-tied `PSI` bridge. |
+| **Opportunities** | Supporting `junie --acp true` strictly as optional out-of-process `Interop` and reusing `Apache-2.0` `Mellum` weights inside `srx-llm`. |
+| **Threats** | Seat-tier licensing drift and high workstation RAM pressure if `JVM` IDEs run concurrently with local inference. |
+
+### Strategic Takeaways
+
+* **SO:** Invoke user-installed `junie --acp true` strictly out-of-process behind `srx-sandbox`, `AgentPolicyGate`, and pinned egress allowlists (`FF-AGT-003`).
+* **WO:** Track `Apache-2.0` `Mellum` `12B` `MoE` weights inside Section 17.2 non-Cargo SBOM checks for optional local `FIM`/routing in `srx-llm`.
+* **ST:** Never embed a `JVM`/`IntelliJ` runtime inside Sharbh's `MIT` desktop or CLI binaries (`ADR-0001`, `ADR-0006`).
+* **WT:** Keep pure-Rust `tree-sitter` + `SCIP` + `LSP` intelligence self-contained inside `<50 MB` `srxd`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `JetBrains Junie` (`Interop`) | `Mellum 12B MoE` (`Apache-2.0`) | `Sharbh` (`srxd` + `srx-llm`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Proprietary paid seats | `Apache-2.0` open weights | `MIT` core (`$0` + `BYOK`) | Zero mandatory seat |
+| **Idle Footprint** | Heavy `JVM` / `IntelliJ` RAM | Active-param `MoE` | `<50 MB` local `srxd` | Zero `JVM` tax |
+| **Offline / Air-Gap** | With `BYOK`/local endpoint | Fully offline local | Full `AirgapLocal` default | Local-first |
+| **Open Protocol** | `junie --acp true` (`ACP`) | `Ollama`/`vLLM`/local | Native `ACP v2` + `MCP` | Standards-based |
+| **Sharbh Status** | Optional `Interop` | Optional weight | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **IntelliJ / RustRover User** | Reuse paid `Junie` inside Sharbh. | Wants `ACP` parity without rewriting. | Zero via `junie --acp true`. | Sandboxed `ACP` `Interop` slot. |
+| **Local Inference Eng** | Run fast open-weight `FIM` offline. | Heavy closed IDE cloud quotas. | Low; swap `.gguf`/weights cleanly. | `Apache-2.0` `Mellum` in `srx-llm`. |
+| **Low-RAM Laptop Dev** | Edit & run agents without `JVM` swap. | `IntelliJ` + build + LLM hit `32 GB`. | Low; standard `LSP`/`SCIP` repo. | `<50 MB` `srxd` + `tree-sitter`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue binary impersonates `junie` on `PATH`. | Explicit binary path config. | Verify binary path/hash before spawn. |
+| **Tampering** | `ACP` tool call edits outside task scope. | `AgentPolicyGate` + `Cedar`. | CoW worktree + `srx-sandbox` jail. |
+| **Repudiation** | Disputed edit made by closed `Junie` proc. | `ACP` stdio transcript. | Hash-chained `srx-audit.db` receipts. |
+| **Information Disclosure** | Closed CLI sends code to external cloud. | Pinned egress allowlist. | `AirgapLocal` + `srx-redact` proxy. |
+| **Denial of Service** | `JVM` + local LLM thrash laptop RAM. | Separate opt-in process. | Broker memory limits + `<50 MB` core. |
+| **Elevation of Privilege** | Closed binary runs unrestricted host shell. | Out-of-process `Interop`. | Mandatory `srx-sandbox` confinement. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`JVM` RAM exhaustion on `16–32 GB` laptop** | High | High | Severe swap / slow builds | RSS alert | Use `<50 MB` pure-Rust `srxd` core. |
+| **Closed CLI update breaks `ACP` framing** | Medium | Medium | `Interop` attach failure | Protocol error | Fall back to native `srx-agent`. |
+| **Commercial seat/auth expiry halts CLI** | Medium | Medium | Blocked `Junie` task | HTTP `401`/`403` | Switch to `BYOK` / local `Mellum`. |
+| **Headless CI loses `PSI` refactor hooks** | Medium | High | Degraded edits in CI | Missing bridge | Use `SCIP` + `LSP` headless index. |
+| **Unverified `Mellum` weight download** | High | Low | Tampered model artifact | SBOM/digest check | Pin weight digests in non-Cargo SBOM. |
 
 ---
 
