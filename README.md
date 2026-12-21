@@ -261,7 +261,7 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-ar
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing Prangri on the left wing, Sharbh at the center, and Shulni on the right wing" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs **Sharbh (`srx`, center)** with two private wing repositories: **Prangri (`prx`, left wing)**, a pure-Rust GPU GUI toolkit, and **Shulni (`.sn`, right wing)**, a systems and AI-native programming language.
+The **Sharbh Trinity** pairs **Sharbh (`sr` / `srx`, center)** with two private wing repositories: **Prangri (`pg`, left wing)**, a pure-Rust GPU GUI toolkit, and **Shulni (`sn` / `.sn`, right wing)**, a systems and AI-native programming language.
 
 ---
 

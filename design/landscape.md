@@ -964,6 +964,6 @@ flowchart TD
   * **cpu-boot:** Pure-CPU 2D fallback renderer (`vello_cpu`, conditional Phase B2 only).
 * **Sharbh Trinity Technical Names (`.srx/ste-glossary.toml`):**
   * **Sharbh (`srx`):** Center sovereign ADE pillar (marbled sapphire-blue and golden-ivory lion-centaur with dual-color wings, `Mundamala`, and `Rudraksha` garlands).
-  * **Prangri (`prx`):** Left-wing (*Vamacara / Aghora*) pure-Rust GPU GUI toolkit (`git@github.com:SharbhDev/prangri.git`).
-  * **Shulni (`.sn`):** Right-wing (*Dakshinacara*) systems and AI-native programming language (`git@github.com:SharbhDev/shulni.git`).
+  * **Prangri (`pg`):** Left-wing (*Vamacara / Aghora*) pure-Rust GPU GUI toolkit (`git@github.com:SharbhDev/prangri.git`).
+  * **Shulni (`sn` / `.sn`):** Right-wing (*Dakshinacara*) systems and AI-native programming language (`git@github.com:SharbhDev/shulni.git`).
   * **ThemeFamily / ThemePolarity / ThemeSource / SafetyCapsuleVariant:** Canonical `schema_version = 2` design-system enums (`10` families × `2` polarities + `2` HC baselines = `22` themes / `44` CVD states, `4` hoisted capsules).

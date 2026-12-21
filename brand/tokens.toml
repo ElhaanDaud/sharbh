@@ -17,6 +17,7 @@ parchment = "patra-light"
 twilight = "sandhya-dark"
 oled = "shunya-dark"
 eink = "shunya-light"
+sr = "sharbh"
 shulini = "shulni"
 shulini-dark = "shulni-dark"
 shulini-light = "shulni-light"
@@ -24,7 +25,7 @@ sn = "shulni"
 pratyangira = "prangri"
 pratyangira-dark = "prangri-dark"
 pratyangira-light = "prangri-light"
-prx = "prangri"
+pg = "prangri"
 
 [meta.deprecated_aliases]
 high-contrast-dark = "hc-dark"
@@ -90,7 +91,7 @@ syntax_strategy = "algebraic-editorial"
 [families.prangri]
 dark = "prangri-dark"
 light = "prangri-light"
-subtitle = "Prangri (prx) — Indranila sapphire & flame-gold"
+subtitle = "Prangri (pg) — Indranila sapphire & flame-gold"
 syntax_strategy = "component-chiaroscuro"
 
 [anchors.oklch]

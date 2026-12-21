@@ -879,14 +879,14 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
     },
     GlyphEntry {
         group: GlyphGroup::CustomDomain,
-        alias: Some("prx"),
+        alias: Some("pg"),
         spec: GlyphSpec {
             id: "prangri-gui",
             svg_bytes: srx_svg!(
                 r#"<path d="M10 3v18"/><path d="M10 3L5 7v4c0 2 2 3 5 3"/><path d="M13 10C16 8.8 18.2 6.8 20 4"/><path d="M13 13.8C15.5 13 17.2 11.7 18.5 10"/><path d="M7 17h6"/>"#
             ),
             tui_unicode: "Φ",
-            tui_ascii: "PRX",
+            tui_ascii: "PG",
             color: ColorToken::StormCobalt,
             a11y_label: "Prangri graphics engine",
             license_tag: "MIT",

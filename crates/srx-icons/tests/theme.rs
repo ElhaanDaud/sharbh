@@ -153,6 +153,12 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
             ThemeId::ShulniLight,
         ),
         (
+            "sr",
+            ThemeFamily::Sharbh,
+            ThemeId::SharbhDark,
+            ThemeId::SharbhLight,
+        ),
+        (
             "prangri",
             ThemeFamily::Prangri,
             ThemeId::PrangriDark,
@@ -165,7 +171,7 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
             ThemeId::PrangriLight,
         ),
         (
-            "prx",
+            "pg",
             ThemeFamily::Prangri,
             ThemeId::PrangriDark,
             ThemeId::PrangriLight,

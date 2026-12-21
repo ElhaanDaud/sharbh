@@ -40,16 +40,16 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 
 | Pillar & Wing | Tantric Path | Visual Identity & Vestment Rule | Engineering Mapping |
 | :--- | :--- | :--- | :--- |
-| **`Prangri`** (`prx`, Left Wing) | Left-Hand Path (`Vamacara` / `Aghora`) | Wingless cosmic sapphire-blue lion-headed goddess, `8` arms (`Ashtabhuja`), raw bone `Mundamala` skull garland only, `4`-lion bronze chariot over `Nikumbhila` fire-altar. | Misery-first GUI toolkit confronting untrusted OS, UI, clipboard, and webview inputs fail-closed. |
-| **`Shulni`** (`.sn`, Right Wing) | Right-Hand Path (`Dakshinacara`) | Wingless warm fair golden-ivory (`Svarna-Gauri`) fierce fang-bared `Ugra-Shulini`, `8` arms (`Ashtabhuja`), `Rudraksha` garland only, leaping mountain lion, circular vermilion `Jvala-Mala` fire ring, `4` warrior maidens. | Static-discipline programming language enforcing types, effects, ownership boundaries, and proofs. |
-| **`Sharbh`** (`srx`, Center) | Sovereign Synthesis (`Kampaharesvara`) | Sole winged figure. Marbled cosmic sapphire-blue and warm golden-ivory upper and lower lion-centaur body, both `Mundamala` and `Rudraksha` garlands, `8` upper hands, `8` feline lion legs (`2` grounded hind + `6` raised front). | Immutable `srxd` kernel uniting both wings under graduated containment. |
+| **`Prangri`** (`pg`, Left Wing) | Left-Hand Path (`Vamacara` / `Aghora`) | Wingless cosmic sapphire-blue lion-headed goddess, `8` arms (`Ashtabhuja`), raw bone `Mundamala` skull garland only, `4`-lion bronze chariot over `Nikumbhila` fire-altar. | Misery-first GUI toolkit confronting untrusted OS, UI, clipboard, and webview inputs fail-closed. |
+| **`Shulni`** (`sn` / `.sn`, Right Wing) | Right-Hand Path (`Dakshinacara`) | Wingless warm fair golden-ivory (`Svarna-Gauri`) fierce fang-bared `Ugra-Shulini`, `8` arms (`Ashtabhuja`), `Rudraksha` garland only, leaping mountain lion, circular vermilion `Jvala-Mala` fire ring, `4` warrior maidens. | Static-discipline programming language enforcing types, effects, ownership boundaries, and proofs. |
+| **`Sharbh`** (`sr` / `srx`, Center) | Sovereign Synthesis (`Kampaharesvara`) | Sole winged figure. Marbled cosmic sapphire-blue and warm golden-ivory upper and lower lion-centaur body, both `Mundamala` and `Rudraksha` garlands, `8` upper hands, `8` feline lion legs (`2` grounded hind + `6` raised front). | Immutable `srxd` kernel uniting both wings under graduated containment. |
 
 **Canonical Martial Vestment and QA Rules (All Three Pillars):**
 
 * Exclude decorative palace jewelry and stitched blouses.
-* Retain traditional martial armaments: tall helmet-crown (`Kirita-Mukuta`), essential gold `Kamarbandh` waist-girdle, metal wrist bracelets (`Kankana`), and bicep `Rudraksha` wraps.
+* Retain traditional martial armaments: a large helmet-like crown (`Kirita-Mukuta`) with an upright silver crescent moon on the head, essential gold `Kamarbandh` waist-girdle, metal wrist bracelets (`Kankana`), and bicep `Rudraksha` wraps.
 * Frame every pillar's neck with a ferocious hooded cobra (`Naga` / `Vasuki`).
-* Give `Prangri` and `Shulni` smooth, slender, tapered hourglass (`simha-madhya`) midsections with zero heavy six-pack abs, paired with strong muscular shoulders, arms, thighs, and high close-set classical Chola bronze busts.
+* Give `Prangri` and `Shulni` sculpted athletic abdominal muscles on a very small, sharply tapered hourglass (`simha-madhya`) waist, paired with strong muscular shoulders, arms, thighs, and high close-set classical Chola bronze busts.
 * Equip every pillar with innovative, distinct arsenals across all `8` hands (and `Sharbh`'s `6` raised front lion legs): `Khatvanga`, `Urumi`, `Katar`, `Pata`, `Tomara`, `Bhindipala`, `Musala`, `Pinaka`, `Trishula`, `Parashu`, `Vajra`, `Ankusha`, `Pasha`, `Chakram`, `Khadga`, `Damaru`, and blazing `Kapala`.
 * Pass continuous limb-attachment QA: trace every arm from shoulder through elbow to wrist/hand (`8` arms) and every lion leg from chest or haunch through knee to paw (`8` legs on `Sharbh`), with zero detached forearms, crossing wrists, or floating weapons.
 
@@ -101,9 +101,9 @@ Store all `24` official brand assets in `brand/assets/`. Store generated and dis
 | `./assets/icon.jpg` | JPEG, `1:1` | Sculpted macOS/Linux app icon and README primary mark. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
 | `./assets/mark.svg` | SVG, `256×256` | Minimalist `Sharbh` geometric vector mark (Trishula, crescent, swept wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
 | `./assets/mono.svg` | SVG, `256×256` | Monochrome `currentColor` `Sharbh` tray, menu-bar, and CLI badge mark. | Transparent background with `20%` clear-space padding. |
-| `./assets/prangri-hero.jpg` | JPEG, `16:9` | `Prangri` (`prx`) hero banner (cosmic-blue `8`-arm Aghora). | Full container width (`100%`). Dark frame only. |
+| `./assets/prangri-hero.jpg` | JPEG, `16:9` | `Prangri` (`pg`) hero banner (cosmic-blue `8`-arm Aghora). | Full container width (`100%`). Dark frame only. |
 | `./assets/prangri-emblem.jpg` | JPEG, `1:1` | `Prangri` wingless heraldic crest emblem. | Render at `96–160 px` with dark matte margin. |
-| `./assets/prangri-icon.jpg` | JPEG, `1:1` | Sculpted `Prangri` (`prx`) sapphire app icon. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
+| `./assets/prangri-icon.jpg` | JPEG, `1:1` | Sculpted `Prangri` (`pg`) sapphire app icon. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
 | `./assets/prangri-mark.svg` | SVG, `256×256` | `Prangri` geometric vector mark (left lion-aegis spine, right gold blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
 | `./assets/prangri-mono.svg` | SVG, `256×256` | Monochrome `currentColor` `Prangri` tray mark. | Transparent background with `20%` clear-space padding. |
 | `./assets/shulni-hero.jpg` | JPEG, `16:9` | `Shulni` (`.sn`) hero banner (golden-ivory `8`-arm `Ugra-Shulini`). | Full container width (`100%`). Dark frame only. |
@@ -158,7 +158,7 @@ Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.
 * `sharbh-ste-lint`: Represents the `srx-lint` document compliance check.
 * `sharbh-lease`: Represents a Host Resource Lease Broker slot.
 * `shulni-lang`: Represents `Shulni` (`.sn`, alias `sn`, `λ`/`SN`, `molten-amber`) as Sharabheshwara's right wing.
-* `prangri-gui`: Represents `Prangri` (`prx`, alias `prx`, `Φ`/`PRX`, `storm-cobalt`) as Sharabheshwara's left wing.
+* `prangri-gui`: Represents `Prangri` (`pg`, alias `pg`, `Φ`/`PG`, `storm-cobalt`) as Sharabheshwara's left wing.
 
 ### Terminal (`Ratatui` TUI) Fallback Contract
 

@@ -31,7 +31,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
 ## 3. Design and Dossier Conventions (`design/`)
 
 * **Single-word naming:** Prefer single-word names for files, folders, modules, and identifiers. Keep standard ecosystem names (`README.md`, `AGENTS.md`, `LICENSE`, `NOTICE`, `SECURITY.md`, `CONDUCT.md`, `CONTRIBUTING.md`, `SUPPORT.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `CHANGELOG.md`, `VERSION`, `Cargo.toml`, `SKILL.md`, `scripts/*`, `.github/*`). Also keep upstream tool slugs (`dossiers/<tool-slug>/README.md`) and sequential 4-digit ADR names (`adr/NNNN-<slug>.md`, matching `# ADR-NNNN: <Title>`).
-* **Three-letter binary prefix:** Name Sharbh binaries and crates with `srx` (`srx` CLI, `srxd` daemon, `srx-*` workers and crates) and config `.srx/`. Track B `srx-sbc` and `srx-gui` follow the `srx` prefix (no `prx` prefix).
+* **Three-letter binary prefix and Trinity roots:** Use two-letter Trinity roots `sr` (Sharbh), `pg` (Prangri), and `sn` (Shulni). Name Sharbh binaries and crates with `srx` (`srx` CLI, `srxd` daemon, `srx-*` workers and crates) and config `.srx/`. Track B `srx-sbc` and `srx-gui` follow the `srx` prefix (no `prx` prefix).
 * **Full surface and feature audits:** Audit each tool across `CLI`, `TUI`, `Desktop GUI`, `IDE`, `Web`, `Mobile`, `Tablet`, and `TV`. Include hidden flags and community wrappers.
 * Store Sharbh technical design Markdown files inside `design/` and external tool dossiers inside `dossiers/`:
   * Design index: `design/README.md`

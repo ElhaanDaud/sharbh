@@ -213,13 +213,13 @@ fn icon_mode_fallbacks_aliases_and_reduced_motion() {
     );
     assert_eq!(reg.text_symbol("missing-id", IconMode::AsciiOnly), "?");
     assert_eq!(reg.lookup("sn").map(|s| s.id), Some("shulni-lang"));
-    assert_eq!(reg.lookup("prx").map(|s| s.id), Some("prangri-gui"));
+    assert_eq!(reg.lookup("pg").map(|s| s.id), Some("prangri-gui"));
     assert_eq!(
         reg.status_label("shulni-lang", IconMode::BmpUnicode, false),
         Some(("λ", "Shulni language", ColorToken::MoltenAmber))
     );
     assert_eq!(
         reg.status_label("prangri-gui", IconMode::AsciiOnly, false),
-        Some(("PRX", "Prangri graphics engine", ColorToken::StormCobalt))
+        Some(("PG", "Prangri graphics engine", ColorToken::StormCobalt))
     );
 }

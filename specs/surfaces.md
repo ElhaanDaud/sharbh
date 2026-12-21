@@ -952,7 +952,7 @@ reduced_motion = "system"       # "system" | "always" (relaxation to "never" req
 
 # UserGlobal / OrgMdm / Cli only (rejected in repo-local .srx/config.toml per INV-SURF-02):
 [theme]
-theme = "system"                # 10 families x dark/light + hc-dark/hc-light, aliases (dark, light, parchment, twilight, oled, eink, shulini, sn, pratyangira, prx), system, cvd-safe
+theme = "system"                # 10 families x dark/light + hc-dark/hc-light, aliases (dark, light, parchment, twilight, oled, eink, sr, shulini, sn, pratyangira, pg), system, cvd-safe
 cvd_safe = false                # Composable CVD-safe modifier across all 7 polarities
 auto_hc = true                  # Honor OS High Contrast (overrides oled to hc-dark)
 
