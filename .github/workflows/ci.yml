@@ -304,7 +304,9 @@ jobs:
         run: cargo xtask pqc verify-archive
 
       - name: Clippy srx-pqc-sys
-        run: cargo clippy --manifest-path crates/srx-pqc-sys/Cargo.toml --all-targets -- -D warnings
+        run: |
+          cargo clippy --manifest-path crates/srx-pqc-sys/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path crates/srx-pqc-sys/Cargo.toml --features rustls-provider --all-targets -- -D warnings
 
       - name: Check srx-pqc-sys against root deny.toml
         if: matrix.os == 'ubuntu-latest'

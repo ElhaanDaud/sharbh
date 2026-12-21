@@ -2,6 +2,9 @@
 
 //! Excluded non-LTO C-ABI static archive for Track A and Track B PQC primitives (`ADR-0010`).
 
+#[cfg(feature = "rustls-provider")]
+pub mod rustls_provider;
+
 use core::hint::black_box;
 use core::ptr;
 use core::sync::atomic::{Ordering, compiler_fence};

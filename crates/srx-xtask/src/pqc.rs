@@ -35,8 +35,34 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         return Err("Missing pqc subcommand.".to_owned());
     };
     match sub {
-        "check" => run_cargo(repo_root, &["check", "--manifest-path", PQC_MANIFEST], None),
-        "test" => run_cargo(repo_root, &["test", "--manifest-path", PQC_MANIFEST], None),
+        "check" => {
+            run_cargo(repo_root, &["check", "--manifest-path", PQC_MANIFEST], None)?;
+            run_cargo(
+                repo_root,
+                &[
+                    "check",
+                    "--manifest-path",
+                    PQC_MANIFEST,
+                    "--features",
+                    "rustls-provider",
+                ],
+                None,
+            )
+        }
+        "test" => {
+            run_cargo(repo_root, &["test", "--manifest-path", PQC_MANIFEST], None)?;
+            run_cargo(
+                repo_root,
+                &[
+                    "test",
+                    "--manifest-path",
+                    PQC_MANIFEST,
+                    "--features",
+                    "rustls-provider",
+                ],
+                None,
+            )
+        }
         "deny" => run_deny(repo_root),
         "verify-archive" => verify_archive(repo_root),
         "-h" | "--help" | "help" => {

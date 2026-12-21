@@ -10,10 +10,18 @@ description = "Excluded non-LTO C-ABI static archive for Track A and Track B PQC
 name = "srx_pqc_sys"
 crate-type = ["rlib", "staticlib"]
 
+[features]
+default = []
+rustls-provider = ["dep:rustls"]
+
 [dependencies]
 libcrux-ml-kem = { version = "0.0.12", default-features = false, features = ["mlkem768"] }
 libcrux-ml-dsa = { version = "0.0.12", default-features = false, features = ["mldsa65"] }
 libcrux-sha3 = { version = "0.0.12", default-features = false }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std"] }
+
+[dev-dependencies]
+rcgen = { version = "0.13", default-features = false, features = ["ring", "crypto", "pem"] }
 
 [profile.release]
 lto = false
