@@ -6,6 +6,7 @@ use srx_mcp::{
     JsonRpcControlRequest, JsonRpcRequest, JsonRpcResponse, MCP_PROTOCOL_VERSION, McpControlMethod,
     McpError, McpMethod, McpServerSpec, StdioMcpClient, StdioMcpTransport, decode_request_frame,
     encode_control_request_frame, encode_request_frame, encode_response_frame,
+    read_bounded_ndjson_line, scrub_inbound_json_value,
 };
 use srx_proto::ContentDigest;
 use std::collections::BTreeMap;
@@ -331,6 +332,132 @@ fn stdio_client_enforces_pinning_symlink_shell_env_and_live_reap() {
     let _ = client
         .shutdown()
         .unwrap_or_else(|e| panic!("shutdown failed: {e}"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scrub_inbound_json_value_redacts_object_keys_and_nested_values() {
+    let mut payload = json!({
+        FAKE_SECRET: {
+            "nested": format!("leak={FAKE_SECRET}"),
+        },
+        "items": [
+            { format!("key-{FAKE_SECRET}"): "ok" }
+        ]
+    });
+    let redacted = scrub_inbound_json_value(&mut payload);
+    assert!(redacted >= 3, "expected >=3 redactions, got {redacted}");
+    let serialized = serde_json::to_string(&payload).unwrap_or_else(|e| panic!("serialize: {e}"));
+    assert!(
+        !serialized.contains(FAKE_SECRET),
+        "raw secret leaked in scrubbed JSON: {serialized}"
+    );
+}
+
+#[test]
+fn read_bounded_ndjson_line_rejects_zero_cap_and_drains_oversized_remainder() {
+    let mut zero_reader = BufReader::new(&b"{}\n"[..]);
+    assert!(matches!(
+        read_bounded_ndjson_line(&mut zero_reader, 0),
+        Err(McpError::FrameInvalid { .. })
+    ));
+
+    let stream = format!("{}\n{{\"ok\":true}}\n", "x".repeat(200));
+    let mut reader = BufReader::with_capacity(32, stream.as_bytes());
+    assert!(matches!(
+        read_bounded_ndjson_line(&mut reader, 64),
+        Err(McpError::FrameInvalid { .. })
+    ));
+    let next = read_bounded_ndjson_line(&mut reader, 64)
+        .unwrap_or_else(|e| panic!("next frame failed: {e}"))
+        .unwrap_or_else(|| panic!("expected trailing valid frame"));
+    assert_eq!(next, b"{\"ok\":true}\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn stdio_client_rejects_world_writable_non_exec_and_invalid_env_or_args() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("sx-mcp-perm-{nanos}"));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir failed: {e}"));
+
+    let bin_path = dir.join("fake-mcp");
+    fs::write(&bin_path, b"#!/bin/true\n").unwrap_or_else(|e| panic!("write bin: {e}"));
+    let bin_hash = sha256_file(&bin_path);
+    let bin_str = bin_path.to_string_lossy().into_owned();
+    let host_env = BTreeMap::from([("GOOD_KEY".to_owned(), "bad\0val".to_owned())]);
+
+    // World-writable binary rejected.
+    fs::set_permissions(&bin_path, fs::Permissions::from_mode(0o777))
+        .unwrap_or_else(|e| panic!("chmod 777: {e}"));
+    let ww_spec = McpServerSpec {
+        server_id: "srv-ww".to_owned(),
+        binary_path: bin_str.clone(),
+        expected_sha256: Some(bin_hash),
+        args: Vec::new(),
+        env_allowlist: Vec::new(),
+    };
+    assert!(matches!(
+        StdioMcpClient::spawn(&ww_spec, &host_env),
+        Err(McpError::UnpinnedLauncher { .. })
+    ));
+
+    // Non-executable binary rejected.
+    fs::set_permissions(&bin_path, fs::Permissions::from_mode(0o644))
+        .unwrap_or_else(|e| panic!("chmod 644: {e}"));
+    assert!(matches!(
+        StdioMcpClient::spawn(&ww_spec, &host_env),
+        Err(McpError::UnpinnedLauncher { .. })
+    ));
+
+    // Safe permissions (0o755) for env/arg checks.
+    fs::set_permissions(&bin_path, fs::Permissions::from_mode(0o755))
+        .unwrap_or_else(|e| panic!("chmod 755: {e}"));
+
+    for bad_key in ["", "BAD=KEY", "BAD\nKEY"] {
+        let spec = McpServerSpec {
+            server_id: "srv-env".to_owned(),
+            binary_path: bin_str.clone(),
+            expected_sha256: Some(bin_hash),
+            args: Vec::new(),
+            env_allowlist: vec![bad_key.to_owned()],
+        };
+        assert!(matches!(
+            StdioMcpClient::spawn(&spec, &host_env),
+            Err(McpError::UnpinnedLauncher { .. })
+        ));
+    }
+
+    let bad_val_spec = McpServerSpec {
+        server_id: "srv-val".to_owned(),
+        binary_path: bin_str.clone(),
+        expected_sha256: Some(bin_hash),
+        args: Vec::new(),
+        env_allowlist: vec!["GOOD_KEY".to_owned()],
+    };
+    assert!(matches!(
+        StdioMcpClient::spawn(&bad_val_spec, &host_env),
+        Err(McpError::UnpinnedLauncher { .. })
+    ));
+
+    let bad_arg_spec = McpServerSpec {
+        server_id: "srv-arg".to_owned(),
+        binary_path: bin_str,
+        expected_sha256: Some(bin_hash),
+        args: vec!["--flag\0smuggle".to_owned()],
+        env_allowlist: Vec::new(),
+    };
+    assert!(matches!(
+        StdioMcpClient::spawn(&bad_arg_spec, &host_env),
+        Err(McpError::UnpinnedLauncher { .. })
+    ));
 
     let _ = fs::remove_dir_all(&dir);
 }

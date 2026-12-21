@@ -26,11 +26,41 @@ const MIN_FRAME_LIMIT_BYTES: usize = 64;
 const HASH_CHUNK_BYTES: usize = 8 * 1024;
 const STDERR_CHUNK_BYTES: usize = 4 * 1024;
 
+fn drain_line_remainder<R: BufRead>(reader: &mut R, max_drain: usize) {
+    let mut drained = 0usize;
+    while drained < max_drain {
+        let Ok(buf) = reader.fill_buf() else {
+            break;
+        };
+        if buf.is_empty() {
+            break;
+        }
+        let newline_pos = buf.iter().position(|&b| b == b'\n');
+        let available = match newline_pos {
+            Some(idx) => idx + 1,
+            None => buf.len(),
+        };
+        let remaining = max_drain.saturating_sub(drained);
+        let take = available.min(remaining);
+        let saw_newline = newline_pos.is_some_and(|idx| idx < remaining);
+        reader.consume(take);
+        drained = drained.saturating_add(take);
+        if saw_newline {
+            break;
+        }
+    }
+}
+
 /// Reads one newline-delimited JSON frame without allocating past `max_bytes + 1`.
 pub fn read_bounded_ndjson_line<R: BufRead>(
     reader: &mut R,
     max_bytes: usize,
 ) -> Result<Option<Vec<u8>>, McpError> {
+    if max_bytes == 0 {
+        return Err(McpError::FrameInvalid {
+            reason: "NDJSON frame byte cap must be >= 1".to_owned(),
+        });
+    }
     let limit = max_bytes.min(MAX_JSONRPC_FRAME_BYTES);
     let mut out = Vec::new();
     loop {
@@ -51,12 +81,18 @@ pub fn read_bounded_ndjson_line<R: BufRead>(
         let chunk = &buf[..take];
         if chunk.contains(&0) {
             reader.consume(take);
+            if newline_pos.is_none() {
+                drain_line_remainder(reader, MAX_JSONRPC_FRAME_BYTES);
+            }
             return Err(McpError::FrameInvalid {
                 reason: "NDJSON frame contains embedded NUL byte".to_owned(),
             });
         }
         if out.len().saturating_add(take) > limit {
             reader.consume(take);
+            if newline_pos.is_none() {
+                drain_line_remainder(reader, MAX_JSONRPC_FRAME_BYTES);
+            }
             return Err(McpError::FrameInvalid {
                 reason: format!("NDJSON frame exceeds {limit} byte cap"),
             });
@@ -109,11 +145,14 @@ pub fn check_outbound_json_secrets(value: &Value) -> Result<(), McpError> {
     Ok(())
 }
 
-/// Redacts secret patterns inside every string value of `value` in place.
+/// Redacts secret patterns inside every object key and string value of `value` in place.
 pub fn scrub_inbound_json_value(value: &mut Value) -> u32 {
     let mut total = 0u32;
-    let mut stack: Vec<&mut Value> = vec![value];
-    while let Some(node) = stack.pop() {
+    let mut stack: Vec<(&mut Value, usize)> = vec![(value, 0)];
+    while let Some((node, depth)) = stack.pop() {
+        if depth > MAX_JSON_NESTING_DEPTH {
+            continue;
+        }
         match node {
             Value::String(s) => {
                 let (clean, count) = scrub_mcp_text(s);
@@ -124,12 +163,21 @@ pub fn scrub_inbound_json_value(value: &mut Value) -> u32 {
             }
             Value::Array(items) => {
                 for item in items {
-                    stack.push(item);
+                    stack.push((item, depth + 1));
                 }
             }
             Value::Object(map) => {
+                let needs_key_rebuild = map.keys().any(|k| scrub_mcp_text(k).1 > 0);
+                if needs_key_rebuild {
+                    let old = std::mem::take(map);
+                    for (k, v) in old {
+                        let (clean_key, count) = scrub_mcp_text(&k);
+                        total = total.saturating_add(count);
+                        map.insert(clean_key, v);
+                    }
+                }
                 for val in map.values_mut() {
-                    stack.push(val);
+                    stack.push((val, depth + 1));
                 }
             }
             _ => {}
@@ -159,9 +207,44 @@ pub fn verify_pinned_stdio_binary(spec: &McpServerSpec) -> Result<PathBuf, McpEr
             ),
         });
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        if mode & 0o002 != 0 {
+            return Err(McpError::UnpinnedLauncher {
+                reason: format!("binary '{}' must not be world-writable", spec.binary_path),
+            });
+        }
+        if mode & 0o111 == 0 {
+            return Err(McpError::UnpinnedLauncher {
+                reason: format!("binary '{}' must be executable", spec.binary_path),
+            });
+        }
+    }
     let mut file = File::open(&path).map_err(|e| McpError::UnpinnedLauncher {
         reason: format!("cannot open binary '{}': {e}", spec.binary_path),
     })?;
+    let file_meta = file.metadata().map_err(|e| McpError::UnpinnedLauncher {
+        reason: format!("cannot inspect opened binary '{}': {e}", spec.binary_path),
+    })?;
+    if !file_meta.file_type().is_file() {
+        return Err(McpError::UnpinnedLauncher {
+            reason: format!("opened binary '{}' is not a regular file", spec.binary_path),
+        });
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (file_meta.dev(), file_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(McpError::UnpinnedLauncher {
+                reason: format!(
+                    "binary '{}' changed between stat and open",
+                    spec.binary_path
+                ),
+            });
+        }
+    }
     let mut hasher = Sha256::new();
     let mut buf = [0u8; HASH_CHUNK_BYTES];
     loop {
@@ -377,14 +460,34 @@ impl StdioMcpClient {
         host_env: &BTreeMap<String, String>,
     ) -> Result<Self, McpError> {
         let bin_path = verify_pinned_stdio_binary(spec)?;
+        for arg in &spec.args {
+            if arg.contains('\0') {
+                return Err(McpError::UnpinnedLauncher {
+                    reason: "MCP spawn argument contains NUL byte".to_owned(),
+                });
+            }
+        }
         let mut clean_env = BTreeMap::new();
         for key in &spec.env_allowlist {
+            if key.is_empty()
+                || key.contains('=')
+                || key.chars().any(|c| c == '\0' || c.is_control())
+            {
+                return Err(McpError::UnpinnedLauncher {
+                    reason: "environment key is empty or contains invalid characters".to_owned(),
+                });
+            }
             if is_blocked_mcp_env_key(key) {
                 return Err(McpError::UnpinnedLauncher {
                     reason: format!("environment key {key} is blocked for MCP spawns"),
                 });
             }
             if let Some(val) = host_env.get(key) {
+                if val.contains('\0') {
+                    return Err(McpError::UnpinnedLauncher {
+                        reason: format!("environment value for {key} contains NUL byte"),
+                    });
+                }
                 clean_env.insert(key.clone(), val.clone());
             }
         }
