@@ -65,6 +65,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v0.2.2`, pushed `2026-11-30`):** Upstream maintains `7,107` GitHub stars under the permissive `MIT` license.
+* **First generation (`LLMLingua`):** Introduced causal perplexity pruning with GPT-2 or LLaMA-7B style models to drop low-entropy prose tokens.
+* **Second generation (`LLMLingua-2`):** Detailed in [arXiv:2403.12968](https://arxiv.org/abs/2403.12968), shifted to bidirectional token classification (`XLM-RoBERTa-large`, `mBERT`) with distilled keep/drop labels.
+* **Task-agnostic expansion:** Added `compress_prompt_llmlingua2`, `force_tokens`, `chunk_end_tokens`, `drop_consecutive`, and `return_word_label` for RAG passages and transcripts.
+* **Pretrained checkpoint release:** Published `microsoft/llmlingua-2-xlm-roberta-large-meetingbank` on Hugging Face for local PyTorch inference.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Clean-Room Replacement |
+| --- | --- | --- | --- |
+| `use_llmlingua2=True` | `PromptCompressor` | Switches scorer from causal perplexity to bidirectional token classifier. | Content classifier in `srx-llm` routes prose-only blocks behind lease checks. |
+| `rate` / `target_token` | Compression | Sets target retention ratio or token cap during pruning. | Budget-aware `srx-context` pipeline applies deterministic reducers first. |
+| `force_tokens` | Safety guard | Protects delimiters such as `'\n'`, `'.'`, `'!'`, `'?'`, and `','`. | Strict syntax bypass skips code blocks, diffs, JSON, paths, and traces. |
+| `chunk_end_tokens` | Chunking | Controls span boundaries for long document segmentation. | Tree-sitter AST and Markdown-section boundaries preserve structural units. |
+| `drop_consecutive` | Deduplication | Collapses repeated filler spans inside prose passages. | Pure-Rust deterministic dedup runs with zero neural inference overhead. |
+| `return_word_label` | Inspection | Emits per-token keep/drop labels for debugging compression output. | Lossless `CAS` backing lets agents inspect raw spans via `read_cas_span`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Select compressor mode:** The engineer instantiates `PromptCompressor` in Python with `use_llmlingua2=True` and downloads the Hugging Face encoder checkpoint.
+2. **Tune retention guards:** The caller passes `rate=0.6`, `force_tokens`, and `chunk_end_tokens` to protect punctuation while trimming RAG text or transcripts.
+3. **Send shortened prompt:** The proxy forwards compressed text to a frontier LLM API to cut prefill tokens and request cost.
+4. **Replace risky pruning in Sharbh:** Sharbh runs pure-Rust deterministic reducers first, keeps code and errors untouched, backs every raw byte in `CAS`, and gates optional encoder passes under explicit RAM/VRAM leases.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `7,107` GitHub stars, release `v0.2.2`, pushed `2026-11-30`, SPDX license `MIT` (`microsoft/LLMLingua`).
@@ -80,6 +112,61 @@ flowchart LR
 * **Irreversible deletion hazard:** Without external lossless storage, dropped tokens vanish permanently and trigger costly extra agent turns.
 * **Small-payload latency loss:** Running an encoder model on short tool outputs costs more wall-clock latency than it saves on API prefill time.
 * **Subtle semantic drift:** Aggressive `rate` settings drop negations, version numbers, or constraint qualifiers inside engineering specifications.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Permissive `MIT` license, strong academic grounding ([arXiv:2403.12968](https://arxiv.org/abs/2403.12968)), faster bidirectional scoring (`3x–6x` paper claim), and `7,107` GitHub stars.
+* **Weaknesses:** Heavy Python/PyTorch stack, destructive behavior on code and compiler traces, irreversible token drops, and poor latency value on short outputs.
+* **Opportunities:** Supplies a validated prose-only compression pattern that Sharbh can adapt behind optional ONNX/`srx-llm` leases with lossless `CAS` recovery.
+* **Threats:** Aggressive pruning deletes negations, version pins, or constraints, causing hallucinated patches and extra retry turns that erase savings.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Unverified third-party checkpoint downloads risk model substitution. | Pin model weights by hash under `srx-llm` local store with explicit provenance checks. |
+| Tampering | Token deletion silently alters security constraints, flags, or numeric bounds in specs. | Never compress code, diffs, JSON, or constraint lines; keep raw spans in `CAS`. |
+| Repudiation | Proxies drop original prompt text without recording which tokens vanished. | Log compression metadata and raw `CAS` object IDs in `srx-audit.db`. |
+| Information Disclosure | External RAG proxies may forward sensitive prose to remote compression endpoints. | Run optional compression strictly offline inside local `srx-llm` workers. |
+| Denial of Service | PyTorch encoder CPU/VRAM spikes stall interactive coding sessions. | Gate encoder runs behind the `srx-kernel` Resource Lease Broker with priority preemption. |
+| Elevation of Privilege | Untrusted Python dependencies in ML stacks widen arbitrary code execution risk. | Exclude Python and PyTorch completely from `srxd` and default pure-Rust paths. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | LLMLingua (`v0.2.2`) | Deterministic AST/Shell Slicing | Sharbh Pipeline (`srx-llm` + `CAS`) |
+| --- | --- | --- | --- |
+| License | `MIT` | Pure-Rust `MIT` | Core `MIT` |
+| Runtime stack | Python + PyTorch + Transformers | Native Rust binary | Native Rust; optional ONNX lease |
+| Idle RSS / footprint | Multi-hundred MB to GB (`Unmeasured` here) | Negligible in-process memory | Target `<50 MB` idle `srxd` RSS |
+| Code & trace safety | Drops syntax tokens if misapplied | Preserves syntax and line numbers | Strict prose-only neural boundary |
+| Air-gap / offline mode | Offline after checkpoint download | Fully offline | Fully offline with local `CAS` |
+| Operating cost / TCO | GPU/CPU cost + retry risk on code | Zero model cost; predictable latency | Lower TCO via deterministic-first pass |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Context-budget engineer:** Needs lower API prefill cost on long meeting transcripts and RAG prose without rewriting downstream agent loops.
+* **Agent systems team:** Needs lossless recovery of exact requirements, stack traces, and identifiers when compressed summaries omit details.
+* **Edge/laptop operator:** Needs low idle RAM and offline execution without installing PyTorch, CUDA wheels, or Python virtual environments.
+* **Switching friction and migration:** Replacing Python middleware with `srx-context` removes virtual-env churn and eliminates silent code-corruption debugging.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Syntax corruption | Neural pass runs on source code, diffs, or JSON | Broken patches and wasted agent turns | Critical | Bypass neural compression whenever content classifier detects code, diffs, or errors. |
+| Silent constraint loss | Aggressive `rate` drops negations or version numbers | Agent violates spec or introduces regression | High | Keep verbatim source in `CAS` and provide `read_cas_span` verification tool. |
+| Negative latency trade-off | Encoder runs on short tool output payloads | Wall-clock time increases without cost gain | Medium | Skip neural pass below configurable token threshold; use deterministic reducers first. |
+| Memory exhaustion | Co-loaded encoder competes with local coding model | Host swaps or OOMs on unified-RAM laptops | High | Acquire explicit RAM/VRAM lease from `srx-kernel` before loading encoder weights. |
 
 ---
 
@@ -116,4 +203,7 @@ flowchart LR
 * [Feature Matrix](../../features/matrix.md)
 * [Headroom Dossier](../headroom/README.md)
 * [Local LLM and Cluster Burst Feature Spec](../../features/compute.md)
+* [Inference ADR](../../adr/0011-inference.md)
+* [Search ADR](../../adr/0003-search.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

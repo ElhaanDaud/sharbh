@@ -81,6 +81,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified umbrella snapshot (`2026-12-20`):** Covers `25` repositories spanning TypeScript, Python, Ruby, and Jupyter stacks (`haystack` `27,282` stars, `rocketride-server` `19,832`, `openevolve` `8,067`, `gepa` `7,903`, `open-multi-agent` `7,117`, `rllm` `5,958`, `vibesdk` `5,508`).
+* **UI streaming convergence:** Frameworks such as `vercel/ai` and `voltagent` standardized structured tool-call streams and embedded trace hooks for web frontends.
+* **Edge hibernation wave:** `cloudflare/agents` and `checkfu` moved stateful WebSocket sessions into hibernating Durable Objects to reduce idle cloud spend.
+* **Harness and governance rise:** Projects such as `trueforge`, `cuga-agent`, `open-multi-agent`, and `agentmessaging/protocol` added OAuth MCP, deferred tools, task DAGs, and Ed25519 envelopes.
+* **Automated optimization loops:** `openevolve`, `gepa`, and `rllm` brought evolutionary search and RL post-training directly into agent workflows.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Clean-Room Replacement |
+| --- | --- | --- | --- |
+| UI stream hooks | `vercel/ai` / `voltagent` | Provider-agnostic streaming tool calls and trace callbacks in TypeScript. | Native Rust `srx-agent` event stream and `srx-otel` `OTLP` spans. |
+| Durable hibernation | `cloudflare/agents` | Suspends WebSocket state inside vendor Durable Objects between turns. | Local `SQLite` checkpointing inside `srxd` with zero cloud lock-in. |
+| Deferred tool loading | `trueforge` | Defers full MCP tool schemas until needed to curb context bloat. | Built-in progressive tool disclosure inside `srx-agent`. |
+| Ed25519 A2A envelopes | `agentmessaging/protocol` | Signs cross-provider agent messages for verifiable delivery. | Signed `SSHSIG` / PQC-ready envelopes inside `srx-relay` and `srx-kernel`. |
+| Task DAG approvals | `open-multi-agent` | Coordinator plans DAG tasks with deterministic scheduling and approvals. | Compiled Task DAG IR in `srx-kernel` with `Cedar` policy gates. |
+| Optimization evaluator | `openevolve` / `gepa` | Mutates candidate prompts or code via reflective feedback loops. | Isolated `srx-oracle` blind holdout evaluator prevents reward hacking. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Wire SDK and providers:** The developer installs npm or PyPI packages (`vercel/ai`, `haystack`, `agno`, `trueforge`) and connects provider keys and MCP tools.
+2. **Persist session state:** Web and edge apps store turns inside cloud Durable Objects, hosted memory servers, or custom SQL databases.
+3. **Trace and optimize:** Teams layer trace callbacks, eval scripts, or offline loops (`openevolve`, `gepa`, `rllm`) outside the local editor and VCS graph.
+4. **Consolidate in Sharbh:** Sharbh unifies streaming loops, durable `SQLite` hibernation, `OTLP` tracing, signed envelopes, and `srx-oracle` checks inside one pure-Rust `MIT` daemon.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Harvest adoption highlights:** `haystack` (`27,282` stars), `openevolve` (`8,067` stars), `gepa` (`7,903` stars), `rllm` (`5,958` stars), and `vibesdk` (`5,508` stars) lead community interest.
@@ -104,6 +136,61 @@ flowchart LR
 * **Cloud platform lock-in:** Durable Objects and hosted edge stacks tie state persistence and scheduling to one vendor control plane.
 * **No local ADE surface:** SDKs provide execution loops and HTTP streams without PTY multiplexers, editors, worktrees, or OS sandboxes.
 * **Split eval and optimization loops:** Evolutionary optimizers and RL scripts run offline outside verified local change records (`ChangeId`).
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Broad ecosystem adoption (`haystack` `27,282` stars, `rocketride-server` `19,832`, `openevolve` `8,067`), mature UI streaming primitives, and creative hibernation and optimization patterns.
+* **Weaknesses:** Heavy Node.js/Python/Ruby dependency trees, cloud vendor lock-in for Durable Objects, missing local ADE surfaces, and unverified SPDX entries in harvest data.
+* **Opportunities:** Distills proven stream, hibernation, deferred-tool, and signed-envelope ideas into a single typed pure-Rust runtime (`srx-agent`).
+* **Threats:** npm/PyPI supply-chain attacks widen transitive risk, and unisolated evolutionary loops can reward-hack tests without blind holdout verification.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Unsigned inter-agent HTTP calls allow sender impersonation across workers. | Authenticate IPC with peer credentials and signed envelopes (`Ed25519`/`SSHSIG`). |
+| Tampering | Transitive npm/PyPI package compromises mutate execution loops silently. | Keep core runtime in curated pure-Rust `Cargo.lock` with strict license allowlist. |
+| Repudiation | Bolted-on observability misses compaction events, retries, or tool denials. | Emit mandatory `OTLP` spans and `srx-audit.db` entries inside the core loop. |
+| Information Disclosure | Hosted edge stores and cloud memory servers hold prompts outside user control. | Default to local `SQLite` storage and encrypted `iroh` P2P sync for air-gap privacy. |
+| Denial of Service | Unbounded loop frameworks or slow cold starts stall multi-agent workflows. | Apply `srx-kernel` Task DAG budgets, circuit breakers, and local checkpoints. |
+| Elevation of Privilege | OAuth connector layers (`600+` tools) widen blast radius when mis-scoped. | Enforce per-tool `Cedar` policies, OS sandboxes, and fail-closed defaults. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Web / Multi-Language SDKs (`25` repos) | Cloud Managed Agent Platforms | Sharbh Pure-Rust Runtime (`srx-agent`) |
+| --- | --- | --- | --- |
+| License | Mixed `MIT` / `Apache-2.0` / unverified | Proprietary SaaS | Core `MIT` |
+| Runtime stack | TypeScript, Python, Ruby, C++ wrappers | Closed cloud containers | Single native Rust daemon |
+| Idle RSS / footprint | Heavy Node/Python baseline (`Unmeasured`) | Cloud-only compute | Target `<40 MB` `srx-agent` / `<50 MB` `srxd` |
+| Air-gap / offline mode | Often requires hosted edge or cloud APIs | No offline mode | Local-first offline `SQLite` checkpoints |
+| ADE integration | Library/API only; no editor or PTY | Web console only | Unified CLI, TUI, GUI, IDE, Web, Mobile |
+| Operating cost / TCO | High dep maintenance + cloud edge pricing | Per-task or seat pricing | Zero mandatory cloud worker spend |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Full-stack web team:** Needs uniform streaming tool calls and clean UI primitives without juggling incompatible provider payloads.
+* **Enterprise harness operator:** Needs OAuth MCP, deferred tool loading, audit logs, and policy controls inside a predictable security boundary.
+* **Optimization researcher:** Needs repeatable prompt/code search loops grounded in deterministic blind holdout suites instead of noisy heuristics.
+* **Switching friction and migration:** Teams reduce glue-code churn by replacing stacked Node/Python SDKs and edge workers with one typed `srx-agent` runtime speaking `MCP` and `ACP`.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Reward hacking in loops | Evolutionary optimizer reads or games test suite | Unsound patches pass self-checks | Critical | Run `srx-oracle` blind holdouts outside agent write permissions. |
+| Edge vendor lock-in | Session state tied to proprietary Durable Objects | High migration cost and outage exposure | High | Persist hibernated sessions in local `SQLite` with standard export paths. |
+| Supply-chain compromise | Large npm or PyPI transitive dependency tree | Malicious code runs with host API keys | Critical | Exclude Node/Python from core daemon; audit Rust deps via strict allowlist. |
+| Missing license clarity | Harvested repo omits explicit SPDX grant | Blocks clean `MIT` redistribution | Medium | Perform clean-room concept analysis only; never copy unverified source code. |
 
 ---
 
@@ -150,4 +237,8 @@ flowchart LR
 * [ADK-Rust Dossier](../adk-rust/README.md)
 * [Rig Dossier](../rig/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Inference ADR](../../adr/0011-inference.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

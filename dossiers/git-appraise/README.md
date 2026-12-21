@@ -65,6 +65,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v0.7`, pushed `2023-08-12`, `ARCHIVED`):** Upstream reached `5,332` GitHub stars under `Apache-2.0` before Google archived the repository in 2023.
+* **Server-free Git notes design:** Separated distributed review records into `refs/notes/devtools/reviews`, `discuss`, `ci`, and `analyses`.
+* **Schema-versioned JSON lines:** Introduced compact single-line records with version key `"v": 0` and formal JSON schemas under `schema/` for tool interoperability.
+* **CLI lifecycle completeness:** Added `request`, `list`, `show --diff`, `comment`, `accept`, `submit --merge/--rebase`, `push`, and `pull`.
+* **Stagnation boundary:** No active Go security patches, Git 3.0 / SHA-256 verification, cryptographic `SSHSIG` approvals, or modern agent/oracle primitives ship upstream.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Clean-Room Replacement |
+| --- | --- | --- | --- |
+| `refs/notes/devtools/*` | Git refs | Stores `reviews`, `discuss`, `ci`, and `analyses` JSON lines. | `refs/sharbh/reviews/*` anchored to rebase-stable `ChangeId` values. |
+| `"v": 0` JSON schema | Record format | Single-line JSON objects under `schema/` for forward compatibility. | Versioned pure-Rust schema with `SSHSIG` signatures per record. |
+| `cat_sort_uniq` | Merge driver | Auto-merges concurrent Git-notes lines during `git appraise pull`. | Deterministic CRDT / set-union merge verified inside `srx` VCS layer. |
+| `--diff` | `show` flag | Prints comment threads alongside unified commit diffs. | Split AST-aware diffs across CLI, `gpui` desktop, web, mobile, and tablet. |
+| `-m`, `-f`, `-l` | `comment` flags | Attaches general, file-level, or line-level comments to a commit. | `ChangeId`-anchored inline annotations surviving amends and rebases. |
+| `--merge` / `--rebase` | `submit` flags | Lands accepted review branches onto the target branch. | Sequential Refinery merge queue gated by `VerificationEnvelope` proofs. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Open review request:** The developer runs `git appraise request` on a branch to write a JSON record onto `refs/notes/devtools/reviews`.
+2. **Sync and inspect:** Reviewers run `git appraise pull`, `list`, and `show --diff` to read comments, CI statuses, and static-analysis findings.
+3. **Comment and land:** Reviewers post line notes with `comment -f -l`, approve via `accept`, and integrate with `submit --merge` or `--rebase`.
+4. **Upgrade inside Sharbh:** Sharbh keeps the server-free repo-resident insight while replacing SHA-1 anchors, unsigned JSON, and CLI-only output with `ChangeId` refs, `SSHSIG` approvals, and multi-surface diff UIs.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository baseline:** `v0.7` carries `5,332` GitHub stars, archived with final push `2023-08-12`.
@@ -80,6 +112,61 @@ flowchart LR
 * **No cryptographic review signatures:** Standard note entries lack built-in `SSHSIG` approval verification or tamper-evident reviewer identity guarantees.
 * **CLI-only friction:** Lacks visual split diffs, AST-aware inline annotations, mobile approvals, or real-time P2P review sessions.
 * **Zero agent/oracle separation:** Predates coding agents, offering no `VerificationEnvelope` badges, blind holdout checks, or cold-context EGM review attribution.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Clean `Apache-2.0` design, server-free Git-notes portability, auto-mergeable JSON-line schema, and historical validation (`5,332` stars at `v0.7`).
+* **Weaknesses:** Archived since `2023-08-12`, rebase-fragile SHA-1 anchors, unsigned plain JSON approvals, and CLI-only user experience.
+* **Opportunities:** Gives Sharbh a proven zero-forge pattern to rebuild with `ChangeId` anchors, `SSHSIG` attribution, and `VerificationEnvelope` badges.
+* **Threats:** Unmaintained Go code carries unpatched CVE exposure, and SHA-1 commit anchoring breaks review integrity on modern Git 3.0 / SHA-256 repos.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Plain JSON records lack cryptographic signature verification of reviewer identity. | Sign every approval and review record with `SSHSIG` keys bound to trusted identities. |
+| Tampering | Note edits or force-pushes can rewrite review history without signature errors. | Verify immutable signatures and anchor records to `ChangeId` provenance chains. |
+| Repudiation | Unsigned `accept` notes cannot prove which key approved a submitted commit. | Persist signed approval envelopes inside `refs/sharbh/reviews/*` and `srx-audit.db`. |
+| Information Disclosure | Private discussion notes push alongside repo remotes if refspecs are mis-scoped. | Separate access policies and encrypt remote P2P review sync via `iroh`. |
+| Denial of Service | Unbounded single-line JSON blobs degrade note sync at large monorepo scale. | Bound record sizes, index locally in `SQLite`, and paginate review views. |
+| Elevation of Privilege | Unverified `ci` or `analyses` note records can spoof green build status. | Accept only cryptographically attested `VerificationEnvelope` receipts from `srx-oracle`. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | `git-appraise` (`v0.7`, archived) | SaaS Forge Pull Requests | Sharbh Native Reviews (`refs/sharbh/`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` (archived) | Proprietary SaaS | Core `MIT` |
+| Maintenance status | Read-only since `2023-08-12` | Active cloud service | Active first-party Rust module |
+| Footprint / hosting | Zero server; Go CLI binary | Cloud forge infrastructure | Zero server; local-first `srxd` |
+| Air-gap / offline mode | Offline Git remote sync | Online browser required | Full offline review and P2P sync |
+| Rebase resilience | Loses SHA-1 anchor on rebase | Vendor-tracked patchsets | Native `ChangeId` thread tracking |
+| Operating cost / TCO | Zero SaaS fee; high maintenance risk | Per-seat pricing + lock-in | Zero SaaS fee; `SSHSIG` verification |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Offline / air-gapped team:** Needs review threads, comments, and CI verdicts stored permanently inside the repository without SaaS forge lock-in.
+* **Compliance auditor:** Needs tamper-evident `SSHSIG`-signed approvals and proof attestations tied to exact submitted changes.
+* **Solo / multi-agent operator:** Needs human comments, cold-context EGM critiques, and `VerificationEnvelope` badges inside one split-diff interface.
+* **Switching friction and migration:** Importing legacy `refs/notes/devtools/*` JSON blobs maps cleanly onto Sharbh's versioned `refs/sharbh/reviews/*` schema.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Lost review threads | Rebase or amend changes raw commit SHA-1 | Comments detach from active patch | High | Anchor review records to rebase-stable `ChangeId` values instead of commit SHAs. |
+| Forged approval note | Unsigned JSON `accept` entry written to Git notes | Unapproved code lands on `main` | Critical | Require valid `SSHSIG` reviewer signature before Refinery merge proceeds. |
+| Spoofed CI verdict | Arbitrary script appends passing JSON to `ci` ref | Broken code bypasses release checks | Critical | Require signed `srx-oracle` `VerificationEnvelope` attestation bound to tree hash. |
+| Unpatched binary risk | Archived Go codebase stops receiving security fixes | Supply-chain or parser vulnerability | Medium | Supersede with maintained pure-Rust `MIT` review engine inside Sharbh. |
 
 ---
 
@@ -115,4 +202,8 @@ flowchart LR
 * [Collaboration Feature Spec](../../features/collaboration.md)
 * [VCS and Refinery Feature Spec](../../features/vcs.md)
 * [Surfaces Feature Spec](../../features/surfaces.md)
+* [CRDT ADR](../../adr/0002-crdt.md)
+* [Shulini ADR](../../adr/0009-shulini.md)
+* [Post-Quantum Cryptography ADR](../../adr/0010-pqc.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

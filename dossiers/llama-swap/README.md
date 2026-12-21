@@ -63,7 +63,40 @@ flowchart LR
   UI["Built-in /ui Log & Test Console"] --> Proxy
 ```
 
-* Swapping child server processes behind an HTTP proxy solves single-model `llama.cpp` limits simply, yet remains blind to non-HTTP GPU and memory consumers inside an ADE.
+* Swapping child server processes behind an HTTP proxy solves single-model `llama.cpp` limits directly, yet remains blind to non-HTTP GPU and memory consumers inside an ADE.
+
+---
+
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v285`, pushed `2026-12-20`):** Upstream sustains rapid release velocity with `6,548` GitHub stars under the permissive `MIT` license.
+* **Multi-backend expansion:** Grew beyond `llama-server` to supervise `vLLM`, `whisper.cpp`, `stable-diffusion.cpp`, `ComfyUI`, and arbitrary HTTP CLI backends.
+* **API surface parity:** Added Anthropic Messages pass-through alongside OpenAI `/v1/chat/completions`, `/v1/completions`, embeddings, and audio endpoints.
+* **Swap-matrix DSL and config reload:** Introduced `groups` co-residency matrices, `ttl` idle eviction, `stripParams`/`setParams` payload filters, and `--watch-config` hot reload.
+* **Built-in `/ui` observability:** Added a browser console streaming live subprocess logs, active model state, and interactive prompt tests.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Clean-Room Replacement |
+| --- | --- | --- | --- |
+| `--config config.yaml` | CLI | Loads declarative model commands, aliases, groups, and proxy filters. | Single unified `.srx/` policy and lease configuration inside `srxd`. |
+| `--listen` | CLI | Binds HTTP reverse-proxy port (example `:8080`) for local clients. | Capability-authenticated `UDS` IPC replaces open localhost HTTP ports. |
+| `--watch-config` | CLI | Reloads `config.yaml` edits live without full supervisor restart. | Transactional config reload inside `srx-kernel` preserves active leases. |
+| `ttl` | Per-model | Evicts idle subprocesses after N seconds to reclaim VRAM/RAM. | Priority-aware `Resource Lease Broker` evicts idle low-priority workers. |
+| `groups` / swap matrix | Routing | Defines co-resident model sets versus mutually exclusive evictions. | Cross-domain matrix spans `srx-llm`, `srx-voice`, `srx-index`, and `srx-verify`. |
+| `${PORT}` / `env` | Subprocess | Injects dynamic loopback ports and `CUDA_VISIBLE_DEVICES` / `GGML_METAL_*`. | Managed worker spawn with isolated environment and watchdog teardown. |
+| `stripParams` / `setParams` | Proxy | Rewrites request fields across incompatible OpenAI/Anthropic callers. | Typed `srx-llm` trait adapter normalizes provider differences in Rust. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Author model config:** The developer writes `config.yaml` defining backend `cmd` templates with `${PORT}`, `env` vars, aliases, `ttl` timers, and `groups` swap rules.
+2. **Start proxy daemon:** The operator runs `llama-swap --config config.yaml --watch-config` to expose one OpenAI/Anthropic endpoint and `/ui` log console.
+3. **Route agent requests:** Coding clients call logical model aliases; `llama-swap` queues callers, spawns weights on demand, polls readiness, and evicts idle peers.
+4. **Unify inside Sharbh:** Instead of running a second Go proxy blind to voice and indexing, `srx-kernel` arbitrates every GPU, VRAM, and RAM lease over authenticated `UDS` IPC.
 
 ---
 
@@ -82,6 +115,61 @@ flowchart LR
 * **Unauthenticated localhost port:** Exposes an open local HTTP proxy port reachable by any workspace process unless wrapped separately with tokens or firewall rules.
 * **No priority preemption:** A background indexing or secondary agent request can evict an active foreground coding model mid-session without task-priority awareness.
 * **Cold-start thrash risk:** Poorly tuned swap matrices cause repeated weight reload stalls on 16 GB–24 GB unified-memory laptops.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Zero-dependency `MIT` Go binary, active `v285` cadence (`6,548` stars), practical `ttl`/swap-matrix controls, and OpenAI/Anthropic API parity.
+* **Weaknesses:** Blind to non-HTTP ADE workloads (voice, embeddings, builds), duplicates daemon supervision, lacks priority preemption, and defaults to unauthenticated localhost HTTP.
+* **Opportunities:** Validates core consumer-GPU swapping mechanics that Sharbh implements natively inside `srx-kernel`'s cross-domain Resource Lease Broker.
+* **Threats:** Rapid model thrash degrades unified-memory laptops, and open localhost ports expose local inference compute to untrusted workspace processes.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Any local process can connect to an unauthenticated localhost HTTP listener. | Use partitioned `UDS` sockets enforcing `SO_PEERCRED`/`LOCAL_PEERCRED` and capability tokens. |
+| Tampering | Malformed `stripParams`/`setParams` edits or untrusted `config.yaml` alter `cmd` execution. | Keep untrusted repo configs unable to weaken policy; enforce `AgentPolicyGate`. |
+| Repudiation | Ephemeral `/ui` logs lack durable audit attribution for which caller evicted a model. | Record lease grants, evictions, and caller IDs inside `srx-audit.db`. |
+| Information Disclosure | Shared localhost proxy lacks per-workspace tenant separation across prompt payloads. | Scope `srx-llm` calls per session/worktree identity with redaction policies. |
+| Denial of Service | Low-priority background requests can thrash VRAM and evict active coding models. | Enforce priority-aware preemption so interactive edits outrank background indexing. |
+| Elevation of Privilege | Shell `cmd` templates execute backend binaries with host user privileges. | Spawn inference workers inside scoped sandbox profiles with strict resource limits. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | `llama-swap` (`v285`) | Dedicated Multi-Model Server (`vLLM`) | Sharbh Resource Lease Broker |
+| --- | --- | --- | --- |
+| License | `MIT` | `Apache-2.0` | Core `MIT` |
+| Runtime stack | Standalone Go HTTP proxy | Heavy Python/CUDA stack | In-process pure-Rust `srx-kernel` |
+| Idle RSS / footprint | Separate Go daemon (`Unmeasured` here) | Multi-GB server overhead | Target `<50 MB` idle `srxd` RSS |
+| Cross-domain arbitration | HTTP model servers only | LLM workloads only | `srx-llm` + `srx-voice` + `srx-index` + builds |
+| Air-gap / offline mode | Fully offline with local weights | Fully offline with local weights | Fully offline with local weights |
+| Operating cost / TCO | Extra daemon + manual swap tuning | High GPU cost for solo laptops | Zero sidecar; prevents VRAM thrash |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Local-LLM developer:** Needs automatic model switching and `ttl` eviction on a 16 GB–24 GB unified-memory laptop without restarting servers manually.
+* **Privacy-focused team:** Needs air-gapped OpenAI/Anthropic parity over local hardware with zero cloud API spend.
+* **ADE operator:** Needs one unified supervisor that coordinates coding LLMs, voice ASR/TTS, embeddings, and build spikes without eviction storms.
+* **Switching friction and migration:** Moving aliases from `config.yaml` into `.srx/` eliminates a second Go daemon while retaining logical model names.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| VRAM swap thrash | Competing callers hit mutually exclusive `groups` | Repeated multi-GB cold reload stalls | High | Add priority queuing, hysteresis windows, and lease hold timers in `srx-kernel`. |
+| Background eviction | Indexing job triggers swap during live coding turn | Interactive edit stalls mid-generation | High | Preempt or defer background leases while foreground edit/voice leases are active. |
+| Unauthorized local access | Workspace script hits open localhost proxy port | Secret prompt leakage or compute abuse | High | Replace TCP localhost listener with peer-authenticated `UDS` IPC. |
+| Orphaned child process | Supervisor crashes before reaping backend server | Stuck GPU VRAM remains allocated | Medium | Attach process-group watchdogs (`SIGTERM` -> 3 s -> `SIGKILL`) to every worker. |
 
 ---
 
@@ -117,4 +205,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 15)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Inference ADR](../../adr/0011-inference.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

@@ -67,6 +67,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v1.8.41`, pushed `2026-12-19`):** Upstream maintains `7,585` GitHub stars under mixed licensing (`Apache-2.0`, legacy `MIT`, `CC-BY-4.0` docs; API reports `NOASSERTION`).
+* **Contract stabilization (`OpenAPI v0 / v0.1`):** Separates `server.json` discovery metadata from package registries (`npm`, `PyPI`, `Docker Hub`) and remote HTTP endpoints.
+* **Namespace verification growth:** Uses reverse-DNS names (`io.github.user/server-name`) backed by `GitHub OAuth`/`OIDC` and DNS/HTTP domain challenges to curb impersonation.
+* **Publisher tooling (`mcp-publisher`):** Automates manifest initialization, local schema checks, token authentication, and CI uploads across public and private sub-registries.
+* **Scope boundary:** Leaves binary signing, sandboxing, credential vaulting, and egress mediation outside the registry server.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Clean-Room Replacement |
+| --- | --- | --- | --- |
+| `server.json` `name` / `version` | Manifest | Reverse-DNS identifier and version metadata validated before publish. | Verified reverse-DNS key indexed in local `SQLite` catalog inside `srxd`. |
+| `packages` / `remotes` | Manifest | Links to `npm`, `PyPI`, `Docker Hub`, or remote URL transports. | Digest-pinned `CAS-FD` references with `sigstore` bundle verification. |
+| `GitHub OIDC` / DNS proof | Auth | Proves namespace ownership before catalog registration. | Verifies `(OIDC issuer, subject, repo)` pins before local trust acceptance. |
+| `mcp-publisher` CLI | Publish | Scaffolds, validates, authenticates, and pushes `server.json` records. | Pure-Rust `srx` subcommand speaks the public `OpenAPI v0.1` wire contract. |
+| `Go` + `PostgreSQL` / `ko` | Server | Reference self-hosted API server deployed via `Docker Compose` or `ko`. | In-process pure-Rust `SQLite` sub-registry mirror inside `<50 MB` idle `srxd`. |
+| `OpenAPI v0 / v0.1` | API | Machine-readable REST schema for federated clients and sub-registries. | Typed pure-Rust HTTP client wrapped behind a first-party Sharbh trait. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Scaffold and validate:** The publisher writes `server.json` with `mcp-publisher`, declares reverse-DNS names and transports, and validates fields locally.
+2. **Prove and publish:** CI submits the manifest with a `GitHub OIDC` token or DNS challenge to `registry.modelcontextprotocol.io` or a private sub-registry.
+3. **Discover and inspect:** Clients query the `OpenAPI v0.1` endpoint for server versions, active status, and declared `tools`, `prompts`, and `resources`.
+4. **Replace runtime gap in Sharbh:** Instead of executing floating `npx` or `uvx` commands, Sharbh caches metadata in `SQLite`, checks `sigstore` pins, and launches servers through `Cedar` policies and OS sandboxes.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `7,585` GitHub stars, release `v1.8.41`, pushed `2026-12-19`, GitHub API SPDX `NOASSERTION` (`Apache-2.0` / legacy `MIT` / `CC-BY-4.0`).
@@ -82,6 +114,61 @@ flowchart LR
 * **Floating `npx` / `uvx` exposure:** Registry entries encouraging unpinned runtime downloads open supply-chain attacks if executed directly without hash locks.
 * **Zero runtime isolation:** Provides no sandboxing, OAuth token vaulting, egress allowlists, or per-tool `Cedar` policy checks.
 * **Mixed-license SPDX noise:** GitHub API returns `NOASSERTION` due to `Apache-2.0`, legacy `MIT`, and `CC-BY-4.0` files living together in one repository.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Open `Apache-2.0` discovery contract (`OpenAPI v0.1`), reverse-DNS namespace proofs, federated sub-registry design, and broad ecosystem momentum (`7,585` stars at `v1.8.41`).
+* **Weaknesses:** Requires `Go` and `PostgreSQL` for self-hosting, ships metadata without runtime verification, and exposes mixed-license `NOASSERTION` SPDX metadata.
+* **Opportunities:** Gives Sharbh a clean public wire contract for an offline `SQLite` mirror paired with `sigstore` pinning and `CAS-FD` execution.
+* **Threats:** Floating `npx`/`uvx` commands in public manifests enable supply-chain drift, and unsigned listing metadata invites false operator trust.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Weak or misconfigured namespace checks could let attackers claim lookalike server names. | Require verified reverse-DNS `(OIDC issuer, subject, repo)` `sigstore` pins before trust. |
+| Tampering | Unpinned `npm`, `PyPI`, or container tags can change after manifest publication. | Resolve artifacts into immutable `CAS-FD` digests and block floating execution paths. |
+| Repudiation | Listing updates without client-side transparency logs obscure who published a release. | Record verified catalog snapshots and signature checks inside `srx-audit.db`. |
+| Information Disclosure | Remote `MCP` servers declared in `server.json` can exfiltrate workspace tokens if unmediated. | Route outbound calls through host credential-injecting egress proxies with allowlists. |
+| Denial of Service | Unbounded queries or `Go`/`PostgreSQL` crashes stall client server discovery. | Serve cached reads from local `SQLite` with offline air-gap continuity. |
+| Elevation of Privilege | Discovered servers launched directly inherit host user privileges and environment secrets. | Launch every server behind `AgentPolicyGate`, `Cedar` rules, and `Landlock`/microVM sandboxes. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Official MCP Registry (`v1.8.41`) | Hosted SaaS Directories | Sharbh Pure-Rust Cache (`srxd`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` / legacy `MIT` / `CC-BY-4.0` | Proprietary terms | Core `MIT` clean-room client |
+| Self-host stack | `Go` HTTP server + `PostgreSQL` | Closed vendor cloud | In-process `SQLite` inside `srxd` |
+| Idle RSS / footprint | Heavy server + DB footprint (`Unmeasured` locally) | Cloud-only SaaS | Target `<50 MB` total `srxd` idle RSS |
+| Air-gap / offline mode | Requires local `Go` + `PostgreSQL` cluster | No offline mode | Native offline `SQLite` mirror cache |
+| Artifact pinning | Optional; common floating `npx`/`uvx` links | Vendor-dependent | Mandatory `sigstore` + `CAS-FD` pin |
+| Operating cost / TCO | DB ops + hosting + external security layer | Seat or gateway pricing | Zero DB ops; local-first runtime |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Platform engineer (federated governance):** Needs an approved private catalog of `MCP` servers with low hosting cost and zero `PostgreSQL` maintenance overhead.
+* **Security team (supply-chain gate):** Needs digest-pinned artifacts, `sigstore` provenance, and `Cedar` policy checks instead of trusting unsigned directory listings.
+* **Solo developer (offline discovery):** Needs fast local search over previously inspected servers during air-gapped flights without running containers.
+* **Switching friction and migration:** Teams adopt Sharbh's `SQLite` mirror cleanly because it consumes the existing `OpenAPI v0.1` contract without migrating upstream `server.json` files.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Floating runtime hijack | Manifest points to mutable `npx` or `uvx` package tag | Compromised tool code executes locally | Critical | Reject unpinned launches; require immutable `CAS-FD` digest and `sigstore` proof. |
+| Local registry outage | Upstream portal unreachable or `PostgreSQL` unavailable | Agent discovery stalls during startup | High | Serve verified last-known snapshot from local `SQLite` cache in offline mode. |
+| Namespace impersonation | Typosquatted reverse-DNS name passes casual review | Operator installs untrusted server | High | Display verified `OIDC` issuer/subject pin state and require explicit policy grant. |
+| Mixed-license contamination | Repo mixes `Apache-2.0`, `MIT`, and `CC-BY-4.0` files | Compliance scanner flags `NOASSERTION` | Medium | Clean-room implement from public `OpenAPI v0.1` spec; zero copied upstream `Go` code. |
 
 ---
 
@@ -116,4 +203,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 9)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Post-Quantum Cryptography ADR](../../adr/0010-pqc.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)
