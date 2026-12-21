@@ -1539,6 +1539,59 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         "<div class=\"card-spacer\"><h3>Workers</h3>{worker_actions_html}\
 <div class=\"audit-list\">{index_row}{verify_row}{relay_row}</div></div>"
     );
+    let swarm_rows = if view.daemon.swarm_events.is_empty() {
+        "<div class=\"audit-row\"><span class=\"badge\">No recent swarm events.</span></div>"
+            .to_owned()
+    } else {
+        view.daemon
+            .swarm_events
+            .iter()
+            .map(|ev| {
+                let badge = match ev.status.as_str() {
+                    "passed" | "converged" => "badge-ok",
+                    "failed" | "halted" | "rejected" => "badge-warn",
+                    _ => "badge-info",
+                };
+                format!(
+                    "<div class=\"audit-row\"><span class=\"badge {badge}\">{}</span> \
+<code>{}</code> <span class=\"badge\">{}</span> {}</div>",
+                    html_escape(&ev.status),
+                    html_escape(&ev.task_key),
+                    html_escape(&ev.kind),
+                    html_escape(&ev.summary),
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("")
+    };
+    let swarm_forms_html = if is_operator && view.daemon.connected {
+        format!(
+            "<div class=\"btn-row\">\
+<form method=\"post\" action=\"/workspace/daemon/swarm/work\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"epic_key\" value=\"e-web\" placeholder=\"epic_key\">\
+<input type=\"text\" name=\"task_key\" value=\"t-web\" placeholder=\"task_key\">\
+<input type=\"text\" name=\"verify_cmd\" value=\"true\" placeholder=\"verify_cmd\">\
+<button class=\"btn\" type=\"submit\">Dispatch Work</button>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/swarm/loop\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"task_key\" value=\"t-loop\" placeholder=\"task_key\">\
+<input type=\"text\" name=\"verify_cmd\" value=\"true\" placeholder=\"verify_cmd\">\
+<input type=\"hidden\" name=\"max_generations\" value=\"5\">\
+<button class=\"btn\" type=\"submit\">Start Loop</button>\
+</form>\
+</div>"
+        )
+    } else {
+        String::new()
+    };
+    let swarm_feed_html = format!(
+        "<div class=\"card-spacer\"><h3>Swarm Feed</h3>{swarm_forms_html}\
+<div class=\"audit-list\">{swarm_rows}</div></div>"
+    );
     let daemon_card = format!(
         "<div class=\"card card-spacer\">\
 <h2>Live <code>srxd</code> Control Plane {daemon_badge}</h2>\
@@ -1548,6 +1601,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div><h3>Runs</h3><div class=\"audit-list\">{run_rows}</div></div>\n\
 </div>\n\
 {worker_summary_html}\
+{swarm_feed_html}\
 <div class=\"card-spacer\"><h3>Worktrees</h3><div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
 <div class=\"card-spacer\"><h3>Live PTY Terminal Console</h3>{spawn_pty_form}<div class=\"audit-list\">{pty_rows}</div>{active_pty_html}</div>\
 </div>\n",

@@ -1,10 +1,11 @@
 //! Pure-Rust HTTP/1.1 loopback server implementing `specs/surfaces.md` §6.8 (`VER-SURF-67`).
 
 use crate::daemon::{
-    DaemonSnapshot, MAX_PTY_WRITE_BYTES, decide_daemon_approval, fetch_daemon_worktree_diff,
-    kill_daemon_session, list_daemon_plan_items, mutate_daemon_plan, query_daemon_snapshot,
-    read_daemon_session, run_daemon_relay_probe, run_daemon_verify_self_test,
-    sanitize_terminal_output, spawn_daemon_session, update_daemon_run, write_daemon_session,
+    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, decide_daemon_approval,
+    dispatch_daemon_work, fetch_daemon_worktree_diff, kill_daemon_session, list_daemon_plan_items,
+    mutate_daemon_plan, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
+    run_daemon_relay_probe, run_daemon_verify_self_test, sanitize_terminal_output,
+    spawn_daemon_session, start_daemon_loop, update_daemon_run, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -25,10 +26,11 @@ use serde_json::json;
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
 use srx_proto::{
-    ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, PairingTicket, PeerRole,
-    PlanMutationOp, RunUpdateReq, SandboxTier, SessionId, SessionKillReq, SessionReadReq,
-    SessionReadResp, SessionSpawnReq, SessionWriteReq, SurfaceKind, TrustRank, WorktreeDiffReq,
-    WorktreeDiffResp,
+    ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, LoopConfigDto,
+    LoopStartRequest, PairingTicket, PeerRole, PlanMutationOp, RunUpdateReq, SandboxTier,
+    SessionId, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
+    SurfaceKind, SwarmEventSubscribeRequest, TrustRank, WorkDispatchManifest, WorkDispatchRequest,
+    WorkTaskSpec, WorktreeDiffReq, WorktreeDiffResp,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -1399,6 +1401,258 @@ fn dispatch(
                 Some((notice_res.0, &notice_res.1)),
             )
         }
+        ("POST", "/workspace/daemon/swarm/work") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_swarm_work",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden(
+                        "Only Operator sessions can dispatch /work waves.".to_owned(),
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let epic_key = form
+                .get("epic_key")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "e-web".to_owned());
+            let task_key = form
+                .get("task_key")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "t-web".to_owned());
+            let verify_cmd = form
+                .get("verify_cmd")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let dry_run = matches!(
+                form.get("dry_run").map(String::as_str),
+                Some("1" | "true" | "on")
+            );
+            let work_req = WorkDispatchRequest {
+                manifest: WorkDispatchManifest {
+                    epic_key,
+                    tasks: vec![WorkTaskSpec {
+                        key: task_key,
+                        depends_on: Vec::new(),
+                        owned_globs: Vec::new(),
+                        verify_cmd,
+                    }],
+                    max_concurrency: 1,
+                    budget_micro_usd: 500_000,
+                },
+                dry_run,
+                preset: None,
+            };
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match dispatch_daemon_work(sd, &work_req) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_swarm_work",
+                            &session.role,
+                            if resp.valid { "pass" } else { "fail" },
+                            if resp.valid { "OK" } else { "DENY" },
+                        );
+                        (
+                            if resp.valid && resp.error.is_none() {
+                                "alert-ok"
+                            } else {
+                                "alert-bad"
+                            },
+                            format!(
+                                "Work valid={} dry_run={} waves={} tasks={}/{}",
+                                resp.valid,
+                                resp.dry_run,
+                                resp.waves.len(),
+                                resp.task_results.iter().filter(|r| r.passed).count(),
+                                resp.task_results.len()
+                            ),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_swarm_work",
+                            &session.role,
+                            "form",
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/swarm/loop") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_swarm_loop",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden(
+                        "Only Operator sessions can start /loop runs.".to_owned(),
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let task_key = form
+                .get("task_key")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "t-loop".to_owned());
+            let verify_cmd = form
+                .get("verify_cmd")
+                .map(|s| s.trim().to_owned())
+                .unwrap_or_default();
+            let max_generations = form
+                .get("max_generations")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(5);
+            let dry_run = matches!(
+                form.get("dry_run").map(String::as_str),
+                Some("1" | "true" | "on")
+            );
+            let loop_req = LoopStartRequest {
+                task_key,
+                config: LoopConfigDto {
+                    verify_cmd,
+                    max_generations,
+                    max_attempts_per_generation: 3,
+                    max_stalls: 3,
+                    task_usd_cap_micros: 500_000,
+                },
+                dry_run,
+                preset: None,
+            };
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match start_daemon_loop(sd, &loop_req) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_swarm_loop",
+                            &session.role,
+                            if resp.accepted { "pass" } else { "fail" },
+                            if resp.accepted { "OK" } else { "DENY" },
+                        );
+                        (
+                            if resp.accepted {
+                                "alert-ok"
+                            } else {
+                                "alert-bad"
+                            },
+                            format!(
+                                "Loop accepted={} status={} converged={} ticks={}",
+                                resp.accepted, resp.status, resp.converged, resp.ticks_executed
+                            ),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_swarm_loop",
+                            &session.role,
+                            "form",
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
         ("POST", "/workspace/plan/mutate") => {
             let form = parse_form(&req.body);
             let token = form.get("session_token").map(String::as_str).unwrap_or("");
@@ -2695,6 +2949,211 @@ fn dispatch(
                         auth,
                         now_ns,
                         "daemon_relay_probe",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("GET", "/api/v1/daemon/swarm/events") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            let max_events = match req.query.get("max_events") {
+                Some(raw) => match raw.parse::<u32>() {
+                    Ok(n) if (1..=(MAX_SWARM_EVENTS as u32)).contains(&n) => n,
+                    _ => {
+                        return HttpResponse::err_json(&WebError::BadRequest(format!(
+                            "Invalid max_events: must be 1..={MAX_SWARM_EVENTS}."
+                        )));
+                    }
+                },
+                None => 32,
+            };
+            let run_id = match req.query.get("run_id") {
+                Some(raw) => {
+                    if raw.len() != 32 {
+                        return HttpResponse::err_json(&WebError::BadRequest(
+                            "Invalid run_id: expected 32 hex characters.".to_owned(),
+                        ));
+                    }
+                    let mut id = [0u8; 16];
+                    let bytes = raw.as_bytes();
+                    for i in 0..16 {
+                        let (Some(hi), Some(lo)) =
+                            (hex_val(bytes[i * 2]), hex_val(bytes[i * 2 + 1]))
+                        else {
+                            return HttpResponse::err_json(&WebError::BadRequest(
+                                "Invalid run_id: expected 32 hex characters.".to_owned(),
+                            ));
+                        };
+                        id[i] = (hi << 4) | lo;
+                    }
+                    Some(id)
+                }
+                None => None,
+            };
+            let sub_req = SwarmEventSubscribeRequest { run_id, max_events };
+            let res = cfg
+                .state_dir
+                .as_deref()
+                .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))
+                .and_then(|sd| {
+                    query_daemon_swarm_events(sd, &sub_req, Duration::from_millis(120))
+                });
+            match res {
+                Ok(events) => {
+                    let count = events.len();
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_swarm_events",
+                        &session.role,
+                        "api",
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!({ "events": events, "count": count }))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_swarm_events",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/swarm/work") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_swarm_work",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can dispatch /work waves.".to_owned(),
+                ));
+            }
+            let parsed: Result<WorkDispatchRequest, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid work dispatch JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                dispatch_daemon_work(sd, &body)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_swarm_work",
+                        &session.role,
+                        if resp.valid { "pass" } else { "fail" },
+                        if resp.valid { "OK" } else { "DENY" },
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_swarm_work",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/swarm/loop") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_swarm_loop",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can start /loop runs.".to_owned(),
+                ));
+            }
+            let parsed: Result<LoopStartRequest, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid loop start JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                start_daemon_loop(sd, &body)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_swarm_loop",
+                        &session.role,
+                        if resp.accepted { "pass" } else { "fail" },
+                        if resp.accepted { "OK" } else { "DENY" },
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_swarm_loop",
                         &session.role,
                         "api",
                         "DENY",

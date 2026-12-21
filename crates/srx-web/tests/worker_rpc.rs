@@ -6,9 +6,10 @@ mod unix_worker_rpc_tests {
     use srx_proto::{
         CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
         CMD_RUN_LIST, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_LIST,
-        EgressTier, FrameFlags, IndexStatusResp, KIND_SERVER_HELLO, ProtoVersion, RelayProbeResp,
-        RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker, VerifySelfTestResp,
-        VerifyStatusResp, read_wire_frame, write_wire_frame,
+        EgressTier, FrameFlags, IndexStatusResp, KIND_SERVER_HELLO, LoopStartResponse,
+        ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker,
+        SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp, WorkDispatchResponse,
+        WorkTaskExecutionDto, read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_web::{WebSecurityConfig, WebServer, query_daemon_snapshot};
     use std::fs;
@@ -177,6 +178,92 @@ mod unix_worker_rpc_tests {
                                 summary: format!("probe ok token={FAKE_SECRET}"),
                             })
                             .unwrap_or_default(),
+                            rpc_kind::SWARM_WORK_DISPATCH => {
+                                serde_json::to_vec(&WorkDispatchResponse {
+                                    run_id: [1u8; 16],
+                                    valid: true,
+                                    dry_run: false,
+                                    concurrency_cap: 1,
+                                    low_memory_warning: false,
+                                    waves: vec![vec!["t-web".to_owned()]],
+                                    task_results: vec![WorkTaskExecutionDto {
+                                        task_key: "t-web".to_owned(),
+                                        wave_index: 0,
+                                        passed: true,
+                                        exit_code: 0,
+                                        duration_ms: 4,
+                                        summary: format!("work ok token={FAKE_SECRET}"),
+                                    }],
+                                    error: None,
+                                })
+                                .unwrap_or_default()
+                            }
+                            rpc_kind::SWARM_LOOP_START => serde_json::to_vec(&LoopStartResponse {
+                                run_id: [2u8; 16],
+                                session_id: [3u8; 16],
+                                task_key: "t-loop".to_owned(),
+                                generation: 1,
+                                max_generations: 5,
+                                max_attempts_per_generation: 3,
+                                dry_run: false,
+                                accepted: true,
+                                converged: true,
+                                ticks_executed: 1,
+                                final_exit_code: Some(0),
+                                status: "converged".to_owned(),
+                                error: Some(format!("loop note token={FAKE_SECRET}")),
+                            })
+                            .unwrap_or_default(),
+                            rpc_kind::SWARM_EVENT_SUBSCRIBE => {
+                                let ack = RpcEnvelope {
+                                    proto_version: ProtoVersion::CURRENT,
+                                    kind: env.kind,
+                                    body_bytes: br#"{"subscribed":true}"#.to_vec(),
+                                    ext_bytes: Vec::new(),
+                                };
+                                if write_wire_frame(
+                                    &mut stream,
+                                    SocketPlane::Client,
+                                    FrameFlags::RESPONSE,
+                                    tx_seq,
+                                    &ack,
+                                    false,
+                                )
+                                .is_err()
+                                {
+                                    break;
+                                }
+                                tx_seq = tx_seq.saturating_add(1);
+                                let push = RpcEnvelope {
+                                    proto_version: ProtoVersion::CURRENT,
+                                    kind: rpc_kind::SWARM_EVENT_PUSH,
+                                    body_bytes: serde_json::to_vec(&SwarmPushEvent {
+                                        seq: 1,
+                                        run_id: [1u8; 16],
+                                        kind: "work_task_done".to_owned(),
+                                        task_key: "t-web".to_owned(),
+                                        wave_index: 0,
+                                        generation: 1,
+                                        attempt: 0,
+                                        status: "passed".to_owned(),
+                                        exit_code: Some(0),
+                                        summary: format!("push ok token={FAKE_SECRET}"),
+                                        timestamp_ns: 1,
+                                    })
+                                    .unwrap_or_default(),
+                                    ext_bytes: Vec::new(),
+                                };
+                                let _ = write_wire_frame(
+                                    &mut stream,
+                                    SocketPlane::Client,
+                                    FrameFlags::empty(),
+                                    tx_seq,
+                                    &push,
+                                    false,
+                                );
+                                tx_seq = tx_seq.saturating_add(1);
+                                continue;
+                            }
                             _ => b"{}".to_vec(),
                         };
                         let resp = RpcEnvelope {
@@ -388,6 +475,8 @@ mod unix_worker_rpc_tests {
         for path in [
             "/api/v1/daemon/verify/self-test",
             "/api/v1/daemon/relay/probe",
+            "/api/v1/daemon/swarm/work",
+            "/api/v1/daemon/swarm/loop",
         ] {
             let h = spawn_one_shot(Arc::clone(&server));
             let denied = send_http(addr, "POST", path, &[("Authorization", &obs_bearer)], "");
@@ -416,6 +505,143 @@ mod unix_worker_rpc_tests {
             let _ = h.join();
             assert_eq!(bad.status, 400, "payload={payload} body={}", bad.body);
         }
+
+        // Observer can read Swarm Feed and REST events, with dispatch forms hidden.
+        assert!(obs_page.body.contains("Swarm Feed"));
+        assert!(!obs_page.body.contains("Dispatch Work"));
+        assert!(!obs_page.body.contains("Start Loop"));
+        assert!(!obs_page.body.contains(FAKE_SECRET));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ev_obs = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/swarm/events?max_events=4",
+            &[("Authorization", &obs_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(ev_obs.status, 200, "{}", ev_obs.body);
+        assert!(!ev_obs.body.contains(FAKE_SECRET));
+        assert!(ev_obs.body.contains("work_task_done"));
+
+        // Malformed run_id returns 400.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ev_bad = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/swarm/events?run_id=not-hex",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(ev_bad.status, 400);
+
+        // Operator REST /work and /loop succeed and redact secrets.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let work_ok = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/swarm/work",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"manifest":{"epic_key":"e-web","tasks":[{"key":"t-web","depends_on":[],"owned_globs":["crates/srx-web/**"],"verify_cmd":"true"}],"max_concurrency":1,"budget_micro_usd":500000},"dry_run":false}"#,
+        );
+        let _ = h.join();
+        assert_eq!(work_ok.status, 200, "{}", work_ok.body);
+        assert!(!work_ok.body.contains(FAKE_SECRET));
+        assert!(work_ok.body.contains("work ok"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let work_bad = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/swarm/work",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"manifest":{"epic_key":"e-web","tasks":[{"key":"t-web","depends_on":[],"owned_globs":["plan/tasks/t-1.md"],"verify_cmd":"true"}],"max_concurrency":1,"budget_micro_usd":500000},"dry_run":false}"#,
+        );
+        let _ = h.join();
+        assert_eq!(work_bad.status, 400);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let loop_ok = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/swarm/loop",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"task_key":"t-loop","config":{"verify_cmd":"true","max_generations":5,"max_attempts_per_generation":3,"max_stalls":3,"task_usd_cap_micros":500000},"dry_run":false}"#,
+        );
+        let _ = h.join();
+        assert_eq!(loop_ok.status, 200, "{}", loop_ok.body);
+        assert!(!loop_ok.body.contains(FAKE_SECRET));
+        assert!(loop_ok.body.contains("converged"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let loop_bad = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/swarm/loop",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"task_key":"t-loop","config":{"verify_cmd":"   ","max_generations":5,"max_attempts_per_generation":3,"max_stalls":3,"task_usd_cap_micros":500000},"dry_run":false}"#,
+        );
+        let _ = h.join();
+        assert_eq!(loop_bad.status, 400);
+
+        // Operator HTML forms render and submit cleanly with zero secret leakage.
+        assert!(paired.body.contains("Swarm Feed"));
+        assert!(paired.body.contains("Dispatch Work"));
+        assert!(paired.body.contains("Start Loop"));
+
+        let work_form = format!(
+            "session_token={}&dir=&epic_key=e-web&task_key=t-web&verify_cmd=true",
+            url_encode(&op_tok)
+        );
+        let h = spawn_one_shot(Arc::clone(&server));
+        let work_html = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/swarm/work",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &work_form,
+        );
+        let _ = h.join();
+        assert_eq!(work_html.status, 200);
+        assert!(work_html.body.contains("alert-ok"));
+        assert!(work_html.body.contains("Work valid=true"));
+        assert!(!work_html.body.contains(FAKE_SECRET));
+
+        let loop_form = format!(
+            "session_token={}&dir=&task_key=t-loop&verify_cmd=true&max_generations=5",
+            url_encode(&op_tok)
+        );
+        let h = spawn_one_shot(Arc::clone(&server));
+        let loop_html = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/swarm/loop",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &loop_form,
+        );
+        let _ = h.join();
+        assert_eq!(loop_html.status, 200);
+        assert!(loop_html.body.contains("alert-ok"));
+        assert!(loop_html.body.contains("converged=true"));
+        assert!(!loop_html.body.contains(FAKE_SECRET));
+
+        // Verify snapshot API includes redacted swarm_events.
+        assert!(snap_json["swarm_events"].is_array());
+        assert_eq!(snap_json["swarm_events"][0]["kind"], "work_task_done");
 
         let _ = fs::remove_dir_all(&state_dir);
     }

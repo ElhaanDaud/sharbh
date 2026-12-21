@@ -6,15 +6,26 @@ use crate::error::WebError;
 use serde::Serialize;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
-    ApprovalDecideReq, IndexStatusResp, LiveSessionInfo, PendingApprovalRecord, PlanListResponse,
-    PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunRecord, RunUpdateReq,
-    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
-    VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    ApprovalDecideReq, IndexStatusResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse,
+    PendingApprovalRecord, PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp,
+    RelayStatusResp, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent,
+    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
+    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
 };
+use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Duration;
 
 /// Maximum records returned per daemon snapshot list (`worktrees`, `runs`, `approvals`, `sessions`).
 pub const MAX_DAEMON_ITEMS: usize = 128;
+/// Maximum swarm push events returned per subscribe drain (`0x013A`/`0x013B`).
+pub const MAX_SWARM_EVENTS: usize = 64;
+/// Maximum tasks accepted in one web `/work` dispatch manifest.
+pub const MAX_SWARM_TASKS: usize = 64;
+/// Maximum UTF-8 length of a web `/work` or `/loop` `verify_cmd`.
+pub const MAX_SWARM_VERIFY_CMD_BYTES: usize = 1_024;
+const MAX_SWARM_GLOB_BYTES: usize = 256;
 /// Maximum UTF-8 payload accepted by a single PTY write RPC (`4096` bytes).
 pub const MAX_PTY_WRITE_BYTES: usize = 4096;
 /// Maximum UTF-8 payload requested or returned by a single PTY read RPC (`64 KiB`).
@@ -176,6 +187,119 @@ pub struct DaemonSnapshot {
     pub index_status: Option<IndexStatusResp>,
     pub verify_status: Option<VerifyStatusResp>,
     pub relay_status: Option<RelayStatusResp>,
+    pub swarm_events: Vec<SwarmPushEvent>,
+}
+
+fn is_forbidden_web_glob(glob: &str) -> bool {
+    let trimmed = glob.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_SWARM_GLOB_BYTES
+        || trimmed.chars().any(char::is_control)
+        || trimmed.starts_with('/')
+        || trimmed.starts_with('\\')
+    {
+        return true;
+    }
+    let norm = trimmed.replace('\\', "/");
+    let mut first_seg: Option<String> = None;
+    for seg in norm.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            return true;
+        }
+        if first_seg.is_none() {
+            first_seg = Some(seg.to_ascii_lowercase());
+        }
+    }
+    matches!(first_seg.as_deref(), None | Some("plan" | "**"))
+}
+
+fn validate_verify_cmd(cmd: &str) -> Result<(), WebError> {
+    let trimmed = cmd.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_SWARM_VERIFY_CMD_BYTES
+        || trimmed.chars().any(char::is_control)
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid verify_cmd: must be 1..={MAX_SWARM_VERIFY_CMD_BYTES} bytes with no control characters."
+        )));
+    }
+    Ok(())
+}
+
+fn validate_work_dispatch_req(req: &WorkDispatchRequest) -> Result<(), WebError> {
+    validate_identifier(&req.manifest.epic_key, "epic_key")?;
+    if req.manifest.tasks.is_empty() || req.manifest.tasks.len() > MAX_SWARM_TASKS {
+        return Err(WebError::BadRequest(format!(
+            "Invalid tasks: must contain 1..={MAX_SWARM_TASKS} tasks."
+        )));
+    }
+    if req.manifest.max_concurrency == 0 {
+        return Err(WebError::BadRequest(
+            "Invalid max_concurrency: must be at least 1.".to_owned(),
+        ));
+    }
+    if let Some(preset) = req.preset.as_deref() {
+        validate_identifier(preset, "preset")?;
+    }
+    let mut seen_keys = BTreeSet::new();
+    for task in &req.manifest.tasks {
+        validate_identifier(&task.key, "task.key")?;
+        if !seen_keys.insert(task.key.as_str()) {
+            return Err(WebError::BadRequest(format!(
+                "Duplicate task key '{}'.",
+                task.key
+            )));
+        }
+        validate_verify_cmd(&task.verify_cmd)?;
+        for dep in &task.depends_on {
+            validate_identifier(dep, "depends_on")?;
+        }
+        for glob in &task.owned_globs {
+            if is_forbidden_web_glob(glob) {
+                return Err(WebError::BadRequest(format!(
+                    "Forbidden owned_glob '{glob}': cannot escape workspace or target plan/**."
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_loop_start_req(req: &LoopStartRequest) -> Result<(), WebError> {
+    validate_identifier(&req.task_key, "task_key")?;
+    validate_verify_cmd(&req.config.verify_cmd)?;
+    if let Some(preset) = req.preset.as_deref() {
+        validate_identifier(preset, "preset")?;
+    }
+    Ok(())
+}
+
+fn sanitize_swarm_event(ev: &mut SwarmPushEvent) {
+    ev.kind = sanitize_inline_label(&ev.kind, MAX_ID_BYTES);
+    ev.task_key = sanitize_inline_label(&ev.task_key, MAX_ID_BYTES);
+    ev.status = sanitize_inline_label(&ev.status, MAX_ID_BYTES);
+    ev.summary = sanitize_inline_label(&ev.summary, MAX_NOTE_BYTES);
+}
+
+fn sanitize_work_dispatch_resp(resp: &mut WorkDispatchResponse) {
+    if let Some(err) = resp.error.take() {
+        resp.error = Some(sanitize_inline_label(&err, MAX_NOTE_BYTES));
+    }
+    for task in &mut resp.task_results {
+        task.task_key = sanitize_inline_label(&task.task_key, MAX_ID_BYTES);
+        task.summary = sanitize_inline_label(&task.summary, MAX_NOTE_BYTES);
+    }
+}
+
+fn sanitize_loop_start_resp(resp: &mut LoopStartResponse) {
+    resp.task_key = sanitize_inline_label(&resp.task_key, MAX_ID_BYTES);
+    resp.status = sanitize_inline_label(&resp.status, MAX_ID_BYTES);
+    if let Some(err) = resp.error.take() {
+        resp.error = Some(sanitize_inline_label(&err, MAX_NOTE_BYTES));
+    }
 }
 
 /// Strips ANSI CSI/OSC/DCS/SOS/PM/APC escape sequences, C1 controls, BiDi overrides, and unsafe controls, then redacts secrets.
@@ -558,6 +682,15 @@ mod unix {
         {
             rst.worker_version = Some(sanitize_inline_label(ver, MAX_WORKER_SUMMARY_BYTES));
         }
+        let swarm_events = drain_swarm_events_on_client(
+            &mut client,
+            &srx_proto::SwarmEventSubscribeRequest {
+                run_id: None,
+                max_events: 16,
+            },
+            std::time::Duration::from_millis(80),
+        )
+        .unwrap_or_default();
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -568,6 +701,7 @@ mod unix {
             index_status,
             verify_status,
             relay_status,
+            swarm_events,
         }
     }
 
@@ -720,6 +854,95 @@ mod unix {
         let mut client = connect(state_dir)?;
         let mut resp: RelayProbeResp = call_json(&mut client, CMD_RELAY_PROBE, &[])?;
         resp.summary = sanitize_inline_label(&resp.summary, MAX_WORKER_SUMMARY_BYTES);
+        Ok(resp)
+    }
+
+    fn drain_swarm_events_on_client(
+        client: &mut LocalRpcClient,
+        req: &srx_proto::SwarmEventSubscribeRequest,
+        timeout: std::time::Duration,
+    ) -> Result<Vec<srx_proto::SwarmPushEvent>, WebError> {
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid swarm subscribe payload: {e}")))?;
+        let ack = client
+            .call_raw(rpc_kind::SWARM_EVENT_SUBSCRIBE, body)
+            .map_err(|e| {
+                let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+                WebError::BadRequest(format!("srxd RPC error (0x013a): {msg}"))
+            })?;
+        let subscribed = serde_json::from_slice::<serde_json::Value>(&ack)
+            .ok()
+            .and_then(|v| v.get("subscribed").and_then(serde_json::Value::as_bool))
+            .unwrap_or(false);
+        if !subscribed {
+            return Ok(Vec::new());
+        }
+        client
+            .set_read_timeout(Some(timeout))
+            .map_err(|e| WebError::BadRequest(format!("Failed to set read timeout: {e}")))?;
+        let limit = if req.max_events == 0 {
+            super::MAX_SWARM_EVENTS
+        } else {
+            (req.max_events as usize).min(super::MAX_SWARM_EVENTS)
+        };
+        let mut events = Vec::new();
+        while events.len() < limit {
+            match client.try_recv_push() {
+                Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
+                    let mut ev: srx_proto::SwarmPushEvent =
+                        serde_json::from_slice(&env.body_bytes).map_err(|e| {
+                            WebError::BadRequest(format!("Invalid swarm push JSON: {e}"))
+                        })?;
+                    super::sanitize_swarm_event(&mut ev);
+                    events.push(ev);
+                }
+                Ok(Some(_)) => continue,
+                Ok(None) => break,
+                Err(e) if e.to_string().contains("unexpected eof") => break,
+                Err(_) if !events.is_empty() => break,
+                Err(e) => {
+                    let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+                    return Err(WebError::BadRequest(format!(
+                        "srxd push stream error (0x013b): {msg}"
+                    )));
+                }
+            }
+        }
+        Ok(events)
+    }
+
+    pub fn subscribe_swarm_events(
+        state_dir: &Path,
+        req: &srx_proto::SwarmEventSubscribeRequest,
+        timeout: std::time::Duration,
+    ) -> Result<Vec<srx_proto::SwarmPushEvent>, WebError> {
+        let mut client = connect(state_dir)?;
+        drain_swarm_events_on_client(&mut client, req, timeout)
+    }
+
+    pub fn dispatch_work(
+        state_dir: &Path,
+        req: &srx_proto::WorkDispatchRequest,
+    ) -> Result<srx_proto::WorkDispatchResponse, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid work dispatch payload: {e}")))?;
+        let mut resp: srx_proto::WorkDispatchResponse =
+            call_json(&mut client, rpc_kind::SWARM_WORK_DISPATCH, &body)?;
+        super::sanitize_work_dispatch_resp(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn start_loop(
+        state_dir: &Path,
+        req: &srx_proto::LoopStartRequest,
+    ) -> Result<srx_proto::LoopStartResponse, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid loop start payload: {e}")))?;
+        let mut resp: srx_proto::LoopStartResponse =
+            call_json(&mut client, rpc_kind::SWARM_LOOP_START, &body)?;
+        super::sanitize_loop_start_resp(&mut resp);
         Ok(resp)
     }
 }
@@ -929,13 +1152,74 @@ pub fn run_daemon_relay_probe(state_dir: &Path) -> Result<RelayProbeResp, WebErr
     }
 }
 
+/// Drains bounded sanitized swarm push events (`0x013A`/`0x013B`) from `srxd`.
+pub fn query_daemon_swarm_events(
+    state_dir: &Path,
+    req: &SwarmEventSubscribeRequest,
+    timeout: Duration,
+) -> Result<Vec<SwarmPushEvent>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::subscribe_swarm_events(state_dir, req, timeout)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req, timeout);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Dispatches an Operator-gated `/work` DAG manifest (`0x0138`) to `srxd`.
+pub fn dispatch_daemon_work(
+    state_dir: &Path,
+    req: &WorkDispatchRequest,
+) -> Result<WorkDispatchResponse, WebError> {
+    validate_work_dispatch_req(req)?;
+    #[cfg(unix)]
+    {
+        unix::dispatch_work(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Starts an Operator-gated unified `/loop` (`0x0139`) on `srxd`.
+pub fn start_daemon_loop(
+    state_dir: &Path,
+    req: &LoopStartRequest,
+) -> Result<LoopStartResponse, WebError> {
+    validate_loop_start_req(req)?;
+    #[cfg(unix)]
+    {
+        unix::start_loop(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         MAX_PTY_ARGS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, sanitize_terminal_output,
-        validate_read_req, validate_spawn_req, validate_write_req,
+        validate_loop_start_req, validate_read_req, validate_spawn_req, validate_work_dispatch_req,
+        validate_write_req,
     };
-    use srx_proto::{SessionReadReq, SessionSpawnReq, SessionWriteReq};
+    use srx_proto::{
+        LoopConfigDto, LoopStartRequest, SessionReadReq, SessionSpawnReq, SessionWriteReq,
+        WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec,
+    };
 
     #[test]
     fn sanitize_strips_ansi_and_redacts_secrets() {
@@ -1094,5 +1378,59 @@ mod tests {
             })
             .is_err()
         );
+    }
+
+    #[test]
+    fn validate_swarm_requests_reject_plan_globs_empty_verify_and_controls() {
+        let valid_work = WorkDispatchRequest {
+            manifest: WorkDispatchManifest {
+                epic_key: "e-web".to_owned(),
+                tasks: vec![WorkTaskSpec {
+                    key: "t-web".to_owned(),
+                    depends_on: Vec::new(),
+                    owned_globs: vec!["crates/srx-web/**".to_owned()],
+                    verify_cmd: "true".to_owned(),
+                }],
+                max_concurrency: 1,
+                budget_micro_usd: 500_000,
+            },
+            dry_run: true,
+            preset: Some("balanced".to_owned()),
+        };
+        assert!(validate_work_dispatch_req(&valid_work).is_ok());
+
+        let mut empty_tasks = valid_work.clone();
+        empty_tasks.manifest.tasks.clear();
+        assert!(validate_work_dispatch_req(&empty_tasks).is_err());
+
+        let mut plan_glob = valid_work.clone();
+        plan_glob.manifest.tasks[0].owned_globs = vec!["plan/tasks/t-1.md".to_owned()];
+        assert!(validate_work_dispatch_req(&plan_glob).is_err());
+
+        let mut ctrl_cmd = valid_work;
+        ctrl_cmd.manifest.tasks[0].verify_cmd = "true\nfalse".to_owned();
+        assert!(validate_work_dispatch_req(&ctrl_cmd).is_err());
+
+        let valid_loop = LoopStartRequest {
+            task_key: "t-loop".to_owned(),
+            config: LoopConfigDto {
+                verify_cmd: "true".to_owned(),
+                max_generations: 5,
+                max_attempts_per_generation: 3,
+                max_stalls: 3,
+                task_usd_cap_micros: 500_000,
+            },
+            dry_run: true,
+            preset: None,
+        };
+        assert!(validate_loop_start_req(&valid_loop).is_ok());
+
+        let mut empty_verify = valid_loop.clone();
+        empty_verify.config.verify_cmd = "   ".to_owned();
+        assert!(validate_loop_start_req(&empty_verify).is_err());
+
+        let mut bad_ctrl = valid_loop;
+        bad_ctrl.config.verify_cmd = "true\0".to_owned();
+        assert!(validate_loop_start_req(&bad_ctrl).is_err());
     }
 }
