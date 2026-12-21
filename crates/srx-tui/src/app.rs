@@ -2,13 +2,90 @@
 
 use crate::report::ReportComposerModal;
 use serde::{Deserialize, Serialize};
-use srx_icons::IconMode;
 use srx_icons::theme::{OutputCapability, ResolveInput, ResolvedTheme, ThemeResolver};
+use srx_icons::{DefaultIconRegistry, IconMode, IconRegistry, SHARBH_PUA_END, SHARBH_PUA_START};
 use srx_kernel::PathRedactionContext;
+use srx_kit::ResolvedFontProfile;
 use srx_mcp::McpAppManifest;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{ApprovalCard, ContentDigest, ReportKind};
+use std::collections::BTreeSet;
 use thiserror::Error;
+
+/// Audit summary verifying canonical Sharbh Nerd Font PUA glyphs for `srx-tui`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NerdFontGlyphAudit {
+    pub total_specs: usize,
+    pub unique_pua_count: usize,
+    pub pua_start: u32,
+    pub pua_end: u32,
+    pub issues: Vec<String>,
+}
+
+impl NerdFontGlyphAudit {
+    /// Returns `true` when all 55 glyphs map uniquely onto `U+E900..=U+E936` with clean fallbacks.
+    #[must_use]
+    pub fn is_ok(&self) -> bool {
+        self.issues.is_empty() && self.total_specs == 55 && self.unique_pua_count == 55
+    }
+}
+
+/// Audits all canonical Sharbh icon specs for unique `U+E900..=U+E936` PUA mappings and safe fallbacks.
+#[must_use]
+pub fn verify_nerd_font_glyph_palette() -> NerdFontGlyphAudit {
+    let reg = DefaultIconRegistry::new();
+    let specs = reg.all_specs();
+    let mut seen_pua = BTreeSet::new();
+    let mut issues = Vec::new();
+    let start = SHARBH_PUA_START;
+    let end = SHARBH_PUA_END;
+
+    for spec in specs {
+        let mut chars = spec.tui_nerd_font.chars();
+        match (chars.next(), chars.next()) {
+            (Some(ch), None) => {
+                let cp = u32::from(ch);
+                if !(start..=end).contains(&cp) {
+                    issues.push(format!(
+                        "{}: PUA U+{cp:04X} outside U+{start:04X}..=U+{end:04X}",
+                        spec.id
+                    ));
+                } else if !seen_pua.insert(cp) {
+                    issues.push(format!("{}: duplicate PUA U+{cp:04X}", spec.id));
+                }
+            }
+            _ => issues.push(format!("{}: tui_nerd_font must be one scalar", spec.id)),
+        }
+        if spec.tui_unicode.is_empty()
+            || spec
+                .tui_unicode
+                .chars()
+                .any(|c| c.is_control() || is_bidi_control(c))
+        {
+            issues.push(format!("{}: invalid tui_unicode fallback", spec.id));
+        }
+        if spec.a11y_label.is_empty()
+            || spec
+                .a11y_label
+                .chars()
+                .any(|c| c.is_control() || is_bidi_control(c))
+        {
+            issues.push(format!("{}: invalid a11y_label", spec.id));
+        }
+        if spec.tui_ascii.is_empty() || !spec.tui_ascii.bytes().all(|b| (0x20..=0x7E).contains(&b))
+        {
+            issues.push(format!("{}: invalid tui_ascii fallback", spec.id));
+        }
+    }
+
+    NerdFontGlyphAudit {
+        total_specs: specs.len(),
+        unique_pua_count: seen_pua.len(),
+        pua_start: start,
+        pua_end: end,
+        issues,
+    }
+}
 
 /// Default undo toast lifetime after batch `Reject All` (`U-01`).
 pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
@@ -576,6 +653,7 @@ pub struct TuiApp {
     pub os_prefers_dark: bool,
     pub output_cap: OutputCapability,
     pub icon_mode: IconMode,
+    pub font_profile: ResolvedFontProfile,
     secrets: LinearSecretMatcher,
 }
 
@@ -623,6 +701,7 @@ impl TuiApp {
             os_prefers_dark: true,
             output_cap: OutputCapability::TrueColor,
             icon_mode: IconMode::BmpUnicode,
+            font_profile: ResolvedFontProfile::default(),
             secrets: LinearSecretMatcher::new(),
         }
     }
@@ -664,6 +743,12 @@ impl TuiApp {
         self.theme = resolved;
         self.output_cap = output_cap;
         self.icon_mode = icon_mode;
+        self
+    }
+
+    /// Replaces the resolved `VER-SURF-64` sidecar font profile.
+    pub fn with_font_profile(mut self, profile: ResolvedFontProfile) -> Self {
+        self.font_profile = profile;
         self
     }
 

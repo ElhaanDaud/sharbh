@@ -14,9 +14,10 @@ pub mod workspace;
 pub use app::{
     ApprovalDecisionOption, ApprovalModal, ComposerCycleMode, ComposerState, ContextAuditOverlay,
     ContextSegment, ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DiffReviewController,
-    DiffScopeMode, LayoutMode, LeaderGroup, LeaderHud, PlanViewMode, ResourceMetricKind,
-    ResourceSparkline, SlashCommandResult, SubmitAction, TuiApp, TuiDiffReview, TuiError, TuiPane,
-    UndoToast, WorkerDiagState, sanitize_terminal_text,
+    DiffScopeMode, LayoutMode, LeaderGroup, LeaderHud, NerdFontGlyphAudit, PlanViewMode,
+    ResourceMetricKind, ResourceSparkline, SlashCommandResult, SubmitAction, TuiApp, TuiDiffReview,
+    TuiError, TuiPane, UndoToast, WorkerDiagState, sanitize_terminal_text,
+    verify_nerd_font_glyph_palette,
 };
 pub use daemon::DaemonBridge;
 pub use render::{render_app, smoke_render_mini_summary, smoke_render_summary};

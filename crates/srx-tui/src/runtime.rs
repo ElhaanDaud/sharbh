@@ -7,7 +7,7 @@ use crate::app::{
 use crate::daemon::DaemonBridge;
 use crate::render::render_app;
 use crate::report::ReportField;
-use crate::theme::detect_runtime_theme;
+use crate::theme::detect_runtime_theme_with_options;
 use crate::workspace::{DEFAULT_TUI_VIEW_LINES, read_tui_file_window, search_tui_workspace};
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
 use crossterm::execute;
@@ -17,6 +17,7 @@ use crossterm::terminal::{
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use srx_kernel::PathRedactionContext;
+use srx_kit::fonts::{default_sidecar_font_dirs, resolve_desktop_font_profile};
 use srx_policy::LinearSecretMatcher;
 use srx_proto::{ReportKind, ReportSymptomKind, SwarmEventSubscribeRequest};
 use std::env;
@@ -37,6 +38,8 @@ pub struct TuiRunOptions {
     pub theme: Option<String>,
     pub cvd_safe: Option<bool>,
     pub ascii_icons: bool,
+    pub nerd_font: bool,
+    pub font_profile: Option<String>,
     pub state_dir: Option<PathBuf>,
 }
 
@@ -487,8 +490,19 @@ pub fn dispatch_submitted_line(
 
 /// Runs the interactive full-screen Ratatui session on the attached terminal.
 pub fn run_interactive(opts: &TuiRunOptions) -> io::Result<()> {
-    let (resolved, output_cap, icon_mode) =
-        detect_runtime_theme(opts.theme.as_deref(), opts.cvd_safe, opts.ascii_icons);
+    let (resolved, output_cap, icon_mode, cfg_font_profile) = detect_runtime_theme_with_options(
+        opts.theme.as_deref(),
+        opts.cvd_safe,
+        opts.ascii_icons,
+        opts.nerd_font,
+    );
+    let requested_font = opts
+        .font_profile
+        .as_deref()
+        .unwrap_or(cfg_font_profile.as_str());
+    let exe_path = env::current_exe().ok();
+    let search_dirs = default_sidecar_font_dirs(exe_path.as_deref());
+    let resolved_font = resolve_desktop_font_profile(requested_font, &search_dirs);
     enable_raw_mode()?;
     let _guard = RawTerminalGuard;
     let mut stdout = io::stdout();
@@ -502,6 +516,7 @@ pub fn run_interactive(opts: &TuiRunOptions) -> io::Result<()> {
     };
     let mut app = TuiApp::new()
         .with_theme(resolved, output_cap, icon_mode)
+        .with_font_profile(resolved_font)
         .with_layout_mode(layout_mode);
 
     let workspace_root = env::current_dir().ok();

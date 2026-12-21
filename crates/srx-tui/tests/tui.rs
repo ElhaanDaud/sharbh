@@ -1638,3 +1638,54 @@ fn tui_builtin_36_wcag_themes_and_80x24_kanban_parity() {
 
     assert_eq!(app.toggle_plan_view_mode(), PlanViewMode::DagTree);
 }
+
+#[test]
+fn tui_nerd_font_glyph_palette_audit_and_font_profile_builder() {
+    use srx_kit::{DesktopFontProfile, FontFallbackReason, resolve_desktop_font_profile};
+    use srx_tui::verify_nerd_font_glyph_palette;
+
+    let audit = verify_nerd_font_glyph_palette();
+    assert!(
+        audit.is_ok(),
+        "Nerd Font glyph audit failed: total={} unique={} issues={:?}",
+        audit.total_specs,
+        audit.unique_pua_count,
+        audit.issues
+    );
+    assert_eq!(audit.pua_start, 0xE900);
+    assert_eq!(audit.pua_end, 0xE936);
+
+    // NerdFontOptIn renders cleanly without panic in headless Ratatui.
+    let profile = resolve_desktop_font_profile("sharbh-nf", &[]);
+    let mut app = TuiApp::new().with_font_profile(profile.clone());
+    app.icon_mode = IconMode::NerdFontOptIn;
+    assert_eq!(app.font_profile.requested, DesktopFontProfile::SharbhNf);
+    assert_eq!(app.font_profile.effective, DesktopFontProfile::SystemNative);
+    assert_eq!(
+        app.font_profile.fallback_reason,
+        Some(FontFallbackReason::SidecarDirMissing)
+    );
+    let backend = TestBackend::new(120, 40);
+    let mut terminal = Terminal::new(backend).unwrap_or_else(|e| panic!("terminal: {e}"));
+    terminal
+        .draw(|f| render_app(f, &app))
+        .unwrap_or_else(|e| panic!("draw: {e}"));
+
+    // Fail-closed precedence: --ascii-icons, TERM=dumb, and NO_COLOR=1 win over nerd_font opt-in.
+    assert_eq!(
+        IconMode::resolve(true, Some("xterm-256color"), false, true),
+        IconMode::AsciiOnly
+    );
+    assert_eq!(
+        IconMode::resolve(false, Some("dumb"), false, true),
+        IconMode::AsciiOnly
+    );
+    assert_eq!(
+        IconMode::resolve(false, Some("xterm-256color"), true, true),
+        IconMode::AsciiOnly
+    );
+    assert_eq!(
+        IconMode::resolve(false, Some("xterm-256color"), false, true),
+        IconMode::NerdFontOptIn
+    );
+}

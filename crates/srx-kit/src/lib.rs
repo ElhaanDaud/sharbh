@@ -4,6 +4,7 @@
 //! Headless `wasm32`-clean UI models, layout, TV grid, plan DAG, MCP host, and `.srxcap`.
 
 pub mod breakpoints;
+pub mod fonts;
 pub mod mcp_host;
 pub mod overlay;
 pub mod part;
@@ -13,6 +14,11 @@ pub mod tv;
 pub mod types;
 
 pub use breakpoints::{BreakpointClass, LayoutMetrics, LayoutPane, LayoutTree};
+pub use fonts::{
+    DesktopFontProfile, FontFallbackReason, ResolvedFontProfile, SHARBH_GO_EXPECTED_FILES,
+    SHARBH_NF_EXPECTED_FILES, VerifiedSidecarFont, audit_ttf_cleanroom, default_sidecar_font_dirs,
+    parse_manifest_hashes, resolve_desktop_font_profile, sha256_hex, user_font_install_dir,
+};
 pub use mcp_host::{
     DefaultMcpAppHost, MAX_ACTIVE_WIDGET_MOUNTS, MAX_SRXCAP_DIR_BYTES, MAX_SRXCAP_RING_BYTES,
     MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppCapability, McpAppHost, McpAppManifest,

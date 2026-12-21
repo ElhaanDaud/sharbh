@@ -814,12 +814,13 @@ fn read_user_config_bounded(path: &std::path::Path) -> Option<String> {
     String::from_utf8(buf).ok()
 }
 
-/// Resolves theme, terminal output capability, and icon mode from CLI flags, user config, and environment.
-pub fn detect_runtime_theme(
+/// Resolves theme, terminal output capability, icon mode, and configured font profile slug.
+pub fn detect_runtime_theme_with_options(
     cli_theme: Option<&str>,
     cli_cvd_safe: Option<bool>,
     ascii_icons: bool,
-) -> (ResolvedTheme, OutputCapability, IconMode) {
+    cli_nerd_font: bool,
+) -> (ResolvedTheme, OutputCapability, IconMode, String) {
     let no_color = env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
     let term = env::var("TERM").ok();
     let colorterm = env::var("COLORTERM").ok();
@@ -832,7 +833,7 @@ pub fn detect_runtime_theme(
         ascii_icons,
         term.as_deref(),
         no_color,
-        style_cfg.nerd_font_opt_in,
+        cli_nerd_font || style_cfg.nerd_font_opt_in,
     );
     let resolved = ThemeResolver::resolve(ResolveInput {
         org_mdm_locked: style_cfg.org_mdm_locked.as_deref(),
@@ -847,5 +848,16 @@ pub fn detect_runtime_theme(
         explicit_cvd_safe: cli_cvd_safe.or(style_cfg.user_cvd_safe),
         ..ResolveInput::default()
     });
+    (resolved, output_cap, icon_mode, style_cfg.font_profile)
+}
+
+/// Resolves theme, terminal output capability, and icon mode from CLI flags, user config, and environment.
+pub fn detect_runtime_theme(
+    cli_theme: Option<&str>,
+    cli_cvd_safe: Option<bool>,
+    ascii_icons: bool,
+) -> (ResolvedTheme, OutputCapability, IconMode) {
+    let (resolved, output_cap, icon_mode, _) =
+        detect_runtime_theme_with_options(cli_theme, cli_cvd_safe, ascii_icons, false);
     (resolved, output_cap, icon_mode)
 }
