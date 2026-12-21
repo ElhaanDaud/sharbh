@@ -35,10 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Split Python backend + dual frontends:** Separates `devon_agent` (Python agent engine) from both `devon-tui` and an Electron UI.
-* **Open-source SWE-bench pair programmer:** Early 2024–2025 open-source attempt at interactive autonomous coding (`devon_swe_bench_experimental/`, `evals/`).
+* **Split Python backend and dual frontends:** Separates `devon_agent` (Python agent engine) from `devon-tui` (`devon-tui/`) and an Electron UI (`electron/`).
+* **Open-source SWE-bench pair programmer:** Early 2024–2025 attempt at interactive autonomous coding (`devon_swe_bench_experimental/`, `evals/`).
 * **AutoPR experiment:** Repository root includes `.autopr/` metadata for automated pull-request experiments.
 * **Build packaging scripts:** Includes `build.sh`, `build_ui.sh`, `install.sh`, `poetry.lock`, and PyInstaller specs.
+* **Local config file:** Reads runtime settings from `.devon.config` inside the project or user environment.
+* **Design manifesto:** Documents original repository goals inside `MANIFESTO.md` at the repo root (`entropy-research/Devon`).
+* **Frontend dependency separation:** Locks Electron desktop UI dependencies separately from Python dependencies in `poetry.lock`.
+* **Dual-surface runtime cost:** Requires both Python (`devon_agent`) and Electron/Node toolchains on the operator workstation.
+* **Clean-room status:** Classifies `entropy-research/Devon` as `Disqualified` because of its `AGPL-3.0` license.
+* **Sharbh replacement architecture:** Uses pure-Rust `Tree-sitter`, `SCIP`, `LSP`, `MCP`, and `ACP v2` under `Cedar`, `Landlock`, and `Seatbelt` isolation.
 
 ```mermaid
 flowchart LR

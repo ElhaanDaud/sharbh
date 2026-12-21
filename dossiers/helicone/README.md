@@ -38,7 +38,13 @@
 * **Unified AI Gateway:** Routes requests to `100+` AI models behind one OpenAI-compatible API key with automatic fallbacks and provider switching.
 * **Session and agent tracing:** Captures multi-step agent traces, cost, latency, and quality metrics with one-line PostHog export.
 * **Prompt versioning and playground:** Versions prompts against production trace data and deploys prompt updates through the gateway with zero code edits.
-* **Optional external `Interop` sink:** Sharbh keeps telemetry local-first in SQLite + `OTLP` (`srx-telemetry`), letting teams opt into Helicone only for centralized org gateways.
+* **Optional external `Interop` sink:** Sharbh keeps telemetry local-first in SQLite and `OTLP` (`srx-telemetry`), and treats `helicone.ai` as optional for centralized org gateways.
+* **Gateway and agent directories:** Organizes source inside `bifrost/`, `cc-agent/`, `helicone-cron/`, and `clickhouse/` in `Helicone/helicone`.
+* **Container and env stack:** Ships `Dockerfile`, `docker/`, `.env.example`, `genDockerIgnore.sh`, and `genSupabaseTypes.sh` for release `v2025.08.21-1`.
+* **Test and sample suites:** Includes `e2e/` and `examples/` to validate provider routing and gateway integration flows.
+* **Contributor documentation:** Maintains `DEVELOPER_README.md`, `CONTRIBUTING_GUIDELINES.md`, `DIAGRAMS.md`, `FULL_AGENT_LOOP.md`, and `INTEGRATE_PROVIDER_TO_GATEWAY.md`.
+* **Sharbh local-first routing:** Replaces mandatory ClickHouse hosting with `srx-router`, `srx-telemetry`, and `srxd` under `.srx/`.
+* **Permissive license and policy:** Ships under `Apache-2.0` (`Interop` under `ADR-0007`) while recording local audit events in `srx-audit.db`.
 
 ```mermaid
 flowchart LR
@@ -116,7 +122,7 @@ flowchart LR
 | Credential custody | Gateway API key + upstream keys | OS keyring + `ByoProxyInjected` |
 | Audit trail | ClickHouse traces | Signed local `srx-audit.db` receipts |
 
-* **Operational TCO:** Keeping Helicone optional lets solo developers run zero-ClickHouse local telemetry while giving enterprises seamless central-gateway interop.
+* **Operational TCO:** Keeping Helicone optional lets solo developers run zero-ClickHouse local telemetry while giving enterprises clean central-gateway interop.
 
 ---
 

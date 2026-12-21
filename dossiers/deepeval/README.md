@@ -36,9 +36,15 @@
 ## Core Concepts and Technical Mechanisms
 
 * **Pytest-like LLM unit testing:** Adapts familiar unit-test ergonomics to evaluate AI agents, voice agents, multi-turn chatbots, and RAG pipelines.
-* **Local-first metric suite:** Implements research-backed metrics including G-Eval, task completion, answer relevancy, and hallucination checks running locally on the developer's machine.
-* **LLM-as-a-judge plus NLP models:** Combines judge models and local NLP evaluators with optional hosted tracking via Confident AI.
+* **Local-first metric suite:** Implements research-backed metrics including G-Eval, task completion, answer relevancy, and hallucination checks on the local workstation.
+* **LLM-as-a-judge and NLP models:** Combines `LLM-as-a-judge` evaluators with local NLP checks and optional hosted tracking via `confident-ai.com` (`deepeval.com`).
 * **Optional external CI `Interop`:** Consumes Sharbh traces or agent outputs in external CI jobs without embedding Python into `srx`.
+* **Python package layout:** Stores framework code in `deepeval/`, examples in `examples/`, and sample agent tests in `test_pydantic_agent.py`.
+* **Dependency and build manifests:** Declares packages in `pyproject.toml`, `poetry.lock`, and `MANIFEST.in` alongside release `python-v4.2.4`.
+* **Onboarding and plugin tooling:** Ships `setup-wizard/`, `skills/`, `.claude-plugin/`, `.cursor-plugin/`, and `.env.example` inside `confident-ai/deepeval`.
+* **Documentation and governance files:** Maintains `DOCS.md`, `CONTRIBUTING.md`, `MAINTAINERS.md`, `SECURITY.md`, `CITATION.cff`, and `LICENSE.md` (`Apache-2.0`).
+* **Sharbh parity boundary:** Maps evaluation runs to `srx-verify`, `srx-agent`, `srx-audit.db`, and `OTLP` telemetry instead of a mandatory Python runtime.
+* **Security and license posture:** Classifies `deepeval` as `Interop` under `ADR-0007` and isolates external execution with `Landlock` (`Lane0`).
 
 ```mermaid
 flowchart LR

@@ -35,10 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Programming, not prompting, language models:** Replaces brittle hand-tuned prompt strings with declarative, compositional Python modules (`Declarative Self-improving Python`).
+* **Programming, not prompting, language models:** Replaces brittle hand-tuned prompt strings with declarative Python modules (`Declarative Self-improving Python`).
 * **Automated prompt and weight compilation:** Compiles multi-stage pipelines and optimizes instructions, demonstrations, and weights from evaluation metrics.
 * **Landmark research lineage:** Builds on [the DSPy compiler paper](https://arxiv.org/abs/2310.03714), [DSPy Assertions](https://arxiv.org/abs/2312.13382), and [GEPA reflective prompt evolution](https://arxiv.org/abs/2507.19457).
-* **Native `lm15` transport migration:** Eliminated LiteLLM dependency in favor of normalized native LM engines for provider options, completions, and embeddings.
+* **Native `lm15` transport migration:** Replaced LiteLLM with normalized native LM engines (`docs/docs/community/normalized-lm-api-migration.md`) for options, completions, and embeddings.
+* **Package install and layout:** Installs via `pip install dspy` and organizes modules under `dspy/`, `tests/`, `docs/`, and `scripts/`.
+* **Build and lock manifests:** Declares packages in `pyproject.toml` and locks versions in `uv.lock` through release `3.5.1` (`stanfordnlp/dspy`).
+* **Agent and repo metadata:** Maintains `.agents/`, `SECURITY.md`, and `CHANGELOG.md` under `MIT` license (`dspy.ai`).
+* **Sharbh transport boundary:** Maps normalized provider calls to the native Rust `LlmTransport` trait inside `srx-llm` and `srxd`.
+* **Local optimization contrast:** Connects future offline prompt checks to `srx-dream`, `srx-agent`, and `srx-audit.db` under `llguidance` constraints.
+* **Runtime isolation posture:** Protects host execution with `Cedar`, `Landlock`, `Seatbelt`, and `WASI 0.3` per `ADR-0006` and `ADR-0007`.
 
 ```mermaid
 flowchart LR
@@ -135,7 +141,7 @@ flowchart LR
 | **Spoofing** | Auto-optimized demos inject untrusted examples | Gate promotion with untainted provenance checks |
 | **Tampering** | Eval-set poisoning skews compiled instructions | Seal grading datasets (`Blind Oracle`) |
 | **Repudiation** | Compiled prompt blobs obscure source metric run | Store signed receipts inside `srx-audit.db` |
-| **Information Disclosure** | Traces or few-shot demos memorize secrets | Scrub secrets prior to saving optimization artifacts |
+| **Information Disclosure** | Traces or few-shot demos memorize secrets | Scrub secrets before saving optimization artifacts |
 | **Denial of Service** | Optimization sweeps burn massive API budgets | Hard token and cost circuit breakers in `srxd` |
 | **Elevation of Privilege** | Custom Python module executes un-sandboxed tools | Isolate runtime tools via `WASI 0.3` / `Landlock` |
 

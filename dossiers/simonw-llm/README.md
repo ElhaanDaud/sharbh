@@ -37,9 +37,14 @@
 
 * **Automatic SQLite audit logging:** Records every prompt and response into a local SQLite database queryable with SQL or Datasette.
 * **Composable Unix CLI pipes:** Applies system prompts directly against piped stdin, files, and multimodal attachments (such as image text extraction).
-* **Modular plugin ecosystem:** Keeps core lean while adding Gemini, Anthropic, and local model providers via installable plugins.
-* **Tool execution support:** Grants models callable tools directly inside the CLI and Python library (`docs/tools.html`).
-* **Named key vault helper:** Isolates API keys away from command lines via `llm keys set <provider>`.
+* **Modular plugin ecosystem:** Keeps core lean and adds providers via `llm install llm-gemini`, `llm install llm-anthropic`, or `llm install <plugin-name>`.
+* **Tool execution support:** Grants models callable tools directly inside the `llm` CLI and Python library (`docs/tools.html`).
+* **Named key vault helper:** Isolates API keys away from command lines via `llm keys set <provider>` (for example, `llm keys set gemini`).
+* **Cross-platform install paths:** Supports `brew install llm`, `pip`, `pipx`, and `uv` tool installs from `docs/index.md` and `README.md`.
+* **Task and doc automation:** Uses `Justfile` for local tasks and targets `<50 ms` warm CLI expectations inside Sharbh parity notes (`50 ms`).
+* **Permissive license baseline:** Ships under `Apache-2.0` and keeps local diagnostics aligned with Sharbh `doctor` commands.
+* **Local indexing contrast:** Pairs with Sharbh `SCIP`, `Tree-sitter`, and `WASI 0.3` capabilities in `ADR-0003`, `ADR-0006`, and `ADR-0007`.
+* **Isolation gap:** Lacks OS-level `Landlock`, `Seatbelt`, and `Cedar` policy gates around tool execution or secret redaction.
 
 ```mermaid
 flowchart LR
@@ -150,7 +155,7 @@ flowchart LR
 
 | Failure Mode | Effect | Severity | Detection | Mitigation |
 | --- | --- | --- | --- | --- |
-| Secret piped into `llm` logged verbatim | Credential stored in SQLite | High | Secret scanner alert | Run redaction filter prior to DB insert |
+| Secret piped into `llm` logged verbatim | Credential stored in SQLite | High | Secret scanner alert | Run redaction filter before DB insert |
 | Malicious third-party PyPI plugin | Workstation compromise | High | Unsigned plugin warning | Restrict extensions to `WASI 0.3` + `Cedar` |
 | SQLite log grows unbounded on disk | Storage exhaustion | Low | DB size check in `doctor` | Add retention policy + FTS compaction |
 | Python venv drift breaks `llm` | CLI startup failure | Low | Import error | Ship static pure-Rust `srx` binary |

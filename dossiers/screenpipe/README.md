@@ -36,10 +36,15 @@
 ## Core Concepts and Technical Mechanisms
 
 * **Continuous local capture (*YC S26*):** Records screen activity and audio locally on-device with natural-language search over history.
-* **Four-stage workflow discovery loop:** Captures work, discovers recurring steps and exceptions linked back to source recordings, lets humans review and agree acceptance checks, and runs reviewed workflows anywhere.
+* **Four-stage workflow discovery loop:** Follows `capture, discover, review, run anywhere` linked back to source recordings.
 * **Agent handoff surfaces:** Exports reviewed workflows to external agents (including Hermes and OpenClaw) via `MCP`, REST API, SDK, or pipes.
 * **Local-first default with optional cloud paths:** Keeps capture history on-device by default while offering separate cloud AI, sync, and managed team storage paths.
-* **Disqualification boundary:** Sharbh disqualifies `screenpipe` strictly because `LICENSE.md` is a source-available commercial license with all rights reserved.
+* **Disqualification boundary:** Sharbh disqualifies `screenpipe` because `LICENSE.md` uses the `Screenpipe Commercial License` (`NOASSERTION`).
+* **Rust workspace layout:** Organizes native crates under `crates/` with `Cargo.toml`, `Cargo.lock`, and `.cargo/` configs.
+* **JS monorepo layout:** Stores desktop and web packages under `apps/` and `packages/` with `package.json`, `biome.json`, and `lefthook.yml`.
+* **Release and eval artifacts:** Tracks release `app-v2.7.221` plus evaluation and infra files in `evals/`, `infra/`, and `6w.json`.
+* **Agent guidance files:** Includes `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.impeccable/`, and `docs/` in `mediar-ai/screenpipe`.
+* **Sharbh clean-room posture:** Designs `MIT` capture and `MCP` / `ACP v2` / `WASI 0.3` integrations under `Cedar`, `Landlock`, and `Seatbelt` controls.
 
 ```mermaid
 flowchart LR

@@ -36,9 +36,15 @@
 ## Core Concepts and Technical Mechanisms
 
 * **In-memory C ABI JSON-RPC bridge:** Exposes one shared agent core across Python, TypeScript, Go, .NET, Java, and Rust via in-memory JSON-RPC over C ABI.
-* **Portable elicitation schemas:** Standardizes interactive elicitation payloads as `type: "object"` with modeled `properties` and optional `required` fields preserved identically across languages.
-* **Agent Finder Skill installation APIs:** Provides programmatic APIs to locate and install agent skills across SDK applications.
-* **Optional CLI decoupling:** Allows apps to embed Copilot agentic workflows directly without forcing operators to manage a separate CLI binary.
+* **Portable elicitation schemas:** Standardizes interactive elicitation payloads as `type: "object"` with modeled `properties` and optional `required` fields across all six languages.
+* **Agent Finder Skill installation APIs:** Provides APIs to locate and install agent skills across SDK applications.
+* **Optional CLI decoupling:** Lets apps embed Copilot agentic workflows directly without a separate CLI binary.
+* **Language directory layout:** Organizes official SDK bindings under `python/`, `nodejs/`, `go/`, `dotnet/`, `java/`, and `rust/`.
+* **Protocol version lock:** Tracks wire compatibility inside `sdk-protocol-version.json` alongside `BUILD.bazel` build definitions.
+* **Repository metadata:** Ships `LICENSE`, `SECURITY.md`, `SUPPORT.md`, `CHANGELOG.md`, and `CODE_OF_CONDUCT.md` at the repo root.
+* **Contributor tooling:** Includes `.editorconfig`, `.vscode/`, and `docs/` for multi-language maintenance.
+* **Repository scope:** Tracks upstream `github/copilot-sdk` (distinct from `microsoft/copilot-sdk`) under `MIT`.
+* **Sharbh integration posture:** Treats the SDK as `Interop` while keeping native `ACP v2`, `MCP`, and `llguidance` contracts inside `#![deny(unsafe_code)]` Rust crates.
 
 ```mermaid
 flowchart LR

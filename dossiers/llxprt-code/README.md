@@ -36,11 +36,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-provider terminal coding CLI:** Connects Anthropic, Gemini, OpenAI/Codex, Kimi, Synthetic, Chutes, GLM 5.2, MiniMax M3, Qwen 3 Coder Next, and local LM Studio/`llama.cpp`.
-* **Multi-account OAuth failover:** Configures multiple OAuth accounts that fail over automatically when rate limits hit.
-* **Load balancer profiles:** Distributes requests across providers or accounts with automatic failover.
-* **Per-subagent model overrides:** Allows spawning subagents configured with distinct models, providers, or settings.
-* **Zero telemetry by default:** Ships local-first privacy posture with offline local model support and Zed integration.
+* **Multi-provider terminal coding CLI:** Connects Anthropic, Gemini, OpenAI/Codex, Kimi, Synthetic, Chutes, GLM 5.2, MiniMax M3, Qwen 3 Coder Next, and local LM Studio or `llama.cpp`.
+* **Multi-account OAuth failover:** Configures multiple OAuth accounts (`/auth gemini|anthropic|codex enable`) that fail over when rate limits hit.
+* **Load balancer profiles:** Distributes requests across providers or accounts with automatic failover and `/provider <name>` or `/model <name>` commands.
+* **Per-subagent model overrides:** Spawns subagents configured with distinct `--model`, `--provider`, or key settings.
+* **Zero telemetry by default:** Ships local-first privacy posture with offline local model support and Zed integration (`vybestack.dev/llxprt-code.html`).
+* **Key file and CLI flags:** Accepts `--keyfile` (for example, `--keyfile ~/.synthetic_key`) and interactive `/key <key>` commands inside `llxprt`.
+* **Install channels:** Installs via `brew install llxprt-code` (`vybestack/homebrew-tap`), `npm install -g @vybestack/llxprt-code`, or `npx`.
+* **Repository layout and configs:** Ships `Makefile`, `Dockerfile`, `ROADMAP.md`, `bun.lock`, `bunfig.toml`, and `.llxprt/` in `vybestack/llxprt-code`.
+* **Quality and CI configs:** Includes `.allstar/`, `.coderabbit.yaml`, `.lycheeignore`, and `.yamllint` through `v0.12.0-nightly` (`Apache-2.0`).
+* **Sharbh parity boundary:** Targets `.srx/config.toml`, `srx-router`, `srxd`, and `srx-audit.db` under `Cedar`, `Landlock`, `Seatbelt`, and `ACP` (`ADR-0007`).
 
 ```mermaid
 flowchart LR

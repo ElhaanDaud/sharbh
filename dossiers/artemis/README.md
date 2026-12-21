@@ -35,10 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Hybrid Python supervisor + Rust subagent split:** Uses Python (`supervisor/`, `uv.lock`) for high-level security task orchestration while spawning compiled Rust `codex-rs` subagent binaries for tool execution.
-* **YAML scenario definitions:** Drives repeatable test and CTF evaluations via declarative config files under `configs/` (such as `configs/tests/ctf_easy.yaml`).
-* **Model decoupling between tiers:** Separates supervisor model routing (`OPENROUTER_API_KEY` / `OPENAI_API_KEY`) from spawned subagent model selection (`SUBAGENT_MODEL`).
-* **Containerized lab execution:** Packages both the Python supervisor and compiled `codex-rs` binary inside Docker for isolated red-team experiments.
+* **Hybrid Python supervisor and Rust subagent split:** Uses Python (`supervisor/`, `uv.lock`) for security task orchestration and spawns compiled Rust `codex-rs` subagent binaries for tool runs.
+* **YAML scenario definitions:** Drives repeatable test and CTF evaluations via config files under `configs/` (such as `configs/tests/ctf_easy.yaml`).
+* **Model decoupling between tiers:** Separates supervisor model selection (`OPENROUTER_API_KEY` or `OPENAI_API_KEY`) from spawned subagent model selection (`SUBAGENT_MODEL`).
+* **Containerized lab execution:** Packages the Python supervisor and compiled `codex-rs` binary inside Docker for isolated red-team tests.
+* **Python environment manifest:** Declares dependencies in `pyproject.toml`, locks versions in `uv.lock`, and uses `.venv` for local runs.
+* **Rust subagent build manifest:** Builds `codex-rs` from `codex-rs/Cargo.toml` with system dependency `libssl-dev`.
+* **CLI scenario flag:** Passes `--config-file configs/tests/ctf_easy.yaml` to run a declarative evaluation case.
+* **Environment template:** Copies `.env.example` to `.env` to hold provider credentials and `anthropic/claude-sonnet-4` defaults.
+* **Docker helper script:** Ships `Dockerfile` and `run_docker.sh` to build and launch the isolated lab container.
+* **Permissive attribution:** Publishes `Stanford-Trinity/ARTEMIS` under `Apache-2.0` (`LICENSE`) with third-party attributions in `NOTICE`.
 
 ```mermaid
 flowchart LR

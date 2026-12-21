@@ -36,10 +36,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Schema-first structured extraction:** Lets developers define target output shapes as Pydantic v2 models instead of writing raw JSON Schema and manual parser glue.
-* **Automatic validation retries:** Parses tool/JSON responses, validates types and constraints, and retries with structured error feedback on mismatch.
+* **Schema-first structured extraction:** Defines target output shapes as Pydantic v2 `BaseModel` classes instead of raw JSON Schema and manual parser glue.
+* **Automatic validation retries:** Parses tool or JSON responses, validates types and constraints, and retries with structured error feedback on mismatch.
 * **Streaming iterable records:** Streams validated lists of structured records incrementally as tokens arrive.
-* **Why Sharbh supersedes it:** Pure-Rust `srx-llm` enforces schemas during token generation via `llguidance` grammar-constrained decoding and Rust types rather than post-hoc Python retries.
+* **Why Sharbh supersedes it:** Pure-Rust `srx-llm` enforces schemas during token generation via `llguidance` grammar-constrained decoding, `serde`, and `schemars`.
+* **Primary Python API:** Uses `from_provider` (`instructor.from_provider(...)`) and `client.chat.completions.create(response_model=...)` with `response_model`.
+* **Install and layout:** Installs via `pip install instructor` (`v1.18.0`) with source under `instructor/`, `examples/`, `benchmarks/`, `docs/`, and `scripts/`.
+* **Build and lint tooling:** Configures repository checks with `pyproject.toml`, `.ruff.toml`, `.grit/`, `ellipsis.yaml`, and `mkdocs.yml`.
+* **Repository provenance:** Tracks `567-labs/instructor` (formerly `jxnl/instructor`) and documentation at `python.useinstructor.com` under `MIT`.
+* **Peer ecosystem context:** Compares alongside Python structured-output peers `Outlines` and `PydanticAI` with `OPENAI_API_KEY` defaults (`openai/gpt-6-luna`).
+* **Sharbh security boundary:** Replaces post-hoc retries inside `srxd`, `srx-agent`, and `srx-audit.db` under `Cedar` (`ADR-0006`, `ADR-0007`).
 
 ```mermaid
 flowchart LR

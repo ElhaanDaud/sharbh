@@ -36,10 +36,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Whole-program synthesis from specs:** Coined *"Human-centric & Coherent Whole Program Synthesis"* using a Markdown product spec (`prompt.md`) instead of rigid starters like `create-react-app`.
+* **Whole-program synthesis from specs:** Coined *"Human-centric & Coherent Whole Program Synthesis"* from `prompt.md` instead of rigid starters like `create-react-app`.
 * **Embeddable developer agent library:** Rewrote `smol dev` so host applications import `smol_dev` directly as a Python library.
-* **Tight human-in-the-loop debug cycle:** Engineer writes `prompt.md`, runs `main.py`, tests output manually, pastes errors back into `prompt.md`, or invokes `debugger.py`.
-* **Clean exit handoff:** Designed so engineers stop running the agent and take over the generated codebase directly once scaffolding finishes.
+* **Tight human-in-the-loop debug cycle:** Engineer writes `prompt.md`, runs `main.py`, inspects output, edits `prompt.md`, or runs `debugger.py`.
+* **Clean exit handoff:** Lets engineers stop the agent and take over the generated codebase once scaffolding completes.
+* **Explicit CLI flags:** Invokes `main.py` with `--prompt prompt.md`, `--debug True`, and `--model=gpt-3.5-turbo-0613` (`--model=...`).
+* **Legacy model defaults:** Targets `gpt-3.5-turbo-0613` and `gpt-4-0613` snapshots with credentials loaded from `.example.env` (copied to `.env`).
+* **Environment and task layout:** Ships `Makefile`, `.devcontainer/`, `examples/`, and hosted sandbox link `app.e2b.dev/agent/smol-developer`.
+* **Peer ecosystem context:** Appears alongside `modal-labs/devlooper` as an early spec-to-code prototype.
+* **Static-analysis gap:** Generates code without `LSP`, `SCIP`, or `Tree-sitter` verification gates before writing files.
+* **Sharbh parity boundary:** Replaces ad-hoc synthesis with `ACP v2`, `MCP`, `WASI 0.3`, `Cedar`, `Landlock`, and `Seatbelt` controls under `.srx/`.
 
 ```mermaid
 flowchart LR

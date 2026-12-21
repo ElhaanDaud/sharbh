@@ -35,10 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Objective RAG and LLM evaluation:** Combines LLM-based judge metrics (such as Aspect Critique) with traditional deterministic metrics to replace subjective manual checks.
-* **Synthetic test-data generation:** Builds production-aligned evaluation datasets automatically when teams lack labeled golden sets.
-* **Production feedback loops:** Feeds live application traces back into regression datasets to evaluate prompt and retrieval changes continuously.
-* **Optional external CI `Interop`:** Sharbh runs Ragas only in optional external CI jobs to score embedded SQLite/RAG retrieval without bundling Python into `srx`.
+* **Objective RAG and LLM evaluation:** Combines LLM-based judge metrics (such as Aspect Critique) with deterministic metrics to replace manual checks.
+* **Synthetic test-data generation:** Builds production-aligned evaluation datasets when teams lack labeled golden sets.
+* **Production feedback loops:** Feeds live application traces back into regression datasets to evaluate prompt and retrieval changes.
+* **Optional external CI `Interop`:** Runs Ragas only in optional external CI jobs to score `sqlite-vec` retrieval without bundling Python into `srx`.
+* **CLI quickstart workflow:** Installs via `pip install ragas` (`v0.4.4`) and scaffolds projects via `ragas quickstart rag_eval -o ./my-project`.
+* **Built-in evaluation templates:** Includes `rag_eval`, `agent_evals`, `benchmark_llm`, `prompt_evals`, and `workflow_eval`.
+* **Repository layout:** Stores code under `src/`, tests under `tests/`, samples in `examples/`, docs in `docs/`, and helpers in `scripts/`.
+* **Build and docs configs:** Ships `pyproject.toml`, `Makefile`, `.dockerignore`, `.pre-commit-config.yaml`, `.readthedocs.yml`, `mkdocs.yml`, and `mkdocs-pdf.yml`.
+* **Provenance and agent metadata:** Tracks `vibrantlabsai/ragas` (formerly `explodinggradients/ragas`, `docs.ragas.io`) plus `.claude/`, `.cursor/`, `CLAUDE.md`, and `SECURITY.md`.
+* **Sharbh parity boundary:** Ships under `Apache-2.0` (`Interop` under `ADR-0007`) and connects optionally to `srx-verify`, `srx-audit.db`, and `Lane0`.
 
 ```mermaid
 flowchart LR

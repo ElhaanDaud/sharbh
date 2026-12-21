@@ -36,9 +36,15 @@
 ## Core Concepts and Technical Mechanisms
 
 * **Telemetry stripping:** Advertises complete removal of outbound telemetry from the derived CLI build.
-* **Security-prompt guardrail removal:** Explicitly removes built-in security-prompt guardrails — a major safety regression Sharbh refuses to copy.
+* **Security-prompt guardrail removal:** Removes built-in security-prompt guardrails, a safety regression that Sharbh refuses to copy.
 * **Experimental feature unlocking:** Compiles with all internal experimental feature flags turned on by default.
-* **Five-provider routing:** Supports switching among five providers via environment variables or `/login` without modifying code.
+* **Five-provider routing:** Switches among five providers via environment variables or `/login` with zero code edits.
+* **Shell bootstrap script:** Uses `install.sh` (`curl | bash`) to clone the repo, run Bun, and link the binary into `$PATH`.
+* **TypeScript and Bun layout:** Organizes source under `src/` with `package.json`, `bun.lock`, and `env.d.ts`.
+* **Change and feature logs:** Documents feature deltas and changes in `FEATURES.md` and `changes.md` alongside `AGENTS.md` and `CLAUDE.md`.
+* **Repository rename trail:** Points from `paoloanzn/free-code` to `freecodexyz/free-code` with `VERSION` tracking on `main`.
+* **Missing license boundary:** Declares `LICENSE` as `NONE`, which forces a `Disqualified` verdict under Sharbh clean-room policy (`P-01`, `P-03`).
+* **Sharbh safety posture:** Records all agent actions in `srx-audit.db` under `Cedar`, `Landlock`, and `Seatbelt` controls inside `srx`.
 
 ```mermaid
 flowchart LR

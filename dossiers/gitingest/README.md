@@ -38,8 +38,14 @@
 
 * **Single-text repository digest:** Flattens any Git repository URL or local folder into one LLM-friendly text extract.
 * **Summary statistics:** Computes directory tree layout, extract byte size, and estimated token count alongside file contents.
-* **Dual CLI and library mode:** Works both as a quick shell command and an importable Python 3.8+ library.
-* **Web-first onboarding:** Lowers friction to zero with hosted `gitingest.com` and browser extensions.
+* **Dual CLI and library mode:** Works as the `gitingest` shell command and as an importable Python 3.8+ library.
+* **Web-first onboarding:** Offers hosted `gitingest.com` and URL replacement from `hub` to `ingest` on `github.com`.
+* **Package install and layout:** Installs with `pip install gitingest` and stores code under `src/` and `tests/`.
+* **Python dependency manifests:** Declares packages across `pyproject.toml`, `requirements.txt`, and `requirements-dev.txt`.
+* **Container deployment stack:** Ships `Dockerfile`, `compose.yml`, `.docker/`, and `.env.example` (copied to `.env`) for self-hosting.
+* **Release automation configs:** Uses `release-please-config.json` and `renovate.json` for versioned releases and dependency updates.
+* **Governance and security files:** Maintains `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, and `CHANGELOG.md` under `MIT`.
+* **Repository provenance:** Tracks `coderamp-labs/gitingest` (formerly `cyclotruc/gitingest`) alongside peers `Repomix` and `code2prompt`.
 
 ```mermaid
 flowchart LR

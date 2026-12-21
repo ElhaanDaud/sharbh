@@ -38,8 +38,13 @@
 * **All-in-one Rust LLM CLI:** Combines Shell Assistant, CMD mode, interactive REPL mode, Roles, Sessions, Macros, RAG, AI Tools, and Agents in one static executable.
 * **Multi-provider YAML routing:** Declares heterogeneous LLM backends inside `models.yaml` and `config.example.yaml` with zero code edits.
 * **Composable Roles and Macros:** Packages a prompt and model configuration into reusable Roles and repeatable Macros.
-* **Multi-form input:** Accepts piped stdin, files, and terminal queries seamlessly across CMD and REPL workflows.
+* **Multi-form input:** Accepts piped stdin, files, and terminal queries across CMD and REPL workflows.
 * **Built-in local RAG and Tools:** Pairs document retrieval with external AI tools and agent YAML configs (`config.agent.example.yaml`).
+* **Cross-platform install paths:** Supports `cargo install aichat`, `brew install aichat`, `scoop install aichat`, and `pkg install aichat`.
+* **Task automation layout:** Uses `Argcfile.sh` and helper scripts inside `scripts/` to build and maintain releases.
+* **Dual permissive license:** Ships under `MIT` (`LICENSE-MIT`) or `Apache-2.0` (`LICENSE-APACHE`).
+* **Workspace config baseline:** Uses `Cargo.toml` with zero external runtime daemon requirements in `sigoden/aichat`.
+* **Sharbh parity boundary:** Targets `.srx/config.toml` with `Cedar` policy, `Landlock`, and `Seatbelt` isolation instead of an unguarded shell wrapper.
 
 ```mermaid
 flowchart LR

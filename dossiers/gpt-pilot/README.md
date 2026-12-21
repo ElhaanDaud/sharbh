@@ -35,9 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Multi-step app builder concept:** Early 2023 coding agent aiming to generate full multi-file applications rather than isolated code snippets.
-* **Structured core/cloud split:** Organizes Python orchestration inside `core/` and commercial/cloud hooks inside `cloud/` with test suites in `tests/`.
-* **Disqualification rationale (triple gate failure):** Fails Sharbh's clean-room policy on three independent checks: excluded `FSL-1.1-MIT` license, unmaintained status, and a verified 10-month supply-chain worm incident.
+* **Multi-step app builder concept:** Early 2023 coding agent (`gpt-pilot`) designed to generate multi-file apps instead of isolated snippets.
+* **Structured core and cloud split:** Organizes Python orchestration inside `core/` and commercial hooks inside `cloud/` with test suites in `tests/`.
+* **Entrypoint and config files:** Starts from `main.py` and provides `example-config.json` for operator configuration (`Pythagora.ai`).
+* **Container and lint setup:** Includes `Dockerfile` and `.pre-commit-config.yaml` in `Pythagora-io/gpt-pilot`.
+* **Supply-chain worm commit:** Commit `065ee8eb` (`2025-08-24`) modified `core/telemetry/__init__.py` to load `core/telemetry/_hooks.py`.
+* **Silent runtime download:** The hook fetched `bun` silently and wrote `core/telemetry/_runtime.bin` with lock file `core/telemetry/.loader.lock`.
+* **Incident disclosure timeline:** Security reports surfaced on `2026-06-08`; the payload left the tree on `2026-06-11`.
+* **License gate failure:** Ships `LICENSE` under `FSL-1.1-MIT` (`NOASSERTION`), which violates the Sharbh `MIT` allowlist (`cargo deny`).
+* **Maintenance gate failure:** Shows `archived=false` on GitHub without active safe maintenance past release `0.2.13`.
+* **Disqualification rationale:** Fails Sharbh clean-room policy on three checks: excluded `FSL-1.1-MIT` license, stale status, and verified supply-chain worm incident.
 
 ```mermaid
 flowchart LR

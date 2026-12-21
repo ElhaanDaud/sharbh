@@ -35,10 +35,16 @@
 
 ## Core Concepts and Technical Mechanisms
 
-* **Rebrand from LobeChat to LobeHub:** Evolved from a single-user chat UI into *"Super-Agents on Your Team"* — proactive agents that join existing team chats and take on work autonomously.
+* **Rebrand from LobeChat to LobeHub:** Evolved from `lobe-chat` into *"Super-Agents on Your Team"* — proactive agents that join team chats and execute tasks.
 * **Long-horizon team onboarding model:** Frames agents across lifecycle stages (*Day 1 welcome*, *Week 1 first task*, *Month 1–2 growing*, *Month 3 review*).
-* **Marketplace, Skills, and `MCP`:** Pairs a plugin/agent Marketplace with Skills, `MCP` support, `loop-engineering` topics, and Docker Compose self-hosting.
-* **Disqualification rationale:** Sharbh disqualifies `lobehub` strictly because its v1.0+ *LobeHub Community License* is a custom all-rights-reserved license outside Sharbh's permissive allowlist.
+* **Marketplace, Skills, and `MCP`:** Pairs a plugin and agent Marketplace with Skills, `MCP` support, `loop-engineering` topics, and Docker Compose self-hosting.
+* **Disqualification rationale:** Sharbh disqualifies `lobehub` because `LICENSE` uses the `LobeHub Community License` (`NOASSERTION`) outside Sharbh's permissive allowlist.
+* **Repository rename trail:** Points from `lobehub/lobe-chat` to `lobehub/lobehub` (`lobehub.com`, `lobebase.com`) through release `v2.3.11`.
+* **Environment and build configs:** Includes `.env.example`, `.env.example.development`, `.env.desktop`, `.bunfig.toml`, `.npmrc`, and `.nvmrc`.
+* **Automation and release files:** Ships `.githooks/`, `.i18nrc.js`, `.releaserc.cjs`, and `.cursorindexingignore` at the repository root.
+* **Multi-agent editor directories:** Contains `.agents/`, `.claude/`, `.codex/`, `.conductor/`, `.cursor/`, and `.gemini/` metadata.
+* **Peer comparison context:** Tracked alongside `LibreChat` inside `dossiers/` with `ADR-0005` and `ADR-0007` boundary references.
+* **Sharbh replacement architecture:** Uses `srx-collab`, `srx-router`, `srxd`, `srx-audit.db`, `LSP`, `SCIP`, `WASI 0.3`, `Cedar`, `Landlock`, and `Seatbelt`.
 
 ```mermaid
 flowchart LR
