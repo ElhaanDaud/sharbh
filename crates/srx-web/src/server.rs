@@ -1,5 +1,8 @@
 //! Pure-Rust HTTP/1.1 loopback server implementing `specs/surfaces.md` §6.8 (`VER-SURF-67`).
 
+use crate::daemon::{
+    DaemonSnapshot, decide_daemon_approval, query_daemon_snapshot, update_daemon_run,
+};
 use crate::error::WebError;
 use crate::security::{
     WebAuthState, WebSecurityConfig, WebSessionSummary, document_headers, is_loopback_bind,
@@ -19,8 +22,8 @@ use serde_json::json;
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
 use srx_proto::{
-    ActionRisk, AgentMode, AutonomyMode, EgressTier, PairingTicket, PeerRole, SandboxTier,
-    SessionId, SurfaceKind, TrustRank,
+    ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, PairingTicket, PeerRole,
+    RunUpdateReq, SandboxTier, SessionId, SurfaceKind, TrustRank,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -486,6 +489,10 @@ fn record_audit(
     }
 }
 
+fn load_daemon(cfg: &WebSecurityConfig) -> DaemonSnapshot {
+    query_daemon_snapshot(cfg.state_dir.as_deref())
+}
+
 fn render_tv_resp(
     cfg: &WebSecurityConfig,
     auth: &Mutex<WebAuthState>,
@@ -493,11 +500,13 @@ fn render_tv_resp(
 ) -> HttpResponse {
     let label = workspace_label(cfg);
     let plan_board = load_plan(cfg);
+    let daemon = load_daemon(cfg);
     let view = TvWallboardView {
         egress: cfg.egress,
         workspace_label: &label,
         active_sessions: active_count(auth, now_ns),
         plan_board: &plan_board,
+        daemon: &daemon,
         disconnected_secs: 0,
     };
     HttpResponse::html(200, render_tv_wallboard(&view))
@@ -524,6 +533,7 @@ fn render_ws_html(
 ) -> HttpResponse {
     let label = workspace_label(cfg);
     let plan_board = load_plan(cfg);
+    let daemon = load_daemon(cfg);
     let audit_events = auth.lock().map(|a| a.recent_audit(16)).unwrap_or_default();
     let view = WorkspaceView {
         egress: cfg.egress,
@@ -539,6 +549,7 @@ fn render_ws_html(
         search_scope_dir,
         search_hits,
         plan_board: &plan_board,
+        daemon: &daemon,
         audit_events: &audit_events,
         probe_form,
         decision,
@@ -676,6 +687,7 @@ fn dispatch(
                 "egress": format!("{:?}", cfg.egress),
                 "pinned_relays": cfg.relay_urls.len(),
                 "workspace_attached": cfg.workspace_dir.is_some(),
+                "daemon_bridged": cfg.state_dir.is_some(),
                 "cookies": 0,
                 "web_storage": 0,
             }),
@@ -985,6 +997,193 @@ fn dispatch(
                 None,
                 None,
                 notice,
+            )
+        }
+        ("POST", "/workspace/daemon/approval") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_approval",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can decide approvals.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let approval_id = form
+                .get("approval_id")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let allow = form.get("allow").map(String::as_str) == Some("1");
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => {
+                    let req_body = ApprovalDecideReq {
+                        approval_id: approval_id.clone(),
+                        allow,
+                        actor: "web-operator".to_owned(),
+                        note: None,
+                    };
+                    match decide_daemon_approval(sd, &req_body) {
+                        Ok(rec) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "daemon_approval",
+                                &session.role,
+                                &format!("{} ({})", rec.id, rec.status),
+                                "OK",
+                            );
+                            (
+                                "alert-ok",
+                                format!("Approval {} updated to {}.", rec.id, rec.status),
+                            )
+                        }
+                        Err(e) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "daemon_approval",
+                                &session.role,
+                                &approval_id,
+                                "DENY",
+                            );
+                            ("alert-bad", e.to_string())
+                        }
+                    }
+                }
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/run") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "daemon_run", &session.role, "form", "DENY");
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can update runs.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let run_id = form
+                .get("run_id")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let status = form
+                .get("status")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => {
+                    let req_body = RunUpdateReq {
+                        run_id: run_id.clone(),
+                        status: status.clone(),
+                    };
+                    match update_daemon_run(sd, &req_body) {
+                        Ok(rec) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "daemon_run",
+                                &session.role,
+                                &format!("{} -> {}", rec.id, rec.status),
+                                "OK",
+                            );
+                            (
+                                "alert-ok",
+                                format!("Run {} updated to {}.", rec.id, rec.status),
+                            )
+                        }
+                        Err(e) => {
+                            record_audit(
+                                auth,
+                                now_ns,
+                                "daemon_run",
+                                &session.role,
+                                &run_id,
+                                "DENY",
+                            );
+                            ("alert-bad", e.to_string())
+                        }
+                    }
+                }
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
             )
         }
         ("POST", "/workspace/policy") => {
@@ -1431,6 +1630,132 @@ fn dispatch(
             }
             let events = auth.lock().map(|a| a.recent_audit(32)).unwrap_or_default();
             HttpResponse::json(200, json!({ "events": events }))
+        }
+        ("GET", "/api/v1/daemon/snapshot") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            HttpResponse::json(200, json!(load_daemon(cfg)))
+        }
+        ("POST", "/api/v1/daemon/approval") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_approval",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can decide approvals.".to_owned(),
+                ));
+            }
+            let parsed: Result<ApprovalDecideReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid approval JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                decide_daemon_approval(sd, &req_body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_approval",
+                        &session.role,
+                        &format!("{} ({})", rec.id, rec.status),
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_approval",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/run") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "daemon_run", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can update runs.".to_owned(),
+                ));
+            }
+            let parsed: Result<RunUpdateReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid run update JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                update_daemon_run(sd, &req_body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_run",
+                        &session.role,
+                        &format!("{} -> {}", rec.id, rec.status),
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "daemon_run", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
         }
         ("GET", "/api/v1/workspace/plan") => {
             let Some(token) = bearer_token(&req.headers) else {

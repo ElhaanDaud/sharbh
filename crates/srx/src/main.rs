@@ -362,6 +362,8 @@ enum WebAction {
         root: Option<PathBuf>,
         #[arg(long)]
         workspace: Option<PathBuf>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
         #[arg(long = "relay-url")]
         relay_urls: Vec<String>,
         #[arg(long, default_value = "AirgapLocal")]
@@ -855,6 +857,7 @@ fn cmd_web(action: WebAction) -> Result<(), String> {
             bind,
             root,
             workspace,
+            state_dir,
             relay_urls,
             egress,
             allow_remote,
@@ -865,10 +868,15 @@ fn cmd_web(action: WebAction) -> Result<(), String> {
                 .as_ref()
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| "none".to_owned());
+            let daemon_label = state_dir
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "standalone".to_owned());
             let cfg = srx_web::WebSecurityConfig {
                 bind: bind.clone(),
                 root_dir: root,
                 workspace_dir,
+                state_dir,
                 relay_urls,
                 egress: egress_tier,
                 allow_remote,
@@ -877,7 +885,7 @@ fn cmd_web(action: WebAction) -> Result<(), String> {
             let server = srx_web::WebServer::bind(cfg).map_err(|e| e.to_string())?;
             let addr = server.local_addr();
             println!(
-                "srx-web listening on http://{addr}/ (COOP/COEP, Document CSP connect-src 'self', egress={egress_tier:?}, workspace={ws_label})"
+                "srx-web listening on http://{addr}/ (COOP/COEP, Document CSP connect-src 'self', egress={egress_tier:?}, workspace={ws_label}, daemon={daemon_label})"
             );
             server.serve_forever().map_err(|e| e.to_string())
         }

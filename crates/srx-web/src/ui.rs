@@ -3,6 +3,7 @@
 //! Ships `0 B` JavaScript, zero inline `style=""` attributes, zero cookies, auto dark/light mode,
 //! and all 10 symmetric Sharbh Trinity families + High Contrast sourced directly from `srx-icons`.
 
+use crate::daemon::DaemonSnapshot;
 use crate::highlight::highlight_line;
 use crate::security::{WebAuditEvent, WebSessionSummary};
 use crate::workspace::{
@@ -108,6 +109,7 @@ pub struct WorkspaceView<'a> {
     pub search_scope_dir: bool,
     pub search_hits: &'a [WorkspaceSearchHit],
     pub plan_board: &'a WorkspacePlanBoard,
+    pub daemon: &'a DaemonSnapshot,
     pub audit_events: &'a [WebAuditEvent],
     pub probe_form: &'a PolicyProbeInput,
     pub decision: Option<(&'a str, &'a PolicyDecision)>,
@@ -121,6 +123,7 @@ pub struct TvWallboardView<'a> {
     pub workspace_label: &'a str,
     pub active_sessions: usize,
     pub plan_board: &'a WorkspacePlanBoard,
+    pub daemon: &'a DaemonSnapshot,
     pub disconnected_secs: u64,
 }
 
@@ -1057,6 +1060,104 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         html_escape(diff_default_b),
     );
 
+    let is_operator = view.session.role == "Operator";
+    let daemon_badge = if view.daemon.connected {
+        "<span class=\"badge badge-ok\">srxd Connected</span>"
+    } else {
+        "<span class=\"badge badge-warn\">Standalone</span>"
+    };
+    let mut approval_rows = String::new();
+    for ap in &view.daemon.approvals {
+        let controls = if is_operator && ap.status == "pending" {
+            format!(
+                "<div class=\"pills\">\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/approval\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"approval_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"allow\" value=\"1\">\
+<button class=\"btn btn-primary\" type=\"submit\">Approve</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/approval\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"approval_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"allow\" value=\"0\">\
+<button class=\"btn btn-danger\" type=\"submit\">Deny</button></form>\
+</div>",
+                html_escape(&ap.id),
+                html_escape(&ap.id),
+            )
+        } else {
+            format!("<span class=\"badge\">{}</span>", html_escape(&ap.status))
+        };
+        approval_rows.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{} · {}</span><span class=\"plan-title\">{}</span></span>{controls}</div>",
+            html_escape(&ap.id),
+            html_escape(&ap.scope),
+            html_escape(&ap.title),
+        ));
+    }
+    if approval_rows.is_empty() {
+        approval_rows.push_str("<p class=\"badge\">No approvals queued.</p>");
+    }
+    let mut run_rows = String::new();
+    for run in &view.daemon.runs {
+        let controls = if is_operator && run.status == "active" {
+            format!(
+                "<div class=\"pills\">\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/run\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"run_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"status\" value=\"stopped\">\
+<button class=\"btn\" type=\"submit\">Stop</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/run\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"run_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"status\" value=\"completed\">\
+<button class=\"btn btn-primary\" type=\"submit\">Complete</button></form>\
+</div>",
+                html_escape(&run.id),
+                html_escape(&run.id),
+            )
+        } else {
+            format!("<span class=\"badge\">{}</span>", html_escape(&run.status))
+        };
+        run_rows.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{}</span></span>{controls}</div>",
+            html_escape(&run.id),
+            html_escape(&run.name),
+        ));
+    }
+    if run_rows.is_empty() {
+        run_rows.push_str("<p class=\"badge\">No orchestration runs active.</p>");
+    }
+    let mut wt_rows = String::new();
+    for wt in &view.daemon.worktrees {
+        wt_rows.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{}</span></span><span class=\"badge\">{}</span></div>",
+            html_escape(&wt.slug),
+            html_escape(&wt.branch),
+            html_escape(wt.card_state.as_str()),
+        ));
+    }
+    if wt_rows.is_empty() {
+        wt_rows.push_str("<p class=\"badge\">No worktrees registered.</p>");
+    }
+    let daemon_card = format!(
+        "<div class=\"card card-spacer\">\
+<h2>Live <code>srxd</code> Control Plane {daemon_badge}</h2>\
+<p>{}</p>\
+<div class=\"grid grid-2\">\n\
+<div><h3>Approvals</h3><div class=\"audit-list\">{approval_rows}</div></div>\n\
+<div><h3>Runs</h3><div class=\"audit-list\">{run_rows}</div></div>\n\
+</div>\n\
+<div class=\"card-spacer\"><h3>Worktrees</h3><div class=\"audit-list\">{wt_rows}</div></div>\
+</div>\n",
+        html_escape(&view.daemon.status_message),
+    );
+
     let body = format!(
         "<section class=\"hero\">\
 <div class=\"pills\">\
@@ -1094,6 +1195,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div class=\"card card-hi\">{code_panel}</div>\n\
 </div>\n\
 {plan_html}\
+{daemon_card}\
 {diff_card}\
 <div class=\"card card-spacer\">\
 <h2>Live Audit &amp; Telemetry Ledger <span class=\"badge\">{} event(s)</span></h2>\
@@ -1237,6 +1339,17 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
         task_rows.push_str("<div class=\"tv-card-row\">No tasks indexed.</div>");
     }
 
+    let active_runs = view
+        .daemon
+        .runs
+        .iter()
+        .filter(|r| r.status == "active")
+        .count();
+    let daemon_tv_badge = if view.daemon.connected {
+        "<span class=\"badge badge-ok\">srxd LIVE</span>"
+    } else {
+        "<span class=\"badge badge-warn\">srxd Standalone</span>"
+    };
     let egress_label = format!("{:?}", view.egress);
     let fams = family_radios();
     format!(
@@ -1257,7 +1370,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <main class=\"tv-shell\">\n\
 <header class=\"tv-header\">\n\
 <div>\n\
-<div class=\"pills\"><span class=\"badge {badge_cls}\">{}</span><span class=\"badge\">Overscan: {}%</span><span class=\"badge badge-info\">{}</span></div>\n\
+<div class=\"pills\"><span class=\"badge {badge_cls}\">{}</span>{daemon_tv_badge}<span class=\"badge\">Overscan: {}%</span><span class=\"badge badge-info\">{}</span></div>\n\
 <h1 class=\"tv-title\">{}</h1>\n\
 </div>\n\
 <div class=\"pills\"><a class=\"btn\" href=\"/\">Standard Pairing</a></div>\n\
@@ -1267,6 +1380,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Tasks</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{done_count}</div><div class=\"tv-label\">Done</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{open_count}</div><div class=\"tv-label\">Open</div></div>\n\
+<div class=\"tv-kpi\"><div class=\"tv-stat\">{active_runs}</div><div class=\"tv-label\">Active Runs</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Active Sessions</div></div>\n\
 </section>\n\
 <section class=\"tv-grid\">\n\

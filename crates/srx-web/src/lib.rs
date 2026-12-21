@@ -3,12 +3,17 @@
 
 //! Origin-isolated pure-Rust web workspace shell and loopback HTTP server (`app.sharbh.dev`).
 
+pub mod daemon;
 pub mod error;
 pub mod highlight;
 pub mod security;
 pub mod server;
 pub mod ui;
 pub mod workspace;
+
+pub use daemon::{
+    DaemonSnapshot, decide_daemon_approval, query_daemon_snapshot, update_daemon_run,
+};
 
 pub use error::WebError;
 pub use highlight::highlight_line;

@@ -95,6 +95,7 @@ fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
         bind: "127.0.0.1:0".to_owned(),
         root_dir: None,
         workspace_dir: None,
+        state_dir: None,
         relay_urls: vec!["https://relay.sharbh.dev".to_owned()],
         egress: EgressTier::InternetRelay,
         allow_remote: false,
@@ -154,6 +155,7 @@ fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
         bind: "127.0.0.1:0".to_owned(),
         root_dir: None,
         workspace_dir: None,
+        state_dir: None,
         relay_urls: vec!["https://relay.sharbh.dev".to_owned()],
         egress: EgressTier::AirgapLocal,
         allow_remote: false,
@@ -171,6 +173,7 @@ fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
             bind: "127.0.0.1:0".to_owned(),
             root_dir: None,
             workspace_dir: None,
+            state_dir: None,
             relay_urls: vec![bad.to_owned()],
             egress: EgressTier::InternetRelay,
             allow_remote: false,
@@ -187,6 +190,7 @@ fn ver_surf_67_document_vs_worker_csp_and_isolation_headers() {
         bind: "0.0.0.0:8443".to_owned(),
         root_dir: None,
         workspace_dir: None,
+        state_dir: None,
         relay_urls: Vec::new(),
         egress: EgressTier::AirgapLocal,
         allow_remote: false,
@@ -1447,4 +1451,341 @@ fn ver_surf_67_hardening_highlight_workspace_audit_and_remote_tv() {
     }
 
     let _ = fs::remove_dir_all(&ws);
+}
+
+#[test]
+fn ver_surf_67_daemon_bridge_rbac_and_live_unix_ipc() {
+    // 1. Standalone mode (state_dir: None): 401 unauth, 200 connected: false when paired.
+    let standalone = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let saddr = standalone.local_addr();
+    let h = spawn_one_shot(std::sync::Arc::clone(&standalone));
+    let unauth = send_http(saddr, "GET", "/api/v1/daemon/snapshot", &[], "");
+    let _ = h.join();
+    assert_eq!(unauth.status, 401);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&standalone));
+    let minted = send_http(saddr, "POST", "/api/v1/pair/mint", &[], "");
+    let _ = h.join();
+    let mv: Value = serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("{e}"));
+    let claim_body = serde_json::json!({ "ticket": mv["ticket"] }).to_string();
+    let h = spawn_one_shot(std::sync::Arc::clone(&standalone));
+    let claimed = send_http(
+        saddr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &claim_body,
+    );
+    let _ = h.join();
+    let cv: Value = serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("{e}"));
+    let tok = cv["session_token"].as_str().unwrap_or("").to_owned();
+    let bearer = format!("Bearer {tok}");
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&standalone));
+    let snap = send_http(
+        saddr,
+        "GET",
+        "/api/v1/daemon/snapshot",
+        &[("Authorization", &bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(snap.status, 200);
+    assert!(snap.body.contains("\"connected\":false"));
+
+    #[cfg(unix)]
+    {
+        use srx_proto::{
+            CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PING, CMD_RUN_LIST, CMD_RUN_UPDATE,
+            CMD_WORKTREE_LIST, FrameFlags, KIND_SERVER_HELLO, PendingApprovalRecord, ProtoVersion,
+            RpcEnvelope, RunRecord, SocketPlane, StreamSeqTracker, WorktreeCardState,
+            WorktreeRecord, read_wire_frame, write_wire_frame,
+        };
+        use std::os::unix::net::UnixListener;
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let state_dir = std::env::temp_dir().join(format!("srx-web-ipc-{nanos}"));
+        fs::create_dir_all(&state_dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        let sock_path = state_dir.join("client.sock");
+        let listener = UnixListener::bind(&sock_path).unwrap_or_else(|e| panic!("bind uds: {e}"));
+
+        let mock_thread = std::thread::spawn(move || {
+            let wt = WorktreeRecord {
+                id: "wt-1".to_owned(),
+                slug: "demo-wt".to_owned(),
+                branch: "feat/demo".to_owned(),
+                path: "/tmp/demo-wt".to_owned(),
+                base_ref: "main".to_owned(),
+                card_state: WorktreeCardState::InProgress,
+                created_ns: 1,
+                updated_ns: 1,
+            };
+            let mut run = RunRecord {
+                id: "run-1".to_owned(),
+                name: "Nightly Swarm".to_owned(),
+                worktree_id: Some("wt-1".to_owned()),
+                max_depth: 2,
+                status: "active".to_owned(),
+                created_ns: 1,
+            };
+            let mut approval = PendingApprovalRecord {
+                id: "ap-1".to_owned(),
+                session_id: None,
+                title: "Approve push".to_owned(),
+                scope: "git:push".to_owned(),
+                status: "pending".to_owned(),
+                created_ns: 1,
+                decided_ns: None,
+            };
+
+            for _ in 0..4 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut rx = StreamSeqTracker::new();
+                let Ok((_hdr, _hello)) = read_wire_frame(&mut stream, true, &mut rx) else {
+                    continue;
+                };
+                let mut hello_bytes = Vec::with_capacity(36);
+                hello_bytes.extend_from_slice(&[1, 0]);
+                hello_bytes.extend_from_slice(&[7u8; 32]);
+                hello_bytes.extend_from_slice(&[0, 0]);
+                let sh = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: KIND_SERVER_HELLO,
+                    body_bytes: hello_bytes,
+                    ext_bytes: Vec::new(),
+                };
+                let _ = write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Client,
+                    FrameFlags::empty(),
+                    0,
+                    &sh,
+                    true,
+                );
+                let Ok((_rhdr, _ready)) = read_wire_frame(&mut stream, true, &mut rx) else {
+                    continue;
+                };
+                let mut tx_seq = 1u64;
+                while let Ok((_chdr, env)) = read_wire_frame(&mut stream, false, &mut rx) {
+                    let resp_bytes = match env.kind {
+                        CMD_PING => b"{\"ok\":true}".to_vec(),
+                        CMD_WORKTREE_LIST => {
+                            serde_json::to_vec(&vec![wt.clone()]).unwrap_or_default()
+                        }
+                        CMD_RUN_LIST => serde_json::to_vec(&vec![run.clone()]).unwrap_or_default(),
+                        CMD_APPROVAL_LIST => {
+                            serde_json::to_vec(&vec![approval.clone()]).unwrap_or_default()
+                        }
+                        CMD_APPROVAL_DECIDE => {
+                            let val: Value = serde_json::from_slice(&env.body_bytes)
+                                .unwrap_or_else(|_| Value::Null);
+                            let allow = val["allow"].as_bool().unwrap_or(false);
+                            approval.status = if allow { "approved" } else { "denied" }.to_owned();
+                            approval.decided_ns = Some(2);
+                            serde_json::to_vec(&approval).unwrap_or_default()
+                        }
+                        CMD_RUN_UPDATE => {
+                            let val: Value = serde_json::from_slice(&env.body_bytes)
+                                .unwrap_or_else(|_| Value::Null);
+                            if let Some(st) = val["status"].as_str() {
+                                run.status = st.to_owned();
+                            }
+                            serde_json::to_vec(&run).unwrap_or_default()
+                        }
+                        _ => b"{}".to_vec(),
+                    };
+                    let resp = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: env.kind,
+                        body_bytes: resp_bytes,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::empty(),
+                        tx_seq,
+                        &resp,
+                        false,
+                    )
+                    .is_err()
+                    {
+                        break;
+                    }
+                    tx_seq = tx_seq.saturating_add(1);
+                }
+            }
+        });
+
+        let server = std::sync::Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                state_dir: Some(state_dir.clone()),
+                ..WebSecurityConfig::default()
+            })
+            .unwrap_or_else(|e| panic!("bind failed: {e}")),
+        );
+        let addr = server.local_addr();
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let minted = send_http(addr, "POST", "/api/v1/pair/mint", &[], "");
+        let _ = h.join();
+        let mv: Value = serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("{e}"));
+        let claim_body = serde_json::json!({ "ticket": mv["ticket"] }).to_string();
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let claimed = send_http(
+            addr,
+            "POST",
+            "/api/v1/pair/claim",
+            &[("Content-Type", "application/json")],
+            &claim_body,
+        );
+        let _ = h.join();
+        let cv: Value = serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("{e}"));
+        let op_tok = cv["session_token"].as_str().unwrap_or("").to_owned();
+        let op_bearer = format!("Bearer {op_tok}");
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let inv = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/invite",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"role":"Observer","ttl_secs":60}"#,
+        );
+        let _ = h.join();
+        let iv: Value = serde_json::from_str(&inv.body).unwrap_or_else(|e| panic!("{e}"));
+        let handoff = iv["handoff_path"].as_str().unwrap_or("").to_owned();
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let obs_page = send_http(addr, "POST", &handoff, &[], "");
+        let _ = h.join();
+        let marker = "name=\"session_token\" value=\"";
+        let start = obs_page
+            .body
+            .find(marker)
+            .map(|i| i + marker.len())
+            .unwrap_or_else(|| panic!("missing observer token"));
+        let end = obs_page.body[start..]
+            .find('"')
+            .map(|i| start + i)
+            .unwrap_or(start);
+        let obs_bearer = format!("Bearer {}", &obs_page.body[start..end]);
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let live_snap = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/snapshot",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(live_snap.status, 200);
+        assert!(live_snap.body.contains("\"connected\":true"));
+        assert!(live_snap.body.contains("demo-wt"));
+        assert!(live_snap.body.contains("Nightly Swarm"));
+        assert!(live_snap.body.contains("Approve push"));
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let obs_ap = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/approval",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"approval_id":"ap-1","allow":true,"actor":"obs","note":null}"#,
+        );
+        let _ = h.join();
+        assert_eq!(obs_ap.status, 403);
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let obs_run = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/run",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"run_id":"run-1","status":"stopped"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(obs_run.status, 403);
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let bad_run = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/run",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"run_id":"run-1","status":"nuke"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(bad_run.status, 400);
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let ok_ap = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/approval",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"approval_id":"ap-1","allow":true,"actor":"op","note":null}"#,
+        );
+        let _ = h.join();
+        assert_eq!(ok_ap.status, 200);
+        assert!(ok_ap.body.contains("\"status\":\"approved\""));
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let ok_run = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/run",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"run_id":"run-1","status":"stopped"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(ok_run.status, 200);
+        assert!(ok_run.body.contains("\"status\":\"stopped\""));
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let audit = send_http(
+            addr,
+            "GET",
+            "/api/v1/workspace/audit",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(audit.status, 200);
+        assert!(audit.body.contains("daemon_approval"));
+        assert!(audit.body.contains("daemon_run"));
+
+        let _ = mock_thread.join();
+        let _ = fs::remove_dir_all(&state_dir);
+    }
 }
