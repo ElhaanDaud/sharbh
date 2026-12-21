@@ -1,7 +1,7 @@
 //! Security policy, CSP split, `PairingTicket` auth, SAS codes, and `ZeroizeOnDrop` sessions.
 
 use crate::error::WebError;
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_kit::WebGpuFailoverState;
@@ -505,7 +505,7 @@ impl WebAuthState {
             .map_err(|_| WebError::PairingTicketRejected("Invalid host public key.".to_owned()))?;
         let sig = Signature::from_bytes(&ticket.host_sig);
         let msg = pairing_ticket_signing_bytes(ticket);
-        pk.verify(&msg, &sig)
+        pk.verify_strict(&msg, &sig)
             .map_err(|_| WebError::PairingTicketRejected("Invalid host signature.".to_owned()))?;
 
         self.used_nonces.retain(|_, exp| *exp > now_ns);

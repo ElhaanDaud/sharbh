@@ -568,6 +568,24 @@ fn dispatch(
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/") => {
             if req.query.get("mode").map(String::as_str) == Some("tv") {
+                if !loopback || !peer_loopback {
+                    let authed = bearer_token(&req.headers)
+                        .and_then(|tok| {
+                            auth.lock()
+                                .ok()
+                                .and_then(|mut a| a.get_session(tok, now_ns))
+                        })
+                        .is_some();
+                    if !authed {
+                        return HttpResponse::err_html(
+                            cfg.egress,
+                            &WebError::Unauthorized(
+                                "TV wallboard requires authenticated session on remote bind."
+                                    .to_owned(),
+                            ),
+                        );
+                    }
+                }
                 return render_tv_resp(cfg, auth, now_ns);
             }
             if let Some(root) = &cfg.root_dir
@@ -590,7 +608,27 @@ fn dispatch(
                 render_pairing_page(cfg.egress, loopback, &node_hex, None, cfg.relay_urls.len()),
             )
         }
-        ("GET", "/tv") => render_tv_resp(cfg, auth, now_ns),
+        ("GET", "/tv") => {
+            if !loopback || !peer_loopback {
+                let authed = bearer_token(&req.headers)
+                    .and_then(|tok| {
+                        auth.lock()
+                            .ok()
+                            .and_then(|mut a| a.get_session(tok, now_ns))
+                    })
+                    .is_some();
+                if !authed {
+                    return HttpResponse::err_html(
+                        cfg.egress,
+                        &WebError::Unauthorized(
+                            "TV wallboard requires authenticated session on remote bind."
+                                .to_owned(),
+                        ),
+                    );
+                }
+            }
+            render_tv_resp(cfg, auth, now_ns)
+        }
         ("POST", "/tv") => {
             let tv =
                 TvSanitizedView::new("Sharbh TV", "READ-ONLY", TV_OVERSCAN_PERCENT as u8, 0, None);
@@ -658,7 +696,7 @@ fn dispatch(
                         now_ns,
                         "pair_claim",
                         &session.role,
-                        "/pair/local",
+                        "/pair/claim",
                         "OK",
                     );
                     let entries = load_dir_entries(cfg, "").unwrap_or_default();
@@ -705,7 +743,7 @@ fn dispatch(
                         now_ns,
                         "pair_claim",
                         &session.role,
-                        "/pair/local",
+                        "/pair/claim",
                         "OK",
                     );
                     let entries = load_dir_entries(cfg, "").unwrap_or_default();
@@ -1052,8 +1090,9 @@ fn dispatch(
             let form = parse_form(&req.body);
             let token = form.get("session_token").map(String::as_str).unwrap_or("");
             let node_hex = if let Ok(mut a) = auth.lock() {
-                let _ = a.logout(token);
-                a.record_audit(now_ns, "logout", "Session", "/logout", "OK");
+                if a.logout(token) {
+                    a.record_audit(now_ns, "logout", "Session", "/logout", "OK");
+                }
                 a.host_node_id_hex()
             } else {
                 String::new()
@@ -1158,16 +1197,15 @@ fn dispatch(
                     "Missing Bearer session token.".to_owned(),
                 ));
             };
-            let active = auth
+            let Some(session) = auth
                 .lock()
                 .ok()
                 .and_then(|mut a| a.get_session(token, now_ns))
-                .is_some();
-            if !active {
+            else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
                     "Invalid or revoked session token.".to_owned(),
                 ));
-            }
+            };
             #[derive(Deserialize)]
             struct FileBody {
                 path: String,
@@ -1181,8 +1219,14 @@ fn dispatch(
                     .ok_or_else(|| WebError::Forbidden("No workspace directory set.".to_owned()))?;
                 read_workspace_file(root, &fb.path, cfg.egress)
             }) {
-                Ok(fv) => HttpResponse::json(200, json!(fv)),
-                Err(err) => HttpResponse::err_json(&err),
+                Ok(fv) => {
+                    record_audit(auth, now_ns, "file_read", &session.role, &fv.rel_path, "OK");
+                    HttpResponse::json(200, json!(fv))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "file_read", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
             }
         }
         ("POST", "/api/v1/workspace/search") => {
@@ -1329,16 +1373,15 @@ fn dispatch(
                     "Missing Bearer session token.".to_owned(),
                 ));
             };
-            let active = auth
+            let Some(session) = auth
                 .lock()
                 .ok()
                 .and_then(|mut a| a.get_session(token, now_ns))
-                .is_some();
-            if !active {
+            else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
                     "Invalid or revoked session token.".to_owned(),
                 ));
-            }
+            };
             #[derive(Deserialize)]
             struct ProbeBody {
                 action: String,
@@ -1376,7 +1419,7 @@ fn dispatch(
                         auth,
                         now_ns,
                         "policy_check",
-                        "Session",
+                        &session.role,
                         &format!("{action} on {resource_id}"),
                         verdict,
                     );
@@ -1649,6 +1692,16 @@ fn eval_cedar_probe(
     tainted: bool,
     human_approved: bool,
 ) -> Result<PolicyDecision, WebError> {
+    if action.len() > 256
+        || resource_id.len() > 256
+        || action.chars().any(char::is_control)
+        || resource_id.chars().any(char::is_control)
+    {
+        return Err(WebError::BadRequest(
+            "Policy probe action and resource_id must be <= 256 bytes with no control chars."
+                .to_owned(),
+        ));
+    }
     let engine = CedarPolicyEngine::new([0u8; 32]).map_err(|e| WebError::Policy(e.to_string()))?;
     let resource_type = match action {
         "ForcePush" => "Repo",

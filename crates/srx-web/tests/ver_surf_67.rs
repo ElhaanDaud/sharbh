@@ -1234,3 +1234,141 @@ fn ver_surf_67_tv_wallboard_scoped_search_and_audit_ledger() {
 
     let _ = fs::remove_dir_all(&ws);
 }
+
+#[test]
+fn ver_surf_67_hardening_highlight_workspace_audit_and_remote_tv() {
+    use srx_web::highlight::{MAX_HIGHLIGHT_LINE_BYTES, highlight_line};
+    use srx_web::workspace::{is_sensitive_path, load_plan_board, search_workspace_files_scoped};
+
+    // 1. Highlight UTF-8 escape safety and MAX_HIGHLIGHT_LINE_BYTES fallback.
+    let utf8_out = highlight_line("src/lib.rs", "\"a\\é\" + 1");
+    assert!(utf8_out.contains("tok-str"));
+    let huge = "<".repeat(MAX_HIGHLIGHT_LINE_BYTES + 10);
+    let huge_out = highlight_line("src/lib.rs", &huge);
+    assert!(!huge_out.contains("<span"));
+    assert!(huge_out.contains("&lt;"));
+
+    // 2. Sensitive path expansion blocks .srx and .p8/.jwk.
+    assert!(is_sensitive_path(".srx/state.db"));
+    assert!(is_sensitive_path("keys/dev.p8"));
+    assert!(is_sensitive_path("keys/dev.jwk"));
+
+    // 3. Search hits and plan titles redact secrets.
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let ws = std::env::temp_dir().join(format!("srx-web-hard-{nanos}"));
+    let _ = fs::create_dir_all(ws.join("src"));
+    let _ = fs::create_dir_all(ws.join("plan/tasks"));
+    fs::write(
+        ws.join("src/main.rs"),
+        "let tok = \"ghp_SecretToken123456\";\n",
+    )
+    .unwrap_or_else(|e| panic!("write main.rs: {e}"));
+    fs::write(
+        ws.join("plan/tasks/t-sec.md"),
+        "<!-- srx:plan:meta -->\n```toml\nkey = \"t-sec\"\nkind = \"task\"\ntitle = \"Drop sk-1234567890abcdefghijklmnop\"\nstatus = \"todo\"\npriority = \"p0\"\n```\n",
+    )
+    .unwrap_or_else(|e| panic!("write plan task: {e}"));
+
+    let hits = search_workspace_files_scoped(&ws, "src", "ghp_", EgressTier::AirgapLocal)
+        .unwrap_or_else(|e| panic!("search failed: {e}"));
+    assert_eq!(hits.len(), 1);
+    assert!(!hits[0].line_text.contains("ghp_SecretToken123456"));
+
+    let board = load_plan_board(&ws, EgressTier::AirgapLocal)
+        .unwrap_or_else(|e| panic!("plan board failed: {e}"));
+    assert_eq!(board.tasks.len(), 1);
+    assert!(
+        !board.tasks[0]
+            .title
+            .contains("sk-1234567890abcdefghijklmnop")
+    );
+
+    // 4. Audit anti-flood: unauthenticated POST /logout logs nothing; POST /api/v1/workspace/file logs file_read.
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            workspace_dir: Some(ws.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let minted = send_http(addr, "POST", "/api/v1/pair/mint", &[], "");
+    let _ = h.join();
+    let mv: Value = serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("{e}"));
+    let claim_body = serde_json::json!({ "ticket": mv["ticket"] }).to_string();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let claimed = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &claim_body,
+    );
+    let _ = h.join();
+    let cv: Value = serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("{e}"));
+    let tok = cv["session_token"].as_str().unwrap_or("").to_owned();
+    let bearer = format!("Bearer {tok}");
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let _ = send_http(
+        addr,
+        "POST",
+        "/logout",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        "session_token=bogus-invalid-token",
+    );
+    let _ = h.join();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let fresp = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/file",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"path":"src/main.rs"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(fresp.status, 200);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let audit = send_http(
+        addr,
+        "GET",
+        "/api/v1/workspace/audit",
+        &[("Authorization", &bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(audit.status, 200);
+    assert!(!audit.body.contains("\"logout\""));
+    assert!(audit.body.contains("\"file_read\""));
+
+    // 5. Remote bind requires auth on GET /tv and GET /?mode=tv.
+    let remote_srv = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "0.0.0.0:0".to_owned(),
+            allow_remote: true,
+            workspace_dir: Some(ws.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("remote bind failed: {e}")),
+    );
+    let connect_addr = std::net::SocketAddr::from(([127, 0, 0, 1], remote_srv.local_addr().port()));
+    for path in ["/tv", "/?mode=tv"] {
+        let h = spawn_one_shot(std::sync::Arc::clone(&remote_srv));
+        let unauth_tv = send_http(connect_addr, "GET", path, &[], "");
+        let _ = h.join();
+        assert_eq!(unauth_tv.status, 401, "expected 401 for remote {path}");
+    }
+
+    let _ = fs::remove_dir_all(&ws);
+}

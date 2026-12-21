@@ -2,7 +2,10 @@
 
 use crate::error::WebError;
 use serde::Serialize;
-use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyEngine, PolicyRequest};
+use srx_policy::{
+    CedarPolicyEngine, LinearSecretMatcher, PolicyContext, PolicyEngine, PolicyRequest,
+    SecretMatcher,
+};
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, EgressTier, SandboxTier, SessionId, SurfaceKind, TrustRank,
 };
@@ -19,6 +22,8 @@ const MAX_DIR_SCAN: usize = 2_000;
 pub const MAX_PREVIEW_BYTES: usize = 128 * 1024;
 /// Maximum workspace files scanned per search request.
 pub const MAX_SEARCH_FILES: usize = 500;
+/// Maximum workspace directories visited per search request.
+const MAX_SEARCH_DIRS: usize = 512;
 /// Maximum matching lines returned per search request.
 pub const MAX_SEARCH_MATCHES: usize = 80;
 /// Maximum trimmed search query length in bytes.
@@ -53,6 +58,7 @@ pub fn is_sensitive_path(rel: &str) -> bool {
         if matches!(
             lower.as_str(),
             ".git"
+                | ".srx"
                 | ".env"
                 | ".envrc"
                 | ".ssh"
@@ -65,11 +71,14 @@ pub fn is_sensitive_path(rel: &str) -> bool {
                 | "id_ed25519"
                 | "id_rsa"
                 | "id_ecdsa"
+                | "id_dsa"
                 | "authorized_keys"
                 | "credentials"
         ) || lower.starts_with(".env.")
             || lower.ends_with(".pem")
             || lower.ends_with(".key")
+            || lower.ends_with(".p8")
+            || lower.ends_with(".jwk")
             || lower.ends_with(".p12")
             || lower.ends_with(".pfx")
             || lower.ends_with(".kdbx")
@@ -204,7 +213,7 @@ pub fn list_workspace_dir(
     for item in fs::read_dir(&target)?.take(MAX_DIR_SCAN) {
         let item = item?;
         let name = item.file_name().to_string_lossy().into_owned();
-        if name == ".git" || name == "target" {
+        if name == ".git" || name == ".srx" || name == "target" {
             continue;
         }
         let child_rel = if clean_rel.is_empty() {
@@ -388,15 +397,21 @@ pub fn search_workspace_files_scoped(
         resolved
     };
     let needle_lower = needle.to_ascii_lowercase();
+    let matcher = LinearSecretMatcher::new();
 
     let mut queue = VecDeque::from([(start_dir, clean_scope.to_owned())]);
+    let mut dirs_visited = 0usize;
     let mut scanned = 0usize;
     let mut hits = Vec::new();
 
     while let Some((dir_path, rel_dir)) = queue.pop_front() {
-        if scanned >= MAX_SEARCH_FILES || hits.len() >= MAX_SEARCH_MATCHES {
+        if scanned >= MAX_SEARCH_FILES
+            || dirs_visited >= MAX_SEARCH_DIRS
+            || hits.len() >= MAX_SEARCH_MATCHES
+        {
             break;
         }
+        dirs_visited += 1;
         let Ok(read_dir) = fs::read_dir(&dir_path) else {
             continue;
         };
@@ -435,7 +450,9 @@ pub fn search_workspace_files_scoped(
                 continue;
             }
             if meta.is_dir() {
-                queue.push_back((canon_child, rel_child));
+                if dirs_visited + queue.len() < MAX_SEARCH_DIRS {
+                    queue.push_back((canon_child, rel_child));
+                }
                 continue;
             }
             if !meta.is_file() {
@@ -466,10 +483,11 @@ pub fn search_workspace_files_scoped(
                     break;
                 }
                 if line.to_ascii_lowercase().contains(&needle_lower) {
+                    let (scrubbed, _) = matcher.redact(&truncate_chars(line, 180));
                     file_hits.push(WorkspaceSearchHit {
                         rel_path: rel_child.clone(),
                         line_number: idx + 1,
-                        line_text: truncate_chars(line, 180),
+                        line_text: scrubbed,
                     });
                 }
             }
@@ -542,10 +560,11 @@ fn parse_plan_meta(rel_path: &str, text: &str, default_kind: &str) -> Option<Pla
     if key.is_empty() || title.is_empty() {
         return None;
     }
+    let (redacted_title, _) = LinearSecretMatcher::new().redact(&title);
     Some(PlanItemSummary {
         key,
         kind,
-        title,
+        title: redacted_title,
         status,
         priority,
         epic,
@@ -571,17 +590,25 @@ fn load_plan_dir(canon_root: &Path, subdir: &str, default_kind: &str) -> Vec<Pla
         return Vec::new();
     };
 
-    let mut items = Vec::new();
-    for entry in read_dir.flatten() {
+    let mut candidates: Vec<(String, PathBuf)> = Vec::new();
+    for entry in read_dir.take(MAX_DIR_SCAN).flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         if !name.ends_with(".md") {
             continue;
+        }
+        candidates.push((name, entry.path()));
+    }
+    candidates.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut items = Vec::new();
+    for (name, path) in candidates {
+        if items.len() >= MAX_PLAN_ITEMS {
+            break;
         }
         let rel_path = format!("{subdir}/{name}");
         if is_sensitive_path(&rel_path) {
             continue;
         }
-        let path = entry.path();
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };

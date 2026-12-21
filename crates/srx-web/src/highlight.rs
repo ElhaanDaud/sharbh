@@ -5,6 +5,9 @@
 
 use crate::ui::html_escape;
 
+/// Maximum line length in bytes tokenized by [`highlight_line`]; longer lines fall back to escaped plain text.
+pub const MAX_HIGHLIGHT_LINE_BYTES: usize = 4_096;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Lang {
     Rust,
@@ -142,15 +145,18 @@ fn is_shell_keyword(word: &str) -> bool {
     )
 }
 
-fn consume_quoted(bytes: &[u8], mut i: usize, quote: u8) -> usize {
+fn consume_quoted(line: &str, mut i: usize, quote: u8) -> usize {
+    let bytes = line.as_bytes();
     i += 1;
     while i < bytes.len() {
         let b = bytes[i];
         if b == b'\\' && i + 1 < bytes.len() {
-            i += 2;
+            let ch_len = line[i + 1..].chars().next().map_or(1, char::len_utf8);
+            i += 1 + ch_len;
             continue;
         }
-        i += 1;
+        let ch_len = line[i..].chars().next().map_or(1, char::len_utf8);
+        i += ch_len;
         if b == quote {
             break;
         }
@@ -190,7 +196,7 @@ fn highlight_rust_or_cedar(line: &str, is_cedar: bool) -> String {
             break;
         }
         if b == b'"' {
-            let end = consume_quoted(bytes, i, b'"');
+            let end = consume_quoted(line, i, b'"');
             push_span(&mut out, "tok-str", &line[i..end]);
             i = end;
             continue;
@@ -272,7 +278,7 @@ fn highlight_inline_values(line: &str, start_offset: usize, allow_single_quote: 
             break;
         }
         if b == b'"' || (allow_single_quote && b == b'\'') {
-            let end = consume_quoted(bytes, i, b);
+            let end = consume_quoted(line, i, b);
             push_span(&mut out, "tok-str", &line[i..end]);
             i = end;
             continue;
@@ -372,7 +378,7 @@ fn highlight_json(line: &str) -> String {
     while i < bytes.len() {
         let b = bytes[i];
         if b == b'"' {
-            let end = consume_quoted(bytes, i, b'"');
+            let end = consume_quoted(line, i, b'"');
             let mut look = end;
             while look < bytes.len() && bytes[look].is_ascii_whitespace() {
                 look += 1;
@@ -492,7 +498,7 @@ fn highlight_shell(line: &str) -> String {
             break;
         }
         if b == b'"' || b == b'\'' {
-            let end = consume_quoted(bytes, i, b);
+            let end = consume_quoted(line, i, b);
             push_span(&mut out, "tok-str", &line[i..end]);
             i = end;
             continue;
@@ -531,6 +537,9 @@ fn highlight_shell(line: &str) -> String {
 
 /// Highlights one source line as safe HTML-escaped `<span class="tok-*">` markup.
 pub fn highlight_line(rel_path: &str, line: &str) -> String {
+    if line.len() > MAX_HIGHLIGHT_LINE_BYTES {
+        return html_escape(line);
+    }
     match detect_lang(rel_path) {
         Lang::Rust => highlight_rust_or_cedar(line, false),
         Lang::Cedar => highlight_rust_or_cedar(line, true),
