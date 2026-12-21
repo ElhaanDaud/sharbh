@@ -1144,8 +1144,12 @@ fn work_wave_and_loop_tick_workers_enforce_safe_argv_and_secret_scrubbing() {
 
 #[test]
 fn work_wave_and_loop_tick_hardening_guards() {
-    use srx_agent::{execute_loop_tick_worker, execute_work_wave_worker};
-    use srx_proto::{LoopConfigDto, LoopTickWorkerRequest, WorkTaskSpec, WorkWaveWorkerRequest};
+    #[cfg(unix)]
+    use srx_agent::execute_loop_tick_worker;
+    use srx_agent::execute_work_wave_worker;
+    #[cfg(unix)]
+    use srx_proto::{LoopConfigDto, LoopTickWorkerRequest};
+    use srx_proto::{WorkTaskSpec, WorkWaveWorkerRequest};
 
     let tmp_dir = std::env::temp_dir().join(format!(
         "srx-agent-h-{}",

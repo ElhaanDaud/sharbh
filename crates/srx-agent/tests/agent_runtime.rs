@@ -1205,6 +1205,7 @@ async fn k_inv_12_tool_output_and_event_secret_scrubbing() {
 fn security_dangling_symlink_write_command_runner_and_undo_order() {
     let ws = temp_dir("symlink");
     let outside = temp_dir("outside");
+    #[cfg(unix)]
     let dangling_target = outside.join("pwned.txt");
     if let Err(e) = std::fs::write(ws.join("AGENTS.md"), "policy\n") {
         panic!("write AGENTS.md: {e}");
