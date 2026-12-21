@@ -477,6 +477,82 @@ pub fn evaluate_release_exclusion(manifests: &[(&str, &str)]) -> Result<(), Vec<
     }
 }
 
+/// Rejects security-weakening keys inside an untrusted repository `.srx/config.toml` (`VER-SURF-18`).
+pub fn evaluate_repo_config_overrides(raw: &str) -> Result<(), Vec<String>> {
+    const FORBIDDEN_KEYS: &[&str] = &[
+        "kiosk_read_only",
+        "allowed_hosts",
+        "render_budget_rss_mb",
+        "sandbox_tier",
+        "egress_tier",
+        "auto_approve",
+    ];
+    let mut violations = Vec::new();
+    for raw_line in raw.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with('[') {
+            continue;
+        }
+        let Some((lhs, _)) = line.split_once('=') else {
+            continue;
+        };
+        let key = lhs.trim().trim_matches('"');
+        if FORBIDDEN_KEYS.contains(&key) {
+            let owned = key.to_owned();
+            if !violations.contains(&owned) {
+                violations.push(owned);
+            }
+        }
+    }
+    violations.sort();
+    if violations.is_empty() {
+        Ok(())
+    } else {
+        Err(violations)
+    }
+}
+
+/// Verifies Android NDK ELF `LOAD` alignment (`p_align >= 16384`) and ABI hygiene (`VER-SURF-47`).
+pub fn evaluate_android_ndk_gate(readelf_output: &str, abis: &[&str]) -> Result<(), Vec<String>> {
+    let mut violations = Vec::new();
+    let has_16k = readelf_output.lines().any(|line| {
+        line.contains("LOAD") && (line.contains("0x4000") || line.contains("align 2**14"))
+    });
+    if !has_16k {
+        violations.push("missing 16 KiB ELF LOAD alignment (0x4000 / 2**14)".to_owned());
+    }
+    if !abis.contains(&"arm64-v8a") {
+        violations.push("missing required arm64-v8a ABI".to_owned());
+    }
+    if abis.contains(&"armeabi-v7a") {
+        violations.push("forbidden legacy armeabi-v7a ABI present".to_owned());
+    }
+    if violations.is_empty() {
+        Ok(())
+    } else {
+        Err(violations)
+    }
+}
+
+/// Verifies a font manifest uses `BSD-3-Clause` and fails closed on `OFL` (`VER-SURF-64`).
+pub fn evaluate_font_license_manifest(manifest_toml: &str) -> Result<(), Vec<String>> {
+    let lower = manifest_toml.to_ascii_lowercase();
+    let mut violations = Vec::new();
+    for banned in ["ofl", "open font license", "sil open font"] {
+        if lower.contains(banned) {
+            violations.push(format!("forbidden font license token: {banned}"));
+        }
+    }
+    if !lower.contains("bsd-3-clause") {
+        violations.push("missing required BSD-3-Clause SPDX license".to_owned());
+    }
+    if violations.is_empty() {
+        Ok(())
+    } else {
+        Err(violations)
+    }
+}
+
 /// Combined `DEF-005` verification report recorded with hardware-tier metadata.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Def005GateReport {

@@ -23,6 +23,7 @@ srx-editor = { workspace = true, default-features = false }
 srx-icons = { workspace = true }
 srx-web = { workspace = true }
 srx-mobile = { workspace = true }
+srx-policy = { workspace = true }
 ed25519-dalek = { workspace = true }
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }
