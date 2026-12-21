@@ -217,7 +217,10 @@ fn schema_v2_rejects_per_theme_safety_capsule_and_asymmetry() {
 
     // 1. Per-theme safety_capsule must trigger TOKEN_SAFETY_CAPSULE_DRIFT.
     let mut injected = themes.clone();
-    if let Some((rel, text)) = injected.iter_mut().find(|(r, _)| r.ends_with("sharbh.toml")) {
+    if let Some((rel, text)) = injected
+        .iter_mut()
+        .find(|(r, _)| r.ends_with("sharbh.toml"))
+    {
         let _ = rel;
         text.push_str("\n[themes.sharbh-dark.safety_capsule]\nsafety_locked = false\n");
     }
@@ -225,7 +228,9 @@ fn schema_v2_rejects_per_theme_safety_capsule_and_asymmetry() {
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
-    let errs = parse_brand_tokens(&manifest, &refs).err().unwrap_or_default();
+    let errs = parse_brand_tokens(&manifest, &refs)
+        .err()
+        .unwrap_or_default();
     assert!(
         errs.iter().any(|e| e.code == "TOKEN_SAFETY_CAPSULE_DRIFT"),
         "expected TOKEN_SAFETY_CAPSULE_DRIFT, got {errs:?}"
@@ -237,7 +242,9 @@ fn schema_v2_rejects_per_theme_safety_capsule_and_asymmetry() {
         .iter()
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
-    let errs2 = parse_brand_tokens(&manifest, &refs2).err().unwrap_or_default();
+    let errs2 = parse_brand_tokens(&manifest, &refs2)
+        .err()
+        .unwrap_or_default();
     assert!(
         errs2.iter().any(|e| e.code == "TOKEN_FAMILY_ASYMMETRY"),
         "expected TOKEN_FAMILY_ASYMMETRY, got {errs2:?}"
@@ -277,7 +284,9 @@ fn audits_catch_canvas_collision_camouflage_ansi_collision_and_ink_max_l() {
         .map(|d| d.code)
         .collect();
     assert!(
-        err_codes.contains(&"TOKEN_CANVAS_COLLISION") || err_codes.contains(&"TOKEN_CAMOUFLAGE") || err_codes.contains(&"TOKEN_CONTRAST"),
+        err_codes.contains(&"TOKEN_CANVAS_COLLISION")
+            || err_codes.contains(&"TOKEN_CAMOUFLAGE")
+            || err_codes.contains(&"TOKEN_CONTRAST"),
         "expected audit error codes, got {err_codes:?}"
     );
     assert!(

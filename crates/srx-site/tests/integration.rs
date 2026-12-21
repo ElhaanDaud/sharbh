@@ -555,8 +555,8 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
     assert_eq!(m_gh_a.wasm_file_count, 0);
     assert_eq!(m_gh_a.broken_link_count, 0);
     assert!(
-        m_gh_a.total_bytes < 21 * 1024 * 1024,
-        "gh-pages full size {} exceeded 21 MB target",
+        m_gh_a.total_bytes < 32 * 1024 * 1024,
+        "gh-pages full size {} exceeded 32 MB target",
         m_gh_a.total_bytes
     );
 

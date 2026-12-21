@@ -26,6 +26,9 @@ jobs:
       - name: Validate pure-Rust layout, TOML configs, WiX manifest, SVGs, and hooks
         run: cargo xtask validate
 
+      - name: Check version parity and usable-ADE gate
+        run: cargo xtask version check
+
       - name: Check srx-xtask formatting, clippy, and tests
         run: |
           cargo fmt --manifest-path crates/srx-xtask/Cargo.toml --check

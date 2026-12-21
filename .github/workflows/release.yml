@@ -69,6 +69,7 @@ jobs:
       - name: Validate repository layout and docs
         run: |
           cargo xtask validate
+          cargo xtask version check
           cargo xtask docs check
 
   build-linux-windows:

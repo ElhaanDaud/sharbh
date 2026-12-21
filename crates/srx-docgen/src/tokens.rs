@@ -808,7 +808,11 @@ fn parse_key_and_val<'a>(
     };
     let key = k.trim();
     if key.contains('.') {
-        return Err(perr(file, line_no, format!("dotted key `{key}` is forbidden")));
+        return Err(perr(
+            file,
+            line_no,
+            format!("dotted key `{key}` is forbidden"),
+        ));
     }
     if !is_valid_key(key) {
         return Err(perr(file, line_no, format!("invalid key `{key}`")));
@@ -1315,11 +1319,7 @@ fn resolve_color_ref(
         }
         return Err(perr(file, line, format!("unknown anchor alias `{raw}`")));
     }
-    Err(perr(
-        file,
-        line,
-        format!("unknown alias prefix in `{raw}`"),
-    ))
+    Err(perr(file, line, format!("unknown alias prefix in `{raw}`")))
 }
 
 fn validate_manifest_section_names(file: &str, tables: &RawTables, errors: &mut Vec<TokenError>) {
@@ -1369,14 +1369,18 @@ fn validate_manifest_section_names(file: &str, tables: &RawTables, errors: &mut 
     }
 }
 
+struct ColorLookup<'a> {
+    anchors_oklch: &'a BTreeMap<String, ([f64; 3], usize)>,
+    anchors_hex: &'a BTreeMap<String, (Rgb8, usize)>,
+    ramps: &'a BTreeMap<String, BTreeMap<String, ([f64; 3], usize)>>,
+}
+
 fn resolve_color_map(
     file: &str,
     tables: &RawTables,
     section: &str,
     keys: &[&str],
-    anchors_oklch: &BTreeMap<String, ([f64; 3], usize)>,
-    anchors_hex: &BTreeMap<String, (Rgb8, usize)>,
-    ramps: &BTreeMap<String, BTreeMap<String, ([f64; 3], usize)>>,
+    lookup: &ColorLookup<'_>,
     errors: &mut Vec<TokenError>,
 ) -> BTreeMap<String, ResolvedColor> {
     let mut out = BTreeMap::new();
@@ -1386,8 +1390,15 @@ fn resolve_color_map(
     for k in keys {
         if let Some((raw, l)) = get_str(file, section, tbl, k, errors) {
             let mut visited = HashSet::new();
-            match resolve_color_ref(file, &raw, l, anchors_oklch, anchors_hex, ramps, &mut visited)
-            {
+            match resolve_color_ref(
+                file,
+                &raw,
+                l,
+                lookup.anchors_oklch,
+                lookup.anchors_hex,
+                lookup.ramps,
+                &mut visited,
+            ) {
                 Ok(rc) => {
                     out.insert((*k).to_owned(), rc);
                 }
@@ -1490,11 +1501,7 @@ pub fn parse_brand_tokens(
     }
     for req in HC_BASELINES {
         if !hc_baselines.iter().any(|s| s == req) {
-            errors.push(perr(
-                mfile,
-                1,
-                format!("meta.hc_baselines missing `{req}`"),
-            ));
+            errors.push(perr(mfile, 1, format!("meta.hc_baselines missing `{req}`")));
         }
     }
 
@@ -1730,9 +1737,11 @@ pub fn parse_brand_tokens(
             &tables,
             &sec,
             SAFETY_COLOR_KEYS,
-            &anchors_oklch,
-            &anchors_hex,
-            &ramps,
+            &ColorLookup {
+                anchors_oklch: &anchors_oklch,
+                anchors_hex: &anchors_hex,
+                ramps: &ramps,
+            },
             &mut errors,
         );
         safety_capsules.insert(
@@ -1750,7 +1759,13 @@ pub fn parse_brand_tokens(
     // [defaults.*]
     let mut default_ansi_roles = BTreeMap::new();
     if let Some(tbl) = require_table(mfile, &tables, "defaults.ansi_roles", &mut errors) {
-        check_allowed_keys(mfile, "defaults.ansi_roles", tbl, ANSI_ROLE_KEYS, &mut errors);
+        check_allowed_keys(
+            mfile,
+            "defaults.ansi_roles",
+            tbl,
+            ANSI_ROLE_KEYS,
+            &mut errors,
+        );
         for k in ANSI_ROLE_KEYS {
             if let Some(v) = get_int(mfile, "defaults.ansi_roles", tbl, k, &mut errors) {
                 if !(-1..=15).contains(&v) {
@@ -2032,7 +2047,11 @@ pub fn parse_brand_tokens(
 
         for slug in file_theme_slugs {
             if themes.contains_key(&slug) {
-                errors.push(perr(tfile, 1, format!("duplicate theme definition `{slug}`")));
+                errors.push(perr(
+                    tfile,
+                    1,
+                    format!("duplicate theme definition `{slug}`"),
+                ));
                 continue;
             }
             let base_sec = format!("themes.{slug}");
@@ -2109,9 +2128,11 @@ pub fn parse_brand_tokens(
                 &ttables,
                 &chrome_sec,
                 CHROME_COLOR_KEYS,
-                &anchors_oklch,
-                &anchors_hex,
-                &ramps,
+                &ColorLookup {
+                    anchors_oklch: &anchors_oklch,
+                    anchors_hex: &anchors_hex,
+                    ramps: &ramps,
+                },
                 &mut errors,
             );
             let mut chrome_alpha = BTreeMap::new();
@@ -2152,9 +2173,11 @@ pub fn parse_brand_tokens(
                 &ttables,
                 &diff_sec,
                 DIFF_COLOR_KEYS,
-                &anchors_oklch,
-                &anchors_hex,
-                &ramps,
+                &ColorLookup {
+                    anchors_oklch: &anchors_oklch,
+                    anchors_hex: &anchors_hex,
+                    ramps: &ramps,
+                },
                 &mut errors,
             );
             let mut diff_alpha = BTreeMap::new();
@@ -2177,9 +2200,11 @@ pub fn parse_brand_tokens(
                 &ttables,
                 &ansi_sec,
                 ANSI_COLOR_KEYS,
-                &anchors_oklch,
-                &anchors_hex,
-                &ramps,
+                &ColorLookup {
+                    anchors_oklch: &anchors_oklch,
+                    anchors_hex: &anchors_hex,
+                    ramps: &ramps,
+                },
                 &mut errors,
             );
             let mut ansi_roles = default_ansi_roles.clone();
@@ -2189,7 +2214,11 @@ pub fn parse_brand_tokens(
                         && let Some(v) = get_int(tfile, &ansi_sec, tbl, k, &mut errors)
                     {
                         if !(-1..=15).contains(&v) {
-                            errors.push(perr(tfile, 1, format!("{ansi_sec}.{k} must be in -1..=15")));
+                            errors.push(perr(
+                                tfile,
+                                1,
+                                format!("{ansi_sec}.{k} must be in -1..=15"),
+                            ));
                         }
                         ansi_roles.insert((*k).to_owned(), v);
                     }
@@ -2205,9 +2234,11 @@ pub fn parse_brand_tokens(
                 &ttables,
                 &syntax_sec,
                 SYNTAX_KEYS,
-                &anchors_oklch,
-                &anchors_hex,
-                &ramps,
+                &ColorLookup {
+                    anchors_oklch: &anchors_oklch,
+                    anchors_hex: &anchors_hex,
+                    ramps: &ramps,
+                },
                 &mut errors,
             );
 
@@ -2301,7 +2332,10 @@ pub fn parse_brand_tokens(
             mfile,
             1,
             "TOKEN_FAMILY_ASYMMETRY",
-            format!("expected exactly {THEME_COUNT} themes, got {}", themes.len()),
+            format!(
+                "expected exactly {THEME_COUNT} themes, got {}",
+                themes.len()
+            ),
         ));
     }
 
@@ -3372,12 +3406,8 @@ impl BrandTokens {
         let mut out = svg_text.to_owned();
         let mut changed = false;
         let def_fam = self.families.get(&self.default_family);
-        let dark_slug = def_fam
-            .map(|f| f.dark.as_str())
-            .unwrap_or("sharbh-dark");
-        let light_slug = def_fam
-            .map(|f| f.light.as_str())
-            .unwrap_or("sharbh-light");
+        let dark_slug = def_fam.map(|f| f.dark.as_str()).unwrap_or("sharbh-dark");
+        let light_slug = def_fam.map(|f| f.light.as_str()).unwrap_or("sharbh-light");
         for (marker, theme_slug) in [
             ("svg_palette_dark", dark_slug),
             ("svg_palette_light", light_slug),
@@ -3425,7 +3455,9 @@ impl BrandTokens {
 
     pub fn render_tokens_rs(&self) -> String {
         let mut out = String::with_capacity(64 * 1024);
-        out.push_str("// GENERATED FROM brand/tokens.toml + brand/themes/*.toml — DO NOT EDIT BY HAND.\n");
+        out.push_str(
+            "// GENERATED FROM brand/tokens.toml + brand/themes/*.toml — DO NOT EDIT BY HAND.\n",
+        );
         out.push_str("// Zero-relocation .rodata tables, no_std-friendly Rust library.\n\n");
         let _ = writeln!(
             out,
@@ -4412,7 +4444,9 @@ pub struct ThemeResolver;
         };
 
         // 1. SAFETY_CAPSULES: [SafetyCapsuleSet; 4]
-        out.push_str("/// Four hoisted sealed Safety Capsule sets (dark, light, hc-dark, hc-light).\n");
+        out.push_str(
+            "/// Four hoisted sealed Safety Capsule sets (dark, light, hc-dark, hc-light).\n",
+        );
         out.push_str("pub static SAFETY_CAPSULES: [SafetyCapsuleSet; SAFETY_CAPSULE_COUNT] = [\n");
         for variant in SAFETY_CAPSULE_VARIANTS {
             let Some(cap) = self.safety_capsules.get(*variant) else {
@@ -4454,11 +4488,7 @@ pub struct ThemeResolver;
                         "        cedar_non_reversible: {},",
                         fmt_rgb(s_get("cedar_non_reversible"))
                     );
-                    let _ = writeln!(
-                        out,
-                        "        cedar_deny: {},",
-                        fmt_rgb(s_get("cedar_deny"))
-                    );
+                    let _ = writeln!(out, "        cedar_deny: {},", fmt_rgb(s_get("cedar_deny")));
                     let _ = writeln!(
                         out,
                         "        cedar_allow: {},",
@@ -4623,7 +4653,11 @@ pub struct ThemeResolver;
                     "        conflict_bg: {},",
                     fmt_rgba(d_get("conflict_bg"), da_get("conflict_bg_alpha"))
                 );
-                let _ = writeln!(out, "        conflict_fg: {},", fmt_rgb(d_get("conflict_fg")));
+                let _ = writeln!(
+                    out,
+                    "        conflict_fg: {},",
+                    fmt_rgb(d_get("conflict_fg"))
+                );
                 let _ = writeln!(
                     out,
                     "        conflict_word_bg: {},",
