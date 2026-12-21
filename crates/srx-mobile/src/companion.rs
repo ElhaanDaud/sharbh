@@ -13,17 +13,67 @@ use zeroize::Zeroize;
 
 /// Hard upper bound for queued offline drafts per session.
 pub const MAX_OFFLINE_DRAFTS: usize = 1_024;
+/// Maximum seen push-box IDs retained for replay defense inside [`PushBoxDecryptor`].
+pub const MAX_SEEN_PUSH_BOXES: usize = 4_096;
+/// Maximum retained confirmed terminal echo bytes inside [`PredictiveTerminalState`].
+pub const MAX_PREDICTIVE_CONFIRMED_BYTES: usize = 64 * 1024;
+/// Maximum buffered speculative terminal echo bytes inside [`PredictiveTerminalState`].
+pub const MAX_PREDICTIVE_SPECULATIVE_BYTES: usize = 4 * 1024;
+/// Maximum queued stylus strokes inside [`StylusQueue`].
+pub const MAX_STYLUS_STROKES: usize = 4_096;
+/// Maximum sample points accepted in one [`StylusStroke`].
+pub const MAX_STYLUS_POINTS_PER_STROKE: usize = 4_096;
 
 /// Decrypts `<= 2,600 B` E2E push boxes and tracks signed `Clear` dismissals (`VER-SURF-56`).
 #[derive(Debug, Default)]
 pub struct PushBoxDecryptor {
     dismissed_boxes: BTreeSet<[u8; 16]>,
+    seen_boxes: BTreeSet<[u8; 16]>,
+    seen_order: VecDeque<[u8; 16]>,
 }
 
 impl PushBoxDecryptor {
     /// Creates a push-box decryptor.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn record_seen(&mut self, box_id: [u8; 16]) {
+        if self.seen_boxes.contains(&box_id) {
+            return;
+        }
+        if self.seen_boxes.len() >= MAX_SEEN_PUSH_BOXES
+            && let Some(oldest) = self.seen_order.pop_front()
+        {
+            self.seen_boxes.remove(&oldest);
+        }
+        self.seen_boxes.insert(box_id);
+        self.seen_order.push_back(box_id);
+    }
+
+    /// Verifies sender/device binding, TTL, replay uniqueness, and signature before decrypting.
+    pub fn decrypt_verified(
+        &mut self,
+        push_box: &EncryptedPushBox,
+        aead_key: &[u8; 32],
+        expected_sender_node_id: &[u8; 32],
+        expected_device_id: [u8; 16],
+        now_ns: i64,
+    ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
+        if &push_box.sender_node_id != expected_sender_node_id
+            || push_box.device_id != expected_device_id
+        {
+            return Err(MobileError::InvalidSignature);
+        }
+        if push_box.expires_ns <= now_ns {
+            return Err(MobileError::PairingExpired);
+        }
+        if self.seen_boxes.contains(&push_box.box_id) {
+            return Err(MobileError::NonceReplayed);
+        }
+        let out = self.decrypt(push_box, aead_key)?;
+        self.record_seen(push_box.box_id);
+        Ok(out)
     }
 
     /// Verifies signature and decrypts one [`EncryptedPushBox`] (`ChaCha20-Poly1305`).
@@ -117,15 +167,30 @@ pub struct PredictiveTerminalState {
 }
 
 impl PredictiveTerminalState {
-    /// Appends local speculative echo bytes.
+    /// Appends local speculative echo bytes up to [`MAX_PREDICTIVE_SPECULATIVE_BYTES`].
     pub fn push_speculative(&mut self, text: &str) {
-        self.speculative.push_str(text);
+        let remaining = MAX_PREDICTIVE_SPECULATIVE_BYTES.saturating_sub(self.speculative.len());
+        if remaining == 0 {
+            return;
+        }
+        let mut end = remaining.min(text.len());
+        while end > 0 && !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.speculative.push_str(&text[..end]);
     }
 
-    /// Reconciles daemon echo bytes, reverting speculative text on mismatch.
+    /// Reconciles daemon echo bytes, reverting speculative text on mismatch and bounding history.
     pub fn reconcile_daemon_echo(&mut self, daemon_text: &str) -> bool {
         let matched = self.speculative == daemon_text;
         self.confirmed.push_str(daemon_text);
+        if self.confirmed.len() > MAX_PREDICTIVE_CONFIRMED_BYTES {
+            let mut cut = self.confirmed.len() - MAX_PREDICTIVE_CONFIRMED_BYTES;
+            while cut < self.confirmed.len() && !self.confirmed.is_char_boundary(cut) {
+                cut += 1;
+            }
+            self.confirmed.drain(..cut);
+        }
         self.speculative.clear();
         matched
     }
@@ -224,13 +289,47 @@ impl StylusQueue {
         Self::default()
     }
 
-    /// Buffers one stroke losslessly without duplicating `stroke_id`.
+    /// Buffers one stroke losslessly without duplicating `stroke_id` or exceeding [`MAX_STYLUS_STROKES`].
     pub fn push(&mut self, stroke: StylusStroke) -> bool {
+        if self.strokes.len() >= MAX_STYLUS_STROKES {
+            return false;
+        }
         if !self.seen_ids.insert(stroke.stroke_id) {
             return false;
         }
         self.strokes.push(stroke);
         true
+    }
+
+    /// Validates stroke metadata, point bounds, finite coordinates, and queue cap before buffering.
+    pub fn push_validated(&mut self, stroke: StylusStroke) -> Result<bool, MobileError> {
+        if stroke.doc_ref.trim().is_empty() || stroke.doc_ref.chars().any(char::is_control) {
+            return Err(MobileError::Codec(
+                "stylus doc_ref must be non-empty and free of control characters".to_owned(),
+            ));
+        }
+        if stroke.points.len() > MAX_STYLUS_POINTS_PER_STROKE {
+            return Err(MobileError::Codec(format!(
+                "stylus stroke point count {} exceeds {MAX_STYLUS_POINTS_PER_STROKE}",
+                stroke.points.len()
+            )));
+        }
+        for pt in &stroke.points {
+            if !pt.x_px.is_finite()
+                || !pt.y_px.is_finite()
+                || !pt.pressure.is_finite()
+                || !pt.tilt_x_deg.is_finite()
+                || !pt.tilt_y_deg.is_finite()
+            {
+                return Err(MobileError::Codec(
+                    "stylus point contains non-finite coordinate".to_owned(),
+                ));
+            }
+        }
+        if self.strokes.len() >= MAX_STYLUS_STROKES {
+            return Err(MobileError::Codec("stylus queue full".to_owned()));
+        }
+        Ok(self.push(stroke))
     }
 
     /// Drains all buffered strokes for handoff sync.

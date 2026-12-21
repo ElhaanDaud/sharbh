@@ -2,15 +2,17 @@
 
 use crate::{
     ApprovalDecision, ApprovalReceipt, BiometricAssertion, HardwareSig, MobileApprovalCard,
-    MobileError, PairingTicket, ProtoVersion,
+    MobileError, PairingTicket, ProtoVersion, SurfaceKind,
 };
 use ed25519_dalek::{Signature as EdSignature, Verifier as _, VerifyingKey as EdVerifyingKey};
 use ring::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 
 /// Maximum QR pairing ticket lifetime (`120 s`, `INV-SURF-07`).
 pub const MAX_PAIRING_TTL_NS: i64 = 120 * 1_000_000_000;
+/// Maximum tracked single-use pairing nonces and approval receipts inside [`PairingGuard`].
+pub const MAX_TRACKED_NONCES: usize = 8_192;
 
 /// Canonical signing payload for a [`PairingTicket`] (shared with `srx-relay`).
 pub fn pairing_ticket_signing_bytes(ticket: &PairingTicket) -> Vec<u8> {
@@ -89,10 +91,26 @@ pub fn approval_receipt_digest(receipt: &ApprovalReceipt) -> [u8; 32] {
     out
 }
 
-/// Enforces `<= 120 s` QR pairing TTL, single-use nonces, and immediate device revocation.
+/// Canonical digest signed by `BiometricAssertion` (`SHA-256("srx.assert.v1" || fields)`).
+pub fn biometric_assertion_digest(assertion: &BiometricAssertion) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.assert.v1");
+    hasher.update(assertion.device_id);
+    hasher.update(assertion.action_digest);
+    hasher.update(assertion.expires_ns.to_le_bytes());
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+/// Enforces `<= 120 s` QR pairing TTL, bounded single-use nonces/receipts, and immediate device revocation.
 #[derive(Debug, Default)]
 pub struct PairingGuard {
     used_nonces: BTreeSet<[u8; 32]>,
+    nonce_order: VecDeque<[u8; 32]>,
+    used_receipts: BTreeSet<([u8; 16], [u8; 32])>,
+    receipt_order: VecDeque<([u8; 16], [u8; 32])>,
     revoked_devices: BTreeSet<[u8; 16]>,
 }
 
@@ -100,6 +118,40 @@ impl PairingGuard {
     /// Creates an empty pairing guard.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    fn record_nonce(&mut self, nonce: [u8; 32]) -> bool {
+        if self.used_nonces.contains(&nonce) {
+            return false;
+        }
+        if self.used_nonces.len() >= MAX_TRACKED_NONCES
+            && let Some(oldest) = self.nonce_order.pop_front()
+        {
+            self.used_nonces.remove(&oldest);
+        }
+        self.used_nonces.insert(nonce);
+        self.nonce_order.push_back(nonce);
+        true
+    }
+
+    /// Marks `(receipt_id, challenge_nonce)` as consumed, rejecting replays fail-closed.
+    pub fn check_and_mark_receipt(
+        &mut self,
+        receipt_id: [u8; 16],
+        challenge_nonce: [u8; 32],
+    ) -> Result<(), MobileError> {
+        let key = (receipt_id, challenge_nonce);
+        if self.used_receipts.contains(&key) {
+            return Err(MobileError::NonceReplayed);
+        }
+        if self.used_receipts.len() >= MAX_TRACKED_NONCES
+            && let Some(oldest) = self.receipt_order.pop_front()
+        {
+            self.used_receipts.remove(&oldest);
+        }
+        self.used_receipts.insert(key);
+        self.receipt_order.push_back(key);
+        Ok(())
     }
 
     /// Validates a QR [`PairingTicket`] signature, TTL (`<= 120 s`), and single-use nonce.
@@ -119,7 +171,7 @@ impl PairingGuard {
         let msg = pairing_ticket_signing_bytes(ticket);
         pk.verify(&msg, &sig)
             .map_err(|_| MobileError::InvalidSignature)?;
-        if !self.used_nonces.insert(ticket.nonce) {
+        if !self.record_nonce(ticket.nonce) {
             return Err(MobileError::NonceReplayed);
         }
         Ok(())
@@ -222,6 +274,105 @@ impl ApprovalVerifier {
                     .map_err(|_| MobileError::InvalidSignature)
             }
         }
+    }
+
+    /// Cryptographically verifies a [`BiometricAssertion`] bound to `expected_action_digest`.
+    pub fn verify_biometric_assertion(
+        pairing: &PairingGuard,
+        assertion: &BiometricAssertion,
+        expected_action_digest: [u8; 32],
+        device_pubkey: &[u8],
+        now_ns: i64,
+    ) -> Result<(), MobileError> {
+        if pairing.is_revoked(&assertion.device_id) {
+            return Err(MobileError::DeviceRevoked);
+        }
+        if assertion.expires_ns <= now_ns {
+            return Err(MobileError::PairingExpired);
+        }
+        if assertion.action_digest != expected_action_digest || device_pubkey.is_empty() {
+            return Err(MobileError::InvalidSignature);
+        }
+        let digest = biometric_assertion_digest(assertion);
+        match &assertion.signature {
+            HardwareSig::EcdsaP256Der(der) => {
+                let key = UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, device_pubkey);
+                key.verify(&digest, der)
+                    .map_err(|_| MobileError::InvalidSignature)
+            }
+            HardwareSig::Ed25519(sig_bytes) => {
+                let pk_bytes: [u8; 32] = device_pubkey
+                    .try_into()
+                    .map_err(|_| MobileError::InvalidSignature)?;
+                let pk = EdVerifyingKey::from_bytes(&pk_bytes)
+                    .map_err(|_| MobileError::InvalidSignature)?;
+                let sig = EdSignature::from_bytes(sig_bytes);
+                pk.verify(&digest, &sig)
+                    .map_err(|_| MobileError::InvalidSignature)
+            }
+        }
+    }
+
+    /// Authorizes an action with cryptographic biometric verification for non-reversible requests.
+    #[allow(clippy::too_many_arguments)]
+    pub fn authorize_action_verified(
+        pairing: &PairingGuard,
+        card: &MobileApprovalCard,
+        expected_action_digest: [u8; 32],
+        assertion: Option<&BiometricAssertion>,
+        device_pubkey: Option<&[u8]>,
+        online_live_nonce: bool,
+        from_tv_remote: bool,
+        now_ns: i64,
+    ) -> Result<(), MobileError> {
+        Self::validate_card(card)?;
+        if !card.reversible {
+            if from_tv_remote {
+                return Err(MobileError::TvRemoteConfirmRejected);
+            }
+            if !online_live_nonce {
+                return Err(MobileError::OfflineApprovalRequiresLiveNonce);
+            }
+            let proof = assertion.ok_or(MobileError::BiometricRequired)?;
+            let pubkey = device_pubkey.ok_or(MobileError::InvalidSignature)?;
+            Self::verify_biometric_assertion(
+                pairing,
+                proof,
+                expected_action_digest,
+                pubkey,
+                now_ns,
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Verifies a hardware-backed [`ApprovalReceipt`] once and records it against replay.
+    pub fn verify_receipt_once(
+        pairing: &mut PairingGuard,
+        receipt: &ApprovalReceipt,
+        device_pubkey: &[u8],
+        now_ns: i64,
+    ) -> Result<(), MobileError> {
+        Self::verify_receipt(pairing, receipt, device_pubkey, now_ns)?;
+        pairing.check_and_mark_receipt(receipt.receipt_id, receipt.challenge_nonce)
+    }
+
+    /// Guards mobile/TV plan dispatch (`VER-SURF-61`, `INV-SURF-10`).
+    pub fn guard_plan_dispatch(
+        online: bool,
+        surface: SurfaceKind,
+        biometric_verified: bool,
+    ) -> Result<(), MobileError> {
+        if surface == SurfaceKind::TvKiosk {
+            return Err(MobileError::TvRemoteConfirmRejected);
+        }
+        if !online {
+            return Err(MobileError::OfflineApprovalRequiresLiveNonce);
+        }
+        if !biometric_verified {
+            return Err(MobileError::BiometricRequired);
+        }
+        Ok(())
     }
 
     /// Negotiates protocol version using the remote `N-4` compatibility rule (`VER-SURF-48`).

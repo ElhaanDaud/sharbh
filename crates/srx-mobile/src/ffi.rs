@@ -18,6 +18,8 @@ pub const SRX_MOBILE_ERR_INTERNAL: i32 = -4;
 pub const SRX_MOBILE_ERR_PANIC: i32 = -5;
 /// Hard ceiling on inbound C-ABI `postcard` frame sizes (`1 MiB`).
 pub const MAX_FFI_FRAME_BYTES: usize = 1_048_576;
+/// Hard ceiling on concurrently live C-ABI mobile sessions.
+pub const MAX_MOBILE_SESSIONS: usize = 256;
 const MAX_PENDING_EVENTS: usize = 1_024;
 
 fn push_event_bounded(events: &mut VecDeque<MobileEvent>, ev: MobileEvent) {
@@ -96,10 +98,13 @@ pub extern "C" fn srx_abi_version() -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn srx_mobile_create() -> u64 {
     catch_unwind(AssertUnwindSafe(|| {
-        let handle = next_handle();
         let Ok(mut map) = registry().lock() else {
             return 0;
         };
+        if map.len() >= MAX_MOBILE_SESSIONS {
+            return 0;
+        }
+        let handle = next_handle();
         map.insert(handle, MobileSession::new());
         handle
     }))
