@@ -92,6 +92,14 @@ impl QuantizedModel {
     }
 }
 
+/// Detected instruct chat template style inferred from the embedded GGUF vocabulary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ChatTemplateStyle {
+    ChatMl,
+    Llama3,
+    Raw,
+}
+
 /// Resident quantized GGUF model paired with its embedded tokenizer and `llguidance` factory.
 pub struct LoadedGgufModel {
     pub arch: String,
@@ -102,6 +110,8 @@ pub struct LoadedGgufModel {
     eos_token: u32,
     stop_tokens: Vec<u32>,
     bos_token: Option<u32>,
+    chat_template: ChatTemplateStyle,
+    has_think_tags: bool,
     pub vocab_size: usize,
     pub weight_bytes: u64,
 }
@@ -196,6 +206,7 @@ impl LoadedGgufModel {
             .unwrap_or(0);
         let eos_token = raw_eos.min(vocab_u32.saturating_sub(1));
         let (stop_tokens, tok_end_of_turn) = collect_stop_tokens(&tokenizer, eos_token, vocab_u32);
+        let (chat_template, has_think_tags) = detect_chat_template(&tokenizer, vocab_u32);
         let bos_token = ct
             .metadata
             .get("tokenizer.ggml.bos_token_id")
@@ -258,6 +269,8 @@ impl LoadedGgufModel {
             eos_token,
             stop_tokens,
             bos_token,
+            chat_template,
+            has_think_tags,
             vocab_size,
             weight_bytes,
         })
@@ -290,9 +303,16 @@ impl LoadedGgufModel {
                 detail: format!("prompt exceeds {MAX_RAW_PROMPT_BYTES} byte cap"),
             });
         }
+        let formatted = format_instruct_prompt(
+            self.chat_template,
+            self.has_think_tags,
+            req.intent,
+            &req.grammar,
+            req.prompt.as_str(),
+        );
         let encoding = self
             .tokenizer
-            .encode(req.prompt.as_str(), true)
+            .encode(formatted.as_ref(), true)
             .map_err(|e| LlmError::TransportFailed {
                 detail: format!("tokenize prompt: {e}"),
             })?;
@@ -523,6 +543,60 @@ fn collect_stop_tokens(
     (stops, eot)
 }
 
+/// Detects `ChatML`, `Llama-3`, or raw prompt style from embedded tokenizer special tokens.
+fn detect_chat_template(tokenizer: &Tokenizer, vocab_u32: u32) -> (ChatTemplateStyle, bool) {
+    let has_tok = |t: &str| tokenizer.token_to_id(t).is_some_and(|id| id < vocab_u32);
+    let has_think = has_tok("<think>") && has_tok("</think>");
+    if has_tok("<|im_start|>") && has_tok("<|im_end|>") {
+        (ChatTemplateStyle::ChatMl, has_think)
+    } else if has_tok("<|start_header_id|>")
+        && has_tok("<|end_header_id|>")
+        && has_tok("<|eot_id|>")
+    {
+        (ChatTemplateStyle::Llama3, has_think)
+    } else {
+        (ChatTemplateStyle::Raw, has_think)
+    }
+}
+
+/// Wraps prompts in the detected instruct template while keeping `EditPredict` and pre-wrapped prompts raw.
+fn format_instruct_prompt<'a>(
+    style: ChatTemplateStyle,
+    has_think_tags: bool,
+    intent: ModelIntent,
+    grammar: &GrammarConstraint,
+    prompt: &'a str,
+) -> std::borrow::Cow<'a, str> {
+    if intent == ModelIntent::EditPredict {
+        return std::borrow::Cow::Borrowed(prompt);
+    }
+    match style {
+        ChatTemplateStyle::Raw => std::borrow::Cow::Borrowed(prompt),
+        ChatTemplateStyle::ChatMl => {
+            if prompt.contains("<|im_start|>") {
+                std::borrow::Cow::Borrowed(prompt)
+            } else if has_think_tags && !matches!(grammar, GrammarConstraint::None) {
+                std::borrow::Cow::Owned(format!(
+                    "<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n"
+                ))
+            } else {
+                std::borrow::Cow::Owned(format!(
+                    "<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
+                ))
+            }
+        }
+        ChatTemplateStyle::Llama3 => {
+            if prompt.contains("<|start_header_id|>") {
+                std::borrow::Cow::Borrowed(prompt)
+            } else {
+                std::borrow::Cow::Owned(format!(
+                    "<|start_header_id|>user<|end_header_id|>\n\n{prompt}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+                ))
+            }
+        }
+    }
+}
+
 /// Buffers incomplete multi-byte UTF-8 sequences during incremental byte-level BPE streaming.
 struct IncrementalDecoder {
     ids: Vec<u32>,
@@ -710,7 +784,11 @@ fn pick_argmax_masked(logits: &[f32], allow: impl Fn(u32) -> bool) -> Option<u32
 
 #[cfg(test)]
 mod tests {
-    use super::{IncrementalDecoder, LoadedGgufModel, collect_stop_tokens};
+    use super::{
+        ChatTemplateStyle, IncrementalDecoder, LoadedGgufModel, collect_stop_tokens,
+        detect_chat_template, format_instruct_prompt,
+    };
+    use crate::{GrammarConstraint, ModelIntent};
     use std::path::Path;
     use std::time::{SystemTime, UNIX_EPOCH};
     use tokenizers::Tokenizer;
@@ -779,5 +857,112 @@ mod tests {
         assert_eq!(dec.push_and_take(&tok, &[1], false), "");
         assert_eq!(dec.push_and_take(&tok, &[2], false), "é");
         assert_eq!(dec.push_and_take(&tok, &[3], true), "b");
+    }
+
+    #[test]
+    fn detect_chat_template_chatml_llama3_and_raw() {
+        let mut chatml_vocab = Vocab::default();
+        chatml_vocab.insert("<|im_start|>".to_owned(), 0u32);
+        chatml_vocab.insert("<|im_end|>".to_owned(), 1u32);
+        chatml_vocab.insert("<think>".to_owned(), 2u32);
+        chatml_vocab.insert("</think>".to_owned(), 3u32);
+        let chatml_tok = Tokenizer::new(BPE::new(chatml_vocab, Vec::new()));
+        assert_eq!(
+            detect_chat_template(&chatml_tok, 4),
+            (ChatTemplateStyle::ChatMl, true)
+        );
+
+        let mut llama_vocab = Vocab::default();
+        llama_vocab.insert("<|start_header_id|>".to_owned(), 0u32);
+        llama_vocab.insert("<|end_header_id|>".to_owned(), 1u32);
+        llama_vocab.insert("<|eot_id|>".to_owned(), 2u32);
+        let llama_tok = Tokenizer::new(BPE::new(llama_vocab, Vec::new()));
+        assert_eq!(
+            detect_chat_template(&llama_tok, 3),
+            (ChatTemplateStyle::Llama3, false)
+        );
+
+        let mut raw_vocab = Vocab::default();
+        raw_vocab.insert("hi".to_owned(), 0u32);
+        let raw_tok = Tokenizer::new(BPE::new(raw_vocab, Vec::new()));
+        assert_eq!(
+            detect_chat_template(&raw_tok, 1),
+            (ChatTemplateStyle::Raw, false)
+        );
+    }
+
+    #[test]
+    fn format_instruct_prompt_respects_edit_predict_qwen3_grammar_and_idempotency() {
+        let json_g = GrammarConstraint::JsonObject;
+
+        // EditPredict stays raw regardless of chat template.
+        assert_eq!(
+            format_instruct_prompt(
+                ChatTemplateStyle::ChatMl,
+                true,
+                ModelIntent::EditPredict,
+                &json_g,
+                "fn main() {}"
+            ),
+            "fn main() {}"
+        );
+
+        // ChatML + Qwen3 <think> tags suppresses empty think block for grammar-constrained calls.
+        assert_eq!(
+            format_instruct_prompt(
+                ChatTemplateStyle::ChatMl,
+                true,
+                ModelIntent::Quick,
+                &json_g,
+                "return json"
+            ),
+            "<|im_start|>user\nreturn json<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n"
+        );
+        // Unconstrained ChatML omits the empty think block.
+        assert_eq!(
+            format_instruct_prompt(
+                ChatTemplateStyle::ChatMl,
+                true,
+                ModelIntent::Quick,
+                &GrammarConstraint::None,
+                "hello"
+            ),
+            "<|im_start|>user\nhello<|im_end|>\n<|im_start|>assistant\n"
+        );
+        // Idempotent when already wrapped.
+        let pre = "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n";
+        assert_eq!(
+            format_instruct_prompt(
+                ChatTemplateStyle::ChatMl,
+                true,
+                ModelIntent::Quick,
+                &json_g,
+                pre
+            ),
+            pre
+        );
+
+        // Llama-3 wrapping and idempotency.
+        let wrapped_l3 = format_instruct_prompt(
+            ChatTemplateStyle::Llama3,
+            false,
+            ModelIntent::Quick,
+            &json_g,
+            "hi",
+        );
+        assert_eq!(
+            wrapped_l3,
+            "<|start_header_id|>user<|end_header_id|>\n\nhi<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+        );
+        assert_eq!(
+            format_instruct_prompt(
+                ChatTemplateStyle::Llama3,
+                false,
+                ModelIntent::Quick,
+                &json_g,
+                &wrapped_l3
+            ),
+            wrapped_l3
+        );
     }
 }

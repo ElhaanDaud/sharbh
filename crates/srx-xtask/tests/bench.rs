@@ -47,6 +47,36 @@ fn parses_bench_args_defaults_and_overrides() {
         cfg2.srx_llm_bin.as_deref(),
         Some(Path::new("/opt/bin/srx-llm"))
     );
+    assert!(cfg2.calibration_file.is_none());
+
+    let cfg3 = parse_args(
+        root,
+        &[
+            "--model".to_owned(),
+            "model.gguf".to_owned(),
+            "--calibration-file".to_owned(),
+            "/tmp/cal.json".to_owned(),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("parse_args calibration-file: {e}"));
+    assert_eq!(
+        cfg3.calibration_file.as_deref(),
+        Some(Path::new("/tmp/cal.json"))
+    );
+
+    let cfg4 = parse_args(
+        root,
+        &[
+            "--model".to_owned(),
+            "model.gguf".to_owned(),
+            "--calibration-file=/tmp/cal2.json".to_owned(),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("parse_args calibration-file=: {e}"));
+    assert_eq!(
+        cfg4.calibration_file.as_deref(),
+        Some(Path::new("/tmp/cal2.json"))
+    );
 }
 
 #[test]

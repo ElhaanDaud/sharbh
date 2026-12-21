@@ -54,6 +54,7 @@ pub struct BenchConfig {
     pub duration_secs: u64,
     pub corpus: Option<PathBuf>,
     pub with_cargo_check: bool,
+    pub calibration_file: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -176,7 +177,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--with-cargo-check|--no-cargo-check]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--with-cargo-check|--no-cargo-check]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]"
             );
             Ok(())
         }
@@ -341,6 +342,7 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
     let mut duration_secs = DEFAULT_DURATION_SECS;
     let mut corpus = None;
     let mut with_cargo_check = true;
+    let mut calibration_file = None;
     let mut explicit_with_cargo = false;
 
     let mut i = 0;
@@ -389,6 +391,10 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
                 corpus = Some(PathBuf::from(next_val(args, i, "--corpus")?));
                 i += 2;
             }
+            "--calibration-file" => {
+                calibration_file = Some(PathBuf::from(next_val(args, i, "--calibration-file")?));
+                i += 2;
+            }
             other => {
                 if let Some(v) = other.strip_prefix("--engine=") {
                     engine = BenchEngine::parse(v)?;
@@ -406,6 +412,8 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
                         .map_err(|_| format!("Invalid --duration-secs '{v}'."))?;
                 } else if let Some(v) = other.strip_prefix("--corpus=") {
                     corpus = Some(PathBuf::from(v));
+                } else if let Some(v) = other.strip_prefix("--calibration-file=") {
+                    calibration_file = Some(PathBuf::from(v));
                 } else {
                     return Err(format!("Unknown flag '{other}'."));
                 }
@@ -427,6 +435,7 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
         duration_secs,
         corpus,
         with_cargo_check,
+        calibration_file,
     })
 }
 
@@ -744,12 +753,16 @@ fn run_bench_pipe(
         .as_ref()
         .ok_or_else(|| "Missing --model for srx-llm-local bench-pipe.".to_owned())?;
     let srx_llm_bin = resolve_srx_llm_bin(repo_root, cfg);
-    let mut child = Command::new(&srx_llm_bin)
-        .arg("bench-pipe")
+    let mut cmd = Command::new(&srx_llm_bin);
+    cmd.arg("bench-pipe")
         .arg("--model")
         .arg(model)
         .arg("--worker-bin")
-        .arg(&cfg.worker_bin)
+        .arg(&cfg.worker_bin);
+    if let Some(ref cal) = cfg.calibration_file {
+        cmd.arg("--calibration-file").arg(cal);
+    }
+    let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

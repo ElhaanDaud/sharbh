@@ -190,6 +190,21 @@ pub fn default_weights_dir() -> PathBuf {
     std::env::temp_dir().join("srx-weights")
 }
 
+fn calibrated_estimated_mib(model_path: &Path, total_bytes: u64, ctx_tokens: u32) -> u32 {
+    let store = crate::fit::default_calibration_path()
+        .and_then(|p| crate::fit::CalibrationStore::load(&p).ok());
+    crate::fit::predict_fit_calibrated(
+        model_path,
+        ctx_tokens,
+        u32::MAX,
+        crate::fit::DEFAULT_BANDWIDTH_GB_S,
+        None,
+        store.as_ref(),
+    )
+    .map(|e| e.total_mib)
+    .unwrap_or_else(|_| estimate_model_mib(total_bytes, ctx_tokens))
+}
+
 /// Estimates runtime MiB footprint for `file_size_bytes` and `ctx_tokens`.
 pub fn estimate_model_mib(file_size_bytes: u64, ctx_tokens: u32) -> u32 {
     let weights_mib = file_size_bytes
@@ -265,9 +280,7 @@ pub fn import_model(
         && sc.sha256 == sha256_hex
         && sc.byte_size == total_bytes
     {
-        let estimated_mib = crate::fit::predict_fit(&model_dest, DEFAULT_CTX_TOKENS, u32::MAX)
-            .map(|e| e.total_mib)
-            .unwrap_or_else(|_| estimate_model_mib(total_bytes, DEFAULT_CTX_TOKENS));
+        let estimated_mib = calibrated_estimated_mib(&model_dest, total_bytes, DEFAULT_CTX_TOKENS);
         return Ok(ModelImportResponse {
             sha256: sha256_hex,
             bytes: total_bytes,
@@ -418,9 +431,7 @@ pub fn import_model(
         });
     }
 
-    let estimated_mib = crate::fit::predict_fit(&model_dest, DEFAULT_CTX_TOKENS, u32::MAX)
-        .map(|e| e.total_mib)
-        .unwrap_or_else(|_| estimate_model_mib(total_bytes, DEFAULT_CTX_TOKENS));
+    let estimated_mib = calibrated_estimated_mib(&model_dest, total_bytes, DEFAULT_CTX_TOKENS);
     Ok(ModelImportResponse {
         sha256: sha256_hex,
         bytes: total_bytes,

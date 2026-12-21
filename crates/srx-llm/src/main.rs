@@ -2218,7 +2218,19 @@ mod serve_impl {
             };
         let sidecar = verify_model(&model_path)
             .map_err(|e| ("weight_digest_mismatch".to_owned(), e.to_string()))?;
-        let estimated_mib = estimate_model_mib(sidecar.byte_size, 8_192);
+        let preferred_dev: Option<String> = state.active_device.lock().ok().and_then(|g| g.clone());
+        let cal_store = srx_llm::fit::default_calibration_path()
+            .and_then(|cp| srx_llm::fit::CalibrationStore::load(&cp).ok());
+        let estimated_mib = srx_llm::fit::predict_fit_calibrated(
+            &model_path,
+            8_192,
+            u32::MAX,
+            srx_llm::fit::DEFAULT_BANDWIDTH_GB_S,
+            preferred_dev.as_deref(),
+            cal_store.as_ref(),
+        )
+        .map(|e| e.total_mib)
+        .unwrap_or_else(|_| estimate_model_mib(sidecar.byte_size, 8_192));
         let now = now_ns();
         let preferred_wid = match state.engine_mode {
             LlmEngineMode::LocalInfer => WORKER_ID_LLM_LOCAL_BYTES,
