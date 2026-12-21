@@ -308,3 +308,42 @@ fn ai_vault_refuses_foreign_dbs_cookies_env_and_symlinks() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ai_vault_hardening_rejects_traversal_chat_db_wal_ancestor_symlinks_and_scrubs_bearer() {
+    let dir = temp_dir("vault-harden");
+    assert!(validate_external_import_path(&dir.join("..").join("escape.json")).is_err());
+    assert!(validate_external_import_path(&dir.join("bad\nname.json")).is_err());
+
+    let wal = dir.join("chat.db-wal");
+    fs::write(&wal, b"wal").unwrap_or_else(|e| panic!("write wal: {e}"));
+    assert!(validate_external_import_path(&wal).is_err());
+
+    let creds = dir.join("credentials.json");
+    fs::write(&creds, b"{}").unwrap_or_else(|e| panic!("write creds: {e}"));
+    assert!(validate_external_import_path(&creds).is_err());
+
+    #[cfg(unix)]
+    {
+        let real_dir = dir.join("real-dir");
+        fs::create_dir_all(&real_dir).unwrap_or_else(|e| panic!("mkdir real: {e}"));
+        let inside = real_dir.join("chat.json");
+        fs::write(&inside, b"{}").unwrap_or_else(|e| panic!("write inside: {e}"));
+        let link_dir = dir.join("link-dir");
+        std::os::unix::fs::symlink(&real_dir, &link_dir)
+            .unwrap_or_else(|e| panic!("symlink dir: {e}"));
+        assert!(validate_external_import_path(&link_dir.join("chat.json")).is_err());
+    }
+
+    let (clean, count) =
+        scrub_vault_text("Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload \x1b\u{202E}end");
+    assert!(count >= 1);
+    assert!(!clean.contains("eyJhbGciOiJIUzI1NiJ9"));
+    assert!(!clean.contains('\x1b'));
+    assert!(!clean.contains('\u{202E}'));
+
+    assert!(parse_external_conversation_bytes(&"a".repeat(65), "s1", b"hi", 1).is_err());
+    assert!(parse_external_conversation_bytes("claude", "bad\nsession", b"hi", 1).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
+}

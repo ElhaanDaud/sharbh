@@ -7,12 +7,26 @@ use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{ContentDigest, TrustRank};
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Component, Path};
 
 /// Maximum turns imported from a single external conversation file.
 pub const MAX_VAULT_TURNS_PER_FILE: usize = 2_048;
 /// Maximum byte length of snippets returned by `search_ai_vault`.
 pub const MAX_VAULT_SNIPPET_BYTES: usize = 256;
+const MAX_VAULT_SOURCE_TOOL_BYTES: usize = 64;
+const MAX_VAULT_SESSION_KEY_BYTES: usize = 128;
+
+fn is_system_root_symlink(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
 
 /// Canonical multi-CLI sources supported by `ai-vault` (`FF-005`).
 pub const SUPPORTED_AI_VAULT_CLIS: &[&str] = &[
@@ -101,9 +115,20 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
         ));
     }
     let raw = path.to_string_lossy();
-    if raw.contains('\0') {
+    if raw.contains('\0') || raw.chars().any(char::is_control) {
         return Err(IndexError::InvalidInput(
-            "import path contains null byte".to_owned(),
+            "import path contains control characters".to_owned(),
+        ));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(IndexError::InvalidInput(
+            "import path must not contain parent traversal".to_owned(),
+        ));
+    }
+    let lower_raw = raw.to_ascii_lowercase();
+    if lower_raw.contains("library/messages/") || lower_raw.contains("library\\messages\\") {
+        return Err(IndexError::InvalidInput(
+            "refused Messages database directory".to_owned(),
         ));
     }
     let lower_name = path
@@ -117,6 +142,9 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
         ".sqlite3",
         ".sqlite-wal",
         ".sqlite-shm",
+        ".db-wal",
+        ".db-shm",
+        ".db-journal",
         ".wal",
         ".shm",
         ".ldb",
@@ -125,6 +153,11 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
         ".cookies",
         ".pem",
         ".key",
+        ".p12",
+        ".pfx",
+        ".jks",
+        ".kdbx",
+        ".ppk",
     ];
     if FORBIDDEN_EXTENSIONS
         .iter()
@@ -136,8 +169,17 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
     }
     if lower_name == ".env"
         || lower_name.starts_with(".env.")
+        || lower_name == "chat.db"
+        || lower_name.starts_with("chat.db-")
         || lower_name == "id_rsa"
         || lower_name == "id_ed25519"
+        || lower_name == "id_ecdsa"
+        || lower_name == "id_dsa"
+        || lower_name == ".netrc"
+        || lower_name == "netrc"
+        || lower_name == "credentials.json"
+        || lower_name == "auth.json"
+        || lower_name == "token.json"
         || lower_name == "cookies"
         || lower_name == "login data"
         || lower_name == "web data"
@@ -148,6 +190,20 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
         return Err(IndexError::InvalidInput(format!(
             "refused sensitive file: '{lower_name}'"
         )));
+    }
+
+    for ancestor in path.ancestors() {
+        if ancestor.as_os_str().is_empty() || is_system_root_symlink(ancestor) {
+            continue;
+        }
+        if let Ok(meta) = fs::symlink_metadata(ancestor)
+            && meta.file_type().is_symlink()
+        {
+            return Err(IndexError::InvalidInput(format!(
+                "symlink ancestor forbidden in import path: '{}'",
+                ancestor.display()
+            )));
+        }
     }
 
     for comp in path.components() {
@@ -188,6 +244,8 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
 /// Reads a user-selected external conversation file safely with `O_NOFOLLOW` and magic-header checks.
 pub fn read_safe_external_conversation_file(path: &Path) -> Result<Vec<u8>, IndexError> {
     validate_external_import_path(path)?;
+    let pre_meta = fs::symlink_metadata(path)
+        .map_err(|e| IndexError::InvalidInput(format!("cannot stat import path: {e}")))?;
     let file = {
         #[cfg(unix)]
         {
@@ -212,6 +270,17 @@ pub fn read_safe_external_conversation_file(path: &Path) -> Result<Vec<u8>, Inde
             "opened import target is not a regular file".to_owned(),
         ));
     }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if open_meta.dev() != pre_meta.dev() || open_meta.ino() != pre_meta.ino() {
+            return Err(IndexError::InvalidInput(
+                "import file changed during open (TOCTOU detected)".to_owned(),
+            ));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = &pre_meta;
     if open_meta.len() > MAX_INDEX_BLOB_BYTES as u64 {
         return Err(IndexError::InvalidInput(format!(
             "import file exceeds {MAX_INDEX_BLOB_BYTES} bytes"
@@ -241,10 +310,60 @@ pub fn read_safe_external_conversation_file(path: &Path) -> Result<Vec<u8>, Inde
     Ok(bytes)
 }
 
+fn strip_vault_controls(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| {
+            let is_bidi = matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}');
+            let is_bad_ctrl = c != '\n' && c != '\t' && c.is_control();
+            !is_bidi && !is_bad_ctrl
+        })
+        .collect()
+}
+
+fn redact_bearer_tokens(input: &str) -> (String, u32) {
+    let mut out = String::with_capacity(input.len());
+    let mut cursor = 0usize;
+    let mut count = 0u32;
+    let bytes = input.as_bytes();
+
+    while cursor < bytes.len() {
+        let rest = &input[cursor..];
+        let found = rest
+            .as_bytes()
+            .windows(7)
+            .position(|w| w.eq_ignore_ascii_case(b"bearer "));
+        let Some(rel) = found else {
+            out.push_str(rest);
+            break;
+        };
+        let abs = cursor + rel;
+        let tok_start = abs + 7;
+        let mut tok_end = tok_start;
+        while tok_end < bytes.len()
+            && (bytes[tok_end].is_ascii_alphanumeric()
+                || matches!(bytes[tok_end], b'_' | b'-' | b'.' | b'+' | b'/' | b'='))
+        {
+            tok_end += 1;
+        }
+        out.push_str(&input[cursor..tok_start]);
+        if tok_end - tok_start >= 8 {
+            out.push_str("[REDACTED:SRX]");
+            count = count.saturating_add(1);
+            cursor = tok_end;
+        } else {
+            cursor = tok_start;
+        }
+    }
+    (out, count)
+}
+
 /// Scrubs secret tokens from `raw` and guarantees the returned text scans `ScrubStatus::Clean`.
 pub fn scrub_vault_text(raw: &str) -> (String, u32) {
+    let stripped = strip_vault_controls(raw);
+    let (stage1, mut count) = redact_bearer_tokens(&stripped);
     let matcher = LinearSecretMatcher::new();
-    let (mut clean, mut count) = matcher.redact(raw);
+    let (mut clean, c2) = matcher.redact(&stage1);
+    count = count.saturating_add(c2);
     if matches!(
         matcher.scan(clean.as_bytes()),
         ScrubStatus::SecretFound { .. }
@@ -451,14 +570,27 @@ pub fn parse_external_conversation_bytes(
     }
     let text = std::str::from_utf8(bytes)
         .map_err(|_| IndexError::InvalidInput("conversation must be valid UTF-8".to_owned()))?;
-    let (clean_tool, mut redactions) = scrub_vault_text(source_tool.trim());
-    let (clean_session, sess_red) = scrub_vault_text(session_key.trim());
-    redactions = redactions.saturating_add(sess_red);
-    if clean_tool.is_empty() || clean_session.is_empty() {
+    let trimmed_tool = source_tool.trim();
+    let trimmed_session = session_key.trim();
+    if trimmed_tool.is_empty()
+        || trimmed_tool.len() > MAX_VAULT_SOURCE_TOOL_BYTES
+        || trimmed_tool.chars().any(char::is_control)
+    {
         return Err(IndexError::InvalidInput(
-            "source_tool and session_key must not be empty".to_owned(),
+            "source_tool must be 1..=64 bytes without control chars".to_owned(),
         ));
     }
+    if trimmed_session.is_empty()
+        || trimmed_session.len() > MAX_VAULT_SESSION_KEY_BYTES
+        || trimmed_session.chars().any(char::is_control)
+    {
+        return Err(IndexError::InvalidInput(
+            "session_key must be 1..=128 bytes without control chars".to_owned(),
+        ));
+    }
+    let (clean_tool, mut redactions) = scrub_vault_text(trimmed_tool);
+    let (clean_session, sess_red) = scrub_vault_text(trimmed_session);
+    redactions = redactions.saturating_add(sess_red);
 
     let raw_turns = extract_raw_turns(text);
     let mut records = Vec::with_capacity(raw_turns.len());
