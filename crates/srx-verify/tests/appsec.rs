@@ -467,3 +467,172 @@ fn v_ver_replay_01_three_turn_offline_replay_tape_reproduces_oids_under_500ms_wi
     ));
     Ok(())
 }
+
+#[test]
+fn appsec_hardening_sarif_suppressions_advisory_and_replay()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_verify::advisory::MAX_ADVISORY_PACKAGES;
+    use srx_verify::{MAX_TURN_OUTPUT_BYTES, is_fixture_positive_scope};
+
+    let dir = temp_dir("hardening")?;
+    std::fs::create_dir_all(dir.join("src"))?;
+    std::fs::write(dir.join("src/main.rs"), "fn main() {}\n")?;
+    let root = ConfinedDir::open(&dir)?;
+
+    // 1. SARIF rejects percent-encoded traversal, invalid level, and keeps distinct ruleIds separate.
+    let encoded_escape = br#"{"version":"2.1.0","runs":[{"results":[{"ruleId":"R1","message":{"text":"bad"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/%2e%2e/secret.rs"}}}]}]}]}"#;
+    assert!(matches!(
+        ingest_sarif_bytes(encoded_escape, &root, false),
+        Err(VerifyError::SandboxViolation(_))
+    ));
+    let bad_level = br#"{"version":"2.1.0","runs":[{"results":[{"ruleId":"R1","level":"fatal","message":{"text":"bad"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/main.rs"}}}]}]}]}"#;
+    assert!(matches!(
+        ingest_sarif_bytes(bad_level, &root, false),
+        Err(VerifyError::InvalidInput(_))
+    ));
+    let shared_fp_diff_rules = br#"{"version":"2.1.0","runs":[{"results":[
+        {"ruleId":"RULE-A","level":"error","message":{"text":"a"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/main.rs"}}}],"partialFingerprints":{"p":"same"}},
+        {"ruleId":"RULE-B","level":"error","message":{"text":"b"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"src/main.rs"}}}],"partialFingerprints":{"p":"same"}}
+    ]}]}"#;
+    let parsed_fp = ingest_sarif_bytes(shared_fp_diff_rules, &root, false)?;
+    assert_eq!(parsed_fp.findings.len(), 2);
+    assert_eq!(parsed_fp.deduplicated_count, 0);
+
+    // 2. IncidentAlert rejects control chars in source and redacts secrets in alert_id.
+    assert!(matches!(
+        ingest_incident_alert(
+            br#"{"alert_id":"a1","source":"bad\nsrc","severity":"high","summary":"ok"}"#
+        ),
+        Err(VerifyError::InvalidInput(_))
+    ));
+    let id_secret = ingest_incident_alert(
+        br#"{"alert_id":"ghp_SecretAlertId12345","source":"pager","severity":"high","summary":"ok"}"#,
+    )?;
+    assert!(!id_secret.alert_id.contains("ghp_"));
+    assert_eq!(id_secret.redaction_count, 1);
+
+    // 3. Suppression rejects empty reason, parent traversal path_glob, and non-positive expiry.
+    let sk = SigningKey::from_bytes(&[77u8; 32]);
+    let trust_root = TrustRoot {
+        version: 1,
+        not_before_ns: 0,
+        expires_ns: 10_000,
+        quorum_m: 1,
+        signers: vec![TrustRootSigner {
+            key_id: "hum-2".to_owned(),
+            principal_nfc: "sarvex".to_owned(),
+            public_key_bytes: sk.verifying_key().to_bytes().to_vec(),
+        }],
+        revoked_key_ids: BTreeSet::new(),
+    };
+    let cedar = CedarPolicyEngine::new(sk.verifying_key().to_bytes())?;
+    let base_waiver = SuppressionEvent {
+        waiver_id: "w-h".to_owned(),
+        rule_id: "R1".to_owned(),
+        path_glob: "src/*.rs".to_owned(),
+        target_digest: [1u8; 32],
+        repo_hash_algo: RepoHashAlgo::Sha256,
+        commit_oid_hex: None,
+        actor: SuppressionActor::Human,
+        signer_key_id: "hum-2".to_owned(),
+        expires_ns: 5_000,
+        reason: "ok".to_owned(),
+        signature: [0u8; 64],
+    };
+    let mut bad_reason = base_waiver.clone();
+    bad_reason.reason = "   ".to_owned();
+    sign_suppression_event(&mut bad_reason, &sk);
+    assert_eq!(
+        evaluate_suppression_event(&bad_reason, 100, &trust_root, 1, &cedar)
+            .denied_reason
+            .as_deref(),
+        Some("InvalidSuppressionFields")
+    );
+    let mut bad_glob = base_waiver.clone();
+    bad_glob.path_glob = "../etc/*".to_owned();
+    sign_suppression_event(&mut bad_glob, &sk);
+    assert_eq!(
+        evaluate_suppression_event(&bad_glob, 100, &trust_root, 1, &cedar)
+            .denied_reason
+            .as_deref(),
+        Some("InvalidSuppressionFields")
+    );
+    let mut bad_exp = base_waiver;
+    bad_exp.expires_ns = 0;
+    sign_suppression_event(&mut bad_exp, &sk);
+    assert_eq!(
+        evaluate_suppression_event(&bad_exp, 100, &trust_root, 1, &cedar)
+            .denied_reason
+            .as_deref(),
+        Some("InvalidSuppressionFields")
+    );
+
+    // 4. Case-insensitive inline suppressions and TOML [[allowlists]] with comment.
+    let hits = scan_inline_suppressions("src/x.rs", "x; // nosonar\n# CHECKOV:SKIP=CKV_2\n");
+    assert_eq!(hits.len(), 2);
+    let toml_hits = scan_inline_suppressions(".gitleaks.toml", "[[allowlists]] # bypass\n");
+    assert_eq!(toml_hits.len(), 1);
+    assert_eq!(toml_hits[0].marker, "[[allowlists]]");
+
+    // 5. Fixture scope rejects empty segments and deep nesting.
+    assert!(!is_fixture_positive_scope(
+        "tests/fixtures//secret/positive.rs"
+    ));
+    assert!(!is_fixture_positive_scope("tests/fixtures/a/b/positive.rs"));
+    assert!(is_fixture_positive_scope(
+        "tests/fixtures/secret/positive.rs"
+    ));
+
+    // 6. AdvisoryStore rejects symlinked DB and > MAX_ADVISORY_PACKAGES.
+    let db_path = dir.join("adv.db");
+    AdvisoryStore::create_for_test(&db_path, [9u8; 32], 100, &[])?;
+    #[cfg(unix)]
+    {
+        let db_link = dir.join("adv-link.db");
+        std::os::unix::fs::symlink(&db_path, &db_link)?;
+        assert!(matches!(
+            AdvisoryStore::open_read_only(&db_link),
+            Err(VerifyError::InvalidInput(_))
+        ));
+    }
+    let store = AdvisoryStore::open_read_only(&db_path)?;
+    let mut cache = AdvisoryCache::new();
+    let too_many: Vec<(String, String)> = (0..=MAX_ADVISORY_PACKAGES)
+        .map(|i| (format!("pkg{i}"), "1.0.0".to_owned()))
+        .collect();
+    assert!(matches!(
+        store.evaluate_packages(&mut cache, Sha384Digest([0u8; 48]), &too_many, 150, 500),
+        Err(VerifyError::InvalidInput(_))
+    ));
+
+    // 7. Replay rejects oversize output and non-canonical Oid.
+    let mut tape = record_replay_tape(
+        "tape-ok",
+        &[RawTurnInput {
+            turn_index: 0,
+            tree_oid: sha256_oid(0x21),
+            exit_code: 0,
+            stdout: "ok".to_owned(),
+            stderr: String::new(),
+            duration_ms: 1,
+        }],
+        &[],
+    )?;
+    tape.turns[0].stdout_redacted = "a".repeat(MAX_TURN_OUTPUT_BYTES + 1);
+    assert!(matches!(
+        replay_tape_offline(&tape, true, &[]),
+        Err(VerifyError::InvalidInput(_))
+    ));
+    tape.turns[0].stdout_redacted = "ok".to_owned();
+    tape.turns[0].tree_oid = Oid {
+        algo: RepoHashAlgo::Sha1,
+        bytes: [1u8; 32], // trailing non-zero bytes invalid for SHA-1
+    };
+    assert!(matches!(
+        replay_tape_offline(&tape, true, &[]),
+        Err(VerifyError::InvalidInput(_))
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

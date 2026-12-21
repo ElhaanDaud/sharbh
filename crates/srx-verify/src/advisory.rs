@@ -10,6 +10,10 @@ use std::path::Path;
 
 /// Maximum cached advisory outcomes held inside [`AdvisoryCache`].
 pub const MAX_ADVISORY_CACHE_ENTRIES: usize = 4_096;
+/// Maximum number of `(package_name, version)` pairs accepted in one scan.
+pub const MAX_ADVISORY_PACKAGES: usize = 16_384;
+/// Maximum matched advisory records returned from one scan.
+pub const MAX_MATCHED_ADVISORIES: usize = 4_096;
 
 /// Single advisory entry stored in `srx-advisory.db`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,11 +191,29 @@ impl AdvisoryStore {
 
     /// Opens an existing `srx-advisory.db` strictly in read-only mode.
     pub fn open_read_only(path: &Path) -> Result<Self, VerifyError> {
+        if path.to_string_lossy().chars().any(char::is_control)
+            || path
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err(VerifyError::InvalidInput(
+                "advisory db path contains control char or parent traversal".to_owned(),
+            ));
+        }
+        let meta = std::fs::symlink_metadata(path)
+            .map_err(|e| VerifyError::Io(format!("stat advisory db {}: {e}", path.display())))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(VerifyError::InvalidInput(
+                "advisory db path must be a regular non-symlink file".to_owned(),
+            ));
+        }
         let conn = Connection::open_with_flags(
             path,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|e| VerifyError::Io(format!("open ro advisory db {}: {e}", path.display())))?;
+        conn.execute_batch("PRAGMA query_only = ON;")
+            .map_err(|e| VerifyError::Io(format!("set query_only pragma: {e}")))?;
         Ok(Self { conn })
     }
 
@@ -262,6 +284,12 @@ impl AdvisoryStore {
         now_ns: i64,
         max_staleness_ns: i64,
     ) -> Result<AdvisoryScanOutcome, VerifyError> {
+        if packages.len() > MAX_ADVISORY_PACKAGES {
+            return Err(VerifyError::InvalidInput(format!(
+                "package count {} exceeds limit {MAX_ADVISORY_PACKAGES}",
+                packages.len()
+            )));
+        }
         let (advisory_db_sha256, updated_ns) = self.metadata()?;
         if max_staleness_ns < 0
             || now_ns < updated_ns
@@ -306,7 +334,7 @@ impl AdvisoryStore {
             )
             .map_err(|e| VerifyError::Io(format!("prepare advisory query: {e}")))?;
 
-        for ((name, version), ()) in pkg_map {
+        'outer: for ((name, version), ()) in pkg_map {
             let rows = stmt
                 .query_map(params![name, version], |row| {
                     Ok(AdvisoryRecord {
@@ -323,6 +351,9 @@ impl AdvisoryStore {
             for item in rows {
                 let rec = item.map_err(|e| VerifyError::Io(format!("decode advisory row: {e}")))?;
                 matched.push(rec);
+                if matched.len() >= MAX_MATCHED_ADVISORIES {
+                    break 'outer;
+                }
             }
         }
 

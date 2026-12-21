@@ -1,7 +1,7 @@
 //! `NewCodeQualityGate`, `SuppressionEvent`, inline ignores, and shared secret parity (`V-TEST-35`, `V-TEST-36`, `V-TEST-38`).
 
 use crate::{TrustRoot, verify_trust_root};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_policy::{
@@ -335,6 +335,34 @@ pub fn evaluate_suppression_event(
         };
     }
 
+    let invalid_text = [
+        event.waiver_id.as_str(),
+        event.rule_id.as_str(),
+        event.path_glob.as_str(),
+        event.signer_key_id.as_str(),
+        event.reason.as_str(),
+    ]
+    .iter()
+    .any(|s| s.trim().is_empty() || s.chars().any(char::is_control))
+        || event
+            .commit_oid_hex
+            .as_deref()
+            .is_some_and(|s| s.chars().any(char::is_control))
+        || event
+            .path_glob
+            .replace('\\', "/")
+            .split('/')
+            .any(|seg| seg == "..")
+        || event.expires_ns <= 0;
+    if invalid_text {
+        return SuppressionVerdict {
+            suppressed: false,
+            disposition: Disposition::Block,
+            denied_reason: Some("InvalidSuppressionFields".to_owned()),
+            warnings,
+        };
+    }
+
     let req = build_suppression_policy_request(event);
     match policy_engine.evaluate(&req, now_ns) {
         Ok(decision) if matches!(decision.verdict, PolicyVerdict::Permit) => {}
@@ -410,7 +438,7 @@ pub fn evaluate_suppression_event(
     };
     let sig = Signature::from_bytes(&event.signature);
     let msg = suppression_signing_bytes(event);
-    if vk.verify(&msg, &sig).is_err() {
+    if vk.verify_strict(&msg, &sig).is_err() {
         return SuppressionVerdict {
             suppressed: false,
             disposition: Disposition::Block,
@@ -438,47 +466,78 @@ pub struct InlineSuppressionHit {
 
 /// Returns true for planted-positive fixture files exempt from secret/IaC blocking (`specs/verify.md` §5.2).
 pub fn is_fixture_positive_scope(rel_path: &str) -> bool {
-    let norm = rel_path.replace('\\', "/");
-    let parts: Vec<&str> = norm.split('/').collect();
-    if parts.contains(&"..") {
+    if rel_path.chars().any(char::is_control) {
         return false;
     }
-    if parts.len() >= 4
-        && parts[0] == "tests"
-        && parts[1] == "fixtures"
-        && let Some(leaf) = parts.last()
+    let norm = rel_path.replace('\\', "/");
+    let parts: Vec<&str> = norm.split('/').collect();
+    if parts.len() != 4
+        || parts
+            .iter()
+            .any(|seg| seg.is_empty() || *seg == "." || *seg == "..")
     {
-        return *leaf == "meta.toml" || leaf.starts_with("positive.");
+        return false;
+    }
+    if parts[0] == "tests" && parts[1] == "fixtures" {
+        let leaf = parts[3];
+        return leaf == "meta.toml" || leaf.starts_with("positive.");
     }
     false
 }
 
-/// Scans source text for inline ignore markers (`// NOSONAR`, `# checkov:skip`, `gitleaks:allow`, `.gitleaks.toml` `[allowlist]`).
+/// Scans source text for inline ignore markers (`// NOSONAR`, `# checkov:skip`, `gitleaks:allow`, `.gitleaks.toml` `[allowlist]` / `[[allowlists]]`).
 pub fn scan_inline_suppressions(rel_path: &str, content: &str) -> Vec<InlineSuppressionHit> {
     let mut hits = Vec::new();
     let is_gitleaks_toml = rel_path
         .replace('\\', "/")
         .rsplit('/')
         .next()
-        .is_some_and(|leaf| leaf == ".gitleaks.toml");
+        .is_some_and(|leaf| leaf.eq_ignore_ascii_case(".gitleaks.toml"));
 
     for (idx, line) in content.lines().enumerate() {
         let line_no = u32::try_from(idx.saturating_add(1)).unwrap_or(u32::MAX);
-        for marker in ["// NOSONAR", "# checkov:skip", "gitleaks:allow"] {
-            if line.contains(marker) {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("// nosonar") || lower.contains("/* nosonar") {
+            hits.push(InlineSuppressionHit {
+                marker: "// NOSONAR".to_owned(),
+                line: line_no,
+                trust_rank: TrustRank::RepoUnverified,
+            });
+        }
+        if lower.contains("# checkov:skip") {
+            hits.push(InlineSuppressionHit {
+                marker: "# checkov:skip".to_owned(),
+                line: line_no,
+                trust_rank: TrustRank::RepoUnverified,
+            });
+        }
+        if lower.contains("gitleaks:allow") {
+            hits.push(InlineSuppressionHit {
+                marker: "gitleaks:allow".to_owned(),
+                line: line_no,
+                trust_rank: TrustRank::RepoUnverified,
+            });
+        }
+        if is_gitleaks_toml {
+            let stripped = line
+                .split('#')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase();
+            if stripped == "[allowlist]" {
                 hits.push(InlineSuppressionHit {
-                    marker: marker.to_owned(),
+                    marker: "[allowlist]".to_owned(),
+                    line: line_no,
+                    trust_rank: TrustRank::RepoUnverified,
+                });
+            } else if stripped == "[[allowlists]]" {
+                hits.push(InlineSuppressionHit {
+                    marker: "[[allowlists]]".to_owned(),
                     line: line_no,
                     trust_rank: TrustRank::RepoUnverified,
                 });
             }
-        }
-        if is_gitleaks_toml && line.trim() == "[allowlist]" {
-            hits.push(InlineSuppressionHit {
-                marker: "[allowlist]".to_owned(),
-                line: line_no,
-                trust_rank: TrustRank::RepoUnverified,
-            });
         }
     }
     hits

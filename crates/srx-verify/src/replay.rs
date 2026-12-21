@@ -13,7 +13,20 @@ pub const MAX_REPLAY_TURNS: usize = 256;
 pub const MAX_TURN_OUTPUT_BYTES: usize = 256 * 1024;
 /// Current schema version for [`ReplayTape`].
 pub const REPLAY_TAPE_SCHEMA_VERSION: u32 = 1;
+const MAX_TAPE_ID_BYTES: usize = 256;
 const CANARY_REDACTION_TOKEN: &str = "[REDACTED:CANARY]";
+
+fn validate_tape_id(tape_id: &str) -> Result<(), VerifyError> {
+    if tape_id.trim().is_empty()
+        || tape_id.len() > MAX_TAPE_ID_BYTES
+        || tape_id.chars().any(char::is_control)
+    {
+        return Err(VerifyError::InvalidInput(
+            "replay tape_id invalid (empty, oversize, or control char)".to_owned(),
+        ));
+    }
+    Ok(())
+}
 
 /// Unredacted turn input supplied strictly during recording.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,11 +115,7 @@ pub fn record_replay_tape(
     turns: &[RawTurnInput],
     planted_canaries: &[&str],
 ) -> Result<ReplayTape, VerifyError> {
-    if tape_id.trim().is_empty() {
-        return Err(VerifyError::InvalidInput(
-            "replay tape_id must be non-empty".to_owned(),
-        ));
-    }
+    validate_tape_id(tape_id)?;
     if turns.is_empty() || turns.len() > MAX_REPLAY_TURNS {
         return Err(VerifyError::InvalidInput(format!(
             "replay turn count {} out of bounds (1..={MAX_REPLAY_TURNS})",
@@ -116,6 +125,12 @@ pub fn record_replay_tape(
     let matcher = LinearSecretMatcher::default();
     let mut redacted_turns = Vec::with_capacity(turns.len());
     for turn in turns {
+        if !turn.tree_oid.is_canonical() {
+            return Err(VerifyError::InvalidInput(format!(
+                "replay turn {} contains non-canonical tree_oid",
+                turn.turn_index
+            )));
+        }
         if turn.stdout.len() > MAX_TURN_OUTPUT_BYTES || turn.stderr.len() > MAX_TURN_OUTPUT_BYTES {
             return Err(VerifyError::InvalidInput(format!(
                 "replay turn {} output exceeds {MAX_TURN_OUTPUT_BYTES} bytes",
@@ -159,11 +174,28 @@ pub fn replay_tape_offline(
             "non-airgap replay tape forbidden under AirgapLocal".to_owned(),
         ));
     }
+    validate_tape_id(&tape.tape_id)?;
     if tape.turns.is_empty() || tape.turns.len() > MAX_REPLAY_TURNS {
         return Err(VerifyError::InvalidInput(format!(
             "replay turn count {} out of bounds (1..={MAX_REPLAY_TURNS})",
             tape.turns.len()
         )));
+    }
+    for turn in &tape.turns {
+        if !turn.tree_oid.is_canonical() {
+            return Err(VerifyError::InvalidInput(format!(
+                "replay turn {} contains non-canonical tree_oid",
+                turn.turn_index
+            )));
+        }
+        if turn.stdout_redacted.len() > MAX_TURN_OUTPUT_BYTES
+            || turn.stderr_redacted.len() > MAX_TURN_OUTPUT_BYTES
+        {
+            return Err(VerifyError::InvalidInput(format!(
+                "replay turn {} output exceeds {MAX_TURN_OUTPUT_BYTES} bytes",
+                turn.turn_index
+            )));
+        }
     }
     let expected = compute_tape_sha256(&tape.tape_id, tape.airgap_only, &tape.turns);
     if expected != tape.tape_sha256 {

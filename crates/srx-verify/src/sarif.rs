@@ -21,6 +21,10 @@ pub const MAX_SARIF_URI_BYTES: usize = 1_024;
 pub const MAX_INCIDENT_PAYLOAD_BYTES: usize = 64 * 1024;
 /// Maximum byte length of a `SARIF` message or alert summary string.
 const MAX_TEXT_BYTES: usize = 8 * 1024;
+const MAX_SARIF_RULE_ID_BYTES: usize = 256;
+const MAX_SARIF_PARTIAL_FPS: usize = 32;
+const MAX_SARIF_PARTIAL_FP_BYTES: usize = 512;
+const MAX_ALERT_META_BYTES: usize = 256;
 
 /// Normalized location for a parsed `SARIF` finding.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -128,7 +132,10 @@ struct RawIncidentAlert {
     summary: String,
 }
 
-fn validate_confined_uri(uri: &str, worktree_root: &ConfinedDir) -> Result<bool, VerifyError> {
+fn validate_confined_uri(
+    uri: &str,
+    worktree_root: &ConfinedDir,
+) -> Result<(bool, String), VerifyError> {
     if uri.is_empty() || uri.len() > MAX_SARIF_URI_BYTES {
         return Err(VerifyError::InvalidInput(format!(
             "sarif artifact URI length invalid: {}",
@@ -146,7 +153,17 @@ fn validate_confined_uri(uri: &str, worktree_root: &ConfinedDir) -> Result<bool,
                 "sarif pkg URI component is empty".to_owned(),
             ));
         }
-        return Ok(true);
+        return Ok((true, uri.to_owned()));
+    }
+    let lower = uri.to_ascii_lowercase();
+    if lower.contains("%2e")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
+        || lower.contains("%00")
+    {
+        return Err(VerifyError::SandboxViolation(format!(
+            "sarif artifact URI contains encoded traversal or separator: {uri}"
+        )));
     }
     if uri.starts_with('/')
         || uri.starts_with('\\')
@@ -159,6 +176,7 @@ fn validate_confined_uri(uri: &str, worktree_root: &ConfinedDir) -> Result<bool,
         )));
     }
     let mut cur = worktree_root.as_path().to_path_buf();
+    let mut norm_parts = Vec::new();
     for segment in uri.split('/') {
         if segment == ".." {
             return Err(VerifyError::SandboxViolation(format!(
@@ -168,6 +186,7 @@ fn validate_confined_uri(uri: &str, worktree_root: &ConfinedDir) -> Result<bool,
         if segment.is_empty() || segment == "." {
             continue;
         }
+        norm_parts.push(segment);
         cur.push(segment);
         if let Ok(meta) = std::fs::symlink_metadata(&cur)
             && meta.file_type().is_symlink()
@@ -177,16 +196,24 @@ fn validate_confined_uri(uri: &str, worktree_root: &ConfinedDir) -> Result<bool,
             )));
         }
     }
+    if norm_parts.is_empty() {
+        return Err(VerifyError::InvalidInput(
+            "sarif artifact URI resolves to empty path".to_owned(),
+        ));
+    }
+    let normalized = norm_parts.join("/");
     // Check confined target when present as a regular file.
     if let Ok(meta) = std::fs::symlink_metadata(&cur)
         && meta.file_type().is_file()
     {
         let fs = NativeFs;
         let _ = fs
-            .read_capped_under(worktree_root, uri, 1)
-            .map_err(|e| VerifyError::SandboxViolation(format!("confined read {uri}: {e}")))?;
+            .read_capped_under(worktree_root, &normalized, 1)
+            .map_err(|e| {
+                VerifyError::SandboxViolation(format!("confined read {normalized}: {e}"))
+            })?;
     }
-    Ok(false)
+    Ok((false, normalized))
 }
 
 fn canonical_fingerprint(
@@ -197,6 +224,8 @@ fn canonical_fingerprint(
 ) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"srx.sarif.fp/v1\0");
+    hasher.update((rule_id.len() as u32).to_be_bytes());
+    hasher.update(rule_id.as_bytes());
     if let Some(map) = partial
         && !map.is_empty()
     {
@@ -209,8 +238,6 @@ fn canonical_fingerprint(
         }
     } else {
         hasher.update([0u8]);
-        hasher.update((rule_id.len() as u32).to_be_bytes());
-        hasher.update(rule_id.as_bytes());
         hasher.update((uri.len() as u32).to_be_bytes());
         hasher.update(uri.as_bytes());
         let loc_tag = match location {
@@ -320,11 +347,39 @@ pub fn ingest_sarif_bytes(
                 .filter(|s| !s.trim().is_empty())
                 .ok_or_else(|| VerifyError::InvalidInput("sarif result missing ruleId".to_owned()))?
                 .to_owned();
+            if rule_id.len() > MAX_SARIF_RULE_ID_BYTES || rule_id.chars().any(char::is_control) {
+                return Err(VerifyError::InvalidInput(
+                    "sarif ruleId invalid length or control character".to_owned(),
+                ));
+            }
             let level = res
                 .level
                 .as_deref()
                 .unwrap_or("warning")
                 .to_ascii_lowercase();
+            if !matches!(level.as_str(), "error" | "warning" | "note" | "none") {
+                return Err(VerifyError::InvalidInput(format!(
+                    "unsupported sarif level `{level}`"
+                )));
+            }
+            if let Some(map) = res.partial_fingerprints.as_ref() {
+                if map.len() > MAX_SARIF_PARTIAL_FPS {
+                    return Err(VerifyError::InvalidInput(
+                        "sarif partialFingerprints count exceeds limit".to_owned(),
+                    ));
+                }
+                for (k, v) in map {
+                    if k.len() > MAX_SARIF_PARTIAL_FP_BYTES
+                        || v.len() > MAX_SARIF_PARTIAL_FP_BYTES
+                        || k.chars().any(char::is_control)
+                        || v.chars().any(char::is_control)
+                    {
+                        return Err(VerifyError::InvalidInput(
+                            "sarif partialFingerprints entry invalid".to_owned(),
+                        ));
+                    }
+                }
+            }
             let raw_msg = res
                 .message
                 .as_ref()
@@ -353,16 +408,17 @@ pub fn ingest_sarif_bytes(
                         "sarif result missing physicalLocation.artifactLocation.uri".to_owned(),
                     )
                 })?;
-            let is_component = validate_confined_uri(artifact_uri, worktree_root)?;
+            let (is_component, normalized_uri) =
+                validate_confined_uri(artifact_uri, worktree_root)?;
             let location = parse_location(
                 phys.and_then(|p| p.region.as_ref()),
                 is_component,
-                artifact_uri,
+                &normalized_uri,
             );
 
             let fingerprint = canonical_fingerprint(
                 &rule_id,
-                artifact_uri,
+                &normalized_uri,
                 &location,
                 res.partial_fingerprints.as_ref(),
             );
@@ -375,7 +431,7 @@ pub fn ingest_sarif_bytes(
                 rule_id,
                 level,
                 message,
-                artifact_uri: artifact_uri.to_owned(),
+                artifact_uri: normalized_uri,
                 location,
                 fingerprint,
                 assurance_rank: assurance_cap,
@@ -411,6 +467,17 @@ pub fn ingest_incident_alert(raw_json: &[u8]) -> Result<IncidentAlert, VerifyErr
             "incident alert requires non-empty alert_id, source, and severity".to_owned(),
         ));
     }
+    for (name, val) in [
+        ("alert_id", raw.alert_id.as_str()),
+        ("source", raw.source.as_str()),
+        ("severity", raw.severity.as_str()),
+    ] {
+        if val.len() > MAX_ALERT_META_BYTES || val.chars().any(char::is_control) {
+            return Err(VerifyError::InvalidInput(format!(
+                "incident alert {name} exceeds cap or contains control character"
+            )));
+        }
+    }
     if raw.summary.len() > MAX_TEXT_BYTES {
         return Err(VerifyError::InvalidInput(format!(
             "incident alert summary length {} exceeds {MAX_TEXT_BYTES}",
@@ -418,10 +485,15 @@ pub fn ingest_incident_alert(raw_json: &[u8]) -> Result<IncidentAlert, VerifyErr
         )));
     }
     let matcher = LinearSecretMatcher::default();
-    let (summary_redacted, redaction_count) = matcher.redact(&raw.summary);
+    let (alert_id, id_redactions) = matcher.redact(&raw.alert_id);
+    let (source, src_redactions) = matcher.redact(&raw.source);
+    let (summary_redacted, summary_redactions) = matcher.redact(&raw.summary);
+    let redaction_count = id_redactions
+        .saturating_add(src_redactions)
+        .saturating_add(summary_redactions);
     Ok(IncidentAlert {
-        alert_id: raw.alert_id,
-        source: raw.source,
+        alert_id,
+        source,
         severity: raw.severity.to_ascii_lowercase(),
         summary_redacted,
         trust_rank: TrustRank::UntrustedExternal,
