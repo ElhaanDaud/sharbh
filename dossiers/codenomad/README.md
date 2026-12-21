@@ -1,10 +1,11 @@
 # CodeNomad
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Source / Distribution:** `https://github.com/NeuralNomadsAI/CodeNomad` (2,712 stars)
+* **Source / Distribution:** [NeuralNomadsAI/CodeNomad](https://github.com/NeuralNomadsAI/CodeNomad)
 * **Access & License:** Open-source, **MIT**
-* **Language / Stack:** Pure **Rust** backend (`codenomad-rs`), **Rune** GPU UI (`codenomad-rune`), **WebAssembly** web client, native **iOS and Android** apps, for **OpenCode**
+* **Language / Stack:** Pure **Rust** backend (`codenomad-rs`), **Rune** GPU UI (`codenomad-rune`), **`wasm32`** Web, native **iOS/Android**, for **OpenCode**
 * **Sharbh Verdict:** **Supersede**
+* **Source Entry:** **`codenomad`** (`NeuralNomadsAI/CodeNomad`)
 <!-- srx:research:start -->
 * **Verified Snapshot:** repo `NeuralNomadsAI/CodeNomad` | SPDX `MIT` | release `v2.0.3` | stars `2,712` | pushed `2026-12-20` | verified `2026-12-20` (`github-api`)
 <!-- srx:research:end -->
@@ -15,35 +16,162 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Partial | Starts the `codenomad-rs` daemon and pairs remote clients; relies on OpenCode backend. |
-| **TUI** | None | Relies on OpenCode for terminal UI; no native Rune TUI client. |
-| **Desktop GUI** | Native (Rust/Rune) | Cross-platform desktop app for macOS, Windows, and Linux with no Electron or Node.js. |
-| **IDE** | Partial | Provides split diffs, history search, and sandboxed panel extensions, not a full LSP IDE. |
-| **Web** | Full (`wasm32`) | Compiles the Rust/Rune interface to WebAssembly for browser sessions. |
-| **Mobile** | Native | iOS and Android remote clients connect to `codenomad-rs` over HTTPS or `OpenTunnel`. |
+| **CLI** | Partial | Starts `codenomad-rs` daemon and pairs remote clients; relies on `OpenCode` backend. |
+| **TUI** | None | Relies on `OpenCode` for terminal UI; no native Rune TUI client exists. |
+| **Desktop GUI** | Native (Rust/Rune) | Cross-platform macOS, Windows, and Linux app with zero Electron or Node.js. |
+| **IDE** | Partial | Provides split diffs, history search, and sandboxed panel extensions; not a full LSP IDE. |
+| **Web** | Full (`wasm32`) | Compiles the Rust/Rune UI directly to WebAssembly for browser sessions. |
+| **Mobile** | Native | iOS and Android apps connect to `codenomad-rs` over HTTPS or `OpenTunnel`. |
 | **Tablet** | Partial | Mobile apps scale to tablets; no dedicated multi-pane tablet ADE layout. |
-| **TV** | None | No 10-foot wallboard interface. |
+| **TV** | None | No 10-foot wallboard display exists. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Mission playbooks:** Ships recursive sub-missions, task dependencies, event triggers, and playbooks (`delivery`, `debug`, `wayfinder`).
+* **`OpenTunnel` relay pairing:** Connects mobile/remote clients to `codenomad-rs` with zero inbound firewall ports.
+* **Worktree session mobility:** Moves active AI sessions together with sub-sessions cleanly between Git worktrees.
+* **Transcript controls:** Live tool-call/thought filters, full-history search, mobile viewport preview, and sandboxed UI panel extensions.
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Pure-Rust rewrite:** Version 2 replaces Electron and Node.js with `codenomad-rs` and GPU-accelerated `codenomad-rune`. RAM stays under 50 to 90 MB.
-* **Single-codebase targets:** One Rust codebase renders Desktop, WebAssembly browser clients, and native iOS and Android apps.
-* **Missions and task graphs:** Supports recursive sub-missions, task dependencies, event triggers, and playbooks (`delivery`, `debug`, `wayfinder`).
-* **Git worktree mobility:** Creates Git worktrees, moves active AI sessions with sub-sessions across worktrees, and shows split diffs and commit history.
-* **Remote pairing (`OpenTunnel`):** Reaches remote `codenomad-rs` daemons over direct HTTPS or `OpenTunnel` relay pairing with zero inbound firewall ports.
-* **Transcript controls:** Filters tool calls and thoughts live, searches full history, hosts sandboxed panel extensions, and previews mobile web viewports.
+CodeNomad (`NeuralNomadsAI/CodeNomad`, `2,712` stars) is an `MIT` pure-Rust multi-device control plane (`v2.0.3`) rewritten off Electron/Node.js into `codenomad-rs` and GPU-accelerated `codenomad-rune`, compiling Desktop, `wasm32` Web, and native iOS/Android from one codebase for `OpenCode`.
+
+* **Pure-Rust rewrite (`v2`):** Replaced Electron and Node.js with `codenomad-rs` and `codenomad-rune`, keeping reported idle RAM under `50–90 MB`.
+* **Single-codebase multi-target:** Compiles Desktop (macOS/Windows/Linux), `wasm32` browser, and native iOS/Android from one Rust tree.
+* **Recursive Missions & playbooks:** Models sub-missions, task dependencies, event triggers, and playbooks (`delivery`, `debug`, `wayfinder`).
+* **Git worktree mobility:** Creates worktrees and migrates active sessions plus sub-sessions across worktrees cleanly.
+* **Remote pairing (`OpenTunnel`):** Reaches remote `codenomad-rs` daemons over direct HTTPS or `OpenTunnel` relays with zero inbound ports.
+* **Live transcript filtering:** Filters tool calls and reasoning blocks in real time alongside full-history search and mobile viewport previews.
+* **Sandboxed panel extensions:** Hosts isolated custom UI panels inside the workspace shell.
+* **Single-engine `OpenCode` lock-in:** Deeply targets `OpenCode` instead of an engine-agnostic daemon with local `mistral.rs` and `ACP v2`.
+* **Custom `Rune` UI coupling:** Ties presentation state closely to `codenomad-rune` instead of trait-separated TUI/GPU/`wasm32` renderers.
+* **No TUI, TV, `Cedar`, or proof plane:** Lacks SSH TUI, TV wallboard, default-deny `Cedar` capability policies, and blind `srx-oracle` checks.
+
+```mermaid
+flowchart LR
+    OC["OpenCode Backend Service"] --> RS["codenomad-rs (Pure Rust Daemon / 50-90 MB RAM)"]
+    RS --> Rune["codenomad-rune (Single Codebase UI)"]
+    Rune --> Desk["Desktop (macOS / Win / Linux)"]
+    Rune --> Web["Web (wasm32)"]
+    RS --> Tunnel["HTTPS / OpenTunnel Relay"]
+    Tunnel --> Mob["Native iOS / Android"]
+    Sharbh["Sharbh srxd (Engine-Agnostic + 6 Surfaces + iroh QUIC + Cedar)"] -.supersedes.-> RS
+```
 
 ---
 
-## Architectural Trade-offs and Limitations
+## Release Notes and Feature Evolution
 
-* **Single-engine lock-in:** Deeply targets the OpenCode backend service instead of an engine-agnostic pure-Rust daemon with local `mistral.rs` and ACP support.
-* **Missing TUI and TV surfaces:** SSH-only operators and wallboard monitors have no first-class interface.
-* **Custom `Rune` UI dependency:** Presentation state ties to `codenomad-rune` instead of trait-separated renderers for terminal, GPU, and `wasm32` views.
-* **Relay-based remote pairing:** `OpenTunnel` adds a relay dependency compared with direct NAT-traversed `iroh` QUIC peer paths.
-* **No formal proof or `Cedar` core:** Playbooks and sandboxed UI panels lack default-deny `Cedar` capability policies and blind `srx-oracle` verification.
+* **`v2.0.3` (verified `2026-12-20`, `2,712` stars):** Major pure-Rust `v2` release pushed `2026-12-20` replacing Electron/Node.js with `codenomad-rs` and `codenomad-rune`.
+* **Reported memory drop:** Upstream reports RAM under `50–90 MB` post-rewrite.
+* **Mobile and web reach:** Added `wasm32` browser targets and native iOS/Android clients over `OpenTunnel`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Feature | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `codenomad-rs` | Daemon | Pure-Rust `OpenCode` orchestrator | Engine-agnostic `<15 MB` `srxd` |
+| `codenomad-rune` | UI engine | GPU + `wasm32` + mobile UI | Trait-separated 6-surface `srx-ui` |
+| Missions / playbooks | Workflows | `delivery`, `debug`, `wayfinder` | Typed `srx-kernel` Task DAG IR |
+| Worktree mobility | VCS | Moves live session + sub-sessions | `srx-vcs` CoW + `ChangeId` mobility |
+| `OpenTunnel` | Remote | Relay pairing (zero inbound ports) | Direct `iroh` QUIC P2P (`srx-net`) |
+| Sandboxed panel ext | Plugins | Isolated UI panels | `WASI 0.3` + `Cedar`-gated extensions |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Daemon start:** Developer runs `codenomad-rs` alongside `OpenCode` on a laptop or remote host.
+2. **Launch Mission:** User runs a `delivery`, `debug`, or `wayfinder` playbook with recursive sub-missions across Git worktrees.
+3. **Cross-device steer:** Developer follows filtered transcripts and split diffs from Desktop, `wasm32` Web, or iOS/Android via `OpenTunnel`.
+4. **Sharbh upgrade:** Engine-agnostic `srxd` adds native local `mistral.rs` and `ACP v2`, expands parity to SSH TUI and TV, syncs directly over `iroh` QUIC + `loro` CRDTs, and guards executions with `Cedar` + blind `srx-oracle` checks (`ADR-0001`, `ADR-0006`).
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Repository snapshot:** `2,712` GitHub stars on `NeuralNomadsAI/CodeNomad`, release `v2.0.3`, pushed `2026-12-20`, SPDX `MIT`.
+* **Reported RAM footprint:** Upstream reports `50–90 MB` RAM for `codenomad-rs` + `codenomad-rune`; independent Sharbh benchmark remains `Unmeasured`.
+* **`OpenTunnel` relay latency:** End-to-end mobile round-trip time remains `Unmeasured`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Pure-Rust memory safety gain:** Dropping Electron and Node.js shrinks supply-chain and Chromium attack surface materially.
+* **CVEs and advisories:** No major NVD CVE entries disclosed specifically for `NeuralNomadsAI/CodeNomad` `v2.0.3` as of `2026-12-20`.
+* **Relay metadata dependency (pain point):** `OpenTunnel` introduces a relay dependency compared with direct NAT-traversed `iroh` QUIC peer paths.
+* **Single-engine risk (pain point):** Coupling product workflows strictly to `OpenCode` limits multi-provider and local-model independence.
+* **No `Cedar` or oracle gate (pain point):** Playbooks and panel extensions lack typed capability policies and blind verification proofs.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Validates pure-Rust + GPU/`wasm32`/mobile single-codebase rewrite (`2,712` stars, `v2.0.3`, `MIT`); reported `50–90 MB` RAM; recursive Missions/playbooks; session-to-worktree moves; live transcript filters. |
+| **Weaknesses** | Locked strictly to `OpenCode`; omits SSH TUI and TV surfaces; coupled to bespoke `codenomad-rune`; relay-first `OpenTunnel`; lacks `Cedar` policies and blind `srx-oracle` verification. |
+| **Opportunities** | Adopting session-to-worktree mobility and recursive Mission DAGs inside engine-agnostic `srxd` with direct `iroh` P2P and full six-surface reach. |
+| **Threats** | Upstream `OpenCode` breaking changes; maintenance burden of a custom cross-platform GPU UI engine (`codenomad-rune`). |
+
+### Strategic Takeaways
+
+* **SO:** Support moving active agent sessions and sub-sessions cleanly between `srx-vcs` CoW worktrees inside `srxd`.
+* **WO:** Keep UI renderers strictly trait-separated so SSH `Ratatui` TUI, `gpui` Desktop, `wasm32` Web, Mobile, Tablet, and TV share one state model.
+* **ST:** Replace relay-first `OpenTunnel` pairing with direct NAT-traversed `iroh` QUIC P2P and `loro` CRDT offline sync (`ADR-0006`).
+* **WT:** Never hard-couple a core ADE product to one external coding agent backend service.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `CodeNomad` (`v2.0.3`) | `OpenChamber` (`v2.11.0`) | `Sharbh` (`srxd` + `srx-ui`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MIT` (`$0`) | `MIT` (`$0`) | `MIT` core (`$0`) | Pure permissive stack |
+| **Idle Footprint** | `50–90 MB` (reported Rust) | Electron + Node + Capacitor | `<15 MB` `srxd` + native UI | Minimal base RSS |
+| **Offline / Air-Gap** | Local `OpenCode` + HTTPS | Local `OpenCode` | Full `AirgapLocal` + `loro` CRDT | Zero relay required |
+| **Agent Backend** | `OpenCode` only | `OpenCode` SDK only | Native + `mistral.rs` + `ACP v2` | Engine-agnostic |
+| **Surfaces** | Desktop, `wasm32`, Mobile | Desktop, Web, VS Code, Mobile | CLI, TUI, Desktop, IDE, Web, Mobile, Tablet, TV | Six-surface parity |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rust Efficiency Fan** | Control parallel agents at `<100 MB` RAM everywhere. | Missing SSH TUI, TV, and non-`OpenCode` engines. | Low; standard Git worktrees. | Engine-agnostic `<15 MB` `srxd`. |
+| **Workflow Builder** | Run recursive `debug`/`delivery` playbooks. | No blind `srx-oracle` or `Cedar` checks. | Low; playbooks map to DAG IR. | Typed `srx-kernel` DAGs + proofs. |
+| **Mobile Reviewer** | Steer remote sessions with zero firewall ports. | `OpenTunnel` relay dependency. | Zero; passkey pairing UX. | Direct `iroh` QUIC + CRDT sync. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue client impersonates paired mobile device. | HTTPS / `OpenTunnel` pairing. | Hardware passkey + pinned `iroh` peer IDs. |
+| **Tampering** | Panel extension modifies host workspace state. | Sandboxed panel extensions. | `WASI 0.3` + `Cedar` capability gates. |
+| **Repudiation** | Disputed recursive sub-mission edit. | Full transcript search logs. | Signed `DSSE` receipts in `srx-audit.db`. |
+| **Information Disclosure** | Relay sees connection timing or unencrypted metadata. | Encrypted HTTPS tunnel transit. | Direct `iroh` P2P avoids central relay hops. |
+| **Denial of Service** | Recursive sub-missions exhaust tokens/RAM. | Playbook task structure. | Hard DAG depth + `srx-llm` 5-breaker caps. |
+| **Elevation of Privilege** | Underlying `OpenCode` tool runs unsandboxed. | Upstream CLI policy only. | `srx-sandbox` + `Cedar` default-deny. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`OpenCode` backend API breaks** | High | Medium | Full client outage | IPC error | Engine-agnostic `srxd` + `ACP v2` core. |
+| **`OpenTunnel` relay unavailable** | Medium | Medium | Mobile pairing disconnects | Timeout error | Direct `iroh` QUIC NAT traversal. |
+| **Recursive playbook loops infinitely** | Medium | Medium | High API spend | Depth/budget alert | Hard DAG retry + spend breaker. |
+| **Custom `Rune` renderer platform bug** | Low | Medium | Visual glitch on one OS | Bug report | Trait-separated UI backends. |
+| **No SSH TUI on headless server** | Low | High | Remote operator blocked | Surface gap | First-class `Ratatui` `srx-tui`. |
 
 ---
 
@@ -51,23 +179,30 @@
 
 ### What Makes CodeNomad Effective Today
 
-* Proves that a Rust and GPU UI replacement for Electron cuts idle RAM below 90 MB and speeds up long transcript scroll.
-* Ships Desktop, `wasm32` Web, and native mobile apps from one Rust codebase with zero Node.js overhead.
-* Adds structured missions, recursive task graphs, session-to-worktree moves, and live transcript filters.
+* Proves a pure-Rust + GPU/`wasm32`/mobile rewrite cuts idle RAM under `50–90 MB` and speeds long transcript scrolling (`2,712` stars, `v2.0.3`).
+* Delivers Desktop, `wasm32` Web, and native iOS/Android from one `MIT` Rust codebase.
+* Adds recursive Missions/playbooks (`delivery`, `debug`, `wayfinder`), session-to-worktree mobility, and live transcript filters.
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **Engine-agnostic `srxd` core:** Sharbh runs native local models (`mistral.rs`), ACP providers, and tools inside one `<15 MB` base-RSS daemon with zero OpenCode lock-in.
+* **Engine-agnostic `srxd` core:** Runs native local models (`mistral.rs`), `ACP v2` providers, and tools inside `<15 MB` base RSS with zero `OpenCode` lock-in (`ADR-0001`).
 * **Full six-surface parity:** `srx-ui` covers CLI, TUI, Desktop, Web (`wasm32`), Mobile, Tablet, and TV from one typed state model.
-* **Direct `iroh` P2P and `loro` CRDT:** `srx-net` and `srx-store` deliver NAT-traversed E2E sync and offline CRDT collaboration without a mandatory tunnel relay.
-* **Complete trust and proof stack:** `srx-vcs` CoW worktrees, `ChangeId` stacked diffs, `Cedar` policies, OS sandboxes, and blind `srx-oracle` proofs surpass playbook wrappers.
+* **Direct `iroh` P2P, CRDT, and blind proofs:** `srx-net` and `srx-store` deliver NAT-traversed E2E sync (`ADR-0006`) paired with CoW worktrees, `ChangeId` stacked diffs, `Cedar` policies, and blind `srx-oracle` proofs.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Tight product dependency on a single external coding agent service (OpenCode).
-* No SSH TUI or TV surface inside a single-codebase Rust architecture.
-* Relay-first remote access without native CRDT offline sync and blind oracle gates.
+* Tight product dependency on one external coding agent service (`OpenCode`).
+* Missing SSH TUI and TV surfaces inside a single-codebase Rust architecture.
+* Relay-first remote pairing lacking native offline CRDT sync and blind oracle gates.
 * Clean-room boundary: Sharbh copies zero source code, prompts, or templates from CodeNomad.
+
+---
+
+## Primary Sources
+
+* [NeuralNomadsAI/CodeNomad GitHub repository](https://github.com/NeuralNomadsAI/CodeNomad)
+* [CodeNomad Releases (`v2.0.3`)](https://github.com/NeuralNomadsAI/CodeNomad/releases)
+* [OpenCode Ecosystem](https://opencode.ai/)
 
 ---
 
