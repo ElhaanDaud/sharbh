@@ -51,14 +51,20 @@ pub const KERNEL_V2_USER_VERSION: u32 = 2;
 /// `srx-kernel.db` schema version for `v0.3.0` (`sync_queue` offline mutation table).
 pub const KERNEL_V3_USER_VERSION: u32 = 3;
 
-/// Active `srx-kernel.db` schema version (`user_version = 3`).
-pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V3_USER_VERSION;
+/// `srx-kernel.db` schema version for `v0.4.0` (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`).
+pub const KERNEL_V4_USER_VERSION: u32 = 4;
+
+/// Active `srx-kernel.db` schema version (`user_version = 4`).
+pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V4_USER_VERSION;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 2` (`46 + 6`).
 pub const KERNEL_V2_TABLE_COUNT: usize = 52;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 3` (`52 + 1`).
 pub const KERNEL_V3_TABLE_COUNT: usize = 53;
+
+/// Expected total user table count in `srx-kernel.db` at `user_version = 4` (`53 + 4`).
+pub const KERNEL_V4_TABLE_COUNT: usize = 57;
 
 /// `v1 -> v2` `ALTER TABLE` statements and additive `v0.2.0` `STRICT` tables.
 pub const KERNEL_V2_DDL: &str = r#"
@@ -158,6 +164,60 @@ CREATE TABLE sync_queue (
 ) STRICT;
 
 CREATE INDEX idx_sync_queue_state ON sync_queue (state, created_ns);
+"#;
+
+/// `v3 -> v4` additive `STRICT` tables (`specs/kernel.md`, `FF-120`).
+/// Intentionally omits `IF NOT EXISTS` so a corrupt pre-existing table fails the migration
+/// transaction and restores the `VACUUM INTO` backup intact.
+pub const KERNEL_V4_DDL: &str = r#"
+CREATE TABLE cache_ledger (
+    target_id TEXT NOT NULL,
+    cache_key TEXT NOT NULL,
+    owner_marker TEXT NOT NULL CHECK (owner_marker = 'srx-compute-v1'),
+    bytes INTEGER NOT NULL CHECK (bytes >= 0),
+    last_used_ns INTEGER NOT NULL,
+    PRIMARY KEY (target_id, cache_key)
+) STRICT;
+
+CREATE INDEX idx_cache_ledger_last_used ON cache_ledger (last_used_ns);
+
+CREATE TABLE cloud_leases (
+    lease_id BLOB PRIMARY KEY CHECK (length(lease_id) = 16),
+    client_token TEXT NOT NULL UNIQUE,
+    provider TEXT NOT NULL,
+    instance_id TEXT NULL,
+    region TEXT NOT NULL,
+    spend_cap_micro_usd INTEGER NOT NULL CHECK (spend_cap_micro_usd >= 0),
+    state TEXT NOT NULL CHECK (state IN ('provisioning','active','reaping','terminated')),
+    reap_attempts INTEGER NOT NULL DEFAULT 0 CHECK (reap_attempts >= 0),
+    started_ns INTEGER NOT NULL,
+    expires_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_cloud_leases_state_expires ON cloud_leases (state, expires_ns);
+
+CREATE TABLE debug_hypotheses (
+    hypothesis_id BLOB PRIMARY KEY CHECK (length(hypothesis_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    statement TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('open','confirmed','refuted')),
+    updated_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_debug_hypotheses_session ON debug_hypotheses (session_id, updated_ns);
+
+CREATE TABLE debug_probes (
+    probe_id BLOB PRIMARY KEY CHECK (length(probe_id) = 16),
+    session_id BLOB NOT NULL CHECK (length(session_id) = 16),
+    file_id TEXT NOT NULL,
+    line_no INTEGER NOT NULL CHECK (line_no >= 1),
+    is_source_marker INTEGER NOT NULL CHECK (is_source_marker IN (0, 1)),
+    marker_digest BLOB NULL CHECK (marker_digest IS NULL OR length(marker_digest) = 32),
+    removed INTEGER NOT NULL DEFAULT 0 CHECK (removed IN (0, 1)),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE INDEX idx_debug_probes_session ON debug_probes (session_id, removed);
 "#;
 
 /// Opens connection pragmas mandated by `specs/kernel.md` Section 3.1.

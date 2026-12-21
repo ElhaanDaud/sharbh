@@ -3,7 +3,7 @@
 use crate::ddl::{
     KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_USER_VERSION, KERNEL_V3_DDL,
-    KERNEL_V3_USER_VERSION, apply_pragmas, open_db_nofollow,
+    KERNEL_V3_USER_VERSION, KERNEL_V4_DDL, KERNEL_V4_USER_VERSION, apply_pragmas, open_db_nofollow,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
@@ -109,6 +109,54 @@ pub struct LocalUsageEventRecord {
     pub estimated_usd_micros: u64,
     pub redacted_summary: String,
     pub recorded_ns: i64,
+}
+
+/// Persisted remote compute cache ledger row (`cache_ledger`, `user_version = 4`, `FF-120`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheLedgerRecord {
+    pub target_id: String,
+    pub cache_key: String,
+    pub owner_marker: String,
+    pub bytes: u64,
+    pub last_used_ns: i64,
+}
+
+/// Persisted cloud VM lease row (`cloud_leases`, `user_version = 4`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudLeaseRecord {
+    pub lease_id: Uuid,
+    pub client_token: String,
+    pub provider: String,
+    pub instance_id: Option<String>,
+    pub region: String,
+    pub spend_cap_micro_usd: u64,
+    pub state: String,
+    pub reap_attempts: u32,
+    pub started_ns: i64,
+    pub expires_ns: i64,
+}
+
+/// Persisted debugger hypothesis row (`debug_hypotheses`, `user_version = 4`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebugHypothesisRecord {
+    pub hypothesis_id: Uuid,
+    pub session_id: Uuid,
+    pub statement: String,
+    pub status: String,
+    pub updated_ns: i64,
+}
+
+/// Persisted debugger probe row (`debug_probes`, `user_version = 4`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DebugProbeRecord {
+    pub probe_id: Uuid,
+    pub session_id: Uuid,
+    pub file_id: String,
+    pub line_no: u32,
+    pub is_source_marker: bool,
+    pub marker_digest: Option<[u8; 32]>,
+    pub removed: bool,
+    pub created_ns: i64,
 }
 
 /// Durable manifest linking an imported multi-CLI transcript CAS blob (`FF-005`, `trust_rank = 0`).
@@ -418,10 +466,10 @@ impl KernelStore {
                     }
                     if live_ver == 0 {
                         conn.execute_batch(&format!(
-                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
+                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\n{KERNEL_V4_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
                         ))
                         .map_err(|e| {
-                            KernelError::Storage(format!("kernel v3 init failed: {e}"))
+                            KernelError::Storage(format!("kernel v4 init failed: {e}"))
                         })?;
                     }
                     Ok(())
@@ -605,6 +653,83 @@ impl KernelStore {
                                     backup_path_created,
                                     KernelError::Storage(format!(
                                         "kernel v2->v3 commit failed: {e}"
+                                    )),
+                                );
+                            }
+                        }
+                        Err(e) => return restore_backup(conn, backup_path_created, e),
+                    }
+                }
+
+                let ver_after_v3: u32 =
+                    match conn.pragma_query_value(None, "user_version", |row| row.get(0)) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            return restore_backup(
+                                conn,
+                                backup_path_created,
+                                KernelError::Storage(format!("read user_version failed: {e}")),
+                            );
+                        }
+                    };
+                if ver_after_v3 == KERNEL_V3_USER_VERSION {
+                    if let Err(e) = conn.execute_batch("BEGIN IMMEDIATE;") {
+                        return restore_backup(
+                            conn,
+                            backup_path_created,
+                            KernelError::Storage(format!("kernel v3->v4 begin failed: {e}")),
+                        );
+                    }
+                    let result = (|| -> Result<(), KernelError> {
+                        let live_ver: u32 = conn
+                            .pragma_query_value(None, "user_version", |row| row.get(0))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("read user_version failed: {e}"))
+                            })?;
+                        if live_ver > KERNEL_SCHEMA_VERSION {
+                            return Err(KernelError::Storage(format!(
+                                "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
+                            )));
+                        }
+                        if live_ver == KERNEL_V3_USER_VERSION {
+                            conn.execute_batch(&format!(
+                                "{KERNEL_V4_DDL}\nPRAGMA user_version = {KERNEL_V4_USER_VERSION};"
+                            ))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("kernel v3->v4 ddl failed: {e}"))
+                            })?;
+                            if let Some(ref bpath) = backup_path_created {
+                                let bstr = bpath.to_string_lossy().into_owned();
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_BACKUP_PATH_KEY, bstr],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration backup path: {e}"
+                                    ))
+                                })?;
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_COMPLETED_NS_KEY, now_ns.to_string()],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration completed_ns: {e}"
+                                    ))
+                                })?;
+                            }
+                        }
+                        Ok(())
+                    })();
+                    match result {
+                        Ok(()) => {
+                            if let Err(e) = conn.execute_batch("COMMIT;") {
+                                return restore_backup(
+                                    conn,
+                                    backup_path_created,
+                                    KernelError::Storage(format!(
+                                        "kernel v3->v4 commit failed: {e}"
                                     )),
                                 );
                             }
@@ -3757,5 +3882,317 @@ impl SyncQueueStore for KernelStore {
             params![before_ns],
         )
         .map_err(|e| KernelError::Storage(format!("purge_synced_items_before failed: {e}")))
+    }
+}
+
+impl KernelStore {
+    /// Upserts one `cache_ledger` entry (`user_version = 4`, `FF-120`).
+    pub fn upsert_cache_ledger(&self, rec: &CacheLedgerRecord) -> Result<(), KernelError> {
+        let bytes_i64 = i64::try_from(rec.bytes)
+            .map_err(|_| KernelError::Storage("cache_ledger bytes exceeds i64".into()))?;
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO cache_ledger (target_id, cache_key, owner_marker, bytes, last_used_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(target_id, cache_key) DO UPDATE SET
+                owner_marker = excluded.owner_marker,
+                bytes = excluded.bytes,
+                last_used_ns = excluded.last_used_ns",
+            params![
+                rec.target_id,
+                rec.cache_key,
+                rec.owner_marker,
+                bytes_i64,
+                rec.last_used_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_cache_ledger failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists `cache_ledger` entries for `target_id` ordered by recency.
+    pub fn list_cache_ledger(
+        &self,
+        target_id: &str,
+    ) -> Result<Vec<CacheLedgerRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT target_id, cache_key, owner_marker, bytes, last_used_ns
+                 FROM cache_ledger
+                 WHERE target_id = ?1
+                 ORDER BY last_used_ns DESC, cache_key ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_cache_ledger: {e}")))?;
+        let rows = stmt
+            .query_map(params![target_id], |r| {
+                Ok(CacheLedgerRecord {
+                    target_id: r.get(0)?,
+                    cache_key: r.get(1)?,
+                    owner_marker: r.get(2)?,
+                    bytes: r.get::<_, i64>(3)?.max(0) as u64,
+                    last_used_ns: r.get(4)?,
+                })
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_cache_ledger: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| KernelError::Storage(format!("row list_cache_ledger: {e}")))?);
+        }
+        Ok(out)
+    }
+
+    /// Inserts one `cloud_leases` record (`user_version = 4`).
+    pub fn insert_cloud_lease(&self, rec: &CloudLeaseRecord) -> Result<(), KernelError> {
+        let spend_i64 = i64::try_from(rec.spend_cap_micro_usd)
+            .map_err(|_| KernelError::Storage("spend_cap_micro_usd exceeds i64".into()))?;
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO cloud_leases (
+                lease_id, client_token, provider, instance_id, region,
+                spend_cap_micro_usd, state, reap_attempts, started_ns, expires_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                rec.lease_id.as_bytes().as_slice(),
+                rec.client_token,
+                rec.provider,
+                rec.instance_id,
+                rec.region,
+                spend_i64,
+                rec.state,
+                i64::from(rec.reap_attempts),
+                rec.started_ns,
+                rec.expires_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert_cloud_lease failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Updates state and reap attempts for one `cloud_leases` row.
+    pub fn update_cloud_lease_state(
+        &self,
+        lease_id: Uuid,
+        state: &str,
+        reap_attempts: u32,
+        instance_id: Option<&str>,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE cloud_leases
+                 SET state = ?1, reap_attempts = ?2, instance_id = COALESCE(?3, instance_id)
+                 WHERE lease_id = ?4",
+                params![
+                    state,
+                    i64::from(reap_attempts),
+                    instance_id,
+                    lease_id.as_bytes().as_slice()
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("update_cloud_lease_state failed: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Lists all non-terminated `cloud_leases` rows ordered by expiry.
+    pub fn list_active_cloud_leases(&self) -> Result<Vec<CloudLeaseRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT lease_id, client_token, provider, instance_id, region,
+                        spend_cap_micro_usd, state, reap_attempts, started_ns, expires_ns
+                 FROM cloud_leases
+                 WHERE state IN ('provisioning','active','reaping')
+                 ORDER BY expires_ns ASC, lease_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_active_cloud_leases: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                let raw_id: Vec<u8> = r.get(0)?;
+                let mut arr = [0u8; 16];
+                if raw_id.len() == 16 {
+                    arr.copy_from_slice(&raw_id);
+                }
+                Ok(CloudLeaseRecord {
+                    lease_id: Uuid::from_bytes(arr),
+                    client_token: r.get(1)?,
+                    provider: r.get(2)?,
+                    instance_id: r.get(3)?,
+                    region: r.get(4)?,
+                    spend_cap_micro_usd: r.get::<_, i64>(5)?.max(0) as u64,
+                    state: r.get(6)?,
+                    reap_attempts: u32::try_from(r.get::<_, i64>(7)?.max(0)).unwrap_or(u32::MAX),
+                    started_ns: r.get(8)?,
+                    expires_ns: r.get(9)?,
+                })
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_active_cloud_leases: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(
+                row.map_err(|e| {
+                    KernelError::Storage(format!("row list_active_cloud_leases: {e}"))
+                })?,
+            );
+        }
+        Ok(out)
+    }
+
+    /// Upserts one `debug_hypotheses` record (`user_version = 4`).
+    pub fn upsert_debug_hypothesis(&self, rec: &DebugHypothesisRecord) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO debug_hypotheses (hypothesis_id, session_id, statement, status, updated_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(hypothesis_id) DO UPDATE SET
+                statement = excluded.statement,
+                status = excluded.status,
+                updated_ns = excluded.updated_ns",
+            params![
+                rec.hypothesis_id.as_bytes().as_slice(),
+                rec.session_id.as_bytes().as_slice(),
+                rec.statement,
+                rec.status,
+                rec.updated_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_debug_hypothesis failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists `debug_hypotheses` rows for `session_id` ordered by update timestamp.
+    pub fn list_debug_hypotheses(
+        &self,
+        session_id: Uuid,
+    ) -> Result<Vec<DebugHypothesisRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT hypothesis_id, session_id, statement, status, updated_ns
+                 FROM debug_hypotheses
+                 WHERE session_id = ?1
+                 ORDER BY updated_ns DESC, hypothesis_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_debug_hypotheses: {e}")))?;
+        let rows = stmt
+            .query_map(params![session_id.as_bytes().as_slice()], |r| {
+                let raw_hid: Vec<u8> = r.get(0)?;
+                let raw_sid: Vec<u8> = r.get(1)?;
+                let mut hid = [0u8; 16];
+                let mut sid = [0u8; 16];
+                if raw_hid.len() == 16 {
+                    hid.copy_from_slice(&raw_hid);
+                }
+                if raw_sid.len() == 16 {
+                    sid.copy_from_slice(&raw_sid);
+                }
+                Ok(DebugHypothesisRecord {
+                    hypothesis_id: Uuid::from_bytes(hid),
+                    session_id: Uuid::from_bytes(sid),
+                    statement: r.get(2)?,
+                    status: r.get(3)?,
+                    updated_ns: r.get(4)?,
+                })
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_debug_hypotheses: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(
+                row.map_err(|e| KernelError::Storage(format!("row list_debug_hypotheses: {e}")))?,
+            );
+        }
+        Ok(out)
+    }
+
+    /// Inserts one `debug_probes` record (`user_version = 4`).
+    pub fn insert_debug_probe(&self, rec: &DebugProbeRecord) -> Result<(), KernelError> {
+        let digest_opt: Option<&[u8]> = rec.marker_digest.as_ref().map(|d| d.as_slice());
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO debug_probes (
+                probe_id, session_id, file_id, line_no, is_source_marker,
+                marker_digest, removed, created_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                rec.probe_id.as_bytes().as_slice(),
+                rec.session_id.as_bytes().as_slice(),
+                rec.file_id,
+                i64::from(rec.line_no),
+                i64::from(rec.is_source_marker),
+                digest_opt,
+                i64::from(rec.removed),
+                rec.created_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert_debug_probe failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Marks one `debug_probes` row as removed.
+    pub fn mark_debug_probe_removed(&self, probe_id: Uuid) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE debug_probes SET removed = 1 WHERE probe_id = ?1",
+                params![probe_id.as_bytes().as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("mark_debug_probe_removed failed: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Lists `debug_probes` rows for `session_id`.
+    pub fn list_debug_probes(
+        &self,
+        session_id: Uuid,
+    ) -> Result<Vec<DebugProbeRecord>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT probe_id, session_id, file_id, line_no, is_source_marker,
+                        marker_digest, removed, created_ns
+                 FROM debug_probes
+                 WHERE session_id = ?1
+                 ORDER BY created_ns ASC, probe_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_debug_probes: {e}")))?;
+        let rows = stmt
+            .query_map(params![session_id.as_bytes().as_slice()], |r| {
+                let raw_pid: Vec<u8> = r.get(0)?;
+                let raw_sid: Vec<u8> = r.get(1)?;
+                let raw_digest: Option<Vec<u8>> = r.get(5)?;
+                let mut pid = [0u8; 16];
+                let mut sid = [0u8; 16];
+                if raw_pid.len() == 16 {
+                    pid.copy_from_slice(&raw_pid);
+                }
+                if raw_sid.len() == 16 {
+                    sid.copy_from_slice(&raw_sid);
+                }
+                let marker_digest = raw_digest.and_then(|v| {
+                    if v.len() == 32 {
+                        let mut d = [0u8; 32];
+                        d.copy_from_slice(&v);
+                        Some(d)
+                    } else {
+                        None
+                    }
+                });
+                Ok(DebugProbeRecord {
+                    probe_id: Uuid::from_bytes(pid),
+                    session_id: Uuid::from_bytes(sid),
+                    file_id: r.get(2)?,
+                    line_no: u32::try_from(r.get::<_, i64>(3)?.max(1)).unwrap_or(u32::MAX),
+                    is_source_marker: r.get::<_, i64>(4)? != 0,
+                    marker_digest,
+                    removed: r.get::<_, i64>(6)? != 0,
+                    created_ns: r.get(7)?,
+                })
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_debug_probes: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| KernelError::Storage(format!("row list_debug_probes: {e}")))?);
+        }
+        Ok(out)
     }
 }

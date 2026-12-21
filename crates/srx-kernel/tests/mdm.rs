@@ -380,5 +380,28 @@ fn mdm_rejects_grandparent_symlink_world_writable_parent_and_orphan_signature() 
         Err(KernelError::PolicyDenied(_))
     ));
 
+    // End-to-end DefaultConfigResolver::with_mdm_loader pins OrgMdm = 4 above lower layers.
+    let policy_path = dir.join("active-mdm.json");
+    let sig_path = dir.join("active-mdm.sig");
+    let policy_bytes = br#"{"egress":"AirgapLocal"}"#;
+    std::fs::write(&policy_path, policy_bytes).unwrap_or_else(|e| panic!("write active mdm: {e}"));
+    let good_sig = sign_mdm_policy_payload(policy_bytes, &sk);
+    std::fs::write(&sig_path, good_sig).unwrap_or_else(|e| panic!("write active sig: {e}"));
+    #[cfg(unix)]
+    let loader = {
+        let uid = file_uid_and_set_mode(&policy_path, 0o600);
+        let _ = file_uid_and_set_mode(&sig_path, 0o600);
+        FsMdmPolicyLoader::new(&policy_path)
+            .with_ed25519_pin(&sig_path, pk)
+            .with_required_uid(uid)
+    };
+    #[cfg(not(unix))]
+    let loader = FsMdmPolicyLoader::new(&policy_path).with_ed25519_pin(&sig_path, pk);
+    let active = DefaultConfigResolver::with_mdm_loader(loader);
+    let axes = active
+        .resolve_with_os_mdm(Some(r#"{"egress":"InternetRelay"}"#), None, None, false)
+        .unwrap_or_else(|e| panic!("resolve_with_os_mdm failed: {e}"));
+    assert_eq!(axes.egress, EgressTier::AirgapLocal);
+
     let _ = std::fs::remove_dir_all(&dir);
 }

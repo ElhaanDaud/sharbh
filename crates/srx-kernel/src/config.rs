@@ -519,6 +519,75 @@ struct PartialConfig {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct DefaultConfigResolver;
 
+impl DefaultConfigResolver {
+    /// Returns a resolver wired to the OS root-owned `ConfigLayer::OrgMdm = 4` path (`FF-011`).
+    pub fn with_os_mdm_default() -> MdmBackedConfigResolver {
+        MdmBackedConfigResolver {
+            loader: crate::FsMdmPolicyLoader::os_default(),
+        }
+    }
+
+    /// Returns a resolver wired to an explicit Ed25519-pinned `OrgMdm` loader (`FF-011`).
+    pub fn with_mdm_loader(loader: crate::FsMdmPolicyLoader) -> MdmBackedConfigResolver {
+        MdmBackedConfigResolver { loader }
+    }
+}
+
+/// Active `ConfigLayer::OrgMdm = 4` resolver backed by [`crate::FsMdmPolicyLoader`] (`FF-011`).
+#[derive(Debug, Clone)]
+pub struct MdmBackedConfigResolver {
+    loader: crate::FsMdmPolicyLoader,
+}
+
+impl MdmBackedConfigResolver {
+    /// Resolves policy layers while loading `ConfigLayer::OrgMdm = 4` from the pinned loader.
+    pub fn resolve_with_os_mdm(
+        &self,
+        cli_jcs: Option<&str>,
+        trusted_repo_head_jcs: Option<&str>,
+        user_global_jcs: Option<&str>,
+        repo_trusted: bool,
+    ) -> Result<SecurityAxes, KernelError> {
+        let org_mdm = self.loader.load_org_policy()?;
+        DefaultConfigResolver.resolve(
+            org_mdm.as_deref(),
+            cli_jcs,
+            trusted_repo_head_jcs,
+            user_global_jcs,
+            repo_trusted,
+        )
+    }
+}
+
+impl ConfigResolver for MdmBackedConfigResolver {
+    fn resolve(
+        &self,
+        org_mdm_jcs: Option<&str>,
+        cli_jcs: Option<&str>,
+        trusted_repo_head_jcs: Option<&str>,
+        user_global_jcs: Option<&str>,
+        repo_trusted: bool,
+    ) -> Result<SecurityAxes, KernelError> {
+        let loaded = if org_mdm_jcs.is_none() {
+            self.loader.load_org_policy()?
+        } else {
+            None
+        };
+        let effective_mdm = org_mdm_jcs.or(loaded.as_deref());
+        DefaultConfigResolver.resolve(
+            effective_mdm,
+            cli_jcs,
+            trusted_repo_head_jcs,
+            user_global_jcs,
+            repo_trusted,
+        )
+    }
+
+    fn explain_defaults(&self) -> Vec<(String, String, ConfigLayer)> {
+        DefaultConfigResolver.explain_defaults()
+    }
+}
+
 impl ConfigResolver for DefaultConfigResolver {
     fn resolve(
         &self,
