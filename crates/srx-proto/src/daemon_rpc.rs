@@ -1,5 +1,6 @@
 //! Canonical live control-plane RPC commands and payloads for `srxd`, `srx`, `srx-tui`, and UIs.
 
+use crate::EgressTier;
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
@@ -50,6 +51,13 @@ pub const CMD_APPROVAL_DECIDE: u16 = 0x0051;
 pub const CMD_PAIR_CREATE: u16 = 0x0052;
 pub const CMD_PAIR_LIST: u16 = 0x0053;
 pub const CMD_PAIR_REVOKE: u16 = 0x0054;
+
+// Out-of-process worker RPC opcodes (scoped in reserved `rpc_kind` ranges).
+pub const CMD_INDEX_STATUS: u16 = 0x0801;
+pub const CMD_VERIFY_SELF_TEST: u16 = 0x0900;
+pub const CMD_VERIFY_STATUS: u16 = 0x0901;
+pub const CMD_RELAY_STATUS: u16 = 0x0D60;
+pub const CMD_RELAY_PROBE: u16 = 0x0D61;
 
 /// Structured error body returned on `FrameFlags::ERROR` responses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -470,4 +478,56 @@ pub struct PairedDeviceRecord {
 #[serde(deny_unknown_fields)]
 pub struct PairRevokeReq {
     pub device_id: String,
+}
+
+/// Response returned by `CMD_INDEX_STATUS` (`0x0801`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IndexStatusResp {
+    pub worker_found: bool,
+    pub db_present: bool,
+    pub chunks: u64,
+    pub vecs: u64,
+    pub status_line: String,
+}
+
+/// Response returned by `CMD_VERIFY_SELF_TEST` (`0x0900`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VerifySelfTestResp {
+    pub ok: bool,
+    pub worker_found: bool,
+    pub summary: String,
+    pub elapsed_ms: u64,
+}
+
+/// Response returned by `CMD_VERIFY_STATUS` (`0x0901`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VerifyStatusResp {
+    pub worker_found: bool,
+    pub worker_version: Option<String>,
+    pub cache_db_present: bool,
+    pub advisory_db_present: bool,
+}
+
+/// Response returned by `CMD_RELAY_STATUS` (`0x0D60`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelayStatusResp {
+    pub worker_found: bool,
+    pub worker_version: Option<String>,
+    pub egress_tier: EgressTier,
+    pub relay_allowed: bool,
+    pub paired_devices: u32,
+}
+
+/// Response returned by `CMD_RELAY_PROBE` (`0x0D61`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelayProbeResp {
+    pub ok: bool,
+    pub worker_found: bool,
+    pub egress_tier: EgressTier,
+    pub summary: String,
 }

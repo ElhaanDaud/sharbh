@@ -157,20 +157,18 @@ pub fn decode_handshake_msg<T: DeserializeOwned>(frame: &[u8]) -> Result<T, Prot
             cap: MAX_HANDSHAKE_FRAME_BYTES,
         });
     }
-    let needed = 4usize
-        .checked_add(len)
-        .ok_or(ProtoError::FrameTooLarge {
-            len,
-            cap: MAX_HANDSHAKE_FRAME_BYTES,
-        })?;
+    let needed = 4usize.checked_add(len).ok_or(ProtoError::FrameTooLarge {
+        len,
+        cap: MAX_HANDSHAKE_FRAME_BYTES,
+    })?;
     if frame.len() < needed {
         return Err(ProtoError::TruncatedFrame {
             needed,
             available: frame.len(),
         });
     }
-    let (msg, remainder): (T, &[u8]) =
-        postcard::take_from_bytes(&frame[4..needed]).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    let (msg, remainder): (T, &[u8]) = postcard::take_from_bytes(&frame[4..needed])
+        .map_err(|e| ProtoError::Codec(format!("{e}")))?;
     if !remainder.is_empty() {
         return Err(ProtoError::Codec("trailing handshake bytes".into()));
     }

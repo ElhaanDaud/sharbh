@@ -273,7 +273,10 @@ pub mod rpc_kind {
     pub const THREAD_START: u16 = 0x0601;
     pub const PTY_START: u16 = 0x0701;
     pub const INDEX_RANGE_START: u16 = 0x0800;
+    pub const CMD_INDEX_STATUS: u16 = crate::daemon_rpc::CMD_INDEX_STATUS;
     pub const VERIFY_RANGE_START: u16 = 0x0900;
+    pub const CMD_VERIFY_SELF_TEST: u16 = crate::daemon_rpc::CMD_VERIFY_SELF_TEST;
+    pub const CMD_VERIFY_STATUS: u16 = crate::daemon_rpc::CMD_VERIFY_STATUS;
     pub const COLLAB_START: u16 = 0x0A01;
     pub const VOICE_START: u16 = 0x0A20;
     pub const DREAM_START: u16 = 0x0BE0;
@@ -285,6 +288,8 @@ pub mod rpc_kind {
     pub const WEB_SHARE_START: u16 = 0x0D40;
     pub const TV_START: u16 = 0x0D50;
     pub const PUSH_START: u16 = 0x0D60;
+    pub const CMD_RELAY_STATUS: u16 = crate::daemon_rpc::CMD_RELAY_STATUS;
+    pub const CMD_RELAY_PROBE: u16 = crate::daemon_rpc::CMD_RELAY_PROBE;
     pub const DRIVE_RANGE_START: u16 = 0x0E00;
     pub const DRIVE_RANGE_END: u16 = 0x0EFF;
 }

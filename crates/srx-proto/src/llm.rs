@@ -55,7 +55,14 @@ impl fmt::Debug for BlobDigest {
 
 /// Prompt-cache retention policy.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
 )]
 #[repr(u8)]
 pub enum CacheRetention {
@@ -65,7 +72,14 @@ pub enum CacheRetention {
 
 /// Reason a prompt prefix cache miss occurred.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
 )]
 #[repr(u8)]
 pub enum CacheMissReason {
@@ -78,7 +92,14 @@ pub enum CacheMissReason {
 
 /// Task intent driving local-first model routing.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
 )]
 #[repr(u8)]
 pub enum ModelIntent {
@@ -112,7 +133,14 @@ pub enum PressureLevel {
 
 /// Lifecycle state of a `resource_grants` lease row.
 #[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr,
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
 )]
 #[repr(u8)]
 pub enum LeaseState {

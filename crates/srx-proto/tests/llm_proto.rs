@@ -91,8 +91,14 @@ fn worker_large_inline_flag_guards() {
         body_bytes: vec![1, 2, 3],
         ext_bytes: Vec::new(),
     };
-    let client_frame = encode_frame(SocketPlane::Client, FrameFlags::empty(), 0, &small_env, false)
-        .unwrap_or_else(|e| panic!("client encode: {e}"));
+    let client_frame = encode_frame(
+        SocketPlane::Client,
+        FrameFlags::empty(),
+        0,
+        &small_env,
+        false,
+    )
+    .unwrap_or_else(|e| panic!("client encode: {e}"));
     let mut seq2 = StreamSeqTracker::new();
     assert!(matches!(
         decode_worker_frame(&client_frame, &mut seq2),
@@ -119,15 +125,21 @@ fn llm_dtos_round_trip_and_redact_debug() {
     assert!(!format!("{spawn:?}").contains("ephemeral-key-123"));
 
     assert_eq!(
-        serde_json::to_string(&LlmEngineMode::LocalInfer).ok().as_deref(),
+        serde_json::to_string(&LlmEngineMode::LocalInfer)
+            .ok()
+            .as_deref(),
         Some("\"local_infer\"")
     );
     assert_eq!(
-        serde_json::to_string(&StandardProfile::LocalOnly).ok().as_deref(),
+        serde_json::to_string(&StandardProfile::LocalOnly)
+            .ok()
+            .as_deref(),
         Some("\"local_only\"")
     );
     assert_eq!(
-        serde_json::to_string(&PressureLevel::Critical).ok().as_deref(),
+        serde_json::to_string(&PressureLevel::Critical)
+            .ok()
+            .as_deref(),
         Some("2")
     );
     assert_eq!(
@@ -135,7 +147,9 @@ fn llm_dtos_round_trip_and_redact_debug() {
         Some("1")
     );
     assert_eq!(
-        serde_json::to_string(&ModelIntent::EditPredict).ok().as_deref(),
+        serde_json::to_string(&ModelIntent::EditPredict)
+            .ok()
+            .as_deref(),
         Some("5")
     );
     assert_ne!(WORKER_ID_LLM_LOCAL_BYTES, WORKER_ID_LLAMA_SERVER_BYTES);
