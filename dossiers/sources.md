@@ -123,6 +123,10 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `cyclotruc/gitingest` | [gitingest](./gitingest/README.md) | Transferred to `coderamp-labs/gitingest` (verified 2026-12-21) |
 | `princeton-nlp/SWE-bench` | [swe-bench](./swe-bench/README.md) | Transferred to `SWE-bench/SWE-bench` (verified 2026-12-21) |
 | `danny-avila/LibreChat` | [librechat](./librechat/README.md) | Transferred to `LibreChat-AI/LibreChat` (verified 2026-12-21) |
+| `mendableai/firecrawl` | [firecrawl](./firecrawl/README.md) | Transferred to `firecrawl/firecrawl` (verified 2026-12-21) |
+| `lobehub/lobe-chat` | [lobehub](./lobehub/README.md) | Renamed to `lobehub/lobehub` (verified 2026-12-21) |
+| `explodinggradients/ragas` | [ragas](./ragas/README.md) | Transferred to `vibrantlabsai/ragas` (verified 2026-12-21) |
+| `jxnl/instructor` | [instructor](./instructor/README.md) | Transferred to `567-labs/instructor` (verified 2026-12-21) |
 
 ---
 

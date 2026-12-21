@@ -204,6 +204,8 @@
 | Open WebUI | [open-webui](./open-webui/README.md) | Custom source-available, **Open WebUI License** *(all rights reserved)* | **Disqualified** |
 | Dify | [dify](./dify/README.md) | Source-available, **Modified Apache-2.0** *(commercial conditions)* | **Disqualified** |
 | LibreChat | [librechat](./librechat/README.md) | Open-source, **MIT** | **Supersede** |
+| n8n | [n8n](./n8n/README.md) | Fair-code, **Sustainable Use License** + `EE` *(non-`master` unlicensed)* | **Disqualified** |
+| LobeHub | [lobehub](./lobehub/README.md) | Custom source-available, **LobeHub Community License** *(all rights reserved)* | **Disqualified** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -293,6 +295,7 @@
 | GPT Pilot | [gpt-pilot](./gpt-pilot/README.md) | Source-available, **FSL-1.1-MIT** *(unmaintained)* | **Disqualified** |
 | ShellGPT | [shell-gpt](./shell-gpt/README.md) | Open-source, **MIT** | **Supersede** |
 | gptme | [gptme](./gptme/README.md) | Open-source, **MIT** | **Supersede** |
+| LLxprt Code | [llxprt-code](./llxprt-code/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 
@@ -372,6 +375,7 @@
 | CyberGym | [cybergym](./cybergym/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | ARTEMIS (Stanford Trinity) | [artemis](./artemis/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | CVE-Bench | [cve-bench](./cve-bench/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| SEC-bench | [sec-bench](./sec-bench/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 
@@ -445,6 +449,7 @@
 | smol developer | [smol-developer](./smol-developer/README.md) | Open-source, **MIT** | **Supersede** |
 | any-agent | [any-agent](./any-agent/README.md) | Open-source, **Apache-2.0** *(soft deprecated)* | **Supersede** |
 | mcp-agent | [mcp-agent](./mcp-agent/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Instructor | [instructor](./instructor/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 
@@ -480,6 +485,8 @@
 | Screenpipe | [screenpipe](./screenpipe/README.md) | Source-available, **Screenpipe Commercial License** *(all rights reserved)* | **Disqualified** |
 | SWE-bench | [swe-bench](./swe-bench/README.md) | Open-source, **MIT** | **Interop** |
 | OSWorld | [osworld](./osworld/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Firecrawl | [firecrawl](./firecrawl/README.md) | Open-source copyleft, **AGPL-3.0** | **Disqualified** |
+| Agent S | [agent-s](./agent-s/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -527,6 +534,7 @@
 | FastMCP | [fastmcp](./fastmcp/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | DeepEval | [deepeval](./deepeval/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Helicone | [helicone](./helicone/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Ragas | [ragas](./ragas/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
