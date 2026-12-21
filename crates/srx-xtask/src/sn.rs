@@ -775,8 +775,19 @@ fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
                 &repo_str,
             ],
         )?;
+        let _ = require_submodule_file(repo_root, "prangri/Cargo.toml", "prangri")?;
+        run_cargo(
+            repo_root,
+            &[
+                "test",
+                "--manifest-path",
+                "prangri/Cargo.toml",
+                "--workspace",
+                "--quiet",
+            ],
+        )?;
         println!(
-            "OK: Wave 2 srx-sbc Pratyangira .sn core passed G13 RGB565/C8 LUT + 1000-frame parity and G16 ABI check (SRX_ABI_VERSION=1u)."
+            "OK: Wave 2 srx-sbc Pratyangira .sn core and pg-sbc workspace tests passed G13 RGB565/C8 LUT + 1000-frame parity and G16 ABI check (SRX_ABI_VERSION=1u)."
         );
         Ok(())
     })();
