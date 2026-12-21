@@ -1695,3 +1695,41 @@ fn release_bundle_stamps_published_at_and_verifies_sshsig_end_to_end() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn ga_readiness_requires_zero_open_deferred_rows() {
+    use srx_xtask::release::{check_deferred_zero_open_for_ga, open_deferred_ids, parse_semver};
+
+    let md = "\
+# Deferred\n\
+\n\
+```markdown\n\
+| `DEF-999` | `specs/fake.md` | | Inside fence must be ignored. |\n\
+```\n\
+\n\
+| ID | Spec Ref | Enforced By | Rationale |\n\
+| :--- | :--- | :--- | :--- |\n\
+| `DEF-001` | `specs/proto.md` | `tests/proto.rs` | Closed. |\n\
+| `DEF-004` | `specs/verify.md` | | Open. |\n";
+    assert_eq!(open_deferred_ids(md), vec!["DEF-004".to_owned()]);
+
+    let dir = temp_dir("ga-deferred-zero-open");
+    seed_valid_repo(&dir);
+    let _ = fs::write(dir.join("DEFERRED.md"), md);
+
+    let rc = parse_semver("0.1.0-rc.1").unwrap_or_else(|e| panic!("parse rc: {e}"));
+    let ga = parse_semver("0.1.0").unwrap_or_else(|e| panic!("parse ga: {e}"));
+    assert!(check_deferred_zero_open_for_ga(&dir, &rc).is_ok());
+
+    let ga_err = match check_deferred_zero_open_for_ga(&dir, &ga) {
+        Ok(()) => panic!("expected GA readiness to fail when DEF-004 is open"),
+        Err(msg) => msg,
+    };
+    assert!(ga_err.contains("DEF-004"));
+
+    let closed_md = "| ID | Spec Ref | Enforced By | Rationale |\n| :--- | :--- | :--- | :--- |\n| `DEF-004` | `specs/verify.md` | `tests/cedar_smt.rs` | Closed. |\n";
+    let _ = fs::write(dir.join("DEFERRED.md"), closed_md);
+    assert!(check_deferred_zero_open_for_ga(&dir, &ga).is_ok());
+
+    let _ = fs::remove_dir_all(&dir);
+}

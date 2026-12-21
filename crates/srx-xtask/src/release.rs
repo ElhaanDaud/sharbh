@@ -692,8 +692,7 @@ pub fn check_version_consistency(repo_root: &Path) -> Result<Vec<String>, String
     for rel in ["app/apple/Info.plist", "app/apple/NSEInfo.plist"] {
         let plist = repo_root.join(rel);
         if plist.is_file() {
-            let text = fs::read_to_string(&plist)
-                .map_err(|e| format!("Cannot read {rel}: {e}"))?;
+            let text = fs::read_to_string(&plist).map_err(|e| format!("Cannot read {rel}: {e}"))?;
             match parse_plist_short_version(&text) {
                 Some(found) if found == expected => {}
                 Some(found) => errors.push(format!(
@@ -749,8 +748,7 @@ fn sync_extra_version_files(repo_root: &Path, version: &str) -> Result<(), Strin
     for rel in ["app/apple/Info.plist", "app/apple/NSEInfo.plist"] {
         let plist = repo_root.join(rel);
         if plist.is_file() {
-            let old = fs::read_to_string(&plist)
-                .map_err(|e| format!("Cannot read {rel}: {e}"))?;
+            let old = fs::read_to_string(&plist).map_err(|e| format!("Cannot read {rel}: {e}"))?;
             let new = update_plist_short_version(&old, version)?;
             if new != old {
                 fs::write(&plist, new).map_err(|e| format!("Cannot write {rel}: {e}"))?;
@@ -1385,6 +1383,84 @@ pub fn check_milestone_backlog_ready(repo_root: &Path, target: &SemVer) -> Resul
     ))
 }
 
+/// Extracts IDs of `DEF-xxx` rows whose `Enforced By` column is empty (fenced-code aware).
+pub fn open_deferred_ids(text: &str) -> Vec<String> {
+    let mut open = Vec::new();
+    let mut in_fence = false;
+    let mut fence_char = '\0';
+    let mut fence_len = 0usize;
+
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        if let Some(first) = trimmed.chars().next()
+            && (first == '`' || first == '~')
+        {
+            let count = trimmed.chars().take_while(|&c| c == first).count();
+            if count >= 3 {
+                if !in_fence {
+                    in_fence = true;
+                    fence_char = first;
+                    fence_len = count;
+                    continue;
+                } else if first == fence_char
+                    && count >= fence_len
+                    && trimmed[count..].trim().is_empty()
+                {
+                    in_fence = false;
+                    fence_char = '\0';
+                    fence_len = 0;
+                    continue;
+                }
+            }
+        }
+        if in_fence {
+            continue;
+        }
+        let row = line.trim();
+        if !row.starts_with('|') {
+            continue;
+        }
+        let inner = row.strip_prefix('|').unwrap_or(row);
+        let inner = inner.strip_suffix('|').unwrap_or(inner);
+        let cells: Vec<&str> = inner.split('|').map(str::trim).collect();
+        if cells.len() < 4 {
+            continue;
+        }
+        let id = cells[0].trim_matches('`').trim();
+        if !id.starts_with("DEF-") {
+            continue;
+        }
+        if cells[2].is_empty() {
+            open.push(id.to_owned());
+        }
+    }
+    open.sort();
+    open.dedup();
+    open
+}
+
+/// Requires zero open `DEFERRED.md` rows before cutting a GA release (`target.pre.is_none()`).
+pub fn check_deferred_zero_open_for_ga(repo_root: &Path, target: &SemVer) -> Result<(), String> {
+    if is_pre_ade_version(target) || target.pre.is_some() {
+        return Ok(());
+    }
+    let deferred_path = repo_root.join("DEFERRED.md");
+    if !deferred_path.is_file() {
+        return Ok(());
+    }
+    let text = fs::read_to_string(&deferred_path)
+        .map_err(|e| format!("Cannot read {}: {e}", deferred_path.display()))?;
+    let open = open_deferred_ids(&text);
+    if open.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "Working-code gate blocked for v{target}: {} open DEFERRED.md row(s): {}",
+        open.len(),
+        open.join(", ")
+    ))
+}
+
 pub fn check_working_code_readiness(
     repo_root: &Path,
     target: &SemVer,
@@ -1394,6 +1470,7 @@ pub fn check_working_code_readiness(
     if requires_working_code_gate(target) {
         check_milestone_backlog_ready(repo_root, target)?;
     }
+    check_deferred_zero_open_for_ga(repo_root, target)?;
     if skip_tests {
         return Ok(());
     }
@@ -1469,6 +1546,27 @@ pub fn check_working_code_readiness(
         ])
         .current_dir(repo_root);
     package::run_cmd(smoke_daemon, "srxd --once-ready-print")?;
+
+    let mut smoke_verify = Command::new(&cargo);
+    smoke_verify
+        .env("PATH", &path_env)
+        .args(["run", "-p", "srx-verify", "--", "--self-test"])
+        .current_dir(repo_root);
+    package::run_cmd(smoke_verify, "srx-verify --self-test")?;
+
+    let mut smoke_oracle = Command::new(&cargo);
+    smoke_oracle
+        .env("PATH", &path_env)
+        .args(["run", "-p", "srx-oracle", "--", "--self-test"])
+        .current_dir(repo_root);
+    package::run_cmd(smoke_oracle, "srx-oracle --self-test")?;
+
+    let mut smoke_def005 = Command::new(&cargo);
+    smoke_def005
+        .env("PATH", &path_env)
+        .args(["run", "-p", "srx-drive", "--", "def005", "--json"])
+        .current_dir(repo_root);
+    package::run_cmd(smoke_def005, "srx-drive def005 --json")?;
 
     Ok(())
 }
