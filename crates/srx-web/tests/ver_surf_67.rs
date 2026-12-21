@@ -2751,3 +2751,75 @@ fn plan_mutate_routes_enforce_operator_role_zero_js_and_audit() {
     let _ = mock.join();
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn web_workspace_relay_url_and_ticket_hardening() {
+    use srx_web::security::{MAX_RELAY_URL_BYTES, validate_relay_url};
+    use srx_web::workspace::{
+        is_sensitive_path, read_workspace_file, resolve_confined_workspace_path,
+    };
+
+    for sensitive in [
+        ".pgpass",
+        "dir/.git-credentials",
+        "infra/terraform.tfstate",
+        "credentials.json",
+    ] {
+        assert!(
+            is_sensitive_path(sensitive),
+            "expected sensitive: {sensitive}"
+        );
+    }
+
+    let dir = std::env::temp_dir().join(format!("srx-web-hardening-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    assert!(resolve_confined_workspace_path(&dir, "bad\u{202E}file.rs").is_err());
+    assert!(resolve_confined_workspace_path(&dir, "bad\u{0085}file.rs").is_err());
+
+    #[cfg(unix)]
+    {
+        let target = dir.join("real.txt");
+        let link = dir.join("link.txt");
+        fs::write(&target, b"ok").unwrap_or_else(|e| panic!("write: {e}"));
+        std::os::unix::fs::symlink(&target, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(read_workspace_file(&dir, "link.txt", EgressTier::AirgapLocal).is_err());
+    }
+
+    let too_long = format!("https://example.com/{}", "a".repeat(MAX_RELAY_URL_BYTES));
+    for bad in [
+        too_long.as_str(),
+        "https://[]",
+        "https://[::1",
+        "https://[::1]:0",
+        "https://[::1]:bad",
+    ] {
+        assert!(
+            validate_relay_url(bad, EgressTier::InternetRelay).is_err(),
+            "expected reject relay url: {bad}"
+        );
+    }
+    assert!(validate_relay_url("https://[::1]:8443/relay", EgressTier::InternetRelay).is_ok());
+
+    let now = system_now_ns();
+    let mut auth = WebAuthState::new();
+    let mut zero_ticket = auth
+        .mint_ticket(60, None, now)
+        .unwrap_or_else(|e| panic!("mint: {e}"));
+    zero_ticket.nonce = [0u8; 32];
+    assert!(matches!(
+        auth.claim_ticket(&zero_ticket, "127.0.0.1", None, now),
+        Err(WebError::PairingTicketRejected(_))
+    ));
+    let mut zero_id_ticket = auth
+        .mint_ticket(60, None, now)
+        .unwrap_or_else(|e| panic!("mint2: {e}"));
+    zero_id_ticket.ticket_id = [0u8; 16];
+    assert!(matches!(
+        auth.claim_ticket(&zero_id_ticket, "127.0.0.1", None, now),
+        Err(WebError::PairingTicketRejected(_))
+    ));
+    assert!(auth.mint_ticket(60, Some("a\nb".to_owned()), now).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
+}

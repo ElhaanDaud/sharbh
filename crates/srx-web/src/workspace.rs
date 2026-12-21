@@ -14,6 +14,71 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn open_regular_nofollow(path: &Path) -> std::io::Result<fs::File> {
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(UNIX_O_NOFOLLOW)
+            .open(path)?
+    };
+    #[cfg(not(unix))]
+    let file = {
+        let meta = fs::symlink_metadata(path)?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "symlink or non-regular file rejected",
+            ));
+        }
+        fs::File::open(path)?
+    };
+    let meta = file.metadata()?;
+    if !meta.file_type().is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "non-regular file rejected",
+        ));
+    }
+    Ok(file)
+}
+
 /// Maximum directory entries returned per explorer listing.
 pub const MAX_DIR_ENTRIES: usize = 200;
 /// Maximum raw directory entries scanned before sorting and truncating.
@@ -68,8 +133,19 @@ pub fn is_sensitive_path(rel: &str) -> bool {
                 | ".gnupg"
                 | ".npmrc"
                 | ".netrc"
+                | "_netrc"
+                | ".pgpass"
+                | ".pypirc"
+                | ".git-credentials"
+                | ".my.cnf"
+                | ".vault-token"
+                | ".htpasswd"
                 | ".pip.conf"
                 | ".mcp.json"
+                | "shadow"
+                | "master.key"
+                | "terraform.tfstate"
+                | "credentials.json"
                 | "id_ed25519"
                 | "id_rsa"
                 | "id_ecdsa"
@@ -96,7 +172,7 @@ pub fn is_sensitive_path(rel: &str) -> bool {
 
 /// Resolves `rel` strictly inside canonical `root`, rejecting symlinks, traversal, and sensitive paths.
 pub fn resolve_confined_workspace_path(root: &Path, rel: &str) -> Result<PathBuf, WebError> {
-    if rel.bytes().any(|b| b < 0x20 || b == 0x7F)
+    if rel.chars().any(|c| c.is_control() || is_bidi_override(c))
         || rel.contains('\\')
         || rel.contains('%')
         || rel.starts_with('/')
@@ -270,9 +346,10 @@ pub fn read_workspace_file(
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .unwrap_or_else(|_| clean_rel.to_owned());
     check_cedar_read(&canon_rel, egress)?;
-    let meta = fs::metadata(&target)?;
-    let size_bytes = meta.len();
-    let file = fs::File::open(&target)?;
+    let file = open_regular_nofollow(&target).map_err(|_| {
+        WebError::Forbidden("Workspace symlink or non-regular file rejected.".to_owned())
+    })?;
+    let size_bytes = file.metadata()?.len();
     let mut buf = Vec::new();
     let mut limited = file.take((MAX_PREVIEW_BYTES + 1) as u64);
     limited.read_to_end(&mut buf)?;
@@ -364,8 +441,8 @@ fn sanitize_dag_label(raw: &str) -> String {
             break;
         }
         match ch {
-            '"' | '[' | ']' | '<' | '>' | '\n' | '\r' | ';' => out.push(' '),
-            c if !c.is_control() => out.push(c),
+            '"' | '[' | ']' | '{' | '}' | '<' | '>' | '\n' | '\r' | ';' => out.push(' '),
+            c if !c.is_control() && !is_bidi_override(c) => out.push(c),
             _ => {}
         }
     }
@@ -593,7 +670,7 @@ pub fn search_workspace_files_scoped(
                 continue;
             }
             scanned += 1;
-            let Ok(file) = fs::File::open(&canon_child) else {
+            let Ok(file) = open_regular_nofollow(&canon_child) else {
                 continue;
             };
             let mut buf = Vec::new();

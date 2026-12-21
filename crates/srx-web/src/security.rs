@@ -34,6 +34,8 @@ pub const MAX_ACTIVE_SESSIONS: usize = 256;
 pub const MAX_IP_RATE_BUCKETS: usize = 4096;
 /// Maximum in-memory audit events retained by `WebAuthState`.
 pub const MAX_AUDIT_EVENTS: usize = 64;
+/// Maximum accepted Worker relay URL length in bytes.
+pub const MAX_RELAY_URL_BYTES: usize = 512;
 /// Normative Document CSP (`connect-src 'self'`; zero remote hosts).
 pub const DOCUMENT_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 
@@ -87,9 +89,9 @@ pub fn validate_relay_url(raw: &str, egress: EgressTier) -> Result<String, WebEr
         ));
     }
     let url = raw.trim();
-    if url.is_empty() {
+    if url.is_empty() || url.len() > MAX_RELAY_URL_BYTES {
         return Err(WebError::RelayConnectBlocked(
-            "Relay URL must not be empty.".to_owned(),
+            "Relay URL must be non-empty and at most 512 bytes.".to_owned(),
         ));
     }
     if !url.is_ascii()
@@ -119,8 +121,43 @@ pub fn validate_relay_url(raw: &str, egress: EgressTier) -> Result<String, WebEr
             "Relay URL '{url}' has an invalid authority."
         )));
     }
-    if !host_part.starts_with('[')
-        && let Some((host, port_str)) = host_part.rsplit_once(':')
+    if host_part.starts_with('[') {
+        let Some(after_open) = host_part.strip_prefix('[') else {
+            return Err(WebError::RelayConnectBlocked(format!(
+                "Relay URL '{url}' has an invalid IPv6 authority."
+            )));
+        };
+        let Some((inner, trailing)) = after_open.split_once(']') else {
+            return Err(WebError::RelayConnectBlocked(format!(
+                "Relay URL '{url}' has an unterminated IPv6 literal."
+            )));
+        };
+        if inner.len() < 2
+            || !inner
+                .bytes()
+                .all(|b| b.is_ascii_hexdigit() || b == b':' || b == b'.')
+            || inner.parse::<std::net::Ipv6Addr>().is_err()
+        {
+            return Err(WebError::RelayConnectBlocked(format!(
+                "Relay URL '{url}' has an invalid IPv6 literal."
+            )));
+        }
+        if !trailing.is_empty() {
+            let Some(port_str) = trailing.strip_prefix(':') else {
+                return Err(WebError::RelayConnectBlocked(format!(
+                    "Relay URL '{url}' has invalid trailing authority characters."
+                )));
+            };
+            if !(1..=5).contains(&port_str.len())
+                || !port_str.bytes().all(|b| b.is_ascii_digit())
+                || !port_str.parse::<u16>().is_ok_and(|p| p >= 1)
+            {
+                return Err(WebError::RelayConnectBlocked(format!(
+                    "Relay URL '{url}' has an invalid port."
+                )));
+            }
+        }
+    } else if let Some((host, port_str)) = host_part.rsplit_once(':')
         && (host.is_empty()
             || !(1..=5).contains(&port_str.len())
             || !port_str.bytes().all(|b| b.is_ascii_digit())
@@ -297,6 +334,13 @@ pub fn mint_signed_ticket(
     if ttl_secs == 0 || ttl_secs > 120 {
         return Err(WebError::PairingTicketRejected(
             "TTL must be between 1 and 120 seconds.".to_owned(),
+        ));
+    }
+    if let Some(ref hint) = relay_hint
+        && (hint.len() > MAX_RELAY_URL_BYTES || hint.chars().any(char::is_control))
+    {
+        return Err(WebError::PairingTicketRejected(
+            "relay_hint exceeds 512 bytes or contains control characters.".to_owned(),
         ));
     }
     let tid_full = derive_ephemeral_bytes(b"ticket_id", seed_counter);
@@ -495,6 +539,11 @@ impl WebAuthState {
         if ticket.intended_surface != SurfaceKind::Web {
             return Err(WebError::PairingTicketRejected(
                 "Ticket is not bound to the Web surface.".to_owned(),
+            ));
+        }
+        if ticket.nonce == [0u8; 32] || ticket.ticket_id == [0u8; 16] {
+            return Err(WebError::PairingTicketRejected(
+                "Ticket nonce and ticket_id must be non-zero.".to_owned(),
             ));
         }
         let expected_host_key = self.host_key.verifying_key().to_bytes();
