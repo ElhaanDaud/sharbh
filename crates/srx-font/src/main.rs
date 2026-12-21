@@ -1,11 +1,152 @@
+use srx_font::sfnt::sanitize_terminal_display;
 use srx_font::{
     build_all_variants, parse_manifest_hashes, patch_ttf_pair, render_manifest_toml,
     render_specimen_html, verify_ttf,
 };
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+const MAX_INPUT_TTF_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn validate_single_filename(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || name == "."
+        || name == ".."
+        || name.contains('/')
+        || name.contains('\\')
+        || name.contains("..")
+        || name.contains('\0')
+        || name.chars().any(char::is_control)
+    {
+        return Err(format!("Refusing unsafe output filename `{name}`."));
+    }
+    Ok(())
+}
+
+fn read_regular_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    let pre =
+        fs::symlink_metadata(path).map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+    if pre.file_type().is_symlink() || !pre.file_type().is_file() {
+        return Err(format!(
+            "Refusing to read symlink or non-regular file {}.",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(UNIX_O_NOFOLLOW)
+            .open(path)
+            .map_err(|e| format!("Cannot open {}: {e}", path.display()))?
+    };
+    #[cfg(not(unix))]
+    let file = OpenOptions::new()
+        .read(true)
+        .open(path)
+        .map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("Cannot stat opened {}: {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!(
+            "Opened target {} is not a regular file.",
+            path.display()
+        ));
+    }
+    if meta.len() > max_bytes {
+        return Err(format!(
+            "File {} exceeds {max_bytes} byte limit.",
+            path.display()
+        ));
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "File {} grew beyond {max_bytes} byte limit.",
+            path.display()
+        ));
+    }
+    Ok(buf)
+}
+
+fn write_regular_nofollow(path: &Path, data: &[u8]) -> Result<(), String> {
+    if let Ok(pre) = fs::symlink_metadata(path)
+        && (pre.file_type().is_symlink() || !pre.file_type().is_file())
+    {
+        return Err(format!(
+            "Refusing to write to symlink or non-regular file {}.",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    let mut file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .custom_flags(UNIX_O_NOFOLLOW)
+            .open(path)
+            .map_err(|e| format!("Cannot open {} for write: {e}", path.display()))?
+    };
+    #[cfg(not(unix))]
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .open(path)
+        .map_err(|e| format!("Cannot open {} for write: {e}", path.display()))?;
+
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("Cannot stat opened {}: {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!(
+            "Opened target {} is not a regular file.",
+            path.display()
+        ));
+    }
+    file.write_all(data)
+        .map_err(|e| format!("Cannot write {}: {e}", path.display()))
+}
 
 fn print_usage() {
     println!("Usage: srx-font <command> [options]");
@@ -123,7 +264,7 @@ fn cmd_build(out_dir: &Path) -> Result<(), String> {
     );
     for v in &variants {
         let path = out_dir.join(v.spec.filename);
-        fs::write(&path, &v.bytes).map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+        write_regular_nofollow(&path, &v.bytes)?;
         println!(
             "  {:<38} {:>7} B  {:>3} glyphs  fixed={}  gsub={}  sha256={}",
             v.spec.filename,
@@ -146,11 +287,10 @@ fn cmd_sync_manifest(out_dir: &Path, manifest_path: &Path) -> Result<(), String>
     let variants = build_all_variants()?;
     for v in &variants {
         let path = out_dir.join(v.spec.filename);
-        fs::write(&path, &v.bytes).map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+        write_regular_nofollow(&path, &v.bytes)?;
     }
     let manifest_toml = render_manifest_toml(&variants);
-    fs::write(manifest_path, manifest_toml)
-        .map_err(|e| format!("Cannot write {}: {e}", manifest_path.display()))?;
+    write_regular_nofollow(manifest_path, manifest_toml.as_bytes())?;
     println!(
         "OK: built {} fonts into {} and updated {}.",
         variants.len(),
@@ -161,8 +301,9 @@ fn cmd_sync_manifest(out_dir: &Path, manifest_path: &Path) -> Result<(), String>
 }
 
 fn cmd_check(manifest_path: &Path) -> Result<(), String> {
-    let manifest_text = fs::read_to_string(manifest_path)
-        .map_err(|e| format!("Cannot read {}: {e}", manifest_path.display()))?;
+    let manifest_bytes = read_regular_bounded(manifest_path, MAX_MANIFEST_BYTES)?;
+    let manifest_text = String::from_utf8(manifest_bytes)
+        .map_err(|_| format!("Manifest {} is not valid UTF-8.", manifest_path.display()))?;
     let expected = parse_manifest_hashes(&manifest_text)?;
     let variants = build_all_variants()?;
     if expected.len() != variants.len() {
@@ -191,18 +332,18 @@ fn cmd_check(manifest_path: &Path) -> Result<(), String> {
 }
 
 fn cmd_patch(input: &Path, out_dir: &Path, strict_license: bool) -> Result<(), String> {
-    let bytes = fs::read(input).map_err(|e| format!("Cannot read {}: {e}", input.display()))?;
+    let bytes = read_regular_bounded(input, MAX_INPUT_TTF_BYTES)?;
     let pair = patch_ttf_pair(&bytes, strict_license)?;
     let normal_audit = verify_ttf(&pair.normal_bytes, strict_license)?;
     let mono_audit = verify_ttf(&pair.mono_bytes, strict_license)?;
 
+    validate_single_filename(&pair.normal_filename)?;
+    validate_single_filename(&pair.mono_filename)?;
     fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
     let normal_path = out_dir.join(&pair.normal_filename);
     let mono_path = out_dir.join(&pair.mono_filename);
-    fs::write(&normal_path, &pair.normal_bytes)
-        .map_err(|e| format!("Cannot write {}: {e}", normal_path.display()))?;
-    fs::write(&mono_path, &pair.mono_bytes)
-        .map_err(|e| format!("Cannot write {}: {e}", mono_path.display()))?;
+    write_regular_nofollow(&normal_path, &pair.normal_bytes)?;
+    write_regular_nofollow(&mono_path, &pair.mono_bytes)?;
 
     println!(
         "OK: patched {} -> {} ({} B, {} glyphs) and {} ({} B, {} glyphs).",
@@ -218,23 +359,26 @@ fn cmd_patch(input: &Path, out_dir: &Path, strict_license: bool) -> Result<(), S
 }
 
 fn cmd_inspect(path: &Path) -> Result<(), String> {
-    let bytes = fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let bytes = read_regular_bounded(path, MAX_INPUT_TTF_BYTES)?;
     let report = verify_ttf(&bytes, false)?;
     println!("file:        {}", path.display());
     println!("sha256:      {}", report.sha256);
     println!("bytes:       {}", report.byte_len);
-    println!("family:      {}", report.family.as_deref().unwrap_or("?"));
+    println!(
+        "family:      {}",
+        sanitize_terminal_display(report.family.as_deref().unwrap_or("?"))
+    );
     println!(
         "subfamily:   {}",
-        report.subfamily.as_deref().unwrap_or("?")
+        sanitize_terminal_display(report.subfamily.as_deref().unwrap_or("?"))
     );
     println!(
         "full_name:   {}",
-        report.full_name.as_deref().unwrap_or("?")
+        sanitize_terminal_display(report.full_name.as_deref().unwrap_or("?"))
     );
     println!(
         "postscript:  {}",
-        report.postscript_name.as_deref().unwrap_or("?")
+        sanitize_terminal_display(report.postscript_name.as_deref().unwrap_or("?"))
     );
     println!("upem:        {}", report.upem);
     println!("weight:      {}", report.weight_class);
@@ -253,9 +397,14 @@ fn cmd_inspect(path: &Path) -> Result<(), String> {
         "gsub:        {} (lookups={})",
         report.has_gsub, report.gsub_lookup_count
     );
-    println!("tables:      {}", report.table_tags.join(", "));
+    let safe_tags: Vec<String> = report
+        .table_tags
+        .iter()
+        .map(|t| sanitize_terminal_display(t))
+        .collect();
+    println!("tables:      {}", safe_tags.join(", "));
     for (plat, id, text) in &report.license_records {
-        println!("name[{plat}:{id}]:  {text}");
+        println!("name[{plat}:{id}]:  {}", sanitize_terminal_display(text));
     }
     Ok(())
 }
@@ -267,7 +416,7 @@ fn cmd_install(target_dir: &Path) -> Result<(), String> {
     let variants = build_all_variants()?;
     for v in &variants {
         let dst = target_dir.join(v.spec.filename);
-        fs::write(&dst, &v.bytes).map_err(|e| format!("Cannot install {}: {e}", dst.display()))?;
+        write_regular_nofollow(&dst, &v.bytes)?;
     }
     println!(
         "Installed {} fonts to {}.",
@@ -284,11 +433,11 @@ fn cmd_specimen(out_path: &Path) -> Result<(), String> {
     for v in &variants {
         let p = parent.join(v.spec.filename);
         if !p.is_file() {
-            fs::write(&p, &v.bytes).map_err(|e| format!("Cannot write {}: {e}", p.display()))?;
+            write_regular_nofollow(&p, &v.bytes)?;
         }
     }
     let html = render_specimen_html(&variants);
-    fs::write(out_path, html).map_err(|e| format!("Cannot write {}: {e}", out_path.display()))?;
+    write_regular_nofollow(out_path, html.as_bytes())?;
     println!("OK: wrote specimen to {}.", out_path.display());
     Ok(())
 }

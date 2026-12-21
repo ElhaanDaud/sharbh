@@ -13,6 +13,71 @@ use thiserror::Error;
 /// Default undo toast lifetime after batch `Reject All` (`U-01`).
 pub const DEFAULT_UNDO_TOAST_TTL_MS: u64 = 10_000;
 
+/// Returns `true` for Unicode Bidirectional isolate/override control characters.
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Strips ANSI escape sequences (CSI/OSC/DCS/SOS/PM/APC/2-byte ESC), unsafe C0/C1/DEL
+/// controls, and Unicode Bidi controls while preserving `\n` and `\t`.
+pub fn sanitize_terminal_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('\x40'..='\x7E').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some('P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    let _ = chars.next();
+                }
+                None => {}
+            }
+            continue;
+        }
+        if matches!(c, '\n' | '\t') {
+            out.push(c);
+            continue;
+        }
+        if c < '\u{20}' || c == '\u{7F}' || ('\u{80}'..='\u{9F}').contains(&c) || is_bidi_control(c)
+        {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Typed errors emitted by `srx-tui`.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -313,6 +378,9 @@ impl DiffReviewController for TuiDiffReview {
         self.saved_hunks = self.hunks.clone();
         self.hunks.clear();
         self.next_toast_seq = self.next_toast_seq.wrapping_add(1);
+        if self.next_toast_seq == 0 {
+            self.next_toast_seq = 1;
+        }
         let toast = UndoToast {
             toast_id: [self.next_toast_seq; 16],
             ttl_ms: DEFAULT_UNDO_TOAST_TTL_MS,
@@ -363,7 +431,9 @@ pub struct ContextAuditOverlay {
 impl ContextAuditOverlay {
     /// Returns total tokens across all audited segments.
     pub fn total_tokens(&self) -> u64 {
-        self.segments.iter().map(|s| s.tokens).sum()
+        self.segments
+            .iter()
+            .fold(0u64, |acc, s| acc.saturating_add(s.tokens))
     }
 }
 
@@ -564,16 +634,14 @@ impl TuiApp {
             return false;
         }
         self.last_swarm_event_seq = self.last_swarm_event_seq.max(ev.seq);
-        let line = if ev.summary.trim().is_empty() {
-            format!("[{}] {} ({})", ev.status, ev.task_key, ev.kind)
+        let status = self.scrub_single_line(&ev.status);
+        let task_key = self.scrub_single_line(&ev.task_key);
+        let kind = self.scrub_single_line(&ev.kind);
+        let summary = self.scrub_single_line(ev.summary.trim());
+        let line = if summary.is_empty() {
+            format!("[{status}] {task_key} ({kind})")
         } else {
-            format!(
-                "[{}] {} ({}) {}",
-                ev.status,
-                ev.task_key,
-                ev.kind,
-                ev.summary.trim()
-            )
+            format!("[{status}] {task_key} ({kind}) {summary}")
         };
         while self.swarm_events.len() >= MAX_TUI_SWARM_EVENTS {
             self.swarm_events.remove(0);
@@ -800,16 +868,21 @@ impl TuiApp {
         }
     }
 
-    /// Scrubs secret tokens before displaying terminal or chat text (`K-INV-12`).
+    /// Scrubs terminal escape sequences, Bidi controls, and secret tokens (`K-INV-12`).
     pub fn scrub_text(&self, input: &str) -> String {
-        let (clean, _) = self.secrets.redact(input);
+        let sanitized = sanitize_terminal_text(input);
+        let (clean, _) = self.secrets.redact(&sanitized);
         clean
     }
 
-    /// Appends one scrubbed line into `chat_lines`, keeping at most 256 entries.
+    fn scrub_single_line(&self, input: &str) -> String {
+        self.scrub_text(input).replace(['\n', '\t'], " ")
+    }
+
+    /// Appends one scrubbed single-line entry into `chat_lines`, keeping at most 256 entries.
     pub fn push_chat_line(&mut self, line: &str) {
         const MAX_CHAT_LINES: usize = 256;
-        let clean = self.scrub_text(line);
+        let clean = self.scrub_single_line(line);
         self.chat_lines.push(clean);
         if self.chat_lines.len() > MAX_CHAT_LINES {
             let overflow = self.chat_lines.len() - MAX_CHAT_LINES;

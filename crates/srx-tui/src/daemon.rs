@@ -28,6 +28,25 @@ use srx_proto::{
 };
 use std::path::{Path, PathBuf};
 
+const MAX_TUI_SESSIONS: usize = 128;
+const MAX_TUI_DAG_LINES: usize = 64;
+const MAX_TUI_MCP_GRANTS: usize = 256;
+const MAX_SWARM_DRAIN_EVENTS: usize = 256;
+const MAX_DIFF_HUNKS: usize = 512;
+const MAX_HUNK_LINES: usize = 512;
+const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
+
+fn utf8_prefix(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 /// Polls a live `srxd` daemon's `client.sock` and projects worktrees, sessions, and approvals.
 #[derive(Debug, Clone)]
 pub struct DaemonBridge {
@@ -62,15 +81,21 @@ impl DaemonBridge {
             && let Ok(worktrees) = serde_json::from_slice::<Vec<WorktreeRecord>>(&bytes)
         {
             for wt in worktrees {
-                lines.push(format!("wt:{} [{}]", wt.slug, wt.card_state.as_str()));
+                if lines.len() >= MAX_TUI_SESSIONS {
+                    break;
+                }
+                lines.push(app.scrub_text(&format!("wt:{} [{}]", wt.slug, wt.card_state.as_str())));
             }
         }
         if let Ok(bytes) = client.call_raw(CMD_SESSION_LIST, Vec::new())
             && let Ok(sessions) = serde_json::from_slice::<Vec<LiveSessionInfo>>(&bytes)
         {
             for s in sessions {
+                if lines.len() >= MAX_TUI_SESSIONS {
+                    break;
+                }
                 let state = if s.alive { "alive" } else { "exited" };
-                lines.push(format!("pty:{} ({state})", s.program));
+                lines.push(app.scrub_text(&format!("pty:{} ({state})", s.program)));
             }
         }
         if !lines.is_empty() {
@@ -82,7 +107,8 @@ impl DaemonBridge {
         {
             app.dag_lines = runs
                 .into_iter()
-                .map(|r| format!("[{}] {} ({})", r.status, r.name, r.id))
+                .take(MAX_TUI_DAG_LINES)
+                .map(|r| app.scrub_text(&format!("[{}] {} ({})", r.status, r.name, r.id)))
                 .collect();
         }
         if let Ok(bytes) = client.call_raw(CMD_APPROVAL_LIST, Vec::new())
@@ -92,8 +118,7 @@ impl DaemonBridge {
             if self.last_pending_approvals != Some(pending) {
                 self.last_pending_approvals = Some(pending);
                 if pending > 0 {
-                    app.chat_lines
-                        .push(format!("[srxd] {pending} pending approval(s)"));
+                    app.push_chat_line(&format!("[srxd] {pending} pending approval(s)"));
                 }
             }
         }
@@ -128,6 +153,7 @@ impl DaemonBridge {
             for g in &mut list.grants {
                 scrub_mcp_grant(g, app);
             }
+            list.grants.truncate(MAX_TUI_MCP_GRANTS);
             app.worker_diag.mcp_grants = list.grants;
         }
         true
@@ -401,16 +427,16 @@ impl DaemonBridge {
         let resp = self.list_plan_items()?;
         let count = resp.items.len();
         let mut lines = Vec::new();
-        for item in resp.items.iter().take(64) {
+        for item in resp.items.iter().take(MAX_TUI_DAG_LINES) {
             let deps = if item.depends_on.is_empty() {
                 String::new()
             } else {
                 format!(" <- {}", item.depends_on.join(","))
             };
-            lines.push(format!(
+            lines.push(app.scrub_text(&format!(
                 "[{}] {} {}{deps}",
                 item.status, item.key, item.title
-            ));
+            )));
         }
         if !lines.is_empty() {
             app.dag_lines = lines;
@@ -439,16 +465,16 @@ impl DaemonBridge {
         let parts: Vec<&str> = line.split_whitespace().collect();
         if let ["/plan-show", key] = parts.as_slice() {
             let detail = self.get_plan_item(key)?;
-            let header = format!(
+            let header = app.scrub_text(&format!(
                 "[srxd] plan {} [{}] ({}) {}",
                 detail.item.key, detail.item.status, detail.item.priority, detail.item.title
-            );
-            app.chat_lines.push(header.clone());
+            ));
+            app.push_chat_line(&header);
             for body_line in detail.body_markdown.lines().take(24) {
-                app.chat_lines.push(format!("  {body_line}"));
+                app.push_chat_line(&format!("  {body_line}"));
             }
             if detail.truncated {
-                app.chat_lines.push("  ... [truncated]".to_owned());
+                app.push_chat_line("  ... [truncated]");
             }
             return Ok(header);
         }
@@ -506,7 +532,8 @@ impl DaemonBridge {
                 resp.item.depends_on.join(",")
             )
         };
-        app.chat_lines.push(summary.clone());
+        let summary = app.scrub_text(&summary);
+        app.push_chat_line(&summary);
         let _ = self.sync_plan_roadmap(app);
         Ok(summary)
     }
@@ -534,29 +561,32 @@ impl DaemonBridge {
             cached,
         })?;
         let mut hunks = Vec::new();
-        let mut current: Vec<&str> = Vec::new();
-        for line in resp.diff_utf8.lines() {
+        let mut current: Vec<String> = Vec::new();
+        let bounded = utf8_prefix(&resp.diff_utf8, MAX_DIFF_BYTES);
+        for line in bounded.lines() {
             if line.starts_with("@@ ") {
-                if !current.is_empty() && hunks.len() < 512 {
+                if !current.is_empty() && hunks.len() < MAX_DIFF_HUNKS {
                     hunks.push(current.join("\n"));
                 }
                 current.clear();
-                current.push(line);
+                current.push(app.scrub_text(line));
             } else if !current.is_empty()
                 && (line.starts_with('+')
                     || line.starts_with('-')
                     || line.starts_with(' ')
                     || line.starts_with('\\'))
             {
-                current.push(line);
+                if current.len() < MAX_HUNK_LINES {
+                    current.push(app.scrub_text(line));
+                }
             } else if line.starts_with("diff --git ") {
-                if !current.is_empty() && hunks.len() < 512 {
+                if !current.is_empty() && hunks.len() < MAX_DIFF_HUNKS {
                     hunks.push(current.join("\n"));
                 }
                 current.clear();
             }
         }
-        if !current.is_empty() && hunks.len() < 512 {
+        if !current.is_empty() && hunks.len() < MAX_DIFF_HUNKS {
             hunks.push(current.join("\n"));
         }
         let count = hunks.len();
@@ -583,9 +613,12 @@ impl DaemonBridge {
                     resp.total_scanned,
                     resp.nodes.len()
                 );
-                app.chat_lines.push(summary.clone());
+                app.push_chat_line(&summary);
                 for node in &resp.nodes {
-                    app.dag_lines.push(node.file_path.clone());
+                    if app.dag_lines.len() >= MAX_TUI_DAG_LINES {
+                        break;
+                    }
+                    app.dag_lines.push(app.scrub_text(&node.file_path));
                 }
                 Ok(summary)
             }
@@ -606,7 +639,7 @@ impl DaemonBridge {
                     resp.availability_hold,
                     resp.batch.entries.len()
                 );
-                app.chat_lines.push(summary.clone());
+                app.push_chat_line(&summary);
                 Ok(summary)
             }
             SwarmSlashCommand::PlanReview => {
@@ -650,7 +683,7 @@ impl DaemonBridge {
                     passed,
                     resp.task_results.len()
                 );
-                app.chat_lines.push(summary.clone());
+                app.push_chat_line(&summary);
                 Ok(summary)
             }
             SwarmSlashCommand::Loop => {
@@ -676,7 +709,7 @@ impl DaemonBridge {
                     resp.max_generations,
                     resp.max_attempts_per_generation
                 );
-                app.chat_lines.push(summary.clone());
+                app.push_chat_line(&summary);
                 Ok(summary)
             }
         }
@@ -702,7 +735,7 @@ impl DaemonBridge {
         let limit = if req.max_events == 0 {
             64usize
         } else {
-            req.max_events as usize
+            (req.max_events as usize).min(MAX_SWARM_DRAIN_EVENTS)
         };
         let mut events = Vec::new();
         while events.len() < limit {
@@ -772,8 +805,7 @@ impl DaemonBridge {
         let resp = self.apply_plan_proposal(&apply_req)?;
         if let PlanProposalApplyResponse::Applied { applied_count, .. } = &resp {
             app.discard_proposal_review();
-            app.chat_lines
-                .push(format!("[srxd] applied {applied_count} plan item(s)"));
+            app.push_chat_line(&format!("[srxd] applied {applied_count} plan item(s)"));
         }
         Ok(resp)
     }
@@ -955,6 +987,7 @@ impl DaemonBridge {
                     for g in &mut list.grants {
                         scrub_mcp_grant(g, app);
                     }
+                    list.grants.truncate(MAX_TUI_MCP_GRANTS);
                     app.worker_diag.mcp_grants = list.grants;
                 }
                 if ok_count == 0 {
@@ -1002,6 +1035,7 @@ impl DaemonBridge {
                 for g in &mut list.grants {
                     scrub_mcp_grant(g, app);
                 }
+                list.grants.truncate(MAX_TUI_MCP_GRANTS);
                 let count = list.grants.len();
                 app.worker_diag.mcp_grants = list.grants;
                 let summary = app.scrub_text(&format!("[srxd] mcp grants: {count}"));
@@ -1038,6 +1072,7 @@ impl DaemonBridge {
                     for g in &mut list.grants {
                         scrub_mcp_grant(g, app);
                     }
+                    list.grants.truncate(MAX_TUI_MCP_GRANTS);
                     app.worker_diag.mcp_grants = list.grants;
                 }
                 let summary = app.scrub_text(&format!(
@@ -1065,6 +1100,7 @@ impl DaemonBridge {
                     for g in &mut list.grants {
                         scrub_mcp_grant(g, app);
                     }
+                    list.grants.truncate(MAX_TUI_MCP_GRANTS);
                     app.worker_diag.mcp_grants = list.grants;
                 }
                 let summary = app.scrub_text(&format!(

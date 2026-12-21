@@ -213,6 +213,12 @@ impl ReportComposerModal {
                 return Err(TuiError::ReportRejected { detail });
             }
         };
+        if supplied.0 == [0u8; 32] {
+            let detail = "body_sha256 cannot be all zeros".to_owned();
+            self.last_error = Some(detail.clone());
+            self.confirmed_sha256 = None;
+            return Err(TuiError::ReportRejected { detail });
+        }
         if !digests_eq_ct(&expected, &supplied) {
             let detail = "confirmed body_sha256 does not match preview digest".to_owned();
             self.last_error = Some(detail.clone());
@@ -338,7 +344,7 @@ fn parse_sha256_hex(raw: &str) -> Result<Sha256Digest, String> {
 fn digests_eq_ct(a: &Sha256Digest, b: &Sha256Digest) -> bool {
     let mut diff: u8 = 0;
     for (x, y) in a.0.iter().zip(b.0.iter()) {
-        diff |= x ^ y;
+        diff |= core::hint::black_box(*x ^ *y);
     }
-    diff == 0
+    core::hint::black_box(diff) == 0
 }

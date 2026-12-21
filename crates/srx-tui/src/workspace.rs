@@ -20,6 +20,12 @@ pub const MAX_TUI_SEARCH_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
 pub const MAX_TUI_FILE_BYTES: u64 = 256 * 1024;
 /// Default maximum line count returned by [`read_tui_file_window`].
 pub const DEFAULT_TUI_VIEW_LINES: usize = 40;
+/// Maximum byte length accepted for a workspace search query.
+pub const MAX_TUI_SEARCH_QUERY_BYTES: usize = 512;
+/// Maximum byte length accepted for a relative workspace path.
+pub const MAX_TUI_REL_PATH_BYTES: usize = 1_024;
+/// Maximum path segment depth accepted for a relative workspace path.
+pub const MAX_TUI_PATH_DEPTH: usize = 64;
 
 #[cfg(any(
     target_os = "macos",
@@ -70,7 +76,10 @@ pub struct TuiFileExcerpt {
 pub fn is_sensitive_path(rel_path: &str) -> bool {
     rel_path.split(['/', '\\']).any(|seg| {
         let lower = seg.to_ascii_lowercase();
-        lower == ".git" || lower == ".srx" || lower == ".env" || lower.starts_with(".env.")
+        matches!(
+            lower.as_str(),
+            ".git" | ".srx" | ".env" | ".ssh" | ".aws" | ".gnupg" | ".netrc" | ".npmrc" | ".pypirc"
+        ) || lower.starts_with(".env.")
     })
 }
 
@@ -84,6 +93,19 @@ pub fn search_tui_workspace(
 ) -> Result<(Vec<TuiSearchHit>, usize, bool), TuiError> {
     if query.is_empty() {
         return Ok((Vec::new(), 0, false));
+    }
+    if query.len() > MAX_TUI_SEARCH_QUERY_BYTES {
+        return Err(TuiError::RenderFailed {
+            detail: format!("search query exceeds {MAX_TUI_SEARCH_QUERY_BYTES} bytes"),
+        });
+    }
+    if query
+        .chars()
+        .any(|c| c == '\0' || c.is_control() || crate::app::is_bidi_control(c))
+    {
+        return Err(TuiError::RenderFailed {
+            detail: "search query contains forbidden control or bidi characters".to_owned(),
+        });
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -131,12 +153,15 @@ pub fn search_tui_workspace(
 
 fn validate_rel_segments(rel_path: &str) -> Result<Vec<&str>, TuiError> {
     if rel_path.is_empty()
+        || rel_path.len() > MAX_TUI_REL_PATH_BYTES
         || rel_path.starts_with('/')
         || rel_path.starts_with('\\')
         || rel_path.contains('\0')
         || rel_path.contains('\\')
         || rel_path.contains(':')
-        || rel_path.chars().any(char::is_control)
+        || rel_path
+            .chars()
+            .any(|c| c.is_control() || crate::app::is_bidi_control(c))
     {
         return Err(TuiError::RenderFailed {
             detail: format!("invalid workspace path '{rel_path}'"),
@@ -144,12 +169,17 @@ fn validate_rel_segments(rel_path: &str) -> Result<Vec<&str>, TuiError> {
     }
     let mut segments = Vec::new();
     for seg in rel_path.split('/') {
-        if seg.is_empty() || seg == "." || seg == ".." {
+        if seg.is_empty() || seg == "." || seg == ".." || seg.ends_with('.') || seg.ends_with(' ') {
             return Err(TuiError::RenderFailed {
                 detail: format!("path escapes workspace root: '{rel_path}'"),
             });
         }
         segments.push(seg);
+        if segments.len() > MAX_TUI_PATH_DEPTH {
+            return Err(TuiError::RenderFailed {
+                detail: format!("path exceeds max depth ({MAX_TUI_PATH_DEPTH}): '{rel_path}'"),
+            });
+        }
     }
     if segments.is_empty() {
         return Err(TuiError::RenderFailed {

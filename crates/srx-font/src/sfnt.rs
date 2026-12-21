@@ -76,6 +76,77 @@ pub struct FontAuditReport {
     pub checksum_valid: bool,
 }
 
+/// Maximum SFNT table directory entries accepted during parsing.
+pub const MAX_SFNT_TABLES: usize = 256;
+/// Maximum `name` table records accepted during parsing.
+pub const MAX_NAME_RECORDS: usize = 1_024;
+/// Maximum `cmap` encoding subtable records accepted during parsing.
+pub const MAX_CMAP_SUBTABLES: usize = 64;
+/// Maximum total mapped codepoints accepted across `cmap` subtables.
+pub const MAX_CMAP_CODEPOINTS: usize = 131_072;
+
+/// Returns `true` for Unicode Bidirectional isolate/override control characters.
+#[must_use]
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+/// Strips ANSI escape sequences, C0/C1/DEL control chars, and Unicode Bidi controls.
+#[must_use]
+pub fn sanitize_terminal_display(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('\x40'..='\x7E').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some('P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    let _ = chars.next();
+                }
+                None => {}
+            }
+            continue;
+        }
+        if c < '\u{20}' || c == '\u{7F}' || ('\u{80}'..='\u{9F}').contains(&c) || is_bidi_control(c)
+        {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Computes OpenType table checksum (big-endian sum of 32-bit words, zero-padded).
 #[must_use]
 pub fn sfnt_checksum(data: &[u8]) -> u32 {
@@ -615,7 +686,9 @@ fn encode_cmap_format4(map: &BTreeMap<u32, u16>) -> Result<Vec<u8>, String> {
 
     let seg_count =
         u16::try_from(segs.len()).map_err(|_| "cmap format 4 segment overflow.".to_owned())?;
-    let seg_count_x2 = seg_count * 2;
+    let seg_count_x2 = seg_count
+        .checked_mul(2)
+        .ok_or_else(|| "cmap format 4 segCountX2 overflow.".to_owned())?;
     let mut entry_selector = 0u16;
     let mut max_pow2 = 1u16;
     while (max_pow2 << 1) <= seg_count {
@@ -625,7 +698,10 @@ fn encode_cmap_format4(map: &BTreeMap<u32, u16>) -> Result<Vec<u8>, String> {
     let search_range = max_pow2 * 2;
     let range_shift = seg_count_x2 - search_range;
 
-    let length = 16u16 + seg_count * 8;
+    let length = seg_count
+        .checked_mul(8)
+        .and_then(|n| 16u16.checked_add(n))
+        .ok_or_else(|| "cmap format 4 length overflow.".to_owned())?;
     let mut buf = Vec::with_capacity(length as usize);
     buf.extend_from_slice(&4u16.to_be_bytes());
     buf.extend_from_slice(&length.to_be_bytes());
@@ -993,7 +1069,16 @@ pub fn parse_sfnt_tables(data: &[u8]) -> Result<SfntTableMap, String> {
         return Err(format!("Unsupported SFNT signature 0x{sfnt_ver:08X}."));
     }
     let num_tables = read_u16(data, 4)? as usize;
-    if data.len() < 12 + num_tables * 16 {
+    if num_tables == 0 || num_tables > MAX_SFNT_TABLES {
+        return Err(format!(
+            "SFNT table count {num_tables} outside allowed range 1..={MAX_SFNT_TABLES}."
+        ));
+    }
+    let dir_end = num_tables
+        .checked_mul(16)
+        .and_then(|n| 12usize.checked_add(n))
+        .ok_or_else(|| "SFNT table directory size overflow.".to_owned())?;
+    if data.len() < dir_end {
         return Err("SFNT table directory truncated.".to_owned());
     }
     let mut tables = BTreeMap::new();
@@ -1003,13 +1088,24 @@ pub fn parse_sfnt_tables(data: &[u8]) -> Result<SfntTableMap, String> {
         let csum = read_u32(data, base + 4)?;
         let off = read_u32(data, base + 8)?;
         let len = read_u32(data, base + 12)?;
-        if (off as usize).saturating_add(len as usize) > data.len() {
+        let end = (off as usize).checked_add(len as usize).ok_or_else(|| {
+            format!(
+                "SFNT table `{}` offset/length overflow.",
+                String::from_utf8_lossy(&tag)
+            )
+        })?;
+        if end > data.len() {
             return Err(format!(
                 "SFNT table `{}` extends past EOF.",
                 String::from_utf8_lossy(&tag)
             ));
         }
-        tables.insert(tag, (csum, off, len));
+        if tables.insert(tag, (csum, off, len)).is_some() {
+            return Err(format!(
+                "Duplicate SFNT table tag `{}`.",
+                String::from_utf8_lossy(&tag)
+            ));
+        }
     }
     Ok(tables)
 }
@@ -1033,8 +1129,8 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
     }
 
     // Verify per-table checksums and whole-font checksum (0xB1B0AFBA).
-    for (tag, &(expected_csum, off, len)) in &tables {
-        let slice = &data[off as usize..(off + len) as usize];
+    for (tag, &(expected_csum, _off, _len)) in &tables {
+        let slice = table_slice(data, &tables, tag)?;
         let actual = if tag == b"head" {
             let mut copy = slice.to_vec();
             if copy.len() >= 12 {
@@ -1057,18 +1153,46 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
     }
 
     let head = table_slice(data, &tables, b"head")?;
+    if head.len() < 54 {
+        return Err("SFNT head table truncated (< 54 bytes).".to_owned());
+    }
     if read_u32(head, 12)? != 0x5F0F_3CF5 {
         return Err("Invalid head magicNumber.".to_owned());
     }
     let upem = read_u16(head, 18)?;
+    if !(16..=16_384).contains(&upem) {
+        return Err(format!(
+            "SFNT head.unitsPerEm {upem} outside allowed range 16..=16384."
+        ));
+    }
     let mac_style = read_u16(head, 44)?;
     let is_italic = (mac_style & 0x0002) != 0;
+    let index_to_loc_fmt = read_u16(head, 50)?;
+    if index_to_loc_fmt != 0 && index_to_loc_fmt != 1 {
+        return Err(format!(
+            "Unsupported SFNT head.indexToLocFormat {index_to_loc_fmt}."
+        ));
+    }
 
     let maxp = table_slice(data, &tables, b"maxp")?;
+    if maxp.len() < 6 {
+        return Err("SFNT maxp table truncated (< 6 bytes).".to_owned());
+    }
     let glyph_count = read_u16(maxp, 4)?;
+    if glyph_count == 0 {
+        return Err("SFNT maxp.numGlyphs must be greater than 0.".to_owned());
+    }
 
     let hhea = table_slice(data, &tables, b"hhea")?;
+    if hhea.len() < 36 {
+        return Err("SFNT hhea table truncated (< 36 bytes).".to_owned());
+    }
     let num_hmetrics = read_u16(hhea, 34)? as usize;
+    if num_hmetrics == 0 || num_hmetrics > usize::from(glyph_count) {
+        return Err(format!(
+            "SFNT hhea.numberOfHMetrics {num_hmetrics} outside allowed range 1..={glyph_count}."
+        ));
+    }
 
     let hmtx = table_slice(data, &tables, b"hmtx")?;
     let mut min_adv = u16::MAX;
@@ -1085,13 +1209,37 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
     }
 
     let os2 = table_slice(data, &tables, b"OS/2")?;
+    if os2.len() < 6 {
+        return Err("SFNT OS/2 table truncated (< 6 bytes).".to_owned());
+    }
     let weight_class = read_u16(os2, 4)?;
 
     let post = table_slice(data, &tables, b"post")?;
+    if post.len() < 16 {
+        return Err("SFNT post table truncated (< 16 bytes).".to_owned());
+    }
     let is_fixed_pitch = read_u32(post, 12)? != 0;
 
     let name_tbl = table_slice(data, &tables, b"name")?;
     let name_records = parse_name_records(name_tbl)?;
+    if strict_cleanroom_license {
+        for (plat, id, text) in &name_records {
+            let upper = text.to_ascii_uppercase();
+            let compact: String = upper
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric())
+                .collect();
+            if upper.contains("OFL")
+                || upper.contains("OPEN FONT LICENSE")
+                || compact.contains("OPENFONTLICENSE")
+            {
+                return Err(format!(
+                    "Rejected OFL license text in SFNT name table (platform={plat}, name_id={id}): {}",
+                    sanitize_terminal_display(text)
+                ));
+            }
+        }
+    }
     let find_name = |target_id: u16| -> Option<String> {
         name_records
             .iter()
@@ -1107,17 +1255,6 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         .into_iter()
         .filter(|(_, id, _)| matches!(id, 0 | 8 | 10 | 13 | 14))
         .collect();
-
-    if strict_cleanroom_license {
-        for (plat, id, text) in &license_records {
-            let upper = text.to_ascii_uppercase();
-            if upper.contains("OFL") || upper.contains("OPEN FONT LICENSE") {
-                return Err(format!(
-                    "Rejected OFL license text in SFNT name table (platform={plat}, name_id={id}): {text}"
-                ));
-            }
-        }
-    }
 
     let cmap_tbl = table_slice(data, &tables, b"cmap")?;
     let codepoints = parse_cmap_codepoints(cmap_tbl)?;
@@ -1207,21 +1344,36 @@ pub fn parse_name_records(name: &[u8]) -> Result<Vec<(u16, u16, String)>, String
         return Err("SFNT name table truncated.".to_owned());
     }
     let count = read_u16(name, 2)? as usize;
+    if count > MAX_NAME_RECORDS {
+        return Err(format!(
+            "SFNT name record count {count} exceeds limit {MAX_NAME_RECORDS}."
+        ));
+    }
     let string_offset = read_u16(name, 4)? as usize;
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
-        let rec = 6 + i * 12;
-        if rec + 12 > name.len() {
+        let rec = i
+            .checked_mul(12)
+            .and_then(|n| 6usize.checked_add(n))
+            .ok_or_else(|| "SFNT name record offset overflow.".to_owned())?;
+        let rec_end = rec
+            .checked_add(12)
+            .ok_or_else(|| "SFNT name record offset overflow.".to_owned())?;
+        if rec_end > name.len() {
             return Err("SFNT name record truncated.".to_owned());
         }
         let platform_id = read_u16(name, rec)?;
         let name_id = read_u16(name, rec + 6)?;
         let len = read_u16(name, rec + 8)? as usize;
         let off = read_u16(name, rec + 10)? as usize;
-        let start = string_offset.saturating_add(off);
-        let end = start.saturating_add(len);
+        let start = string_offset
+            .checked_add(off)
+            .ok_or_else(|| "SFNT name string offset overflow.".to_owned())?;
+        let end = start
+            .checked_add(len)
+            .ok_or_else(|| "SFNT name string end overflow.".to_owned())?;
         if end > name.len() {
-            continue;
+            return Err("SFNT name string extends past table end.".to_owned());
         }
         let raw = &name[start..end];
         let text = if platform_id == 3 || platform_id == 0 {
@@ -1244,35 +1396,79 @@ pub fn parse_name_records(name: &[u8]) -> Result<Vec<(u16, u16, String)>, String
 pub fn parse_cmap_codepoints(cmap: &[u8]) -> Result<BTreeSet<u32>, String> {
     let mut out = BTreeSet::new();
     let num_tables = read_u16(cmap, 2)? as usize;
+    if num_tables > MAX_CMAP_SUBTABLES {
+        return Err(format!(
+            "SFNT cmap subtable count {num_tables} exceeds limit {MAX_CMAP_SUBTABLES}."
+        ));
+    }
     for i in 0..num_tables {
-        let rec = 4 + i * 8;
+        let rec = i
+            .checked_mul(8)
+            .and_then(|n| 4usize.checked_add(n))
+            .ok_or_else(|| "SFNT cmap record offset overflow.".to_owned())?;
         let off = read_u32(cmap, rec + 4)? as usize;
         let fmt = read_u16(cmap, off)?;
         if fmt == 4 {
             let seg_count_x2 = read_u16(cmap, off + 6)? as usize;
+            if seg_count_x2 == 0 || !seg_count_x2.is_multiple_of(2) {
+                return Err(
+                    "SFNT cmap format 4 segCountX2 must be a positive even value.".to_owned(),
+                );
+            }
             let seg_count = seg_count_x2 / 2;
-            let end_base = off + 14;
-            let start_base = end_base + seg_count * 2 + 2;
+            let end_base = off
+                .checked_add(14)
+                .ok_or_else(|| "SFNT cmap format 4 endCode offset overflow.".to_owned())?;
+            let start_base = seg_count
+                .checked_mul(2)
+                .and_then(|n| n.checked_add(2))
+                .and_then(|n| end_base.checked_add(n))
+                .ok_or_else(|| "SFNT cmap format 4 startCode offset overflow.".to_owned())?;
             for s in 0..seg_count {
                 let end = read_u16(cmap, end_base + s * 2)?;
                 let start = read_u16(cmap, start_base + s * 2)?;
+                if start > end {
+                    return Err("SFNT cmap format 4 segment has start > end.".to_owned());
+                }
                 if start == 0xFFFF && end == 0xFFFF {
                     continue;
                 }
                 for cp in start..=end {
+                    if !out.contains(&u32::from(cp)) && out.len() >= MAX_CMAP_CODEPOINTS {
+                        return Err(format!(
+                            "SFNT cmap exceeds maximum {MAX_CMAP_CODEPOINTS} codepoints."
+                        ));
+                    }
                     out.insert(u32::from(cp));
                 }
             }
         } else if fmt == 12 {
             let num_groups = read_u32(cmap, off + 12)? as usize;
+            if num_groups > MAX_CMAP_CODEPOINTS {
+                return Err(format!(
+                    "SFNT cmap format 12 group count {num_groups} exceeds limit {MAX_CMAP_CODEPOINTS}."
+                ));
+            }
             for g in 0..num_groups {
-                let gb = off + 16 + g * 12;
+                let gb = g
+                    .checked_mul(12)
+                    .and_then(|n| n.checked_add(16))
+                    .and_then(|n| off.checked_add(n))
+                    .ok_or_else(|| "SFNT cmap format 12 group offset overflow.".to_owned())?;
                 let start = read_u32(cmap, gb)?;
                 let end = read_u32(cmap, gb + 4)?;
-                if end >= start && (end - start) <= 65_536 {
-                    for cp in start..=end {
-                        out.insert(cp);
+                if start > end || end > 0x10_FFFF || (end - start) > 65_536 {
+                    return Err(format!(
+                        "SFNT cmap format 12 group range invalid ({start}..={end})."
+                    ));
+                }
+                for cp in start..=end {
+                    if !out.contains(&cp) && out.len() >= MAX_CMAP_CODEPOINTS {
+                        return Err(format!(
+                            "SFNT cmap exceeds maximum {MAX_CMAP_CODEPOINTS} codepoints."
+                        ));
                     }
+                    out.insert(cp);
                 }
             }
         }
@@ -1284,22 +1480,50 @@ pub fn parse_cmap_codepoints(cmap: &[u8]) -> Result<BTreeSet<u32>, String> {
 pub fn parse_cmap_map(cmap: &[u8]) -> Result<BTreeMap<u32, u16>, String> {
     let mut out = BTreeMap::new();
     let num_tables = read_u16(cmap, 2)? as usize;
+    if num_tables > MAX_CMAP_SUBTABLES {
+        return Err(format!(
+            "SFNT cmap subtable count {num_tables} exceeds limit {MAX_CMAP_SUBTABLES}."
+        ));
+    }
     for i in 0..num_tables {
-        let rec = 4 + i * 8;
+        let rec = i
+            .checked_mul(8)
+            .and_then(|n| 4usize.checked_add(n))
+            .ok_or_else(|| "SFNT cmap record offset overflow.".to_owned())?;
         let off = read_u32(cmap, rec + 4)? as usize;
         let fmt = read_u16(cmap, off)?;
         if fmt == 4 {
             let seg_count_x2 = read_u16(cmap, off + 6)? as usize;
+            if seg_count_x2 == 0 || !seg_count_x2.is_multiple_of(2) {
+                return Err(
+                    "SFNT cmap format 4 segCountX2 must be a positive even value.".to_owned(),
+                );
+            }
             let seg_count = seg_count_x2 / 2;
-            let end_base = off + 14;
-            let start_base = end_base + seg_count * 2 + 2;
-            let delta_base = start_base + seg_count * 2;
-            let range_base = delta_base + seg_count * 2;
+            let seg_bytes = seg_count
+                .checked_mul(2)
+                .ok_or_else(|| "SFNT cmap format 4 segment size overflow.".to_owned())?;
+            let end_base = off
+                .checked_add(14)
+                .ok_or_else(|| "SFNT cmap format 4 endCode offset overflow.".to_owned())?;
+            let start_base = seg_bytes
+                .checked_add(2)
+                .and_then(|n| end_base.checked_add(n))
+                .ok_or_else(|| "SFNT cmap format 4 startCode offset overflow.".to_owned())?;
+            let delta_base = start_base
+                .checked_add(seg_bytes)
+                .ok_or_else(|| "SFNT cmap format 4 idDelta offset overflow.".to_owned())?;
+            let range_base = delta_base
+                .checked_add(seg_bytes)
+                .ok_or_else(|| "SFNT cmap format 4 idRangeOffset overflow.".to_owned())?;
             for s in 0..seg_count {
                 let end = read_u16(cmap, end_base + s * 2)?;
                 let start = read_u16(cmap, start_base + s * 2)?;
                 let delta = read_u16(cmap, delta_base + s * 2)? as i16;
                 let range_off = read_u16(cmap, range_base + s * 2)? as usize;
+                if start > end {
+                    return Err("SFNT cmap format 4 segment has start > end.".to_owned());
+                }
                 if start == 0xFFFF && end == 0xFFFF {
                     continue;
                 }
@@ -1307,7 +1531,14 @@ pub fn parse_cmap_map(cmap: &[u8]) -> Result<BTreeMap<u32, u16>, String> {
                     let gid = if range_off == 0 {
                         (cp as i32 + delta as i32) as u16
                     } else {
-                        let pos = range_base + s * 2 + range_off + (cp - start) as usize * 2;
+                        let pos = s
+                            .checked_mul(2)
+                            .and_then(|n| range_base.checked_add(n))
+                            .and_then(|n| n.checked_add(range_off))
+                            .and_then(|n| n.checked_add(usize::from(cp - start) * 2))
+                            .ok_or_else(|| {
+                                "SFNT cmap format 4 glyphIndex offset overflow.".to_owned()
+                            })?;
                         let raw = read_u16(cmap, pos)?;
                         if raw == 0 {
                             0
@@ -1316,23 +1547,52 @@ pub fn parse_cmap_map(cmap: &[u8]) -> Result<BTreeMap<u32, u16>, String> {
                         }
                     };
                     if gid != 0 {
+                        if !out.contains_key(&u32::from(cp)) && out.len() >= MAX_CMAP_CODEPOINTS {
+                            return Err(format!(
+                                "SFNT cmap exceeds maximum {MAX_CMAP_CODEPOINTS} codepoints."
+                            ));
+                        }
                         out.entry(u32::from(cp)).or_insert(gid);
                     }
                 }
             }
         } else if fmt == 12 {
             let num_groups = read_u32(cmap, off + 12)? as usize;
+            if num_groups > MAX_CMAP_CODEPOINTS {
+                return Err(format!(
+                    "SFNT cmap format 12 group count {num_groups} exceeds limit {MAX_CMAP_CODEPOINTS}."
+                ));
+            }
             for g in 0..num_groups {
-                let gb = off + 16 + g * 12;
+                let gb = g
+                    .checked_mul(12)
+                    .and_then(|n| n.checked_add(16))
+                    .and_then(|n| off.checked_add(n))
+                    .ok_or_else(|| "SFNT cmap format 12 group offset overflow.".to_owned())?;
                 let start = read_u32(cmap, gb)?;
                 let end = read_u32(cmap, gb + 4)?;
                 let start_gid = read_u32(cmap, gb + 8)?;
-                if end >= start && (end - start) <= 65_536 {
-                    for cp in start..=end {
-                        let gid = (start_gid + (cp - start)) as u16;
-                        if gid != 0 {
-                            out.insert(cp, gid);
+                if start > end || end > 0x10_FFFF || (end - start) > 65_536 {
+                    return Err(format!(
+                        "SFNT cmap format 12 group range invalid ({start}..={end})."
+                    ));
+                }
+                for cp in start..=end {
+                    let gid = start_gid
+                        .checked_add(cp - start)
+                        .and_then(|val| u16::try_from(val).ok())
+                        .ok_or_else(|| {
+                            format!(
+                                "SFNT cmap format 12 glyph ID overflow for codepoint U+{cp:04X}."
+                            )
+                        })?;
+                    if gid != 0 {
+                        if !out.contains_key(&cp) && out.len() >= MAX_CMAP_CODEPOINTS {
+                            return Err(format!(
+                                "SFNT cmap exceeds maximum {MAX_CMAP_CODEPOINTS} codepoints."
+                            ));
                         }
+                        out.insert(cp, gid);
                     }
                 }
             }
@@ -1350,7 +1610,12 @@ pub fn table_slice<'a>(
         .get(tag)
         .ok_or_else(|| format!("Missing SFNT table `{}`.", String::from_utf8_lossy(tag)))?;
     let start = off as usize;
-    let end = start + (len as usize);
+    let end = start.checked_add(len as usize).ok_or_else(|| {
+        format!(
+            "SFNT table `{}` range overflow.",
+            String::from_utf8_lossy(tag)
+        )
+    })?;
     data.get(start..end)
         .ok_or_else(|| format!("Truncated SFNT table `{}`.", String::from_utf8_lossy(tag)))
 }

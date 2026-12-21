@@ -183,7 +183,7 @@ fn handle_report_modal_key(app: &mut TuiApp, key: KeyEvent) {
                 ReportField::Title => {}
             }
         }
-        KeyCode::Char(c) if !ctrl => {
+        KeyCode::Char(c) if !ctrl && !c.is_control() && !crate::app::is_bidi_control(c) => {
             if let Some(modal) = app.report_modal.as_mut() {
                 match modal.active_field {
                     ReportField::Title => {
@@ -271,6 +271,8 @@ pub fn handle_key_event(
         }
         (KeyCode::Char(c), mods)
             if !mods.contains(KeyModifiers::CONTROL)
+                && !c.is_control()
+                && !crate::app::is_bidi_control(c)
                 && app.composer.buffer.len().saturating_add(c.len_utf8())
                     <= MAX_COMPOSER_BUF_BYTES =>
         {

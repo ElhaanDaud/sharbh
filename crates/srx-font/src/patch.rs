@@ -9,10 +9,37 @@ use crate::nerd::build_nerd_font_glyphs;
 use crate::outline::UPEM;
 use crate::sfnt::{
     assemble_sfnt, parse_cmap_map, parse_name_records, parse_sfnt_tables, read_u16, read_u32,
-    table_slice, verify_ttf,
+    sanitize_terminal_display, table_slice, verify_ttf,
 };
 use crate::svg::IconWidthMode;
 use std::collections::BTreeMap;
+
+/// Strips all non-ASCII-alphanumeric bytes and caps filename stems to 48 characters.
+fn sanitize_filename_stem(raw: &str, fallback: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(48)
+        .collect();
+    if cleaned.is_empty() {
+        fallback.to_owned()
+    } else {
+        cleaned
+    }
+}
+
+/// Strips terminal escapes, control chars, and bidi controls; collapses whitespace; caps at 64 chars.
+fn sanitize_display_name(raw: &str, fallback: &str) -> String {
+    let stripped = sanitize_terminal_display(raw);
+    let collapsed = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
+    let capped: String = collapsed.chars().take(64).collect();
+    let trimmed = capped.trim();
+    if trimmed.is_empty() {
+        fallback.to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
 
 /// Patched font output pair (Normal and Mono).
 #[derive(Debug, Clone)]
@@ -30,16 +57,13 @@ pub struct PatchedPair {
 /// Returns an error if input SFNT parsing fails or `strict_license` detects OFL text.
 pub fn patch_ttf_pair(base_ttf: &[u8], strict_license: bool) -> Result<PatchedPair, String> {
     let base_audit = verify_ttf(base_ttf, strict_license)?;
-    let family = base_audit
-        .family
-        .clone()
-        .unwrap_or_else(|| "Custom".to_owned());
-    let subfamily = base_audit
-        .subfamily
-        .clone()
-        .unwrap_or_else(|| "Regular".to_owned());
-    let safe_base = family.replace(' ', "");
-    let safe_sub = subfamily.replace(' ', "");
+    let family = sanitize_display_name(base_audit.family.as_deref().unwrap_or("Custom"), "Custom");
+    let subfamily = sanitize_display_name(
+        base_audit.subfamily.as_deref().unwrap_or("Regular"),
+        "Regular",
+    );
+    let safe_base = sanitize_filename_stem(&family, "Custom");
+    let safe_sub = sanitize_filename_stem(&subfamily, "Regular");
 
     let normal_family = format!("{family} Nerd Font");
     let mono_family = format!("{family} Nerd Font Mono");
@@ -89,10 +113,41 @@ fn patch_single(
     let base_glyf = table_slice(base_ttf, &tables, b"glyf")?;
     let mut post = table_slice(base_ttf, &tables, b"post")?.to_vec();
 
+    if head.len() < 54 {
+        return Err("SFNT head table truncated (< 54 bytes).".to_owned());
+    }
+    if hhea.len() < 36 {
+        return Err("SFNT hhea table truncated (< 36 bytes).".to_owned());
+    }
+    if maxp.len() < 6 {
+        return Err("SFNT maxp table truncated (< 6 bytes).".to_owned());
+    }
+    if post.len() < 16 {
+        return Err("SFNT post table truncated (< 16 bytes).".to_owned());
+    }
+
     let upem = read_u16(&head, 18)?;
+    if !(16..=16_384).contains(&upem) {
+        return Err(format!(
+            "SFNT head.unitsPerEm {upem} outside allowed range 16..=16384."
+        ));
+    }
     let index_to_loc_fmt = read_u16(&head, 50)?;
+    if index_to_loc_fmt != 0 && index_to_loc_fmt != 1 {
+        return Err(format!(
+            "Unsupported SFNT head.indexToLocFormat {index_to_loc_fmt}."
+        ));
+    }
     let num_glyphs_orig = read_u16(&maxp, 4)? as usize;
+    if num_glyphs_orig == 0 {
+        return Err("SFNT maxp.numGlyphs must be greater than 0.".to_owned());
+    }
     let num_hmetrics_orig = read_u16(&hhea, 34)? as usize;
+    if num_hmetrics_orig == 0 || num_hmetrics_orig > num_glyphs_orig {
+        return Err(format!(
+            "SFNT hhea.numberOfHMetrics {num_hmetrics_orig} outside allowed range 1..={num_glyphs_orig}."
+        ));
+    }
 
     // Extract raw glyph slices from base font.
     let mut raw_glyphs: Vec<Vec<u8>> = Vec::with_capacity(num_glyphs_orig + 256);
@@ -106,7 +161,13 @@ fn patch_single(
             let o1 = read_u32(base_loca, (gid + 1) * 4)? as usize;
             (o0, o1)
         };
-        let slice = base_glyf.get(off0..off1).unwrap_or(&[]);
+        if off0 > off1 || off1 > base_glyf.len() {
+            return Err(format!(
+                "Invalid SFNT loca range for glyph {gid}: {off0}..{off1} (glyf len={}).",
+                base_glyf.len()
+            ));
+        }
+        let slice = &base_glyf[off0..off1];
         raw_glyphs.push(slice.to_vec());
     }
 
@@ -149,6 +210,12 @@ fn patch_single(
 
     let mut cmap_map = parse_cmap_map(base_cmap)?;
     let icons = build_nerd_font_glyphs(weight, icon_mode);
+    if !num_glyphs_orig
+        .checked_add(icons.len())
+        .is_some_and(|n| n <= usize::from(u16::MAX))
+    {
+        return Err("Patched glyph count exceeds u16::MAX.".to_owned());
+    }
     let scale = f64::from(upem) / f64::from(UPEM);
     let mut max_adv = hmtx_entries
         .iter()
@@ -157,7 +224,8 @@ fn patch_single(
         .unwrap_or(cell_adv);
 
     for mut icon in icons {
-        let new_gid = raw_glyphs.len() as u16;
+        let new_gid = u16::try_from(raw_glyphs.len())
+            .map_err(|_| "Patched glyph count exceeds u16::MAX.".to_owned())?;
         let orig_adv = icon.advance;
         icon.outline.scale_and_translate(scale, scale, 0.0, 0.0);
         let scaled_adv = if mono_variant {
@@ -337,7 +405,9 @@ fn encode_patched_cmap(map: &BTreeMap<u32, u16>) -> Result<Vec<u8>, String> {
         delta: 1,
     });
     let seg_count = u16::try_from(segs.len()).map_err(|_| "cmap seg overflow.".to_owned())?;
-    let seg_count_x2 = seg_count * 2;
+    let seg_count_x2 = seg_count
+        .checked_mul(2)
+        .ok_or_else(|| "cmap segCountX2 overflow.".to_owned())?;
     let mut entry_selector = 0u16;
     let mut max_pow2 = 1u16;
     while (max_pow2 << 1) <= seg_count {
@@ -346,7 +416,10 @@ fn encode_patched_cmap(map: &BTreeMap<u32, u16>) -> Result<Vec<u8>, String> {
     }
     let search_range = max_pow2 * 2;
     let range_shift = seg_count_x2 - search_range;
-    let f4_len = 16u16 + seg_count * 8;
+    let f4_len = seg_count
+        .checked_mul(8)
+        .and_then(|n| 16u16.checked_add(n))
+        .ok_or_else(|| "cmap format 4 length overflow.".to_owned())?;
     let mut f4 = Vec::with_capacity(f4_len as usize);
     f4.extend_from_slice(&4u16.to_be_bytes());
     f4.extend_from_slice(&f4_len.to_be_bytes());
@@ -432,15 +505,16 @@ fn rewrite_patched_name(
     let mut preserved: BTreeMap<u16, String> = BTreeMap::new();
     for (plat, id, text) in orig {
         if plat == 3 || !preserved.contains_key(&id) {
-            preserved.insert(id, text);
+            preserved.insert(id, sanitize_terminal_display(&text));
         }
     }
     let full = format!("{new_family} {subfamily}");
-    let ps = format!(
+    let ps_raw = format!(
         "{}-{}",
-        new_family.replace(' ', ""),
-        subfamily.replace(' ', "")
+        sanitize_filename_stem(new_family, "Custom"),
+        sanitize_filename_stem(subfamily, "Regular")
     );
+    let ps: String = ps_raw.chars().take(63).collect();
     preserved.insert(1, new_family.to_owned());
     preserved.insert(2, subfamily.to_owned());
     preserved.insert(3, format!("SharbhPatched-{ps}"));
@@ -485,16 +559,22 @@ fn rewrite_patched_name(
     }
     recs.sort_by_key(|r| (r.plat, r.enc, r.lang, r.id));
 
-    let count = recs.len() as u16;
-    let string_offset = 6 + count * 12;
+    let count =
+        u16::try_from(recs.len()).map_err(|_| "Patched name record count overflow.".to_owned())?;
+    let string_offset = count
+        .checked_mul(12)
+        .and_then(|n| 6u16.checked_add(n))
+        .ok_or_else(|| "Patched name string_offset overflow.".to_owned())?;
     let mut storage = Vec::new();
     let mut buf = Vec::new();
     buf.extend_from_slice(&0u16.to_be_bytes());
     buf.extend_from_slice(&count.to_be_bytes());
     buf.extend_from_slice(&string_offset.to_be_bytes());
     for r in recs {
-        let off = storage.len() as u16;
-        let len = r.bytes.len() as u16;
+        let off = u16::try_from(storage.len())
+            .map_err(|_| "Patched name string offset exceeds u16::MAX.".to_owned())?;
+        let len = u16::try_from(r.bytes.len())
+            .map_err(|_| "Patched name string length exceeds u16::MAX.".to_owned())?;
         storage.extend_from_slice(&r.bytes);
         buf.extend_from_slice(&r.plat.to_be_bytes());
         buf.extend_from_slice(&r.enc.to_be_bytes());

@@ -484,22 +484,49 @@ pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
 /// # Errors
 /// Returns an error if the manifest fails basic validation or contains `OFL`.
 pub fn parse_manifest_hashes(text: &str) -> Result<BTreeMap<String, String>, String> {
-    if text.to_ascii_uppercase().contains("OFL-1.1") {
-        return Err("Manifest references forbidden OFL-1.1 license.".to_owned());
+    let upper = text.to_ascii_uppercase();
+    if upper.contains("OFL") || upper.contains("OPEN FONT LICENSE") {
+        return Err("Manifest references forbidden OFL license.".to_owned());
     }
     let mut map = BTreeMap::new();
     let mut cur_file: Option<String> = None;
     let mut cur_sha: Option<String> = None;
-    let flush =
-        |f: &mut Option<String>, s: &mut Option<String>, out: &mut BTreeMap<String, String>| {
-            if let (Some(file), Some(sha)) = (f.take(), s.take()) {
-                out.insert(file, sha);
+    let flush = |f: &mut Option<String>,
+                 s: &mut Option<String>,
+                 out: &mut BTreeMap<String, String>|
+     -> Result<(), String> {
+        match (f.take(), s.take()) {
+            (None, None) => Ok(()),
+            (Some(file), Some(sha)) => {
+                if file.is_empty()
+                    || file.len() > 128
+                    || file.contains('/')
+                    || file.contains('\\')
+                    || file.contains("..")
+                    || file.contains('\0')
+                    || file.chars().any(char::is_control)
+                {
+                    return Err(format!("Manifest contains invalid font filename `{file}`."));
+                }
+                if sha.len() != 64
+                    || !sha.bytes().all(|b| b.is_ascii_hexdigit())
+                    || sha.bytes().all(|b| b == b'0')
+                {
+                    return Err(format!("Manifest contains invalid sha256 for `{file}`."));
+                }
+                if out.insert(file.clone(), sha).is_some() {
+                    return Err(format!("Manifest contains duplicate entry for `{file}`."));
+                }
+                Ok(())
             }
-        };
+            (Some(file), None) => Err(format!("Manifest entry `{file}` is missing sha256.")),
+            (None, Some(_)) => Err("Manifest entry is missing file field.".to_owned()),
+        }
+    };
     for raw in text.lines() {
         let line = raw.split('#').next().unwrap_or("").trim();
         if line == "[[fonts]]" {
-            flush(&mut cur_file, &mut cur_sha, &mut map);
+            flush(&mut cur_file, &mut cur_sha, &mut map)?;
             continue;
         }
         if let Some((k, v)) = line.split_once('=') {
@@ -512,6 +539,6 @@ pub fn parse_manifest_hashes(text: &str) -> Result<BTreeMap<String, String>, Str
             }
         }
     }
-    flush(&mut cur_file, &mut cur_sha, &mut map);
+    flush(&mut cur_file, &mut cur_sha, &mut map)?;
     Ok(map)
 }
