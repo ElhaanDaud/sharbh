@@ -175,14 +175,15 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 Err("Out-of-process benchmark hook verification failed.".to_owned())
             }
         }
+        "soak" => crate::soak::run(repo_root, &args[1..]),
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--with-cargo-check|--no-cargo-check]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--with-cargo-check|--no-cargo-check]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
             );
             Ok(())
         }
         other => Err(format!(
-            "Unknown bench subcommand '{other}'. Use local-16gb, parity, or hooks."
+            "Unknown bench subcommand '{other}'. Use local-16gb, parity, hooks, or soak."
         )),
     }
 }

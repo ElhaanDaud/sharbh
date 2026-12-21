@@ -1,0 +1,63 @@
+name: Soak
+
+on:
+  schedule:
+    - cron: '0 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Soak execution mode'
+        required: true
+        default: 'smoke'
+        type: choice
+        options:
+          - smoke
+          - soak-72h
+      cycles:
+        description: 'Override cycle count (optional)'
+        required: false
+        default: ''
+        type: string
+      duration_secs:
+        description: 'Override duration in seconds (optional)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    name: Multi-surface soak (${{ github.event_name == 'schedule' && 'soak-72h' || inputs.mode }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ github.event_name == 'schedule' && 4380 || inputs.mode == 'soak-72h' && 4380 || 30 }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run multi-surface soak harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODE="${{ github.event_name == 'schedule' && 'soak-72h' || inputs.mode }}"
+          EXTRA_ARGS=()
+          if [[ -n "${{ inputs.cycles }}" ]]; then
+            EXTRA_ARGS+=(--cycles "${{ inputs.cycles }}")
+          fi
+          if [[ -n "${{ inputs.duration_secs }}" ]]; then
+            EXTRA_ARGS+=(--duration-secs "${{ inputs.duration_secs }}")
+          fi
+          cargo xtask bench soak --mode "${MODE}" "${EXTRA_ARGS[@]}" --json --out soak-report.json
+
+      - name: Upload soak report artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: soak-report
+          path: soak-report.json
+          retention-days: 14
+          if-no-files-found: warn

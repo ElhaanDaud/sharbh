@@ -9,4 +9,5 @@ pub mod pqc;
 pub mod release;
 pub mod sha256;
 pub mod sn;
+pub mod soak;
 pub mod validate;

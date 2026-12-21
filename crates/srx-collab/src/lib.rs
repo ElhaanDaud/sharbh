@@ -9,6 +9,7 @@ pub mod cob;
 pub mod crdt;
 pub mod mesh;
 pub mod plan;
+pub mod soak;
 pub mod store;
 pub mod swarm;
 
@@ -39,6 +40,7 @@ pub use plan::{
     MAX_HOT_PROSE_SHARDS, MAX_PLAN_SHARD_BYTES, MAX_TOTAL_PLAN_SHARDS, PlanCrEdge, PlanCrNode,
     PlanShardIndex,
 };
+pub use soak::{CollabSoakStats, MAX_COLLAB_SOAK_CYCLES, run_collab_soak_cycles};
 pub use store::{CollabDb, KernelOfflineSyncReplay, MAX_COLLAB_SNAPSHOT_BYTES};
 pub use swarm::{
     DEFAULT_PIECE_LENGTH, DiscoveryPolicy, LocalBlobSwarm, MAX_PIECE_LENGTH, MAX_SWARM_CAS_ENTRIES,

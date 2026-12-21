@@ -20,6 +20,7 @@ fn print_help() {
     println!("USAGE:");
     println!("  srx-pty [--group-id <hex>]");
     println!("  srx-pty --shell-init <bash|zsh|fish|pwsh>");
+    println!("  srx-pty --soak-cycles <1..=10000>");
     println!("  srx-pty --self-test");
     println!("  srx-pty --version");
     println!("  srx-pty --help");
@@ -186,6 +187,142 @@ fn run_self_test() -> Result<(), String> {
     Ok(())
 }
 
+const MAX_SOAK_CYCLES: u32 = 10_000;
+
+fn run_soak_cycles(cycles: u32) -> Result<u64, String> {
+    if cycles == 0 || cycles > MAX_SOAK_CYCLES {
+        return Err(format!("--soak-cycles must be in 1..={MAX_SOAK_CYCLES}"));
+    }
+    let v10 = ProtoVersion { major: 1, minor: 0 };
+    let mut total_ops = 0u64;
+    for cycle in 0..cycles {
+        let tag = (cycle & 0xFF) as u8;
+        let secret = ReconnectSecret::from_bytes([0x42u8 ^ tag; 32]);
+        let group_id = WorkspaceGroupId([tag.wrapping_add(1); 16]);
+        let session_id = SessionId([tag.wrapping_add(2); 16]);
+        let mut state = PtyGroupState::new(group_id, "soak.sock", secret);
+
+        let attach_env = RpcEnvelope {
+            proto_version: v10,
+            kind: CMD_ATTACH,
+            body_bytes: postcard::to_allocvec(&AttachSessionRequest {
+                session_id,
+                cols: 80,
+                rows: 24,
+            })
+            .map_err(|e| e.to_string())?,
+            ext_bytes: Vec::new(),
+        };
+        let snap_bytes = state
+            .dispatch_envelope(&attach_env)
+            .map_err(|e| format!("soak attach cycle {cycle}: {e}"))?;
+        let snap: VtSnapshot = postcard::from_bytes(&snap_bytes).map_err(|e| e.to_string())?;
+        total_ops += 1;
+
+        let list_env = RpcEnvelope {
+            proto_version: v10,
+            kind: CMD_LIST_MANIFESTS,
+            body_bytes: Vec::new(),
+            ext_bytes: Vec::new(),
+        };
+        let manifests_bytes = state
+            .dispatch_envelope(&list_env)
+            .map_err(|e| format!("soak list cycle {cycle}: {e}"))?;
+        let manifests: Vec<srx_proto::SessionManifest> =
+            postcard::from_bytes(&manifests_bytes).map_err(|e| e.to_string())?;
+        if manifests.len() != 1 {
+            return Err(format!(
+                "soak cycle {cycle}: expected 1 manifest, got {}",
+                manifests.len()
+            ));
+        }
+        total_ops += 1;
+
+        let write_env = RpcEnvelope {
+            proto_version: v10,
+            kind: CMD_FENCED_WRITE,
+            body_bytes: postcard::to_allocvec(&FencedWriteRequest {
+                session_id,
+                expected_fg_pgid: 0,
+                expected_seq_id: snap.seq_id,
+                idempotency_key: IdempotencyKey(
+                    cycle
+                        .to_le_bytes()
+                        .repeat(4)
+                        .try_into()
+                        .unwrap_or([tag; 16]),
+                ),
+                payload: b"soak\r\n".to_vec(),
+            })
+            .map_err(|e| e.to_string())?,
+            ext_bytes: Vec::new(),
+        };
+        let write_bytes = state
+            .dispatch_envelope(&write_env)
+            .map_err(|e| format!("soak write cycle {cycle}: {e}"))?;
+        let outcome: FencedWriteOutcome =
+            serde_json::from_slice(&write_bytes).map_err(|e| e.to_string())?;
+        if outcome != (FencedWriteOutcome::Written { bytes: 6 }) {
+            return Err(format!(
+                "soak cycle {cycle}: unexpected write outcome {outcome:?}"
+            ));
+        }
+        total_ops += 1;
+
+        let resize_env = RpcEnvelope {
+            proto_version: v10,
+            kind: CMD_RESIZE,
+            body_bytes: postcard::to_allocvec(&ResizeSessionRequest {
+                session_id,
+                size: GridSize {
+                    cols: 100 + u16::try_from(cycle % 20).unwrap_or(0),
+                    rows: 30,
+                    ..GridSize::default()
+                },
+            })
+            .map_err(|e| e.to_string())?,
+            ext_bytes: Vec::new(),
+        };
+        let _ = state
+            .dispatch_envelope(&resize_env)
+            .map_err(|e| format!("soak resize cycle {cycle}: {e}"))?;
+        total_ops += 1;
+
+        let mut parser = BoundedOscParser::new([tag; 16], [0x42u8; 32]);
+        let _ = parser.scan_stream(
+            b"\x1b]7;file:///tmp\x07\x1b]8;;https://example.invalid\x07ok\x1b]8;;\x07",
+            SeqId(u64::from(cycle) + 1),
+            ByteOffset(0),
+        );
+        if !matches!(
+            validate_osc8_link("javascript:alert(1)", "click"),
+            Osc8Verdict::Blocked(_)
+        ) {
+            return Err("soak OSC 8 guard failed".to_owned());
+        }
+        total_ops += 1;
+
+        let kill_env = RpcEnvelope {
+            proto_version: v10,
+            kind: CMD_KILL_GROUP,
+            body_bytes: Vec::new(),
+            ext_bytes: Vec::new(),
+        };
+        let kill_bytes = state
+            .dispatch_envelope(&kill_env)
+            .map_err(|e| format!("soak kill cycle {cycle}: {e}"))?;
+        let killed: KillGroupResponse =
+            postcard::from_bytes(&kill_bytes).map_err(|e| e.to_string())?;
+        if killed.terminated_sessions != 1 || !state.is_shutdown_requested() {
+            return Err(format!(
+                "soak cycle {cycle}: kill_group did not reclaim session"
+            ));
+        }
+        total_ops += 1;
+    }
+    Ok(total_ops)
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help" || a == "-h") {
@@ -216,6 +353,28 @@ fn main() -> ExitCode {
         };
         print!("{}", generate_shell_init(shell));
         return ExitCode::SUCCESS;
+    }
+    if let Some(pos) = args.iter().position(|a| a == "--soak-cycles") {
+        let Some(raw) = args.get(pos + 1) else {
+            eprintln!("ERROR: missing value for --soak-cycles.");
+            return ExitCode::FAILURE;
+        };
+        let Ok(cycles) = raw.parse::<u32>() else {
+            eprintln!("ERROR: invalid --soak-cycles value '{raw}'.");
+            return ExitCode::FAILURE;
+        };
+        return match run_soak_cycles(cycles) {
+            Ok(ops) => {
+                println!(
+                    "{{\"surface\":\"srx-pty\",\"cycles\":{cycles},\"ops\":{ops},\"passed\":true}}"
+                );
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("ERROR: {err}");
+                ExitCode::FAILURE
+            }
+        };
     }
     let group_id = parse_flag(&args, "--group-id").unwrap_or_else(|| "0000000000000000".to_owned());
     #[cfg(unix)]

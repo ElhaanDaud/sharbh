@@ -44,6 +44,7 @@ fn print_help() {
     println!("  srx-agent hyperplan --stdin-json [--llm-port <p> --model <m> [--host 127.0.0.1]]");
     println!("  srx-agent work-wave --stdin-json");
     println!("  srx-agent loop-tick --stdin-json");
+    println!("  srx-agent soak --cycles <1..=10000> [--json]");
     println!("  srx-agent acp serve --dry-run");
     println!("  srx-agent --help");
     println!("  srx-agent --version");
@@ -476,6 +477,126 @@ fn run_loop_tick_cli(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+const MAX_SOAK_CYCLES: u32 = 10_000;
+
+fn run_soak_cli(args: &[String], as_json: bool) -> Result<(), String> {
+    for arg in args {
+        if arg.starts_with("--")
+            && !matches!(arg.as_str(), "--cycles" | "--json")
+            && !arg.starts_with("--cycles=")
+        {
+            return Err(format!("unknown flag '{arg}'"));
+        }
+    }
+    let raw =
+        parse_flag(args, "--cycles")?.ok_or_else(|| "missing required --cycles".to_owned())?;
+    let cycles: u32 = raw
+        .parse()
+        .map_err(|_| format!("invalid --cycles value '{raw}'"))?;
+    let ops = run_soak_cycles(cycles)?;
+    if as_json {
+        println!("{{\"surface\":\"srx-agent\",\"cycles\":{cycles},\"ops\":{ops},\"passed\":true}}");
+    } else {
+        println!("srx-agent soak passed=true cycles={cycles} ops={ops}");
+    }
+    Ok(())
+}
+
+fn run_soak_cycles(cycles: u32) -> Result<u64, String> {
+    if cycles == 0 || cycles > MAX_SOAK_CYCLES {
+        return Err(format!("--cycles must be in 1..={MAX_SOAK_CYCLES}"));
+    }
+    let key = sha256_blob(b"srx-agent-soak-policy-key-v1").0.0;
+    let engine = CedarPolicyEngine::new(key).map_err(|e| e.to_string())?;
+    let matcher = cached_secret_matcher();
+    let mut total_ops = 0u64;
+    for cycle in 0..cycles {
+        let mut assembler = PromptAssembler::new();
+        let prompt = assembler
+            .assemble(
+                PromptBudget::Minimal,
+                "You are Sharbh. Use concise tools and follow ASD-STE100.",
+                &[],
+                "workspace rules",
+            )
+            .map_err(|e| format!("soak prompt cycle {cycle}: {e}"))?;
+        if prompt.estimated_tokens > MINIMAL_HELLO_TAX_TOKENS {
+            return Err(format!("soak cycle {cycle}: prompt exceeded budget"));
+        }
+        total_ops += 1;
+
+        let guard = CompactionGuard::for_window(128_000, 10_000);
+        if guard.effective_window() == 0 {
+            return Err(format!("soak cycle {cycle}: invalid compaction window"));
+        }
+        total_ops += 1;
+
+        let allow_req = PolicyRequest {
+            principal_type: "Agent".to_owned(),
+            principal_id: "srx-agent".to_owned(),
+            action: "ReadFile".to_owned(),
+            resource_type: "File".to_owned(),
+            resource_id: "src/lib.rs".to_owned(),
+            context: PolicyContext {
+                session_id: SessionId([0xA1u8; 16]),
+                autonomy_mode: AutonomyMode::PairXp,
+                sandbox_tier: SandboxTier::Tier2OsSandbox,
+                egress_tier: EgressTier::AirgapLocal,
+                agent_mode: AgentMode::Plan,
+                tainted_by_untrusted_read: false,
+                action_consumes_tainted_input: false,
+                target_is_pinned_llm_provider: false,
+                source_trust_rank: TrustRank::OperatorSigned,
+                action_risk: ActionRisk::ReadOnly,
+                human_approved: false,
+                hardware_biometric_verified: false,
+                voice_confirmed: false,
+                has_verified_tier3_override: false,
+                pinned_allowlist_match: false,
+                room_shared: false,
+                scrubbed_clean: true,
+                surface_kind: SurfaceKind::Cli,
+                peer_role: "owner".to_owned(),
+                peer_verified: true,
+                peer_revoked: false,
+                target_url_scheme: None,
+                target_url_host: None,
+                target_url_path: None,
+                expected_source_digest: None,
+                declassification: None,
+            },
+        };
+        let now_ns = 1_700_000_000_000_000_000i64.saturating_add(i64::from(cycle));
+        let allow_decision = engine
+            .evaluate(&allow_req, now_ns)
+            .map_err(|e| format!("soak allow cycle {cycle}: {e}"))?;
+        if !matches!(allow_decision.verdict, PolicyVerdict::Permit) {
+            return Err(format!("soak cycle {cycle}: expected ReadFile permit"));
+        }
+        total_ops += 1;
+
+        let mut deny_req = allow_req;
+        deny_req.action = "WriteFile".to_owned();
+        deny_req.context.action_risk = ActionRisk::LocalReversible;
+        let deny_decision = engine
+            .evaluate(&deny_req, now_ns)
+            .map_err(|e| format!("soak deny cycle {cycle}: {e}"))?;
+        if matches!(deny_decision.verdict, PolicyVerdict::Permit) {
+            return Err(format!("soak cycle {cycle}: expected Plan WriteFile deny"));
+        }
+        total_ops += 1;
+
+        let sample = format!("cycle={cycle} key=AKIAIOSFODNN7EXAMPLE123456");
+        let (scrubbed, hits) = matcher.redact(&sample);
+        if hits == 0 || scrubbed.contains("AKIAIOSFODNN7") {
+            return Err(format!("soak cycle {cycle}: secret redaction failed"));
+        }
+        let _ = sha256_blob(scrubbed.as_bytes());
+        total_ops += 1;
+    }
+    Ok(total_ops)
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -560,6 +681,13 @@ async fn main() -> ExitCode {
             }
         },
         "loop-tick" => match run_loop_tick_cli(rest) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        "soak" => match run_soak_cli(rest, as_json) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("error: {err}");

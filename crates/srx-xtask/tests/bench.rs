@@ -258,3 +258,135 @@ fn round_trips_report_json_and_evaluates_parity_thresholds() {
     bad.oom_kills = 1;
     assert!(!evaluate_parity(&bad, &baseline).passed);
 }
+
+#[test]
+fn soak_harness_evaluates_slopes_audit_chain_and_surface_coverage() {
+    use srx_xtask::soak::{
+        SoakBudget, SoakCycleSample, SoakMode, compute_linear_slope, evaluate_soak_samples,
+        format_soak_report_json, parse_lsof_fd_count, parse_proc_status_vmrss_kib, parse_soak_args,
+    };
+
+    assert_eq!(compute_linear_slope(&[]), 0.0);
+    assert_eq!(compute_linear_slope(&[(0.0, 10.0)]), 0.0);
+    assert!((compute_linear_slope(&[(0.0, 10.0), (1.0, 12.0), (2.0, 14.0)]) - 2.0).abs() < 1e-9);
+
+    let healthy: Vec<SoakCycleSample> = (0u32..6u32)
+        .map(|cycle| SoakCycleSample {
+            cycle,
+            elapsed_secs: u64::from(cycle),
+            rss_kib: 40_960 + u64::from(cycle % 2) * 32,
+            open_fds: Some(18),
+            audit_chain_rows: u64::from(cycle) + 1,
+            audit_chain_ok: true,
+            daemon_ops: 3,
+            pty_ops: 24,
+            agent_ops: 20,
+            collab_ops: 16,
+        })
+        .collect();
+    let budget_72h = SoakBudget::for_mode(SoakMode::Soak72h);
+    let ok = evaluate_soak_samples(SoakMode::Soak72h, &healthy, &budget_72h);
+    assert!(ok.passed, "expected healthy soak pass, got {:?}", ok.failures);
+    assert_eq!(ok.final_audit_rows, 6);
+    assert!(ok.all_audit_chains_valid);
+    let encoded = format_soak_report_json(&ok);
+    assert!(parse_json(&encoded).is_ok(), "invalid soak JSON: {encoded}");
+    assert!(encoded.contains("\"schema\":\"sharbh.soak/v1\""));
+    assert!(encoded.contains("\"passed\":true"));
+
+    // Injected RSS leak fails closed.
+    let mut rss_leak = healthy.clone();
+    for (i, s) in rss_leak.iter_mut().enumerate() {
+        s.rss_kib = 40_960 + (i as u64) * 512;
+    }
+    let rss_fail = evaluate_soak_samples(SoakMode::Soak72h, &rss_leak, &budget_72h);
+    assert!(!rss_fail.passed);
+    assert!(
+        rss_fail
+            .failures
+            .iter()
+            .any(|f| f.contains("rss_slope_kib_per_cycle"))
+    );
+
+    // Injected FD leak fails closed.
+    let mut fd_leak = healthy.clone();
+    for (i, s) in fd_leak.iter_mut().enumerate() {
+        s.open_fds = Some(18 + i as u64);
+    }
+    let fd_fail = evaluate_soak_samples(SoakMode::Soak72h, &fd_leak, &budget_72h);
+    assert!(!fd_fail.passed);
+    assert!(
+        fd_fail
+            .failures
+            .iter()
+            .any(|f| f.contains("fd_slope_per_cycle"))
+    );
+
+    // Injected audit hash-chain break fails closed.
+    let mut bad_audit = healthy.clone();
+    bad_audit[3].audit_chain_ok = false;
+    let audit_fail = evaluate_soak_samples(SoakMode::Smoke, &bad_audit, &SoakBudget::for_mode(SoakMode::Smoke));
+    assert!(!audit_fail.passed);
+    assert!(
+        audit_fail
+            .failures
+            .iter()
+            .any(|f| f.contains("hash-chain"))
+    );
+
+    // Non-monotonic audit_chain_rows drop fails closed.
+    let mut regressed = healthy.clone();
+    regressed[4].audit_chain_rows = 2;
+    let reg_fail = evaluate_soak_samples(SoakMode::Smoke, &regressed, &SoakBudget::for_mode(SoakMode::Smoke));
+    assert!(!reg_fail.passed);
+    assert!(
+        reg_fail
+            .failures
+            .iter()
+            .any(|f| f.contains("audit_chain_rows decreased"))
+    );
+
+    // Missing surface ops fails closed.
+    let mut missing_collab = healthy.clone();
+    for s in &mut missing_collab {
+        s.collab_ops = 0;
+    }
+    let miss_fail = evaluate_soak_samples(SoakMode::Smoke, &missing_collab, &SoakBudget::for_mode(SoakMode::Smoke));
+    assert!(!miss_fail.passed);
+    assert!(
+        miss_fail
+            .failures
+            .iter()
+            .any(|f| f.contains("srx-collab produced 0 ops"))
+    );
+
+    // Peak RSS breach fails closed.
+    let mut high_peak = healthy;
+    high_peak[2].rss_kib = 300 * 1024;
+    let peak_fail = evaluate_soak_samples(SoakMode::Smoke, &high_peak, &SoakBudget::for_mode(SoakMode::Smoke));
+    assert!(!peak_fail.passed);
+    assert!(peak_fail.failures.iter().any(|f| f.contains("peak_rss_mib")));
+
+    // CLI parsing for smoke and soak-72h defaults + invalid inputs.
+    let smoke_cfg = parse_soak_args(&["--mode".to_owned(), "smoke".to_owned()])
+        .unwrap_or_else(|e| panic!("parse smoke: {e}"));
+    assert_eq!(smoke_cfg.mode, SoakMode::Smoke);
+    assert_eq!(smoke_cfg.cycles, 6);
+    assert_eq!(smoke_cfg.duration_secs, 0);
+
+    let full_cfg = parse_soak_args(&["--mode=72h".to_owned(), "--cycles".to_owned(), "1200".to_owned()])
+        .unwrap_or_else(|e| panic!("parse 72h: {e}"));
+    assert_eq!(full_cfg.mode, SoakMode::Soak72h);
+    assert_eq!(full_cfg.duration_secs, 72 * 3_600);
+    assert_eq!(full_cfg.cycles, 1200);
+    assert!(parse_soak_args(&["--cycles".to_owned(), "1".to_owned()]).is_err());
+    assert!(parse_soak_args(&["--bogus".to_owned()]).is_err());
+
+    // Process metrics parsers.
+    assert_eq!(
+        parse_proc_status_vmrss_kib("Name:\tsrxd\nVmRSS:\t  42168 kB\n"),
+        Some(42_168)
+    );
+    assert_eq!(parse_proc_status_vmrss_kib("Name:\tsrxd\n"), None);
+    assert_eq!(parse_lsof_fd_count("p1234\nf0\nf1\nf2\nf3\n"), 4);
+}

@@ -13,8 +13,8 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 15 | **Tasks:** 38 (`37` done, `0` in progress, `0` in review, `0` blocked, `1` todo, `0` backlog, `0` cancelled)
-* **Next Ready Feature:** [`t-v10-soak-rss-harness`](./tasks/t-v10-soak-rss-harness.md) (`p2`, Build deterministic multi-surface soak and RSS leak-slope harness)
+* **Epics:** 15 | **Tasks:** 38 (`38` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
+* **Next Ready Feature:** none
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -36,7 +36,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-v04-debug-wasm`](./epics/e-v04-debug-wasm.md) | `done` | `p2` | `v0.4.0` | `2/2` | DAP Debugger and WASI 0.3 WASM Plugin Host (srx-debug, srx-wasm, srx-wit) |
 | [`e-v04-remote-cluster`](./epics/e-v04-remote-cluster.md) | `done` | `p2` | `v0.4.0` | `3/3` | Remote Hosts, Cluster Scheduler, Telemetry, and Schema v4 |
 | [`e-v04-voice-computer`](./epics/e-v04-voice-computer.md) | `done` | `p2` | `v0.4.0` | `2/2` | Local Voice Dictation and Three-OS Computer Use (srx-voice, srx-computer) |
-| [`e-v10-ga-graduation`](./epics/e-v10-ga-graduation.md) | `todo` | `p2` | `v1.0.0` | `3/4` | v1.0.0 General Availability Freeze, Fuzz, Miri, Soak, and Release Attestations |
+| [`e-v10-ga-graduation`](./epics/e-v10-ga-graduation.md) | `todo` | `p2` | `v1.0.0` | `4/4` | v1.0.0 General Availability Freeze, Fuzz, Miri, Soak, and Release Attestations |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -81,7 +81,7 @@ flowchart TD
     n_t_v10_fuzz_miri_suite["[DONE] Add fuzz harnesses for frame_codec, osc_parser, policy_eval, cas"]
     n_t_v10_sbom_release_attest["[DONE] Wire CycloneDX 1.6 SBOM, cargo-about, and sigstore/DSSE release "]
     n_t_v10_schema_wire_freeze["[DONE] Freeze wire protocol 1.0 golden frames and primary SQLite schema"]
-    n_t_v10_soak_rss_harness["[TODO] Build deterministic multi-surface soak and RSS leak-slope harnes"]
+    n_t_v10_soak_rss_harness["[DONE] Build deterministic multi-surface soak and RSS leak-slope harnes"]
     n_t_cp0b_sandbox_pty --> n_t_cli_plan_sync
     n_t_cp0b_sandbox_pty --> n_t_cli_report_flow
     n_t_cp0a_foundation --> n_t_cp0b_sandbox_pty
@@ -164,7 +164,6 @@ flowchart TD
 | [`t-v02-schema-v2-loop`](./tasks/t-v02-schema-v2-loop.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-crate-srx-verify-index | Migrate srx-kernel.db to user_version 2 with unified /loop and usage parsers |
 | [`t-v10-fuzz-miri-suite`](./tasks/t-v10-fuzz-miri-suite.md) | `done` | `p1` | `e-v10-ga-graduation` | `v1.0.0` | t-cp0a-foundation, t-crate-srx-verify-index | Add fuzz harnesses for frame_codec, osc_parser, policy_eval, cas_ref and Miri checks |
 | [`t-v10-sbom-release-attest`](./tasks/t-v10-sbom-release-attest.md) | `done` | `p1` | `e-v10-ga-graduation` | `v1.0.0` | t-crate-srx-verify-index, t-crate-srx-cluster-telemetry | Wire CycloneDX 1.6 SBOM, cargo-about, and sigstore/DSSE release attestations |
-| [`t-v10-soak-rss-harness`](./tasks/t-v10-soak-rss-harness.md) | `todo` (ready) | `p2` | `e-v10-ga-graduation` | `v1.0.0` | t-crate-srx-collab, t-crate-srx-cluster-telemetry | Build deterministic multi-surface soak and RSS leak-slope harness |
 | [`t-crate-srx-cluster-telemetry`](./tasks/t-crate-srx-cluster-telemetry.md) | `done` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-crate-srx-remote | Implement srx-cluster K8sJobTarget and local-first srx-telemetry OTLP/SARIF |
 | [`t-crate-srx-collab`](./tasks/t-crate-srx-collab.md) | `done` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync | Implement srx-collab loro CRDT workspaces, SSHSIG COBs, and P2P sync |
 | [`t-crate-srx-computer`](./tasks/t-crate-srx-computer.md) | `done` | `p2` | `e-v04-voice-computer` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-computer three-OS accessibility and verified emulator interop |
@@ -177,4 +176,5 @@ flowchart TD
 | [`t-v03-web-tv-parity`](./tasks/t-v03-web-tv-parity.md) | `done` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync, t-v02-editor-plan-ui | Complete srx-web wasm32 client and 10-foot TV focus parity |
 | [`t-v04-schema-v4-mdm`](./tasks/t-v04-schema-v4-mdm.md) | `done` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-v03-schema-v3-sync | Migrate srx-kernel.db to user_version 4 with OrgMdm, tar archive, and updater |
 | [`t-v10-schema-wire-freeze`](./tasks/t-v10-schema-wire-freeze.md) | `done` | `p2` | `e-v10-ga-graduation` | `v1.0.0` | t-crate-srx-debug, t-v10-fuzz-miri-suite, t-v10-sbom-release-attest, t-v10-soak-rss-harness | Freeze wire protocol 1.0 golden frames and primary SQLite schemas |
+| [`t-v10-soak-rss-harness`](./tasks/t-v10-soak-rss-harness.md) | `done` | `p2` | `e-v10-ga-graduation` | `v1.0.0` | t-crate-srx-collab, t-crate-srx-cluster-telemetry | Build deterministic multi-surface soak and RSS leak-slope harness |
 <!-- srx:plan:end:kanban -->

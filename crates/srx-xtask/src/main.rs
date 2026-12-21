@@ -34,6 +34,9 @@ fn print_usage() {
     println!(
         "  bench hooks [--json] [--skip-build]  Run out-of-process benchmark hooks (V-TEST-26)"
     );
+    println!(
+        "  bench soak [--mode smoke|soak-72h] [flags...]  Run multi-surface soak and RSS slope harness"
+    );
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
     println!("  install-hooks          Set core.hooksPath=.githooks");
