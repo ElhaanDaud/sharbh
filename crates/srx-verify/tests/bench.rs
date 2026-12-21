@@ -416,3 +416,219 @@ fn miri_cli_evaluates_stacked_borrows_and_audits_leaf_crates() {
     );
     assert!(audit_json.contains("\"crates_checked\":5"));
 }
+
+#[test]
+fn bench_cli_evaluates_ademark_ade_bench_and_adebench_reports() {
+    use std::process::Command;
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!(
+        "srx-verify-bench-cli-{}-{nanos}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir tmp: {e}"));
+
+    let bin = env!("CARGO_BIN_EXE_srx-verify");
+    let cache_db = tmp.join("verify.db");
+
+    // ADEMark clean + custom budget + failing fixture.
+    let ademark_ok_path = tmp.join("ademark_ok.json");
+    let ademark_bad_path = tmp.join("ademark_bad.json");
+    let budget_path = tmp.join("budget.json");
+    let mut ademark_ok = clean_ademark();
+    ademark_ok.net_tokens_per_task = 3_500;
+    let mut ademark_bad = clean_ademark();
+    ademark_bad.branding_uses_ademark = true;
+    let budget = AdemarkBudget {
+        max_net_tokens_per_task: Some(4_000),
+        ..AdemarkBudget::default()
+    };
+    std::fs::write(
+        &ademark_ok_path,
+        serde_json::to_vec(&ademark_ok).unwrap_or_default(),
+    )
+    .unwrap_or_else(|e| panic!("write ademark_ok: {e}"));
+    std::fs::write(
+        &ademark_bad_path,
+        serde_json::to_vec(&ademark_bad).unwrap_or_default(),
+    )
+    .unwrap_or_else(|e| panic!("write ademark_bad: {e}"));
+    std::fs::write(
+        &budget_path,
+        serde_json::to_vec(&budget).unwrap_or_default(),
+    )
+    .unwrap_or_else(|e| panic!("write budget: {e}"));
+
+    let am_out = Command::new(bin)
+        .args(["bench", "--ademark-json"])
+        .arg(&ademark_ok_path)
+        .arg("--budget-json")
+        .arg(&budget_path)
+        .arg("--cache-db")
+        .arg(&cache_db)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn ademark ok: {e}"));
+    assert!(
+        am_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&am_out.stderr)
+    );
+    let am_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&am_out.stdout).unwrap_or_else(|e| panic!("parse am ok: {e}"));
+    assert_eq!(am_rep.envelope.bucket, Bucket::Deterministic);
+    assert_eq!(am_rep.envelope.verdict, Verdict::Pass);
+    assert_eq!(am_rep.disposition, Disposition::ShipEligible);
+
+    let ro_cache =
+        SqliteVerifyCache::open_read_only(&cache_db).unwrap_or_else(|e| panic!("open cache: {e}"));
+    let stats = ro_cache
+        .stats()
+        .unwrap_or_else(|e| panic!("cache stats: {e}"));
+    assert!(stats.entries >= 1);
+
+    let am_fail = Command::new(bin)
+        .args(["bench", "--ademark-json"])
+        .arg(&ademark_bad_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn ademark bad: {e}"));
+    assert!(!am_fail.status.success());
+    let am_bad_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&am_fail.stdout).unwrap_or_else(|e| panic!("parse am bad: {e}"));
+    assert_eq!(am_bad_rep.disposition, Disposition::Block);
+
+    // ADE-bench clean + failing fixture.
+    let ab_ok_path = tmp.join("ade_bench_ok.json");
+    let ab_bad_path = tmp.join("ade_bench_bad.json");
+    let ab_ok = AdeBenchSample {
+        change_id: ChangeId([2u8; 16]),
+        tree_oid: sample_oid(2),
+        tree_sha384: Sha384Digest([3u8; 48]),
+        eval_utc: "2026-12-21T07:05:00Z".to_owned(),
+        duration_ms: 80,
+        total_tickets: 10,
+        passed_tickets: 10,
+        failed_dbt_tests: 0,
+        min_pass_rate_bps: 9_000,
+        short_lived_proxy_creds_only: true,
+        dbt_manifest_sha256: [4u8; 32],
+        recorded_ns: 2_000,
+    };
+    let mut ab_bad = ab_ok.clone();
+    ab_bad.short_lived_proxy_creds_only = false;
+    std::fs::write(&ab_ok_path, serde_json::to_vec(&ab_ok).unwrap_or_default())
+        .unwrap_or_else(|e| panic!("write ab_ok: {e}"));
+    std::fs::write(
+        &ab_bad_path,
+        serde_json::to_vec(&ab_bad).unwrap_or_default(),
+    )
+    .unwrap_or_else(|e| panic!("write ab_bad: {e}"));
+
+    let ab_out = Command::new(bin)
+        .args(["bench", "--ade-bench-json"])
+        .arg(&ab_ok_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn ab ok: {e}"));
+    assert!(
+        ab_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&ab_out.stderr)
+    );
+    let ab_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&ab_out.stdout).unwrap_or_else(|e| panic!("parse ab ok: {e}"));
+    assert_eq!(ab_rep.disposition, Disposition::ShipEligible);
+
+    let ab_fail = Command::new(bin)
+        .args(["bench", "--ade-bench-json"])
+        .arg(&ab_bad_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn ab bad: {e}"));
+    assert!(!ab_fail.status.success());
+    let ab_bad_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&ab_fail.stdout).unwrap_or_else(|e| panic!("parse ab bad: {e}"));
+    assert_eq!(ab_bad_rep.disposition, Disposition::Block);
+
+    // adebench clean + failing fixture.
+    let mem_ok_path = tmp.join("adebench_ok.json");
+    let mem_bad_path = tmp.join("adebench_bad.json");
+    let mem_ok = AdebenchMemorySample {
+        change_id: ChangeId([3u8; 16]),
+        tree_oid: sample_oid(3),
+        tree_sha384: Sha384Digest([4u8; 48]),
+        eval_utc: "2026-12-21T07:10:00Z".to_owned(),
+        duration_ms: 55,
+        lane: VerifyLane::Lane1,
+        door_pts: 25,
+        updates_pts: 10,
+        time_pts: 10,
+        abstention_pts: 10,
+        min_total_pts: 50,
+        used_llm_judge: false,
+        recorded_ns: 3_000,
+    };
+    let mut mem_bad = mem_ok.clone();
+    mem_bad.used_llm_judge = true;
+    std::fs::write(
+        &mem_ok_path,
+        serde_json::to_vec(&mem_ok).unwrap_or_default(),
+    )
+    .unwrap_or_else(|e| panic!("write mem_ok: {e}"));
+    std::fs::write(
+        &mem_bad_path,
+        serde_json::to_vec(&mem_bad).unwrap_or_default(),
+    )
+    .unwrap_or_else(|e| panic!("write mem_bad: {e}"));
+
+    let mem_out = Command::new(bin)
+        .args(["bench", "--adebench-json"])
+        .arg(&mem_ok_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn mem ok: {e}"));
+    assert!(
+        mem_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&mem_out.stderr)
+    );
+    let mem_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&mem_out.stdout).unwrap_or_else(|e| panic!("parse mem ok: {e}"));
+    assert_eq!(mem_rep.disposition, Disposition::ShipEligible);
+
+    let mem_fail = Command::new(bin)
+        .args(["bench", "--adebench-json"])
+        .arg(&mem_bad_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn mem bad: {e}"));
+    assert!(!mem_fail.status.success());
+    let mem_bad_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&mem_fail.stdout).unwrap_or_else(|e| panic!("parse mem bad: {e}"));
+    assert_eq!(mem_bad_rep.disposition, Disposition::Block);
+
+    // Invalid flag combinations fail closed.
+    let bad_budget = Command::new(bin)
+        .args(["bench", "--ade-bench-json"])
+        .arg(&ab_ok_path)
+        .arg("--budget-json")
+        .arg(&budget_path)
+        .output()
+        .unwrap_or_else(|e| panic!("spawn bad budget: {e}"));
+    assert!(!bad_budget.status.success());
+
+    let dual_mode = Command::new(bin)
+        .args(["bench", "--ademark-json"])
+        .arg(&ademark_ok_path)
+        .arg("--adebench-json")
+        .arg(&mem_ok_path)
+        .output()
+        .unwrap_or_else(|e| panic!("spawn dual mode: {e}"));
+    assert!(!dual_mode.status.success());
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

@@ -91,6 +91,12 @@ fn print_help() {
     println!(
         "  srx-verify lane2 --mutation-json <path> [--eval-utc <rfc3339>] [--cache-db <path>] [--json]"
     );
+    println!(
+        "  srx-verify bench (--ademark-json <path> [--budget-json <path>] | --ade-bench-json <path> | --adebench-json <path>) [--cache-db <path>] [--json]"
+    );
+    println!(
+        "  srx-verify pqc (--ct-json <path> | --rp2350-json <path>) [--cache-db <path>] [--json]"
+    );
     println!("  srx-verify --self-test");
     println!("  srx-verify --help");
     println!("  srx-verify --version");
@@ -1954,11 +1960,200 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        ["bench", ..] => match run_cli_bench(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["pqc", ..] => match run_cli_pqc(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
         _ => {
             eprintln!("ERROR: invalid arguments: {}", args.join(" "));
             ExitCode::FAILURE
         }
     }
+}
+
+fn emit_verify_report(
+    label: &str,
+    report: &VerifyReport,
+    cache_db: Option<PathBuf>,
+    json_out: bool,
+) -> Result<ExitCode, String> {
+    let (_, recorded_ns) = now_utc_and_ns();
+    if let Some(db_path) = cache_db {
+        let cache =
+            SqliteVerifyCache::open(&db_path).map_err(|e| format!("cannot open cache DB: {e}"))?;
+        let _ = cache
+            .insert(report, recorded_ns)
+            .map_err(|e| format!("cannot insert cache report: {e}"))?;
+    }
+    if json_out {
+        let encoded =
+            serde_json::to_string(report).map_err(|e| format!("serialize {label} report: {e}"))?;
+        println!("{encoded}");
+    } else {
+        println!(
+            "srx-verify {label}: verifier={} verdict={:?} disposition={:?} findings={}",
+            report.envelope.verifier_id,
+            report.envelope.verdict,
+            report.disposition,
+            report.findings.len()
+        );
+    }
+    let ok =
+        report.disposition == Disposition::ShipEligible && report.envelope.verdict == Verdict::Pass;
+    Ok(if ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
+}
+
+fn run_cli_bench(args: &[String]) -> Result<ExitCode, String> {
+    let mut ademark_path: Option<PathBuf> = None;
+    let mut budget_path: Option<PathBuf> = None;
+    let mut ade_bench_path: Option<PathBuf> = None;
+    let mut adebench_path: Option<PathBuf> = None;
+    let mut cache_db: Option<PathBuf> = None;
+    let mut json_out = false;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--ademark-json" => set_once(
+                &mut ademark_path,
+                PathBuf::from(next_flag(args, &mut i, "--ademark-json")?),
+                "--ademark-json",
+            )?,
+            "--budget-json" => set_once(
+                &mut budget_path,
+                PathBuf::from(next_flag(args, &mut i, "--budget-json")?),
+                "--budget-json",
+            )?,
+            "--ade-bench-json" => set_once(
+                &mut ade_bench_path,
+                PathBuf::from(next_flag(args, &mut i, "--ade-bench-json")?),
+                "--ade-bench-json",
+            )?,
+            "--adebench-json" => set_once(
+                &mut adebench_path,
+                PathBuf::from(next_flag(args, &mut i, "--adebench-json")?),
+                "--adebench-json",
+            )?,
+            "--cache-db" => set_once(
+                &mut cache_db,
+                PathBuf::from(next_flag(args, &mut i, "--cache-db")?),
+                "--cache-db",
+            )?,
+            "--json" => json_out = true,
+            other => return Err(format!("unknown bench flag: {other}")),
+        }
+        i += 1;
+    }
+
+    let mode_count = usize::from(ademark_path.is_some())
+        + usize::from(ade_bench_path.is_some())
+        + usize::from(adebench_path.is_some());
+    if mode_count != 1 {
+        return Err(
+            "bench requires exactly one of --ademark-json, --ade-bench-json, or --adebench-json"
+                .to_owned(),
+        );
+    }
+    if budget_path.is_some() && ademark_path.is_none() {
+        return Err("--budget-json is valid only with --ademark-json".to_owned());
+    }
+
+    let report = if let Some(path) = ademark_path {
+        let raw = read_regular_text_bounded(&path, "ademark-json", MAX_CLI_FILE_BYTES)?;
+        let sample: AdemarkSample =
+            serde_json::from_str(&raw).map_err(|e| format!("invalid AdemarkSample JSON: {e}"))?;
+        let budget = match budget_path {
+            Some(bp) => {
+                let b_raw = read_regular_text_bounded(&bp, "budget-json", MAX_CLI_FILE_BYTES)?;
+                serde_json::from_str::<AdemarkBudget>(&b_raw)
+                    .map_err(|e| format!("invalid AdemarkBudget JSON: {e}"))?
+            }
+            None => AdemarkBudget::default(),
+        };
+        evaluate_ademark(&sample, &budget).map_err(|e| format!("ademark evaluation failed: {e}"))?
+    } else if let Some(path) = ade_bench_path {
+        let raw = read_regular_text_bounded(&path, "ade-bench-json", MAX_CLI_FILE_BYTES)?;
+        let sample: AdeBenchSample =
+            serde_json::from_str(&raw).map_err(|e| format!("invalid AdeBenchSample JSON: {e}"))?;
+        evaluate_ade_bench(&sample).map_err(|e| format!("ade-bench evaluation failed: {e}"))?
+    } else if let Some(path) = adebench_path {
+        let raw = read_regular_text_bounded(&path, "adebench-json", MAX_CLI_FILE_BYTES)?;
+        let sample: AdebenchMemorySample = serde_json::from_str(&raw)
+            .map_err(|e| format!("invalid AdebenchMemorySample JSON: {e}"))?;
+        evaluate_adebench_memory(&sample).map_err(|e| format!("adebench evaluation failed: {e}"))?
+    } else {
+        return Err("missing bench mode".to_owned());
+    };
+
+    emit_verify_report("bench", &report, cache_db, json_out)
+}
+
+fn run_cli_pqc(args: &[String]) -> Result<ExitCode, String> {
+    let mut ct_path: Option<PathBuf> = None;
+    let mut rp2350_path: Option<PathBuf> = None;
+    let mut cache_db: Option<PathBuf> = None;
+    let mut json_out = false;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--ct-json" => set_once(
+                &mut ct_path,
+                PathBuf::from(next_flag(args, &mut i, "--ct-json")?),
+                "--ct-json",
+            )?,
+            "--rp2350-json" => set_once(
+                &mut rp2350_path,
+                PathBuf::from(next_flag(args, &mut i, "--rp2350-json")?),
+                "--rp2350-json",
+            )?,
+            "--cache-db" => set_once(
+                &mut cache_db,
+                PathBuf::from(next_flag(args, &mut i, "--cache-db")?),
+                "--cache-db",
+            )?,
+            "--json" => json_out = true,
+            other => return Err(format!("unknown pqc flag: {other}")),
+        }
+        i += 1;
+    }
+
+    let mode_count = usize::from(ct_path.is_some()) + usize::from(rp2350_path.is_some());
+    if mode_count != 1 {
+        return Err("pqc requires exactly one of --ct-json or --rp2350-json".to_owned());
+    }
+
+    let report = if let Some(path) = ct_path {
+        let raw = read_regular_text_bounded(&path, "ct-json", MAX_CLI_FILE_BYTES)?;
+        let sample: PqcConstantTimeSample = serde_json::from_str(&raw)
+            .map_err(|e| format!("invalid PqcConstantTimeSample JSON: {e}"))?;
+        evaluate_pqc_constant_time(&sample)
+            .map_err(|e| format!("pqc constant-time evaluation failed: {e}"))?
+    } else if let Some(path) = rp2350_path {
+        let raw = read_regular_text_bounded(&path, "rp2350-json", MAX_CLI_FILE_BYTES)?;
+        let sample: Rp2350BudgetSample = serde_json::from_str(&raw)
+            .map_err(|e| format!("invalid Rp2350BudgetSample JSON: {e}"))?;
+        evaluate_rp2350_pqc_budget(&sample)
+            .map_err(|e| format!("pqc rp2350 evaluation failed: {e}"))?
+    } else {
+        return Err("missing pqc mode".to_owned());
+    };
+
+    emit_verify_report("pqc", &report, cache_db, json_out)
 }
 
 fn sha256_hex(bytes: &[u8]) -> String {

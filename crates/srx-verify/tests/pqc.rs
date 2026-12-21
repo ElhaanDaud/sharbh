@@ -588,3 +588,148 @@ fn hybrid_manifest_rejects_duplicate_paths_drive_prefix_control_chars_and_zero_k
         Err(SupplyChainError::SignatureInvalid(_))
     ));
 }
+
+#[test]
+fn pqc_cli_evaluates_g17_2_ct_and_g17_4_rp2350_reports() {
+    use srx_proto::Verdict;
+    use std::process::Command;
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp =
+        std::env::temp_dir().join(format!("srx-verify-pqc-cli-{}-{nanos}", std::process::id()));
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir tmp: {e}"));
+
+    let bin = env!("CARGO_BIN_EXE_srx-verify");
+    let cache_db = tmp.join("pqc_verify.db");
+
+    let ct_ok = PqcConstantTimeSample {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: sample_oid(1),
+        tree_sha384: Sha384Digest([3u8; 48]),
+        eval_utc: "2026-12-21T08:05:00Z".to_owned(),
+        duration_ms: 400,
+        target_arch: "x86_64-unknown-linux-gnu".to_owned(),
+        ctgrind_secret_branches: 0,
+        binsec_secret_branches: 0,
+        dudect_traces: 1_000_000,
+        dudect_abs_t_milli: 2_300,
+        dwt_cyccnt_parity_ok: true,
+        recorded_ns: 100,
+    };
+    let mut ct_bad = ct_ok.clone();
+    ct_bad.ctgrind_secret_branches = 1;
+
+    let ct_ok_path = tmp.join("ct_ok.json");
+    let ct_bad_path = tmp.join("ct_bad.json");
+    std::fs::write(&ct_ok_path, serde_json::to_vec(&ct_ok).unwrap_or_default())
+        .unwrap_or_else(|e| panic!("write ct_ok: {e}"));
+    std::fs::write(
+        &ct_bad_path,
+        serde_json::to_vec(&ct_bad).unwrap_or_default(),
+    )
+    .unwrap_or_else(|e| panic!("write ct_bad: {e}"));
+
+    let ct_pass_out = Command::new(bin)
+        .args(["pqc", "--ct-json"])
+        .arg(&ct_ok_path)
+        .arg("--cache-db")
+        .arg(&cache_db)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn ct ok: {e}"));
+    assert!(
+        ct_pass_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&ct_pass_out.stderr)
+    );
+    let ct_pass_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&ct_pass_out.stdout).unwrap_or_else(|e| panic!("parse ct ok: {e}"));
+    assert_eq!(ct_pass_rep.envelope.verdict, Verdict::Pass);
+    assert_eq!(ct_pass_rep.disposition, Disposition::ShipEligible);
+
+    let ct_fail_out = Command::new(bin)
+        .args(["pqc", "--ct-json"])
+        .arg(&ct_bad_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn ct bad: {e}"));
+    assert!(!ct_fail_out.status.success());
+    let ct_fail_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&ct_fail_out.stdout).unwrap_or_else(|e| panic!("parse ct bad: {e}"));
+    assert_eq!(ct_fail_rep.disposition, Disposition::Block);
+
+    let rp_ok = Rp2350BudgetSample {
+        change_id: ChangeId([2u8; 16]),
+        tree_oid: sample_oid(2),
+        tree_sha384: Sha384Digest([4u8; 48]),
+        eval_utc: "2026-12-21T08:06:00Z".to_owned(),
+        duration_ms: 90,
+        isa: Rp2350Isa::CortexM33Thumb2,
+        role: Rp2350PqcRole::FullSigner,
+        crypto_arena_sram_bytes: 24 * 1024,
+        flash_bytes: 64 * 1024,
+        slh_dsa_sign_symbol_count: 0,
+        trng_fault_fail_closed: true,
+        soak_secs: 3_600,
+        isolation_locks_active: true,
+        rv32imac_ct_kernel_verified: false,
+        latency_ms: 14,
+        energy_mj: 3,
+        recorded_ns: 200,
+    };
+    let mut rp_bad = rp_ok.clone();
+    rp_bad.isa = Rp2350Isa::Hazard3Rv32imac;
+    rp_bad.role = Rp2350PqcRole::FullSigner;
+    rp_bad.rv32imac_ct_kernel_verified = false;
+
+    let rp_ok_path = tmp.join("rp_ok.json");
+    let rp_bad_path = tmp.join("rp_bad.json");
+    std::fs::write(&rp_ok_path, serde_json::to_vec(&rp_ok).unwrap_or_default())
+        .unwrap_or_else(|e| panic!("write rp_ok: {e}"));
+    std::fs::write(
+        &rp_bad_path,
+        serde_json::to_vec(&rp_bad).unwrap_or_default(),
+    )
+    .unwrap_or_else(|e| panic!("write rp_bad: {e}"));
+
+    let rp_pass_out = Command::new(bin)
+        .args(["pqc", "--rp2350-json"])
+        .arg(&rp_ok_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn rp ok: {e}"));
+    assert!(
+        rp_pass_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&rp_pass_out.stderr)
+    );
+    let rp_pass_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&rp_pass_out.stdout).unwrap_or_else(|e| panic!("parse rp ok: {e}"));
+    assert_eq!(rp_pass_rep.envelope.verdict, Verdict::Pass);
+    assert_eq!(rp_pass_rep.disposition, Disposition::ShipEligible);
+
+    let rp_fail_out = Command::new(bin)
+        .args(["pqc", "--rp2350-json"])
+        .arg(&rp_bad_path)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn rp bad: {e}"));
+    assert!(!rp_fail_out.status.success());
+    let rp_fail_rep: srx_verify::VerifyReport =
+        serde_json::from_slice(&rp_fail_out.stdout).unwrap_or_else(|e| panic!("parse rp bad: {e}"));
+    assert_eq!(rp_fail_rep.disposition, Disposition::Block);
+
+    let dual_mode = Command::new(bin)
+        .args(["pqc", "--ct-json"])
+        .arg(&ct_ok_path)
+        .arg("--rp2350-json")
+        .arg(&rp_ok_path)
+        .output()
+        .unwrap_or_else(|e| panic!("spawn pqc dual: {e}"));
+    assert!(!dual_mode.status.success());
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
