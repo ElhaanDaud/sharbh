@@ -1,4 +1,5 @@
 pub mod backlog;
+pub mod bench;
 pub mod dispatch;
 pub mod gui;
 pub mod hook;

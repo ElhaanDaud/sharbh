@@ -1,4 +1,4 @@
-use srx_xtask::{backlog, dispatch, gui, hook, package, pqc, release, sn, validate};
+use srx_xtask::{backlog, bench, dispatch, gui, hook, package, pqc, release, sn, validate};
 use std::env;
 use std::process::ExitCode;
 
@@ -30,6 +30,7 @@ fn print_usage() {
         "  pqc <check|test|deny|verify-archive>  Run Track A srx-pqc-sys archive checks (ADR-0010)"
     );
     println!("  sn <check|test|deny|probe|bench>  Run excluded Track B srx-sn checks");
+    println!("  bench local-16gb [flags...]  Run local 16 GiB inference soak harness");
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
     println!("  install-hooks          Set core.hooksPath=.githooks");
@@ -70,6 +71,7 @@ fn run() -> Result<(), String> {
         "gui" => gui::run(&repo_root, rest),
         "pqc" => pqc::run(&repo_root, rest),
         "sn" => sn::run(&repo_root, rest),
+        "bench" => bench::run(&repo_root, rest),
         "hook" => hook::run(&repo_root, rest),
         "validate" => validate::run(&repo_root),
         "install-hooks" => hook::install_hooks(&repo_root),
