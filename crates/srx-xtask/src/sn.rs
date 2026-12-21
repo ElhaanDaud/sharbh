@@ -1138,7 +1138,48 @@ fn run_bench(repo_root: &Path) -> Result<(), String> {
     let content = fs::read_to_string(&path)
         .map_err(|e| format!("Failed reading '{}': {e}", path.display()))?;
     let task_count = validate_bench_manifest(&content)?;
-    println!("OK: validated {task_count} G2 benchmark tasks in {BENCH_MANIFEST}.");
+
+    let _ = require_submodule_file(repo_root, SN_MANIFEST, "shulni")?;
+    run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
+    let sn_bin = sn_bin_path(repo_root);
+    if !sn_bin.is_file() {
+        return Err(format!(
+            "Built srx-sn binary not found at '{}'.",
+            sn_bin.display()
+        ));
+    }
+
+    let max_tokens = MAX_STDLIB_INDEX_TOKENS.to_string();
+    let idx_out = Command::new(&sn_bin)
+        .args(["stdlib-index", "--max-tokens", &max_tokens])
+        .output()
+        .map_err(|e| format!("Failed running srx-sn stdlib-index: {e}"))?;
+    if !idx_out.status.success() || idx_out.stdout.is_empty() {
+        return Err(format!(
+            "srx-sn stdlib-index failed ({}): {}",
+            idx_out.status,
+            String::from_utf8_lossy(&idx_out.stderr)
+        ));
+    }
+
+    let ebnf_out = Command::new(&sn_bin)
+        .arg("grammar-ebnf")
+        .output()
+        .map_err(|e| format!("Failed running srx-sn grammar-ebnf: {e}"))?;
+    let ebnf_text = String::from_utf8_lossy(&ebnf_out.stdout);
+    if !ebnf_out.status.success() || !ebnf_text.contains("start:") {
+        return Err(format!(
+            "srx-sn grammar-ebnf failed ({}): {}",
+            ebnf_out.status,
+            String::from_utf8_lossy(&ebnf_out.stderr)
+        ));
+    }
+
+    println!(
+        "OK: validated {task_count} G2 benchmark tasks in {BENCH_MANIFEST}, G15 stdlib index ({} B <= {MAX_STDLIB_INDEX_TOKENS} tokens), and G2 llguidance EBNF ({} B).",
+        idx_out.stdout.len(),
+        ebnf_out.stdout.len()
+    );
     match std::env::var("SRX_BENCH_MODEL_URL") {
         Ok(url) if !url.trim().is_empty() => {
             println!("SKIP: automated local model runner is not wired yet for '{url}'.");
