@@ -339,6 +339,16 @@ swept:
     admitted: 2
     rejected: 0
     notes: Closed transport counterpoint axis with peer-reviewed 10G QUIC-vs-TCP evaluation and middlebox fallback study so all 12 domains satisfy full epistemic balance.
+  - from: 2024-10-17
+    to: 2026-12-22
+    run: 2026-12-21
+    battery: targeted
+    domains:
+      - decoding
+    hits_evaluated: 1
+    admitted: 1
+    rejected: 0
+    notes: Admitted Cerberus adaptive parallel decoding paper for srx-llm entropy-gated speculative inference.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -8816,6 +8826,54 @@ papers:
         target_artifact: specs/proto.md
     limitations: Measurements target YouTube production traffic with pre-RFC Google QUIC rather than IETF QUIC RFC 9000.
     cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: arxiv:2410.13344
+    pinned_id: 2410.13344v1
+    channel: arxiv
+    title: "Cerberus: Efficient Inference with Adaptive Parallel Decoding and Sequential Knowledge Enhancement"
+    authors:
+      - Yuxuan Liu
+      - Wenyuan Li
+      - Laizhong Cui
+      - Hailiang Yang
+    published: 2024-10-17
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CL
+    abs_url: https://arxiv.org/abs/2410.13344v1
+    pdf_url: https://arxiv.org/pdf/2410.13344v1
+    doi: 10.48550/arxiv.2410.13344
+    code_url: null
+    domain: decoding
+    subdomain: speculative-decoding
+    sharbh_components:
+      - srx-llm
+      - llguidance
+    target_artifacts:
+      - specs/agent.md
+      - principles/inference.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: Cerberus gates parallel decoding by hidden-state entropy and uses sequential-knowledge decoding heads to speed up LLM inference.
+    claims:
+      - id: C1
+        claim: An entropy-based gate skips parallel decoding on hard steps and yields up to 2.12x speedup over autoregressive decoding.
+        evidence: Reported end-to-end results measure up to 2.12x acceleration relative to standard autoregressive baselines (Section 5.2).
+        sharbh_implication: Gate draft speculation in `srx-llm` on step entropy and `llguidance` token-mask branching factor before it runs parallel heads.
+        target_artifact: specs/agent.md
+      - id: C2
+        claim: Sequential-knowledge decoding heads beat Medusa by 10 percent to 30 percent acceleration with higher generation quality.
+        evidence: Experimental comparisons against Medusa report 10% to 30% higher speedup and improved output quality (Section 5.2).
+        sharbh_implication: Prefer sequential-conditioned draft heads over independent heads for local `srx-llm` speculative decode paths.
+        target_artifact: principles/inference.md
+    limitations: Cerberus requires trained auxiliary decoding heads and lacks peer-reviewed conference publication.
+    cache_pdf_sha256: 30c31e51508df2147ed5906ab2a7dbc41907e5b4bd1b240f77190d00015fd8b3
     cache_text_sha256: null
     admitted_on: 2026-12-22
 rejected:

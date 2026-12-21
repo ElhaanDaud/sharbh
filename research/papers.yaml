@@ -2403,6 +2403,29 @@
   relation: adopt
   sharbh_components: "srx-llm, llguidance"
   summary: Flexible and Efficient Grammar-Constrained Decoding compiles CFG masks with low per-token CPU latency.
+- id: 2410.13344v1
+  canonical_id: arxiv:2410.13344
+  channel: arxiv
+  title: "Cerberus: Efficient Inference with Adaptive Parallel Decoding and Sequential Knowledge Enhancement"
+  authors:
+    - Yuxuan Liu
+    - Wenyuan Li
+    - Laizhong Cui
+    - Hailiang Yang
+  published: 2024-10-17
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CL
+  abs_url: https://arxiv.org/abs/2410.13344v1
+  pdf_url: https://arxiv.org/pdf/2410.13344v1
+  doi: 10.48550/arxiv.2410.13344
+  domain: decoding
+  subdomain: speculative-decoding
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: adopt
+  sharbh_components: "srx-llm, llguidance"
+  summary: Cerberus gates parallel decoding by hidden-state entropy and uses sequential-knowledge decoding heads to speed up LLM inference.
 - id: 10.1038/s41586-024-07566-y
   canonical_id: doi:10.1038/s41586-024-07566-y
   channel: doi

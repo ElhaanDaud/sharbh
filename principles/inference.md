@@ -64,6 +64,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 | Paper | Venue / Year | Domain | Why It Supports `P-13` |
 | :--- | :--- | :--- | :--- |
 | [`2502.05111v2`](https://arxiv.org/abs/2502.05111v2) | arXiv 2025 | [decoding](../research/decoding.md) | Grounds fast grammar-constrained decoding for structured tool outputs in `llguidance`. |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | arXiv 2024 | [decoding](../research/decoding.md) | `Cerberus` grounds entropy-gated adaptive parallel decoding for local `srx-llm` speculative inference. |
 | [`2406.18665v4`](https://arxiv.org/abs/2406.18665v4) | ICLR 2025 | [decoding](../research/decoding.md) | `RouteLLM` validates routing simple turns to smaller local models. |
 | [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) | arXiv 2024 | [decoding](../research/decoding.md) | `CachedAttention` motivates hysteresis and KV-cache reuse across turns. |
 | [`2305.14314`](https://arxiv.org/abs/2305.14314) | arXiv 2023 | [decoding](../research/decoding.md) | `QLoRA` proves 4-bit adapter tuning works on high-VRAM hosts (`>= 24–48 GB`), grounding Sharbh's `>= 32 GB`/remote gate. |

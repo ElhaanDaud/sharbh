@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 <!-- srx:sync:start:research_index_summary -->
-* **Version:** `0.0.1` | **Verified Papers:** 187 | **Domain Briefs:** 12
+* **Version:** `0.0.1` | **Verified Papers:** 188 | **Domain Briefs:** 12
 <!-- srx:sync:end:research_index_summary -->
 
 This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.yaml](./catalog.yaml).
@@ -42,7 +42,7 @@ flowchart LR
 | [security.md](./security.md) | Agent Security, Sandboxing, and Prompt Injection | [`specs/sandbox.md`](../specs/sandbox.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md), [`adr/0008-microvm.md`](../adr/0008-microvm.md) | 26 |
 | [verification.md](./verification.md) | Formal Verification, Rust, and Proof Assistants | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 15 |
 | [memory.md](./memory.md) | Agent Memory and Code Indexing | [`specs/agent.md`](../specs/agent.md), [`specs/kernel.md`](../specs/kernel.md), [`adr/0003-search.md`](../adr/0003-search.md) | 15 |
-| [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Routing | [`specs/agent.md`](../specs/agent.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 14 |
+| [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Routing | [`specs/agent.md`](../specs/agent.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 15 |
 | [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | [`specs/collab.md`](../specs/collab.md), [`adr/0002-crdt.md`](../adr/0002-crdt.md) | 14 |
 | [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 15 |
 | [editor.md](./editor.md) | Text Buffers, Incremental Parsing, and Code Editing | [`specs/surfaces.md`](../specs/surfaces.md), [`adr/0004-buffer.md`](../adr/0004-buffer.md), [`adr/0001-ui.md`](../adr/0001-ui.md) | 12 |
@@ -55,10 +55,10 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (187 admitted, 208 claims, 20 cached PDFs, 26 rejected, 10 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (188 admitted, 210 claims, 21 cached PDFs, 26 rejected, 11 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
-| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (187 entries) |
-| [references.bib](./references.bib) | Deterministic BibTeX bibliography (187 entries) |
+| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (188 entries) |
+| [references.bib](./references.bib) | Deterministic BibTeX bibliography (188 entries) |
 
 ## Window Coverage Ledger
 
@@ -74,8 +74,9 @@ flowchart LR
 | `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | crdt, memory, orchestration | 64 | 12 | 5 | Deepened final three domains below 12 papers (crdt, memory, orchestration) so all 12 research domains hold >=12 verified papers with full foundational, recent, and threat axis coverage. |
 | `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | fuzzing | 17 | 2 | 0 | Closed fuzzing threat-axis coverage so all 12 research domains hold >=12 papers and >=1 threat paper. |
 | `2026-12-20..2026-12-22` | `2026-12-21` | `targeted` | transport | 25 | 2 | 0 | Closed transport counterpoint axis with peer-reviewed 10G QUIC-vs-TCP evaluation and middlebox fallback study so all 12 domains satisfy full epistemic balance. |
+| `2024-10-17..2026-12-22` | `2026-12-21` | `targeted` | decoding | 1 | 1 | 0 | Admitted Cerberus adaptive parallel decoding paper for srx-llm entropy-gated speculative inference. |
 
-## Master Paper Catalog (187 Verified Papers)
+## Master Paper Catalog (188 Verified Papers)
 
 | ID | Published | Domain | Tier / GRADE | Relation | Venue | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -175,6 +176,7 @@ flowchart LR
 | [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2) | 2026-02-08 | [decoding](./decoding.md) | `T1` / `moderate` | `counterpoint` | arXiv | The Hidden Cost of Structured Generation in LLMs: Draft-Conditioned Constrained Decoding |
 | [`2601.04426v4`](https://arxiv.org/abs/2601.04426v4) | 2026-01-07 | [decoding](./decoding.md) | `T1` / `moderate` | `validate` | arXiv | XGrammar-2: Dynamic and Efficient Structured Generation Engine for Agentic LLMs |
 | [`2502.05111v2`](https://arxiv.org/abs/2502.05111v2) | 2025-02-07 | [decoding](./decoding.md) | `T1` / `high` | `adopt` | arXiv | Flexible and Efficient Grammar-Constrained Decoding |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | 2024-10-17 | [decoding](./decoding.md) | `T1` / `moderate` | `adopt` | arXiv | Cerberus: Efficient Inference with Adaptive Parallel Decoding and Sequential Knowledge Enhancement |
 | [`10.1038/s41586-024-07566-y`](https://doi.org/10.1038/s41586-024-07566-y) | 2024-07-25 | [decoding](./decoding.md) | `T1` / `high` | `threat` | Nature | AI models collapse when trained on recursively generated data |
 | [`2406.18665v4`](https://arxiv.org/abs/2406.18665v4) | 2024-06-26 | [decoding](./decoding.md) | `T1` / `high` | `adopt` | ICLR 2025 | RouteLLM: Learning to Route LLMs with Preference Data |
 | [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) | 2024-03-23 | [decoding](./decoding.md) | `T1` / `high` | `adopt` | arXiv | Cost-Efficient Large Language Model Serving for Multi-turn Conversations with CachedAttention |
