@@ -32,13 +32,14 @@ pub use protocol::{
 #[cfg(unix)]
 pub use protocol::{DriveUdsClient, DriveUdsServer};
 pub use workloads::{
-    VerSurf01Report, VerSurf02Report, VerSurf03Report, VerSurf04Report, VerSurf07Report,
-    VerSurf08Report, VerSurf09Report, VerSurf16Report, VerSurf19Report, VerSurf20Report,
-    VerSurf21Report, VerSurf22Report, VerSurf23Report, VerSurf26Report, VerSurf27Report,
-    VerSurf28Report, VerSurf29Report, VerSurf30Report, VerSurf31Report, VerSurf32Report,
-    VerSurf33Report, VerSurf34Report, VerSurf36Report, VerSurf37Report, VerSurf38Report,
-    VerSurf39Report, VerSurf40Report, VerSurf41Report, VerSurf44Report, VerSurf49Report,
-    VerSurf50Report, VerSurf55Report, VerSurf58Report, VerSurf59Report, VerSurf60Report,
-    VerSurf62Report, VerSurf65Report, VerSurf66Report, W1Report, W2Report, W3Report, W4Report,
-    WorkloadsSuiteReport,
+    VerSurf01Report, VerSurf02Report, VerSurf03Report, VerSurf04Report, VerSurf05Report,
+    VerSurf06Report, VerSurf07Report, VerSurf08Report, VerSurf09Report, VerSurf10Report,
+    VerSurf12Report, VerSurf15Report, VerSurf16Report, VerSurf19Report, VerSurf20Report,
+    VerSurf21Report, VerSurf22Report, VerSurf23Report, VerSurf25Report, VerSurf26Report,
+    VerSurf27Report, VerSurf28Report, VerSurf29Report, VerSurf30Report, VerSurf31Report,
+    VerSurf32Report, VerSurf33Report, VerSurf34Report, VerSurf36Report, VerSurf37Report,
+    VerSurf38Report, VerSurf39Report, VerSurf40Report, VerSurf41Report, VerSurf44Report,
+    VerSurf48Report, VerSurf49Report, VerSurf50Report, VerSurf52Report, VerSurf55Report,
+    VerSurf58Report, VerSurf59Report, VerSurf60Report, VerSurf62Report, VerSurf65Report,
+    VerSurf66Report, W1Report, W2Report, W3Report, W4Report, WorkloadsSuiteReport,
 };

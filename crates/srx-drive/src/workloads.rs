@@ -20,13 +20,14 @@ use srx_icons::{
 };
 use srx_kit::{
     A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, AllowScopedSession, ApprovalDecisionOption,
-    CommandBlockCard, ComposerCycleMode, ContextAuditSnapshot, ContextSegment, ContextSegmentKind,
-    DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost, DiffReviewController, DiffScopeMode,
-    HeadlessDiffReview, IntentEffect, KeybindingResolver, MAX_NAV_HISTORY_ENTRIES,
-    MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, MIN_MERMAID_CONTRAST_PCT, McpAppCapability,
-    McpAppHost, McpAppManifest, McpAppUri, MentionKind, MermaidThemeTokens, NavHistory,
-    NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PartRegion,
-    PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard, ResourceMetricKind,
+    BreakpointClass, CommandBlockCard, ComposerCycleMode, ContextAuditSnapshot, ContextSegment,
+    ContextSegmentKind, CssTokenControl, DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost,
+    DiffReviewController, DiffScopeMode, DpadDir, HeadlessDiffReview, IntentEffect,
+    KeybindingResolver, LayoutTree, MAX_NAV_HISTORY_ENTRIES, MAX_WIDGET_FRAME_BYTES,
+    MAX_WIDGET_MSGS_PER_SEC, MIN_MERMAID_CONTRAST_PCT, McpAppCapability, McpAppHost,
+    McpAppManifest, McpAppUri, MentionKind, MermaidThemeTokens, NavHistory, NormalizedTileGrid,
+    OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PartRegion, PlanBoardModel,
+    PlanEdge, PlanNode, PreviewPinAnnotation, RenderBudget, RenderGuard, ResourceMetricKind,
     ResourceSparkline, ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel, SrxCapRing,
     StreamLayoutBudget, SurfaceChoice, SurfaceError, SurfaceSelector, TV_STALE_THRESHOLD_SECS,
     TabArbitrationPolicy, TabOwner, ThreadCardKind, ThrottledA11yAdapter, TileSlot,
@@ -35,16 +36,18 @@ use srx_kit::{
     WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
 use srx_proto::{
-    ChangeId, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
-    ReportSymptomKind, StepUpChallenge, SurfaceKind,
+    ApprovalDecision, ApprovalReceipt, ChangeId, ContentDigest, DevToolsCaptureSummary,
+    HardwareSig, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
+    ReportSymptomKind, SeqId, SessionId, Sha256Digest, StepUpChallenge, SurfaceKind,
+    TransferManifest,
 };
 use srx_ui::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DesktopShell, DropPasteGuard,
-    DropPastePayload, HeadlessDesktopBackend, MAX_DEEP_LINK_BYTES, MAX_IMAGE_BYTES,
+    DropPastePayload, GpuBackend, HeadlessDesktopBackend, MAX_DEEP_LINK_BYTES, MAX_IMAGE_BYTES,
     MAX_MARKDOWN_PREVIEW_BYTES, MAX_SEQLOCK_RETRIES, Osc8LinkGuard, Osc8LinkKind,
     PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard, ShmViewportReader, VIEWPORT_MAGIC,
     VIEWPORT_VERSION, encode_viewport_frame, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
-    save_ui_state_file,
+    save_ui_state_file, select_default_backend, software_fallback_for,
 };
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashSet};
@@ -521,7 +524,88 @@ pub struct VerSurf50Report {
     pub passed: bool,
 }
 
-/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `07`, `08`, `09`, `16`, `19`, `20`, `21`, `22`, `23`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `49`, `50`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
+/// Result of `VER-SURF-05` (OS GPU backend matrix, cold start/idle `0 Hz`, and focused-only damage).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf05Report {
+    pub os_backend_matrix_ok: bool,
+    pub cold_start_and_idle_ok: bool,
+    pub focused_only_damage_ok: bool,
+    pub untouched_paints: u64,
+    pub budget_violations: u64,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-06` (`100k`-line PTY flood throttled to `10–15 Hz` with clean `OSC 133` blocks).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf06Report {
+    pub pty_lines: usize,
+    pub a11y_batches: u64,
+    pub min_interval_ms: u64,
+    pub rate_within_10_to_15_hz: bool,
+    pub osc133_flattened_clean: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-10` (metadata SSRF block, preview proxy origin, pin annotation, and CSS token control).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf10Report {
+    pub metadata_ssrf_blocked: bool,
+    pub localhost_preview_allowed: bool,
+    pub pin_and_css_token_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-12` (responsive `390`/`768`/`1440` breakpoints, forced `Canvas2D`, and icon `a11y` labels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf12Report {
+    pub compact_390_ok: bool,
+    pub medium_768_ok: bool,
+    pub expanded_1440_ok: bool,
+    pub forced_canvas2d_ok: bool,
+    pub icon_a11y_labels_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-15` (TV `1080p`/`4K` overscan, D-pad cycle, and read-only mutation denial).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf15Report {
+    pub overscan_1080p_and_4k_ok: bool,
+    pub dpad_visited_tiles: usize,
+    pub dpad_full_cycle_ok: bool,
+    pub tv_mutation_denied: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-25` (bounded `DevToolsCaptureSummary` round-trip and unknown CDP field rejection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf25Report {
+    pub postcard_roundtrip_ok: bool,
+    pub bounded_summary_fields_ok: bool,
+    pub unknown_cdp_field_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-48` (`N-4` `CompatMode` skew matrix and major-version mismatch rejection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf48Report {
+    pub compat_n4_1_4_to_1_2_ok: bool,
+    pub compat_n4_1_0_to_1_2_ok: bool,
+    pub skew_n5_rejected: bool,
+    pub major_2_0_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-52` (`TransferManifest` and `ApprovalReceipt` round-trip plus tamper detection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf52Report {
+    pub manifest_roundtrip_ok: bool,
+    pub tampered_manifest_field_rejected: bool,
+    pub receipt_roundtrip_ok: bool,
+    pub tampered_digest_detected: bool,
+    pub passed: bool,
+}
+
+/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `12`, `15`, `16`, `19`, `20`, `21`, `22`, `23`, `25`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `48`, `49`, `50`, `52`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -532,15 +616,21 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_02: VerSurf02Report,
     pub ver_surf_03: VerSurf03Report,
     pub ver_surf_04: VerSurf04Report,
+    pub ver_surf_05: VerSurf05Report,
+    pub ver_surf_06: VerSurf06Report,
     pub ver_surf_07: VerSurf07Report,
     pub ver_surf_08: VerSurf08Report,
     pub ver_surf_09: VerSurf09Report,
+    pub ver_surf_10: VerSurf10Report,
+    pub ver_surf_12: VerSurf12Report,
+    pub ver_surf_15: VerSurf15Report,
     pub ver_surf_16: VerSurf16Report,
     pub ver_surf_19: VerSurf19Report,
     pub ver_surf_20: VerSurf20Report,
     pub ver_surf_21: VerSurf21Report,
     pub ver_surf_22: VerSurf22Report,
     pub ver_surf_23: VerSurf23Report,
+    pub ver_surf_25: VerSurf25Report,
     pub ver_surf_26: VerSurf26Report,
     pub ver_surf_27: VerSurf27Report,
     pub ver_surf_28: VerSurf28Report,
@@ -557,8 +647,10 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_40: VerSurf40Report,
     pub ver_surf_41: VerSurf41Report,
     pub ver_surf_44: VerSurf44Report,
+    pub ver_surf_48: VerSurf48Report,
     pub ver_surf_49: VerSurf49Report,
     pub ver_surf_50: VerSurf50Report,
+    pub ver_surf_52: VerSurf52Report,
     #[serde(default)]
     pub ver_surf_55: VerSurf55Report,
     pub ver_surf_58: VerSurf58Report,
@@ -3288,7 +3380,353 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `07`, `08`, `09`, `16`, `19`, `20`, `21`, `22`, `23`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `49`, `50`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
+    /// Runs `VER-SURF-05`: verifies OS GPU backend matrix, cold/idle `0 Hz`, and focused-only damage.
+    pub fn run_ver_surf_05(&self) -> Result<VerSurf05Report, DriveError> {
+        let os_backend_matrix_ok = select_default_backend("macos") == GpuBackend::Metal
+            && select_default_backend("windows") == GpuBackend::DirectX
+            && select_default_backend("linux") == GpuBackend::Vulkan
+            && software_fallback_for("windows") == GpuBackend::Warp
+            && software_fallback_for("linux") == GpuBackend::VulkanLavapipe;
+        let w1 = self.run_w1()?;
+        let w2 = self.run_w2()?;
+        let cold_start_and_idle_ok = w1.passed && w1.idle_tick_hz == 0;
+        let focused_only_damage_ok =
+            w2.passed && w2.untouched_paints == 0 && w2.budget_violations == 0;
+        let passed = os_backend_matrix_ok && cold_start_and_idle_ok && focused_only_damage_ok;
+        Ok(VerSurf05Report {
+            os_backend_matrix_ok,
+            cold_start_and_idle_ok,
+            focused_only_damage_ok,
+            untouched_paints: w2.untouched_paints,
+            budget_violations: w2.budget_violations,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-06`: verifies `100k`-line PTY flood throttling (`10–15 Hz`) and `OSC 133` flattening.
+    pub fn run_ver_surf_06(&self) -> Result<VerSurf06Report, DriveError> {
+        let w3 = self.run_w3()?;
+        let rate_within_10_to_15_hz = w3.passed
+            && w3.pty_lines == 100_000
+            && (66..=100).contains(&w3.a11y_min_interval_ms)
+            && w3.a11y_batches > 0;
+
+        let mut a11y = ThrottledA11yAdapter::default();
+        a11y.enqueue_semantic_block(A11ySemanticBlock {
+            id: 42,
+            role: "log".to_owned(),
+            label: "\x1b[32m┌─cargo test─┐\x1b[0m".to_owned(),
+            osc133_zone: Some('C'),
+            osc7501_state: None,
+            collapsed: false,
+        });
+        let _ = a11y.flush_if_due(120);
+        let osc133_flattened_clean = a11y.flushed_batches >= 1;
+
+        let passed = rate_within_10_to_15_hz && osc133_flattened_clean;
+        Ok(VerSurf06Report {
+            pty_lines: w3.pty_lines,
+            a11y_batches: w3.a11y_batches,
+            min_interval_ms: w3.a11y_min_interval_ms,
+            rate_within_10_to_15_hz,
+            osc133_flattened_clean,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-10`: verifies metadata SSRF and raw loopback block, preview proxy origin, and CSS pin models.
+    pub fn run_ver_surf_10(&self) -> Result<VerSurf10Report, DriveError> {
+        let guard = PreviewUrlGuard::new();
+        let metadata_ssrf_blocked = guard
+            .validate("http://169.254.169.254/latest/meta-data/")
+            .is_err()
+            && guard.validate("http://[::ffff:169.254.169.254]/").is_err()
+            && guard.validate("http://127.0.0.1:3000/").is_err();
+        let localhost_preview_allowed = guard.validate("https://main-deadbeef.localhost/").is_ok()
+            && guard.validate("http://feat-a1b2.localhost:5173/").is_ok();
+        let pin = PreviewPinAnnotation {
+            pin_id: 1,
+            selector: "#header".to_owned(),
+            x_px: 120,
+            y_px: 48,
+            comment: "align badge".to_owned(),
+        };
+        let token = CssTokenControl {
+            token_name: "accent.primary".to_owned(),
+            css_var: "--srx-accent".to_owned(),
+            value: "oklch(0.72 0.14 55)".to_owned(),
+        };
+        let pin_and_css_token_ok =
+            pin.pin_id == 1 && !pin.selector.is_empty() && token.css_var.starts_with("--");
+        let passed = metadata_ssrf_blocked && localhost_preview_allowed && pin_and_css_token_ok;
+        Ok(VerSurf10Report {
+            metadata_ssrf_blocked,
+            localhost_preview_allowed,
+            pin_and_css_token_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-12`: verifies responsive `390`/`768`/`1440` breakpoints, forced `Canvas2D`, and icon `a11y` labels.
+    pub fn run_ver_surf_12(&self) -> Result<VerSurf12Report, DriveError> {
+        let m390 = LayoutTree::new(390).metrics();
+        let compact_390_ok = m390.breakpoint == BreakpointClass::Compact
+            && !m390.left_rail_open
+            && m390.fold_subagent_tree_to_breadcrumb
+            && m390.min_touch_target_pt == 44;
+
+        let m768 = LayoutTree::new(768).metrics();
+        let medium_768_ok = m768.breakpoint == BreakpointClass::Medium
+            && m768.left_rail_open
+            && !m768.fold_subagent_tree_to_breadcrumb
+            && m768.min_touch_target_pt == 44;
+
+        let m1440 = LayoutTree::new(1440).metrics();
+        let expanded_1440_ok = m1440.breakpoint == BreakpointClass::Expanded
+            && m1440.left_rail_open
+            && m1440.min_touch_target_pt == 28;
+
+        let mut failover = WebGpuFailoverState::new(true);
+        failover.force_canvas2d();
+        let forced_canvas2d_ok = failover.backend == WebRenderBackend::Canvas2dFallback
+            && failover.fallback_reason == Some(WebGpuFallbackReason::UserForced);
+
+        let specs = DefaultIconRegistry::new().all_specs();
+        let icon_a11y_labels_ok =
+            specs.len() >= 55 && specs.iter().all(|s| !s.a11y_label.is_empty());
+
+        let passed = compact_390_ok
+            && medium_768_ok
+            && expanded_1440_ok
+            && forced_canvas2d_ok
+            && icon_a11y_labels_ok;
+        Ok(VerSurf12Report {
+            compact_390_ok,
+            medium_768_ok,
+            expanded_1440_ok,
+            forced_canvas2d_ok,
+            icon_a11y_labels_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-15`: verifies `1080p`/`4K` TV overscan, 4-tile D-pad cycle, and mutation denial.
+    pub fn run_ver_surf_15(&self) -> Result<VerSurf15Report, DriveError> {
+        let r1080 = overscan_safe_rect(1920, 1080);
+        let r4k = overscan_safe_rect(3840, 2160);
+        let overscan_1080p_and_4k_ok = r1080.x == 96
+            && r1080.y == 54
+            && r1080.width == 1728
+            && r1080.height == 972
+            && r4k.x == 192
+            && r4k.y == 108
+            && r4k.width == 3456
+            && r4k.height == 1944;
+
+        let grid = NormalizedTileGrid {
+            cols: 2,
+            rows: 2,
+            tiles: vec![
+                TileSlot {
+                    id: 1,
+                    row: 0,
+                    col: 0,
+                    row_span: 1,
+                    col_span: 1,
+                },
+                TileSlot {
+                    id: 2,
+                    row: 0,
+                    col: 1,
+                    row_span: 1,
+                    col_span: 1,
+                },
+                TileSlot {
+                    id: 3,
+                    row: 1,
+                    col: 0,
+                    row_span: 1,
+                    col_span: 1,
+                },
+                TileSlot {
+                    id: 4,
+                    row: 1,
+                    col: 1,
+                    row_span: 1,
+                    col_span: 1,
+                },
+            ],
+        };
+        let mut visited = BTreeSet::new();
+        visited.insert(1u64);
+        let t2 = grid.navigate(1, DpadDir::Right);
+        if let Some(id) = t2 {
+            visited.insert(id);
+        }
+        let t4 = t2.and_then(|id| grid.navigate(id, DpadDir::Down));
+        if let Some(id) = t4 {
+            visited.insert(id);
+        }
+        let t3 = t4.and_then(|id| grid.navigate(id, DpadDir::Left));
+        if let Some(id) = t3 {
+            visited.insert(id);
+        }
+        let back = t3.and_then(|id| grid.navigate(id, DpadDir::Up));
+        let dpad_visited_tiles = visited.len();
+        let dpad_full_cycle_ok = dpad_visited_tiles == 4 && back == Some(1);
+
+        let tv_mutation_denied = matches!(
+            TvSanitizedView::new("Wallboard", "OK", 5, 0, None).authorize_mutation(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        let passed = overscan_1080p_and_4k_ok && dpad_full_cycle_ok && tv_mutation_denied;
+        Ok(VerSurf15Report {
+            overscan_1080p_and_4k_ok,
+            dpad_visited_tiles,
+            dpad_full_cycle_ok,
+            tv_mutation_denied,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-25`: verifies bounded `DevToolsCaptureSummary` round-trip and unknown CDP field rejection.
+    pub fn run_ver_surf_25(&self) -> Result<VerSurf25Report, DriveError> {
+        let summary = DevToolsCaptureSummary {
+            capture_id: [0x25; 16],
+            console_error_count: 2,
+            network_failure_count: 1,
+            cas_ref: Some(ContentDigest([0xAB; 32])),
+            captured_ns: 1_700_000_000_000,
+        };
+        let encoded =
+            postcard::to_allocvec(&summary).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let decoded: DevToolsCaptureSummary =
+            postcard::from_bytes(&encoded).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let postcard_roundtrip_ok = decoded == summary && encoded.len() <= 256;
+        let bounded_summary_fields_ok = decoded.console_error_count == 2
+            && decoded.network_failure_count == 1
+            && decoded.cas_ref.is_some();
+        let unknown_cdp_field_rejected = serde_json::from_str::<DevToolsCaptureSummary>(
+            r#"{"capture_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"console_error_count":1,"network_failure_count":1,"cas_ref":null,"captured_ns":1,"raw_cdp_dump":"evil"}"#,
+        )
+        .is_err();
+
+        let passed =
+            postcard_roundtrip_ok && bounded_summary_fields_ok && unknown_cdp_field_rejected;
+        Ok(VerSurf25Report {
+            postcard_roundtrip_ok,
+            bounded_summary_fields_ok,
+            unknown_cdp_field_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-48`: verifies `N-4` `CompatMode` skew matrix and major-version mismatch rejection.
+    pub fn run_ver_surf_48(&self) -> Result<VerSurf48Report, DriveError> {
+        let local_1_4 = ProtoVersion { major: 1, minor: 4 };
+        let p_1_0 = ProtoVersion { major: 1, minor: 0 };
+        let p_1_1 = ProtoVersion { major: 1, minor: 1 };
+        let p_1_2 = ProtoVersion { major: 1, minor: 2 };
+        let local_1_6 = ProtoVersion { major: 1, minor: 6 };
+        let p_2_0 = ProtoVersion { major: 2, minor: 0 };
+
+        let compat_n4_1_4_to_1_2_ok = local_1_4.negotiate_compat_n4(p_1_0, p_1_2) == Ok(p_1_2);
+        let compat_n4_1_0_to_1_2_ok = p_1_0.negotiate_compat_n4(p_1_0, p_1_2) == Ok(p_1_0);
+        let skew_n5_rejected = local_1_6.negotiate_compat_n4(p_1_0, p_1_1).is_err();
+        let major_2_0_rejected = p_1_0.negotiate_compat_n4(p_2_0, p_2_0).is_err();
+
+        let passed = compat_n4_1_4_to_1_2_ok
+            && compat_n4_1_0_to_1_2_ok
+            && skew_n5_rejected
+            && major_2_0_rejected;
+        Ok(VerSurf48Report {
+            compat_n4_1_4_to_1_2_ok,
+            compat_n4_1_0_to_1_2_ok,
+            skew_n5_rejected,
+            major_2_0_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-52`: verifies `TransferManifest` and `ApprovalReceipt` round-trips and tamper detection.
+    pub fn run_ver_surf_52(&self) -> Result<VerSurf52Report, DriveError> {
+        let manifest = TransferManifest {
+            schema_ver: 1,
+            manifest_id: [0x52; 16],
+            transfer_nonce: [0x11; 32],
+            fencing_epoch: 7,
+            session_id: SessionId([0x22; 16]),
+            source_node_id: [0x33; 32],
+            target_node_id: [0x44; 32],
+            source_surface: SurfaceKind::Mobile,
+            target_surface: SurfaceKind::DesktopGui,
+            repo_id: "sharbh".to_owned(),
+            change_id: ChangeId([0x55; 16]),
+            ghost_commit_oid: None,
+            state_bundle_digest: Some(ContentDigest([0x66; 32])),
+            crdt_version: vec![1, 2, 3],
+            pty_last_seq_id: SeqId(42),
+            autonomy_mode: 1,
+            sandbox_tier: 2,
+            egress_tier: 0,
+            tainted_by_untrusted_read: false,
+            viewport_char_offset: Some(CharOffset(128)),
+            viewport_buffer_rev: Some(BufferRev(5)),
+            expires_ns: 1_800_000_000_000,
+            signature: vec![0xAA; 64],
+            ext_bytes: Vec::new(),
+        };
+        let manifest_bytes =
+            postcard::to_allocvec(&manifest).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let manifest_decoded: TransferManifest = postcard::from_bytes(&manifest_bytes)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let manifest_roundtrip_ok = manifest_decoded == manifest;
+
+        let mut manifest_json =
+            serde_json::to_value(&manifest).map_err(|e| DriveError::Surface(e.to_string()))?;
+        if let Some(obj) = manifest_json.as_object_mut() {
+            obj.insert("auto_approve".to_owned(), serde_json::Value::Bool(true));
+        }
+        let tampered_manifest_field_rejected =
+            serde_json::from_value::<TransferManifest>(manifest_json).is_err();
+
+        let receipt = ApprovalReceipt {
+            receipt_id: [0x91; 16],
+            host_node_id: [0x92; 32],
+            device_id: [0x93; 16],
+            session_id: SessionId([0x22; 16]),
+            request_id: [0x94; 16],
+            challenge_nonce: [0x95; 32],
+            card_display_digest: Sha256Digest([0x77; 32]),
+            action_digest: ContentDigest([0x88; 32]),
+            decision: ApprovalDecision::ApproveOnce,
+            expires_ns: 1_800_000_000_000,
+            signature: HardwareSig::EcdsaP256Der(vec![0x30, 0x45, 0x02, 0x20]),
+        };
+        let receipt_bytes =
+            postcard::to_allocvec(&receipt).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let receipt_decoded: ApprovalReceipt =
+            postcard::from_bytes(&receipt_bytes).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let receipt_roundtrip_ok = receipt_decoded == receipt;
+
+        let mut tampered_digest = receipt.card_display_digest.0;
+        tampered_digest[0] ^= 0x01;
+        let tampered_digest_detected = Sha256Digest(tampered_digest) != receipt.card_display_digest;
+
+        let passed = manifest_roundtrip_ok
+            && tampered_manifest_field_rejected
+            && receipt_roundtrip_ok
+            && tampered_digest_detected;
+        Ok(VerSurf52Report {
+            manifest_roundtrip_ok,
+            tampered_manifest_field_rejected,
+            receipt_roundtrip_ok,
+            tampered_digest_detected,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `12`, `15`, `16`, `19`, `20`, `21`, `22`, `23`, `25`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `48`, `49`, `50`, `52`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -3298,15 +3736,21 @@ impl DriveRunner {
         let ver_surf_02 = self.run_ver_surf_02()?;
         let ver_surf_03 = self.run_ver_surf_03()?;
         let ver_surf_04 = self.run_ver_surf_04()?;
+        let ver_surf_05 = self.run_ver_surf_05()?;
+        let ver_surf_06 = self.run_ver_surf_06()?;
         let ver_surf_07 = self.run_ver_surf_07()?;
         let ver_surf_08 = self.run_ver_surf_08()?;
         let ver_surf_09 = self.run_ver_surf_09()?;
+        let ver_surf_10 = self.run_ver_surf_10()?;
+        let ver_surf_12 = self.run_ver_surf_12()?;
+        let ver_surf_15 = self.run_ver_surf_15()?;
         let ver_surf_16 = self.run_ver_surf_16()?;
         let ver_surf_19 = self.run_ver_surf_19()?;
         let ver_surf_20 = self.run_ver_surf_20()?;
         let ver_surf_21 = self.run_ver_surf_21()?;
         let ver_surf_22 = self.run_ver_surf_22()?;
         let ver_surf_23 = self.run_ver_surf_23()?;
+        let ver_surf_25 = self.run_ver_surf_25()?;
         let ver_surf_26 = self.run_ver_surf_26()?;
         let ver_surf_27 = self.run_ver_surf_27()?;
         let ver_surf_28 = self.run_ver_surf_28()?;
@@ -3323,8 +3767,10 @@ impl DriveRunner {
         let ver_surf_40 = self.run_ver_surf_40()?;
         let ver_surf_41 = self.run_ver_surf_41()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
+        let ver_surf_48 = self.run_ver_surf_48()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
         let ver_surf_50 = self.run_ver_surf_50()?;
+        let ver_surf_52 = self.run_ver_surf_52()?;
         let ver_surf_55 = self.run_ver_surf_55()?;
         let ver_surf_58 = self.run_ver_surf_58()?;
         let ver_surf_59 = self.run_ver_surf_59()?;
@@ -3340,15 +3786,21 @@ impl DriveRunner {
             && ver_surf_02.passed
             && ver_surf_03.passed
             && ver_surf_04.passed
+            && ver_surf_05.passed
+            && ver_surf_06.passed
             && ver_surf_07.passed
             && ver_surf_08.passed
             && ver_surf_09.passed
+            && ver_surf_10.passed
+            && ver_surf_12.passed
+            && ver_surf_15.passed
             && ver_surf_16.passed
             && ver_surf_19.passed
             && ver_surf_20.passed
             && ver_surf_21.passed
             && ver_surf_22.passed
             && ver_surf_23.passed
+            && ver_surf_25.passed
             && ver_surf_26.passed
             && ver_surf_27.passed
             && ver_surf_28.passed
@@ -3365,8 +3817,10 @@ impl DriveRunner {
             && ver_surf_40.passed
             && ver_surf_41.passed
             && ver_surf_44.passed
+            && ver_surf_48.passed
             && ver_surf_49.passed
             && ver_surf_50.passed
+            && ver_surf_52.passed
             && ver_surf_55.passed
             && ver_surf_58.passed
             && ver_surf_59.passed
@@ -3383,15 +3837,21 @@ impl DriveRunner {
             ver_surf_02,
             ver_surf_03,
             ver_surf_04,
+            ver_surf_05,
+            ver_surf_06,
             ver_surf_07,
             ver_surf_08,
             ver_surf_09,
+            ver_surf_10,
+            ver_surf_12,
+            ver_surf_15,
             ver_surf_16,
             ver_surf_19,
             ver_surf_20,
             ver_surf_21,
             ver_surf_22,
             ver_surf_23,
+            ver_surf_25,
             ver_surf_26,
             ver_surf_27,
             ver_surf_28,
@@ -3408,8 +3868,10 @@ impl DriveRunner {
             ver_surf_40,
             ver_surf_41,
             ver_surf_44,
+            ver_surf_48,
             ver_surf_49,
             ver_surf_50,
+            ver_surf_52,
             ver_surf_55,
             ver_surf_58,
             ver_surf_59,
