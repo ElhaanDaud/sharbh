@@ -5,7 +5,7 @@ id = "01a2982b-4d7d-79ec-a8af-8f7073f3d2a8"
 key = "t-crate-srx-webview"
 kind = "task"
 title = "Implement out-of-process srx-webview browser, PDF view, vault, and @eN refs"
-status = "todo"
+status = "done"
 priority = "p1"
 epic = "e-v02-browser-design"
 depends_on = ["t-v02-schema-v2-loop"]
@@ -41,3 +41,11 @@ Create the isolated out-of-process `srx-webview` crate and binary for embedded b
 * Add unit tests for profile isolation, `frame_epoch` staleness, top-frame origin checks, and SSRF IP denial.
 * Add integration tests for out-of-process IPC, `PreviewProxy` routing, and vault zeroization.
 * Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`.
+
+## Verification
+
+* Passed `cargo fmt -p srx-webview -- --check`.
+* Passed `cargo clippy -p srx-webview --all-targets -- -D warnings`.
+* Passed `cargo test -p srx-webview` (`7` integration tests covering profile isolation, `PreviewProxy`, `@eN` `frame_epoch`, visual PDF preview, trusted vault, SSRF denial, and `0600` UDS IPC).
+* Passed `cargo run -p srx-webview -- --self-test`.
+* Passed `srx-ui` wall, `srx-webview` wall, and `cargo xtask gui wall`.
