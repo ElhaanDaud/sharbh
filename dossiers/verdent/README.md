@@ -102,6 +102,72 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths**
+  * Clear read-only `Plan Mode` (`Shift+Tab`, `Ctrl+.`) clarifies edge cases before file edits.
+  * Kanban decomposition dispatches parallel isolated workers with `P0`–`P2` `Reviewer` checks.
+  * Split BYOK model routing separates planning models from lower-cost coding models.
+* **Weaknesses**
+  * Zero CLI or TUI surface blocks SSH sessions, terminal multiplexers, and headless CI.
+  * Proprietary closed-source core and planner; Linux native desktop build remains `Undisclosed`.
+  * OS-level kernel confinement during `Agent Mode` execution is `Undisclosed`.
+* **Opportunities**
+  * Sharbh pairs SHA-256 signed `features/plan.md` approvals with Git-native Kanban task graphs.
+  * Enforces read-only `Plan Mode` at the OS kernel and `Cedar` boundary across six surfaces.
+* **Threats**
+  * Prompt-level read-only modes risk silent bypass without kernel-level write denials.
+  * GUI-only tools lose adoption among SSH, Linux, and headless CI engineering teams.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `Verdent` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Altered plan approval or unverified `Verdent Cloud` token | Unauthorized parallel worker dispatch | SHA-256 signed plan approval inside `srx-kernel` |
+| **Tampering** | Prompt injection bypasses soft `Plan Mode` guard | Unwanted edits during planning phase | Kernel-enforced read-only `srx-sandbox` (`ADR-0007`) |
+| **Repudiation** | Proprietary Kanban state lives outside Git history | Missing proof of plan-to-commit link | Git-versioned `features/plan.md` + `srx-audit.db` (`specs/kernel.md`) |
+| **Information Disclosure** | `Verdent Cloud` processes private repos and BYOK keys | Third-party cloud exposure of source | Local-first offline `srxd` keeps keys sealed locally |
+| **Denial of Service** | Unbounded parallel workers exhaust local RAM or quotas | Host slowdown or partial failed builds | `ResourceLeaseBroker` + SQLite circuit breakers |
+| **Elevation of Privilege** | `Agent Mode` runs without documented OS sandbox | Host compromise from generated commands | Default-deny `Cedar` + OS isolation (`ADR-0007`) |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Verdent` (`Verdent Deck` + Cloud) | Sharbh (`srx-kernel` + `EGM`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | Proprietary commercial binary + extensions | `MIT` pure-Rust core | Auditable `MIT` |
+| **Pricing / TCO** | Commercial desktop/cloud tiers + BYOK | Free local-first; BYOK or local models | Zero seat rent |
+| **Idle RSS / Footprint** | Proprietary desktop binary (`Unmeasured`) | Native pure-Rust `srx-ui` + `srxd` | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | `Verdent Cloud` requires network access | Full offline `Plan` and `Refinery` loop | `AirgapLocal` default |
+| **Surface Parity** | Desktop (macOS/Win) + IDE extensions only | CLI, TUI, Desktop, IDE, Web, Mobile, Tablet | Six-surface parity |
+| **Read-Only Plan Gate** | App-level `Plan Mode` toggle | Kernel + `Cedar` enforced read-only | Fail-closed default |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Tech-lead engineer:** Clarifies architecture before dispatching parallel subtasks; switching to `features/plan.md` keeps Kanban clarity with zero proprietary lock-in.
+* **Linux or SSH engineer:** Runs identical plan and review loops over SSH; migration off GUI-only `Verdent Deck` removes platform exclusion friction.
+* **Security team:** Verifies read-only planning holds under attack; moving to `Cedar` kernel enforcement removes audit friction.
+* **CI automation team:** Executes headless `P0`–`P2` cold reviews; switching to `srx` CLI removes manual GUI-click friction.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **Plan Mode write leak** | Read-only enforced by prompt rather than OS | Unexpected edits during discovery phase | High | Kernel read-only bind + `Cedar` policy (`ADR-0007`) |
+| **SSH/CI workflow gap** | Missing CLI and TUI surfaces | Cannot automate or steer tasks remotely | High | Single daemon `srxd` driving six surfaces (`ADR-0001`) |
+| **Lost board history** | Kanban state held in closed local storage | Plan-to-commit traceability breaks | Medium | Repository-backed `features/plan.md` + `srx-audit.db` |
+| **Linux team exclusion** | No disclosed native Linux desktop build | Split tooling across engineering org | Medium | Cross-OS pure-Rust `srx-ui` on macOS/Linux/Windows |
+| **Uninspected reviewer miss** | Closed `P0`–`P2` reviewer prompts hide gaps | Critical bugs slip into merge branch | High | Open cold `EGM` review + `Refinery` holdouts |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Verdent Effective Today
@@ -133,6 +199,9 @@ flowchart LR
 
 ## Cross-References
 
+* [ADR-0001: Cross-Platform UI Architecture](../../adr/0001-ui.md)
+* [ADR-0007: Sandbox and Isolation Policy](../../adr/0007-sandbox.md)
+* [Sharbh Kernel Specification](../../specs/kernel.md)
 * [GitKraken Kepler Dossier](../gitkraken-kepler/README.md)
 * [Vibe Kanban Dossier](../vibe-kanban/README.md)
 * [Conductor Dossier](../conductor/README.md)

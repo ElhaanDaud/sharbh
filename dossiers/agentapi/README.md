@@ -136,6 +136,9 @@ flowchart LR
 | **Telemetry Fidelity** | Flat text grid only | Tool calls, tokens, diffs, `OTLP` | Lossless provenance |
 | **Auth / Policy** | Minimal loopback HTTP | `SO_PEERCRED` + `Cedar` + `WebTransport` | Fail-closed default |
 | **Surfaces** | CLI + minimal `/chat` web | CLI, TUI, Desktop, IDE, Web, Mobile, Tablet, TV | Six-surface parity |
+| **License** | `MIT` (archived; zero upstream fixes) | `MIT` pure-Rust core (active) | Maintained `MIT` |
+| **Idle RSS / Footprint** | Go binary + embedded Next.js (`Unmeasured`) | Native `srxd` + `srx-pty` daemon | `<15 MB` daemon RSS |
+| **Offline / Air-Gap Cost** | Zero license fee; self-patch maintenance cost | Free offline `AirgapLocal` default | Zero vendor fee |
 
 ---
 

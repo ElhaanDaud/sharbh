@@ -9818,7 +9818,7 @@ items:
     title: Demonstrated clear demand for a single OpenAPI contract in front of 7 interactive CLI c...
     summary: "Demonstrated clear demand for a single OpenAPI contract in front of 7 interactive CLI coding agents (1,493 stars)."
     origin: dossier
-    origin_ref: dossiers/agentapi/README.md#L181
+    origin_ref: dossiers/agentapi/README.md#L184
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -9838,7 +9838,7 @@ items:
     title: Bundled a zero-setup web chat UI (/chat) inside one compiled MIT binary.
     summary: Bundled a zero-setup web chat UI (/chat) inside one compiled MIT binary.
     origin: dossier
-    origin_ref: dossiers/agentapi/README.md#L182
+    origin_ref: dossiers/agentapi/README.md#L185
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -9858,7 +9858,7 @@ items:
     title: Simplified early MCP delegation and pull-request automation before ACP v2 existed.
     summary: Simplified early MCP delegation and pull-request automation before ACP v2 existed.
     origin: dossier
-    origin_ref: dossiers/agentapi/README.md#L183
+    origin_ref: dossiers/agentapi/README.md#L186
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -146518,7 +146518,7 @@ items:
     title: Read-only Plan Mode clarification loop prevents premature edits on ambiguous tasks.
     summary: Read-only Plan Mode clarification loop prevents premature edits on ambiguous tasks.
     origin: dossier
-    origin_ref: dossiers/verdent/README.md#L109
+    origin_ref: dossiers/verdent/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -146538,7 +146538,7 @@ items:
     title: Kanban decomposition into parallel isolated workers with P0–P2 cold review matches tech...
     summary: Kanban decomposition into parallel isolated workers with P0–P2 cold review matches tech-lead mental models.
     origin: dossier
-    origin_ref: dossiers/verdent/README.md#L110
+    origin_ref: dossiers/verdent/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -152418,7 +152418,7 @@ items:
     title: Low-friction hotkey dictation with mode formatting turns messy speech into clean techni...
     summary: Low-friction hotkey dictation with mode formatting turns messy speech into clean technical prose.
     origin: dossier
-    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L113
+    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L179
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -152438,7 +152438,7 @@ items:
     title: "Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and brack..."
     summary: "Offline deterministic grammars (Talon) eliminate hallucinated symbols, flags, and bracket sequences."
     origin: dossier
-    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L114
+    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L180
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -160058,7 +160058,7 @@ items:
     title: Screen-scraped keystroke bridges as a primary agent transport protocol.
     summary: Screen-scraped keystroke bridges as a primary agent transport protocol.
     origin: dossier
-    origin_ref: dossiers/agentapi/README.md#L193
+    origin_ref: dossiers/agentapi/README.md#L196
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160078,7 +160078,7 @@ items:
     title: "Archived, unmaintained wrappers discarding structured tool-call and token telemetry."
     summary: "Archived, unmaintained wrappers discarding structured tool-call and token telemetry."
     origin: dossier
-    origin_ref: dossiers/agentapi/README.md#L194
+    origin_ref: dossiers/agentapi/README.md#L197
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160098,7 +160098,7 @@ items:
     title: Unauthenticated HTTP endpoints exposing local agent terminals to arbitrary callers.
     summary: Unauthenticated HTTP endpoints exposing local agent terminals to arbitrary callers.
     origin: dossier
-    origin_ref: dossiers/agentapi/README.md#L195
+    origin_ref: dossiers/agentapi/README.md#L198
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -257398,7 +257398,7 @@ items:
     title: GUI-only workflow lacking CLI and SSH TUI parity.
     summary: GUI-only workflow lacking CLI and SSH TUI parity.
     origin: dossier
-    origin_ref: dossiers/verdent/README.md#L120
+    origin_ref: dossiers/verdent/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -257418,7 +257418,7 @@ items:
     title: Prompt-only read-only planning without kernel-level Cedar enforcement.
     summary: Prompt-only read-only planning without kernel-level Cedar enforcement.
     origin: dossier
-    origin_ref: dossiers/verdent/README.md#L121
+    origin_ref: dossiers/verdent/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -257438,7 +257438,7 @@ items:
     title: Proprietary cloud dependency and missing Linux desktop build.
     summary: Proprietary cloud dependency and missing Linux desktop build.
     origin: dossier
-    origin_ref: dossiers/verdent/README.md#L122
+    origin_ref: dossiers/verdent/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -263978,7 +263978,7 @@ items:
     title: Never upload raw microphone audio or visible editor source code to third-party dictatio...
     summary: Never upload raw microphone audio or visible editor source code to third-party dictation clouds by default.
     origin: dossier
-    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L125
+    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L191
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -263998,7 +263998,7 @@ items:
     title: Never ship X11-only Linux binaries that break on Wayland desktops.
     summary: Never ship X11-only Linux binaries that break on Wayland desktops.
     origin: dossier
-    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L126
+    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L192
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -264018,7 +264018,7 @@ items:
     title: "Never copy proprietary voice cores, prompts, or EULA-restricted grammar engines."
     summary: "Never copy proprietary voice cores, prompts, or EULA-restricted grammar engines."
     origin: dossier
-    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L127
+    origin_ref: dossiers/wispr-flow-talon-superwhisper/README.md#L193
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved

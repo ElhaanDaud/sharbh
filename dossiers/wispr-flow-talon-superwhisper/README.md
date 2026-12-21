@@ -106,6 +106,72 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths**
+  * Fast hotkey prose dictation (`Wispr Flow`, `Superwhisper`) and zero-hallucination `.talon` grammars.
+  * `Superwhisper` adds local `Whisper`/`Parakeet`/`Cohere Transcribe` modes and screenshot dictation.
+  * `talonhub/community` provides battle-tested open-source deterministic voice command grammars.
+* **Weaknesses**
+  * All three core runtimes are proprietary binaries blocking audit, embedding, or `MIT` redistribution.
+  * `Wispr Flow` uploads raw audio and visible textbox snippets to cloud subprocessors (ZDR enterprise-only).
+  * `Talon Voice` excludes Linux Wayland and embeds CPython 3 with full host user privileges.
+* **Opportunities**
+  * Sharbh builds pure-Rust `srx-voice` atop `sherpa-onnx`, `Parakeet TDT 0.6B INT8`, and `silero-vad`.
+  * Feeds offline `SCIP` and `tree-sitter` hotwords with zero cloud audio or textbox egress.
+* **Threats**
+  * Recurring SaaS fees wrap open-weight speech models that run locally at zero license cost.
+  * Misheard shell commands injected without preview buffers cause destructive local mistakes.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `Wispr Flow / Talon / Superwhisper` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Background audio or spoofed clip triggers voice command | Unintended editor or shell execution | Preview buffer + `Cedar` confirmation gate (`ADR-0007`) |
+| **Tampering** | Compromised community `.talon` Python script | Alters commands or host binaries | Pure-Rust declarative grammars; zero CPython (`ADR-0007`) |
+| **Repudiation** | Direct keystroke injection leaves no transcript audit | Cannot trace misheard command origin | Logged transcript preview tied to `srx-audit.db` |
+| **Information Disclosure** | `Wispr Flow` sends audio and textbox code to cloud | Proprietary code and voice leak off-device | Offline `sherpa-onnx` + local `SCIP` hotwords (`ADR-0011`) |
+| **Denial of Service** | Heavy local STT model starves IDE CPU or VRAM | High latency stalls dictation and builds | `ResourceLeaseBroker` quotas inside `srx-llm` (`ADR-0011`) |
+| **Elevation of Privilege** | Embedded CPython `.talon` script runs unsandboxed | Full host compromise via voice pack | Sandboxed Rust grammar runtime (`ADR-0007`) |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Wispr Flow / Talon / Superwhisper` | Sharbh (`srx-voice`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | Proprietary cores (`talonhub/community` OSS) | `MIT` pure-Rust core | Auditable `MIT` |
+| **Pricing / TCO** | Recurring Pro/SaaS fees (`10k`-word Linux cap) | Free offline local inference | Zero voice seat fee |
+| **Idle RSS / Footprint** | Desktop HUD + CPython/local STT (`Unmeasured`) | Leased `Parakeet TDT 0.6B INT8` | Bounded VRAM lease |
+| **Offline / Air-Gap** | `Wispr` cloud-only; `Talon` offline X11 | Full offline macOS + Linux Wayland | `AirgapLocal` default |
+| **Linux Wayland** | `Talon` unsupported on Wayland | Native `srx-ui` + `AccessKit` (`AT-SPI`) | Full Wayland parity |
+| **Symbol Accuracy Hint** | Cloud textbox scraping | Local `SCIP` + `tree-sitter` hotwords | Zero code egress |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Voice-first engineer:** Dictates natural prompts without cloud audio egress; switching to `srx-voice` removes SaaS subscription and privacy friction.
+* **Hands-free accessibility operator:** Executes deterministic brackets and CLI flags on Linux Wayland; migration off X11-only `Talon` eliminates OS lock-in.
+* **Security team:** Keeps visible editor source off third-party dictation clouds; moving to local `SCIP` hotwords ends compliance lock-in.
+* **Rust systems engineer:** Avoids embedded CPython voice scripts; switching to native Rust grammars reduces runtime maintenance friction.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **Destructive misheard command** | Direct injection skips confirmation preview | Unwanted shell deletion or push | Critical | Mandatory preview buffer + `Cedar` gate (`ADR-0007`) |
+| **Source code cloud egress** | `Wispr Flow` scrapes visible textbox text | Private code leaves corporate boundary | Critical | Offline `SCIP` + `tree-sitter` hotwords (`ADR-0003`) |
+| **Linux Wayland breakage** | X11-only global input hooks fail on Wayland | Hands-free workflow stops working | High | In-app `AccessKit` (`AT-SPI`) inside `srx-ui` (`ADR-0001`) |
+| **Unsandboxed script exploit** | Community `.talon` Python runs as user | Arbitrary host command execution | High | Zero embedded CPython; typed Rust grammars |
+| **VRAM/CPU contention** | Local STT competes with local LLM inference | High speech-to-cursor latency | Medium | Explicit `ResourceLeaseBroker` quotas (`ADR-0011`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -139,6 +205,10 @@ flowchart LR
 
 ## Cross-References
 
+* [ADR-0001: Cross-Platform UI Architecture](../../adr/0001-ui.md)
+* [ADR-0003: Search and Indexing Architecture](../../adr/0003-search.md)
+* [ADR-0007: Sandbox and Isolation Policy](../../adr/0007-sandbox.md)
+* [ADR-0011: Local Inference Engine Strategy](../../adr/0011-inference.md)
 * [Sherpa-ONNX Dossier](../sherpa-onnx/README.md)
 * [Silero VAD Dossier](../silero-vad/README.md)
 * [Kokoro 82M TTS Dossier](../kokoro-82m-tts/README.md)
