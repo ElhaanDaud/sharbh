@@ -1,5 +1,11 @@
 //! Deterministic `W1`–`W4` desktop benchmark workloads (`prangri/design/renderer.md` Appendix A.1).
 
+use crate::gates::{
+    HardwareTier, HardwareTierMetadata, MAX_IDLE_RSS_BYTES, MAX_LEAK_BYTES_PER_1K_FRAMES,
+    MAX_W5_FAILOVER_MS, RssLeakSample, TARGET_GPU_LEAK_BYTES_PER_1K_FRAMES, TARGET_IDLE_RSS_BYTES,
+    W5GateInput, WARN_W5_GZIP_BYTES, evaluate_forbidden_linkage, evaluate_release_exclusion,
+    evaluate_rss_and_leak_budget, evaluate_w5_gate, parse_proc_status_vmrss_bytes,
+};
 use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images, render_swatch_sheet};
 use crate::protocol::{DriveError, DriveRunner};
 use serde::{Deserialize, Serialize};
@@ -36,10 +42,11 @@ use srx_kit::{
     WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
 use srx_proto::{
-    ApprovalDecision, ApprovalReceipt, ChangeId, ContentDigest, DevToolsCaptureSummary,
-    HardwareSig, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
-    ReportSymptomKind, SeqId, SessionId, Sha256Digest, StepUpChallenge, SurfaceKind,
-    TransferManifest,
+    ApprovalCard, ApprovalDecision, ApprovalReceipt, ChangeId, ContentDigest,
+    DevToolsCaptureSummary, EncryptedPushBox, HardwareSig, MAX_APPROVAL_TTL_NS, MAX_PAIRING_TTL_NS,
+    MAX_PUSH_BOX_TTL_NS, PackedCell, PackedViewportFrameV1, PairingTicket, PeerRole, ProtoVersion,
+    ReportDraft, ReportKind, ReportSymptomKind, SeqId, SessionId, Sha256Digest, StepUpChallenge,
+    SurfaceKind, TransferManifest,
 };
 use srx_ui::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DesktopShell, DropPasteGuard,
@@ -605,7 +612,69 @@ pub struct VerSurf52Report {
     pub passed: bool,
 }
 
-/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `12`, `15`, `16`, `19`, `20`, `21`, `22`, `23`, `25`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `48`, `49`, `50`, `52`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
+/// Result of `VER-SURF-17` (`srx-proto` wire compatibility across native/wasm32/C-ABI types, push cap, `deny_unknown_fields`, and TTL constants).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf17Report {
+    pub all_postcard_roundtrips_ok: bool,
+    pub all_json_roundtrips_ok: bool,
+    pub push_box_cap_enforced: bool,
+    pub unknown_fields_rejected: bool,
+    pub ttl_constants_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-35` (forbidden linkage check, release exclusion of `srx-drive`, and `sharbh://` deep-link guard).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf35Report {
+    pub forbidden_linkage_enforced: bool,
+    pub release_exclusion_enforced: bool,
+    pub deep_link_guard_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-42` (`W5` Web bundle gzip cap, forbidden web tokens, failover budget, and fallback markers).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf42Report {
+    pub valid_bundle_gzip_bytes: usize,
+    pub valid_bundle_passed: bool,
+    pub under_warn_target: bool,
+    pub forbidden_web_tokens_rejected: bool,
+    pub slow_failover_rejected: bool,
+    pub missing_fallback_markers_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-51` (hardware-tier metadata validation, RSS/leak budgets, and `/proc/self/status` `VmRSS` parser).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf51Report {
+    pub host_metadata_valid: bool,
+    pub metadata_json_roundtrip_ok: bool,
+    pub invalid_metadata_rejected: bool,
+    pub rss_leak_budgets_enforced: bool,
+    pub proc_vmrss_parser_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-53` (`PreviewUrlGuard` metadata/loopback fail-closed, `.localhost` allow, and stale `BufferRev` epoch rejection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf53Report {
+    pub preview_proxy_fail_closed_ok: bool,
+    pub preview_localhost_allowed_ok: bool,
+    pub stale_epoch_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-61` (offline `Compact` `< 600 px` mobile layout, cached `PlanBoardModel`, read-only kiosk dispatch block, and SSH TUI fallback).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf61Report {
+    pub compact_mobile_metrics_ok: bool,
+    pub offline_plan_layout_ok: bool,
+    pub readonly_dispatch_blocked: bool,
+    pub ssh_tui_fallback_ok: bool,
+    pub passed: bool,
+}
+
+/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `12`, `15`, `16`, `17`, `19`, `20`, `21`, `22`, `23`, `25`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `35`, `36`, `37`, `38`, `39`, `40`, `41`, `42`, `44`, `48`, `49`, `50`, `51`, `52`, `53`, `55`, `58`, `59`, `60`, `61`, `62`, `65`, `66`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -625,6 +694,7 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_12: VerSurf12Report,
     pub ver_surf_15: VerSurf15Report,
     pub ver_surf_16: VerSurf16Report,
+    pub ver_surf_17: VerSurf17Report,
     pub ver_surf_19: VerSurf19Report,
     pub ver_surf_20: VerSurf20Report,
     pub ver_surf_21: VerSurf21Report,
@@ -640,22 +710,27 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_32: VerSurf32Report,
     pub ver_surf_33: VerSurf33Report,
     pub ver_surf_34: VerSurf34Report,
+    pub ver_surf_35: VerSurf35Report,
     pub ver_surf_36: VerSurf36Report,
     pub ver_surf_37: VerSurf37Report,
     pub ver_surf_38: VerSurf38Report,
     pub ver_surf_39: VerSurf39Report,
     pub ver_surf_40: VerSurf40Report,
     pub ver_surf_41: VerSurf41Report,
+    pub ver_surf_42: VerSurf42Report,
     pub ver_surf_44: VerSurf44Report,
     pub ver_surf_48: VerSurf48Report,
     pub ver_surf_49: VerSurf49Report,
     pub ver_surf_50: VerSurf50Report,
+    pub ver_surf_51: VerSurf51Report,
     pub ver_surf_52: VerSurf52Report,
+    pub ver_surf_53: VerSurf53Report,
     #[serde(default)]
     pub ver_surf_55: VerSurf55Report,
     pub ver_surf_58: VerSurf58Report,
     pub ver_surf_59: VerSurf59Report,
     pub ver_surf_60: VerSurf60Report,
+    pub ver_surf_61: VerSurf61Report,
     pub ver_surf_62: VerSurf62Report,
     pub ver_surf_65: VerSurf65Report,
     pub ver_surf_66: VerSurf66Report,
@@ -3726,7 +3801,526 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `12`, `15`, `16`, `19`, `20`, `21`, `22`, `23`, `25`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `48`, `49`, `50`, `52`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
+    /// Runs `VER-SURF-17`: verifies `srx-proto` postcard/JSON round-trips, push-box size cap, `deny_unknown_fields`, and TTL constants.
+    pub fn run_ver_surf_17(&self) -> Result<VerSurf17Report, DriveError> {
+        let card = ApprovalCard {
+            request_id: [0x11; 16],
+            session_id: SessionId([0x12; 16]),
+            worktree_label: "feat/gates".to_owned(),
+            agent_label: "executor".to_owned(),
+            action_digest: ContentDigest([0x13; 32]),
+            challenge_nonce: [0x14; 32],
+            card_display_digest: Sha256Digest([0x15; 32]),
+            determining_policy_ids: vec!["allow-read".to_owned()],
+            scope_summary: "read crates/srx-drive".to_owned(),
+            command_preview: "cargo test -p srx-drive".to_owned(),
+            diff_hunks: vec!["@@ -1 +1 @@".to_owned()],
+            impacted_file_count: 1,
+            impacted_symbol_count: 2,
+            top_impacted_paths: vec!["crates/srx-drive/src/workloads.rs".to_owned()],
+            action_risk: 1,
+            reversible: true,
+            tainted: false,
+            session_scope_eligible: true,
+            prompt_options: vec!["ApproveOnce".to_owned(), "Deny".to_owned()],
+            arming_deadzone_ms: 500,
+            expires_ns: 1_800_000_000_000,
+        };
+        let receipt = ApprovalReceipt {
+            receipt_id: [0x21; 16],
+            host_node_id: [0x22; 32],
+            device_id: [0x23; 16],
+            session_id: SessionId([0x12; 16]),
+            request_id: [0x11; 16],
+            challenge_nonce: [0x14; 32],
+            card_display_digest: Sha256Digest([0x15; 32]),
+            action_digest: ContentDigest([0x13; 32]),
+            decision: ApprovalDecision::ApproveOnce,
+            expires_ns: 1_800_000_000_000,
+            signature: HardwareSig::Ed25519([0x24; 64]),
+        };
+        let manifest = TransferManifest {
+            schema_ver: 1,
+            manifest_id: [0x31; 16],
+            transfer_nonce: [0x32; 32],
+            fencing_epoch: 3,
+            session_id: SessionId([0x12; 16]),
+            source_node_id: [0x33; 32],
+            target_node_id: [0x34; 32],
+            source_surface: SurfaceKind::DesktopGui,
+            target_surface: SurfaceKind::Mobile,
+            repo_id: "sharbh".to_owned(),
+            change_id: ChangeId([0x35; 16]),
+            ghost_commit_oid: None,
+            state_bundle_digest: Some(ContentDigest([0x36; 32])),
+            crdt_version: vec![1, 0],
+            pty_last_seq_id: SeqId(17),
+            autonomy_mode: 1,
+            sandbox_tier: 2,
+            egress_tier: 0,
+            tainted_by_untrusted_read: false,
+            viewport_char_offset: Some(CharOffset(32)),
+            viewport_buffer_rev: Some(BufferRev(2)),
+            expires_ns: 1_800_000_000_000,
+            signature: vec![0x37; 64],
+            ext_bytes: Vec::new(),
+        };
+        let ticket = PairingTicket {
+            ticket_id: [0x41; 16],
+            host_node_id: [0x42; 32],
+            intended_surface: SurfaceKind::Mobile,
+            max_role: PeerRole::Operator,
+            lan_hint: Some("192.168.1.10:4433".to_owned()),
+            relay_hint: Some("relay.sharbh.dev".to_owned()),
+            nonce: [0x43; 32],
+            expires_ns: 1_800_000_000_000,
+            host_sig: [0x44; 64],
+        };
+        let challenge = StepUpChallenge {
+            host_id_prefix: [0x51; 8],
+            request_id: [0x11; 16],
+            challenge_id: [0x52; 16],
+            match_code: "482-917".to_owned(),
+            expires_ns: 1_800_000_000_000,
+        };
+        let push_box = EncryptedPushBox {
+            version: 2,
+            box_id: [0x61; 16],
+            device_id: [0x23; 16],
+            sender_node_id: [0x62; 32],
+            sender_ephemeral_x25519: [0x63; 32],
+            nonce: [0x64; 12],
+            expires_ns: 1_800_000_000_000,
+            ciphertext: vec![0xAA; 64],
+            ed25519_sig: [0x65; 64],
+        };
+        let viewport = PackedViewportFrameV1 {
+            magic: VIEWPORT_MAGIC,
+            version: VIEWPORT_VERSION,
+            cols: 120,
+            rows: 40,
+            cursor_col: 4,
+            cursor_row: 2,
+            cursor_style: 1,
+            flags: 0,
+            active_slot_gen: 1,
+            sync_frame_gen: 9,
+            palette_gen: 2,
+            grapheme_pool_off: 0,
+            image_count: 0,
+            dirty_row_bitmap_len: 8,
+        };
+
+        let pc_ok = |b: Result<Vec<u8>, _>| b.map_err(|e| DriveError::Surface(format!("{e}")));
+        let all_postcard_roundtrips_ok =
+            postcard::from_bytes::<ApprovalCard>(&pc_ok(postcard::to_allocvec(&card))?)
+                .ok()
+                .as_ref()
+                == Some(&card)
+                && postcard::from_bytes::<ApprovalReceipt>(&pc_ok(postcard::to_allocvec(
+                    &receipt,
+                ))?)
+                .ok()
+                .as_ref()
+                    == Some(&receipt)
+                && postcard::from_bytes::<TransferManifest>(&pc_ok(postcard::to_allocvec(
+                    &manifest,
+                ))?)
+                .ok()
+                .as_ref()
+                    == Some(&manifest)
+                && postcard::from_bytes::<PairingTicket>(&pc_ok(postcard::to_allocvec(&ticket))?)
+                    .ok()
+                    .as_ref()
+                    == Some(&ticket)
+                && postcard::from_bytes::<StepUpChallenge>(&pc_ok(postcard::to_allocvec(
+                    &challenge,
+                ))?)
+                .ok()
+                .as_ref()
+                    == Some(&challenge)
+                && postcard::from_bytes::<EncryptedPushBox>(&pc_ok(postcard::to_allocvec(
+                    &push_box,
+                ))?)
+                .ok()
+                .as_ref()
+                    == Some(&push_box)
+                && postcard::from_bytes::<PackedViewportFrameV1>(&pc_ok(postcard::to_allocvec(
+                    &viewport,
+                ))?)
+                .ok()
+                .as_ref()
+                    == Some(&viewport);
+
+        let j_card = serde_json::to_string(&card).map_err(|e| DriveError::Codec(e.to_string()))?;
+        let j_receipt =
+            serde_json::to_string(&receipt).map_err(|e| DriveError::Codec(e.to_string()))?;
+        let j_manifest =
+            serde_json::to_string(&manifest).map_err(|e| DriveError::Codec(e.to_string()))?;
+        let j_ticket =
+            serde_json::to_string(&ticket).map_err(|e| DriveError::Codec(e.to_string()))?;
+        let j_challenge =
+            serde_json::to_string(&challenge).map_err(|e| DriveError::Codec(e.to_string()))?;
+        let j_push =
+            serde_json::to_string(&push_box).map_err(|e| DriveError::Codec(e.to_string()))?;
+        let j_vp =
+            serde_json::to_string(&viewport).map_err(|e| DriveError::Codec(e.to_string()))?;
+
+        let all_json_roundtrips_ok = serde_json::from_str::<ApprovalCard>(&j_card).ok().as_ref()
+            == Some(&card)
+            && serde_json::from_str::<ApprovalReceipt>(&j_receipt)
+                .ok()
+                .as_ref()
+                == Some(&receipt)
+            && serde_json::from_str::<TransferManifest>(&j_manifest)
+                .ok()
+                .as_ref()
+                == Some(&manifest)
+            && serde_json::from_str::<PairingTicket>(&j_ticket)
+                .ok()
+                .as_ref()
+                == Some(&ticket)
+            && serde_json::from_str::<StepUpChallenge>(&j_challenge)
+                .ok()
+                .as_ref()
+                == Some(&challenge)
+            && serde_json::from_str::<EncryptedPushBox>(&j_push)
+                .ok()
+                .as_ref()
+                == Some(&push_box)
+            && serde_json::from_str::<PackedViewportFrameV1>(&j_vp)
+                .ok()
+                .as_ref()
+                == Some(&viewport);
+
+        let mut oversize_box = push_box;
+        oversize_box.ciphertext = vec![0xBB; 3_000];
+        let push_box_cap_enforced = EncryptedPushBox {
+            ciphertext: vec![0xAA; 64],
+            ..oversize_box.clone()
+        }
+        .encoded_len_within_cap()
+            == Ok(true)
+            && oversize_box.encoded_len_within_cap() == Ok(false);
+
+        let inject_extra = |raw: &str| -> Result<serde_json::Value, DriveError> {
+            let mut val: serde_json::Value =
+                serde_json::from_str(raw).map_err(|e| DriveError::Codec(e.to_string()))?;
+            if let Some(obj) = val.as_object_mut() {
+                obj.insert("evil_extra".to_owned(), serde_json::Value::Bool(true));
+            }
+            Ok(val)
+        };
+        let unknown_fields_rejected =
+            serde_json::from_value::<PairingTicket>(inject_extra(&j_ticket)?).is_err()
+                && serde_json::from_value::<ApprovalCard>(inject_extra(&j_card)?).is_err()
+                && serde_json::from_value::<EncryptedPushBox>(inject_extra(&j_push)?).is_err();
+
+        let ttl_constants_ok = MAX_PAIRING_TTL_NS == 120_000_000_000
+            && MAX_APPROVAL_TTL_NS == 120_000_000_000
+            && MAX_PUSH_BOX_TTL_NS == 14 * 24 * 3_600 * 1_000_000_000;
+
+        let passed = all_postcard_roundtrips_ok
+            && all_json_roundtrips_ok
+            && push_box_cap_enforced
+            && unknown_fields_rejected
+            && ttl_constants_ok;
+        Ok(VerSurf17Report {
+            all_postcard_roundtrips_ok,
+            all_json_roundtrips_ok,
+            push_box_cap_enforced,
+            unknown_fields_rejected,
+            ttl_constants_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-35`: verifies forbidden linkage checks, `srx-drive` release exclusion, and `sharbh://` deep-link guard.
+    pub fn run_ver_surf_35(&self) -> Result<VerSurf35Report, DriveError> {
+        let clean_ok = evaluate_forbidden_linkage("libSystem.B.dylib\nMetal\nQuartzCore").is_ok();
+        let bad_hits =
+            evaluate_forbidden_linkage("libwebkit2gtk-4.1.so\nlibgtk-4.so\nwebview2\nwry\ntao");
+        let forbidden_linkage_enforced =
+            clean_ok && matches!(bad_hits, Err(hits) if hits.len() >= 5);
+
+        let clean_manifests = [
+            ("srx-ui", "[dependencies]\nsrx-kit = { workspace = true }\n"),
+            (
+                "srx-web",
+                "[dependencies]\nsrx-proto = { workspace = true }\n",
+            ),
+            (
+                "srx-tui",
+                "[dependencies]\nsrx-kit = { workspace = true }\n",
+            ),
+        ];
+        let leaking_manifests = [(
+            "srx-ui",
+            "[dependencies]\nsrx-drive = { workspace = true }\n",
+        )];
+        let release_exclusion_enforced = evaluate_release_exclusion(&clean_manifests).is_ok()
+            && matches!(
+                evaluate_release_exclusion(&leaking_manifests),
+                Err(offenders) if offenders == vec!["srx-ui".to_owned()]
+            );
+
+        let mut guard = DeepLinkGuard::new();
+        let deep_link_guard_ok = matches!(
+            guard.validate("sharbh://v1/open-session?id=7", 1_000),
+            Ok(DeepLinkAction::OpenSession { query }) if query == "id=7"
+        ) && guard
+            .validate("sharbh://v1/exec-shell?cmd=id", 5_000)
+            .is_err()
+            && guard.validate("javascript:alert(1)", 5_000).is_err()
+            && guard.validate("file:///etc/passwd", 5_000).is_err();
+
+        let passed = forbidden_linkage_enforced && release_exclusion_enforced && deep_link_guard_ok;
+        Ok(VerSurf35Report {
+            forbidden_linkage_enforced,
+            release_exclusion_enforced,
+            deep_link_guard_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-42`: verifies `W5` gzip cap, banned web tokens, failover budget, and fallback markers.
+    pub fn run_ver_surf_42(&self) -> Result<VerSurf42Report, DriveError> {
+        let valid_html = "<!doctype html><html><body><header><nav></nav></header><main data-srx=\"canvas2d\"></main></body></html>";
+        let valid = evaluate_w5_gate(&W5GateInput {
+            payload_bytes: valid_html.as_bytes().to_vec(),
+            bundle_text: valid_html.to_owned(),
+            gpu_lost_count: 2,
+            failover_elapsed_ms: 120,
+        })?;
+        let valid_bundle_gzip_bytes = valid.gzip_bytes;
+        let valid_bundle_passed = valid.passed && valid.final_backend == "canvas2d-fallback";
+        let under_warn_target = valid.gzip_bytes <= WARN_W5_GZIP_BYTES;
+
+        let bad_tokens = evaluate_w5_gate(&W5GateInput {
+            payload_bytes: valid_html.as_bytes().to_vec(),
+            bundle_text: format!("{valid_html} wgpu naga vello tree_sitter_"),
+            gpu_lost_count: 2,
+            failover_elapsed_ms: 120,
+        })?;
+        let forbidden_web_tokens_rejected =
+            !bad_tokens.passed && bad_tokens.forbidden_tokens_found.len() == 4;
+
+        let slow = evaluate_w5_gate(&W5GateInput {
+            payload_bytes: valid_html.as_bytes().to_vec(),
+            bundle_text: valid_html.to_owned(),
+            gpu_lost_count: 2,
+            failover_elapsed_ms: MAX_W5_FAILOVER_MS + 1,
+        })?;
+        let slow_failover_rejected = !slow.passed;
+
+        let plain = "<html><body><div>plain</div></body></html>";
+        let missing = evaluate_w5_gate(&W5GateInput {
+            payload_bytes: plain.as_bytes().to_vec(),
+            bundle_text: plain.to_owned(),
+            gpu_lost_count: 2,
+            failover_elapsed_ms: 120,
+        })?;
+        let missing_fallback_markers_rejected = !missing.passed;
+
+        let passed = valid_bundle_passed
+            && under_warn_target
+            && forbidden_web_tokens_rejected
+            && slow_failover_rejected
+            && missing_fallback_markers_rejected;
+        Ok(VerSurf42Report {
+            valid_bundle_gzip_bytes,
+            valid_bundle_passed,
+            under_warn_target,
+            forbidden_web_tokens_rejected,
+            slow_failover_rejected,
+            missing_fallback_markers_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-51`: verifies hardware-tier metadata validation, RSS/leak budgets, and `VmRSS` parsing.
+    pub fn run_ver_surf_51(&self) -> Result<VerSurf51Report, DriveError> {
+        let meta = HardwareTierMetadata::detect_host(HardwareTier::CiSoftware, false);
+        let host_metadata_valid = meta.validate().is_ok();
+        let meta_json =
+            serde_json::to_string(&meta).map_err(|e| DriveError::Codec(e.to_string()))?;
+        let metadata_json_roundtrip_ok =
+            HardwareTierMetadata::parse_json(&meta_json).ok().as_ref() == Some(&meta);
+
+        let mut bad_backend = meta.clone();
+        bad_backend.gpu_backend = "electron-chromium".to_owned();
+        let mut zero_cores = meta;
+        zero_cores.cpu_cores = 0;
+        let invalid_metadata_rejected =
+            bad_backend.validate().is_err() && zero_cores.validate().is_err();
+
+        let base = RssLeakSample {
+            idle_rss_bytes: TARGET_IDLE_RSS_BYTES / 2,
+            active_rss_bytes: TARGET_IDLE_RSS_BYTES,
+            warm_ready_ms: 200,
+            typing_p99_us: 4_000,
+            leak_start_rss_bytes: TARGET_IDLE_RSS_BYTES / 2,
+            leak_end_rss_bytes: (TARGET_IDLE_RSS_BYTES / 2)
+                .saturating_add(TARGET_GPU_LEAK_BYTES_PER_1K_FRAMES as u64 / 2),
+            frames_measured: 1_000,
+            leaked_observers: 0,
+            webviews: 0,
+            is_4k_display: false,
+        };
+        let ok_verdict = evaluate_rss_and_leak_budget(&base);
+        let mut over_idle = base.clone();
+        over_idle.idle_rss_bytes = MAX_IDLE_RSS_BYTES + 1;
+        let mut over_leak = base.clone();
+        over_leak.leak_end_rss_bytes =
+            over_leak.leak_start_rss_bytes + MAX_LEAK_BYTES_PER_1K_FRAMES as u64 + 1;
+        let mut obs_leak = base.clone();
+        obs_leak.leaked_observers = 1;
+        let mut has_webview = base;
+        has_webview.webviews = 1;
+
+        let rss_leak_budgets_enforced = ok_verdict.passed
+            && ok_verdict.idle_within_target
+            && ok_verdict.leak_within_gpu_target
+            && !evaluate_rss_and_leak_budget(&over_idle).passed
+            && !evaluate_rss_and_leak_budget(&over_leak).passed
+            && !evaluate_rss_and_leak_budget(&obs_leak).passed
+            && !evaluate_rss_and_leak_budget(&has_webview).passed;
+
+        let proc_vmrss_parser_ok =
+            parse_proc_status_vmrss_bytes("Name:\tsrx-ui\nVmRSS:\t   102400 kB\n")
+                == Some(102_400 * 1024)
+                && parse_proc_status_vmrss_bytes("Name:\tsrx-ui\n").is_none();
+
+        let passed = host_metadata_valid
+            && metadata_json_roundtrip_ok
+            && invalid_metadata_rejected
+            && rss_leak_budgets_enforced
+            && proc_vmrss_parser_ok;
+        Ok(VerSurf51Report {
+            host_metadata_valid,
+            metadata_json_roundtrip_ok,
+            invalid_metadata_rejected,
+            rss_leak_budgets_enforced,
+            proc_vmrss_parser_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-53`: verifies `PreviewUrlGuard` metadata/loopback rejection, `.localhost` allow, and stale `BufferRev` epoch check.
+    pub fn run_ver_surf_53(&self) -> Result<VerSurf53Report, DriveError> {
+        let guard = PreviewUrlGuard::new();
+        let blocked = [
+            "http://169.254.169.254/latest/meta-data/",
+            "http://[::ffff:169.254.169.254]/",
+            "http://127.0.0.1:8080/",
+            "http://[::1]:8080/",
+            "http://localhost:3000/",
+            "http://0.0.0.0:8080/",
+            "http://user@main-abc123.localhost/",
+        ];
+        let preview_proxy_fail_closed_ok = blocked.iter().all(|url| guard.validate(url).is_err());
+        let preview_localhost_allowed_ok =
+            guard.validate("http://feat-9a8b.localhost:5173/").is_ok()
+                && guard.validate("https://main-deadbeef.localhost/").is_ok();
+
+        let mut buf = RopeBuffer::from_str("hello world");
+        let rev0 = buf.rev();
+        let rev1 = buf
+            .apply_batch(
+                rev0,
+                &[TextEdit {
+                    range: ByteOffset(6)..ByteOffset(11),
+                    replacement: "sharbh".to_owned(),
+                }],
+            )
+            .map_err(|e| DriveError::Surface(format!("{e}")))?;
+        let text_after = buf
+            .slice_utf8(ByteOffset(0)..buf.len_bytes())
+            .map_err(|e| DriveError::Surface(format!("{e}")))?;
+        let stale_err = buf.apply_batch(
+            rev0,
+            &[TextEdit {
+                range: ByteOffset(0)..ByteOffset(5),
+                replacement: "stale".to_owned(),
+            }],
+        );
+        let stale_epoch_rejected = rev1 > rev0
+            && matches!(stale_err, Err(BufferError::RevisionMismatch { .. }))
+            && buf
+                .slice_utf8(ByteOffset(0)..buf.len_bytes())
+                .ok()
+                .as_deref()
+                == Some(text_after.as_str());
+
+        let passed =
+            preview_proxy_fail_closed_ok && preview_localhost_allowed_ok && stale_epoch_rejected;
+        Ok(VerSurf53Report {
+            preview_proxy_fail_closed_ok,
+            preview_localhost_allowed_ok,
+            stale_epoch_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-61`: verifies offline `Compact` mobile metrics, cached `PlanBoardModel` layout, read-only kiosk block, and SSH TUI fallback.
+    pub fn run_ver_surf_61(&self) -> Result<VerSurf61Report, DriveError> {
+        let m390 = LayoutTree::new(390).metrics();
+        let compact_mobile_metrics_ok = m390.breakpoint == BreakpointClass::Compact
+            && !m390.left_rail_open
+            && m390.fold_subagent_tree_to_breadcrumb
+            && m390.min_touch_target_pt == 44;
+
+        let nodes: Vec<PlanNode> = (0..6)
+            .map(|i| PlanNode {
+                id: format!("n{i}"),
+                label: format!("Task {i}"),
+                epic: "gates".to_owned(),
+                status: "ready".to_owned(),
+            })
+            .collect();
+        let edges: Vec<PlanEdge> = (0..5)
+            .map(|i| PlanEdge {
+                from: format!("n{i}"),
+                to: format!("n{}", i + 1),
+                cycle_conflict: false,
+            })
+            .collect();
+        let mut board = PlanBoardModel::new();
+        board.nodes = nodes;
+        board.edges = edges;
+        let layout1 = board.compute_layout(false, &[]);
+        let layout2 = board.compute_layout(false, &[]);
+        let offline_plan_layout_ok =
+            layout1.nodes.len() == 6 && layout1.cycle_edges == 0 && layout1 == layout2;
+
+        let mut kiosk = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::SharbhDark,
+        );
+        let readonly_dispatch_blocked = kiosk.render_frame(0).is_ok()
+            && matches!(
+                kiosk.dispatch_intent(UiIntent::MorphWorkspace),
+                Err(SurfaceError::TvKioskReadOnly)
+            );
+
+        let ssh_tui_fallback_ok =
+            SurfaceSelector::select(None, true, true, true, false) == SurfaceChoice::Tui;
+
+        let passed = compact_mobile_metrics_ok
+            && offline_plan_layout_ok
+            && readonly_dispatch_blocked
+            && ssh_tui_fallback_ok;
+        Ok(VerSurf61Report {
+            compact_mobile_metrics_ok,
+            offline_plan_layout_ok,
+            readonly_dispatch_blocked,
+            ssh_tui_fallback_ok,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `12`, `15`, `16`, `17`, `19`, `20`, `21`, `22`, `23`, `25`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `35`, `36`, `37`, `38`, `39`, `40`, `41`, `42`, `44`, `48`, `49`, `50`, `51`, `52`, `53`, `55`, `58`, `59`, `60`, `61`, `62`, `65`, `66`).
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -3745,6 +4339,7 @@ impl DriveRunner {
         let ver_surf_12 = self.run_ver_surf_12()?;
         let ver_surf_15 = self.run_ver_surf_15()?;
         let ver_surf_16 = self.run_ver_surf_16()?;
+        let ver_surf_17 = self.run_ver_surf_17()?;
         let ver_surf_19 = self.run_ver_surf_19()?;
         let ver_surf_20 = self.run_ver_surf_20()?;
         let ver_surf_21 = self.run_ver_surf_21()?;
@@ -3760,21 +4355,26 @@ impl DriveRunner {
         let ver_surf_32 = self.run_ver_surf_32()?;
         let ver_surf_33 = self.run_ver_surf_33()?;
         let ver_surf_34 = self.run_ver_surf_34()?;
+        let ver_surf_35 = self.run_ver_surf_35()?;
         let ver_surf_36 = self.run_ver_surf_36()?;
         let ver_surf_37 = self.run_ver_surf_37()?;
         let ver_surf_38 = self.run_ver_surf_38()?;
         let ver_surf_39 = self.run_ver_surf_39()?;
         let ver_surf_40 = self.run_ver_surf_40()?;
         let ver_surf_41 = self.run_ver_surf_41()?;
+        let ver_surf_42 = self.run_ver_surf_42()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
         let ver_surf_48 = self.run_ver_surf_48()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
         let ver_surf_50 = self.run_ver_surf_50()?;
+        let ver_surf_51 = self.run_ver_surf_51()?;
         let ver_surf_52 = self.run_ver_surf_52()?;
+        let ver_surf_53 = self.run_ver_surf_53()?;
         let ver_surf_55 = self.run_ver_surf_55()?;
         let ver_surf_58 = self.run_ver_surf_58()?;
         let ver_surf_59 = self.run_ver_surf_59()?;
         let ver_surf_60 = self.run_ver_surf_60()?;
+        let ver_surf_61 = self.run_ver_surf_61()?;
         let ver_surf_62 = self.run_ver_surf_62()?;
         let ver_surf_65 = self.run_ver_surf_65()?;
         let ver_surf_66 = self.run_ver_surf_66()?;
@@ -3795,6 +4395,7 @@ impl DriveRunner {
             && ver_surf_12.passed
             && ver_surf_15.passed
             && ver_surf_16.passed
+            && ver_surf_17.passed
             && ver_surf_19.passed
             && ver_surf_20.passed
             && ver_surf_21.passed
@@ -3810,21 +4411,26 @@ impl DriveRunner {
             && ver_surf_32.passed
             && ver_surf_33.passed
             && ver_surf_34.passed
+            && ver_surf_35.passed
             && ver_surf_36.passed
             && ver_surf_37.passed
             && ver_surf_38.passed
             && ver_surf_39.passed
             && ver_surf_40.passed
             && ver_surf_41.passed
+            && ver_surf_42.passed
             && ver_surf_44.passed
             && ver_surf_48.passed
             && ver_surf_49.passed
             && ver_surf_50.passed
+            && ver_surf_51.passed
             && ver_surf_52.passed
+            && ver_surf_53.passed
             && ver_surf_55.passed
             && ver_surf_58.passed
             && ver_surf_59.passed
             && ver_surf_60.passed
+            && ver_surf_61.passed
             && ver_surf_62.passed
             && ver_surf_65.passed
             && ver_surf_66.passed;
@@ -3846,6 +4452,7 @@ impl DriveRunner {
             ver_surf_12,
             ver_surf_15,
             ver_surf_16,
+            ver_surf_17,
             ver_surf_19,
             ver_surf_20,
             ver_surf_21,
@@ -3861,21 +4468,26 @@ impl DriveRunner {
             ver_surf_32,
             ver_surf_33,
             ver_surf_34,
+            ver_surf_35,
             ver_surf_36,
             ver_surf_37,
             ver_surf_38,
             ver_surf_39,
             ver_surf_40,
             ver_surf_41,
+            ver_surf_42,
             ver_surf_44,
             ver_surf_48,
             ver_surf_49,
             ver_surf_50,
+            ver_surf_51,
             ver_surf_52,
+            ver_surf_53,
             ver_surf_55,
             ver_surf_58,
             ver_surf_59,
             ver_surf_60,
+            ver_surf_61,
             ver_surf_62,
             ver_surf_65,
             ver_surf_66,
