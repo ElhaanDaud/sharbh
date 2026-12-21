@@ -66,6 +66,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Umbrella snapshot (`2026-12-20`):** Tracks `15` external CI/CD agent runner repositories spanning official vendor Actions, AWS samples, and community orchestrators.
+* **Official vendor Actions:** `claude-code-action`, `codex-action`, and `run-gemini-cli` respond to PR comments, labels, schedules, and `@review` mentions.
+* **Sandbox-tiered CI modes:** `codex-action` introduces `drop-sudo`, unprivileged-user, and read-only execution modes for untrusted pull requests.
+* **Cloud webhook control planes:** `aws-samples/remote-swe-agents` spawns ephemeral EC2 workers per issue or PR via AWS Lambda triggers.
+* **Community queue runners:** `aeon` (807 stars), `Machinist` (652 stars), `Taskuary` (159 stars), `lalph` (137 stars), `dsh-action`, and `NEEDLE` expand ticket-to-PR loops.
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `permissions:` YAML block | GitHub Actions | Limits `GITHUB_TOKEN` scopes per workflow job. | Required least-privilege baseline before invoking external Actions. |
+| OIDC / cloud auth | Provider keys | Authenticates Bedrock, Vertex, Foundry, or API calls cleanly. | Preferred over static long-lived secrets in CI runners. |
+| `drop-sudo` / read-only | `codex-action` | Drops privileged escalation on headless CI agent runs. | Minimum bar for any untrusted PR review trigger. |
+| Mention/label trigger | Event router | Activates `@claude`, `@codex`, or `@gemini-cli` on issue events. | Must gate external authors with explicit maintainer allowlists. |
+| `.github/workflows/*.yml` | Protected path | Controls future privileged workflow execution on GitHub. | Blocked from autonomous agent edits inside Sharbh policies. |
+| `srx run --ci` | Portable core | Runs identical verification loops locally, on Rust workers, or K8s. | Primary engine avoiding single-forge GitHub Actions lock-in. |
+| `SARIF 2.1.0` output | Evidence format | Exports structured review and security findings across tools. | Signed output ingested cleanly into Sharbh audit flows. |
+
+## Developer Workflow Analysis
+
+1. **Select forge interop:** Teams enable external vendor Actions only when PR-thread triggers or hosted OIDC integrations are required.
+2. **Restrict author triggers:** Workflows enforce maintainer allowlists and block edits to `.github/workflows/*.yml` before spawning any agent.
+3. **Run scoped verification:** Jobs execute in `drop-sudo` or read-only modes via short-lived OIDC tokens, avoiding broad write grants.
+4. **Emit signed evidence:** Sharbh replaces advisory comment prose with `srx run --ci` outputs holding `ChangeId`, `EvidenceTier`, and signed `SARIF 2.1.0`.
+
 ## Empirical Metrics and Benchmarks
 
 * **Cluster breadth:** `15` cataloged CI runners span Anthropic, OpenAI, Google, AWS, and community Actions.
@@ -91,6 +118,50 @@ flowchart LR
 * **Opaque artifact provenance:** Comment replies rarely link findings to cryptographic proof packets, `ChangeId`, or reproducible local test hashes.
 
 ---
+
+## SWOT Analysis
+
+* **Strengths:** Zero local setup for `@review` PR threads, explicit `codex-action` sandbox tiers, and enterprise Bedrock/Vertex/Foundry cloud auth.
+* **Weaknesses:** GitHub Actions lock-in, slow cold VM spin-up, per-retry minute burn, unverified sample SPDX headers, and opaque comment provenance.
+* **Opportunities:** Community runners like `aeon` and `NEEDLE` validate harness-agnostic task queues and atomic SQLite claim patterns.
+* **Threats:** Prompt injection in public PR bodies or issue titles can exfiltrate secrets or inject malicious workflow edits.
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Surface | Impact | Sharbh Mitigation |
+| --- | --- | --- | --- |
+| Spoofing | External attacker posts spoofed `@claude` or slash comment. | Triggers privileged CI jobs using maintainer API quotas. | Enforce strict maintainer author allowlists on event triggers. |
+| Tampering | Agent edits `.github/workflows/*.yml` inside PR branch. | Gains persistent arbitrary code execution in future CI runs. | Protect workflow files unconditionally under `Cedar` rules. |
+| Repudiation | Advisory PR comments lack test hashes or `ChangeId` links. | Reviewers cannot verify what commands produced claimed fixes. | Emit signed `SARIF 2.1.0`, `ChangeId`, and `EvidenceTier` artifacts. |
+| Information Disclosure | Verbose CI logs print API tokens or private env values. | Leaks secrets to public or broad-team Actions log viewers. | Scrub logs and use short-lived OIDC tokens via proxy controls. |
+| Denial of Service | Repeated mention comments spin up costly cold runner VMs. | Exhausts Actions minutes and cloud API billing budgets. | Cap retries, concurrency, and per-PR spend limits in CI. |
+| Elevation of Privilege | Broad `GITHUB_TOKEN` write grant combined with untrusted diff. | Pushes unauthorized commits or approves attacker PRs. | Default untrusted triggers to read-only `drop-sudo` sandboxes. |
+
+## Competitive Positioning and TCO
+
+| Tool | License | Hosting Model | Forge Coverage | Cost & Footprint Profile |
+| --- | --- | --- | --- | --- |
+| **Vendor Actions (`claude`/`codex`/`gemini`)** | Unverified in harvest | GitHub Actions VMs | GitHub only | Per-minute VM pricing + API tokens; slow cold boot. |
+| **`remote-swe-agents`** | Unverified in harvest | AWS Lambda + EC2 | GitHub + AWS | Variable cloud EC2 cost; high ops burden. |
+| **Community runners (`aeon`/`Machinist`/`NEEDLE`)** | `MIT` / `Apache-2.0` | Self-hosted / Actions | Mixed GitHub/tickets | Zero license cost; smaller maintenance guarantees. |
+| **Argo / Tekton** | `Apache-2.0` | Kubernetes cluster | Forge-agnostic | Self-hosted cluster footprint; high control-plane cost. |
+| **Sharbh `srx run --ci`** | `MIT` | Local / Rust / K8s | Git, `jj`, GitLab, GitHub | Zero forge lock-in; offline local runs avoid VM burn. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Open-source maintainer:** Wants quick `@review` triage on issues; author-allowlist setup reduces prompt-injection friction.
+* **Enterprise DevOps operator:** Runs Bedrock/Vertex auth on private clouds; GitHub YAML lock-in raises forge migration cost.
+* **Security team:** Blocks workflow-file mutations and secret leaks in logs; uniform `srx-sandbox` rules lower audit friction.
+* **Solo developer team:** Avoids cold VM startup lag and Actions minute churn by running `srx run --ci` locally first.
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Public PR prompt injection | Untrusted PR text triggers write-capable CI agent. | Exfiltrates secrets or injects backdoored commits. | Critical | Require maintainer allowlists and read-only default sandboxes. |
+| Workflow escalation | Agent alters `.github/workflows/*.yml` in patch commit. | Persists malicious code execution across future runs. | Critical | Block workflow-path writes inside `Cedar` policy checks. |
+| Runaway Actions bill | Mention loops spawn fresh cold VM runners repeatedly. | Drains CI minute quotas and token budgets quickly. | Medium | Enforce concurrency groups, timeouts, and retry caps. |
+| License audit failure | Sample Action lacks clear SPDX header in release review. | Delays compliance approval for external automation. | Low | Never bundle Action code; verify upstream SPDX before adoption. |
 
 ## How Sharbh Surpasses or Uses This
 
@@ -131,5 +202,9 @@ flowchart LR
 * [GitHub Copilot Coding Agent Dossier](../github-copilot-coding-agent/README.md)
 * [Argo Workflows and Tekton Dossier](../argo-workflows-tekton/README.md)
 * [Buildkite Dossier](../buildkite/README.md)
+* [Sandbox Isolation ADR](../../adr/0007-sandbox.md)
+* [Verification Specification](../../specs/verify.md)
+* [Compute Specification](../../specs/compute.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)

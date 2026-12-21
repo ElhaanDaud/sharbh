@@ -69,6 +69,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **v1.0.0-rc2 (`2026-12-18` snapshot):** Reaches release-candidate stability (`2,607` stars, `NOASSERTION` docs repo; `Apache-2.0` stdlib + Relaxed SSPL compiler).
+* **Compact `WasmGC` outputs:** Emits small WebAssembly modules (~27 KB minimal HTTP handlers) tuned for fast `wasmtime` cold starts.
+* **Unified `moon` toolchain:** Bundles init, build, check, test, format, doc generation, and `mooncakes.io` publishing in one CLI.
+* **Inline tests and error checks:** Supports embedded `test "name"` blocks, `inspect` snapshot assertions, and mandatory `!` error-return handling.
+* **Agent skill packs:** Publishes `moonbitlang/skills` to teach external coding agents syntax, `moon.mod.json`, and `moon.pkg.json` boundaries.
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `moon.mod.json` | Module manifest | Declares package metadata, version, and `mooncakes.io` dependencies. | Audited separately from `Cargo.lock` and `cargo-deny`. |
+| `moon.pkg.json` | Package manifest | Configures per-package imports and test hooks deterministically. | Keeps LLM edits scoped to explicit package boundaries. |
+| `moon build --target` | Target flag | Selects `wasm-gc`, `wasm`, `js`, or `native` compilation backend. | Emits guest `.wasm` artifacts for optional `srx-wasm` execution. |
+| `moon check --deny-warn` | CI check flag | Runs fast incremental type and trait checks without full codegen. | Used in optional plugin verification pipelines. |
+| `moon test --update` | Test flag | Refreshes inline `inspect(...)` snapshot assertions inside source files. | Disallowed on unattended CI checks; requires explicit review. |
+| `moon fmt --check` | Format gate | Checks canonical formatting without rewriting working-tree files. | Safe read-only verification step inside `srx-verify`. |
+| `moon` binary | External compiler | Distributed under non-OSI Relaxed SSPL terms during beta. | Strictly external; never vendored or redistributed in Sharbh archives. |
+
+## Developer Workflow Analysis
+
+1. **Compile externally:** Developers with host-installed `moon` run `moon check --deny-warn` and `moon build --target wasm-gc` outside Sharbh's Cargo graph.
+2. **Verify inline tests:** `moon test` and `moon fmt --check` validate inline snapshot expectations before exporting the compiled `.wasm` artifact.
+3. **Register CAS provenance:** Sharbh hashes the `.wasm` guest inside `srx-cas` with attribution metadata separated from `MIT` core dependencies.
+4. **Execute sandboxed guest:** `srx-wasm` (`wasmtime 48.0.x` LTS) runs the guest under `fuel` limits, memory caps, and explicit `Cedar` capability grants.
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `2,607` GitHub stars, release `v1.0.0-rc2`, pushed `2026-12-18`, SPDX `NOASSERTION` (`moonbitlang/moonbit-docs` docs repo).
@@ -88,6 +115,50 @@ flowchart LR
 * **Sandbox trust boundary:** Any third-party compiled `.wasm` guest still requires strict `fuel`, linear-memory caps, and capability attenuation inside `wasmtime`.
 
 ---
+
+## SWOT Analysis
+
+* **Strengths:** Compact ~27 KB `WasmGC` outputs, fast incremental `moon check`, inline tests, exhaustive types, and `Apache-2.0` standard libraries.
+* **Weaknesses:** Non-OSI Relaxed SSPL compiler license, smaller `mooncakes.io` ecosystem, `WasmGC` host requirement, and external install friction.
+* **Opportunities:** Unrestricted compiled `.wasm` outputs allow safe optional execution inside `srx-wasm` (`wasmtime 48.0.x` LTS) for polyglot plugin authors.
+* **Threats:** Relaxed SSPL terms block bundling or offline redistribution, and unaudited `mooncakes.io` packages sit outside `cargo-deny`.
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Surface | Impact | Sharbh Mitigation |
+| --- | --- | --- | --- |
+| Spoofing | Tampered `.wasm` guest or spoofed `mooncakes.io` package. | Loads malicious plugin code inside ADE extension host. | Track SHA-256 content hashes and attribution inside `srx-cas`. |
+| Tampering | Unreviewed `moon test --update` overwrites failing snapshots. | Hides regressions behind silently updated assertions. | Forbid `--update` in CI; diff snapshot edits explicitly. |
+| Repudiation | Missing compiler version or SPDX metadata on guest `.wasm`. | Blocks compliance audits of redistributed plugin artifacts. | Record `moon` version and `Apache-2.0`/SSPL boundary in `srx-cas`. |
+| Information Disclosure | Third-party `.wasm` guest attempts unauthorized filesystem reads. | Leaks workspace secrets from the host machine. | Enforce `wasmtime` capability attenuation and `Cedar` grants. |
+| Denial of Service | Infinite loop or memory spike inside GC-managed Wasm guest. | Freezes extension host or exhausts desktop RAM. | Cap execution `fuel` and linear/GC memory limits in `srx-wasm`. |
+| Elevation of Privilege | Compiler source accidentally vendored into `MIT` Sharbh repo. | Violates clean-room OSI license policy and legal compliance. | Keep `moon` strictly external as `Interop`; enforce `cargo-deny`. |
+
+## Competitive Positioning and TCO
+
+| Tool | License | Core Runtime | Wasm Output | Cost & Footprint Profile |
+| --- | --- | --- | --- | --- |
+| **MoonBit (`v1.0.0-rc2`)** | `Apache-2.0` stdlib + Relaxed SSPL | Managed GC compiler | ~27 KB `WasmGC` / Component Model | Free CLI; non-OSI compiler license; compact guest footprint. |
+| **Rust (`wasm32-wasip2`)** | `MIT OR Apache-2.0` | Zero-cost native | Compact linear-memory Wasm | 100% OSI license; offline first-party path; zero GC overhead. |
+| **AssemblyScript** | `Apache-2.0` | TypeScript-like subset | Linear-memory Wasm | Zero license cost; smaller type safety; extra npm footprint. |
+| **TinyGo** | `BSD-3-Clause` | Go subset (LLVM) | Larger Wasm binaries | Permissive license; heavier GC runtime footprint than MoonBit. |
+| **Sharbh `srx-wasm` host** | `MIT` | `wasmtime 48.0.x` LTS | Runs Rust + external `.wasm` | Bounded RAM footprint; offline-capable for Rust WASI guests. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Edge plugin engineer:** Wants compact `WasmGC` modules without borrow annotations; `mooncakes.io` lock-in raises switching cost to `crates.io`.
+* **Compliance team:** Blocks non-OSI Relaxed SSPL compilers from release archives; external `Interop` isolation removes legal friction.
+* **Platform operator:** Runs multi-language extensions inside `wasmtime`; `WasmGC` requirements create host compatibility friction on Wasm 1.0 runners.
+* **Sharbh core team:** Requires 100% OSI offline plugin builds; Rust `wasm32-wasip2` remains primary with zero `moon` migration risk.
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| License boundary violation | Relaxed SSPL compiler binary bundled in release archive. | Violates Sharbh `MIT` allowlist and distribution terms. | Critical | Keep `moon` host-installed only; check archives in release CI. |
+| Host rejects `WasmGC` guest | Artifact built with `--target wasm-gc` runs on Wasm 1.0 host. | Module fails to instantiate at runtime. | Medium | Verify `wasmtime 48.0.x` feature flags before loading guests. |
+| Unbounded guest loop | Buggy plugin skips termination condition under user input. | Hangs plugin host and drains battery or CPU. | High | Enforce `wasmtime` `fuel` metering and memory caps in `srx-wasm`. |
+| Unaudited dependency risk | `moon.mod.json` pulls unreviewed `mooncakes.io` package. | Bypasses `Cargo.lock` and `cargo-deny` audit gates. | High | Flag external `.wasm` provenance inside `srx-cas` before loading. |
 
 ## How Sharbh Surpasses or Uses This
 
@@ -119,4 +190,7 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Sections 8D, 17.2, 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Sandbox Isolation ADR](../../adr/0007-sandbox.md)
+* [Shulini Track B ADR](../../adr/0009-shulini.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

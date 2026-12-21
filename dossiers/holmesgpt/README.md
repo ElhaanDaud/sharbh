@@ -69,6 +69,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **0.50.0 (`2026-12-20` snapshot):** Maintains the CNCF Sandbox `Apache-2.0` Python SRE agent (`4,173` stars) with ReAct diagnostics across Kubernetes and observability stacks.
+* **Read-only-by-default toolsets:** Separates `kubectl`, Prometheus, Loki, Tempo, and Argo CD inspection from opt-in alpha remediation writes.
+* **Operator CRD mode:** Adds `HealthCheck`, `ScheduledHealthCheck`, and `TriggeredHealthCheck` CRDs for continuous rollout and scheduled triage.
+* **Markdown runbooks:** Loads repository-authored procedures with `scope`, `tools`, and `caution` headers early in alert investigations.
+* **Telemetry privacy and routing:** Provides `--anonymize` redaction plus `LiteLLM` multi-provider routing (flagged for the 2026 supply-chain incident in Section 18.2).
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `~/.holmes/config.yaml` | User config | Declares LLM endpoints, API keys, toolsets, and read-only guardrails. | Kept external; Sharbh rejects raw keys inside child worker env vars. |
+| `--anonymize` | Privacy flag | Masks Kubernetes object names and labels before external LLM calls. | Forced on whenever outbound cloud model egress is permitted. |
+| `--json` / `--no-interactive` | CI flags | Emits machine-readable RCA payloads without interactive prompts. | Used by `srx-mcp` to parse structured root-cause summaries. |
+| `--custom-runbooks` | Runbook path | Loads Markdown runbooks holding `scope`, `tools`, and `caution` headers. | Mounted read-only inside the external `holmes` sandbox. |
+| `--additional-toolsets` | Toolset config | Extends diagnostics with custom YAML or Python inspection plugins. | Audited under `Cedar`; blocks opt-in alpha Kubernetes write actions. |
+| `HealthCheck` CRDs | Operator mode | Runs scheduled or rollout-triggered checks inside Kubernetes clusters. | External cluster concern; never linked into `srxd`. |
+| `LiteLLM` provider env | Model router | Connects to OpenAI, Anthropic, Bedrock, or local Ollama endpoints. | Isolated outside Sharbh's Rust graph per Section 18.2 supply-chain risk. |
+
+## Developer Workflow Analysis
+
+1. **Discover external `holmes`:** `srx doctor` checks for a user-installed `holmes` binary so zero Python or `LiteLLM` packages enter Sharbh archives.
+2. **Enforce read-only investigation:** Sharbh invokes `holmes ask` or `investigate` with `--anonymize`, `--json`, `--no-interactive`, and read-only `Cedar` rules.
+3. **Correlate telemetry safely:** External read-only `kubectl`, Prometheus, Loki, Tempo, and Argo CD queries assemble one incident summary without mutating workloads.
+4. **Feed worktree debugging:** Sharbh imports the structured root-cause report into a task worktree for patch authoring and human-reviewed PR verification.
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `4,173` GitHub stars, release `0.50.0`, pushed `2026-12-20`, license `Apache-2.0` (CNCF Sandbox).
@@ -86,6 +113,50 @@ flowchart LR
 * **Opt-in write risk:** Enabling alpha Kubernetes remediation tools breaks the read-only safety boundary and requires explicit human approval gates.
 
 ---
+
+## SWOT Analysis
+
+* **Strengths:** CNCF Sandbox `Apache-2.0` project (`4,173` stars) with read-only-by-default diagnostics, Markdown runbooks, `--anonymize`, and Operator CRDs.
+* **Weaknesses:** Heavy Python/FastAPI/Uvicorn/`LiteLLM` stack, elevated idle RSS, cloud log egress risk, and PyPI supply-chain exposure.
+* **Opportunities:** Structured `--json` RCA output imports cleanly into Sharbh worktree debugging tasks without embedding Python in `srxd`.
+* **Threats:** The 2026 `LiteLLM` supply-chain compromise exposes LLM API keys and cluster telemetry if run unsandboxed with broad RBAC.
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Surface | Impact | Sharbh Mitigation |
+| --- | --- | --- | --- |
+| Spoofing | Forged Alertmanager webhook or rogue `LiteLLM` endpoint. | Triggers unauthorized cluster scans or exfiltrates prompts. | Pin webhook origins and route model traffic through host egress proxy. |
+| Tampering | Malicious Markdown runbook or alpha Kubernetes write action. | Steers agent to execute destructive cluster mutations. | Enforce read-only toolsets and deny alpha write actions in `Cedar`. |
+| Repudiation | Ad-hoc `holmes` CLI runs without archived query logs. | Teams cannot audit which logs left the cluster boundary. | Record `--json` reports and redaction status inside Sharbh receipts. |
+| Information Disclosure | Unredacted pod logs, labels, or secret metadata sent to cloud LLMs. | Leaks PII, internal hostnames, or credential fragments externally. | Force `--anonymize`, strict read-only RBAC, and local Ollama in air-gap mode. |
+| Denial of Service | ReAct loop fans out expensive Loki or Prometheus queries. | Overloads observability backends and burns LLM token budgets. | Cap tool-call steps, query windows, and per-run token budgets. |
+| Elevation of Privilege | Compromised `LiteLLM` dependency reads host `kubeconfig`. | Grants attacker full access to connected Kubernetes clusters. | Run `holmes` out-of-process with scoped namespace RBAC only. |
+
+## Competitive Positioning and TCO
+
+| Tool | License | Core Runtime | Primary Integration | Cost & Footprint Profile |
+| --- | --- | --- | --- | --- |
+| **HolmesGPT (`0.50.0`)** | `Apache-2.0` | Python / FastAPI / `LiteLLM` | K8s, Prometheus, Loki, Tempo, Argo CD | Zero license cost; high Python RSS footprint; token cost scales with logs. |
+| **`k8sgpt`** | `Apache-2.0` | Go CLI + Operator | K8s cluster analyzers | Lower RSS footprint; narrower log/trace correlation than HolmesGPT. |
+| **Robusta SaaS** | Commercial | Hosted platform + agent | Alert routing + UI dashboards | Subscription pricing; sends telemetry outside air-gap boundaries. |
+| **Manual `kubectl` + PromQL** | `Apache-2.0` | Go CLI + web UIs | Direct operator queries | Zero LLM cost; highest on-call toil and incident MTTR. |
+| **Sharbh `Interop` lane** | `MIT` | Pure-Rust `srxd` + external `holmes` | `srx-mcp` read-only wrapper | Zero Python in `srxd`; offline Ollama path avoids cloud API pricing. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **On-call SRE engineer:** Needs fast root-cause correlation across metrics, logs, and traces; Markdown runbooks reduce onboarding friction for new services.
+* **Platform operator:** Runs scheduled `HealthCheck` CRDs in Kubernetes; switching from Helm operators entails alert-routing migration cost.
+* **Security team:** Blocks `LiteLLM` from core workstations after the 2026 incident; out-of-process isolation lowers compliance friction.
+* **Rust ADE team:** Refuses Python and FastAPI inside release archives; `srx-mcp` consumes `--json` reports with zero runtime lock-in.
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| PyPI supply-chain hijack | Compromised `LiteLLM` release executes inside `holmes` process. | Steals API keys or queries unauthorized cluster secrets. | Critical | Keep zero Python in `srxd`; isolate `holmes` with minimal RBAC. |
+| Sensitive log exfiltration | Run omits `--anonymize` while routing to cloud LLM APIs. | Sends PII or private manifests outside network boundary. | Critical | Force `--anonymize` and block cloud egress in `Airgap-Local` mode. |
+| Unapproved cluster mutation | User enables alpha Kubernetes write toolset on production cluster. | Modifies or deletes live deployments during triage. | High | `Cedar` blocks write-mode toolsets without explicit human sign-off. |
+| Runaway observability load | Unbounded ReAct loop queries multi-day Loki logs repeatedly. | Degrades cluster monitoring and spikes inference bills. | Medium | Enforce query timeouts and step budgets in `srx-mcp` wrapper. |
 
 ## How Sharbh Surpasses or Uses This
 
@@ -118,4 +189,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 8C, Section 18.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport Protocol ADR](../../adr/0006-transport.md)
+* [Sandbox Isolation ADR](../../adr/0007-sandbox.md)
+* [Verification Specification](../../specs/verify.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

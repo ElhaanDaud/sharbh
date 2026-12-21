@@ -84,6 +84,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Umbrella snapshot (`2026-12-20`):** Groups `30` external sandbox, Docker wrapper, microVM CLI, and Kubernetes agent runtime repositories.
+* **Initial `13` isolation entries:** Covers `Brood Box`, `Flue`, `agent-plane`, `devbox`, `Open Managed Agents`, `agenttier`, `omnigent`, `AX`, `NemoClaw`, and local wrappers.
+* **Tail `17` permissive additions:** Adds high-star orchestrator sandboxes including `Rakazo` (12,167 stars), `sandcastle` (9,596 stars), `background-agents` (3,590 stars), and `Rivet Agents` (1,678 stars).
+* **Zero-secret proxy pattern:** `agent-plane`, `devbox`, and `nanoclaw-aio` keep real API keys outside guest boxes behind credential-injecting proxies.
+* **Verified SPDX tail:** All `17` added entries declare `MIT` or `Apache-2.0`; nine earlier entries lacked explicit SPDX metadata in harvest snapshots.
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `NetworkPolicy` default-deny | Kubernetes (`agenttier`/`AX`) | Blocks outbound pod traffic except allowlisted endpoints. | Matched by Sharbh's host egress proxy policy on remote runs. |
+| Credential-injecting proxy | Secret boundary | Holds real API keys outside guest containers (`agent-plane`/`devbox`). | Reused architecturally across local and remote `srx-compute`. |
+| Docker / Podman mount | Local wrapper | Mounts repo worktrees into container images (`agentbox`/`pi-less-yolo`). | Never mounts `/var/run/docker.sock`, `~/.ssh`, or `~/.aws`. |
+| KVM / Firecracker microVM | Hardware tier | Boots isolated guest kernel per task (`Brood Box`). | Selected optionally for hostile builds or untrusted scripts. |
+| Cloud backend adapters | Managed APIs | Targets Modal, Daytona, Vercel, E2B, or OpenComputer (`background-agents`). | Opt-in only behind Sharbh's no-lock-in compute trait. |
+| `srx-sandbox` local default | First-party Rust | Uses `Seatbelt`, `Landlock`, `seccomp`, and `WASI 0.3` natively. | Sub-millisecond default with zero Docker daemon RAM tax. |
+| `srx-compute` remote dispatch | Optional `Interop` | Routes heavy, untrusted, or GPU tasks to external clusters. | Requires explicit user opt-in and emits receipt chains. |
+
+## Developer Workflow Analysis
+
+1. **Run locally by default:** Sharbh executes everyday coding tasks in `srx-sandbox` (`Seatbelt`, `Landlock`, `seccomp`) with near-zero startup delay.
+2. **Escalate untrusted jobs:** Heavy, hostile, or GPU workloads opt in to `srx-compute` dispatching Docker, microVM, or Kubernetes (`AX`/`agenttier`) pods.
+3. **Keep guests secret-free:** Sharbh injects tokens strictly at the egress proxy and blocks `/var/run/docker.sock` or raw `~/.ssh` mounts.
+4. **Attach receipt lineage:** Remote execution outputs return into Sharbh's `ChangeId` and `EvidenceTier` verification chain for unified review.
+
 ## Empirical Metrics and Benchmarks
 
 * **Cluster breadth:** `30` cataloged sandbox runtimes span laptop Docker wrappers, microVM CLIs, and managed cloud APIs.
@@ -110,6 +137,50 @@ flowchart LR
 * **Offline friction:** Cloud-first sandboxes fail on airgapped laptops or restricted networks.
 
 ---
+
+## SWOT Analysis
+
+* **Strengths:** Secret-free proxy designs (`agent-plane`, `devbox`), default-deny `NetworkPolicy` (`AX`, `agenttier`), and hardware microVMs (`Brood Box`).
+* **Weaknesses:** Shared-kernel Docker risks, gigabyte idle daemon RAM on laptops, cloud cold-start latency, operator burden, and missing SPDX on older entries.
+* **Opportunities:** Gives Sharbh optional remote compute targets for hostile builds and GPU jobs while keeping local solo work daemon-free.
+* **Threats:** Mounted Docker sockets or `~/.aws` volumes grant instant host escape and credential theft under prompt injection.
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Surface | Impact | Sharbh Mitigation |
+| --- | --- | --- | --- |
+| Spoofing | Forged sandbox callback or unauthenticated control-plane API. | Injects fake task completions or hijacks remote sessions. | Authenticate remote workers inside `srx-compute` receipts. |
+| Tampering | Compromised container image or poisoned mounted worktree. | Alters build artifacts or injects malicious patches. | Pin base image digests and isolate outputs per task worktree. |
+| Repudiation | Disconnected cloud logs outside local `ChangeId` history. | Operators cannot audit which task ran on remote boxes. | Link remote run hashes directly to `ChangeId` and `EvidenceTier`. |
+| Information Disclosure | `~/.ssh`, `~/.aws`, or `.env` mounted directly into guests. | Prompt injection exfiltrates long-lived host credentials. | Apply zero-secret-in-guest egress proxy across all backends. |
+| Denial of Service | Idle Docker/Colima VMs or runaway pods exhaust RAM/bills. | Slows laptops and spikes cloud infrastructure cost. | Default to local OS sandboxes; cap remote pod lifetimes. |
+| Elevation of Privilege | `/var/run/docker.sock` mount or shared-kernel exploit. | Grants root-equivalent escape onto host or cluster node. | Forbid Docker socket mounts; prefer microVMs for hostile code. |
+
+## Competitive Positioning and TCO
+
+| Tool / Tier | License | Isolation Primitive | Startup & RAM Overhead | Cost & Footprint Profile |
+| --- | --- | --- | --- | --- |
+| **Local Docker wrappers (`agentbox`/`propr`)** | `MIT` / `Apache-2.0` / unstated | Shared-kernel container | Seconds + GB daemon RAM | Zero SaaS cost; heavy laptop RAM footprint. |
+| **MicroVM CLIs (`Brood Box`/Firecracker)** | `Apache-2.0` / unstated | Hardware guest kernel | Sub-second to seconds | Stronger isolation; higher ops setup cost. |
+| **K8s runtimes (`AX`/`agenttier`)** | Unstated | Pod + `NetworkPolicy` | Seconds + pod overhead | Scales for teams; external cluster control-plane cost. |
+| **Managed clouds (`E2B`/`Daytona`/`Modal`)** | Mixed / SaaS | Remote microVM/container | Network + cold boot | Usage pricing; fails offline or air-gapped workflows. |
+| **Sharbh `srx-sandbox` + `srx-compute`** | `MIT` | `Landlock`/`Seatbelt` + optional remote | Sub-ms local default | Zero idle daemon RAM; full offline local support. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Solo laptop engineer:** Wants safe local runs without burning gigabytes on Docker Desktop; `srx-sandbox` eliminates daemon friction.
+* **Enterprise platform operator:** Runs default-deny Kubernetes agent fleets; `srx-compute` prevents vendor lock-in across clouds.
+* **Security team:** Bans `/var/run/docker.sock` and raw credential mounts; proxy-only injection lowers compliance friction.
+* **Parallel agent team:** Dispatches dozens of isolated tasks safely; optional remote microVMs protect hosts from hostile scripts.
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Root-equivalent host escape | Wrapper mounts `/var/run/docker.sock` inside agent container. | Attacker controls host Docker daemon and filesystem. | Critical | Reject Docker socket mounts inside `srx-sandbox` policy. |
+| Secret exfiltration | Guest container mounts `~/.ssh`, `~/.aws`, or raw `.env`. | Prompt-injected tool steals long-lived cloud keys. | Critical | Strip host secret mounts; inject tokens at egress proxy only. |
+| Offline workflow outage | Cloud-first sandbox fails on air-gapped laptop or flight. | Halts all local coding tasks without network access. | High | Keep local OS `srx-sandbox` as default zero-cloud path. |
+| License compliance gap | Pipeline adopts one of nine older entries missing SPDX. | Blocks external compliance review during packaging. | Low | Restrict direct reference to verified `MIT`/`Apache-2.0` repos. |
 
 ## How Sharbh Surpasses or Uses This
 
@@ -154,6 +225,9 @@ flowchart LR
 * [Daytona Dossier](../daytona/README.md)
 * [Compute Specification](../../specs/compute.md)
 * [Sandbox Specification](../../specs/sandbox.md)
+* [Sandbox Isolation ADR](../../adr/0007-sandbox.md)
+* [MicroVM Isolation ADR](../../adr/0008-microvm.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 5)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)

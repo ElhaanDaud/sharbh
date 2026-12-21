@@ -71,6 +71,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **v3.1.7 (`2026-12-18` snapshot):** Aligns the OpenSSF Go CLI with `sigstore-go` and defaults to v0.3 `.sigstore.json` protobuf bundles (`6,548` stars, `Apache-2.0`).
+* **Default `--new-bundle-format` shift:** Replaces legacy detached `.sig` and `.cert` OCI tags with unified bundles holding signature, certificate, and Rekor proofs.
+* **Dynamic TUF root discovery:** Adds `--trusted-root` and `--use-signing-config` to track Fulcio, Rekor, and TSA rotations without binary upgrades.
+* **OCI 1.1 referrers and attestations:** Stores `SPDX`, `CycloneDX`, `in-toto`, and `SLSA` predicates natively alongside container image digests.
+* **Offline air-gapped verification:** Pairs `--offline` with pre-fetched `trusted_root.json` and bundle files to verify artifacts without network egress.
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `--new-bundle-format` | CLI flag | Enables v0.3 `.sigstore.json` protobuf bundles (set `false` for legacy v2 tags). | Preferred format for `ArtifactSigner` and `sigstore-rs` parity. |
+| `--trusted-root` / `SIGSTORE_ROOT_FILE` | Trust config | Pins local `trusted_root.json` for offline or custom TUF root verification. | Required in `Airgap-Local` mode to prevent live TUF fetches. |
+| `--use-signing-config` | Service discovery | Reads Fulcio, Rekor, and TSA URLs from `signing_config.json`. | Allowed only through Sharbh's host egress proxy rules. |
+| `--offline` | Network flag | Disables live Fulcio, Rekor, and TUF calls during verification. | Injected automatically whenever `Airgap-Local` policy is active. |
+| `--certificate-identity` / `--certificate-oidc-issuer` | Identity policy | Binds keyless verification to exact OIDC subject and issuer values. | Mandatory for release verification; never accept wildcards silently. |
+| `COSIGN_PASSWORD` / `COSIGN_PRIVATE_KEY` | Key env vars | Supplies encrypted private key credentials in non-interactive CI runs. | Kept outside agent worker shells; brokered in CI signing lanes only. |
+| `--insecure-ignore-tct` / `--insecure-ignore-sct` | Unsafe override | Skips Rekor or Fulcio transparency inclusion checks. | Denied unconditionally by `Cedar` outside isolated test fixtures. |
+
+## Developer Workflow Analysis
+
+1. **Prefer in-process Rust checks:** Sharbh verifies local `SKILL.md` and WASI plugin bundles using `sigstore-rs` behind `ArtifactSigner` with zero subprocess spawns.
+2. **Discover host `cosign` for OCI:** When a pipeline signs container images, `srx doctor` locates external `cosign` outside Sharbh's `MIT` desktop archive.
+3. **Enforce offline or proxied policy:** Sharbh injects `--offline` plus `--trusted-root` in `Airgap-Local` mode, or routes signing traffic through the egress proxy.
+4. **Record attestation verdict:** Sharbh captures `verify-attestation` policy results and image digests inside `VerificationEnvelope` before promoting releases.
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `6,548` GitHub stars, release `v3.1.7`, pushed `2026-12-18`, license `Apache-2.0`.
@@ -89,6 +116,50 @@ flowchart LR
 * **Keyless threat model:** Keyless signing shifts trust from local private keys to OIDC issuer integrity, Fulcio CA availability, and Rekor log consistency.
 
 ---
+
+## SWOT Analysis
+
+* **Strengths:** OpenSSF-governed `Apache-2.0` standard (`6,548` stars) with keyless OIDC signing, Rekor audit logs, OCI 1.1 referrers, and v0.3 protobuf bundles.
+* **Weaknesses:** External Go binary conflicts with pure-Rust desktop archives, adds subprocess overhead, and attempts network fetches without `--offline`.
+* **Opportunities:** v0.3 protobuf bundle parity lets Sharbh share offline verification fixtures cleanly between `sigstore-rs` and CI `cosign` jobs.
+* **Threats:** Keyless trust shifts risk onto OIDC issuers, Fulcio CA uptime, and Rekor consistency, while v2-to-v3 defaults break legacy registry scrapers.
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Surface | Impact | Sharbh Mitigation |
+| --- | --- | --- | --- |
+| Spoofing | Weak `--certificate-identity` regex or rogue OIDC issuer. | Forged image signature passes verification as trusted release. | Require exact identity and issuer values in `Cedar` policies. |
+| Tampering | Downgrade to `--new-bundle-format=false` or unsigned OCI tag. | Drops Rekor proof checks and permits swapped container layers. | Reject insecure bypass flags and pin OCI digests by hash. |
+| Repudiation | Skipping Rekor via `--insecure-ignore-tct` or local key misuse. | Unauthorized artifact signing leaves no public audit trail. | Block `--insecure-ignore-*` flags and log verification envelopes. |
+| Information Disclosure | `COSIGN_PASSWORD` or `COSIGN_PRIVATE_KEY` leaked to agent shells. | Attacker signs malicious artifacts with project release keys. | Keep signing keys inside CI KMS or host proxy, never in workers. |
+| Denial of Service | Fulcio, Rekor, or TUF outages stall online CI pipelines. | Releases and admission checks block during external downtime. | Support `--offline` bundle checks with pinned `trusted_root.json`. |
+| Elevation of Privilege | Unverified plugin or container image admitted into production. | Executes arbitrary unsigned code inside runtime clusters. | Fail closed in `ArtifactSigner` and `verify-attestation` gates. |
+
+## Competitive Positioning and TCO
+
+| Tool | License | Runtime Stack | Trust Model | Cost & Footprint Profile |
+| --- | --- | --- | --- | --- |
+| **`cosign` (`v3.1.7`)** | `Apache-2.0` | Go CLI (`sigstore-go`) | Keyless OIDC + TUF/Rekor or KMS | Zero license cost; external Go binary; online round trips by default. |
+| **`sigstore-rs`** | `Apache-2.0` | Pure-Rust library | Same v0.3 protobuf bundle spec | Zero subprocess overhead; low RAM footprint; ideal for offline checks. |
+| **Notary / Notation** | `Apache-2.0` | Go CLI (CNCF) | X.509 PKI + OCI 1.1 signatures | Zero license cost; PKI certificate management increases ops cost. |
+| **GPG detached sigs** | `GPL-3.0` | C CLI | Static Web-of-Trust keys | Copyleft license blocks linking; high key-rotation friction. |
+| **Sharbh default + `Interop`** | `MIT` | `sigstore-rs` + optional `cosign` | Offline-first TUF + OCI CI bridge | Minimal local RSS footprint; air-gap safe with zero bundled Go binary. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Release engineer:** Signs OCI images and `SLSA` provenance in CI; switching from `cosign` v2 tags to v3 protobuf bundles creates scraper migration friction.
+* **Platform operator:** Enforces Kubernetes admission checks with Kyverno or Gatekeeper; keyless OIDC eliminates static key-rotation churn.
+* **Security team:** Demands offline air-gap verification without hidden egress; pairing `cosign --offline` with `sigstore-rs` lowers audit friction.
+* **Sharbh plugin team:** Verifies local `SKILL.md` and WASI bundles without spawning Go subprocesses; `sigstore-rs` removes binary lock-in inside `srxd`.
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Air-gap check hangs or fails | Missing `--offline` or `--trusted-root` triggers live TUF request. | Blocks local verification inside offline environments. | High | Force `--offline` and local root path in `Airgap-Local` mode. |
+| Legacy v2 bundle mismatch | Registry holds detached `.sig`/`.cert` tags against v3 defaults. | Verification fails unexpectedly after upgrading to `v3.1.7`. | Medium | Document `--new-bundle-format=false` strictly for legacy migrations. |
+| Bypassed transparency proof | Script passes `--insecure-ignore-tct` or `--insecure-ignore-sct`. | Silently accepts unlogged or tampered certificates. | Critical | Deny `--insecure-ignore-*` flags in `Cedar` policy rules. |
+| Subprocess latency spike | Host spawns `cosign` for every plugin or skill load. | Degrades ADE startup time and idle resource budget. | Low | Route local checks to in-process `sigstore-rs` behind `ArtifactSigner`. |
 
 ## How Sharbh Surpasses or Uses This
 
@@ -121,4 +192,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 16B, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Sandbox Isolation ADR](../../adr/0007-sandbox.md)
+* [Post-Quantum Cryptography ADR](../../adr/0010-pqc.md)
+* [Verification Specification](../../specs/verify.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

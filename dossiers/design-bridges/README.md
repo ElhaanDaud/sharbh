@@ -56,6 +56,32 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Umbrella snapshot (`2026-12-20`):** Groups external design-to-code bridges connecting coding agents to Figma and Google Stitch (`MIT` and `Apache-2.0`).
+* **Context trimming (`glips/figma-context-mcp`):** Compresses verbose Figma REST JSON trees into compact layout and style summaries to cut token burn.
+* **Live canvas edits (`grab/cursor-talk-to-figma-mcp`):** Connects a local `MCP` server to a Figma plugin over WebSocket for read/write node mutations.
+* **Google Stitch skills (`google-labs-code/stitch-skills`):** Packages `Apache-2.0` UI design workflows and prompts (`18,514` stars) for Stitch `MCP`.
+* **License quarantine:** Isolates `PolyForm Shield`-licensed `design-os-figma-plugin` inside `copyleft-audit-tools` so this cluster remains strictly permissive.
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `FIGMA_API_KEY` | REST auth | Authenticates `figma-context-mcp` requests against Figma REST APIs. | Held in host egress proxy, never inside raw child env vars. |
+| Local WebSocket relay | Plugin bridge | Links `cursor-talk-to-figma-mcp` to the desktop/web Figma plugin. | Must require token auth and local loopback binding only. |
+| Read vs write tool split | `Cedar` gate | Separates layout inspection from live shared-file node edits. | Read allowed on opt-in; writes require explicit approval. |
+| `stitch-skills` pack | Prompt / skill | Guides UI screen generation through Google Stitch `MCP` server. | Loaded as opt-in skill outside Sharbh's core `MIT` runtime. |
+| `srx-design` DTCG | First-party path | Uses open Design Tokens Community Group files without SaaS lock-in. | Preferred default alongside open-source Penpot `MCP`. |
+| Quarantine list | License gate | Moves `PolyForm Shield` `design-os-figma-plugin` out of cluster. | Zero code or plugin bundles copied into Sharbh. |
+
+## Developer Workflow Analysis
+
+1. **Choose open or SaaS canvas:** Teams default to open `srx-design` DTCG tokens or Penpot `MCP`, enabling Figma/Stitch bridges only when required.
+2. **Fetch trimmed context:** `srx-mcp` calls `figma-context-mcp` through the host egress proxy so API keys stay outside agent worker shells.
+3. **Gate live canvas edits:** Before `cursor-talk-to-figma-mcp` mutates shared team documents, `Cedar` requires explicit per-action human approval.
+4. **Verify layout fidelity:** Developers inspect complex constraints, variable modes, and nested overrides that trimmed JSON dumps omit.
+
 ## Empirical Metrics and Benchmarks
 
 * **Payload compression:** Simplified Figma JSON nodes cut token consumption substantially versus raw REST exports (`Unmeasured` exact ratio inside Sharbh CI).
@@ -81,6 +107,50 @@ flowchart LR
 * **Undo and mutation hazards:** Direct WebSocket edits on a live shared Figma file risk unintended mutations when agents lack strict approval gates.
 
 ---
+
+## SWOT Analysis
+
+* **Strengths:** Compact JSON context trimming reduces prompt tokens, standard `MCP` transport avoids IDE forks, and `stitch-skills` holds `18,514` stars (`Apache-2.0`).
+* **Weaknesses:** Proprietary SaaS accounts required, uncached REST polling hits rate limits, trimmed dumps drop constraint math, and Node.js adds extra RAM.
+* **Opportunities:** Combines cleanly with Sharbh's `Cedar` read/write split while encouraging open `srx-design` DTCG and Penpot `MCP` defaults.
+* **Threats:** Unauthenticated local WebSockets invite cross-origin injection, and write-capable plugins can overwrite live shared Figma documents.
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Surface | Impact | Sharbh Mitigation |
+| --- | --- | --- | --- |
+| Spoofing | Malicious local tab connects to unauthenticated plugin WebSocket. | Issues forged node edits against open Figma documents. | Require per-session token auth on loopback plugin bridges. |
+| Tampering | Unapproved bulk write call alters shared design-system file. | Breaks production UI tokens across team components. | Separate read/write tools; gate writes behind `Cedar` approval. |
+| Repudiation | Live WebSocket edits lack recorded PR or undo metadata. | Designers cannot trace which agent changed a frame. | Log write requests and require atomic reversible batches. |
+| Information Disclosure | Raw `FIGMA_API_KEY` env var exposed to prompt-injected agent. | Leaks access to private company design repositories. | Inject Figma credentials strictly inside host egress proxy. |
+| Denial of Service | Uncached REST polling exhausts team Figma API rate limits. | Blocks CI and designer plugin sync across the org. | Cache trimmed layout responses and throttle polling rates. |
+| Elevation of Privilege | `PolyForm Shield` plugin code copied into `MIT` Sharbh repo. | Violates clean-room license boundary and redistribution rules. | Quarantine non-OSI repos inside `copyleft-audit-tools`. |
+
+## Competitive Positioning and TCO
+
+| Tool | License | Canvas Target | Write Safety | Cost & Footprint Profile |
+| --- | --- | --- | --- | --- |
+| **`figma-context-mcp`** | `MIT` | Figma REST API | Read-only trimmed tree | Requires paid Figma seat + Node.js RAM footprint. |
+| **`cursor-talk-to-figma-mcp`** | `MIT` | Figma desktop/web plugin | Live WS read/write | Requires Figma seat + active host app; mutation risk. |
+| **`stitch-skills`** | `Apache-2.0` | Google Stitch `MCP` | Guided UI workflows | Zero skill license cost; cloud Stitch dependency. |
+| **`design-os-figma-plugin`** | `PolyForm Shield` | Figma (quarantined) | Atomic undo steps | Non-OSI license; excluded in `copyleft-audit-tools`. |
+| **`srx-design` + Penpot `MCP`** | `MIT` / open | Open DTCG / Penpot | Local versioned files | Zero SaaS pricing; works offline with zero lock-in. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Frontend engineer:** Turns Figma frames into UI code with fewer tokens; trimmed REST dumps miss nested overrides, adding review friction.
+* **Design-system team:** Protects shared team canvases from accidental overwrites; `Cedar` write gates reduce automation risk.
+* **Open-source operator:** Avoids proprietary SaaS pricing and online lock-in by switching to `srx-design` DTCG tokens and Penpot `MCP`.
+* **Compliance team:** Blocks `PolyForm Shield` bundles from `MIT` builds; quarantine tracking removes legal review friction.
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Live canvas overwrite | Write-capable plugin executes bulk edits unapproved. | Corrupts shared production Figma components silently. | Critical | Split read/write scopes; require `Cedar` approval for writes. |
+| API key leakage | Bridge reads raw `FIGMA_API_KEY` from agent shell env. | Exposes private design files via prompt injection. | High | Strip raw tokens from child env; inject via egress proxy. |
+| Layout truncation bug | Trimmed JSON omits variable modes or constraint math. | Generated code misaligns responsive breakpoints. | Medium | Flag trimmed summaries and verify UI visually before merge. |
+| Rate-limit outage | Agent repeatedly polls uncached Figma REST endpoints. | Exhausts plan API quota for entire design team. | Low | Cache fetched frame payloads inside the task workspace. |
 
 ## How Sharbh Surpasses or Uses This
 
@@ -121,5 +191,9 @@ flowchart LR
 * [Figma Code Connect Dossier](../figma-code-connect/README.md)
 * [Penpot MCP Dossier](../penpot-mcp/README.md)
 * [AI Design Tools Dossier](../ai-design-tools/README.md)
+* [Desktop UI ADR](../../adr/0001-ui.md)
+* [Sandbox Isolation ADR](../../adr/0007-sandbox.md)
+* [Surfaces Specification](../../specs/surfaces.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)

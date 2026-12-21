@@ -26610,7 +26610,7 @@ items:
     title: Solves authenticated dashboard QA and real-session debugging cleanly with collapsed tab...
     summary: "Solves authenticated dashboard QA and real-session debugging cleanly with collapsed tab groups, tab lending, and human handoffs on 2FA, passkeys, and payments."
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L93
+    origin_ref: dossiers/browse/README.md#L164
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -26630,7 +26630,7 @@ items:
     title: Lightweight MIT Rust relay binary cuts background overhead compared to Node-based brows...
     summary: Lightweight MIT Rust relay binary cuts background overhead compared to Node-based browser wrappers.
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L94
+    origin_ref: dossiers/browse/README.md#L165
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -26650,7 +26650,7 @@ items:
     title: Redacts credential headers automatically in network capture logs.
     summary: Redacts credential headers automatically in network capture logs.
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L95
+    origin_ref: dossiers/browse/README.md#L166
     sharbh_owner: srxd
     sharbh_spec: ""
     status: deferred
@@ -33050,7 +33050,7 @@ items:
     title: Explicit sandbox tiers
     summary: "codex-action offers drop-sudo, unprivileged-user, and read-only modes tailored to CI risk levels."
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L99
+    origin_ref: dossiers/ci-agent-runners/README.md#L170
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -33070,7 +33070,7 @@ items:
     title: Zero-local-setup triggers
     summary: Teams can invoke @review or /triage directly from issue threads without local tooling installs.
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L100
+    origin_ref: dossiers/ci-agent-runners/README.md#L171
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -33090,7 +33090,7 @@ items:
     title: Enterprise cloud auth
     summary: "Support for Bedrock, Vertex, Foundry, and dedicated EC2 workers fits regulated cloud accounts."
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L101
+    origin_ref: dossiers/ci-agent-runners/README.md#L172
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -37290,7 +37290,7 @@ items:
     title: "Secret-free sandboxes with proxy injection (agent-plane, devbox, nanoclaw-aio) stop pro..."
     summary: "Secret-free sandboxes with proxy injection (agent-plane, devbox, nanoclaw-aio) stop prompt injection from exfiltrating API keys."
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L118
+    origin_ref: dossiers/cloud-sandboxes/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -37310,7 +37310,7 @@ items:
     title: "Default-deny NetworkPolicy and declarative task specs (AX, agenttier) scale cleanly for..."
     summary: "Default-deny NetworkPolicy and declarative task specs (AX, agenttier) scale cleanly for enterprise fleets."
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L119
+    origin_ref: dossiers/cloud-sandboxes/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -37330,7 +37330,7 @@ items:
     title: Hardware microVM isolation (Brood Box) defends against kernel escapes from hostile buil...
     summary: Hardware microVM isolation (Brood Box) defends against kernel escapes from hostile build scripts.
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L120
+    origin_ref: dossiers/cloud-sandboxes/README.md#L191
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -46650,7 +46650,7 @@ items:
     title: "Serves as the de facto standard for OCI container image signing, in-toto attestations, ..."
     summary: "Serves as the de facto standard for OCI container image signing, in-toto attestations, and SLSA provenance across enterprise CI/CD and Kubernetes admission controllers."
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L96
+    origin_ref: dossiers/cosign/README.md#L167
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: deferred
@@ -46670,7 +46670,7 @@ items:
     title: Governed by OpenSSF under permissive Apache-2.0 licensing with active v3.1.7 maintenance.
     summary: Governed by OpenSSF under permissive Apache-2.0 licensing with active v3.1.7 maintenance.
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L97
+    origin_ref: dossiers/cosign/README.md#L168
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: deferred
@@ -46690,7 +46690,7 @@ items:
     title: Unified v0.3 protobuf bundles simplify offline transport and cross-language verificatio...
     summary: Unified v0.3 protobuf bundles simplify offline transport and cross-language verification parity.
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L98
+    origin_ref: dossiers/cosign/README.md#L169
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: deferred
@@ -53990,7 +53990,7 @@ items:
     title: Compact node serialization
     summary: Framelink proves trimmed layout trees reduce token cost and keep layout and color hierarchy intact.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L89
+    origin_ref: dossiers/design-bridges/README.md#L159
     sharbh_owner: srx-design
     sharbh_spec: ""
     status: deferred
@@ -54010,7 +54010,7 @@ items:
     title: Reversible edits
     summary: DESIGN:OS Bridge groups mutations into atomic undo steps so designers stay in control of live files.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L90
+    origin_ref: dossiers/design-bridges/README.md#L160
     sharbh_owner: srx-design
     sharbh_spec: ""
     status: deferred
@@ -54030,7 +54030,7 @@ items:
     title: Standard MCP transport
     summary: All four tools attach cleanly to any MCP-compatible agent without custom IDE forks.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L91
+    origin_ref: dossiers/design-bridges/README.md#L161
     sharbh_owner: srx-design
     sharbh_spec: ""
     status: deferred
@@ -80390,7 +80390,7 @@ items:
     title: "Provides CNCF Sandbox Apache-2.0 Kubernetes root-cause correlation across metrics, logs..."
     summary: "Provides CNCF Sandbox Apache-2.0 Kubernetes root-cause correlation across metrics, logs, traces, GitOps state, and Markdown runbooks."
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L93
+    origin_ref: dossiers/holmesgpt/README.md#L164
     sharbh_owner: srx-mcp
     sharbh_spec: ""
     status: deferred
@@ -80410,7 +80410,7 @@ items:
     title: Enforces read-only-by-default diagnostics with --anonymize masking for safer incident t...
     summary: Enforces read-only-by-default diagnostics with --anonymize masking for safer incident triage.
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L94
+    origin_ref: dossiers/holmesgpt/README.md#L165
     sharbh_owner: srx-mcp
     sharbh_spec: ""
     status: deferred
@@ -80430,7 +80430,7 @@ items:
     title: Supports continuous Operator-mode health checks (HealthCheck CRDs) triggered by schedul...
     summary: Supports continuous Operator-mode health checks (HealthCheck CRDs) triggered by schedules or rollouts.
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L95
+    origin_ref: dossiers/holmesgpt/README.md#L166
     sharbh_owner: srx-mcp
     sharbh_spec: ""
     status: deferred
@@ -104530,7 +104530,7 @@ items:
     title: "Small WasmGC artifacts, fast incremental compilation, and strict compiler diagnostics s..."
     summary: "Small WasmGC artifacts, fast incremental compilation, and strict compiler diagnostics suit AI-authored sandboxed extensions and edge handlers."
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L95
+    origin_ref: dossiers/moonbit/README.md#L166
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -104550,7 +104550,7 @@ items:
     title: Apache-2.0 standard libraries and unrestricted output artifacts allow safe runtime exec...
     summary: Apache-2.0 standard libraries and unrestricted output artifacts allow safe runtime execution of externally built .wasm modules.
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L96
+    origin_ref: dossiers/moonbit/README.md#L167
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -186910,7 +186910,7 @@ items:
     title: High ambient-auth blast radius
     summary: "Acting inside a developer's real browser profile puts live SaaS cookies, cloud consoles, and SSO sessions near indirect prompt injections from untrusted web pages."
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L82
+    origin_ref: dossiers/browse/README.md#L109
     sharbh_owner: srxd
     sharbh_spec: ""
     status: approved
@@ -187050,7 +187050,7 @@ items:
     title: Extension coupling
     summary: "Requires installing and maintaining a Chromium extension, making browse unsuitable for headless CI environments (where ephemeral Playwright MCP wins)."
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L83
+    origin_ref: dossiers/browse/README.md#L110
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -187070,7 +187070,7 @@ items:
     title: Tab memory contention
     summary: "Keeping heavy web apps, video recording, and HAR capture open competes with builds and local models for unified RAM."
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L84
+    origin_ref: dossiers/browse/README.md#L111
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -187090,7 +187090,7 @@ items:
     title: JavaScript execute surface
     summary: Exposing JS script evaluation to external MCP clients expands tool capability compared to narrow declarative action schemas.
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L85
+    origin_ref: dossiers/browse/README.md#L112
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -187110,7 +187110,7 @@ items:
     title: Non-Chromium gap
     summary: Firefox and Safari users cannot attach the Chromium-only extension.
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L86
+    origin_ref: dossiers/browse/README.md#L113
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -187130,7 +187130,7 @@ items:
     title: "Never defaults autonomous coding agents to a user's primary authenticated browser profile."
     summary: "Never defaults autonomous coding agents to a user's primary authenticated browser profile."
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L103
+    origin_ref: dossiers/browse/README.md#L174
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -187150,7 +187150,7 @@ items:
     title: "Never bundles Chromium or browser extensions inside Sharbh's core MIT distribution."
     summary: "Never bundles Chromium or browser extensions inside Sharbh's core MIT distribution."
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L104
+    origin_ref: dossiers/browse/README.md#L175
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -187170,7 +187170,7 @@ items:
     title: "Never skips human confirmation on login, 2FA, passkey, or payment screens."
     summary: "Never skips human confirmation on login, 2FA, passkey, or payment screens."
     origin: dossier
-    origin_ref: dossiers/browse/README.md#L105
+    origin_ref: dossiers/browse/README.md#L176
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -191350,7 +191350,7 @@ items:
     title: CI-host lock-in
     summary: "Three runners bind workflow triggers, secrets, and review threads tightly to GitHub Actions and GitHub PR events."
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L88
+    origin_ref: dossiers/ci-agent-runners/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -191370,7 +191370,7 @@ items:
     title: Cloud bill and startup lag
     summary: Per-session EC2 workers and cold GitHub runners add minutes of latency and variable compute cost.
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L89
+    origin_ref: dossiers/ci-agent-runners/README.md#L116
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -191390,7 +191390,7 @@ items:
     title: Secret exposure risks
     summary: "CI jobs that receive model keys, write tokens, and untrusted PR diffs demand strict sandbox tiers and prompt-injection defenses."
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L90
+    origin_ref: dossiers/ci-agent-runners/README.md#L117
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -191410,7 +191410,7 @@ items:
     title: Opaque artifact provenance
     summary: "Comment replies rarely link findings to cryptographic proof packets, ChangeId, or reproducible local test hashes."
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L91
+    origin_ref: dossiers/ci-agent-runners/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -191430,7 +191430,7 @@ items:
     title: "Zero GitHub-only trigger lock-in; Sharbh works identically with local diffs, jj revisio..."
     summary: "Zero GitHub-only trigger lock-in; Sharbh works identically with local diffs, jj revisions, GitLab, and self-hosted forges."
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L112
+    origin_ref: dossiers/ci-agent-runners/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -191450,7 +191450,7 @@ items:
     title: Zero mandatory cloud Lambda or EC2 control planes for everyday agent review tasks.
     summary: Zero mandatory cloud Lambda or EC2 control planes for everyday agent review tasks.
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L113
+    origin_ref: dossiers/ci-agent-runners/README.md#L184
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -191470,7 +191470,7 @@ items:
     title: Zero unverified license assumptions before bundling third-party Action code.
     summary: Zero unverified license assumptions before bundling third-party Action code.
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L114
+    origin_ref: dossiers/ci-agent-runners/README.md#L185
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -191490,7 +191490,7 @@ items:
     title: Zero write-privileged agent execution on untrusted external pull requests.
     summary: Zero write-privileged agent execution on untrusted external pull requests.
     origin: dossier
-    origin_ref: dossiers/ci-agent-runners/README.md#L115
+    origin_ref: dossiers/ci-agent-runners/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -194430,7 +194430,7 @@ items:
     title: Cold-start and RAM tax
     summary: Cloud VMs and Kubernetes Pods add seconds of startup time and hundreds of megabytes per task.
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L106
+    origin_ref: dossiers/cloud-sandboxes/README.md#L133
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194450,7 +194450,7 @@ items:
     title: Operator burden
     summary: "Cluster runtimes (AX, agenttier, Open Managed Agents) require external control planes and secret stores."
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L107
+    origin_ref: dossiers/cloud-sandboxes/README.md#L134
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194470,7 +194470,7 @@ items:
     title: Unstated licenses on initial entries
     summary: Nine of the initial 13 entries lacked explicit SPDX in harvest metadata; all 17 added tail entries carry verified permissive SPDX.
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L108
+    origin_ref: dossiers/cloud-sandboxes/README.md#L135
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194490,7 +194490,7 @@ items:
     title: No ADE workflow surface
     summary: "Backends isolate execution without editors, ChangeId stacked diffs, approval inboxes, or blind holdout verification."
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L109
+    origin_ref: dossiers/cloud-sandboxes/README.md#L136
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194510,7 +194510,7 @@ items:
     title: Offline friction
     summary: Cloud-first sandboxes fail on airgapped laptops or restricted networks.
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L110
+    origin_ref: dossiers/cloud-sandboxes/README.md#L137
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194530,7 +194530,7 @@ items:
     title: "Mandatory cloud accounts, Kubernetes clusters, or Docker daemons for local solo work."
     summary: "Mandatory cloud accounts, Kubernetes clusters, or Docker daemons for local solo work."
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L131
+    origin_ref: dossiers/cloud-sandboxes/README.md#L202
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194550,7 +194550,7 @@ items:
     title: Raw API keys or SSH agent sockets injected directly into guest containers.
     summary: Raw API keys or SSH agent sockets injected directly into guest containers.
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L132
+    origin_ref: dossiers/cloud-sandboxes/README.md#L203
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194570,7 +194570,7 @@ items:
     title: Unverified license assumptions for external cluster infrastructure.
     summary: Unverified license assumptions for external cluster infrastructure.
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L133
+    origin_ref: dossiers/cloud-sandboxes/README.md#L204
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -194590,7 +194590,7 @@ items:
     title: "Disconnected execution logs outside Sharbh's ChangeId and EvidenceTier receipt chain."
     summary: "Disconnected execution logs outside Sharbh's ChangeId and EvidenceTier receipt chain."
     origin: dossier
-    origin_ref: dossiers/cloud-sandboxes/README.md#L134
+    origin_ref: dossiers/cloud-sandboxes/README.md#L205
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -200450,7 +200450,7 @@ items:
     title: External Go binary policy
     summary: "Bundling a Go CLI conflicts with Sharbh's MIT pure-Rust desktop archive policy (Section 17.2)."
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L85
+    origin_ref: dossiers/cosign/README.md#L112
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -200470,7 +200470,7 @@ items:
     title: Network egress defaults
     summary: "Without explicit --offline and --trusted-root flags, cosign attempts online TUF, Fulcio, or Rekor requests that break Airgap-Local sessions."
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L86
+    origin_ref: dossiers/cosign/README.md#L113
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -200490,7 +200490,7 @@ items:
     title: v2-to-v3 transition friction
     summary: Admission controllers and custom registry scrapers built for legacy detached OCI layers must migrate to OCI 1.1 referrers and protobuf bundles.
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L87
+    origin_ref: dossiers/cosign/README.md#L114
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -200510,7 +200510,7 @@ items:
     title: Subprocess overhead
     summary: Forking cosign per SKILL.md or WASI plugin check adds process spawn latency compared to in-process Rust cryptographic verification.
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L88
+    origin_ref: dossiers/cosign/README.md#L115
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -200530,7 +200530,7 @@ items:
     title: Keyless threat model
     summary: "Keyless signing shifts trust from local private keys to OIDC issuer integrity, Fulcio CA availability, and Rekor log consistency."
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L89
+    origin_ref: dossiers/cosign/README.md#L116
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -200550,7 +200550,7 @@ items:
     title: No bundled Go binary inside Sharbh MIT desktop release archives.
     summary: No bundled Go binary inside Sharbh MIT desktop release archives.
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L106
+    origin_ref: dossiers/cosign/README.md#L177
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -200570,7 +200570,7 @@ items:
     title: No subprocess spawn overhead on local plugin or skill load paths.
     summary: No subprocess spawn overhead on local plugin or skill load paths.
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L107
+    origin_ref: dossiers/cosign/README.md#L178
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -200590,7 +200590,7 @@ items:
     title: No implicit online trust-root fetches during offline verification.
     summary: No implicit online trust-root fetches during offline verification.
     origin: dossier
-    origin_ref: dossiers/cosign/README.md#L108
+    origin_ref: dossiers/cosign/README.md#L179
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -204730,7 +204730,7 @@ items:
     title: Proprietary canvas dependency
     summary: "Three of four bridges require a live Figma account, desktop or web host, and Figma plugin API stability."
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L78
+    origin_ref: dossiers/design-bridges/README.md#L104
     sharbh_owner: srx-design
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -204750,7 +204750,7 @@ items:
     title: Disqualified sibling note
     summary: design-os-figma-plugin (PolyForm Shield) sits in copyleft-audit-tools so this cluster stays strictly permissive.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L79
+    origin_ref: dossiers/design-bridges/README.md#L105
     sharbh_owner: srx-design
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -204770,7 +204770,7 @@ items:
     title: Context truncation loss
     summary: "Simplified layout dumps omit complex constraint math, variable modes, and nested component overrides."
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L80
+    origin_ref: dossiers/design-bridges/README.md#L106
     sharbh_owner: srx-design
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -204790,7 +204790,7 @@ items:
     title: Undo and mutation hazards
     summary: Direct WebSocket edits on a live shared Figma file risk unintended mutations when agents lack strict approval gates.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L81
+    origin_ref: dossiers/design-bridges/README.md#L107
     sharbh_owner: srx-design
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -204810,7 +204810,7 @@ items:
     title: Zero mandatory Figma or Stitch subscriptions for core Sharbh design-to-code work.
     summary: Zero mandatory Figma or Stitch subscriptions for core Sharbh design-to-code work.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L101
+    origin_ref: dossiers/design-bridges/README.md#L171
     sharbh_owner: srx-design
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -204830,7 +204830,7 @@ items:
     title: Zero copied source code or plugin bundles from PolyForm Shield repositories.
     summary: Zero copied source code or plugin bundles from PolyForm Shield repositories.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L102
+    origin_ref: dossiers/design-bridges/README.md#L172
     sharbh_owner: srx-design
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -204850,7 +204850,7 @@ items:
     title: Zero silent bulk edits against shared external design files without per-action approval.
     summary: Zero silent bulk edits against shared external design files without per-action approval.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L103
+    origin_ref: dossiers/design-bridges/README.md#L173
     sharbh_owner: srx-design
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -204870,7 +204870,7 @@ items:
     title: Zero runtime links between Sharbh core builds and proprietary design SaaS APIs.
     summary: Zero runtime links between Sharbh core builds and proprietary design SaaS APIs.
     origin: dossier
-    origin_ref: dossiers/design-bridges/README.md#L104
+    origin_ref: dossiers/design-bridges/README.md#L174
     sharbh_owner: srx-design
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -221530,7 +221530,7 @@ items:
     title: Python and LiteLLM supply-chain risk
     summary: Pulling Python and LiteLLM introduces transitive PyPI exposure (flagged in Sharbh Section 18.2 regarding the 2026 LiteLLM supply-chain incident).
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L82
+    origin_ref: dossiers/holmesgpt/README.md#L109
     sharbh_owner: srx-mcp
     sharbh_spec: specs/verify.md
     status: approved
@@ -221550,7 +221550,7 @@ items:
     title: Cluster credential blast radius
     summary: "Even read-only kubectl access exposes secrets metadata, pod specs, and PII-adjacent logs unless RBAC and --anonymize rules are tightly scoped."
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L83
+    origin_ref: dossiers/holmesgpt/README.md#L110
     sharbh_owner: srx-mcp
     sharbh_spec: specs/verify.md
     status: approved
@@ -221570,7 +221570,7 @@ items:
     title: External LLM egress
     summary: "Sending raw logs, stack traces, or cluster manifests to cloud providers violates strict airgap or compliance requirements unless routed to local models."
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L84
+    origin_ref: dossiers/holmesgpt/README.md#L111
     sharbh_owner: srx-mcp
     sharbh_spec: specs/verify.md
     status: approved
@@ -221590,7 +221590,7 @@ items:
     title: Runtime footprint
     summary: "Hosting FastAPI, Uvicorn, Python, and LiteLLM consumes significantly more idle RSS than a native Rust CLI or MCP client."
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L85
+    origin_ref: dossiers/holmesgpt/README.md#L112
     sharbh_owner: srx-mcp
     sharbh_spec: specs/verify.md
     status: approved
@@ -221610,7 +221610,7 @@ items:
     title: Opt-in write risk
     summary: Enabling alpha Kubernetes remediation tools breaks the read-only safety boundary and requires explicit human approval gates.
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L86
+    origin_ref: dossiers/holmesgpt/README.md#L113
     sharbh_owner: srx-mcp
     sharbh_spec: specs/verify.md
     status: approved
@@ -221630,7 +221630,7 @@ items:
     title: No Python or LiteLLM dependency inside Sharbh release archives or Cargo graphs.
     summary: No Python or LiteLLM dependency inside Sharbh release archives or Cargo graphs.
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L103
+    origin_ref: dossiers/holmesgpt/README.md#L174
     sharbh_owner: srx-mcp
     sharbh_spec: specs/verify.md
     status: approved
@@ -221650,7 +221650,7 @@ items:
     title: No unrestricted Kubernetes RBAC or unredacted log egress to cloud models.
     summary: No unrestricted Kubernetes RBAC or unredacted log egress to cloud models.
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L104
+    origin_ref: dossiers/holmesgpt/README.md#L175
     sharbh_owner: srx-mcp
     sharbh_spec: specs/verify.md
     status: approved
@@ -221670,7 +221670,7 @@ items:
     title: No silent write-mode remediation without explicit policy and user approval.
     summary: No silent write-mode remediation without explicit policy and user approval.
     origin: dossier
-    origin_ref: dossiers/holmesgpt/README.md#L105
+    origin_ref: dossiers/holmesgpt/README.md#L176
     sharbh_owner: srx-mcp
     sharbh_spec: specs/verify.md
     status: approved
@@ -237750,7 +237750,7 @@ items:
     title: Non-OSI compiler license (Relaxed SSPL)
     summary: "Blocks vendoring, linking, or redistributing the MoonBit compiler inside Sharbh's MIT core or release archives."
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L84
+    origin_ref: dossiers/moonbit/README.md#L111
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -237770,7 +237770,7 @@ items:
     title: Smaller library ecosystem
     summary: "Fewer audited cryptography, parsing, and security crates exist on mooncakes.io than on crates.io."
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L85
+    origin_ref: dossiers/moonbit/README.md#L112
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -237790,7 +237790,7 @@ items:
     title: WasmGC host requirement
     summary: Guests compiled with --target wasm-gc require WasmGC runtime support rather than plain linear-memory Wasm 1.0 hosts.
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L86
+    origin_ref: dossiers/moonbit/README.md#L113
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -237810,7 +237810,7 @@ items:
     title: External install friction
     summary: "Contributors must install and update moon outside Cargo, complicating reproducible offline builds."
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L87
+    origin_ref: dossiers/moonbit/README.md#L114
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -237830,7 +237830,7 @@ items:
     title: Sandbox trust boundary
     summary: "Any third-party compiled .wasm guest still requires strict fuel, linear-memory caps, and capability attenuation inside wasmtime."
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L88
+    origin_ref: dossiers/moonbit/README.md#L115
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -237850,7 +237850,7 @@ items:
     title: "No Relaxed SSPL compiler source or binary bundled inside Sharbh's MIT repository or rel..."
     summary: "No Relaxed SSPL compiler source or binary bundled inside Sharbh's MIT repository or release archives."
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L104
+    origin_ref: dossiers/moonbit/README.md#L175
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -237870,7 +237870,7 @@ items:
     title: No plugin ecosystem or offline developer flow gated on moon availability.
     summary: No plugin ecosystem or offline developer flow gated on moon availability.
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L105
+    origin_ref: dossiers/moonbit/README.md#L176
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
@@ -237890,7 +237890,7 @@ items:
     title: "No execution of guest .wasm modules without wasmtime fuel, linear-memory caps, and expl..."
     summary: "No execution of guest .wasm modules without wasmtime fuel, linear-memory caps, and explicit capability grants."
     origin: dossier
-    origin_ref: dossiers/moonbit/README.md#L106
+    origin_ref: dossiers/moonbit/README.md#L177
     sharbh_owner: srx-wasm
     sharbh_spec: ""
     status: pending-approval
