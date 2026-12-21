@@ -410,7 +410,9 @@ pub fn dispatch_submitted_line(
             };
             app.push_chat_line(&format!("[diff] Scope: {label}."));
         }
-        "/workers" | "/worker-status" | "/verify-self-test" | "/relay-probe" => {
+        "/workers" | "/worker-status" | "/verify-self-test" | "/relay-probe" | "/mcp"
+        | "/mcp-status" | "/mcp-probe" | "/mcp-grant" | "/mcp-revoke" | "/mcp-grants"
+        | "/mcp-call" => {
             if let Some(b) = bridge {
                 if let Err(e) = b.dispatch_worker_slash(app, trimmed) {
                     app.push_chat_line(&format!("[srxd] {e}"));

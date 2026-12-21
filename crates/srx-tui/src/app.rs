@@ -394,6 +394,7 @@ pub struct WorkerDiagState {
     pub verify_status: Option<srx_proto::VerifyStatusResp>,
     pub relay_status: Option<srx_proto::RelayStatusResp>,
     pub mcp_status: Option<srx_proto::McpStatusResp>,
+    pub mcp_grants: Vec<srx_proto::McpGrantDto>,
     pub last_diagnostic: Option<String>,
 }
 
@@ -468,8 +469,12 @@ impl WorkerDiagState {
         };
         let mcp = match &self.mcp_status {
             Some(m) => format!(
-                "mcp(proto={} healthy={}/{} tools={})",
-                m.protocol_version, m.healthy_count, m.server_count, m.total_tools
+                "mcp(proto={} healthy={}/{} tools={} grants={})",
+                m.protocol_version,
+                m.healthy_count,
+                m.server_count,
+                m.total_tools,
+                self.mcp_grants.len()
             ),
             None => "mcp(unavailable)".to_owned(),
         };

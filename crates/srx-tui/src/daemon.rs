@@ -2,22 +2,25 @@
 
 use crate::app::TuiApp;
 use srx_kit::{SlashDispatchEnvelope, SwarmSlashCommand};
+use srx_proto::{
+    ActionRisk, IndexStatusResp, LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest,
+    MapRpcResponse, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq,
+    McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
+    PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanProposalApplyRequest,
+    PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest, PlanProposeResponse,
+    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
+    SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
+    WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeDiffReq,
+    WorktreeDiffResp, WorktreeRecord,
+};
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE, CMD_MCP_STATUS, CMD_PLAN_GRAPH,
-    CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
-    CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF,
-    CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD, LiveSessionInfo, LocalRpcClient,
-    PendingApprovalRecord, SocketPlane, rpc_kind,
-};
-use srx_proto::{
-    IndexStatusResp, LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest,
-    MapRpcResponse, McpProbeReq, McpProbeResp, McpStatusResp, PlanListResponse, PlanMutationOp,
-    PlanMutationResponse, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch,
-    PlanProposeRequest, PlanProposeResponse, RelayProbeResp, RelayStatusResp, RunCreateReq,
-    RunRecord, RunUpdateReq, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp,
-    VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq,
-    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
+    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
+    CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_LIST,
+    CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_UPDATE_CARD, LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, SocketPlane,
+    rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -113,6 +116,15 @@ impl DaemonBridge {
         {
             scrub_mcp_status(&mut mcp, app);
             app.worker_diag.mcp_status = Some(mcp);
+        }
+        if let Ok(body) = serde_json::to_vec(&McpGrantsListReq::default())
+            && let Ok(bytes) = client.call_raw(CMD_MCP_GRANTS_LIST, body)
+            && let Ok(mut list) = serde_json::from_slice::<McpGrantsListResp>(&bytes)
+        {
+            for g in &mut list.grants {
+                scrub_mcp_grant(g, app);
+            }
+            app.worker_diag.mcp_grants = list.grants;
         }
         true
     }
@@ -737,7 +749,51 @@ impl DaemonBridge {
         Err("live UDS TUI client requires Unix".to_owned())
     }
 
-    /// Dispatches `/workers`, `/worker-status`, `/verify-self-test`, `/relay-probe`, `/mcp`, or `/mcp-probe`.
+    /// Sends `CMD_MCP_GRANT` (`0x0342`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn mcp_grant(&self, req: &McpGrantReq) -> Result<McpGrantDto, String> {
+        self.call_json(CMD_MCP_GRANT, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn mcp_grant(&self, _req: &McpGrantReq) -> Result<McpGrantDto, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_MCP_REVOKE` (`0x0343`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn mcp_revoke(&self, req: &McpRevokeReq) -> Result<McpRevokeResp, String> {
+        self.call_json(CMD_MCP_REVOKE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn mcp_revoke(&self, _req: &McpRevokeReq) -> Result<McpRevokeResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_MCP_GRANTS_LIST` (`0x0344`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn mcp_grants_list(&self, req: &McpGrantsListReq) -> Result<McpGrantsListResp, String> {
+        self.call_json(CMD_MCP_GRANTS_LIST, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn mcp_grants_list(&self, _req: &McpGrantsListReq) -> Result<McpGrantsListResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_MCP_CALL` (`0x0345`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn mcp_call(&self, req: &McpCallReq) -> Result<McpCallResp, String> {
+        self.call_json(CMD_MCP_CALL, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn mcp_call(&self, _req: &McpCallReq) -> Result<McpCallResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Dispatches worker and MCP slash commands (`/workers`, `/mcp*`, `/verify-self-test`, `/relay-probe`).
     pub fn dispatch_worker_slash(&self, app: &mut TuiApp, line: &str) -> Result<String, String> {
         let trimmed = line.trim();
         let mut parts = trimmed.split_whitespace();
@@ -781,6 +837,12 @@ impl DaemonBridge {
                     app.worker_diag.mcp_status = Some(mcp);
                     ok_count += 1;
                 }
+                if let Ok(mut list) = self.mcp_grants_list(&McpGrantsListReq::default()) {
+                    for g in &mut list.grants {
+                        scrub_mcp_grant(g, app);
+                    }
+                    app.worker_diag.mcp_grants = list.grants;
+                }
                 if ok_count == 0 {
                     return Err(first_err.unwrap_or_else(|| "worker status unavailable".to_owned()));
                 }
@@ -816,6 +878,129 @@ impl DaemonBridge {
                 app.push_chat_line(&summary);
                 Ok(summary)
             }
+            "/mcp-grants" => {
+                let session_id = parts.next().map(str::to_owned);
+                let server_id = parts.next().map(str::to_owned);
+                let mut list = self.mcp_grants_list(&McpGrantsListReq {
+                    session_id,
+                    server_id,
+                })?;
+                for g in &mut list.grants {
+                    scrub_mcp_grant(g, app);
+                }
+                let count = list.grants.len();
+                app.worker_diag.mcp_grants = list.grants;
+                let summary = app.scrub_text(&format!("[srxd] mcp grants: {count}"));
+                app.worker_diag.last_diagnostic = Some(summary.clone());
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/mcp-grant" => {
+                let (Some(session_id), Some(server_id), Some(tool_name)) =
+                    (parts.next(), parts.next(), parts.next())
+                else {
+                    return Err(
+                        "usage: /mcp-grant <session_id> <server_id> <tool_name> [max_risk] [ttl_secs]"
+                            .to_owned(),
+                    );
+                };
+                let max_risk = parts.next().map(parse_action_risk).transpose()?;
+                let ttl_secs = match parts.next() {
+                    Some(raw) => Some(
+                        raw.parse::<u64>()
+                            .map_err(|_| format!("invalid ttl_secs '{raw}'"))?,
+                    ),
+                    None => None,
+                };
+                let mut grant = self.mcp_grant(&McpGrantReq {
+                    session_id: session_id.to_owned(),
+                    server_id: server_id.to_owned(),
+                    tool_name: tool_name.to_owned(),
+                    max_risk,
+                    ttl_secs,
+                })?;
+                scrub_mcp_grant(&mut grant, app);
+                if let Ok(mut list) = self.mcp_grants_list(&McpGrantsListReq::default()) {
+                    for g in &mut list.grants {
+                        scrub_mcp_grant(g, app);
+                    }
+                    app.worker_diag.mcp_grants = list.grants;
+                }
+                let summary = app.scrub_text(&format!(
+                    "[srxd] mcp grant: session={} tool={}/{} max_risk={:?}",
+                    grant.session_id, grant.server_id, grant.tool_name, grant.max_risk
+                ));
+                app.worker_diag.last_diagnostic = Some(summary.clone());
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/mcp-revoke" => {
+                let Some(session_id) = parts.next() else {
+                    return Err(
+                        "usage: /mcp-revoke <session_id> [server_id] [tool_name]".to_owned()
+                    );
+                };
+                let server_id = parts.next().map(str::to_owned);
+                let tool_name = parts.next().map(str::to_owned);
+                let resp = self.mcp_revoke(&McpRevokeReq {
+                    session_id: session_id.to_owned(),
+                    server_id,
+                    tool_name,
+                })?;
+                if let Ok(mut list) = self.mcp_grants_list(&McpGrantsListReq::default()) {
+                    for g in &mut list.grants {
+                        scrub_mcp_grant(g, app);
+                    }
+                    app.worker_diag.mcp_grants = list.grants;
+                }
+                let summary = app.scrub_text(&format!(
+                    "[srxd] mcp revoke: revoked={} remaining={}",
+                    resp.revoked_count, resp.remaining_grants
+                ));
+                app.worker_diag.last_diagnostic = Some(summary.clone());
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/mcp-call" => {
+                let mut rest_parts = trimmed.splitn(5, char::is_whitespace);
+                let _cmd = rest_parts.next();
+                let (Some(session_id), Some(server_id), Some(tool_name)) =
+                    (rest_parts.next(), rest_parts.next(), rest_parts.next())
+                else {
+                    return Err(
+                        "usage: /mcp-call <session_id> <server_id> <tool_name> [json_args]"
+                            .to_owned(),
+                    );
+                };
+                let args_raw = rest_parts.next().map(str::trim).filter(|s| !s.is_empty());
+                let arguments_json = Some(args_raw.unwrap_or("{}").to_owned());
+                let mut resp = self.mcp_call(&McpCallReq {
+                    session_id: session_id.to_owned(),
+                    server_id: server_id.to_owned(),
+                    tool_name: tool_name.to_owned(),
+                    arguments_json,
+                    agent_mode: Some("build".to_owned()),
+                    action_risk: None,
+                    tainted_by_untrusted_read: false,
+                    action_consumes_tainted_input: false,
+                    human_approved: false,
+                    expected_schema_digest_hex: None,
+                })?;
+                scrub_mcp_call(&mut resp, app);
+                let summary = app.scrub_text(&format!(
+                    "[srxd] mcp call ok={} tool={}/{} verdict={} redacted={} ({} ms): {}",
+                    resp.ok,
+                    resp.server_id,
+                    resp.tool_name,
+                    resp.policy_verdict,
+                    resp.redacted_secrets,
+                    resp.elapsed_ms,
+                    resp.result_json
+                ));
+                app.worker_diag.last_diagnostic = Some(summary.clone());
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
             "/verify-self-test" => {
                 let resp = self.verify_self_test()?;
                 let scrubbed = app.scrub_text(&resp.summary);
@@ -839,7 +1024,7 @@ impl DaemonBridge {
                 Ok(summary)
             }
             _ => Err(
-                "usage: /workers, /mcp, /mcp-probe [server_id], /verify-self-test, or /relay-probe"
+                "usage: /workers, /mcp, /mcp-probe [server_id], /mcp-grants [session_id] [server_id], /mcp-grant <session_id> <server_id> <tool_name> [max_risk] [ttl_secs], /mcp-revoke <session_id> [server_id] [tool_name], /mcp-call <session_id> <server_id> <tool_name> [json_args], /verify-self-test, or /relay-probe"
                     .to_owned(),
             ),
         }
@@ -872,6 +1057,38 @@ impl DaemonBridge {
         let raw = client.call_raw(kind, body).map_err(|e| e.to_string())?;
         serde_json::from_slice(&raw).map_err(|e| format!("invalid srxd response JSON: {e}"))
     }
+}
+
+fn parse_action_risk(raw: &str) -> Result<ActionRisk, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "read-only" | "readonly" => Ok(ActionRisk::ReadOnly),
+        "local-reversible" => Ok(ActionRisk::LocalReversible),
+        "local-state-write" => Ok(ActionRisk::LocalStateWrite),
+        "network-read" => Ok(ActionRisk::NetworkRead),
+        "external-mutation" => Ok(ActionRisk::ExternalMutation),
+        "destructive" | "destructive-or-privilege" => Ok(ActionRisk::DestructiveOrPrivilege),
+        other => Err(format!(
+            "invalid action risk '{other}'; expected read-only, local-reversible, local-state-write, network-read, external-mutation, or destructive"
+        )),
+    }
+}
+
+fn scrub_mcp_grant(grant: &mut McpGrantDto, app: &TuiApp) {
+    grant.session_id = app.scrub_text(&grant.session_id);
+    grant.server_id = app.scrub_text(&grant.server_id);
+    grant.tool_name = app.scrub_text(&grant.tool_name);
+    grant.schema_digest_hex = app.scrub_text(&grant.schema_digest_hex);
+    grant.tool_fingerprint_hex = app.scrub_text(&grant.tool_fingerprint_hex);
+}
+
+fn scrub_mcp_call(call: &mut McpCallResp, app: &TuiApp) {
+    call.session_id = app.scrub_text(&call.session_id);
+    call.server_id = app.scrub_text(&call.server_id);
+    call.tool_name = app.scrub_text(&call.tool_name);
+    call.policy_verdict = app.scrub_text(&call.policy_verdict);
+    call.result_json = app.scrub_text(&call.result_json);
+    call.error = call.error.take().map(|e| app.scrub_text(&e));
+    call.stderr_tail = call.stderr_tail.take().map(|s| app.scrub_text(&s));
 }
 
 fn scrub_mcp_status(mcp: &mut McpStatusResp, app: &TuiApp) {

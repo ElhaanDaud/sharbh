@@ -5,11 +5,13 @@ mod unix_tui_worker_diag_tests {
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
     use srx_proto::{
-        CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE, CMD_MCP_STATUS, CMD_RELAY_PROBE,
+        ActionRisk, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT,
+        CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_RELAY_PROBE,
         CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
         CMD_WORKTREE_LIST, EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO,
-        KIND_SERVER_HELLO, McpProbeResp, McpServerStatusDto, McpStatusResp, McpToolStubDto,
-        ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker,
+        KIND_SERVER_HELLO, McpCallResp, McpGrantDto, McpGrantsListResp, McpProbeResp,
+        McpRevokeResp, McpServerStatusDto, McpStatusResp, McpToolStubDto, ProtoVersion,
+        RelayProbeResp, RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker, TrustRank,
         VerifySelfTestResp, VerifyStatusResp, read_wire_frame, write_wire_frame,
     };
     use srx_tui::{DaemonBridge, TuiApp, render_app};
@@ -159,6 +161,54 @@ mod unix_tui_worker_diag_tests {
                                 }],
                             })
                             .unwrap_or_default(),
+                            CMD_MCP_GRANT if !minimal => serde_json::to_vec(&McpGrantDto {
+                                session_id: "sess-tui".to_owned(),
+                                server_id: "demo-mcp".to_owned(),
+                                tool_name: "echo_tool".to_owned(),
+                                schema_digest_hex: "a".repeat(64),
+                                tool_fingerprint_hex: "b".repeat(64),
+                                max_risk: ActionRisk::ReadOnly,
+                                granted_ns: 100,
+                                expires_ns: 200,
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_GRANTS_LIST if !minimal => {
+                                serde_json::to_vec(&McpGrantsListResp {
+                                    grants: vec![McpGrantDto {
+                                        session_id: "sess-tui".to_owned(),
+                                        server_id: "demo-mcp".to_owned(),
+                                        tool_name: "echo_tool".to_owned(),
+                                        schema_digest_hex: "a".repeat(64),
+                                        tool_fingerprint_hex: "b".repeat(64),
+                                        max_risk: ActionRisk::ReadOnly,
+                                        granted_ns: 100,
+                                        expires_ns: 200,
+                                    }],
+                                })
+                                .unwrap_or_default()
+                            }
+                            CMD_MCP_CALL if !minimal => serde_json::to_vec(&McpCallResp {
+                                ok: true,
+                                server_id: "demo-mcp".to_owned(),
+                                tool_name: "echo_tool".to_owned(),
+                                session_id: "sess-tui".to_owned(),
+                                schema_digest_hex: "a".repeat(64),
+                                tool_fingerprint_hex: "b".repeat(64),
+                                trust_rank: TrustRank::ToolOutput,
+                                policy_verdict: "Permit".to_owned(),
+                                result_json: format!(r#"{{"msg":"ok token={FAKE_SECRET}"}}"#),
+                                truncated: false,
+                                redacted_secrets: 1,
+                                elapsed_ms: 4,
+                                error: None,
+                                stderr_tail: Some(format!("stderr token={FAKE_SECRET}")),
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_REVOKE if !minimal => serde_json::to_vec(&McpRevokeResp {
+                                revoked_count: 1,
+                                remaining_grants: 0,
+                            })
+                            .unwrap_or_default(),
                             _ => b"{}".to_vec(),
                         };
                         let resp = RpcEnvelope {
@@ -280,6 +330,36 @@ mod unix_tui_worker_diag_tests {
             .unwrap_or_else(|e| panic!("/mcp-probe failed: {e}"));
         assert!(mcp_probe_out.contains("mcp probe ok"));
         assert!(!mcp_probe_out.contains(FAKE_SECRET));
+
+        let mcp_grant_out = bridge
+            .dispatch_worker_slash(
+                &mut app,
+                "/mcp-grant sess-tui demo-mcp echo_tool read-only 60",
+            )
+            .unwrap_or_else(|e| panic!("/mcp-grant failed: {e}"));
+        assert!(mcp_grant_out.contains("session=sess-tui"));
+        assert!(mcp_grant_out.contains("demo-mcp/echo_tool"));
+        assert_eq!(app.worker_diag.mcp_grants.len(), 1);
+
+        let mcp_grants_out = bridge
+            .dispatch_worker_slash(&mut app, "/mcp-grants sess-tui demo-mcp")
+            .unwrap_or_else(|e| panic!("/mcp-grants failed: {e}"));
+        assert!(mcp_grants_out.contains("mcp grants: 1"));
+
+        let mcp_call_out = bridge
+            .dispatch_worker_slash(
+                &mut app,
+                r#"/mcp-call sess-tui demo-mcp echo_tool {"msg":"hi"}"#,
+            )
+            .unwrap_or_else(|e| panic!("/mcp-call failed: {e}"));
+        assert!(mcp_call_out.contains("ok=true"));
+        assert!(mcp_call_out.contains("verdict=Permit"));
+        assert!(!mcp_call_out.contains(FAKE_SECRET));
+
+        let mcp_revoke_out = bridge
+            .dispatch_worker_slash(&mut app, "/mcp-revoke sess-tui demo-mcp echo_tool")
+            .unwrap_or_else(|e| panic!("/mcp-revoke failed: {e}"));
+        assert!(mcp_revoke_out.contains("revoked=1"));
 
         let vself_out = bridge
             .dispatch_worker_slash(&mut app, "/verify-self-test")
