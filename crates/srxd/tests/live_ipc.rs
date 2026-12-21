@@ -2,16 +2,17 @@
 mod unix_tests {
     use srx_proto::{
         CMD_GATE_CREATE, CMD_GATE_RESOLVE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE,
-        CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_SESSION_KILL,
-        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN,
-        CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKER_DONE, CMD_WORKER_START, ClientHello,
-        DispatchRecord, FrameFlags, GateCreateReq, GateRecord, GateResolveReq, GateResolveResp,
-        HandshakeAuth, KIND_CLIENT_HELLO, LiveSessionInfo, LocalRpcClient, MailboxCheckReq,
-        MailboxMessage, MailboxSendReq, OrchTaskStatus, PairCreateReq, PairRevokeReq,
-        PairedDeviceRecord, ProtoVersion, RpcEnvelope, RunCreateReq, RunRecord, SessionKillReq,
-        SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane,
-        StreamSeqTracker, TaskCreateReq, TaskListReq, TaskRecord, WorkerDoneReq, WorkerStartReq,
-        WorktreeCreateReq, WorktreeRemoveReq, read_wire_frame, write_wire_frame,
+        CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
+        CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+        CMD_SHUTDOWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKER_DONE, CMD_WORKER_START,
+        ClientHello, DispatchRecord, FrameFlags, GateCreateReq, GateRecord, GateResolveReq,
+        GateResolveResp, HandshakeAuth, KIND_CLIENT_HELLO, LiveSessionInfo, LocalRpcClient,
+        MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus, PairCreateReq,
+        PairRevokeReq, PairedDeviceRecord, ProtoVersion, RpcEnvelope, RunCreateReq, RunRecord,
+        RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+        SessionWriteReq, SocketPlane, StreamSeqTracker, TaskCreateReq, TaskListReq, TaskRecord,
+        WorkerDoneReq, WorkerStartReq, WorktreeCreateReq, WorktreeRemoveReq, read_wire_frame,
+        write_wire_frame,
     };
     use srxd::{DaemonConfig, DaemonRuntime, DaemonStatus, server::serve_daemon};
     use std::sync::Arc;
@@ -84,6 +85,58 @@ mod unix_tests {
                 .unwrap_or_else(|e| panic!("run_create: {e}"));
             let run: RunRecord =
                 serde_json::from_slice(&run_bytes).unwrap_or_else(|e| panic!("{e}"));
+
+            // Live run lifecycle transition: active -> stopped -> completed, invalid rejected.
+            let stopped_bytes = client
+                .call_raw(
+                    CMD_RUN_UPDATE,
+                    serde_json::to_vec(&RunUpdateReq {
+                        run_id: run.id.clone(),
+                        status: "stopped".to_owned(),
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("run_update stopped: {e}"));
+            let stopped: RunRecord =
+                serde_json::from_slice(&stopped_bytes).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(stopped.status, "stopped");
+
+            let runs_bytes = client
+                .call_raw(CMD_RUN_LIST, Vec::new())
+                .unwrap_or_else(|e| panic!("run_list: {e}"));
+            let runs: Vec<RunRecord> =
+                serde_json::from_slice(&runs_bytes).unwrap_or_else(|e| panic!("{e}"));
+            assert!(
+                runs.iter()
+                    .any(|item| item.id == run.id && item.status == "stopped")
+            );
+
+            let completed_bytes = client
+                .call_raw(
+                    CMD_RUN_UPDATE,
+                    serde_json::to_vec(&RunUpdateReq {
+                        run_id: run.id.clone(),
+                        status: "completed".to_owned(),
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("run_update completed: {e}"));
+            let completed: RunRecord =
+                serde_json::from_slice(&completed_bytes).unwrap_or_else(|e| panic!("{e}"));
+            assert_eq!(completed.status, "completed");
+
+            assert!(
+                client
+                    .call_raw(
+                        CMD_RUN_UPDATE,
+                        serde_json::to_vec(&RunUpdateReq {
+                            run_id: run.id.clone(),
+                            status: "bogus".to_owned(),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .is_err()
+            );
 
             let task_a_bytes = client
                 .call_raw(

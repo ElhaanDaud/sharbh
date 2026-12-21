@@ -6,7 +6,7 @@ use srx_proto::{
     ApprovalDecideReq, DispatchRecord, GateCreateReq, GateListReq, GateRecord, GateResolveReq,
     GateResolveResp, GateStatus, MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus,
     PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, RunCreateReq,
-    RunRecord, TaskCreateReq, TaskListReq, TaskRecord, TaskUpdateReq, WorkerDoneReq,
+    RunRecord, RunUpdateReq, TaskCreateReq, TaskListReq, TaskRecord, TaskUpdateReq, WorkerDoneReq,
     WorkerStartReq, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord,
     WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
 };
@@ -521,6 +521,46 @@ impl OrchestrationStore {
             })
             .map_err(store_err)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    pub fn run_update(&self, req: &RunUpdateReq) -> Result<RunRecord, DaemonError> {
+        if req.run_id.trim().is_empty() {
+            return Err(DaemonError::BadRequest("run id cannot be empty".to_owned()));
+        }
+        if !matches!(req.status.as_str(), "active" | "stopped" | "completed") {
+            return Err(DaemonError::BadRequest(
+                "invalid run status; expected active, stopped, or completed".to_owned(),
+            ));
+        }
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let changed = conn
+            .execute(
+                "UPDATE runs SET status = ?1 WHERE id = ?2",
+                params![req.status, req.run_id],
+            )
+            .map_err(store_err)?;
+        if changed == 0 {
+            return Err(DaemonError::BadRequest(format!(
+                "run not found: {}",
+                req.run_id
+            )));
+        }
+        conn.query_row(
+            "SELECT id, name, worktree_id, max_depth, status, created_ns
+             FROM runs WHERE id = ?1",
+            params![req.run_id],
+            |r| {
+                Ok(RunRecord {
+                    id: r.get(0)?,
+                    name: r.get(1)?,
+                    worktree_id: r.get(2)?,
+                    max_depth: r.get::<_, i64>(3)?.max(1) as u32,
+                    status: r.get(4)?,
+                    created_ns: r.get(5)?,
+                })
+            },
+        )
+        .map_err(store_err)
     }
 
     pub fn task_create(&self, req: &TaskCreateReq) -> Result<TaskRecord, DaemonError> {
