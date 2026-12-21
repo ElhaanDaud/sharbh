@@ -39,6 +39,8 @@
 * **Payload-filtered vector search:** Stores vectors alongside rich JSON payloads and HNSW indices, optimizing filtered similarity search, faceted queries, and tenant isolation.
 * **Hybrid search and quantization:** Supports dense/sparse hybrid search, vector quantization, and horizontal sharding written in memory-safe Rust.
 * **Client-server database model:** Designed as a dedicated network service (Docker/K8s/Cloud) rather than an embedded zero-daemon library inside a CLI IDE.
+* **Cargo workspace and API contract:** Splits engine crates under `lib/`, binary entrypoint in `src/`, build-time generation in `build.rs`, REST specs in `openapi/`, runtime tuning in `config/`, and reproducible builds via `Cargo.toml`, `Cargo.lock`, and `shell.nix`.
+* **Agent-facing skills bundle:** Publishes companion `qdrant/skills` guides covering `quantization`, `sharding`, `tenant isolation`, `hybrid search`, and embedding model migration.
 * **Why Sharbh uses it as Interop:** Sharbh keeps workspace memory lightweight and embedded in local SQLite (`srx-memory`), while letting enterprise teams connect to an existing Qdrant cluster over OpenAPI/gRPC as an optional `Interop` backend.
 
 ```mermaid

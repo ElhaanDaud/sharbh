@@ -39,6 +39,7 @@
 * **Coordinator-to-specialist delegation:** User briefs a coordinator persona ("Otto") in plain English; the coordinator routes subtasks to specialist agent roles configured with custom instructions, context, skills, and connected apps.
 * **Workflow automation platform:** Evolves beyond the viral 2023 autonomous CLI loop into a Dockerized, multi-service automation platform competing directly with `n8n`.
 * **Polyform-shielded core platform:** Keeps modern orchestration, billing, UI, and platform execution inside `autogpt_platform/` under a non-compete source-available license.
+* **Repository boundary separation:** Keeps legacy `classic/`, `local_executor/`, and `experimental/` directories outside `autogpt_platform/` under `MIT`, while enforcing `.gitleaks.toml`, `.secrets.baseline`, and `.oss-scanner` checks across commits.
 * **Why Sharbh disqualifies it:** Sharbh prohibits code, prompt, template, schema, or runtime linkage from non-OSI source-available licenses such as the **Polyform Shield License**; Sharbh builds clean-room `MIT` pure-Rust orchestration in `srx-orch`.
 
 ```mermaid

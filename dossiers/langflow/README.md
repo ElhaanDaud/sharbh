@@ -39,6 +39,7 @@
 * **Visual graph authoring:** Uses React Flow to let developers wire LLMs, prompt templates, vector stores, tools, and multi-agent chains visually, backed by editable Python components.
 * **Dual server mode:** Serves both an interactive playground UI and production REST API / MCP server endpoints from the same Python runtime.
 * **Self-contained desktop wrapper:** Ships **Langflow Desktop** for macOS and Windows so users avoid managing Python `3.11`–`3.14` virtual environments manually.
+* **API, bundle, and security guardrails:** Documents packaged endpoints in `BUNDLE_API.md`, requires `LANGFLOW_SUPERUSER_PASSWORD` on official releases to disable auto-login, and ships `.secrets.baseline`, `.whitesource`, and `.devcontainer` configs.
 * **Why Sharbh supersedes it:** Pure-Rust `srx-orch` replaces heavy Python/web visual-node stacks with declarative Git-versioned DAGs, native first-party `MCP` servers, and fast low-RSS desktop/TUI surfaces.
 
 ```mermaid
