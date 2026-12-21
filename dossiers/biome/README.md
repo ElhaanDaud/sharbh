@@ -1,0 +1,184 @@
+# Biome
+
+* **Category:** Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
+* **Source / Distribution:** [biomejs/biome](https://github.com/biomejs/biome) *(`biomejs.dev`)*
+* **Access & License:** Open-source, **Dual `Apache-2.0 OR MIT`** (`LICENSE-APACHE`, `LICENSE-MIT`)
+* **Language / Stack:** **Rust** web toolchain (`crates/`, formatter, linter, built-in LSP server, JS/TS/JSX/JSON/CSS)
+* **Sharbh Verdict:** **Interop**
+* **Source Entry:** **Biome** (`biomejs/biome`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `biomejs/biome` | SPDX `Apache-2.0` | release `@biomejs/biome@2.6.11` | stars `26,444` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `biome` CLI (`@biomejs/biome`) providing formatting and linting across web projects. |
+| **TUI** | None | Fast diagnostic terminal output; no full-screen TUI. |
+| **Desktop GUI** | None | Headless CLI and LSP daemon. |
+| **IDE** | Full | Built-in LSP server plus VS Code Marketplace and **Open VSX** extensions. |
+| **Web** | Partial | Documentation site at `biomejs.dev`. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Rome Tools lineage & dual license:** Carries dual `LICENSE-APACHE` and `LICENSE-MIT` retaining `Copyright (c) 2020-2023 Rome Tools` and `2023-present Biome Developers and Contributors`.
+* **Built-in LSP & Open VSX:** Publishes both Visual Studio Marketplace and vendor-neutral **Open VSX** extensions talking to Biome's native Rust LSP server.
+* **Plugin architecture (`plugins/`):** Monorepo includes `plugins/` alongside `crates/`, `packages/`, `e2e-tests/`, and `insta.yaml` snapshot tests.
+* **Governance & agent files:** Ships `GOVERNANCE.md`, `RELEASES.md`, `CHANGELOG_v1.md`, `.biome.json`, `.coderabbit.yaml`, `.agents/`, and `AGENTS.md`.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* **Unified web toolchain:** Combines formatter and linter for `JavaScript`, `TypeScript`, `JSX`, `JSON`, and `CSS` inside one fast pure-Rust binary replacing Prettier + ESLint pairs.
+* **Dual CLI and LSP interface:** Runs identically in headless CI (`biome`) and interactive editors via its built-in Rust Language Server Protocol daemon.
+* **Open VSX distribution:** Lets non-Microsoft editors (VSCodium, open-source IDEs) install first-party extensions without proprietary marketplace lock-in.
+* **Snapshot-tested rule suite:** Backs diagnostics and formatting stability with `insta.yaml` snapshot testing and dedicated `e2e-tests/`.
+* **Plugin extensibility (`plugins/`):** Allows repositories to extend rules declaratively while retaining centralized `.biome.json` configuration.
+* **Why Sharbh uses it as Interop:** Sharbh keeps its core editor independent of language-specific web linters, invoking `biome` CLI/LSP optionally inside `srx-sandbox` on web repositories configured with `.biome.json` / `biome.json`.
+
+```mermaid
+flowchart LR
+    Web["Target Web Repo (JS / TS / JSX / JSON / CSS)"] --> Sbx["srx-sandbox (Pure Rust)"]
+    Sbx -.->|"Optional Interop"| Bio["Biome v2.6.11 (CLI / LSP)"]
+    Bio --> Rules["Formatter + Linter + plugins/"]
+    Rules --> Out["Diagnostics and Formatted Diffs"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`@biomejs/biome@2.6.11` (`2026-12-12`, pushed `2026-12-21`, `26,444` stars, `1,422` forks, dual `Apache-2.0 OR MIT`):** Mature `2.x` web toolchain delivering fast JS/TS/JSX/JSON/CSS formatting and linting via CLI and LSP, Open VSX extensions, and `plugins/`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Repository layout:** Organizes `crates/`, `packages/`, `plugins/`, `e2e-tests/`, `Cargo.toml`, `Cargo.lock`, `pnpm-workspace.yaml`, `GOVERNANCE.md`, `clippy.toml`, `insta.yaml`, `justfile`, `.biome.json`, `.agents/`, and `AGENTS.md`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install CLI or extension:** Team adds `@biomejs/biome` via package manager/release binary and optionally installs the VS Code / Open VSX extension.
+2. **Declare `.biome.json`:** Repo configures formatter style, linter rules, and optional plugins in one JSON file.
+3. **Run in CI or editor:** Developers get live diagnostics via LSP while CI runs the identical Rust CLI binary.
+4. **Verify agent patches:** Sharbh runs `biome` optionally inside `srx-sandbox` on web repositories before committing diffs.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Idle RSS and cold start:** `Unmeasured` inside Sharbh's harness (single Rust CLI/LSP binary).
+* **GitHub traction:** `26,444` stars, `1,422` forks, and `593` open issues on `biomejs/biome` (dual `Apache-2.0 OR MIT`), release `@biomejs/biome@2.6.11`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Plugin execution caution:** Extending lint rules via repository-supplied `plugins/` requires workspace sandboxing on untrusted clones.
+* **LSP daemon scoping:** Running Biome's LSP server should confine file access strictly inside the active CoW worktree.
+* **CVEs and advisories:** Track RustSec advisories for Biome binary releases and avoid unpinned `npm` installs on untrusted repos.
+* **User pain points:** `593` open issues (healthy relative to `26,444` stars); web-only scope (JS/TS/JSX/JSON/CSS); overlapping adoption choice against `Oxc` (`oxlint`/`oxfmt`).
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Mature `2.x` stability (`26,444` stars, dual `Apache-2.0 OR MIT`, `593` open issues), unified formatter + linter for JS/TS/JSX/JSON/CSS, built-in LSP, Open VSX support, and `GOVERNANCE.md`.
+* **Weaknesses:** Web-only scope and competition from VoidZero-backed `Oxc` / `Rolldown` stack.
+* **Opportunities:** Clean `Interop` formatter/linter option inside `srx-sandbox` complementing `Oxc` and `Ruff` across polyglot repos.
+* **Threats:** `Oxc` (`oxlint`/`oxfmt`) gaining tighter Vite/`Rolldown` integration may split web toolchain adoption.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Biome (`2.6.11`) | Sharbh `srx-verify` + `srx-sandbox` |
+| --- | --- | --- |
+| Primary license | Dual `Apache-2.0 OR MIT` | Clean-room `MIT` core |
+| Runtime stack | Pure-Rust CLI + LSP | Pure-Rust verification host |
+| Language scope | JS, TS, JSX, JSON, CSS | Rust/Shulni native + polyglot `Interop` |
+| IDE reach | Built-in LSP + Open VSX / VS Code | Native LSP client inside `srx-editor` |
+| Config file | Single `.biome.json` | Declarative `.srx/` + repo configs |
+| Execution model | Standalone CLI / LSP | Optional `Interop` gate inside `srx-sandbox` |
+
+* **Operational TCO:** Letting web repos invoke their existing pinned `biome` binary avoids duplicating Prettier/ESLint logic in Sharbh while keeping formatting consistent across PRs.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Full-stack web developer:** Wants one fast `2.x` Rust tool replacing Prettier + ESLint across JS, TS, JSX, JSON, and CSS.
+* **Open-source IDE user:** Wants vendor-neutral **Open VSX** extensions backed by a native LSP server.
+* **Sharbh coding agent:** Wants deterministic formatting and linting of web patches inside `srx-sandbox` using the repo's `.biome.json`.
+* **Switching costs:** Low; `biome` uses standard JSON config and integrates strictly out-of-process with zero lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Biome (`2.6.11`) | Mitigation in Sharbh (`srx` / `ADR-0008`) |
+| --- | --- | --- |
+| **Spoofing** | Repo `.biome.json` disables safety lint rules | Surface config overrides in diff review |
+| **Tampering** | Untrusted `plugins/` alters check behavior | Review plugin sources and run inside `srx-sandbox` |
+| **Repudiation** | Skipped format/lint step hides drift | Record version and exit code in `srx-audit.db` |
+| **Information Disclosure** | LSP traverses outside workspace root | Scope paths strictly to CoW worktree |
+| **Denial of Service** | Pathological CSS/TS file stalls daemon | Apply per-file timeout and memory caps |
+| **Elevation of Privilege** | Unpinned npm wrapper runs host code | Prefer pinned binary inside `srx-sandbox` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Biome and `Oxc`/ESLint both active in repo | Conflicting format diffs | Low | Config detector | Run only the repo's primary configured tool |
+| Untrusted plugin slows or hangs check | CI timeout | Medium | Step timeout | Enforce timeout and sandbox isolation |
+| Missing `biome` binary offline | `Interop` skipped | Low | PATH probe | Surface install hint without blocking core `srx` |
+| Major upgrade changes default style rules | Noisy repo-wide diff | Low | Version pin | Respect target repo's pinned `@biomejs/biome` |
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes Biome Effective Today
+
+* Provides a mature `2.x` unified Rust web toolchain (`26,444` stars, dual `Apache-2.0 OR MIT`, `593` open issues) spanning JS, TS, JSX, JSON, and CSS with built-in LSP, Open VSX support, and snapshot-tested reliability.
+
+### How Sharbh Outperforms or Uses It
+
+* **Optional `Interop` web gate:** Calls a repo's pinned `biome` CLI/LSP inside `srx-sandbox` when `.biome.json` is present, keeping Sharbh's core binary free of web-linter dependencies.
+* **LSP containment:** Scopes any attached Biome LSP process strictly to the active isolated CoW worktree with bounded timeouts.
+* **Unified verification ledger:** Logs Biome check results alongside Rust/Shulni, `Ruff`, and `Oxc` receipts inside `srx-audit.db`.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Coupling core ADE builds to language-specific web linter crates.
+* Executing untrusted repository `plugins/` outside OS sandbox boundaries.
+* Running unpinned `npx`/npm wrappers automatically on cloned repos.
+
+---
+
+## Primary Sources
+
+* [biomejs/biome Repository (Dual Apache-2.0 / MIT)](https://github.com/biomejs/biome)
+* [Biome Official Documentation](https://biomejs.dev/)
+
+---
+
+## Cross-References
+
+* [Oxc Dossier](../oxc/README.md)
+* [Ruff Dossier](../ruff/README.md)
+* [CodeQL Dossier](../codeql/README.md)
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 14)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)
