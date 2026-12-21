@@ -1708,10 +1708,10 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 
 | Range | Domain / Owner | Reserved Notable IDs |
 | :--- | :--- | :--- |
-| `0x0000..=0x00FF` | Handshake, `srx-pty`, and local LLM control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER`; `0x0010..=0x0016` `srxd` baseline; `0x0017..=0x001A` `CMD_LEASE_*` / `CMD_PRESSURE_UPDATE`; `0x001B..=0x0025` `CMD_LLM_POOL_SYNC` / `CMD_AUDIT_ENVELOPE` / `CMD_BUILD_STATE` / `CMD_LLM_*`; `0x0026..=0x002A` `CMD_WORKER_*`; `0x002B..=0x002F` `CMD_SUP_*` / `CMD_LLM_CANCEL` |
+| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER`; `0x0010..=0x005F` `daemon_rpc.rs` |
 | `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox, plan | `0x0110..=0x0113` `PROJECT_*` / `ACTIVITY_*`; `0x0120` `TAB_REF_RESOLVE`; `0x0130..=0x013F` `PLAN_*` (`LIST`, `GET`, `MUTATE`, `PROPOSE`, `DISPATCH`, `SYNC`, `DELTA`) |
 | `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `0x0210..=0x0217` `PreviewProxy` and `SessionGrant`; `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
-| `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span` |
+| `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span`; `0x0310..=0x0313` `CMD_LEASE_*` / `CMD_PRESSURE_UPDATE`; `0x0314..=0x031E` `CMD_LLM_POOL_SYNC` / `CMD_AUDIT_ENVELOPE` / `CMD_BUILD_STATE` / `CMD_LLM_*`; `0x031F..=0x0323` `CMD_WORKER_*`; `0x0324..=0x0328` `CMD_SUP_*` / `CMD_LLM_CANCEL` |
 | `0x0400..=0x04FF` | VCS, worktrees, provenance | `0x0410..=0x0411` `PROVENANCE_*`; `0x0412..=0x0414` `VCS_TIMELINE_*`; `0x0420..=0x0421` `VCS_STACK_*`; `0x0430..=0x0431` `REFINERY_*` |
 | `0x0500..=0x05FF` | Editor, diff review, annotations | `0x0501..=0x0505` `DIFF_*` |
 | `0x0600..=0x06FF` | Thread rail, pin order, subagents | `0x0601..=0x0604` `THREAD_*` |

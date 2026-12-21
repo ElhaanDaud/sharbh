@@ -1,14 +1,15 @@
 //! Append-only hash-chained `srx-audit.db` store and monotonic circuit breaker ledger.
 
 use crate::ddl::{AUDIT_V1_DDL, apply_pragmas, open_db_nofollow};
+use crate::{ComputeReceiptRow, RouteDecisionEvent};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use srx_kernel::{
     AuditCategory, AuditEvent, AuditLedger, AuditOutboxEntry, BreakerConfig, BreakerKind,
     BreakerLedger, BreakerState, BreakerStatus, CampaignId, ChangeId, Generation, KernelError,
-    MicroUsd, Sha256Digest, SwarmComputeReceiptInput, SwarmVerifyReceiptInput, TaskId,
-    canonicalize_json_str, to_jcs,
+    MicroUsd, OutboxSeq, Sha256Digest, SwarmComputeReceiptInput, SwarmVerifyReceiptInput, TaskId,
+    WorkerId, canonicalize_json_str, to_jcs,
 };
 use std::path::Path;
 use std::sync::Mutex;
@@ -527,6 +528,171 @@ impl AuditStore {
         tx.commit()
             .map_err(|e| KernelError::Storage(format!("commit compute_receipt tx: {e}")))?;
         Ok((seq, Sha256Digest(row_hash)))
+    }
+
+    /// Appends one local-first inference route decision event (`AuditCategory::PolicyDecision`).
+    pub fn append_route_decision(
+        &self,
+        actor: &str,
+        event: &RouteDecisionEvent,
+        now_ns: i64,
+    ) -> Result<u64, KernelError> {
+        let payload_jcs = to_jcs(&json!({
+            "trace_id": hex_lower(&event.trace_id),
+            "span_id": hex_lower(&event.span_id),
+            "intent": event.intent,
+            "egress_tier": event.egress_tier,
+            "engine_kind": event.engine_kind,
+            "model_sha256": event.model_sha256,
+            "reason": event.reason,
+        }))?;
+        let ext_jcs = to_jcs(&json!({
+            "trace_id": hex_lower(&event.trace_id),
+            "span_id": hex_lower(&event.span_id),
+        }))?;
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(0),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: actor.to_owned(),
+            payload_jcs,
+            created_ns: now_ns,
+        };
+        Ok(self.append_event_with_ext(&entry, &ext_jcs)?.seq)
+    }
+
+    /// Appends one worker health/crash event (`AuditCategory::WorkerHealth`) with `ext_jcs`.
+    pub fn append_worker_crash(
+        &self,
+        actor: &str,
+        worker_id: WorkerId,
+        reason: &str,
+        ext_jcs: &str,
+        now_ns: i64,
+    ) -> Result<u64, KernelError> {
+        let payload_jcs = to_jcs(&json!({
+            "worker_id": worker_id.0.to_string(),
+            "reason": reason,
+        }))?;
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(0),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::WorkerHealth,
+            actor: actor.to_owned(),
+            payload_jcs,
+            created_ns: now_ns,
+        };
+        Ok(self.append_event_with_ext(&entry, ext_jcs)?.seq)
+    }
+
+    /// Idempotently appends one LLM `compute_receipts` row and returns its `seq`.
+    pub fn append_compute_receipt(&self, row: &ComputeReceiptRow) -> Result<u64, KernelError> {
+        let norm_ext = normalize_ext_jcs(&row.ext_jcs)?;
+        let class = "llm";
+        let target_kind = "engine";
+        let leg_id = "primary";
+        let platform_os = std::env::consts::OS;
+        let platform_arch = std::env::consts::ARCH;
+
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin append_compute_receipt tx: {e}")))?;
+
+        let prev_hash = tx
+            .query_row(
+                "SELECT row_hash FROM compute_receipts ORDER BY seq DESC LIMIT 1",
+                [],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("compute_receipts head hash: {e}")))?
+            .map(|b| bytes_to_32(&b))
+            .transpose()?
+            .unwrap_or([0u8; 32]);
+
+        let row_jcs = to_jcs(&json!({
+            "receipt_id": Uuid::from_bytes(row.receipt_id).to_string(),
+            "idempotency_key": hex_lower(&row.idempotency_key),
+            "leg_id": leg_id,
+            "request_digest": hex_lower(&row.request_digest),
+            "change_id": hex_lower(&row.change_id),
+            "class": class,
+            "target_id": row.target_id,
+            "target_kind": target_kind,
+            "platform_os": platform_os,
+            "platform_arch": platform_arch,
+            "input_digest": hex_lower(&row.input_digest),
+            "output_digest": serde_json::Value::Null,
+            "exit_code": serde_json::Value::Null,
+            "availability_hold": false,
+            "duration_ms": row.duration_ms,
+            "llm_ms": row.llm_ms,
+            "remote_compute_ms": 0u64,
+            "queue_ms": 0u64,
+            "human_wait_ms": 0u64,
+            "local_tool_ms": 0u64,
+            "cost_micro_usd": row.cost_micro_usd,
+            "ext_jcs": norm_ext,
+            "created_ns": row.created_ns
+        }))?;
+        let row_hash = compute_row_hash(&prev_hash, &row_jcs);
+
+        let inserted = tx
+            .execute(
+                "INSERT OR IGNORE INTO compute_receipts (
+                    receipt_id, idempotency_key, leg_id, request_digest, change_id, class, target_id,
+                    target_kind, platform_os, platform_arch, input_digest, output_digest, exit_code,
+                    availability_hold, duration_ms, llm_ms, remote_compute_ms, queue_ms, human_wait_ms,
+                    local_tool_ms, cost_micro_usd, ext_jcs, prev_row_hash, row_hash, created_ns
+                 ) VALUES (
+                    ?1, ?2, ?3, ?4, ?5, ?6, ?7,
+                    ?8, ?9, ?10, ?11, NULL, NULL,
+                    0, ?12, ?13, 0, 0, 0,
+                    0, ?14, ?15, ?16, ?17, ?18
+                 )",
+                params![
+                    row.receipt_id.as_slice(),
+                    row.idempotency_key.as_slice(),
+                    leg_id,
+                    row.request_digest.as_slice(),
+                    row.change_id.as_slice(),
+                    class,
+                    row.target_id,
+                    target_kind,
+                    platform_os,
+                    platform_arch,
+                    row.input_digest.as_slice(),
+                    i64::try_from(row.duration_ms).unwrap_or(i64::MAX),
+                    i64::try_from(row.llm_ms).unwrap_or(i64::MAX),
+                    i64::try_from(row.cost_micro_usd).unwrap_or(i64::MAX),
+                    norm_ext,
+                    prev_hash.as_slice(),
+                    row_hash.as_slice(),
+                    row.created_ns,
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("append compute_receipt: {e}")))?;
+
+        let seq: i64 = if inserted > 0 {
+            tx.last_insert_rowid()
+        } else {
+            tx.query_row(
+                "SELECT seq FROM compute_receipts WHERE idempotency_key = ?1 AND leg_id = ?2",
+                params![row.idempotency_key.as_slice(), leg_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("lookup duplicate compute_receipt: {e}")))?
+            .ok_or_else(|| {
+                KernelError::Storage(
+                    "duplicate receipt_id yielded zero rows for (idempotency_key, leg_id)".into(),
+                )
+            })?
+        };
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit append_compute_receipt tx: {e}")))?;
+        Ok(seq as u64)
     }
 
     /// Returns the latest `availability_hold` flag recorded for `change_id`.

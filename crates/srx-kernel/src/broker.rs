@@ -2,7 +2,28 @@
 
 use crate::{IdempotencyKey, IncidentAlert, KernelError, Sha256Digest, TaskId, WorkerId};
 use serde::{Deserialize, Serialize};
+pub use srx_proto::{LeaseState, MemoryPressureSample, PressureLevel};
 use uuid::Uuid;
+
+const CRITICAL_AVAILABLE_BYTES: u64 = 1536 * 1024 * 1024;
+const ELEVATED_AVAILABLE_BYTES: u64 = 3072 * 1024 * 1024;
+const CRITICAL_PSI_BPS: u16 = 2500;
+const ELEVATED_PSI_BPS: u16 = 500;
+
+/// Classifies an OS memory-pressure sample into `Nominal`, `Elevated`, or `Critical`.
+pub fn classify_pressure(sample: &MemoryPressureSample) -> PressureLevel {
+    if sample.available_bytes < CRITICAL_AVAILABLE_BYTES
+        || sample.psi_some_avg10_bps >= CRITICAL_PSI_BPS
+    {
+        PressureLevel::Critical
+    } else if sample.available_bytes < ELEVATED_AVAILABLE_BYTES
+        || sample.psi_some_avg10_bps >= ELEVATED_PSI_BPS
+    {
+        PressureLevel::Elevated
+    } else {
+        PressureLevel::Nominal
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[repr(u8)]
@@ -19,13 +40,6 @@ pub enum ResourceClass {
     CodecSlots,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub enum PressureLevel {
-    Nominal,
-    Elevated,
-    Critical,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResourceRequest {
@@ -38,6 +52,8 @@ pub struct ResourceRequest {
     pub ttl_ns: i64,
     pub parent_grant_id: Option<Uuid>,
     pub enqueued_ns: i64,
+    pub pid: Option<u32>,
+    pub single_gpu_cap: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -52,6 +68,9 @@ pub struct ResourceGrant {
     pub parent_grant_id: Option<Uuid>,
     pub expires_ns: i64,
     pub soft_unload_sent_ns: Option<i64>,
+    pub granted_ns: i64,
+    pub pid: Option<u32>,
+    pub state: LeaseState,
 }
 
 pub trait ResourceLeaseBroker: Send + Sync {
@@ -68,6 +87,7 @@ pub trait ResourceLeaseBroker: Send + Sync {
     ) -> Result<Vec<WorkerId>, KernelError>;
     fn reclaim_expired_donations(&self, now_ns: i64) -> Result<u64, KernelError>;
     fn promote_aged_batch(&self, now_ns: i64) -> Result<u64, KernelError>;
+    fn list_active_grants(&self, now_ns: i64) -> Result<Vec<ResourceGrant>, KernelError>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,4 +132,29 @@ pub trait ProactiveInbox: Send + Sync {
         now_ns: i64,
     ) -> Result<TaskId, KernelError>;
     fn expire_stale(&self, now_ns: i64) -> Result<u64, KernelError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(available_mib: u64, psi_bps: u16) -> MemoryPressureSample {
+        MemoryPressureSample {
+            available_bytes: available_mib * 1024 * 1024,
+            total_bytes: 16 * 1024 * 1024 * 1024,
+            psi_some_avg10_bps: psi_bps,
+            cgroup_current_bytes: None,
+        }
+    }
+
+    #[test]
+    fn pressure_threshold_classification() {
+        assert_eq!(classify_pressure(&sample(3072, 0)), PressureLevel::Nominal);
+        assert_eq!(classify_pressure(&sample(3072, 499)), PressureLevel::Nominal);
+        assert_eq!(classify_pressure(&sample(3071, 0)), PressureLevel::Elevated);
+        assert_eq!(classify_pressure(&sample(1536, 500)), PressureLevel::Elevated);
+        assert_eq!(classify_pressure(&sample(1536, 2499)), PressureLevel::Elevated);
+        assert_eq!(classify_pressure(&sample(1535, 0)), PressureLevel::Critical);
+        assert_eq!(classify_pressure(&sample(8192, 2500)), PressureLevel::Critical);
+    }
 }

@@ -6,12 +6,17 @@
 mod coalesce;
 mod fs;
 mod lock;
+pub mod memory;
 mod platform;
 mod tar;
 
 pub use coalesce::DefaultEventCoalescer;
 pub use fs::{ConfinedDir, NativeFs, write_atomic_batch_under};
 pub use lock::AdvisoryFileLock;
+pub use memory::{
+    MemoryPressureProbe, RawMemorySample, SystemMemoryProbe, exe_path_for_pid,
+    listener_pid_for_port, total_memory_bytes,
+};
 pub use platform::{LoopbackPortScanner, NativeCowClone, SystemClock, SystemEnv};
 pub use tar::DeterministicTarArchive;
 

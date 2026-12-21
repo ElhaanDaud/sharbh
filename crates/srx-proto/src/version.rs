@@ -199,11 +199,24 @@ bitflags! {
     }
 }
 
+/// Non-critical extension TLV tag carrying 24 raw bytes (`TraceId(16)` then `SpanId(8)`).
+pub const EXT_TAG_TRACE_CTX: u16 = 0x0001;
+
+/// Non-critical extension TLV tag carrying 8 raw little-endian bytes (`u64` request correlation ID).
+pub const EXT_TAG_REQ_ID: u16 = 0x0002;
+
+/// Maximum grammar constraint payload size in bytes (`4 KiB`).
+pub const MAX_GRAMMAR_BYTES: usize = 4096;
+
+/// Maximum raw UTF-8 prompt payload size accepted on local worker IPC (`4 MiB`).
+pub const MAX_WORKER_PROMPT_BYTES: usize = 4 * 1024 * 1024;
+
 /// Partitioned `RpcEnvelope::kind` constants (`0x0000..=0x0EFF`).
 pub mod rpc_kind {
     pub const CMD_OPEN_VIEWPORT_SHM: u16 = 0x000A;
     pub const CMD_REBIND_VIEWPORT_SHM: u16 = 0x000B;
     pub const CMD_ADOPT_HANDOVER: u16 = 0x000C;
+    // Note: `daemon_rpc.rs` reserves `0x0010..=0x005F` for core daemon, worktree, orchestration, PTY, and pairing RPCs.
 
     pub const PROJECT_ACTIVITY_START: u16 = 0x0110;
     pub const PROJECT_ACTIVITY_END: u16 = 0x0113;
@@ -222,6 +235,34 @@ pub mod rpc_kind {
     pub const PREVIEW_PROXY_END: u16 = 0x0217;
 
     pub const AGENT_RANGE_START: u16 = 0x0300;
+    // Local-first inference, resource leases, and worker supervision (`0x0310..=0x0328`).
+    pub const CMD_LEASE_REQUEST: u16 = 0x0310;
+    pub const CMD_LEASE_RELEASE: u16 = 0x0311;
+    pub const CMD_LEASE_STATUS: u16 = 0x0312;
+    pub const CMD_PRESSURE_UPDATE: u16 = 0x0313;
+    pub const CMD_LLM_POOL_SYNC: u16 = 0x0314;
+    pub const CMD_AUDIT_ENVELOPE: u16 = 0x0315;
+    pub const CMD_BUILD_STATE: u16 = 0x0316;
+    pub const CMD_LLM_INFER: u16 = 0x0317;
+    pub const CMD_LLM_STATUS: u16 = 0x0318;
+    pub const CMD_LLM_ROUTE_EXPLAIN: u16 = 0x0319;
+    pub const CMD_LLM_MODEL_IMPORT: u16 = 0x031A;
+    pub const CMD_LLM_RESET_QUARANTINE: u16 = 0x031B;
+    pub const CMD_LLM_ROLLBACK: u16 = 0x031C;
+    pub const CMD_LLM_DOCTOR_LOCAL: u16 = 0x031D;
+    pub const CMD_LLM_REGISTER: u16 = 0x031E;
+    // Phase 2 worker pipe commands (`srxd::sup` <-> `srx-llm-local`).
+    pub const CMD_WORKER_INFER: u16 = 0x031F;
+    pub const CMD_WORKER_CANCEL: u16 = 0x0320;
+    pub const CMD_WORKER_LEASE_REVOKE: u16 = 0x0321;
+    pub const CMD_WORKER_HEADROOM: u16 = 0x0322;
+    pub const CMD_WORKER_LOAD: u16 = 0x0323;
+    // `srxd` supervision commands (`SocketPlane::Worker` only) and stream cancel.
+    pub const CMD_SUP_SPAWN_LLAMA: u16 = 0x0324;
+    pub const CMD_SUP_STOP_WORKER: u16 = 0x0325;
+    pub const CMD_SUP_VERIFY_PORT: u16 = 0x0326;
+    pub const CMD_SUP_SPAWN_LOCAL: u16 = 0x0327;
+    pub const CMD_LLM_CANCEL: u16 = 0x0328;
     pub const PROVENANCE_START: u16 = 0x0410;
     pub const VCS_TIMELINE_START: u16 = 0x0412;
     pub const VCS_STACK_START: u16 = 0x0420;

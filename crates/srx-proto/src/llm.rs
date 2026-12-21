@@ -1,0 +1,373 @@
+//! Shared `#![no_std]` local-first LLM inference DTOs, enums, and deterministic worker IDs.
+
+use crate::{ContentDigest, EgressTier};
+use alloc::string::String;
+use alloc::vec::Vec;
+use core::cmp::Ordering;
+use core::fmt;
+use serde::{Deserialize, Serialize};
+
+/// Deterministic `WorkerId` bytes for `srx-llm-local` (`0x0194_0000_0000_7000_8000_0000_0000_0001`).
+pub const WORKER_ID_LLM_LOCAL_BYTES: [u8; 16] =
+    0x0194_0000_0000_7000_8000_0000_0000_0001u128.to_be_bytes();
+
+/// Deterministic `WorkerId` bytes for `llama-server` (`0x0194_0000_0000_7000_8000_0000_0000_0002`).
+pub const WORKER_ID_LLAMA_SERVER_BYTES: [u8; 16] =
+    0x0194_0000_0000_7000_8000_0000_0000_0002u128.to_be_bytes();
+
+/// Deterministic `WorkerId` bytes for `srx-llm serve` (`0x0194_0000_0000_7000_8000_0000_0000_0003`).
+pub const WORKER_ID_LLM_SERVE_BYTES: [u8; 16] =
+    0x0194_0000_0000_7000_8000_0000_0000_0003u128.to_be_bytes();
+
+/// Opaque credential pool account handle with redacted `Debug`.
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct AccountHandle(pub String);
+
+impl fmt::Debug for AccountHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("AccountHandle([REDACTED])")
+    }
+}
+
+/// Ordered BLAKE3 prefix/blob digest with redacted `Debug`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct BlobDigest(pub ContentDigest);
+
+impl PartialOrd for BlobDigest {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for BlobDigest {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.0.0.cmp(&other.0.0)
+    }
+}
+
+impl fmt::Debug for BlobDigest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("BlobDigest([REDACTED])")
+    }
+}
+
+/// Prompt-cache retention policy.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum CacheRetention {
+    Default = 0,
+    None = 1,
+}
+
+/// Reason a prompt prefix cache miss occurred.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum CacheMissReason {
+    PrefixChanged = 0,
+    CacheRetentionNone = 1,
+    AccountRotated = 2,
+    TtlExpired = 3,
+    ProviderEvicted = 4,
+}
+
+/// Task intent driving local-first model routing.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum ModelIntent {
+    Quick = 0,
+    Standard = 1,
+    Deep = 2,
+    Verify = 3,
+    LocalPrivate = 4,
+    EditPredict = 5,
+}
+
+/// Host memory pressure classification shared across `srx-kernel`, `srx-store`, and `srxd`.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum PressureLevel {
+    Nominal = 0,
+    Elevated = 1,
+    Critical = 2,
+}
+
+/// Lifecycle state of a `resource_grants` lease row.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde_repr::Serialize_repr, serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum LeaseState {
+    Active = 0,
+    Revoking = 1,
+    Released = 2,
+}
+
+/// Configured local inference backend mode (`[llm] engine`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmEngineMode {
+    Interop,
+    LocalInfer,
+}
+
+/// Configured routing profile for `ModelIntent::Standard` under `InternetRelay`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StandardProfile {
+    LocalOnly,
+    Hybrid,
+}
+
+/// OS memory-pressure sample fed to `classify_pressure`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemoryPressureSample {
+    pub available_bytes: u64,
+    pub total_bytes: u64,
+    pub psi_some_avg10_bps: u16,
+    pub cgroup_current_bytes: Option<u64>,
+}
+
+/// Wire DTO for `CMD_LEASE_REQUEST`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceRequestDto {
+    pub holder_id: [u8; 16],
+    pub task_id: Option<[u8; 16]>,
+    pub priority: u8,
+    pub cpu_rss_bytes: u64,
+    pub gpu_vram_bytes: u64,
+    pub codec_slots: u32,
+    pub ttl_ns: i64,
+    pub parent_grant_id: Option<[u8; 16]>,
+    pub enqueued_ns: i64,
+    pub pid: Option<u32>,
+    pub single_gpu_cap: bool,
+}
+
+/// Wire DTO for a granted resource lease.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResourceGrantDto {
+    pub grant_id: [u8; 16],
+    pub holder_id: [u8; 16],
+    pub effective_priority: u8,
+    pub cpu_rss_bytes: u64,
+    pub gpu_vram_bytes: u64,
+    pub codec_slots: u32,
+    pub parent_grant_id: Option<[u8; 16]>,
+    pub expires_ns: i64,
+    pub soft_unload_sent_ns: Option<i64>,
+    pub granted_ns: i64,
+    pub pid: Option<u32>,
+    pub state: LeaseState,
+}
+
+/// Token usage and cost record carried on terminal `StreamChunk` events.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlmUsage {
+    pub input_tokens: u32,
+    pub cached_input_tokens: u32,
+    pub output_tokens: u32,
+    pub cache_miss_reason: Option<CacheMissReason>,
+    pub estimated_usd_micros: u64,
+}
+
+/// Incremental streaming completion chunk returned by `LlmTransport::stream()`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StreamChunk {
+    pub seq: u64,
+    pub text_delta: String,
+    pub done: bool,
+    pub usage: Option<LlmUsage>,
+}
+
+/// Wire DTO for `CMD_LLM_INFER`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlmInferRequest {
+    pub req_id: u64,
+    pub session: [u8; 16],
+    pub intent: ModelIntent,
+    pub model_id: String,
+    pub prompt: String,
+    pub max_tokens: u32,
+    pub grammar_json: Option<String>,
+    pub cache_retention: CacheRetention,
+    pub egress_tier: EgressTier,
+    pub upstream_host: Option<String>,
+    pub upstream_scheme: Option<String>,
+    /// Base64url-encoded UTF-8 JSON for `DeclassificationReceipt`.
+    pub declassification_receipt_b64: Option<String>,
+}
+
+/// Wire DTO for one streamed inference chunk on `CMD_LLM_INFER`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlmInferChunk {
+    pub req_id: u64,
+    pub chunk: StreamChunk,
+}
+
+/// Wire DTO for `CMD_LLM_STATUS`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlmStatusResponse {
+    pub mode: String,
+    pub local_infer: bool,
+    pub active_engine: Option<String>,
+    pub resident_model_sha256: Option<String>,
+    pub pressure_level: Option<PressureLevel>,
+    pub active_grants: u32,
+}
+
+/// Wire DTO for `CMD_LLM_ROUTE_EXPLAIN` request.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouteExplainRequest {
+    pub intent: ModelIntent,
+    pub egress_tier: EgressTier,
+}
+
+/// Wire DTO for `CMD_LLM_ROUTE_EXPLAIN` response.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouteExplainResponse {
+    pub decision: String,
+    pub reason: String,
+}
+
+/// Wire DTO for `CMD_LLM_MODEL_IMPORT` request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelImportRequest {
+    pub source_path: String,
+}
+
+/// Wire DTO for `CMD_LLM_MODEL_IMPORT` response.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelImportResponse {
+    pub sha256: String,
+    pub bytes: u64,
+    pub estimated_mib: u32,
+}
+
+/// Wire DTO for `CMD_LLM_RESET_QUARANTINE`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResetQuarantineRequest {
+    pub worker_id: Option<[u8; 16]>,
+    pub account_id: Option<[u8; 16]>,
+}
+
+/// Wire DTO for `CMD_LLM_ROLLBACK`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RollbackRequest {
+    pub target: LlmEngineMode,
+}
+
+/// Wire DTO for `CMD_LLM_DOCTOR_LOCAL`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DoctorLocalResponse {
+    pub total_mib: u64,
+    pub available_mib: u64,
+    pub discovered_engines: Vec<String>,
+    pub cas_model_count: u32,
+}
+
+/// Wire DTO returned by `CMD_SUP_SPAWN_LLAMA` with redacted `api_key` in `Debug`.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpawnLlamaResp {
+    pub endpoint_url: Option<String>,
+    pub uds_path: Option<String>,
+    pub api_key: Option<String>,
+}
+
+impl fmt::Debug for SpawnLlamaResp {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SpawnLlamaResp")
+            .field("endpoint_url", &self.endpoint_url)
+            .field("uds_path", &self.uds_path)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[REDACTED]"))
+            .finish()
+    }
+}
+
+/// Wire DTO for `CMD_WORKER_HEADROOM`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HeadroomReport {
+    pub metal_recommended_mib: u32,
+    pub used_mib: u32,
+}
+
+/// Structured error payload carried on `FrameFlags::ERROR` frames.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ErrorPayload {
+    pub code: String,
+    pub message: String,
+}
+
+/// Audit DTO for `AuditCategory::PolicyDecision` route decisions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouteDecisionDto {
+    pub trace_id: [u8; 16],
+    pub span_id: [u8; 8],
+    pub intent: String,
+    pub egress_tier: String,
+    pub engine_kind: String,
+    pub model_sha256: Option<String>,
+    pub reason: String,
+}
+
+/// Audit DTO for `AuditCategory::WorkerHealth` crash events.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkerHealthDto {
+    pub worker_id: [u8; 16],
+    pub reason: String,
+}
+
+/// Audit DTO for `compute_receipts` inference telemetry rows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ComputeReceiptDto {
+    pub receipt_id: [u8; 16],
+    pub idempotency_key: [u8; 16],
+    pub request_digest: [u8; 32],
+    pub change_id: [u8; 16],
+    pub target_id: String,
+    pub input_digest: [u8; 32],
+    pub duration_ms: u64,
+    pub llm_ms: u64,
+    pub cost_micro_usd: u64,
+    pub ext_jcs: String,
+    pub created_ns: i64,
+}

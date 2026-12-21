@@ -158,6 +158,16 @@ pub struct Sha384Digest(#[serde(with = "crate::codec::fixed_bytes_48")] pub [u8;
 #[repr(transparent)]
 pub struct LeaseId(pub [u8; 16]);
 
+/// 128-bit distributed trace identifier propagated via `EXT_TAG_TRACE_CTX`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct TraceId(pub [u8; 16]);
+
+/// 64-bit distributed span identifier propagated via `EXT_TAG_TRACE_CTX`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[repr(transparent)]
+pub struct SpanId(pub [u8; 8]);
+
 /// Normalized child process exit state for PTY supervision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChildExitStatus {

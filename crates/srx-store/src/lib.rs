@@ -9,6 +9,12 @@ mod kernel_db;
 mod outbox;
 
 pub use audit_db::AuditStore;
-pub use ddl::{AUDIT_V1_DDL, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION};
+pub use ddl::{
+    AUDIT_V1_DDL, KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
+    KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL,
+};
 pub use kernel_db::{HYPERPLAN_CAS_PIN_TTL_NS, KernelStore, PlanExecLinkRecord, ResourceGrantRow};
 pub use outbox::SqliteOutboxRelay;
+pub use srx_proto::{
+    ComputeReceiptDto as ComputeReceiptRow, RouteDecisionDto as RouteDecisionEvent,
+};

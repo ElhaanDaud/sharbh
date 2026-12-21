@@ -26,6 +26,28 @@ pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, rusqlite::Erro
 /// Active `srx-kernel.db` schema version for `v0.1.0`.
 pub const KERNEL_V1_USER_VERSION: u32 = 1;
 
+/// Active `srx-kernel.db` schema version with local-first LLM lease and account columns.
+pub const KERNEL_SCHEMA_VERSION: u32 = 2;
+
+/// `v1 -> v2` `ALTER TABLE` statements adding lease lifecycle and LLM account fault columns.
+pub const KERNEL_V2_DDL: &str = r#"
+ALTER TABLE resource_grants ADD COLUMN granted_ns INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE resource_grants ADD COLUMN pid INTEGER NULL CHECK (pid IS NULL OR pid > 0);
+ALTER TABLE resource_grants ADD COLUMN state TEXT NOT NULL DEFAULT 'Active' CHECK (state IN ('Active','Revoking','Released'));
+ALTER TABLE resource_grants ADD COLUMN single_gpu_cap INTEGER NOT NULL DEFAULT 1 CHECK (single_gpu_cap IN (0, 1));
+ALTER TABLE llm_accounts ADD COLUMN reason_code TEXT NULL;
+ALTER TABLE llm_accounts ADD COLUMN consecutive_faults INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_faults >= 0);
+ALTER TABLE llm_accounts ADD COLUMN retry_wall_ms INTEGER NOT NULL DEFAULT 0 CHECK (retry_wall_ms >= 0);
+ALTER TABLE llm_accounts ADD COLUMN weight INTEGER NOT NULL DEFAULT 1 CHECK (weight >= 1);
+"#;
+
+/// Partial unique index enforcing at most one heavy GPU lease (`> 512 MiB`) on capped hosts.
+pub const KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL: &str = r#"
+CREATE UNIQUE INDEX idx_resource_grants_single_heavy_gpu
+ON resource_grants(single_gpu_cap)
+WHERE single_gpu_cap = 1 AND gpu_vram_bytes > 536870912 AND state IN ('Active','Revoking');
+"#;
+
 /// Opens connection pragmas mandated by `specs/kernel.md` Section 3.1.
 pub fn apply_pragmas(
     conn: &Connection,

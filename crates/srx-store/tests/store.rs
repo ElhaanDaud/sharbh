@@ -30,7 +30,7 @@ fn schema_counts_and_future_version_rejection() {
         Ok(k) => k,
         Err(e) => panic!("kernel open failed: {e}"),
     };
-    assert_eq!(kernel.user_version(), Ok(1));
+    assert_eq!(kernel.user_version(), Ok(2));
     assert_eq!(kernel.table_count(), Ok(46));
 
     let audit = match AuditStore::open_in_memory(BreakerConfig::default()) {

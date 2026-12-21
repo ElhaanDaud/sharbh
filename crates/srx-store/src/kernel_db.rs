@@ -1,21 +1,29 @@
 //! Single-writer `srx-kernel.db` store implementing DAG, leases, ports, checkpoints, and `plan_exec_links`.
 
-use crate::ddl::{KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, apply_pragmas, open_db_nofollow};
+use crate::ddl::{
+    KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
+    KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, apply_pragmas, open_db_nofollow,
+};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
 use srx_kernel::{
     AuditOutboxEntry, ByteOffset, CampaignId, ChangeId, CheckpointCoordinator, CheckpointId,
     CheckpointPhase, ContentDigest, DagEdge, DagNode, DagStore, EdgeKind, EffectClass, GcReport,
     Generation, HolisticCheckpoint, IdempotencyKey, IdempotencyOutcome, KernelError, LeaseId,
-    LeaseRecord, MicroUsd, NodeKind, NodeState, Oid, OutboxSeq, PortLease, PortLeaseRegistry,
-    RepoHashAlgo, ResourcePriority, ReworkPolicy, Sha256Digest, TaskId, TaskLeaseStore,
+    LeaseRecord, LeaseState, MicroUsd, NodeKind, NodeState, Oid, OutboxSeq, PortLease,
+    PortLeaseRegistry, PressureLevel, RepoHashAlgo, ResourceGrant, ResourceLeaseBroker,
+    ResourcePriority, ResourceRequest, ReworkPolicy, Sha256Digest, TaskId, TaskLeaseStore,
     TaskSubmission, WorkerHealth, WorkerId, WorkerState, advance_loop_generation,
     apply_worker_crash, has_cycle, to_jcs, validate_workspace_env_ref,
 };
 use srx_proto::{PlanItemId, PlanOverlayMismatch};
 use std::path::Path;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
+
+const AGED_BATCH_PROMOTE_NS: i64 = 30_000_000_000;
 
 /// Retention TTL (`7 d`) for `cas_pins` owned by `'hyperplan_run'`.
 pub const HYPERPLAN_CAS_PIN_TTL_NS: i64 = 7 * 24 * 60 * 60 * 1_000_000_000;
@@ -49,51 +57,120 @@ pub struct PlanExecLinkRecord {
 /// Single-writer SQLite adapter for `srx-kernel.db`.
 pub struct KernelStore {
     conn: Mutex<Connection>,
+    /// Usable host memory budget in bytes (`0` = fail-closed default until probed).
+    host_budget_bytes: AtomicU64,
+}
+
+fn system_now_ns() -> i64 {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    i64::try_from(dur.as_nanos()).unwrap_or(i64::MAX)
 }
 
 impl KernelStore {
     /// Opens or initializes an on-disk `srx-kernel.db` file with `WAL` and `STRICT` tables.
     pub fn open(path: &Path) -> Result<Self, KernelError> {
+        Self::open_at(path, system_now_ns())
+    }
+
+    /// Opens or initializes an on-disk `srx-kernel.db` file using `now_ns` for migration backfill.
+    pub fn open_at(path: &Path, now_ns: i64) -> Result<Self, KernelError> {
         let conn = open_db_nofollow(path)
             .map_err(|e| KernelError::Storage(format!("open kernel db failed: {e}")))?;
-        Self::init(conn, false)
+        Self::init(conn, false, now_ns)
     }
 
     /// Opens an in-memory `srx-kernel.db` instance for unit and integration tests.
     pub fn open_in_memory() -> Result<Self, KernelError> {
         let conn = Connection::open_in_memory()
             .map_err(|e| KernelError::Storage(format!("open memory kernel db failed: {e}")))?;
-        Self::init(conn, true)
+        Self::init(conn, true, system_now_ns())
     }
 
-    fn init(conn: Connection, is_memory: bool) -> Result<Self, KernelError> {
+    /// Updates the usable host memory budget enforced by [`ResourceLeaseBroker::request_slot`].
+    pub fn set_host_budget_bytes(&self, usable_bytes: u64) {
+        self.host_budget_bytes.store(usable_bytes, Ordering::Release);
+    }
+
+    fn init(conn: Connection, is_memory: bool, now_ns: i64) -> Result<Self, KernelError> {
         apply_pragmas(&conn, 6144, is_memory)?;
         let current_ver: u32 = conn
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(|e| KernelError::Storage(format!("read user_version failed: {e}")))?;
-        if current_ver > KERNEL_V1_USER_VERSION {
+        if current_ver > KERNEL_SCHEMA_VERSION {
             return Err(KernelError::Storage(format!(
-                "unsupported future user_version {current_ver} (max {KERNEL_V1_USER_VERSION})"
+                "unsupported future user_version {current_ver} (max {KERNEL_SCHEMA_VERSION})"
             )));
         }
-        if current_ver == 0 {
+        if current_ver < KERNEL_SCHEMA_VERSION {
             conn.execute_batch("BEGIN IMMEDIATE;")
                 .map_err(|e| KernelError::Storage(format!("kernel init begin failed: {e}")))?;
             let result = (|| -> Result<(), KernelError> {
                 let live_ver: u32 = conn
                     .pragma_query_value(None, "user_version", |row| row.get(0))
                     .map_err(|e| KernelError::Storage(format!("read user_version failed: {e}")))?;
-                if live_ver > KERNEL_V1_USER_VERSION {
+                if live_ver > KERNEL_SCHEMA_VERSION {
                     return Err(KernelError::Storage(format!(
-                        "unsupported future user_version {live_ver} (max {KERNEL_V1_USER_VERSION})"
+                        "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
                     )));
                 }
                 if live_ver == 0 {
                     conn.execute_batch(&format!(
-                        "{KERNEL_V1_DDL}\nPRAGMA user_version = {KERNEL_V1_USER_VERSION};"
+                        "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
                     ))
                     .map_err(|e| {
-                        KernelError::Storage(format!("kernel v1 migration failed: {e}"))
+                        KernelError::Storage(format!("kernel v2 init failed: {e}"))
+                    })?;
+                } else if live_ver == KERNEL_V1_USER_VERSION {
+                    conn.execute_batch(KERNEL_V2_DDL).map_err(|e| {
+                        KernelError::Storage(format!("kernel v1->v2 alter failed: {e}"))
+                    })?;
+                    conn.execute(
+                        "UPDATE resource_grants SET granted_ns = ?1",
+                        params![now_ns],
+                    )
+                    .map_err(|e| {
+                        KernelError::Storage(format!("kernel v1->v2 backfill granted_ns: {e}"))
+                    })?;
+                    conn.execute(
+                        "UPDATE resource_grants SET state = 'Released' WHERE expires_ns <= ?1",
+                        params![now_ns],
+                    )
+                    .map_err(|e| {
+                        KernelError::Storage(format!("kernel v1->v2 backfill expired: {e}"))
+                    })?;
+                    conn.execute(
+                        "UPDATE resource_grants SET state = 'Revoking'
+                         WHERE state = 'Active' AND soft_unload_sent_ns IS NOT NULL",
+                        [],
+                    )
+                    .map_err(|e| {
+                        KernelError::Storage(format!("kernel v1->v2 backfill revoking: {e}"))
+                    })?;
+                    // Deduplicate heavy GPU rows across both Active and Revoking; keep newest.
+                    conn.execute(
+                        "UPDATE resource_grants SET state = 'Released'
+                         WHERE grant_id IN (
+                             SELECT grant_id FROM (
+                                 SELECT grant_id,
+                                        ROW_NUMBER() OVER (ORDER BY expires_ns DESC, grant_id DESC) AS rn
+                                 FROM resource_grants
+                                 WHERE single_gpu_cap = 1
+                                   AND gpu_vram_bytes > 536870912
+                                   AND state IN ('Active','Revoking')
+                             ) WHERE rn > 1
+                         )",
+                        [],
+                    )
+                    .map_err(|e| {
+                        KernelError::Storage(format!("kernel v1->v2 deduplicate heavy gpu: {e}"))
+                    })?;
+                    conn.execute_batch(&format!(
+                        "{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
+                    ))
+                    .map_err(|e| {
+                        KernelError::Storage(format!("kernel v1->v2 index failed: {e}"))
                     })?;
                 }
                 Ok(())
@@ -110,7 +187,156 @@ impl KernelStore {
         }
         Ok(Self {
             conn: Mutex::new(conn),
+            host_budget_bytes: AtomicU64::new(0),
         })
+    }
+
+    /// Upserts one LLM credential pool account row (`CMD_LLM_POOL_SYNC`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn sync_llm_account(
+        &self,
+        account_id: [u8; 16],
+        provider: &str,
+        handle_label: &str,
+        auth_kind: &str,
+        status: &str,
+        reason_code: Option<&str>,
+        consecutive_faults: u8,
+        retry_wall_ms: u64,
+        cooldown_until_ns: Option<i64>,
+        weight: u32,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let retry_i64 = i64::try_from(retry_wall_ms)
+            .map_err(|_| KernelError::Storage("retry_wall_ms exceeds i64".into()))?;
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO llm_accounts (
+                account_id, provider, handle_label, auth_kind, token_epoch, status,
+                reason_code, consecutive_faults, retry_wall_ms, cooldown_until_ns, weight, updated_ns
+             ) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(account_id) DO UPDATE SET
+                provider = excluded.provider,
+                handle_label = excluded.handle_label,
+                auth_kind = excluded.auth_kind,
+                status = excluded.status,
+                reason_code = excluded.reason_code,
+                consecutive_faults = excluded.consecutive_faults,
+                retry_wall_ms = excluded.retry_wall_ms,
+                cooldown_until_ns = excluded.cooldown_until_ns,
+                weight = excluded.weight,
+                updated_ns = excluded.updated_ns",
+            params![
+                account_id.as_slice(),
+                provider,
+                handle_label,
+                auth_kind,
+                status,
+                reason_code,
+                i64::from(consecutive_faults),
+                retry_i64,
+                cooldown_until_ns,
+                i64::from(weight),
+                now_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("sync_llm_account: {e}")))?;
+        Ok(())
+    }
+
+    /// Resets one quarantined or cooled-down LLM account back to `healthy`.
+    pub fn reset_llm_account(&self, account_id: [u8; 16], now_ns: i64) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let updated = conn
+            .execute(
+                "UPDATE llm_accounts
+                 SET status = 'healthy', reason_code = NULL, consecutive_faults = 0,
+                     retry_wall_ms = 0, cooldown_until_ns = NULL, updated_ns = ?1
+                 WHERE account_id = ?2",
+                params![now_ns, account_id.as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("reset_llm_account: {e}")))?;
+        Ok(updated > 0)
+    }
+
+    /// Clears crash-loop quarantine for `worker_id` and returns whether a row matched.
+    pub fn reset_worker_quarantine(
+        &self,
+        worker_id: WorkerId,
+        _operator_actor: &str,
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let updated = conn
+            .execute(
+                "UPDATE worker_health SET state = 'Idle', crash_timestamps_json = '[]', backoff_step = 0,
+                    next_eligible_ns = 0, quarantine_reason = NULL, updated_ns = ?1
+                 WHERE worker_id = ?2",
+                params![now_ns, worker_id.0.as_bytes().as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("reset_worker_quarantine: {e}")))?;
+        Ok(updated > 0)
+    }
+
+    /// Reads the persisted `worker_health` row for `worker_id`, if present.
+    pub fn get_worker_health(
+        &self,
+        worker_id: WorkerId,
+    ) -> Result<Option<WorkerHealth>, KernelError> {
+        let conn = self.lock()?;
+        let row: Option<(String, String, String, i64, i64, Option<String>)> = conn
+            .query_row(
+                "SELECT role, state, crash_timestamps_json, backoff_step, next_eligible_ns, quarantine_reason
+                 FROM worker_health WHERE worker_id = ?1",
+                params![worker_id.0.as_bytes().as_slice()],
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("get_worker_health: {e}")))?;
+        let Some((
+            role,
+            state_s,
+            crashes_json,
+            backoff_step,
+            next_eligible_ns,
+            quarantine_reason,
+        )) = row
+        else {
+            return Ok(None);
+        };
+        let state = parse_worker_state(&state_s)?;
+        let crash_timestamps_ns: Vec<i64> = serde_json::from_str(&crashes_json)
+            .map_err(|e| KernelError::Storage(format!("parse crash_timestamps_json: {e}")))?;
+        Ok(Some(WorkerHealth {
+            worker_id,
+            role,
+            state,
+            crash_timestamps_ns,
+            backoff_step: u8::try_from(backoff_step).unwrap_or(u8::MAX),
+            next_eligible_ns,
+            quarantine_reason,
+        }))
+    }
+
+    /// Releases every non-released `resource_grants` row held by `holder_id`.
+    pub fn release_holder_grants(&self, holder_id: WorkerId) -> Result<u64, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE resource_grants SET state = 'Released' WHERE holder_id = ?1 AND state != 'Released'",
+                params![holder_id.0.as_bytes().as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("release_holder_grants: {e}")))?;
+        Ok(changed as u64)
     }
 
     /// Returns the live `PRAGMA user_version`.
@@ -1745,5 +1971,285 @@ fn parse_audit_category(s: &str) -> Result<srx_kernel::AuditCategory, KernelErro
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),
+    }
+}
+
+fn parse_lease_state(s: &str) -> Result<LeaseState, KernelError> {
+    match s {
+        "Active" => Ok(LeaseState::Active),
+        "Revoking" => Ok(LeaseState::Revoking),
+        "Released" => Ok(LeaseState::Released),
+        other => Err(KernelError::Storage(format!(
+            "unknown LeaseState `{other}`"
+        ))),
+    }
+}
+
+fn priority_from_i64(val: i64) -> Result<ResourcePriority, KernelError> {
+    match val {
+        1 => Ok(ResourcePriority::Batch),
+        2 => Ok(ResourcePriority::Foreground),
+        3 => Ok(ResourcePriority::Interactive),
+        other => Err(KernelError::Storage(format!(
+            "unknown ResourcePriority `{other}`"
+        ))),
+    }
+}
+
+impl ResourceLeaseBroker for KernelStore {
+    fn request_slot(
+        &self,
+        req: &ResourceRequest,
+        now_ns: i64,
+    ) -> Result<Option<ResourceGrant>, KernelError> {
+        let budget = self.host_budget_bytes.load(Ordering::Acquire);
+        if budget == 0 {
+            return Ok(None);
+        }
+        let cpu_i64 = i64::try_from(req.cpu_rss_bytes)
+            .map_err(|_| KernelError::Storage("cpu_rss_bytes exceeds i64".into()))?;
+        let gpu_i64 = i64::try_from(req.gpu_vram_bytes)
+            .map_err(|_| KernelError::Storage("gpu_vram_bytes exceeds i64".into()))?;
+        let pid_i64 = req.pid.map(i64::from);
+
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin request_slot tx: {e}")))?;
+
+        tx.execute(
+            "UPDATE resource_grants SET state = 'Released' WHERE expires_ns <= ?1 AND state != 'Released'",
+            params![now_ns],
+        )
+        .map_err(|e| KernelError::Storage(format!("expire resource_grants: {e}")))?;
+
+        let mut total_used: u128 = u128::from(req.cpu_rss_bytes)
+            .checked_add(u128::from(req.gpu_vram_bytes))
+            .ok_or_else(|| KernelError::Storage("resource request overflow".into()))?;
+        {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT cpu_rss_bytes, gpu_vram_bytes
+                     FROM resource_grants
+                     WHERE state IN ('Active','Revoking')",
+                )
+                .map_err(|e| KernelError::Storage(format!("prepare sum grants: {e}")))?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
+                .map_err(|e| KernelError::Storage(format!("query sum grants: {e}")))?;
+            for row in rows {
+                let (c, g) = row.map_err(|e| KernelError::Storage(format!("row sum: {e}")))?;
+                let c_u = u64::try_from(c).unwrap_or(0);
+                let g_u = u64::try_from(g).unwrap_or(0);
+                total_used = total_used
+                    .checked_add(u128::from(c_u))
+                    .and_then(|v| v.checked_add(u128::from(g_u)))
+                    .ok_or_else(|| KernelError::Storage("active grants sum overflow".into()))?;
+            }
+        }
+        if total_used > u128::from(budget) {
+            return Ok(None);
+        }
+
+        let grant_id = Uuid::now_v7();
+        let expires_ns = now_ns.saturating_add(req.ttl_ns.max(0));
+        let insert_res = tx.execute(
+            "INSERT INTO resource_grants (
+                grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
+                codec_slots, parent_grant_id, expires_ns, soft_unload_sent_ns,
+                granted_ns, pid, state, single_gpu_cap
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, ?9, ?10, 'Active', ?11)",
+            params![
+                grant_id.as_bytes().as_slice(),
+                req.holder_id.0.as_bytes().as_slice(),
+                i64::from(req.priority as u8),
+                cpu_i64,
+                gpu_i64,
+                i64::from(req.codec_slots),
+                req.parent_grant_id.map(|u| u.as_bytes().to_vec()),
+                expires_ns,
+                now_ns,
+                pid_i64,
+                i64::from(req.single_gpu_cap),
+            ],
+        );
+        match insert_res {
+            Ok(_) => {}
+            Err(rusqlite::Error::SqliteFailure(err, _))
+                if err.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE =>
+            {
+                return Ok(None);
+            }
+            Err(e) => return Err(KernelError::Storage(format!("insert resource_grant: {e}"))),
+        }
+
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit request_slot tx: {e}")))?;
+
+        Ok(Some(ResourceGrant {
+            grant_id,
+            holder_id: req.holder_id,
+            effective_priority: req.priority,
+            cpu_rss_bytes: req.cpu_rss_bytes,
+            gpu_vram_bytes: req.gpu_vram_bytes,
+            codec_slots: req.codec_slots,
+            parent_grant_id: req.parent_grant_id,
+            expires_ns,
+            soft_unload_sent_ns: None,
+            granted_ns: now_ns,
+            pid: req.pid,
+            state: LeaseState::Active,
+        }))
+    }
+
+    fn release_slot(&self, grant_id: Uuid, _now_ns: i64) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE resource_grants SET state = 'Released' WHERE grant_id = ?1",
+            params![grant_id.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("release_slot: {e}")))?;
+        Ok(())
+    }
+
+    fn update_pressure(
+        &self,
+        level: PressureLevel,
+        now_ns: i64,
+    ) -> Result<Vec<WorkerId>, KernelError> {
+        let max_prio: i64 = match level {
+            PressureLevel::Nominal => return Ok(Vec::new()),
+            PressureLevel::Elevated => i64::from(ResourcePriority::Batch as u8),
+            PressureLevel::Critical => i64::from(ResourcePriority::Foreground as u8),
+        };
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin update_pressure tx: {e}")))?;
+
+        let mut workers = Vec::new();
+        {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT holder_id FROM resource_grants
+                     WHERE state = 'Active' AND expires_ns > ?1 AND effective_priority <= ?2",
+                )
+                .map_err(|e| KernelError::Storage(format!("prepare pressure holders: {e}")))?;
+            let rows = stmt
+                .query_map(params![now_ns, max_prio], |r| r.get::<_, Vec<u8>>(0))
+                .map_err(|e| KernelError::Storage(format!("query pressure holders: {e}")))?;
+            for row in rows {
+                let bytes =
+                    row.map_err(|e| KernelError::Storage(format!("row pressure holder: {e}")))?;
+                workers.push(WorkerId(bytes_to_uuid(&bytes)?));
+            }
+        }
+        tx.execute(
+            "UPDATE resource_grants
+             SET state = 'Revoking', soft_unload_sent_ns = ?1
+             WHERE state = 'Active' AND expires_ns > ?1 AND effective_priority <= ?2",
+            params![now_ns, max_prio],
+        )
+        .map_err(|e| KernelError::Storage(format!("update pressure grants: {e}")))?;
+
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit update_pressure tx: {e}")))?;
+        Ok(workers)
+    }
+
+    fn reclaim_expired_donations(&self, now_ns: i64) -> Result<u64, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE resource_grants SET state = 'Released' WHERE expires_ns <= ?1 AND state != 'Released'",
+                params![now_ns],
+            )
+            .map_err(|e| KernelError::Storage(format!("reclaim_expired_donations: {e}")))?;
+        Ok(changed as u64)
+    }
+
+    fn promote_aged_batch(&self, now_ns: i64) -> Result<u64, KernelError> {
+        let cutoff = now_ns.saturating_sub(AGED_BATCH_PROMOTE_NS);
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE resource_grants
+                 SET effective_priority = ?1
+                 WHERE state = 'Active' AND effective_priority = ?2
+                   AND expires_ns > ?3 AND granted_ns <= ?4",
+                params![
+                    i64::from(ResourcePriority::Foreground as u8),
+                    i64::from(ResourcePriority::Batch as u8),
+                    now_ns,
+                    cutoff
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("promote_aged_batch: {e}")))?;
+        Ok(changed as u64)
+    }
+
+    fn list_active_grants(&self, now_ns: i64) -> Result<Vec<ResourceGrant>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes,
+                        codec_slots, parent_grant_id, expires_ns, soft_unload_sent_ns,
+                        granted_ns, pid, state
+                 FROM resource_grants
+                 WHERE state IN ('Active','Revoking') AND expires_ns > ?1
+                 ORDER BY granted_ns ASC, grant_id ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_active_grants: {e}")))?;
+        let rows = stmt
+            .query_map(params![now_ns], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, Option<Vec<u8>>>(6)?,
+                    r.get::<_, i64>(7)?,
+                    r.get::<_, Option<i64>>(8)?,
+                    r.get::<_, i64>(9)?,
+                    r.get::<_, Option<i64>>(10)?,
+                    r.get::<_, String>(11)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_active_grants: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (
+                gid,
+                hid,
+                prio,
+                cpu,
+                gpu,
+                codec,
+                parent,
+                expires_ns,
+                soft_unload_sent_ns,
+                granted_ns,
+                pid,
+                state_s,
+            ) = row.map_err(|e| KernelError::Storage(format!("row list_active_grants: {e}")))?;
+            let parent_grant_id = parent.map(|b| bytes_to_uuid(&b)).transpose()?;
+            out.push(ResourceGrant {
+                grant_id: bytes_to_uuid(&gid)?,
+                holder_id: WorkerId(bytes_to_uuid(&hid)?),
+                effective_priority: priority_from_i64(prio)?,
+                cpu_rss_bytes: u64::try_from(cpu).unwrap_or(0),
+                gpu_vram_bytes: u64::try_from(gpu).unwrap_or(0),
+                codec_slots: u32::try_from(codec).unwrap_or(0),
+                parent_grant_id,
+                expires_ns,
+                soft_unload_sent_ns,
+                granted_ns,
+                pid: pid.and_then(|p| u32::try_from(p).ok()),
+                state: parse_lease_state(&state_s)?,
+            });
+        }
+        Ok(out)
     }
 }

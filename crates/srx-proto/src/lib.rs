@@ -12,6 +12,7 @@ pub mod daemon_rpc;
 pub mod ids;
 #[cfg(feature = "std")]
 pub mod ipc;
+pub mod llm;
 pub mod offsets;
 pub mod osc;
 pub mod plan;
@@ -26,10 +27,12 @@ pub use codec::{
     EXT_TAG_CAMPAIGN_ID, EXT_TAG_PARENT_SPAN_ID, EXT_TAG_RUN_ID, EXT_TAG_TRACE_ID,
     EXT_TLV_MUST_UNDERSTAND, ExtTlvEntry, FRAME_HEADER_LEN, FRAME_HEADER_VERSION, FrameFlags,
     FrameHeader, SWARM_TRACE_KNOWN_TAGS, StreamSeqTracker, SwarmTraceExt, crc32c_pure,
-    decode_ext_tlv, decode_frame, decode_frame_header, encode_ext_tlv, encode_frame,
+    decode_ext_tlv, decode_frame, decode_frame_header, decode_worker_frame,
+    decode_worker_frame_header, encode_ext_tlv, encode_frame, encode_worker_frame,
 };
 pub use daemon_rpc::*;
 pub use ids::*;
+pub use llm::*;
 #[cfg(all(feature = "std", windows))]
 pub use ipc::WindowsPipeTransport;
 #[cfg(feature = "std")]

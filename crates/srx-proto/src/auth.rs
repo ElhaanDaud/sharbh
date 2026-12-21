@@ -1,8 +1,10 @@
 //! Peer identity, capability tokens, handshake messages, and RPC envelopes.
 
-use crate::{CapFlags, ProtoError, ProtoVersion, SocketPlane};
+use crate::{CapFlags, MAX_HANDSHAKE_FRAME_BYTES, ProtoError, ProtoVersion, SocketPlane};
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use zeroize::ZeroizeOnDrop;
@@ -112,6 +114,67 @@ pub struct ServerHello {
 pub struct Reject {
     pub code: u16,
     pub detail: String,
+}
+
+/// Discriminated server handshake reply so clients distinguish `ServerHello` from `Reject`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ServerHandshakeReply {
+    Ok(ServerHello),
+    Reject(Reject),
+}
+
+/// Encodes a handshake message with a 4-byte little-endian length prefix (`<= 4 KiB`).
+pub fn encode_handshake_msg<T: Serialize>(msg: &T) -> Result<Vec<u8>, ProtoError> {
+    let body = postcard::to_allocvec(msg).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    if body.len() > MAX_HANDSHAKE_FRAME_BYTES {
+        return Err(ProtoError::FrameTooLarge {
+            len: body.len(),
+            cap: MAX_HANDSHAKE_FRAME_BYTES,
+        });
+    }
+    let len_u32 = u32::try_from(body.len()).map_err(|_| ProtoError::FrameTooLarge {
+        len: body.len(),
+        cap: MAX_HANDSHAKE_FRAME_BYTES,
+    })?;
+    let mut out = Vec::with_capacity(4 + body.len());
+    out.extend_from_slice(&len_u32.to_le_bytes());
+    out.extend_from_slice(&body);
+    Ok(out)
+}
+
+/// Decodes a length-prefixed handshake message with strict bounds and trailing-byte checks.
+pub fn decode_handshake_msg<T: DeserializeOwned>(frame: &[u8]) -> Result<T, ProtoError> {
+    if frame.len() < 4 {
+        return Err(ProtoError::TruncatedFrame {
+            needed: 4,
+            available: frame.len(),
+        });
+    }
+    let len = u32::from_le_bytes([frame[0], frame[1], frame[2], frame[3]]) as usize;
+    if len > MAX_HANDSHAKE_FRAME_BYTES {
+        return Err(ProtoError::FrameTooLarge {
+            len,
+            cap: MAX_HANDSHAKE_FRAME_BYTES,
+        });
+    }
+    let needed = 4usize
+        .checked_add(len)
+        .ok_or(ProtoError::FrameTooLarge {
+            len,
+            cap: MAX_HANDSHAKE_FRAME_BYTES,
+        })?;
+    if frame.len() < needed {
+        return Err(ProtoError::TruncatedFrame {
+            needed,
+            available: frame.len(),
+        });
+    }
+    let (msg, remainder): (T, &[u8]) =
+        postcard::take_from_bytes(&frame[4..needed]).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    if !remainder.is_empty() {
+        return Err(ProtoError::Codec("trailing handshake bytes".into()));
+    }
+    Ok(msg)
 }
 
 /// Final handshake confirmation. Raw `ReconnectSecret` never crosses the wire.

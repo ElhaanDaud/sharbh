@@ -18,13 +18,15 @@ pub const FRAME_HEADER_VERSION: u8 = 1;
 pub const EXT_TLV_MUST_UNDERSTAND: u8 = 0x01;
 
 bitflags! {
-    /// Defined frame header flag bits (`bits 4..15` must stay zero).
+    /// Defined frame header flag bits (`bits 4..=6` and `8..=15` must stay zero).
     #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
     pub struct FrameFlags: u16 {
-        const HAS_FD   = 1 << 0;
-        const RESPONSE = 1 << 1;
-        const ERROR    = 1 << 2;
-        const SHM_REF  = 1 << 3;
+        const HAS_FD              = 1 << 0;
+        const RESPONSE            = 1 << 1;
+        const ERROR               = 1 << 2;
+        const SHM_REF             = 1 << 3;
+        /// Allows inline `SocketPlane::Worker` payloads up to `MAX_FRAME_BYTES` (`handshake == false`).
+        const WORKER_LARGE_INLINE = 1 << 7;
     }
 }
 
@@ -101,15 +103,24 @@ fn compute_header_crc32(bytes_0_to_24: &[u8]) -> u32 {
     hasher.finalize()
 }
 
-/// Encodes one [`RpcEnvelope`] with a 28-byte little-endian header and checksums.
-pub fn encode_frame(
+fn encode_frame_payload(
     plane: SocketPlane,
     flags: FrameFlags,
     seq_id: u64,
-    envelope: &RpcEnvelope,
+    payload: &[u8],
     handshake: bool,
 ) -> Result<Vec<u8>, ProtoError> {
-    let payload = postcard::to_allocvec(envelope).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    if flags.contains(FrameFlags::WORKER_LARGE_INLINE) {
+        if handshake {
+            return Err(ProtoError::ReservedFlagsSet(flags.bits()));
+        }
+        if plane != SocketPlane::Worker {
+            return Err(ProtoError::PlaneMismatch {
+                expected: SocketPlane::Worker,
+                actual: plane,
+            });
+        }
+    }
     let cap = if handshake {
         MAX_HANDSHAKE_FRAME_BYTES
     } else {
@@ -121,7 +132,13 @@ pub fn encode_frame(
             cap,
         });
     }
-    if !handshake && payload.len() > INLINE_PAYLOAD_CAP && !flags.contains(FrameFlags::SHM_REF) {
+    let worker_large =
+        flags.contains(FrameFlags::WORKER_LARGE_INLINE) && plane == SocketPlane::Worker;
+    if !handshake
+        && payload.len() > INLINE_PAYLOAD_CAP
+        && !flags.contains(FrameFlags::SHM_REF)
+        && !worker_large
+    {
         return Err(ProtoError::InlineCapExceeded {
             len: payload.len(),
             cap: INLINE_PAYLOAD_CAP,
@@ -132,7 +149,7 @@ pub fn encode_frame(
         len: payload.len(),
         cap,
     })?;
-    let payload_crc = compute_crc32c(&payload);
+    let payload_crc = compute_crc32c(payload);
 
     let mut out = Vec::with_capacity(FRAME_HEADER_LEN + payload.len());
     out.extend_from_slice(&FRAME_MAGIC);
@@ -144,8 +161,34 @@ pub fn encode_frame(
     out.extend_from_slice(&payload_crc.to_le_bytes());
     let hdr_crc = compute_header_crc32(&out[..24]);
     out.extend_from_slice(&hdr_crc.to_le_bytes());
-    out.extend_from_slice(&payload);
+    out.extend_from_slice(payload);
     Ok(out)
+}
+
+/// Encodes one [`RpcEnvelope`] with a 28-byte little-endian header and checksums.
+pub fn encode_frame(
+    plane: SocketPlane,
+    flags: FrameFlags,
+    seq_id: u64,
+    envelope: &RpcEnvelope,
+    handshake: bool,
+) -> Result<Vec<u8>, ProtoError> {
+    let payload = postcard::to_allocvec(envelope).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    encode_frame_payload(plane, flags, seq_id, &payload, handshake)
+}
+
+/// Encodes one `SocketPlane::Worker` [`RpcEnvelope`], setting `WORKER_LARGE_INLINE` above `64 KiB`.
+pub fn encode_worker_frame(
+    flags: FrameFlags,
+    seq_id: u64,
+    envelope: &RpcEnvelope,
+) -> Result<Vec<u8>, ProtoError> {
+    let payload = postcard::to_allocvec(envelope).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    let mut final_flags = flags;
+    if payload.len() > INLINE_PAYLOAD_CAP && !final_flags.contains(FrameFlags::SHM_REF) {
+        final_flags |= FrameFlags::WORKER_LARGE_INLINE;
+    }
+    encode_frame_payload(SocketPlane::Worker, final_flags, seq_id, &payload, false)
 }
 
 /// Validates the 28-byte frame header before any payload heap allocation.
@@ -179,6 +222,17 @@ pub fn decode_frame_header(
     if stored_hdr_crc != calc_hdr_crc {
         return Err(ProtoError::HeaderChecksumMismatch);
     }
+    if flags.contains(FrameFlags::WORKER_LARGE_INLINE) {
+        if handshake {
+            return Err(ProtoError::ReservedFlagsSet(flags.bits()));
+        }
+        if plane != SocketPlane::Worker {
+            return Err(ProtoError::PlaneMismatch {
+                expected: SocketPlane::Worker,
+                actual: plane,
+            });
+        }
+    }
 
     let payload_len = u32::from_le_bytes([
         header_bytes[8],
@@ -198,7 +252,13 @@ pub fn decode_frame_header(
             cap,
         });
     }
-    if !handshake && len_usize > INLINE_PAYLOAD_CAP && !flags.contains(FrameFlags::SHM_REF) {
+    let worker_large =
+        flags.contains(FrameFlags::WORKER_LARGE_INLINE) && plane == SocketPlane::Worker;
+    if !handshake
+        && len_usize > INLINE_PAYLOAD_CAP
+        && !flags.contains(FrameFlags::SHM_REF)
+        && !worker_large
+    {
         return Err(ProtoError::InlineCapExceeded {
             len: len_usize,
             cap: INLINE_PAYLOAD_CAP,
@@ -248,6 +308,49 @@ pub fn decode_frame(
             } else {
                 MAX_FRAME_BYTES
             },
+        })?;
+    if raw.len() < total_needed {
+        return Err(ProtoError::TruncatedFrame {
+            needed: total_needed,
+            available: raw.len(),
+        });
+    }
+    let payload = &raw[FRAME_HEADER_LEN..total_needed];
+    if compute_crc32c(payload) != hdr.payload_crc32c {
+        return Err(ProtoError::PayloadChecksumMismatch);
+    }
+    seq.check_and_advance(hdr.seq_id)?;
+    let (envelope, remainder): (RpcEnvelope, &[u8]) =
+        postcard::take_from_bytes(payload).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    if !remainder.is_empty() {
+        return Err(ProtoError::Codec("trailing bytes in rpc envelope".into()));
+    }
+    Ok((hdr, envelope))
+}
+
+/// Validates a 28-byte `SocketPlane::Worker` frame header (`handshake == false`).
+pub fn decode_worker_frame_header(header_bytes: &[u8]) -> Result<FrameHeader, ProtoError> {
+    let hdr = decode_frame_header(header_bytes, false)?;
+    if hdr.plane != SocketPlane::Worker {
+        return Err(ProtoError::PlaneMismatch {
+            expected: SocketPlane::Worker,
+            actual: hdr.plane,
+        });
+    }
+    Ok(hdr)
+}
+
+/// Validates a `SocketPlane::Worker` header, checksum, sequence ID, and decodes the [`RpcEnvelope`].
+pub fn decode_worker_frame(
+    raw: &[u8],
+    seq: &mut StreamSeqTracker,
+) -> Result<(FrameHeader, RpcEnvelope), ProtoError> {
+    let hdr = decode_worker_frame_header(raw)?;
+    let total_needed = FRAME_HEADER_LEN
+        .checked_add(hdr.payload_len as usize)
+        .ok_or(ProtoError::FrameTooLarge {
+            len: hdr.payload_len as usize,
+            cap: MAX_FRAME_BYTES,
         })?;
     if raw.len() < total_needed {
         return Err(ProtoError::TruncatedFrame {
