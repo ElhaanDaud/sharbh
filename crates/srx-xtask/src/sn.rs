@@ -8,9 +8,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const SN_MANIFEST: &str = "crates/srx-sn/Cargo.toml";
+const SN_MANIFEST: &str = "shulni/crates/srx-sn/Cargo.toml";
 const TOOLCHAIN_MANIFEST: &str = ".srx/c11-toolchains.yaml";
-const BENCH_MANIFEST: &str = "crates/srx-sn/bench/llm/tasks.yaml";
+const BENCH_MANIFEST: &str = "shulni/crates/srx-sn/bench/llm/tasks.yaml";
 const MAX_SBC_PROBE_LINES: usize = 300;
 const MIN_BENCH_TASKS: usize = 30;
 const MAX_BENCH_TASKS: usize = 50;
@@ -28,6 +28,7 @@ struct ToolchainPin {
 
 struct ProbeSpec<'a> {
     name: &'a str,
+    submodule: &'a str,
     sn_rel: &'a str,
     c_rel: &'a str,
     standalone_define: &'a str,
@@ -36,32 +37,53 @@ struct ProbeSpec<'a> {
 const PROBE_SPECS: [ProbeSpec<'static>; 3] = [
     ProbeSpec {
         name: "blood",
-        sn_rel: "crates/srx-sn/probes/blood/main.sn",
-        c_rel: "crates/srx-sn/probes/blood/baseline.c",
+        submodule: "shulni",
+        sn_rel: "shulni/crates/srx-sn/probes/blood/main.sn",
+        c_rel: "shulni/crates/srx-sn/probes/blood/baseline.c",
         standalone_define: "-DSRX_BLOOD_STANDALONE",
     },
     ProbeSpec {
         name: "sbc",
-        sn_rel: "crates/srx-sn/probes/sbc/main.sn",
-        c_rel: "crates/srx-sn/probes/sbc/main.c",
+        submodule: "prangri",
+        sn_rel: "prangri/probes/sbc/main.sn",
+        c_rel: "prangri/probes/sbc/main.c",
         standalone_define: "-DSRX_SBC_STANDALONE",
     },
     ProbeSpec {
         name: "rp2350",
-        sn_rel: "crates/srx-sn/probes/rp2350/main.sn",
-        c_rel: "crates/srx-sn/probes/rp2350/spsc_harness.c",
+        submodule: "shulni",
+        sn_rel: "shulni/crates/srx-sn/probes/rp2350/main.sn",
+        c_rel: "shulni/crates/srx-sn/probes/rp2350/spsc_harness.c",
         standalone_define: "-DSRX_RP2350_STANDALONE",
     },
 ];
+
+fn sn_bin_path(repo_root: &Path) -> PathBuf {
+    let bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
+    let target_root = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| repo_root.join("shulni/target"));
+    target_root.join("debug").join(bin_name)
+}
+
+fn require_submodule_file(repo_root: &Path, rel: &str, submodule: &str) -> Result<PathBuf, String> {
+    let path = repo_root.join(rel);
+    if !path.is_file() {
+        return Err(format!(
+            "Missing submodule file '{rel}'. Initialize submodules with `git submodule update --init {submodule}`."
+        ));
+    }
+    Ok(path)
+}
 
 fn print_usage() {
     println!(
         "Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint|parity-proto|parity-sbc|parity-runtime|bootstrap-stage2>"
     );
-    println!("  check             Run cargo check on excluded crates/srx-sn");
+    println!("  check             Run cargo check on excluded shulni/crates/srx-sn");
     println!("  test              Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
     println!(
-        "  deny              Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)"
+        "  deny              Run cargo deny --config deny.toml on shulni/crates/srx-sn (excludes srx-pqc-sys)"
     );
     println!(
         "  probe             Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware"
@@ -158,17 +180,12 @@ fn run_deny(repo_root: &Path) -> Result<(), String> {
 
 fn run_probe(repo_root: &Path) -> Result<(), String> {
     for spec in &PROBE_SPECS {
-        let sn_path = repo_root.join(spec.sn_rel);
-        let c_path = repo_root.join(spec.c_rel);
-        if !sn_path.is_file() {
-            return Err(format!("Missing probe file '{}'.", spec.sn_rel));
-        }
-        if !c_path.is_file() {
-            return Err(format!("Missing probe file '{}'.", spec.c_rel));
-        }
+        let _ = require_submodule_file(repo_root, spec.sn_rel, spec.submodule)?;
+        let _ = require_submodule_file(repo_root, spec.c_rel, spec.submodule)?;
     }
 
-    let sbc_c = fs::read_to_string(repo_root.join("crates/srx-sn/probes/sbc/main.c"))
+    let sbc_c_path = require_submodule_file(repo_root, "prangri/probes/sbc/main.c", "prangri")?;
+    let sbc_c = fs::read_to_string(&sbc_c_path)
         .map_err(|e| format!("Failed reading sbc probe C source: {e}"))?;
     let sbc_lines = sbc_c.lines().count();
     if sbc_lines > MAX_SBC_PROBE_LINES {
@@ -177,9 +194,9 @@ fn run_probe(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
+    let _ = require_submodule_file(repo_root, SN_MANIFEST, "shulni")?;
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
-    let bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(bin_name);
+    let sn_bin = sn_bin_path(repo_root);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -325,11 +342,9 @@ fn run_parity_lint(repo_root: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed reading VERSION: {e}"))?;
     let version = version.trim();
 
+    let _ = require_submodule_file(repo_root, SN_MANIFEST, "shulni")?;
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
-    let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root
-        .join("crates/srx-sn/target/debug")
-        .join(sn_bin_name);
+    let sn_bin = sn_bin_path(repo_root);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -356,9 +371,21 @@ fn run_parity_lint_inner(
     version: &str,
     tmp_root: &Path,
 ) -> Result<(), String> {
-    let rules_sn = repo_root.join("crates/srx-sn/wave1/lint/rules.sn");
-    let tracked_h = repo_root.join("crates/srx-sn/wave1/lint/abi/rules.h");
-    let runtime_c = repo_root.join("crates/srx-sn/wave1/lint/runtime.c");
+    let rules_sn = require_submodule_file(
+        repo_root,
+        "shulni/crates/srx-sn/wave1/lint/rules.sn",
+        "shulni",
+    )?;
+    let tracked_h = require_submodule_file(
+        repo_root,
+        "shulni/crates/srx-sn/wave1/lint/abi/rules.h",
+        "shulni",
+    )?;
+    let runtime_c = require_submodule_file(
+        repo_root,
+        "shulni/crates/srx-sn/wave1/lint/runtime.c",
+        "shulni",
+    )?;
     let out_dir = tmp_root.join("out");
     let abi_dir = tmp_root.join("abi");
 
@@ -386,7 +413,7 @@ fn run_parity_lint_inner(
         .map_err(|e| format!("Failed reading tracked '{}': {e}", tracked_h.display()))?;
     if generated_h != committed_h {
         return Err(
-            "ABI drift (G16): generated rules.h differs from tracked crates/srx-sn/wave1/lint/abi/rules.h."
+            "ABI drift (G16): generated rules.h differs from tracked shulni/crates/srx-sn/wave1/lint/abi/rules.h."
                 .to_owned(),
         );
     }
@@ -545,11 +572,9 @@ fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
         return Ok(());
     }
 
+    let _ = require_submodule_file(repo_root, SN_MANIFEST, "shulni")?;
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
-    let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root
-        .join("crates/srx-sn/target/debug")
-        .join(sn_bin_name);
+    let sn_bin = sn_bin_path(repo_root);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -564,9 +589,21 @@ fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed creating '{}': {e}", tmp_root.display()))?;
 
     let result = (|| -> Result<(), String> {
-        let proto_sn = repo_root.join("crates/srx-sn/wave1/proto/proto.sn");
-        let tracked_h = repo_root.join("crates/srx-sn/wave1/proto/abi/proto.h");
-        let runner_c = repo_root.join("crates/srx-sn/wave1/proto/parity_runner.c");
+        let proto_sn = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave1/proto/proto.sn",
+            "shulni",
+        )?;
+        let tracked_h = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave1/proto/abi/proto.h",
+            "shulni",
+        )?;
+        let runner_c = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave1/proto/parity_runner.c",
+            "shulni",
+        )?;
         let out_dir = tmp_root.join("out");
         let abi_dir = tmp_root.join("abi");
 
@@ -596,7 +633,7 @@ fn run_parity_proto(repo_root: &Path) -> Result<(), String> {
             .map_err(|e| format!("Failed reading tracked '{}': {e}", tracked_h.display()))?;
         if generated_h != committed_h {
             return Err(
-                "ABI drift (G16): generated proto.h differs from tracked crates/srx-sn/wave1/proto/abi/proto.h."
+                "ABI drift (G16): generated proto.h differs from tracked shulni/crates/srx-sn/wave1/proto/abi/proto.h."
                     .to_owned(),
             );
         }
@@ -645,11 +682,9 @@ fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
         return Ok(());
     }
 
+    let _ = require_submodule_file(repo_root, SN_MANIFEST, "shulni")?;
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
-    let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root
-        .join("crates/srx-sn/target/debug")
-        .join(sn_bin_name);
+    let sn_bin = sn_bin_path(repo_root);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -664,9 +699,11 @@ fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed creating '{}': {e}", tmp_root.display()))?;
 
     let result = (|| -> Result<(), String> {
-        let sbc_sn = repo_root.join("crates/srx-sn/wave2/sbc/sbc.sn");
-        let tracked_h = repo_root.join("crates/srx-sn/wave2/sbc/abi/sbc.h");
-        let harness_c = repo_root.join("crates/srx-sn/wave2/sbc/sbc_harness.c");
+        let sbc_sn = require_submodule_file(repo_root, "prangri/wave2/sbc/sbc.sn", "prangri")?;
+        let tracked_h =
+            require_submodule_file(repo_root, "prangri/wave2/sbc/abi/sbc.h", "prangri")?;
+        let harness_c =
+            require_submodule_file(repo_root, "prangri/wave2/sbc/sbc_harness.c", "prangri")?;
         let out_dir = tmp_root.join("out");
         let abi_dir = tmp_root.join("abi");
 
@@ -694,7 +731,7 @@ fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
             .map_err(|e| format!("Failed reading tracked '{}': {e}", tracked_h.display()))?;
         if generated_h != committed_h {
             return Err(
-                "ABI drift (G16): generated sbc.h differs from tracked crates/srx-sn/wave2/sbc/abi/sbc.h."
+                "ABI drift (G16): generated sbc.h differs from tracked prangri/wave2/sbc/abi/sbc.h."
                     .to_owned(),
             );
         }
@@ -759,11 +796,9 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
         return Ok(());
     }
 
+    let _ = require_submodule_file(repo_root, SN_MANIFEST, "shulni")?;
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
-    let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root
-        .join("crates/srx-sn/target/debug")
-        .join(sn_bin_name);
+    let sn_bin = sn_bin_path(repo_root);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -778,9 +813,21 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed creating '{}': {e}", tmp_root.display()))?;
 
     let result = (|| -> Result<(), String> {
-        let rt_sn = repo_root.join("crates/srx-sn/wave3/runtime/runtime.sn");
-        let tracked_h = repo_root.join("crates/srx-sn/wave3/runtime/abi/runtime.h");
-        let harness_c = repo_root.join("crates/srx-sn/wave3/runtime/runtime_harness.c");
+        let rt_sn = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave3/runtime/runtime.sn",
+            "shulni",
+        )?;
+        let tracked_h = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave3/runtime/abi/runtime.h",
+            "shulni",
+        )?;
+        let harness_c = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave3/runtime/runtime_harness.c",
+            "shulni",
+        )?;
         let out_dir = tmp_root.join("out");
         let abi_dir = tmp_root.join("abi");
 
@@ -808,7 +855,7 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
             .map_err(|e| format!("Failed reading tracked '{}': {e}", tracked_h.display()))?;
         if generated_h != committed_h {
             return Err(
-                "ABI drift (G16): generated runtime.h differs from tracked crates/srx-sn/wave3/runtime/abi/runtime.h."
+                "ABI drift (G16): generated runtime.h differs from tracked shulni/crates/srx-sn/wave3/runtime/abi/runtime.h."
                     .to_owned(),
             );
         }
@@ -849,11 +896,9 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
 }
 
 fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
+    let _ = require_submodule_file(repo_root, SN_MANIFEST, "shulni")?;
     run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
-    let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
-    let sn_bin = repo_root
-        .join("crates/srx-sn/target/debug")
-        .join(sn_bin_name);
+    let sn_bin = sn_bin_path(repo_root);
     if !sn_bin.is_file() {
         return Err(format!(
             "Built srx-sn binary not found at '{}'.",
@@ -874,9 +919,21 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
         .map_err(|e| format!("Failed creating '{}': {e}", s2c_dir.display()))?;
 
     let result = (|| -> Result<(), String> {
-        let lexer_sn = repo_root.join("crates/srx-sn/wave4/stage2/lexer.sn");
-        let tracked_h = repo_root.join("crates/srx-sn/wave4/stage2/abi/lexer.h");
-        let driver_c = repo_root.join("crates/srx-sn/wave4/stage2/stage2_driver.c");
+        let lexer_sn = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/lexer.sn",
+            "shulni",
+        )?;
+        let tracked_h = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/abi/lexer.h",
+            "shulni",
+        )?;
+        let driver_c = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/stage2_driver.c",
+            "shulni",
+        )?;
 
         run_cmd(
             Command::new(&sn_bin)
@@ -904,7 +961,7 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             .map_err(|e| format!("Failed reading tracked '{}': {e}", tracked_h.display()))?;
         if generated_h != committed_h {
             return Err(
-                "ABI drift (G16): generated lexer.h differs from tracked crates/srx-sn/wave4/stage2/abi/lexer.h."
+                "ABI drift (G16): generated lexer.h differs from tracked shulni/crates/srx-sn/wave4/stage2/abi/lexer.h."
                     .to_owned(),
             );
         }
@@ -1014,17 +1071,17 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
         }
 
         let corpus = [
-            "crates/srx-sn/probes/blood/main.sn",
-            "crates/srx-sn/probes/sbc/main.sn",
-            "crates/srx-sn/probes/rp2350/main.sn",
-            "crates/srx-sn/wave1/lint/rules.sn",
-            "crates/srx-sn/wave1/proto/proto.sn",
-            "crates/srx-sn/wave2/sbc/sbc.sn",
-            "crates/srx-sn/wave3/runtime/runtime.sn",
-            "crates/srx-sn/wave4/stage2/lexer.sn",
+            ("shulni/crates/srx-sn/probes/blood/main.sn", "shulni"),
+            ("prangri/probes/sbc/main.sn", "prangri"),
+            ("shulni/crates/srx-sn/probes/rp2350/main.sn", "shulni"),
+            ("shulni/crates/srx-sn/wave1/lint/rules.sn", "shulni"),
+            ("shulni/crates/srx-sn/wave1/proto/proto.sn", "shulni"),
+            ("prangri/wave2/sbc/sbc.sn", "prangri"),
+            ("shulni/crates/srx-sn/wave3/runtime/runtime.sn", "shulni"),
+            ("shulni/crates/srx-sn/wave4/stage2/lexer.sn", "shulni"),
         ];
-        for rel in corpus {
-            let full = repo_root.join(rel);
+        for (rel, sub) in corpus {
+            let full = require_submodule_file(repo_root, rel, sub)?;
             let out_b = Command::new(&s2b_bin)
                 .arg("--lex")
                 .arg(&full)
@@ -1077,7 +1134,7 @@ fn run_cmd(cmd: &mut Command, label: &str) -> Result<(), String> {
 }
 
 fn run_bench(repo_root: &Path) -> Result<(), String> {
-    let path = repo_root.join(BENCH_MANIFEST);
+    let path = require_submodule_file(repo_root, BENCH_MANIFEST, "shulni")?;
     let content = fs::read_to_string(&path)
         .map_err(|e| format!("Failed reading '{}': {e}", path.display()))?;
     let task_count = validate_bench_manifest(&content)?;

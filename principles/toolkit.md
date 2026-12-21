@@ -25,7 +25,7 @@ All presentation state, ViewModels, layout semantics, focus stacks, and user int
 
 * **Owned crates (`>= 2`):** `srx-editor`, `srx-icons`, `srx-tui`, `srx-kit`, `srx-ui`, `srx-drive`, `srx-mobile`, and `srx-web`.
 * **Current bindings (non-normative):** Patched `gpui` (`Apache-2.0`, checked-in `scene.h` with `size_of`/`offset_of!` ABI checks removing `cbindgen`) + `srx-grid` on desktop; `ratatui` on TUI; semantic DOM + `Canvas2D` + direct `web-sys` WebGPU `GlyphGrid` on `srx-web` (`<= 2.0 MiB` gzip cap per [design/renderer.md](../design/renderer.md)); pure `extern "C"` shims on `srx-mobile`.
-* **Excluded Track B adapter:** `srx-sbc` (`SRX_GUI_BACKEND=gpui|srx-sbc`) reuses `srx-kit` `StranglerSeam` for `512 MiB` SBC and `RP2350` targets outside the `44`-crate Track A freeze under [ADR-0009](../adr/0009-shulini.md) (`G14` stop-loss trigger).
+* **Excluded Track B adapter:** `srx-sbc` (`prangri/wave2/sbc` in [SharbhDev/prangri](https://github.com/SharbhDev/prangri), `SRX_GUI_BACKEND=gpui|srx-sbc`) reuses `srx-kit` `StranglerSeam` for `512 MiB` SBC and `RP2350` targets outside the `44`-crate Track A freeze under [ADR-0009](../adr/0009-shulini.md) (`G14` stop-loss trigger).
 * **Out-of-scope / owned elsewhere:** Font/SPDX policy lives in `P-01`; global RSS targets live in `P-07`; WCAG/`cvd_safe`/`AccessKit` ergonomics live in `P-14`.
 
 ## 3. Enforcement Gates

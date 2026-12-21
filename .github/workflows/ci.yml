@@ -382,6 +382,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Initialize shulni and prangri submodules
+        run: git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init shulni prangri
+
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -390,7 +393,7 @@ jobs:
       - name: Cache Cargo dependencies and build artifacts
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: crates/srx-sn
+          workspaces: shulni
 
       - name: Check srx-sn
         run: cargo xtask sn check
@@ -420,10 +423,10 @@ jobs:
         run: cargo xtask sn bootstrap-stage2
 
       - name: Test srx-sn release gates (V-SN-03 10k LOC <= 100 ms)
-        run: cargo test --release --manifest-path crates/srx-sn/Cargo.toml
+        run: cargo test --release --manifest-path shulni/crates/srx-sn/Cargo.toml
 
       - name: Clippy srx-sn
-        run: cargo clippy --manifest-path crates/srx-sn/Cargo.toml --all-targets -- -D warnings
+        run: cargo clippy --manifest-path shulni/crates/srx-sn/Cargo.toml --all-targets -- -D warnings
 
       - name: Check srx-sn against root deny.toml
         if: matrix.os == 'ubuntu-latest'
@@ -432,7 +435,7 @@ jobs:
           command: check
           arguments: --config deny.toml
           command-arguments: ""
-          manifest-path: crates/srx-sn/Cargo.toml
+          manifest-path: shulni/crates/srx-sn/Cargo.toml
 
   flutter-web-and-analyze:
     name: flutter-web-and-analyze

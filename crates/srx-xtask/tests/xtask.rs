@@ -569,9 +569,9 @@ fn version_check_catches_workspace_and_lockfile_drift() {
         dir.join("app/pubspec.yaml"),
         "name: srx_app\nversion: 0.6.0\n",
     );
-    let _ = fs::create_dir_all(dir.join("crates/srx-sn/wave1/lint"));
+    let _ = fs::create_dir_all(dir.join("shulni/crates/srx-sn/wave1/lint"));
     let _ = fs::write(
-        dir.join("crates/srx-sn/wave1/lint/runtime.c"),
+        dir.join("shulni/crates/srx-sn/wave1/lint/runtime.c"),
         "#ifndef SRX_LINT_VERSION\n#define SRX_LINT_VERSION \"0.7.0\"\n#endif\n",
     );
 

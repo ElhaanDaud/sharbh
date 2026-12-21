@@ -520,10 +520,10 @@ fn cmd_version_sync(repo_root: &Path, args: &[String]) -> Result<(), String> {
             println!("  - app/pubspec.yaml");
         }
         if repo_root
-            .join("crates/srx-sn/wave1/lint/runtime.c")
+            .join("shulni/crates/srx-sn/wave1/lint/runtime.c")
             .is_file()
         {
-            println!("  - crates/srx-sn/wave1/lint/runtime.c (SRX_LINT_VERSION)");
+            println!("  - shulni/crates/srx-sn/wave1/lint/runtime.c (SRX_LINT_VERSION)");
         }
         println!("  - Cargo.lock files via `cargo metadata`");
         println!("  - Governed docs via `srx-docgen sync`");
@@ -696,17 +696,18 @@ pub fn check_version_consistency(repo_root: &Path) -> Result<Vec<String>, String
         }
     }
 
-    let sn_lint_c = repo_root.join("crates/srx-sn/wave1/lint/runtime.c");
+    let sn_lint_c = repo_root.join("shulni/crates/srx-sn/wave1/lint/runtime.c");
     if sn_lint_c.is_file() {
         let text = fs::read_to_string(&sn_lint_c)
-            .map_err(|e| format!("Cannot read crates/srx-sn/wave1/lint/runtime.c: {e}"))?;
+            .map_err(|e| format!("Cannot read shulni/crates/srx-sn/wave1/lint/runtime.c: {e}"))?;
         match parse_c_version_macro(&text, "SRX_LINT_VERSION") {
             Some(found) if found == expected => {}
             Some(found) => errors.push(format!(
-                "crates/srx-sn/wave1/lint/runtime.c SRX_LINT_VERSION '{found}' does not match VERSION '{expected}'."
+                "shulni/crates/srx-sn/wave1/lint/runtime.c SRX_LINT_VERSION '{found}' does not match VERSION '{expected}'."
             )),
             None => errors.push(
-                "crates/srx-sn/wave1/lint/runtime.c missing #define SRX_LINT_VERSION.".to_owned(),
+                "shulni/crates/srx-sn/wave1/lint/runtime.c missing #define SRX_LINT_VERSION."
+                    .to_owned(),
             ),
         }
     }
@@ -732,14 +733,15 @@ fn sync_extra_version_files(repo_root: &Path, version: &str) -> Result<(), Strin
         }
     }
 
-    let sn_lint_c = repo_root.join("crates/srx-sn/wave1/lint/runtime.c");
+    let sn_lint_c = repo_root.join("shulni/crates/srx-sn/wave1/lint/runtime.c");
     if sn_lint_c.is_file() {
         let old = fs::read_to_string(&sn_lint_c)
-            .map_err(|e| format!("Cannot read crates/srx-sn/wave1/lint/runtime.c: {e}"))?;
+            .map_err(|e| format!("Cannot read shulni/crates/srx-sn/wave1/lint/runtime.c: {e}"))?;
         let new = update_c_version_macro(&old, "SRX_LINT_VERSION", version)?;
         if new != old {
-            fs::write(&sn_lint_c, new)
-                .map_err(|e| format!("Cannot write crates/srx-sn/wave1/lint/runtime.c: {e}"))?;
+            fs::write(&sn_lint_c, new).map_err(|e| {
+                format!("Cannot write shulni/crates/srx-sn/wave1/lint/runtime.c: {e}")
+            })?;
         }
     }
     Ok(())
@@ -2009,10 +2011,10 @@ fn cmd_prepare(repo_root: &Path, args: &[String]) -> Result<(), String> {
             println!("  - app/pubspec.yaml");
         }
         if repo_root
-            .join("crates/srx-sn/wave1/lint/runtime.c")
+            .join("shulni/crates/srx-sn/wave1/lint/runtime.c")
             .is_file()
         {
-            println!("  - crates/srx-sn/wave1/lint/runtime.c (SRX_LINT_VERSION)");
+            println!("  - shulni/crates/srx-sn/wave1/lint/runtime.c (SRX_LINT_VERSION)");
         }
         if repo_root.join("CHANGELOG.md").is_file() {
             println!("  - CHANGELOG.md (heading: ## [{target_str}] - {release_date})");

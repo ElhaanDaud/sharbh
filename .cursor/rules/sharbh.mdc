@@ -15,7 +15,7 @@ alwaysApply: true
 * **ASD-STE100 IP boundary:** Do not copy, commit, or redistribute copyrighted ASD-STE100 Issue 9 specification text or official ASD dictionary files.
 * **Latest technology baseline:** Use stable Rust (`Edition 2024`, Cargo resolver `3`, `1.100.x`, rolling MSRV `1.92.0+`). Support `WASI 0.3`, `MCP Apps`, `ACP v2`, `Git 3.0`, `HTTP/3`, and `WebTransport`.
 * **Pure-Rust automation and packaging:** Write all Sharbh runtime code, build automation, packaging, and benchmark fixtures in pure Rust (`crates/srx-xtask`, invoked with `cargo xtask`). Do not add `.sh`, `.bash`, or `.ps1` scripts under `scripts/` or `benches/`. Keep `.githooks/*` as minimal POSIX trampolines that call `cargo xtask hook`.
-* **Track B compiler exception (ADR-0009):** Keep Track A pure Rust with zero Track B build or runtime dependency. Excluded Track B package `crates/srx-sn` may emit strict ISO C11 (`-std=c11 -pedantic-errors -Werror`) under `adr/0009-shulini.md`.
+* **Track B compiler exception (ADR-0009):** Keep Track A pure Rust with zero Track B build or runtime dependency. Excluded Track B submodule `./shulni` (`shulni/crates/srx-sn`) may emit strict ISO C11 (`-std=c11 -pedantic-errors -Werror`) under `adr/0009-shulini.md`. GUI toolkit artifacts (`prangri/probes/sbc`, `prangri/wave2/sbc`) live in submodule `./prangri`.
 * **Principle of sensible defaults:** Ship zero-config, fail-closed, progressive-disclosure defaults across all six surfaces. Never let untrusted repository configs weaken security.
 
 ## 2. Canonical Verdict and Architecture Boundary
