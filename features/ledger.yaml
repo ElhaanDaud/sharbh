@@ -34,8 +34,8 @@ sources:
     upstream_repo: graykode/abtop
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.5.5
+    last_polled_at: 2026-12-21
   - slug: accesskit
     name: AccessKit (AccessKit/accesskit)
     track: "Section 12. Desktop UI, Rendering & Accessibility Foundations"
@@ -118,8 +118,8 @@ sources:
     upstream_repo: bottomless/agent-duel
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.4.0-beta.33
+    last_polled_at: 2026-12-21
   - slug: agent-guardrails
     name: Agent Pre-Execution Guardrails
     track: "Section 6. Security, Vulnerability and Code-Review Agentic Harnesses"
@@ -130,8 +130,8 @@ sources:
     upstream_repo: kenryu42/cc-safety-net
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v2.10.2
+    last_polled_at: 2026-12-21
   - slug: agent-skills
     name: Agent Skills (SKILL.md)
     track: "Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses"
@@ -166,8 +166,8 @@ sources:
     upstream_repo: coder/agentapi
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.12.2
+    last_polled_at: 2026-12-21
   - slug: agentastic
     name: Agentastic
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -202,8 +202,8 @@ sources:
     upstream_repo: OpenAutoCoder/Agentless
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v1.5.0
+    last_polled_at: 2026-12-21
   - slug: agents-md
     name: AGENTS.md (agentsmd/agents.md)
     track: "Section 7. Spec-Driven Planning, Memory & Instruction Conventions"
@@ -238,8 +238,8 @@ sources:
     upstream_repo: opencoworkai/open-codesign
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.4.0
+    last_polled_at: 2026-12-21
   - slug: aider
     name: Aider (Aider-AI/aider)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -262,8 +262,8 @@ sources:
     upstream_repo: magiksoft/aider-desk
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.97.0
+    last_polled_at: 2026-12-21
   - slug: aikido-security
     name: Aikido Security
     track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
@@ -322,8 +322,8 @@ sources:
     upstream_repo: AntigmaLabs/ante
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.4.11
+    last_polled_at: 2026-12-21
   - slug: apple-containerization
     name: Apple Containerization
     track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
@@ -346,8 +346,8 @@ sources:
     upstream_repo: coleam00/Archon
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.20.2
+    last_polled_at: 2026-12-21
   - slug: argo-workflows-tekton
     name: Argo Workflows / Tekton
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -406,8 +406,8 @@ sources:
     upstream_repo: vale-cli/vale
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v3.32.0
+    last_polled_at: 2026-12-21
   - slug: ast-grep-core
     name: ast-grep-core
     track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
@@ -454,8 +454,8 @@ sources:
     upstream_repo: athasdev/athas
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.21.3
+    last_polled_at: 2026-12-21
   - slug: atlantis
     name: Team Atlanta Atlantis (DARPA AIxCC)
     track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
@@ -526,8 +526,8 @@ sources:
     upstream_repo: awslabs/cli-agent-orchestrator
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v2.6.0
+    last_polled_at: 2026-12-21
   - slug: axolotl
     name: Axolotl (axolotl-ai-cloud/axolotl)
     track: "Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)"
@@ -598,8 +598,8 @@ sources:
     upstream_repo: block/berd
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.6.5
+    last_polled_at: 2026-12-21
   - slug: bernstein
     name: Bernstein
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -610,8 +610,8 @@ sources:
     upstream_repo: sipyourdrink-ltd/bernstein
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v4.1.2
+    last_polled_at: 2026-12-21
   - slug: bevy-brp
     name: Bevy BRP / bevy_brp_mcp
     track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
@@ -838,8 +838,8 @@ sources:
     upstream_repo: 0-ai-ug/cate
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v2.2.0-beta.6
+    last_polled_at: 2026-12-21
   - slug: cargo-nextest
     name: cargo-nextest
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -898,8 +898,8 @@ sources:
     upstream_repo: paradigmxyz/centaur
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: centaur-0.1.249
+    last_polled_at: 2026-12-21
   - slug: checkov
     name: Checkov
     track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
@@ -958,8 +958,8 @@ sources:
     upstream_repo: dooly6276/claude-bulkhead
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.5.4
+    last_polled_at: 2026-12-21
   - slug: claude-code
     name: Claude Code (Anthropic)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -1066,8 +1066,8 @@ sources:
     upstream_repo: ultraworkers/claw-code
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.1.206
+    last_polled_at: 2026-12-21
   - slug: cline
     name: Cline
     track: Section 3. Code Editors & Full IDEs
@@ -1162,8 +1162,8 @@ sources:
     upstream_repo: CodebuffAI/freebuff
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v1.0.420-beta.185
+    last_polled_at: 2026-12-21
   - slug: codemachine
     name: CodeMachine CLI
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -1174,8 +1174,8 @@ sources:
     upstream_repo: moazbuilds/CodeMachine-CLI
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.8.0
+    last_polled_at: 2026-12-21
   - slug: codenomad
     name: CodeNomad
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -1186,8 +1186,8 @@ sources:
     upstream_repo: NeuralNomadsAI/CodeNomad
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v2.0.4-dev-20261221-120203-6592b2c3
+    last_polled_at: 2026-12-21
   - slug: codeql
     name: CodeQL
     track: "Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)"
@@ -1234,8 +1234,8 @@ sources:
     upstream_repo: codewhale-hq/Codewhale
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.10.5
+    last_polled_at: 2026-12-21
   - slug: codex-cli
     name: Codex CLI (openai/codex)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -1462,8 +1462,8 @@ sources:
     upstream_repo: tomasz-tomczyk/crit
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.25.1
+    last_polled_at: 2026-12-21
   - slug: cross-lang-agent-sdks
     name: Cross-Language Agent SDKs
     track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
@@ -1474,8 +1474,8 @@ sources:
     upstream_repo: openai/openai-agents-python
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.28.0
+    last_polled_at: 2026-12-21
   - slug: crush
     name: Crush (charmbracelet/crush)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -1642,8 +1642,8 @@ sources:
     upstream_repo: vshulcz/deja-vu
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: nightly
+    last_polled_at: 2026-12-21
   - slug: dependabot
     name: Dependabot
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -1787,7 +1787,7 @@ sources:
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
-    last_polled_at: null
+    last_polled_at: 2026-12-21
   - slug: duckdb
     name: DuckDB
     track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
@@ -1846,8 +1846,8 @@ sources:
     upstream_repo: generalaction/emdash
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v1.2.22-canary.115
+    last_polled_at: 2026-12-21
   - slug: endor-labs
     name: Endor Labs
     track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
@@ -1882,8 +1882,8 @@ sources:
     upstream_repo: just-every/code
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.6.196
+    last_polled_at: 2026-12-21
   - slug: exo
     name: Exo
     track: "Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)"
@@ -2050,8 +2050,8 @@ sources:
     upstream_repo: orkas-ai/orkas
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v2026.12.11
+    last_polled_at: 2026-12-21
   - slug: fletch
     name: Fletch
     track: Section 3. Code Editors & Full IDEs
@@ -2062,8 +2062,8 @@ sources:
     upstream_repo: fwdai/fletch
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.8.35
+    last_polled_at: 2026-12-21
   - slug: foremerge
     name: Foremerge
     track: "Section 16. Collaboration, Native VCS/Git 3.0, Indexing, Protocols & CNCF/Kubernetes"
@@ -2074,8 +2074,8 @@ sources:
     upstream_repo: naw103/foremerge
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v1.0.0
+    last_polled_at: 2026-12-21
   - slug: forgecode
     name: ForgeCode (tailcallhq/forgecode)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -2110,8 +2110,8 @@ sources:
     upstream_repo: microsoft/FreeHand
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.1.6
+    last_polled_at: 2026-12-21
   - slug: gas-town-beads
     name: Gas Town and Beads (gastownhall/gastown)
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -2158,8 +2158,8 @@ sources:
     upstream_repo: gsd-build/get-shit-done
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v1.43.0-rc2
+    last_polled_at: 2026-12-21
   - slug: gh-aw
     name: GitHub Agentic Workflows (gh-aw)
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -2182,8 +2182,8 @@ sources:
     upstream_repo: maddada/Ghostex
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v13.10.1
+    last_polled_at: 2026-12-21
   - slug: ghostty
     name: Ghostty (libghostty-vt)
     track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
@@ -2242,8 +2242,8 @@ sources:
     upstream_repo: open-gitagent/gitagent
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v3.0.0
+    last_polled_at: 2026-12-21
   - slug: gitbutler
     name: GitButler
     track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
@@ -2254,8 +2254,8 @@ sources:
     upstream_repo: gitbutlerapp/gitbutler
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: release/0.23.7
+    last_polled_at: 2026-12-21
   - slug: github-agent-hq
     name: GitHub Agent HQ / Copilot Mission Control
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -2422,8 +2422,8 @@ sources:
     upstream_repo: sheprd-labs/sheprd
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v20261221.366
+    last_polled_at: 2026-12-21
   - slug: graphite
     name: Graphite
     track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
@@ -2458,8 +2458,8 @@ sources:
     upstream_repo: GreyhavenHQ/greywall
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.3.7
+    last_polled_at: 2026-12-21
   - slug: grok-build
     name: Grok Build (xAI)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -2471,7 +2471,7 @@ sources:
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
-    last_polled_at: null
+    last_polled_at: 2026-12-21
   - slug: hadron
     name: Hadron
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -2482,8 +2482,8 @@ sources:
     upstream_repo: s0lda/hadron
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.34.17
+    last_polled_at: 2026-12-21
   - slug: happy
     name: Happy / Happier
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -2494,8 +2494,8 @@ sources:
     upstream_repo: slopus/happy
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: cli-1.2.8
+    last_polled_at: 2026-12-21
   - slug: harbor-terminal-bench
     name: Harbor & Terminal-Bench
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -2554,8 +2554,8 @@ sources:
     upstream_repo: herdrdev/herdr
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: preview-2026-12-05-47171967debc
+    last_polled_at: 2026-12-21
   - slug: hermes-agent
     name: Hermes Agent (NousResearch/hermes-agent)
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -2566,8 +2566,8 @@ sources:
     upstream_repo: NousResearch/hermes-agent
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: canary.20261221T065238Z-v1.0.8
+    last_polled_at: 2026-12-21
   - slug: hex
     name: Hex
     track: "Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)"
@@ -2602,8 +2602,8 @@ sources:
     upstream_repo: pbakaus/impeccable
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: skill-v4.13.20
+    last_polled_at: 2026-12-21
   - slug: inspect-ai
     name: Inspect AI (UK AISI)
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
@@ -2674,8 +2674,8 @@ sources:
     upstream_repo: 1jehuang/jcode
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v1.11.7
+    last_polled_at: 2026-12-21
   - slug: jetbrains-air
     name: JetBrains Air
     track: Section 3. Code Editors & Full IDEs
@@ -2758,8 +2758,8 @@ sources:
     upstream_repo: tw93/Kaku
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: V0.33.0
+    last_polled_at: 2026-12-21
   - slug: kalosm
     name: Kalosm (floneum/kalosm)
     track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
@@ -2867,7 +2867,7 @@ sources:
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
-    last_polled_at: null
+    last_polled_at: 2026-12-21
   - slug: kodo
     name: Kodo (ikamensh/kodo)
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -2950,8 +2950,8 @@ sources:
     upstream_repo: langchain-ai/langgraph
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: 1.3.5
+    last_polled_at: 2026-12-21
   - slug: lapce-floem
     name: Lapce & Floem
     track: Section 3. Code Editors & Full IDEs
@@ -2998,8 +2998,8 @@ sources:
     upstream_repo: yvgude/lean-ctx
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v3.12.25
+    last_polled_at: 2026-12-21
   - slug: letta
     name: Letta (fka MemGPT)
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -3178,8 +3178,8 @@ sources:
     upstream_repo: AMAP-ML/LongHorizon-Harness
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.1.8
+    last_polled_at: 2026-12-21
   - slug: loro-automerge-yrs
     name: "Loro, Automerge, and Yrs (loro-dev/loro)"
     track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
@@ -3238,8 +3238,8 @@ sources:
     upstream_repo: mnfst/llm-gateway
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: manifest@6.34.1
+    last_polled_at: 2026-12-21
   - slug: mcp
     name: Model Context Protocol (MCP)
     track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
@@ -3274,8 +3274,8 @@ sources:
     upstream_repo: Mergifyio/mergify
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: 5.0.0
+    last_polled_at: 2026-12-21
   - slug: meta-infer
     name: Meta Infer
     track: "Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)"
@@ -3322,8 +3322,8 @@ sources:
     upstream_repo: XiaomiMiMo/MiMo-Code
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.1.18
+    last_polled_at: 2026-12-21
   - slug: mini-swe-agent
     name: SWE-agent / mini-swe-agent
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -3334,8 +3334,8 @@ sources:
     upstream_repo: SWE-agent/mini-swe-agent
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v3.1.0
+    last_polled_at: 2026-12-21
   - slug: miri
     name: Miri
     track: "Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)"
@@ -3406,8 +3406,8 @@ sources:
     upstream_repo: moltis-org/moltis
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: "20261023.01"
+    last_polled_at: 2026-12-21
   - slug: moonbit
     name: MoonBit
     track: Section 8D. AI-Specific & LLM-Native Programming Languages
@@ -3454,8 +3454,8 @@ sources:
     upstream_repo: multica-ai/multica
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.17.1
+    last_polled_at: 2026-12-21
   - slug: myagents
     name: MyAgents (hAcKlyc/MyAgents)
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -3466,8 +3466,8 @@ sources:
     upstream_repo: hAcKlyc/MyAgents
     poll_tier: tier2-supersede
     last_checked_ref: null
-    last_release_tag: null
-    last_polled_at: null
+    last_release_tag: v0.6.3
+    last_polled_at: 2026-12-21
   - slug: nanoclaw
     name: NanoClaw (nanocoai/nanoclaw)
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -3802,8 +3802,8 @@ sources:
     upstream_repo: anomalyco/opencode
     poll_tier: tier1-submodule
     last_checked_ref: 72d4a096ce9048c9bd889c53f9aa622f7b00b471
-    last_release_tag: v2.6.5
-    last_polled_at: 2026-12-20
+    last_release_tag: v2.6.6
+    last_polled_at: 2026-12-21
   - slug: opencode-ai
     name: opencode-ai (packages/ai-rs/)
     track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
@@ -4078,8 +4078,8 @@ sources:
     upstream_repo: stablyai/orca
     poll_tier: tier1-submodule
     last_checked_ref: a22fe47f032dac0805e8692d4a2bff36927ca6fb
-    last_release_tag: v1.4.315
-    last_polled_at: 2026-12-20
+    last_release_tag: v1.4.316
+    last_polled_at: 2026-12-21
   - slug: orcareplay
     name: OrcaReplay
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
@@ -4594,8 +4594,8 @@ sources:
     upstream_repo: rokartur/rscode
     poll_tier: tier1-submodule
     last_checked_ref: e34b3d0c3cbf8bece6bea11bd3ea606fe1cd7566
-    last_release_tag: v1.151.0.4
-    last_polled_at: 2026-12-20
+    last_release_tag: v1.151.0.5
+    last_polled_at: 2026-12-21
   - slug: rtk
     name: RTK — Rust Token Killer (rtk-ai/rtk)
     track: "Track 7 — Agent Skills, Spec-Driven Methodologies, and Planning Harnesses"
@@ -6689,6 +6689,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: bc9f7b8b515ff354
+  - id: FEAT-ABTOP-021
+    kind: feature
+    source_slug: abtop
+    source_name: abtop
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release v0.5.5: v0.5.5"
+    summary: Upstream release v0.5.5 on graykode/abtop.
+    origin: upstream-release
+    origin_ref: https://github.com/graykode/abtop/releases/tag/v0.5.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a0b5f30de402f54e
   - id: FEAT-ACCESSKIT-001
     kind: feature
     source_slug: accesskit
@@ -9609,6 +9629,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 9a5a1e2cd2900ca4
+  - id: FEAT-AGENT-DUEL-018
+    kind: feature
+    source_slug: agent-duel
+    source_name: Agent Duel
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.4.0-beta.33] fix(arena): leave the time the machine slept out of a running contesta..."
+    summary: "fix(arena): leave the time the machine slept out of a running contestant's clock by @MarwanMaher0 in https://github.com/bottomless/agent-duel/pull/448"
+    origin: upstream-release
+    origin_ref: https://github.com/bottomless/agent-duel/releases/tag/v0.4.0-beta.33
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 85a50c22cc72e5c6
+  - id: FEAT-AGENT-DUEL-019
+    kind: feature
+    source_slug: agent-duel
+    source_name: Agent Duel
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v0.4.0-beta.33] fix(arena): remove the empty worktree folder of a retired chat by @Mar..."
+    summary: "fix(arena): remove the empty worktree folder of a retired chat by @MarwanMaher0 in https://github.com/bottomless/agent-duel/pull/455"
+    origin: upstream-release
+    origin_ref: https://github.com/bottomless/agent-duel/releases/tag/v0.4.0-beta.33
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ace641803a49a786
+  - id: FEAT-AGENT-DUEL-020
+    kind: feature
+    source_slug: agent-duel
+    source_name: Agent Duel
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.4.0-beta.33] Retry the original contestant route when data policy excludes every fa..."
+    summary: Retry the original contestant route when data policy excludes every fallback by @vikas-bottomless in https://github.com/bottomless/agent-duel/pull/465
+    origin: upstream-release
+    origin_ref: https://github.com/bottomless/agent-duel/releases/tag/v0.4.0-beta.33
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d9062017f9a2f84
+  - id: FEAT-AGENT-DUEL-021
+    kind: feature
+    source_slug: agent-duel
+    source_name: Agent Duel
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.4.0-beta.33] Resume active contestants after terms acceptance by @vikas-bottomless ..."
+    summary: Resume active contestants after terms acceptance by @vikas-bottomless in https://github.com/bottomless/agent-duel/pull/466
+    origin: upstream-release
+    origin_ref: https://github.com/bottomless/agent-duel/releases/tag/v0.4.0-beta.33
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7135a527957e51b3
+  - id: FEAT-AGENT-DUEL-022
+    kind: feature
+    source_slug: agent-duel
+    source_name: Agent Duel
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.4.0-beta.33] fix(arena): give the summary both agents' code, not their git activity..."
+    summary: "fix(arena): give the summary both agents' code, not their git activity by @Qcumbeer in https://github.com/bottomless/agent-duel/pull/478"
+    origin: upstream-release
+    origin_ref: https://github.com/bottomless/agent-duel/releases/tag/v0.4.0-beta.33
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb421e1c497d40eb
   - id: FEAT-AGENT-GUARDRAILS-001
     kind: feature
     source_slug: agent-guardrails
@@ -9829,6 +9949,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 152d80d0b3d32af9
+  - id: FEAT-AGENT-GUARDRAILS-012
+    kind: feature
+    source_slug: agent-guardrails
+    source_name: Agent Pre-Execution Guardrails
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v2.10.2] Fixed secret protection so that the file operands of git -C <dir> ... resolve..."
+    summary: Fixed secret protection so that the file operands of git -C <dir> ... resolve in the directory git runs in instead of the shell working directory. An exact secret_protection.all...
+    origin: upstream-release
+    origin_ref: https://github.com/kenryu42/cc-safety-net/releases/tag/v2.10.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 60cabfe4917baaaa
+  - id: FEAT-AGENT-GUARDRAILS-013
+    kind: feature
+    source_slug: agent-guardrails
+    source_name: Agent Pre-Execution Guardrails
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v2.10.2] Fixed the strict safety level so that a PowerShell statement that only produc..."
+    summary: Fixed the strict safety level so that a PowerShell statement that only produces a value is no longer denied as a dynamic command name. Filters and value expressions such as Get-...
+    origin: upstream-release
+    origin_ref: https://github.com/kenryu42/cc-safety-net/releases/tag/v2.10.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 92986b996c956676
   - id: FEAT-AGENT-SKILLS-001
     kind: feature
     source_slug: agent-skills
@@ -10949,6 +11109,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a96a26b624cd71d2
+  - id: FEAT-AGENTAPI-021
+    kind: feature
+    source_slug: agentapi
+    source_name: AgentAPI
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.12.2] feat: handle partial/malformed tool call detection for claude-code by @35C4n0..."
+    summary: "feat: handle partial/malformed tool call detection for claude-code by @35C4n0r in https://github.com/coder/agentapi/pull/184"
+    origin: upstream-release
+    origin_ref: https://github.com/coder/agentapi/releases/tag/v0.12.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3eb47d8c0716cf62
+  - id: FEAT-AGENTAPI-022
+    kind: feature
+    source_slug: agentapi
+    source_name: AgentAPI
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.12.2] fix: exorcise goroutine-leaking util.After from the codebase by @johnstcn in ..."
+    summary: "fix: exorcise goroutine-leaking util.After from the codebase by @johnstcn in https://github.com/coder/agentapi/pull/211"
+    origin: upstream-release
+    origin_ref: https://github.com/coder/agentapi/releases/tag/v0.12.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a3097a0af037a855
+  - id: FEAT-AGENTAPI-023
+    kind: feature
+    source_slug: agentapi
+    source_name: AgentAPI
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.12.2] fix(screentracker): make writeStabilize Phase 1 non-fatal when agents don't e..."
+    summary: "fix(screentracker): make writeStabilize Phase 1 non-fatal when agents don't echo input by @johnstcn in https://github.com/coder/agentapi/pull/208"
+    origin: upstream-release
+    origin_ref: https://github.com/coder/agentapi/releases/tag/v0.12.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 24a9188df9afb0b3
+  - id: FEAT-AGENTAPI-024
+    kind: feature
+    source_slug: agentapi
+    source_name: AgentAPI
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.12.2] fix(httpapi): drop x\\b workaround for fixed Claude Code 0.2.70 paste-echo bug..."
+    summary: "fix(httpapi): drop x\\b workaround for fixed Claude Code 0.2.70 paste-echo bug by @mzihlmann in https://github.com/coder/agentapi/pull/224"
+    origin: upstream-release
+    origin_ref: https://github.com/coder/agentapi/releases/tag/v0.12.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e10a56e24aa1eaa2
+  - id: FEAT-AGENTAPI-025
+    kind: feature
+    source_slug: agentapi
+    source_name: AgentAPI
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.12.2] chore: update version to 0.12.2 by @35C4n0r in https://github.com/coder/agent..."
+    summary: "chore: update version to 0.12.2 by @35C4n0r in https://github.com/coder/agentapi/pull/226"
+    origin: upstream-release
+    origin_ref: https://github.com/coder/agentapi/releases/tag/v0.12.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 73dcdfb7ef38400f
   - id: FEAT-AGENTASTIC-001
     kind: feature
     source_slug: agentastic
@@ -11689,6 +11949,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 01e11ca6275e0580
+  - id: FEAT-AGENTLESS-008
+    kind: feature
+    source_slug: agentless
+    source_name: Agentless
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Release v1.5.0: Agentless v1.5.0"
+    summary: Upstream release v1.5.0 on OpenAutoCoder/Agentless.
+    origin: upstream-release
+    origin_ref: https://github.com/OpenAutoCoder/Agentless/releases/tag/v1.5.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e4c520f734b33dc
   - id: FEAT-AGENTS-MD-001
     kind: feature
     source_slug: agents-md
@@ -12549,6 +12829,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: b0c4916aef86ce67
+  - id: FEAT-AI-DESIGN-TOOLS-005
+    kind: feature
+    source_slug: ai-design-tools
+    source_name: "AI Design Tools, Token Extractors, and Motion Skills"
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.4.0] feat(desktop): add element-level style, structure, map, HUD and hot-swap editing"
+    summary: "feat(desktop): add element-level style, structure, map, HUD and hot-swap editing"
+    origin: upstream-release
+    origin_ref: https://github.com/OpenCoworkAI/open-codesign/releases/tag/v0.4.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2df7403e73e933d9
+  - id: FEAT-AI-DESIGN-TOOLS-006
+    kind: feature
+    source_slug: ai-design-tools
+    source_name: "AI Design Tools, Token Extractors, and Motion Skills"
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.4.0] feat(desktop): unify source edit and tweaks into a fixed inspector rail"
+    summary: "feat(desktop): unify source edit and tweaks into a fixed inspector rail"
+    origin: upstream-release
+    origin_ref: https://github.com/OpenCoworkAI/open-codesign/releases/tag/v0.4.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc760ab2f425c1fe
+  - id: FEAT-AI-DESIGN-TOOLS-007
+    kind: feature
+    source_slug: ai-design-tools
+    source_name: "AI Design Tools, Token Extractors, and Motion Skills"
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.4.0] feat(settings): test the saved image generation configuration"
+    summary: "feat(settings): test the saved image generation configuration"
+    origin: upstream-release
+    origin_ref: https://github.com/OpenCoworkAI/open-codesign/releases/tag/v0.4.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 57c0ab63c84a0994
+  - id: FEAT-AI-DESIGN-TOOLS-008
+    kind: feature
+    source_slug: ai-design-tools
+    source_name: "AI Design Tools, Token Extractors, and Motion Skills"
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.4.0] feat(providers): support per-provider thinking level vocabularies"
+    summary: "feat(providers): support per-provider thinking level vocabularies"
+    origin: upstream-release
+    origin_ref: https://github.com/OpenCoworkAI/open-codesign/releases/tag/v0.4.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f5f3257385a3520f
+  - id: FEAT-AI-DESIGN-TOOLS-009
+    kind: feature
+    source_slug: ai-design-tools
+    source_name: "AI Design Tools, Token Extractors, and Motion Skills"
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.4.0] feat(providers): add LLMTR as a built-in provider"
+    summary: "feat(providers): add LLMTR as a built-in provider"
+    origin: upstream-release
+    origin_ref: https://github.com/OpenCoworkAI/open-codesign/releases/tag/v0.4.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 01b988223b492561
   - id: FEAT-AIDER-001
     kind: feature
     source_slug: aider
@@ -13349,6 +13729,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a4acc87b867b7e4a
+  - id: FEAT-AIDER-DESK-013
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.97.0] Git & Workspace"
+    summary: Git & Workspace
+    origin: upstream-release
+    origin_ref: https://github.com/magiksoft/aider-desk/releases/tag/v0.97.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da22104c40c3ed4d
+  - id: FEAT-AIDER-DESK-014
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.97.0] Added an ignore action on the .aider-desk folder in Updated Files that append..."
+    summary: Added an ignore action on the .aider-desk folder in Updated Files that appends .aider-desk/ to .gitignore and automatically refreshes the file list.
+    origin: upstream-release
+    origin_ref: https://github.com/magiksoft/aider-desk/releases/tag/v0.97.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 892da74398c53e65
+  - id: FEAT-AIDER-DESK-015
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.97.0] Added a stage (+) button on folders in Updated Files to stage all untracked f..."
+    summary: Added a stage (+) button on folders in Updated Files to stage all untracked files in a folder with a single click.
+    origin: upstream-release
+    origin_ref: https://github.com/magiksoft/aider-desk/releases/tag/v0.97.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1680137a2315eaf3
+  - id: FEAT-AIDER-DESK-016
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.97.0] Moved input history to .aider-desk/input.history so it is automatically cover..."
+    summary: "Moved input history to .aider-desk/input.history so it is automatically covered by .gitignore even in Agent mode, with automatic legacy file migration and --input-history-file o..."
+    origin: upstream-release
+    origin_ref: https://github.com/magiksoft/aider-desk/releases/tag/v0.97.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7ed8aa6210077ed5
+  - id: FEAT-AIDER-DESK-017
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v0.97.0] Agent System"
+    summary: Agent System
+    origin: upstream-release
+    origin_ref: https://github.com/magiksoft/aider-desk/releases/tag/v0.97.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 826dfe1a3a66623a
   - id: FEAT-AIKIDO-SECURITY-001
     kind: feature
     source_slug: aikido-security
@@ -15169,6 +15649,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7ffb6c3769ad3794
+  - id: FEAT-ANTE-018
+    kind: feature
+    source_slug: ante
+    source_name: Ante
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.4.11] The built-in grep supports -m / --max-count, and the built-in find supports -..."
+    summary: "The built-in grep supports -m / --max-count, and the built-in find supports -newer and -newermt"
+    origin: upstream-release
+    origin_ref: https://github.com/AntigmaLabs/ante/releases/tag/v0.4.11
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9077e26545c6f0eb
+  - id: FEAT-ANTE-019
+    kind: feature
+    source_slug: ante
+    source_name: Ante
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.4.11] OpenRouter offers Muse Ember 1.1, replacing Muse Ember"
+    summary: "OpenRouter offers Muse Ember 1.1, replacing Muse Ember"
+    origin: upstream-release
+    origin_ref: https://github.com/AntigmaLabs/ante/releases/tag/v0.4.11
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8f1dec9854276afc
+  - id: FEAT-ANTE-020
+    kind: feature
+    source_slug: ante
+    source_name: Ante
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.4.11] Bash reads timeout as max_wait_ms, so a model that passes timeout waits that ..."
+    summary: "Bash reads timeout as max_wait_ms, so a model that passes timeout waits that long before the command moves to the background. The default wait stays 60 seconds"
+    origin: upstream-release
+    origin_ref: https://github.com/AntigmaLabs/ante/releases/tag/v0.4.11
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3deb290e28a66502
+  - id: FEAT-ANTE-021
+    kind: feature
+    source_slug: ante
+    source_name: Ante
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.4.11] Built-in models with a 1M-token context compact at 600K tokens instead of 90%..."
+    summary: Built-in models with a 1M-token context compact at 600K tokens instead of 90% of the window. Gemini 4 models keep 500K
+    origin: upstream-release
+    origin_ref: https://github.com/AntigmaLabs/ante/releases/tag/v0.4.11
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d55e8a5cdd54fba
+  - id: FEAT-ANTE-022
+    kind: feature
+    source_slug: ante
+    source_name: Ante
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.4.11] Reading a missing file in a large directory no longer scans every file name b..."
+    summary: Reading a missing file in a large directory no longer scans every file name before suggesting a near match
+    origin: upstream-release
+    origin_ref: https://github.com/AntigmaLabs/ante/releases/tag/v0.4.11
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6fc4a7c247dcf6c8
   - id: FEAT-APPLE-CONTAINERIZATION-001
     kind: feature
     source_slug: apple-containerization
@@ -15929,6 +16509,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7ddf22384ff55927
+  - id: FEAT-ARCHON-017
+    kind: feature
+    source_slug: archon
+    source_name: Archon
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.20.2] archon chat exits 1 when its message fails, still printing the error reply; i..."
+    summary: "archon chat exits 1 when its message fails, still printing the error reply; it used to exit 0. Scripts that read its exit status now see the failure. (#8125)"
+    origin: upstream-release
+    origin_ref: https://github.com/coleam00/Archon/releases/tag/v0.20.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69cd31b43ad36bee
+  - id: FEAT-ARCHON-018
+    kind: feature
+    source_slug: archon
+    source_name: Archon
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.20.2] archon doctor's Database check names every engine table the connected SQLite ..."
+    summary: "archon doctor's Database check names every engine table the connected SQLite or PostgreSQL store lacks, and fails (exit 1) when any are missing. The troubleshooting and database..."
+    origin: upstream-release
+    origin_ref: https://github.com/coleam00/Archon/releases/tag/v0.20.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f4c093720c74f2a3
+  - id: FEAT-ARCHON-019
+    kind: feature
+    source_slug: archon
+    source_name: Archon
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.20.2] A detached node's timeout is reported only after its whole process group is g..."
+    summary: "A detached node's timeout is reported only after its whole process group is gone: a child that ignores SIGTERM is killed and confirmed gone first. If the process tracker has die..."
+    origin: upstream-release
+    origin_ref: https://github.com/coleam00/Archon/releases/tag/v0.20.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28ae15e9625098dc
+  - id: FEAT-ARCHON-020
+    kind: feature
+    source_slug: archon
+    source_name: Archon
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.20.2] A failed bash: node names the executable it ran in its error, such as failed ..."
+    summary: "A failed bash: node names the executable it ran in its error, such as failed [exit 66] running 'C:\\Program Files\\Git\\bin\\bash.exe', and the dag_node_failed log carries it as com..."
+    origin: upstream-release
+    origin_ref: https://github.com/coleam00/Archon/releases/tag/v0.20.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 85f9412f2dec1dde
+  - id: FEAT-ARCHON-021
+    kind: feature
+    source_slug: archon
+    source_name: Archon
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.20.2] Every archon command run from the home directory exited 1 when ~/.archon/.env..."
+    summary: "Every archon command run from the home directory exited 1 when ~/.archon/.env set a GitHub App key, because the install's own env file was also read as a repository's and refuse..."
+    origin: upstream-release
+    origin_ref: https://github.com/coleam00/Archon/releases/tag/v0.20.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b88cbbbd4774dedf
   - id: FEAT-ARGO-WORKFLOWS-TEKTON-001
     kind: feature
     source_slug: argo-workflows-tekton
@@ -17869,6 +18549,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e21b0b9107d80434
+  - id: FEAT-ASD-STE100-LINTERS-022
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v3.32.0] Documentation comments. A comment that its language marks as documentation ad..."
+    summary: "Documentation comments. A comment that its language marks as documentation adds doc to its scope: a Go comment above a declaration, / in Java, Kotlin, JavaScript, TypeScript, an..."
+    origin: upstream-release
+    origin_ref: https://github.com/vale-cli/vale/releases/tag/v3.32.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aefbc61d92e22851
+  - id: FEAT-ASD-STE100-LINTERS-023
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v3.32.0] `vale audit`. Vale reads a style and reports the rules a newer Vale can repla..."
+    summary: "`vale audit`. Vale reads a style and reports the rules a newer Vale can replace or speed up, typos in its messages, and with --sample, what each rule costs on a page."
+    origin: upstream-release
+    origin_ref: https://github.com/vale-cli/vale/releases/tag/v3.32.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0eae087a638511b7
+  - id: FEAT-ASD-STE100-LINTERS-024
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v3.32.0] Habit counts. A metric formula counts semicolons, em dashes, parentheses, exc..."
+    summary: "Habit counts. A metric formula counts semicolons, em dashes, parentheses, exclamations, questions, pronouns, and contractions, in prose only."
+    origin: upstream-release
+    origin_ref: https://github.com/vale-cli/vale/releases/tag/v3.32.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fdbeef2bdd7105cc
+  - id: FEAT-ASD-STE100-LINTERS-025
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v3.32.0] Modules for every style. A script imports modules from config/scripts, compil..."
+    summary: "Modules for every style. A script imports modules from config/scripts, compiles Vale's own regular expressions, and reads the page's sections, comments, directives, and front ma..."
+    origin: upstream-release
+    origin_ref: https://github.com/vale-cli/vale/releases/tag/v3.32.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f4e05a95b92d5574
+  - id: FEAT-ASD-STE100-LINTERS-026
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v3.32.0] 25540b75 feat: Add the comment.doc scope"
+    summary: "25540b75 feat: Add the comment.doc scope"
+    origin: upstream-release
+    origin_ref: https://github.com/vale-cli/vale/releases/tag/v3.32.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 106fa59fa2d45e6a
   - id: FEAT-AST-GREP-CORE-001
     kind: feature
     source_slug: ast-grep-core
@@ -19069,6 +19849,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a163a2a10b8bd5bb
+  - id: FEAT-ATHAS-017
+    kind: feature
+    source_slug: athas
+    source_name: Athas
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release v0.21.3: In-app release notes and automatic image optimization"
+    summary: Upstream release v0.21.3 on athasdev/athas.
+    origin: upstream-release
+    origin_ref: https://github.com/athasdev/athas/releases/tag/v0.21.3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ae01854a3f63f98d
   - id: FEAT-ATLANTIS-001
     kind: feature
     source_slug: atlantis
@@ -21089,6 +21889,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 3dac2311fbdef0de
+  - id: FEAT-AWS-CAO-018
+    kind: feature
+    source_slug: aws-cao
+    source_name: CLI Agent Orchestrator (CAO)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.0] feat(web): fill split panes with the session's agents (#1478) by @gutosantos82..."
+    summary: "feat(web): fill split panes with the session's agents (#1478) by @gutosantos82 in https://github.com/awslabs/cli-agent-orchestrator/pull/1479"
+    origin: upstream-release
+    origin_ref: https://github.com/awslabs/cli-agent-orchestrator/releases/tag/v2.6.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 100c6c6ccdf105bc
+  - id: FEAT-AWS-CAO-019
+    kind: feature
+    source_slug: aws-cao
+    source_name: CLI Agent Orchestrator (CAO)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.0] build(deps): bump nix from 0.31.3 to 0.32.0 in /tui by @dependabot[bot] in htt..."
+    summary: "build(deps): bump nix from 0.31.3 to 0.32.0 in /tui by @dependabot[bot] in https://github.com/awslabs/cli-agent-orchestrator/pull/1470"
+    origin: upstream-release
+    origin_ref: https://github.com/awslabs/cli-agent-orchestrator/releases/tag/v2.6.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c57d8af232b69024
+  - id: FEAT-AWS-CAO-020
+    kind: feature
+    source_slug: aws-cao
+    source_name: CLI Agent Orchestrator (CAO)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.0] build(deps): bump mujoco from 3.17.0 to 4.0.1 in /examples/robotics/hierarchic..."
+    summary: "build(deps): bump mujoco from 3.17.0 to 4.0.1 in /examples/robotics/hierarchical-factory by @dependabot[bot] in https://github.com/awslabs/cli-agent-orchestrator/pull/1476"
+    origin: upstream-release
+    origin_ref: https://github.com/awslabs/cli-agent-orchestrator/releases/tag/v2.6.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 556eb787a14aae3f
+  - id: FEAT-AWS-CAO-021
+    kind: feature
+    source_slug: aws-cao
+    source_name: CLI Agent Orchestrator (CAO)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.0] build(deps): bump mujoco from 3.17.0 to 4.0.1 in /examples/robotics/cross-zone..."
+    summary: "build(deps): bump mujoco from 3.17.0 to 4.0.1 in /examples/robotics/cross-zone-transport by @dependabot[bot] in https://github.com/awslabs/cli-agent-orchestrator/pull/1475"
+    origin: upstream-release
+    origin_ref: https://github.com/awslabs/cli-agent-orchestrator/releases/tag/v2.6.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78f8e468aa3187c9
+  - id: FEAT-AWS-CAO-022
+    kind: feature
+    source_slug: aws-cao
+    source_name: CLI Agent Orchestrator (CAO)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.0] build(deps-dev): bump types-psutil from 7.2.2.20260906 to 7.2.2.20261111 by @d..."
+    summary: "build(deps-dev): bump types-psutil from 7.2.2.20260906 to 7.2.2.20261111 by @dependabot[bot] in https://github.com/awslabs/cli-agent-orchestrator/pull/1474"
+    origin: upstream-release
+    origin_ref: https://github.com/awslabs/cli-agent-orchestrator/releases/tag/v2.6.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 89209706802f000c
   - id: FEAT-AXOLOTL-001
     kind: feature
     source_slug: axolotl
@@ -23529,6 +24429,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8971278b6da237ad
+  - id: FEAT-BERD-019
+    kind: feature
+    source_slug: berd
+    source_name: Berd
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.5] Search message history: The search popup now has separate Session Titles and M..."
+    summary: "Search message history: The search popup now has separate Session Titles and Messages tabs. Message results highlight matching text and take you directly to that message, with o..."
+    origin: upstream-release
+    origin_ref: https://github.com/block/berd/releases/tag/v0.6.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 63a37089cdfa4a4f
+  - id: FEAT-BERD-020
+    kind: feature
+    source_slug: berd
+    source_name: Berd
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.5] Favorite models: Star models to keep them at the top of the model picker."
+    summary: "Favorite models: Star models to keep them at the top of the model picker."
+    origin: upstream-release
+    origin_ref: https://github.com/block/berd/releases/tag/v0.6.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a1d04ead46975ee1
+  - id: FEAT-BERD-021
+    kind: feature
+    source_slug: berd
+    source_name: Berd
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.5] Auto model selection: Configured Auto modes choose a model and reasoning effor..."
+    summary: "Auto model selection: Configured Auto modes choose a model and reasoning effort for each new prompt. See the chosen model and expand Why this model? for details, including why a..."
+    origin: upstream-release
+    origin_ref: https://github.com/block/berd/releases/tag/v0.6.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4c5acf887c214a3e
+  - id: FEAT-BERD-022
+    kind: feature
+    source_slug: berd
+    source_name: Berd
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.5] Better image previews: Supported local images can display even when saved outs..."
+    summary: "Better image previews: Supported local images can display even when saved outside the chat’s folder. Full-size previews now offer Copy image, Download image, and Open in folder ..."
+    origin: upstream-release
+    origin_ref: https://github.com/block/berd/releases/tag/v0.6.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d3f2f30aa796efe0
+  - id: FEAT-BERD-023
+    kind: feature
+    source_slug: berd
+    source_name: Berd
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.5] Longer-lived notifications: Choose how long in-app completion notifications st..."
+    summary: "Longer-lived notifications: Choose how long in-app completion notifications stay visible, or keep them open until you dismiss them, in Settings → Notifications."
+    origin: upstream-release
+    origin_ref: https://github.com/block/berd/releases/tag/v0.6.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fdd37029dce9d8da
   - id: FEAT-BERNSTEIN-001
     kind: feature
     source_slug: bernstein
@@ -23869,6 +24869,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 19ec843b1d28d9c1
+  - id: FEAT-BERNSTEIN-018
+    kind: feature
+    source_slug: bernstein
+    source_name: Bernstein
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v4.1.2] bernstein worktrees list --no-size skips recursive byte counts. The"
+    summary: bernstein worktrees list --no-size skips recursive byte counts. The
+    origin: upstream-release
+    origin_ref: https://github.com/sipyourdrink-ltd/bernstein/releases/tag/v4.1.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b516fbf9e0dc691f
+  - id: FEAT-BERNSTEIN-019
+    kind: feature
+    source_slug: bernstein
+    source_name: Bernstein
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v4.1.2] The sandbox guide explains that worktree commands share host permissions"
+    summary: The sandbox guide explains that worktree commands share host permissions
+    origin: upstream-release
+    origin_ref: https://github.com/sipyourdrink-ltd/bernstein/releases/tag/v4.1.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d172f85b3e2794e9
+  - id: FEAT-BERNSTEIN-020
+    kind: feature
+    source_slug: bernstein
+    source_name: Bernstein
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v4.1.2] bernstein mcp catalog install warns when another managed ID has the"
+    summary: bernstein mcp catalog install warns when another managed ID has the
+    origin: upstream-release
+    origin_ref: https://github.com/sipyourdrink-ltd/bernstein/releases/tag/v4.1.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0271ab9c596b1799
+  - id: FEAT-BERNSTEIN-021
+    kind: feature
+    source_slug: bernstein
+    source_name: Bernstein
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v4.1.2] fix(release): bound stalled DNF connections in RPM smokes by @chernistry in ht..."
+    summary: "fix(release): bound stalled DNF connections in RPM smokes by @chernistry in https://github.com/sipyourdrink-ltd/bernstein/pull/8425"
+    origin: upstream-release
+    origin_ref: https://github.com/sipyourdrink-ltd/bernstein/releases/tag/v4.1.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47af845256e21d63
+  - id: FEAT-BERNSTEIN-022
+    kind: feature
+    source_slug: bernstein
+    source_name: Bernstein
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v4.1.2] Document a verified local Bernstein demo by @chernistry in https://github.com/..."
+    summary: Document a verified local Bernstein demo by @chernistry in https://github.com/sipyourdrink-ltd/bernstein/pull/8399
+    origin: upstream-release
+    origin_ref: https://github.com/sipyourdrink-ltd/bernstein/releases/tag/v4.1.2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6e61c011a9b479c4
   - id: FEAT-BEVY-BRP-001
     kind: feature
     source_slug: bevy-brp
@@ -31209,6 +32309,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b2752dcfb628f015
+  - id: FEAT-CANVAS-IDES-011
+    kind: feature
+    source_slug: canvas-ides
+    source_name: Canvas and Spatial IDEs
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v2.2.0-beta.6] Scroll the terminal footer, add a menu to needs attention cards by @Ant..."
+    summary: "Scroll the terminal footer, add a menu to needs attention cards by @Anton-Horn in https://github.com/0-AI-UG/cate/pull/880"
+    origin: upstream-release
+    origin_ref: https://github.com/0-AI-UG/cate/releases/tag/v2.2.0-beta.6
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 010c8319ea1dc9ca
+  - id: FEAT-CANVAS-IDES-012
+    kind: feature
+    source_slug: canvas-ides
+    source_name: Canvas and Spatial IDEs
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v2.2.0-beta.6] Dismiss thread menus when their cards disappear and prepare 2.2.0-beta...."
+    summary: Dismiss thread menus when their cards disappear and prepare 2.2.0-beta.6 by @Anton-Horn in https://github.com/0-AI-UG/cate/pull/881
+    origin: upstream-release
+    origin_ref: https://github.com/0-AI-UG/cate/releases/tag/v2.2.0-beta.6
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 298745c6a352cda9
   - id: FEAT-CARGO-NEXTEST-001
     kind: feature
     source_slug: cargo-nextest
@@ -33229,6 +34369,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 141cb0d7ce7cb18c
+  - id: FEAT-CENTAUR-021
+    kind: feature
+    source_slug: centaur
+    source_name: Centaur
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release centaur-0.1.249: centaur-0.1.249"
+    summary: Upstream release centaur-0.1.249 on paradigmxyz/centaur.
+    origin: upstream-release
+    origin_ref: https://github.com/paradigmxyz/centaur/releases/tag/centaur-0.1.249
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 90a90deff78a14ae
   - id: FEAT-CHECKOV-001
     kind: feature
     source_slug: checkov
@@ -34609,6 +35769,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1e1907ae23416591
+  - id: FEAT-CLAUDE-BULKHEAD-020
+    kind: feature
+    source_slug: claude-bulkhead
+    source_name: claude-bulkhead
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release v0.5.4: v0.5.4"
+    summary: Upstream release v0.5.4 on dooly6276/claude-bulkhead.
+    origin: upstream-release
+    origin_ref: https://github.com/dooly6276/claude-bulkhead/releases/tag/v0.5.4
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cfd25dad999db805
   - id: FEAT-CLAUDE-CODE-001
     kind: feature
     source_slug: claude-code
@@ -37269,6 +38449,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 5aac463b0af4b454
+  - id: FEAT-CLAW-CODE-007
+    kind: feature
+    source_slug: claw-code
+    source_name: Claw Code
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release v0.1.206: v0.1.206"
+    summary: Upstream release v0.1.206 on ultraworkers/claw-code.
+    origin: upstream-release
+    origin_ref: https://github.com/ultraworkers/claw-code/releases/tag/v0.1.206
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7fd3271b37cef771
   - id: FEAT-CLINE-001
     kind: feature
     source_slug: cline
@@ -39769,6 +40969,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: f808365c504d3497
+  - id: FEAT-CODEBUFF-006
+    kind: feature
+    source_slug: codebuff
+    source_name: Codebuff
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.0.420-beta.185] codecane-linux-x64.tar.gz"
+    summary: codecane-linux-x64.tar.gz
+    origin: upstream-release
+    origin_ref: https://github.com/CodebuffAI/freebuff/releases/tag/v1.0.420-beta.185
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b5aa2e20a1894788
+  - id: FEAT-CODEBUFF-007
+    kind: feature
+    source_slug: codebuff
+    source_name: Codebuff
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.0.420-beta.185] codecane-linux-arm64.tar.gz"
+    summary: codecane-linux-arm64.tar.gz
+    origin: upstream-release
+    origin_ref: https://github.com/CodebuffAI/freebuff/releases/tag/v1.0.420-beta.185
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8d8f4ac2d0c50902
+  - id: FEAT-CODEBUFF-008
+    kind: feature
+    source_slug: codebuff
+    source_name: Codebuff
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.0.420-beta.185] codecane-darwin-x64.tar.gz"
+    summary: codecane-darwin-x64.tar.gz
+    origin: upstream-release
+    origin_ref: https://github.com/CodebuffAI/freebuff/releases/tag/v1.0.420-beta.185
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 30fa5a379038980f
+  - id: FEAT-CODEBUFF-009
+    kind: feature
+    source_slug: codebuff
+    source_name: Codebuff
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.0.420-beta.185] codecane-darwin-arm64.tar.gz"
+    summary: codecane-darwin-arm64.tar.gz
+    origin: upstream-release
+    origin_ref: https://github.com/CodebuffAI/freebuff/releases/tag/v1.0.420-beta.185
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b23b6dc96d7d2169
+  - id: FEAT-CODEBUFF-010
+    kind: feature
+    source_slug: codebuff
+    source_name: Codebuff
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.0.420-beta.185] codecane-win32-x64.tar.gz"
+    summary: codecane-win32-x64.tar.gz
+    origin: upstream-release
+    origin_ref: https://github.com/CodebuffAI/freebuff/releases/tag/v1.0.420-beta.185
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9cc8fca3b2e50e57
   - id: FEAT-CODEMACHINE-001
     kind: feature
     source_slug: codemachine
@@ -39889,6 +41189,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 36cbf58fd73e1689
+  - id: FEAT-CODEMACHINE-007
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v0.8.0] Orchestration - Autonomous mode with controller agents, pause/resume, crash re..."
+    summary: "Orchestration - Autonomous mode with controller agents, pause/resume, crash recovery, MCP-based agent coordination"
+    origin: upstream-release
+    origin_ref: https://github.com/moazbuilds/CodeMachine-CLI/releases/tag/v0.8.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0cd38dd80057b9c2
+  - id: FEAT-CODEMACHINE-008
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Token Optimization
+    title: "[v0.8.0] Context Management - Tracks, conditions, chained prompts, dynamic placeholders..."
+    summary: "Context Management - Tracks, conditions, chained prompts, dynamic placeholders, hierarchical onboarding"
+    origin: upstream-release
+    origin_ref: https://github.com/moazbuilds/CodeMachine-CLI/releases/tag/v0.8.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ab1e9cb21b16957
+  - id: FEAT-CODEMACHINE-009
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.8.0] Workflows - Import system, modules with loop behavior, shareable packages"
+    summary: "Workflows - Import system, modules with loop behavior, shareable packages"
+    origin: upstream-release
+    origin_ref: https://github.com/moazbuilds/CodeMachine-CLI/releases/tag/v0.8.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4716eb96e187d4a
+  - id: FEAT-CODEMACHINE-010
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.8.0] Removed src/ui (Ink/React components)"
+    summary: Removed src/ui (Ink/React components)
+    origin: upstream-release
+    origin_ref: https://github.com/moazbuilds/CodeMachine-CLI/releases/tag/v0.8.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4a85d08afd47c40e
+  - id: FEAT-CODEMACHINE-011
+    kind: feature
+    source_slug: codemachine
+    source_name: CodeMachine CLI
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.8.0] New component library in src/cli/tui"
+    summary: New component library in src/cli/tui
+    origin: upstream-release
+    origin_ref: https://github.com/moazbuilds/CodeMachine-CLI/releases/tag/v0.8.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0771f0139eeb321a
   - id: FEAT-CODENOMAD-001
     kind: feature
     source_slug: codenomad
@@ -40289,6 +41689,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 28d680bfaa905f92
+  - id: FEAT-CODENOMAD-021
+    kind: feature
+    source_slug: codenomad
+    source_name: CodeNomad
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v2.0.4-dev-20261221-120203-6592b2c3] docs: trace a question or completion through noti..."
+    summary: "docs: trace a question or completion through notification delivery by @pascalandr in https://github.com/NeuralNomadsAI/CodeNomad/pull/3187"
+    origin: upstream-release
+    origin_ref: https://github.com/NeuralNomadsAI/CodeNomad/releases/tag/v2.0.4-dev-20261221-120203-6592b2c3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ea97b8b91b4af1a1
+  - id: FEAT-CODENOMAD-022
+    kind: feature
+    source_slug: codenomad
+    source_name: CodeNomad
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v2.0.4-dev-20261221-120203-6592b2c3] feat(push): add PWA Web Push client, push-only se..."
+    summary: "feat(push): add PWA Web Push client, push-only service worker, and Direct deep links by @pascalandr in https://github.com/NeuralNomadsAI/CodeNomad/pull/3179"
+    origin: upstream-release
+    origin_ref: https://github.com/NeuralNomadsAI/CodeNomad/releases/tag/v2.0.4-dev-20261221-120203-6592b2c3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1b4fe72660601b28
+  - id: FEAT-CODENOMAD-023
+    kind: feature
+    source_slug: codenomad
+    source_name: CodeNomad
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v2.0.4-dev-20261221-120203-6592b2c3] docs: follow a language change through reconnect ..."
+    summary: "docs: follow a language change through reconnect and retry by @pascalandr in https://github.com/NeuralNomadsAI/CodeNomad/pull/3186"
+    origin: upstream-release
+    origin_ref: https://github.com/NeuralNomadsAI/CodeNomad/releases/tag/v2.0.4-dev-20261221-120203-6592b2c3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b605b91395a3e7b9
+  - id: FEAT-CODENOMAD-024
+    kind: feature
+    source_slug: codenomad
+    source_name: CodeNomad
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v2.0.4-dev-20261221-120203-6592b2c3] docs: follow a Config Files save through reconnec..."
+    summary: "docs: follow a Config Files save through reconnect by @pascalandr in https://github.com/NeuralNomadsAI/CodeNomad/pull/3188"
+    origin: upstream-release
+    origin_ref: https://github.com/NeuralNomadsAI/CodeNomad/releases/tag/v2.0.4-dev-20261221-120203-6592b2c3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d4b4851116302f3
+  - id: FEAT-CODENOMAD-025
+    kind: feature
+    source_slug: codenomad
+    source_name: CodeNomad
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v2.0.4-dev-20261221-120203-6592b2c3] fix(direct): preserve thread_id on SSE updates an..."
+    summary: "fix(direct): preserve thread_id on SSE updates and cancel superseded reads via platform::reads by @pascalandr in https://github.com/NeuralNomadsAI/CodeNomad/pull/3183"
+    origin: upstream-release
+    origin_ref: https://github.com/NeuralNomadsAI/CodeNomad/releases/tag/v2.0.4-dev-20261221-120203-6592b2c3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 94f663ea390f3528
   - id: FEAT-CODEQL-001
     kind: feature
     source_slug: codeql
@@ -41869,6 +43369,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c573d56ff53884f9
+  - id: FEAT-CODEWHALE-022
+    kind: feature
+    source_slug: codewhale
+    source_name: Codewhale
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.10.5] For the installer path, run CodeWhaleSetup.exe; it installs"
+    summary: "For the installer path, run CodeWhaleSetup.exe; it installs"
+    origin: upstream-release
+    origin_ref: https://github.com/codewhale-hq/Codewhale/releases/tag/v0.10.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2cfe920bbb53f189
+  - id: FEAT-CODEWHALE-023
+    kind: feature
+    source_slug: codewhale
+    source_name: Codewhale
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.10.5] Extract the archive for your machine: codewhale-windows-x64.zip or"
+    summary: "Extract the archive for your machine: codewhale-windows-x64.zip or"
+    origin: upstream-release
+    origin_ref: https://github.com/codewhale-hq/Codewhale/releases/tag/v0.10.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9cc2f20214aaaa9d
+  - id: FEAT-CODEWHALE-024
+    kind: feature
+    source_slug: codewhale
+    source_name: Codewhale
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.10.5] Double-click codewhale.bat (not the raw .exe) to launch"
+    summary: Double-click codewhale.bat (not the raw .exe) to launch
+    origin: upstream-release
+    origin_ref: https://github.com/codewhale-hq/Codewhale/releases/tag/v0.10.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4469bc9abc1cff5
+  - id: FEAT-CODEWHALE-025
+    kind: feature
+    source_slug: codewhale
+    source_name: Codewhale
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.10.5] Run install.bat to copy the binaries and launcher to %USERPROFILE%\\bin"
+    summary: "Run install.bat to copy the binaries and launcher to %USERPROFILE%\\bin"
+    origin: upstream-release
+    origin_ref: https://github.com/codewhale-hq/Codewhale/releases/tag/v0.10.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d936a28f00f709d5
+  - id: FEAT-CODEWHALE-026
+    kind: feature
+    source_slug: codewhale
+    source_name: Codewhale
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.10.5] Add %USERPROFILE%\\bin to your PATH"
+    summary: "Add %USERPROFILE%\\bin to your PATH"
+    origin: upstream-release
+    origin_ref: https://github.com/codewhale-hq/Codewhale/releases/tag/v0.10.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2800b643474635b4
   - id: FEAT-CODEX-CLI-001
     kind: feature
     source_slug: codex-cli
@@ -49029,6 +50629,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: efe2e6586ef552cb
+  - id: FEAT-CRIT-024
+    kind: feature
+    source_slug: crit
+    source_name: Crit
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.25.1] fix(focus): carry range comments forward when the branch is rebased (#1254) b..."
+    summary: "fix(focus): carry range comments forward when the branch is rebased (#1254) by @aloneangel45 in https://github.com/tomasz-tomczyk/crit/pull/1254 - Thank you! Thank you @sethfitz..."
+    origin: upstream-release
+    origin_ref: https://github.com/tomasz-tomczyk/crit/releases/tag/v0.25.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e46a5034a806abec
+  - id: FEAT-CRIT-025
+    kind: feature
+    source_slug: crit
+    source_name: Crit
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.25.1] fix: reject line comments on stale file snapshots (#1243) by @iyuzhang in htt..."
+    summary: "fix: reject line comments on stale file snapshots (#1243) by @iyuzhang in https://github.com/tomasz-tomczyk/crit/pull/1243 - Thank you! Thank you @ulrikrasmussen for reporting!"
+    origin: upstream-release
+    origin_ref: https://github.com/tomasz-tomczyk/crit/releases/tag/v0.25.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b28162ba843502d7
+  - id: FEAT-CRIT-026
+    kind: feature
+    source_slug: crit
+    source_name: Crit
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.25.1] fix(live): visible pin highlights and markers in single-page apps (#1259) by ..."
+    summary: "fix(live): visible pin highlights and markers in single-page apps (#1259) by @blend1983 in https://github.com/tomasz-tomczyk/crit/pull/1259 - Thank you!"
+    origin: upstream-release
+    origin_ref: https://github.com/tomasz-tomczyk/crit/releases/tag/v0.25.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3239c806b96ba1d0
+  - id: FEAT-CRIT-027
+    kind: feature
+    source_slug: crit
+    source_name: Crit
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v0.25.1] fix: read every state folder, migrate empty ~/.crit, send repo name on share ..."
+    summary: "fix: read every state folder, migrate empty ~/.crit, send repo name on share (#1272) by @tomasz-tomczyk in https://github.com/tomasz-tomczyk/crit/pull/1272"
+    origin: upstream-release
+    origin_ref: https://github.com/tomasz-tomczyk/crit/releases/tag/v0.25.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dc7b35adc248b1e3
+  - id: FEAT-CRIT-028
+    kind: feature
+    source_slug: crit
+    source_name: Crit
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.25.1] fix: release-audit cleanups in focus carry-forward, daemon and share (#1274) ..."
+    summary: "fix: release-audit cleanups in focus carry-forward, daemon and share (#1274) by @tomasz-tomczyk in https://github.com/tomasz-tomczyk/crit/pull/1274"
+    origin: upstream-release
+    origin_ref: https://github.com/tomasz-tomczyk/crit/releases/tag/v0.25.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7a69b3fd1b751966
   - id: FEAT-CROSS-LANG-AGENT-SDKS-001
     kind: feature
     source_slug: cross-lang-agent-sdks
@@ -49309,6 +51009,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d029dd017662c7c0
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-015
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v0.28.0] add an optional typed A2A client for Python agents (#6725) (80deee4)"
+    summary: add an optional typed A2A client for Python agents (#6725) (80deee4)
+    origin: upstream-release
+    origin_ref: https://github.com/openai/openai-agents-python/releases/tag/v0.28.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c59f0bf3e9a5d46b
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-016
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.28.0] add optional speech synthesis limits to VoicePipeline (#6730) (68164e6)"
+    summary: add optional speech synthesis limits to VoicePipeline (#6730) (68164e6)
+    origin: upstream-release
+    origin_ref: https://github.com/openai/openai-agents-python/releases/tag/v0.28.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bea8a262ebb67bb4
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-017
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.28.0] identify model and guardrail failures in streamed runs (#6727) (28d9e74)"
+    summary: identify model and guardrail failures in streamed runs (#6727) (28d9e74)
+    origin: upstream-release
+    origin_ref: https://github.com/openai/openai-agents-python/releases/tag/v0.28.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9df1c930b5e5f8b3
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-018
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.28.0] let integrations inspect and remove trace processors (#6688) (f997fdc)"
+    summary: let integrations inspect and remove trace processors (#6688) (f997fdc)
+    origin: upstream-release
+    origin_ref: https://github.com/openai/openai-agents-python/releases/tag/v0.28.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e99c4b0abc421727
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-019
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.28.0] mcp: add opt-in renewal for expired Streamable HTTP sessions (#6658) (ee04853)"
+    summary: "mcp: add opt-in renewal for expired Streamable HTTP sessions (#6658) (ee04853)"
+    origin: upstream-release
+    origin_ref: https://github.com/openai/openai-agents-python/releases/tag/v0.28.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e10e36d0646571d
   - id: FEAT-CRUSH-001
     kind: feature
     source_slug: crush
@@ -55109,6 +56909,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c2b8947613c7e65d
+  - id: FEAT-DEJA-VU-023
+    kind: feature
+    source_slug: deja-vu
+    source_name: deja-vu
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release nightly: Nightly 2026-12-21"
+    summary: Upstream release nightly on vshulcz/deja-vu.
+    origin: upstream-release
+    origin_ref: https://github.com/vshulcz/deja-vu/releases/tag/nightly
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9d03afb5315b712
   - id: FEAT-DEPENDABOT-001
     kind: feature
     source_slug: dependabot
@@ -60589,6 +62409,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: ab633eb20f6b959f
+  - id: FEAT-EMDASH-020
+    kind: feature
+    source_slug: emdash
+    source_name: Emdash
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release v1.2.22-canary.115: v1.2.22-canary.115"
+    summary: Upstream release v1.2.22-canary.115 on generalaction/emdash.
+    origin: upstream-release
+    origin_ref: https://github.com/generalaction/emdash/releases/tag/v1.2.22-canary.115
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74e5bdd3ebc2b96c
   - id: FEAT-ENDOR-LABS-001
     kind: feature
     source_slug: endor-labs
@@ -61409,6 +63249,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 9a712acfb9d9d682
+  - id: FEAT-EVERY-CODE-009
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.6.196] Core: add retry guidance when content filters block model output."
+    summary: "Core: add retry guidance when content filters block model output."
+    origin: upstream-release
+    origin_ref: https://github.com/just-every/code/releases/tag/v0.6.196
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a44f090781ba8c43
+  - id: FEAT-EVERY-CODE-010
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.196] Core: enable enterprise MCP sign-in and clean up account-scoped grants."
+    summary: "Core: enable enterprise MCP sign-in and clean up account-scoped grants."
+    origin: upstream-release
+    origin_ref: https://github.com/just-every/code/releases/tag/v0.6.196
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7c524329d9f39a66
+  - id: FEAT-EVERY-CODE-011
+    kind: feature
+    source_slug: every-code
+    source_name: Every Code
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.196] Release: balance Windows Bazel test shards using duration estimates for stea..."
+    summary: "Release: balance Windows Bazel test shards using duration estimates for steadier CI."
+    origin: upstream-release
+    origin_ref: https://github.com/just-every/code/releases/tag/v0.6.196
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a68a54ed2c8c2a8
   - id: FEAT-EXO-001
     kind: feature
     source_slug: exo
@@ -66689,6 +68589,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: 6d4c1d748dd03fc0
+  - id: FEAT-FLEET-SWARMS-005
+    kind: feature
+    source_slug: fleet-swarms
+    source_name: Multi-Agent Fleet Swarms and Loop Orchestrators
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v2026.12.11] Keep using bundled Agents in existing projects after a Marketplace update..."
+    summary: Keep using bundled Agents in existing projects after a Marketplace update and restart.
+    origin: upstream-release
+    origin_ref: https://github.com/Orkas-AI/Orkas/releases/tag/v2026.12.11
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 87969fddf3f6a2ba
+  - id: FEAT-FLEET-SWARMS-006
+    kind: feature
+    source_slug: fleet-swarms
+    source_name: Multi-Agent Fleet Swarms and Loop Orchestrators
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v2026.12.11] Get immediate feedback when assigning a new or existing project to-do to ..."
+    summary: Get immediate feedback when assigning a new or existing project to-do to a disabled Agent.
+    origin: upstream-release
+    origin_ref: https://github.com/Orkas-AI/Orkas/releases/tag/v2026.12.11
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2611575052ea963a
+  - id: FEAT-FLEET-SWARMS-007
+    kind: feature
+    source_slug: fleet-swarms
+    source_name: Multi-Agent Fleet Swarms and Loop Orchestrators
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v2026.12.11] Edit existing to-dos or clear their assignment after the assigned Agent i..."
+    summary: Edit existing to-dos or clear their assignment after the assigned Agent is disabled.
+    origin: upstream-release
+    origin_ref: https://github.com/Orkas-AI/Orkas/releases/tag/v2026.12.11
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1d0f2a9586550260
   - id: FEAT-FLETCH-001
     kind: feature
     source_slug: fletch
@@ -67029,6 +68989,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: cf8bc5d54e9da81a
+  - id: FEAT-FLETCH-018
+    kind: feature
+    source_slug: fletch
+    source_name: Fletch
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.8.35] fix(codex): pass effort as model_reasoning_effort by @alchaplinsky in https:/..."
+    summary: "fix(codex): pass effort as model_reasoning_effort by @alchaplinsky in https://github.com/fwdai/fletch/pull/1181"
+    origin: upstream-release
+    origin_ref: https://github.com/fwdai/fletch/releases/tag/v0.8.35
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6aaefe5fcb7de521
+  - id: FEAT-FLETCH-019
+    kind: feature
+    source_slug: fletch
+    source_name: Fletch
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.8.35] chore: bump app version to 0.8.35 by @alchaplinsky in https://github.com/fwda..."
+    summary: "chore: bump app version to 0.8.35 by @alchaplinsky in https://github.com/fwdai/fletch/pull/1187"
+    origin: upstream-release
+    origin_ref: https://github.com/fwdai/fletch/releases/tag/v0.8.35
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 92740a49554ec84c
   - id: FEAT-FOREMERGE-001
     kind: feature
     source_slug: foremerge
@@ -67409,6 +69409,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1ea2cc84bfa48dfa
+  - id: FEAT-FOREMERGE-020
+    kind: feature
+    source_slug: foremerge
+    source_name: Foremerge
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v1.0.0] Drop the root anyOf from check_conflicts so Claude Code can call it by @naw103..."
+    summary: Drop the root anyOf from check_conflicts so Claude Code can call it by @naw103 in https://github.com/naw103/foremerge/pull/66
+    origin: upstream-release
+    origin_ref: https://github.com/naw103/foremerge/releases/tag/v1.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 734280b623bfee45
+  - id: FEAT-FOREMERGE-021
+    kind: feature
+    source_slug: foremerge
+    source_name: Foremerge
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v1.0.0] Release 1.0.0 by @naw103 in https://github.com/naw103/foremerge/pull/67"
+    summary: Release 1.0.0 by @naw103 in https://github.com/naw103/foremerge/pull/67
+    origin: upstream-release
+    origin_ref: https://github.com/naw103/foremerge/releases/tag/v1.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b6c2787068e7a957
   - id: FEAT-FORGECODE-001
     kind: feature
     source_slug: forgecode
@@ -68369,6 +70409,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 567f9d19641957fc
+  - id: FEAT-FREEHAND-019
+    kind: feature
+    source_slug: freehand
+    source_name: FreeHand
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.1.6] Using a gateway, proxy or local model? If you set a custom api_base, Freehand ..."
+    summary: "Using a gateway, proxy or local model? If you set a custom api_base, Freehand no longer assumes it should"
+    origin: upstream-release
+    origin_ref: https://github.com/microsoft/FreeHand/releases/tag/v0.1.6
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3002b408da1c6c33
+  - id: FEAT-FREEHAND-020
+    kind: feature
+    source_slug: freehand
+    source_name: FreeHand
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.1.6] Configure the final API URL for custom gateways. Model and authentication requ..."
+    summary: Configure the final API URL for custom gateways. Model and authentication requests no longer follow HTTP redirects
+    origin: upstream-release
+    origin_ref: https://github.com/microsoft/FreeHand/releases/tag/v0.1.6
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ad1a04cd3cf1feb
+  - id: FEAT-FREEHAND-021
+    kind: feature
+    source_slug: freehand
+    source_name: FreeHand
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.1.6] HTTP MCP servers must be configured with their final URL. Freehand no longer f..."
+    summary: HTTP MCP servers must be configured with their final URL. Freehand no longer follows redirects. (#588)
+    origin: upstream-release
+    origin_ref: https://github.com/microsoft/FreeHand/releases/tag/v0.1.6
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d6f4c10f0eb58bc7
+  - id: FEAT-FREEHAND-022
+    kind: feature
+    source_slug: freehand
+    source_name: FreeHand
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.1.6] Larger images. Attach up to eight images of up to 20 MB each. Freehand keeps i..."
+    summary: Larger images. Attach up to eight images of up to 20 MB each. Freehand keeps images that fit the sending
+    origin: upstream-release
+    origin_ref: https://github.com/microsoft/FreeHand/releases/tag/v0.1.6
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 07c3a8b8d617b9f9
+  - id: FEAT-FREEHAND-023
+    kind: feature
+    source_slug: freehand
+    source_name: FreeHand
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.1.6] Clearer connections. See which connection supplies a model in the picker and c..."
+    summary: "Clearer connections. See which connection supplies a model in the picker and composer, and choose AI/ML API"
+    origin: upstream-release
+    origin_ref: https://github.com/microsoft/FreeHand/releases/tag/v0.1.6
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 77f7a054e3bde42d
   - id: FEAT-GAS-TOWN-BEADS-001
     kind: feature
     source_slug: gas-town-beads
@@ -69949,6 +72089,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8f6cdb035301e183
+  - id: FEAT-GET-SHIT-DONE-014
+    kind: feature
+    source_slug: get-shit-done
+    source_name: Get Shit Done (get-shit-done / gsd-core)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.43.0-rc2] CJS ↔ SDK seam migration end-to-end complete (#3524) —"
+    summary: CJS ↔ SDK seam migration end-to-end complete (#3524) —
+    origin: upstream-release
+    origin_ref: https://github.com/gsd-build/get-shit-done/releases/tag/v1.43.0-rc2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e95cb050fa6b21b0
+  - id: FEAT-GET-SHIT-DONE-015
+    kind: feature
+    source_slug: get-shit-done
+    source_name: Get Shit Done (get-shit-done / gsd-core)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.43.0-rc2] Runtime Artifact Layout Module — Phase 1 —"
+    summary: Runtime Artifact Layout Module — Phase 1 —
+    origin: upstream-release
+    origin_ref: https://github.com/gsd-build/get-shit-done/releases/tag/v1.43.0-rc2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ec1aafe7c9038a30
+  - id: FEAT-GET-SHIT-DONE-016
+    kind: feature
+    source_slug: get-shit-done
+    source_name: Get Shit Done (get-shit-done / gsd-core)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.43.0-rc2] Tiered /gsd-help output — --brief, default, --full, and"
+    summary: "Tiered /gsd-help output — --brief, default, --full, and"
+    origin: upstream-release
+    origin_ref: https://github.com/gsd-build/get-shit-done/releases/tag/v1.43.0-rc2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a1c2c9046e53b42
+  - id: FEAT-GET-SHIT-DONE-017
+    kind: feature
+    source_slug: get-shit-done
+    source_name: Get Shit Done (get-shit-done / gsd-core)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.43.0-rc2] Opt-in knowledge-graph auto-update after main advances — when"
+    summary: Opt-in knowledge-graph auto-update after main advances — when
+    origin: upstream-release
+    origin_ref: https://github.com/gsd-build/get-shit-done/releases/tag/v1.43.0-rc2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 55c1412b8a404832
+  - id: FEAT-GET-SHIT-DONE-018
+    kind: feature
+    source_slug: get-shit-done
+    source_name: Get Shit Done (get-shit-done / gsd-core)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v1.43.0-rc2] Node 22 / 24 / 26 × OS test matrix — the test suite is split"
+    summary: Node 22 / 24 / 26 × OS test matrix — the test suite is split
+    origin: upstream-release
+    origin_ref: https://github.com/gsd-build/get-shit-done/releases/tag/v1.43.0-rc2
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 43e41d00d307a162
   - id: FEAT-GH-AW-001
     kind: feature
     source_slug: gh-aw
@@ -70689,6 +72929,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 01f70c23045f8865
+  - id: FEAT-GHOSTEX-021
+    kind: feature
+    source_slug: ghostex
+    source_name: Ghostex
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v13.10.1] Open and answer Live pages from a linked computer. Your answers and queued r..."
+    summary: Open and answer Live pages from a linked computer. Your answers and queued replies go back to the computer that shared the page.
+    origin: upstream-release
+    origin_ref: https://github.com/maddada/Ghostex/releases/tag/v13.10.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 431b89742b9f8853
+  - id: FEAT-GHOSTEX-022
+    kind: feature
+    source_slug: ghostex
+    source_name: Ghostex
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v13.10.1] Reply to a coordinator or choose an answer on its card even when the coordin..."
+    summary: Reply to a coordinator or choose an answer on its card even when the coordinator runs on another computer.
+    origin: upstream-release
+    origin_ref: https://github.com/maddada/Ghostex/releases/tag/v13.10.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 06b59e963d45c23c
+  - id: FEAT-GHOSTEX-023
+    kind: feature
+    source_slug: ghostex
+    source_name: Ghostex
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v13.10.1] See the project and computer in chat. The monitor button opens setup, and th..."
+    summary: "See the project and computer in chat. The monitor button opens setup, and the sidebar no longer shows a warning just because you’re using a link."
+    origin: upstream-release
+    origin_ref: https://github.com/maddada/Ghostex/releases/tag/v13.10.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9f9608d2b2fff333
+  - id: FEAT-GHOSTEX-024
+    kind: feature
+    source_slug: ghostex
+    source_name: Ghostex
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v13.10.1] Drag a linked chat into another chat to mention it, or choose Copy Reference..."
+    summary: "Drag a linked chat into another chat to mention it, or choose Copy Reference from its menu."
+    origin: upstream-release
+    origin_ref: https://github.com/maddada/Ghostex/releases/tag/v13.10.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e3a390071496fdbc
+  - id: FEAT-GHOSTEX-025
+    kind: feature
+    source_slug: ghostex
+    source_name: Ghostex
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v13.10.1] Mac builds you run from source can install VS Code for Linux projects on a l..."
+    summary: Mac builds you run from source can install VS Code for Linux projects on a linked computer.
+    origin: upstream-release
+    origin_ref: https://github.com/maddada/Ghostex/releases/tag/v13.10.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a2bc63abeb479004
   - id: FEAT-GHOSTTY-001
     kind: feature
     source_slug: ghostty
@@ -72509,6 +74849,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: df90e032ee64bc99
+  - id: FEAT-GITAGENT-008
+    kind: feature
+    source_slug: gitagent
+    source_name: gitagent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v3.0.0] One binary. Linux (x86_64, arm64) and macOS (arm64, x86_64). Install with one ..."
+    summary: "One binary. Linux (x86_64, arm64) and macOS (arm64, x86_64). Install with one line; nothing else is needed on the machine."
+    origin: upstream-release
+    origin_ref: https://github.com/open-gitagent/gitagent/releases/tag/v3.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74552473bcbee829
+  - id: FEAT-GITAGENT-009
+    kind: feature
+    source_slug: gitagent
+    source_name: gitagent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v3.0.0] Terminal-Bench 2.1: 93.03% with Claude Opus 5.5, across all 89 tasks with five..."
+    summary: "Terminal-Bench 2.1: 93.03% with Claude Opus 5.5, across all 89 tasks with five runs each (414 of 445 trials), with the code frozen at the published commit. The details and the j..."
+    origin: upstream-release
+    origin_ref: https://github.com/open-gitagent/gitagent/releases/tag/v3.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 24f763f502bf6c61
+  - id: FEAT-GITAGENT-010
+    kind: feature
+    source_slug: gitagent
+    source_name: gitagent
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v3.0.0] One loop everywhere. The console, the SDKs, schedules and benchmark runs all r..."
+    summary: "One loop everywhere. The console, the SDKs, schedules and benchmark runs all run the same agent loop, so a benchmark result describes the product."
+    origin: upstream-release
+    origin_ref: https://github.com/open-gitagent/gitagent/releases/tag/v3.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74557944edaa14f4
+  - id: FEAT-GITAGENT-011
+    kind: feature
+    source_slug: gitagent
+    source_name: gitagent
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v3.0.0] A console in your terminal, with slash commands, line editing and a live task ..."
+    summary: "A console in your terminal, with slash commands, line editing and a live task board."
+    origin: upstream-release
+    origin_ref: https://github.com/open-gitagent/gitagent/releases/tag/v3.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 16b3d9b61e726581
+  - id: FEAT-GITAGENT-012
+    kind: feature
+    source_slug: gitagent
+    source_name: gitagent
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v3.0.0] Parallel work. Sub-agents run concurrently. The plan tool splits a large job i..."
+    summary: "Parallel work. Sub-agents run concurrently. The plan tool splits a large job into phases of tasks, runs them in parallel and reconciles the results. A shared throttle adapts to ..."
+    origin: upstream-release
+    origin_ref: https://github.com/open-gitagent/gitagent/releases/tag/v3.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 82ff61fa9a16282d
   - id: FEAT-GITBUTLER-001
     kind: feature
     source_slug: gitbutler
@@ -72849,6 +75289,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 63ee83ca53418e11
+  - id: FEAT-GITBUTLER-018
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[release/0.23.7] After a plain git pull on a checked-out main, but pull and Update no l..."
+    summary: "After a plain git pull on a checked-out main, but pull and Update no longer cut the branches of linked worktrees off from their earlier commits"
+    origin: upstream-release
+    origin_ref: https://github.com/gitbutlerapp/gitbutler/releases/tag/release/0.23.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 97519fd307d2a297
+  - id: FEAT-GITBUTLER-019
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[release/0.23.7] A branch no longer loses its earlier commits on but pull or Update whe..."
+    summary: "A branch no longer loses its earlier commits on but pull or Update when a later commit of it is already upstream, e.g. one that someone cherry-picked"
+    origin: upstream-release
+    origin_ref: https://github.com/gitbutlerapp/gitbutler/releases/tag/release/0.23.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5095f371425c70c6
+  - id: FEAT-GITBUTLER-020
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[release/0.23.7] Merging main into a branch and resolving a conflict by hand no longer ..."
+    summary: "Merging main into a branch and resolving a conflict by hand no longer makes Update and but pull fail with \"Failed to merge bases while cherry picking commit\", in most cases"
+    origin: upstream-release
+    origin_ref: https://github.com/gitbutlerapp/gitbutler/releases/tag/release/0.23.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 14e6553334c7221e
+  - id: FEAT-GITBUTLER-021
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[release/0.23.7] Updating no longer fails with \"An edge with desired order 0 already ex..."
+    summary: "Updating no longer fails with \"An edge with desired order 0 already exists\" when a linked worktree builds on a commit that another branch merged"
+    origin: upstream-release
+    origin_ref: https://github.com/gitbutlerapp/gitbutler/releases/tag/release/0.23.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 15b191ea8e522e2e
+  - id: FEAT-GITBUTLER-022
+    kind: feature
+    source_slug: gitbutler
+    source_name: GitButler
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[release/0.23.7] When the lowest commit of a stacked branch is a merge, updating that b..."
+    summary: "When the lowest commit of a stacked branch is a merge, updating that branch from its remote now keeps the commits of the branch below it"
+    origin: upstream-release
+    origin_ref: https://github.com/gitbutlerapp/gitbutler/releases/tag/release/0.23.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6e27e5d6d38fbb3d
   - id: FEAT-GITHUB-AGENT-HQ-001
     kind: feature
     source_slug: github-agent-hq
@@ -77369,6 +79909,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: 87858d60bd51f161
+  - id: FEAT-GPUI-RUST-ADES-005
+    kind: feature
+    source_slug: gpui-rust-ades
+    source_name: Rust and GPUI Desktop ADEs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v20261221.366] [remote] Open the remote control port in firewalld where traffic arrives"
+    summary: "[remote] Open the remote control port in firewalld where traffic arrives"
+    origin: upstream-release
+    origin_ref: https://github.com/sheprd-labs/sheprd/releases/tag/v20261221.366
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2977ebfc5042e80c
+  - id: FEAT-GPUI-RUST-ADES-006
+    kind: feature
+    source_slug: gpui-rust-ades
+    source_name: Rust and GPUI Desktop ADEs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v20261221.366] [machine] Add standalone broker MCP server and macOS menu bar app"
+    summary: "[machine] Add standalone broker MCP server and macOS menu bar app"
+    origin: upstream-release
+    origin_ref: https://github.com/sheprd-labs/sheprd/releases/tag/v20261221.366
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0b2668c909ae4bca"
+  - id: FEAT-GPUI-RUST-ADES-007
+    kind: feature
+    source_slug: gpui-rust-ades
+    source_name: Rust and GPUI Desktop ADEs
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v20261221.366] [machine] Add standalone SheprdVMMenuBar CI build and sheprd.org/vm page"
+    summary: "[machine] Add standalone SheprdVMMenuBar CI build and sheprd.org/vm page"
+    origin: upstream-release
+    origin_ref: https://github.com/sheprd-labs/sheprd/releases/tag/v20261221.366
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a1efe4dff00f303b
+  - id: FEAT-GPUI-RUST-ADES-008
+    kind: feature
+    source_slug: gpui-rust-ades
+    source_name: Rust and GPUI Desktop ADEs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v20261221.366] [machine] Integrate VM menu bar and external MCP broker in Settings"
+    summary: "[machine] Integrate VM menu bar and external MCP broker in Settings"
+    origin: upstream-release
+    origin_ref: https://github.com/sheprd-labs/sheprd/releases/tag/v20261221.366
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e97d08567422a36e
+  - id: FEAT-GPUI-RUST-ADES-009
+    kind: feature
+    source_slug: gpui-rust-ades
+    source_name: Rust and GPUI Desktop ADEs
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v20261221.366] [inbox] Answer waiting agents from a floating panel over any app"
+    summary: "[inbox] Answer waiting agents from a floating panel over any app"
+    origin: upstream-release
+    origin_ref: https://github.com/sheprd-labs/sheprd/releases/tag/v20261221.366
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 00b7cf908d8b01c7
   - id: FEAT-GRAPHITE-001
     kind: feature
     source_slug: graphite
@@ -78689,6 +81329,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 32b1214c80ef1315
+  - id: FEAT-GREYWALL-023
+    kind: feature
+    source_slug: greywall
+    source_name: Greywall
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.3.7] 5581056d0523bfa244d8061008744ed9f72a0361 feat: add NixOS support (#93)"
+    summary: "5581056d0523bfa244d8061008744ed9f72a0361 feat: add NixOS support (#93)"
+    origin: upstream-release
+    origin_ref: https://github.com/GreyhavenHQ/greywall/releases/tag/v0.3.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f6345225fd6b1b2c
   - id: FEAT-GROK-BUILD-001
     kind: feature
     source_slug: grok-build
@@ -79189,6 +81849,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 356649d59770a9b8
+  - id: FEAT-HADRON-019
+    kind: feature
+    source_slug: hadron
+    source_name: Hadron
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.34.17] Bounded Backend Stream, Subprocess Stderr, LSP Header & Workspace Reads (had..."
+    summary: "Bounded Backend Stream, Subprocess Stderr, LSP Header & Workspace Reads (hadron-gluon, hadron-forge, hadron-chamber)"
+    origin: upstream-release
+    origin_ref: https://github.com/s0lda/hadron/releases/tag/v0.34.17
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 475a2be5c92d69b5
+  - id: FEAT-HADRON-020
+    kind: feature
+    source_slug: hadron
+    source_name: Hadron
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.34.17] Bounded statusline::run_shim stdin reads (read_bounded_stdin, 256 KiB cap vi..."
+    summary: "Bounded statusline::run_shim stdin reads (read_bounded_stdin, 256 KiB cap via .take(...)), preserving exit-0 / \"hadron\" fallback behavior on oversized or invalid UTF-8 input."
+    origin: upstream-release
+    origin_ref: https://github.com/s0lda/hadron/releases/tag/v0.34.17
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c182699814a4de7
+  - id: FEAT-HADRON-021
+    kind: feature
+    source_slug: hadron
+    source_name: Hadron
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.34.17] Closed the post-stat TOCTOU growth window in scout.rs (read_bounded_scout_fi..."
+    summary: "Closed the post-stat TOCTOU growth window in scout.rs (read_bounded_scout_file, .take(MAX_SCOUT_FILE_BYTES + 1))."
+    origin: upstream-release
+    origin_ref: https://github.com/s0lda/hadron/releases/tag/v0.34.17
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2b930169cb51b580
+  - id: FEAT-HADRON-022
+    kind: feature
+    source_slug: hadron
+    source_name: Hadron
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.34.17] Replaced unbounded CLI subprocess stderr buffering in adapter/runner.rs with..."
+    summary: Replaced unbounded CLI subprocess stderr buffering in adapter/runner.rs with read_bounded_stderr_tail (256 KiB rolling tail buffer draining the full pipe so children never block...
+    origin: upstream-release
+    origin_ref: https://github.com/s0lda/hadron/releases/tag/v0.34.17
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 893329ad1e31e09c
+  - id: FEAT-HADRON-023
+    kind: feature
+    source_slug: hadron
+    source_name: Hadron
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.34.17] Hardened hadron-forge/src/lsp.rs::read_lsp_frame with per-line header cappin..."
+    summary: "Hardened hadron-forge/src/lsp.rs::read_lsp_frame with per-line header capping (MAX_LSP_HEADER_LINE_BYTES = 16 KiB), header count capping (MAX_LSP_HEADERS = 64), and explicit rej..."
+    origin: upstream-release
+    origin_ref: https://github.com/s0lda/hadron/releases/tag/v0.34.17
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b4bce644e2011e4d
   - id: FEAT-HAPPY-001
     kind: feature
     source_slug: happy
@@ -79569,6 +82329,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 039ae76d13b7f7c6
+  - id: FEAT-HAPPY-020
+    kind: feature
+    source_slug: happy
+    source_name: Happy / Happier
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[cli-1.2.8] happy auth login now starts the background daemon, so the computer shows up..."
+    summary: "happy auth login now starts the background daemon, so the computer shows up in the app right after you log in."
+    origin: upstream-release
+    origin_ref: https://github.com/slopus/happy/releases/tag/cli-1.2.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 421a43db84f80512
+  - id: FEAT-HAPPY-021
+    kind: feature
+    source_slug: happy
+    source_name: Happy / Happier
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[cli-1.2.8] Claude model chip (#2127): the CLI reports the current model, --model reach..."
+    summary: "Claude model chip (#2127): the CLI reports the current model, --model reaches local Claude, and the session scanner honours CLAUDE_CONFIG_DIR passed with --claude-env."
+    origin: upstream-release
+    origin_ref: https://github.com/slopus/happy/releases/tag/cli-1.2.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 552865bb9950b9b4
   - id: FEAT-HARBOR-TERMINAL-BENCH-001
     kind: feature
     source_slug: harbor-terminal-bench
@@ -81469,6 +84269,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 2b865caa267d121f
+  - id: FEAT-HERDR-011
+    kind: feature
+    source_slug: herdr
+    source_name: Herdr
+    verdict: Supersede
+    domain: Editor and UI
+    title: "Release preview-2026-12-05-47171967debc: Preview build 2026-12-05-47171967debc"
+    summary: Upstream release preview-2026-12-05-47171967debc on herdrdev/herdr.
+    origin: upstream-release
+    origin_ref: https://github.com/herdrdev/herdr/releases/tag/preview-2026-12-05-47171967debc
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2eeb91053dcd04b9
   - id: FEAT-HERMES-AGENT-001
     kind: feature
     source_slug: hermes-agent
@@ -81869,6 +84689,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: ad02a1b519c2cd2a
+  - id: FEAT-HERMES-AGENT-021
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[canary.20261221T065238Z-v1.0.8] Connectors): show real recipient/target on approval ca..."
+    summary: "Connectors): show real recipient/target on approval cards, refuse once-only reuse, and enforce post-approval effect (`66b91067`)"
+    origin: upstream-release
+    origin_ref: https://github.com/NousResearch/hermes-agent/releases/tag/canary.20261221T065238Z-v1.0.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d9ffde5ef7f1edc9
+  - id: FEAT-HERMES-AGENT-022
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[canary.20261221T065238Z-v1.0.8] Desktop): redesign notification tray with pixel badges..."
+    summary: "Desktop): redesign notification tray with pixel badges, read states, and CMS-ready cards (HADESK-1076) (#172822) (#172822) — @ghgoodreau"
+    origin: upstream-release
+    origin_ref: https://github.com/NousResearch/hermes-agent/releases/tag/canary.20261221T065238Z-v1.0.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e156006dd6a22954
+  - id: FEAT-HERMES-AGENT-023
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[canary.20261221T065238Z-v1.0.8] Approval): save rule from expired approval prompt for ..."
+    summary: "Approval): save rule from expired approval prompt for next time (`0b5663e3`)"
+    origin: upstream-release
+    origin_ref: https://github.com/NousResearch/hermes-agent/releases/tag/canary.20261221T065238Z-v1.0.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7a1c654a01714c45
+  - id: FEAT-HERMES-AGENT-024
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "[canary.20261221T065238Z-v1.0.8] Approvals): targeted tool policy rules, strictest-wins..."
+    summary: "Approvals): targeted tool policy rules, strictest-wins precedence, and hermes approvals test (`5a39e847`)"
+    origin: upstream-release
+    origin_ref: https://github.com/NousResearch/hermes-agent/releases/tag/canary.20261221T065238Z-v1.0.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da70c7e22402965d
+  - id: FEAT-HERMES-AGENT-025
+    kind: feature
+    source_slug: hermes-agent
+    source_name: Hermes Agent (NousResearch/hermes-agent)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "[canary.20261221T065238Z-v1.0.8] Desktop): approval cards show what the command's sandb..."
+    summary: "Desktop): approval cards show what the command's sandbox can reach (`48a408bb`)"
+    origin: upstream-release
+    origin_ref: https://github.com/NousResearch/hermes-agent/releases/tag/canary.20261221T065238Z-v1.0.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9716212477b71d8c
   - id: FEAT-HEX-001
     kind: feature
     source_slug: hex
@@ -83089,6 +86009,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 5a156437350d31bf
+  - id: FEAT-IMPECCABLE-018
+    kind: feature
+    source_slug: impeccable
+    source_name: Impeccable
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release skill-v4.13.20: Skill 4.13.20 (beta)"
+    summary: Upstream release skill-v4.13.20 on pbakaus/impeccable.
+    origin: upstream-release
+    origin_ref: https://github.com/pbakaus/impeccable/releases/tag/skill-v4.13.20
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e75f91e1d86e76db
   - id: FEAT-INSPECT-AI-001
     kind: feature
     source_slug: inspect-ai
@@ -85689,6 +88629,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a09036eb1c316171
+  - id: FEAT-JCODE-021
+    kind: feature
+    source_slug: jcode
+    source_name: jcode
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v1.11.7] Separate incomplete legacy sessions from priced telemetry and require transpo..."
+    summary: Separate incomplete legacy sessions from priced telemetry and require transport evidence
+    origin: upstream-release
+    origin_ref: https://github.com/1jehuang/jcode/releases/tag/v1.11.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 672ce2fb4d881cf0
+  - id: FEAT-JCODE-022
+    kind: feature
+    source_slug: jcode
+    source_name: jcode
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.11.7] Preserve missing lifecycle counters as NULL in D1 without changing response r..."
+    summary: Preserve missing lifecycle counters as NULL in D1 without changing response rollups
+    origin: upstream-release
+    origin_ref: https://github.com/1jehuang/jcode/releases/tag/v1.11.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ebdedacdaf1152b4
+  - id: FEAT-JCODE-023
+    kind: feature
+    source_slug: jcode
+    source_name: jcode
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.11.7] Preserve private root-worker prices and invalidate hosted serving evidence on..."
+    summary: Preserve private root-worker prices and invalidate hosted serving evidence on every call and retry
+    origin: upstream-release
+    origin_ref: https://github.com/1jehuang/jcode/releases/tag/v1.11.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 66c3e7da4385b958
+  - id: FEAT-JCODE-024
+    kind: feature
+    source_slug: jcode
+    source_name: jcode
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v1.11.7] Keep last-response receipts distinct from turn and session coverage across IP..."
+    summary: "Keep last-response receipts distinct from turn and session coverage across IPC, history, SDKs and UI"
+    origin: upstream-release
+    origin_ref: https://github.com/1jehuang/jcode/releases/tag/v1.11.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 68b1f31dce2340e3
+  - id: FEAT-JCODE-025
+    kind: feature
+    source_slug: jcode
+    source_name: jcode
+    verdict: Supersede
+    domain: Token Optimization
+    title: "[v1.11.7] Count mixed cache prompts once in the picker and mark incomplete productivity..."
+    summary: Count mixed cache prompts once in the picker and mark incomplete productivity reports
+    origin: upstream-release
+    origin_ref: https://github.com/1jehuang/jcode/releases/tag/v1.11.7
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1489d31115987458
   - id: FEAT-JETBRAINS-AIR-001
     kind: feature
     source_slug: jetbrains-air
@@ -88569,6 +91609,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f121253875f430ce
+  - id: FEAT-KAKU-023
+    kind: feature
+    source_slug: kaku
+    source_name: Kaku
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release V0.33.0: V0.33.0 Encore"
+    summary: Upstream release V0.33.0 on tw93/Kaku.
+    origin: upstream-release
+    origin_ref: https://github.com/tw93/Kaku/releases/tag/V0.33.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0e95d562a5142af6
   - id: FEAT-KALOSM-001
     kind: feature
     source_slug: kalosm
@@ -93729,6 +96789,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 4ba164cadbc490ca
+  - id: FEAT-LANGGRAPH-DEEPAGENTS-DBOS-009
+    kind: feature
+    source_slug: langgraph-deepagents-dbos
+    source_name: LangGraph / DeepAgents / DBOS
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[1.3.5] release(prebuilt): 1.2.0, langgraph 1.3.5 (#10228)"
+    summary: "release(prebuilt): 1.2.0, langgraph 1.3.5 (#10228)"
+    origin: upstream-release
+    origin_ref: https://github.com/langchain-ai/langgraph/releases/tag/1.3.5
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b24490dafdbeb21d
   - id: FEAT-LAPCE-FLOEM-001
     kind: feature
     source_slug: lapce-floem
@@ -95289,6 +98369,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f8c7fa22e66241e3
+  - id: FEAT-LEAN-CTX-022
+    kind: feature
+    source_slug: lean-ctx
+    source_name: lean-ctx
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v3.12.25] Semantic search can boost a markdown page's frontmatter title and"
+    summary: "Semantic search can boost a markdown page's frontmatter title and"
+    origin: upstream-release
+    origin_ref: https://github.com/yvgude/lean-ctx/releases/tag/v3.12.25
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 457de93a40cda93c
   - id: FEAT-LETTA-001
     kind: feature
     source_slug: letta
@@ -100609,6 +103709,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: bd00101afb76d48a
+  - id: FEAT-LONGHORIZON-HARNESS-018
+    kind: feature
+    source_slug: longhorizon-harness
+    source_name: LongHorizon-Harness
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.1.8] Resumed-run approvals: a resumed historical run no longer inherits managed=fal..."
+    summary: "Resumed-run approvals: a resumed historical run no longer inherits managed=false and rejects approvals with HTTP 409. Continuing a run preserves its workspace, run ID, and round..."
+    origin: upstream-release
+    origin_ref: https://github.com/AMAP-ML/LongHorizon-Harness/releases/tag/v0.1.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2d8996f0474831a9
+  - id: FEAT-LONGHORIZON-HARNESS-019
+    kind: feature
+    source_slug: longhorizon-harness
+    source_name: LongHorizon-Harness
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v0.1.8] Manager routing: accept backtick-wrapped Next: routes and routes immediately f..."
+    summary: "Manager routing: accept backtick-wrapped Next: routes and routes immediately followed by a Task: / 任务: section. Prefix traps and undelimited prose remain invalid, avoiding accid..."
+    origin: upstream-release
+    origin_ref: https://github.com/AMAP-ML/LongHorizon-Harness/releases/tag/v0.1.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5f045100275a0f9a
+  - id: FEAT-LONGHORIZON-HARNESS-020
+    kind: feature
+    source_slug: longhorizon-harness
+    source_name: LongHorizon-Harness
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.1.8] Claude Code MCP isolation: every role now passes --strict-mcp-config. User/pro..."
+    summary: "Claude Code MCP isolation: every role now passes --strict-mcp-config. User/project MCP registries are no longer loaded implicitly; explicit --claude-mcp-config or LH_HARNESS_CLA..."
+    origin: upstream-release
+    origin_ref: https://github.com/AMAP-ML/LongHorizon-Harness/releases/tag/v0.1.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 53e1be3062b08bae
+  - id: FEAT-LONGHORIZON-HARNESS-021
+    kind: feature
+    source_slug: longhorizon-harness
+    source_name: LongHorizon-Harness
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.1.8] DeepSeek output encoding: emit ASCII-escaped JSONL so Unicode model output sur..."
+    summary: "DeepSeek output encoding: emit ASCII-escaped JSONL so Unicode model output survives legacy stdout encodings losslessly after JSON decoding. Unicode preparation/launch diagnostic..."
+    origin: upstream-release
+    origin_ref: https://github.com/AMAP-ML/LongHorizon-Harness/releases/tag/v0.1.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ce40838e5f6a9dd2
+  - id: FEAT-LONGHORIZON-HARNESS-022
+    kind: feature
+    source_slug: longhorizon-harness
+    source_name: LongHorizon-Harness
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v0.1.8] CLI output decoding: tolerate invalid bytes in agent version/help probes, mode..."
+    summary: "CLI output decoding: tolerate invalid bytes in agent version/help probes, model discovery, and npm helper output instead of crashing subprocess readers. #71, fixes #64."
+    origin: upstream-release
+    origin_ref: https://github.com/AMAP-ML/LongHorizon-Harness/releases/tag/v0.1.8
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1c1258be7ba1d855
   - id: FEAT-LORO-AUTOMERGE-YRS-001
     kind: feature
     source_slug: loro-automerge-yrs
@@ -102149,6 +105349,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a9656a819fd7fdcc
+  - id: FEAT-MANIFEST-019
+    kind: feature
+    source_slug: manifest
+    source_name: Manifest
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[manifest@6.34.1] 53fbe54: A new provider connection is now enabled only on the key (ag..."
+    summary: "53fbe54: A new provider connection is now enabled only on the key (agent) it was connected for, plus the Playground, instead of on every key. Adding app B's provider key no long..."
+    origin: upstream-release
+    origin_ref: https://github.com/mnfst/llm-gateway/releases/tag/manifest%406.34.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 22b8dc643df78701
+  - id: FEAT-MANIFEST-020
+    kind: feature
+    source_slug: manifest
+    source_name: Manifest
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[manifest@6.34.1] 7ec287c: Remove the public error pages endpoints (/api/v1/public/erro..."
+    summary: "7ec287c: Remove the public error pages endpoints (/api/v1/public/error-pages* and the internal /api/v1/internal/error-pages* push API) along with the MANIFEST_PUBLIC_STATS and E..."
+    origin: upstream-release
+    origin_ref: https://github.com/mnfst/llm-gateway/releases/tag/manifest%406.34.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f4f619b5b820147c
   - id: FEAT-MCP-001
     kind: feature
     source_slug: mcp
@@ -103249,6 +106489,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 07583ae3fcd6de4c
+  - id: FEAT-MERGIFY-018
+    kind: feature
+    source_slug: mergify
+    source_name: Mergify
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[5.0.0] Queue rules option allow_inplace_checks default if now true only"
+    summary: Queue rules option allow_inplace_checks default if now true only
+    origin: upstream-release
+    origin_ref: https://github.com/Mergifyio/mergify/releases/tag/5.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4f898902f3ddeef6
+  - id: FEAT-MERGIFY-019
+    kind: feature
+    source_slug: mergify
+    source_name: Mergify
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[5.0.0] A new API endpoint (/api/repos/<owner>/<repo>/pulls/<pull>/events)"
+    summary: A new API endpoint (/api/repos/<owner>/<repo>/pulls/<pull>/events)
+    origin: upstream-release
+    origin_ref: https://github.com/Mergifyio/mergify/releases/tag/5.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 279d47b22bb190ab
+  - id: FEAT-MERGIFY-020
+    kind: feature
+    source_slug: mergify
+    source_name: Mergify
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[5.0.0] Action merge got a new merge method: fast-forward."
+    summary: "Action merge got a new merge method: fast-forward."
+    origin: upstream-release
+    origin_ref: https://github.com/Mergifyio/mergify/releases/tag/5.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 17cd7c6bbfa727d4
+  - id: FEAT-MERGIFY-021
+    kind: feature
+    source_slug: mergify
+    source_name: Mergify
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[5.0.0] Added a new API endpoint"
+    summary: Added a new API endpoint
+    origin: upstream-release
+    origin_ref: https://github.com/Mergifyio/mergify/releases/tag/5.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1bd38398cc0ae475
+  - id: FEAT-MERGIFY-022
+    kind: feature
+    source_slug: mergify
+    source_name: Mergify
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[5.0.0] Action queue got a new merge method: fast-forward."
+    summary: "Action queue got a new merge method: fast-forward."
+    origin: upstream-release
+    origin_ref: https://github.com/Mergifyio/mergify/releases/tag/5.0.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 506246bec947c6af
   - id: FEAT-META-INFER-001
     kind: feature
     source_slug: meta-infer
@@ -104649,6 +107989,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a2ed6cff0058417e
+  - id: FEAT-MIMO-CODE-009
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.1.18] ci(release): build on Ubuntu, add a build-only dispatch, and sync only publis..."
+    summary: "ci(release): build on Ubuntu, add a build-only dispatch, and sync only published npm packages by @yanyihan-xiaomi in https://github.com/XiaomiMiMo/MiMo-Code/pull/2804"
+    origin: upstream-release
+    origin_ref: https://github.com/XiaomiMiMo/MiMo-Code/releases/tag/v0.1.18
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9cf60b7fcd95612f
+  - id: FEAT-MIMO-CODE-010
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.1.18] fix(mcp): use mimo mcp auth instead of opencode mcp auth in authentication hi..."
+    summary: "fix(mcp): use mimo mcp auth instead of opencode mcp auth in authentication hints by @igorsaevets in https://github.com/XiaomiMiMo/MiMo-Code/pull/2785"
+    origin: upstream-release
+    origin_ref: https://github.com/XiaomiMiMo/MiMo-Code/releases/tag/v0.1.18
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0b85996e22924b91"
+  - id: FEAT-MIMO-CODE-011
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.1.18] fix(cli): keep the last value when --model is repeated by @yanyihan-xiaomi in..."
+    summary: "fix(cli): keep the last value when --model is repeated by @yanyihan-xiaomi in https://github.com/XiaomiMiMo/MiMo-Code/pull/2807"
+    origin: upstream-release
+    origin_ref: https://github.com/XiaomiMiMo/MiMo-Code/releases/tag/v0.1.18
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 221333dee554bf1a
+  - id: FEAT-MIMO-CODE-012
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v0.1.18] fix(cli): point login hints and ACP terminal auth at the mimo binary by @yany..."
+    summary: "fix(cli): point login hints and ACP terminal auth at the mimo binary by @yanyihan-xiaomi in https://github.com/XiaomiMiMo/MiMo-Code/pull/2806"
+    origin: upstream-release
+    origin_ref: https://github.com/XiaomiMiMo/MiMo-Code/releases/tag/v0.1.18
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 92154e1382620d01
+  - id: FEAT-MIMO-CODE-013
+    kind: feature
+    source_slug: mimo-code
+    source_name: MiMo Code
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v0.1.18] fix(sdk): launch mimo and match its listening line by @yanyihan-xiaomi in htt..."
+    summary: "fix(sdk): launch mimo and match its listening line by @yanyihan-xiaomi in https://github.com/XiaomiMiMo/MiMo-Code/pull/2808"
+    origin: upstream-release
+    origin_ref: https://github.com/XiaomiMiMo/MiMo-Code/releases/tag/v0.1.18
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f03a85d08bc8deb0
   - id: FEAT-MINI-SWE-AGENT-001
     kind: feature
     source_slug: mini-swe-agent
@@ -104929,6 +108369,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 29e88463ec73d843
+  - id: FEAT-MINI-SWE-AGENT-015
+    kind: feature
+    source_slug: mini-swe-agent
+    source_name: SWE-agent / mini-swe-agent
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v3.1.0] feat(agents): compact the context by default by @klieret in https://github.com..."
+    summary: "feat(agents): compact the context by default by @klieret in https://github.com/SWE-agent/mini-swe-agent/pull/1125"
+    origin: upstream-release
+    origin_ref: https://github.com/SWE-agent/mini-swe-agent/releases/tag/v3.1.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 54aa1265555fba6e
+  - id: FEAT-MINI-SWE-AGENT-016
+    kind: feature
+    source_slug: mini-swe-agent
+    source_name: SWE-agent / mini-swe-agent
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v3.1.0] feat(models): get the context window from the model by @klieret in https://git..."
+    summary: "feat(models): get the context window from the model by @klieret in https://github.com/SWE-agent/mini-swe-agent/pull/1124"
+    origin: upstream-release
+    origin_ref: https://github.com/SWE-agent/mini-swe-agent/releases/tag/v3.1.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 42d22999de468869
+  - id: FEAT-MINI-SWE-AGENT-017
+    kind: feature
+    source_slug: mini-swe-agent
+    source_name: SWE-agent / mini-swe-agent
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v3.1.0] ci: add context_window to the stand-in test models by @klieret in https://gith..."
+    summary: "ci: add context_window to the stand-in test models by @klieret in https://github.com/SWE-agent/mini-swe-agent/pull/1126"
+    origin: upstream-release
+    origin_ref: https://github.com/SWE-agent/mini-swe-agent/releases/tag/v3.1.0
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 13bb0897accf0ec6
   - id: FEAT-MIRI-001
     kind: feature
     source_slug: miri
@@ -106989,6 +110489,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 91c80ca8aff156d8
+  - id: FEAT-MOLTIS-009
+    kind: feature
+    source_slug: moltis
+    source_name: Moltis
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Release 20261023.01: 20261023.01"
+    summary: Upstream release 20261023.01 on moltis-org/moltis.
+    origin: upstream-release
+    origin_ref: https://github.com/moltis-org/moltis/releases/tag/20261023.01
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7477b30b259be9e2
   - id: FEAT-MOONBIT-001
     kind: feature
     source_slug: moonbit
@@ -108249,6 +111769,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 5d8589e88392c636
+  - id: FEAT-MULTICA-010
+    kind: feature
+    source_slug: multica
+    source_name: Multica
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.17.1] 6850cd5f3631f0995785971c68b1a642610ec472 MUL-11156 Read documents alongside C..."
+    summary: "6850cd5f3631f0995785971c68b1a642610ec472 MUL-11156 Read documents alongside Chat and Issues and reply from enlarged images (#12706) (@multica-team[bot], @multica-staging[bot], a..."
+    origin: upstream-release
+    origin_ref: https://github.com/multica-ai/multica/releases/tag/v0.17.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f48a627b68c73b31
+  - id: FEAT-MULTICA-011
+    kind: feature
+    source_slug: multica
+    source_name: Multica
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.17.1] f2940683764f4f586dff60d04bba4bc6f4f827e8 MUL-11158: Restart a CLI daemon safe..."
+    summary: "f2940683764f4f586dff60d04bba4bc6f4f827e8 MUL-11158: Restart a CLI daemon safely from Runtimes and verify the new process (#13145) (@multica-team[bot], @multica-staging[bot], and..."
+    origin: upstream-release
+    origin_ref: https://github.com/multica-ai/multica/releases/tag/v0.17.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5b1c82a75a9fa4d2
+  - id: FEAT-MULTICA-012
+    kind: feature
+    source_slug: multica
+    source_name: Multica
+    verdict: Supersede
+    domain: Token Optimization
+    title: "[v0.17.1] cc1e2ecaa5b1156180dd55166c663fda6efb3752 MUL-11160: Warn only on failed deliv..."
+    summary: "cc1e2ecaa5b1156180dd55166c663fda6efb3752 MUL-11160: Warn only on failed deliveries in the context receipt (#12702) (@multica-team[bot] and @multica-staging[bot])"
+    origin: upstream-release
+    origin_ref: https://github.com/multica-ai/multica/releases/tag/v0.17.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74e47da880d27481
+  - id: FEAT-MULTICA-013
+    kind: feature
+    source_slug: multica
+    source_name: Multica
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.17.1] bfdc2dcd86e9fbc7831f6d7e42c570aa1a876f5b chore(changelog): release 0.17.1 (MU..."
+    summary: "bfdc2dcd86e9fbc7831f6d7e42c570aa1a876f5b chore(changelog): release 0.17.1 (MUL-11712) (#13344) (@multica-team[bot] and @Bohan-J)"
+    origin: upstream-release
+    origin_ref: https://github.com/multica-ai/multica/releases/tag/v0.17.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f37d459e8066834f
+  - id: FEAT-MULTICA-014
+    kind: feature
+    source_slug: multica
+    source_name: Multica
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v0.17.1] c262755956c2aedb8f0717acae6d959a4f29ef65 ci(go): run only affected Go test pa..."
+    summary: "c262755956c2aedb8f0717acae6d959a4f29ef65 ci(go): run only affected Go test packages on PRs with full suite in Merge Queue (MUL-9740) (#13327) (@multica-team[bot], @multica-stagi..."
+    origin: upstream-release
+    origin_ref: https://github.com/multica-ai/multica/releases/tag/v0.17.1
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 003d04dedd58399e
   - id: FEAT-MYAGENTS-001
     kind: feature
     source_slug: myagents
@@ -108489,6 +112109,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b60579acf07e4542
+  - id: FEAT-MYAGENTS-013
+    kind: feature
+    source_slug: myagents
+    source_name: MyAgents (hAcKlyc/MyAgents)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.3] 搜索历史对话时可以直接预览原文。 按 ⌘ + K 或 Ctrl + K 打开搜索。即使关键词分散在同一轮的提问和回答中，也能搜到这轮对话。可按发言人筛选，按..."
+    summary: 搜索历史对话时可以直接预览原文。 按 ⌘ + K 或 Ctrl + K 打开搜索。即使关键词分散在同一轮的提问和回答中，也能搜到这轮对话。可按发言人筛选，按相关性或最近活跃排序。用上下方向键切换预览，按回车跳到原消息。
+    origin: upstream-release
+    origin_ref: https://github.com/hAcKlyc/MyAgents/releases/tag/v0.6.3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ee799fa60159af3b
+  - id: FEAT-MYAGENTS-014
+    kind: feature
+    source_slug: myagents
+    source_name: MyAgents (hAcKlyc/MyAgents)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.3] 新对话和当前对话都能引用历史内容。 在启动页选好工作区后，或在当前对话中，点输入框「＋ → 引用历史对话」。可以引用整个对话、一轮问答、单条消息或选中的文字..."
+    summary: 新对话和当前对话都能引用历史内容。 在启动页选好工作区后，或在当前对话中，点输入框「＋ → 引用历史对话」。可以引用整个对话、一轮问答、单条消息或选中的文字，和文字、图片一起发送。
+    origin: upstream-release
+    origin_ref: https://github.com/hAcKlyc/MyAgents/releases/tag/v0.6.3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da9488dcb54bfecc
+  - id: FEAT-MYAGENTS-015
+    kind: feature
+    source_slug: myagents
+    source_name: MyAgents (hAcKlyc/MyAgents)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "[v0.6.3] Agent 也能按关键词查找过去的讨论。 用 session search 搜索当前工作区、指定会话或已开放的 AgentNet 目标，再用 session..."
+    summary: Agent 也能按关键词查找过去的讨论。 用 session search 搜索当前工作区、指定会话或已开放的 AgentNet 目标，再用 session get --around 查看命中消息前后的原文。新消息可能稍后才能搜到。跨设备搜索与定位需要两端都升级。
+    origin: upstream-release
+    origin_ref: https://github.com/hAcKlyc/MyAgents/releases/tag/v0.6.3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a32ba92560ebc71
+  - id: FEAT-MYAGENTS-016
+    kind: feature
+    source_slug: myagents
+    source_name: MyAgents (hAcKlyc/MyAgents)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.3] Codex 的速度和推理强度可以分开调节。 托管 Codex 和系统 Codex CLI 可在模型菜单中选择模型支持的速度档位，加速会消耗更多额度。在启动页..."
+    summary: Codex 的速度和推理强度可以分开调节。 托管 Codex 和系统 Codex CLI 可在模型菜单中选择模型支持的速度档位，加速会消耗更多额度。在启动页设置新对话的默认速度，在对话中调整只影响该会话后续发送的消息。
+    origin: upstream-release
+    origin_ref: https://github.com/hAcKlyc/MyAgents/releases/tag/v0.6.3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d57384953dd0279
+  - id: FEAT-MYAGENTS-017
+    kind: feature
+    source_slug: myagents
+    source_name: MyAgents (hAcKlyc/MyAgents)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v0.6.3] 标签页可以批量关闭，误关后 5 分钟内可重新打开。 右键点击标签页，选择「关闭其他标签页」或「关闭右侧标签页」。批量关闭会跳过正在录音、有活动终端或有未保存..."
+    summary: 标签页可以批量关闭，误关后 5 分钟内可重新打开。 右键点击标签页，选择「关闭其他标签页」或「关闭右侧标签页」。批量关闭会跳过正在录音、有活动终端或有未保存编辑的页面。恢复入口在同一菜单中，退出应用后失效。
+    origin: upstream-release
+    origin_ref: https://github.com/hAcKlyc/MyAgents/releases/tag/v0.6.3
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d353fb36a0f6443
   - id: FEAT-NANOCLAW-001
     kind: feature
     source_slug: nanoclaw
@@ -118149,6 +121869,106 @@ items:
     approved_at: 2026-12-20
     decision_note: "Dossier metadata heading, not an implementable feature."
     fingerprint: 305ee63651ddec48
+  - id: FEAT-OPENCODE-037
+    kind: feature
+    source_slug: opencode
+    source_name: OpenCode (anomalyco/opencode)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.6] GUI plugins on Web and remote servers: Experimental GUI plugins now work in Op..."
+    summary: "GUI plugins on Web and remote servers: Experimental GUI plugins now work in OpenCode Web and with remote servers in Desktop, isolated per server while your host server's plugins..."
+    origin: upstream-release
+    origin_ref: https://github.com/anomalyco/opencode/releases/tag/v2.6.6
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fe22b55c32825981
+  - id: FEAT-OPENCODE-038
+    kind: feature
+    source_slug: opencode
+    source_name: OpenCode (anomalyco/opencode)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.6] Refined sidebar headers and grouping: Collapsible Pinned and Projects headers,..."
+    summary: "Refined sidebar headers and grouping: Collapsible Pinned and Projects headers, indented rows with a subtle guide rail, cleaner headers without inline chevrons, and Show on row s..."
+    origin: upstream-release
+    origin_ref: https://github.com/anomalyco/opencode/releases/tag/v2.6.6
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eba311b5da0a952a
+  - id: FEAT-OPENCODE-039
+    kind: feature
+    source_slug: opencode
+    source_name: OpenCode (anomalyco/opencode)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.6] Infinite scroll in the Media panel: Browse large sessions in one continuous li..."
+    summary: "Infinite scroll in the Media panel: Browse large sessions in one continuous list instead of clicking Newer and Older. Pages load as you scroll and stay cached when you scroll ba..."
+    origin: upstream-release
+    origin_ref: https://github.com/anomalyco/opencode/releases/tag/v2.6.6
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bf76036a475ac2ba
+  - id: FEAT-OPENCODE-040
+    kind: feature
+    source_slug: opencode
+    source_name: OpenCode (anomalyco/opencode)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.6] Add optional include=files and conditional revision query parameters to GET /a..."
+    summary: Add optional include=files and conditional revision query parameters to GET /api/plugin/gui (plus files and filesError fields and updated @opencode/client bindings) so remote an...
+    origin: upstream-release
+    origin_ref: https://github.com/anomalyco/opencode/releases/tag/v2.6.6
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c5f40dc15f01f3a0
+  - id: FEAT-OPENCODE-041
+    kind: feature
+    source_slug: opencode
+    source_name: OpenCode (anomalyco/opencode)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v2.6.6] Run third-party experimental GUI plugins in OpenCode Web and against remote op..."
+    summary: "Run third-party experimental GUI plugins in OpenCode Web and against remote opencode serve instances in Desktop, scoping discovery, secrets, live refreshes, and reconnect resync..."
+    origin: upstream-release
+    origin_ref: https://github.com/anomalyco/opencode/releases/tag/v2.6.6
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b57197af58ab585a
   - id: FEAT-OPENCODE-AI-001
     kind: feature
     source_slug: opencode-ai
@@ -127169,6 +130989,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Duplicate UI walkthrough of FEAT-ORCA-025.
     fingerprint: d344f6ad8e0a3482
+  - id: FEAT-ORCA-027
+    kind: feature
+    source_slug: orca
+    source_name: Orca (stablyai/orca)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v1.4.316] Pause over a link in your terminal to see what's behind it"
+    summary: "Pause over a link in your terminal to see what's behind it"
+    origin: upstream-release
+    origin_ref: https://github.com/stablyai/orca/releases/tag/v1.4.316
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 11d636906953b77a
+  - id: FEAT-ORCA-028
+    kind: feature
+    source_slug: orca
+    source_name: Orca (stablyai/orca)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.4.316] Orca confirms what you did right where you clicked"
+    summary: Orca confirms what you did right where you clicked
+    origin: upstream-release
+    origin_ref: https://github.com/stablyai/orca/releases/tag/v1.4.316
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fd68dd09edb65ed6
+  - id: FEAT-ORCA-029
+    kind: feature
+    source_slug: orca
+    source_name: Orca (stablyai/orca)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "[v1.4.316] See your GitHub label colors across Tasks, pickers and hover cards"
+    summary: "See your GitHub label colors across Tasks, pickers and hover cards"
+    origin: upstream-release
+    origin_ref: https://github.com/stablyai/orca/releases/tag/v1.4.316
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 078ea01da1f07cca
+  - id: FEAT-ORCA-030
+    kind: feature
+    source_slug: orca
+    source_name: Orca (stablyai/orca)
+    verdict: Supersede
+    domain: Editor and UI
+    title: "[v1.4.316] 🤖 Bots, Claude and Codex: Bot folders look more polished, and you can drag b..."
+    summary: "🤖 Bots, Claude and Codex: Bot folders look more polished, and you can drag bots between folders and drop them before, after or inside a folder, with bots and folders sharing one..."
+    origin: upstream-release
+    origin_ref: https://github.com/stablyai/orca/releases/tag/v1.4.316
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa31ef2fd90eae93
+  - id: FEAT-ORCA-031
+    kind: feature
+    source_slug: orca
+    source_name: Orca (stablyai/orca)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.4.316] 🐧 WSL reconnect: On Windows, choosing Reconnect brings your WSL host back as..."
+    summary: "🐧 WSL reconnect: On Windows, choosing Reconnect brings your WSL host back as soon as it's available again, so New bot and your WSL projects pick up right where they were."
+    origin: upstream-release
+    origin_ref: https://github.com/stablyai/orca/releases/tag/v1.4.316
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f2411c087e682efe
   - id: FEAT-ORCAREPLAY-001
     kind: feature
     source_slug: orcareplay
@@ -142889,6 +146809,106 @@ items:
     approved_at: 2026-12-20
     decision_note: "Pure-Rust PTY, optional ghostty-vt, reload survival, and output flow control."
     fingerprint: 860d0c9b4fe544b8
+  - id: FEAT-RSCODE-029
+    kind: feature
+    source_slug: rscode
+    source_name: RSCode (rokartur/rscode)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.151.0.5] Windows all-users installer, Arch .pacman packages and portable mode — Ins..."
+    summary: "Windows all-users installer, Arch .pacman packages and portable mode — Install RSCode system-wide on Windows x64 with RSCodeSystemSetup, install natively on Arch Linux with .pac..."
+    origin: upstream-release
+    origin_ref: https://github.com/rokartur/rscode/releases/tag/v1.151.0.5
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 02ac1d303143331c
+  - id: FEAT-RSCODE-030
+    kind: feature
+    source_slug: rscode
+    source_name: RSCode (rokartur/rscode)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.151.0.5] Faster startup and lower memory — Reduced startup work and settings memory..."
+    summary: "Faster startup and lower memory — Reduced startup work and settings memory, moved text backups off the main thread, deferred section-header and Unicode highlight scans, and sped..."
+    origin: upstream-release
+    origin_ref: https://github.com/rokartur/rscode/releases/tag/v1.151.0.5
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7bf826375feb0560
+  - id: FEAT-RSCODE-031
+    kind: feature
+    source_slug: rscode
+    source_name: RSCode (rokartur/rscode)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v1.151.0.5] More reliable webviews and extensions — Served webviews from vscode-webvie..."
+    summary: "More reliable webviews and extensions — Served webviews from vscode-webview:// without redundant reloads, restored Windows webview paste and Linux clipboard image paste, shipped..."
+    origin: upstream-release
+    origin_ref: https://github.com/rokartur/rscode/releases/tag/v1.151.0.5
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4851976abf0d1fe9
+  - id: FEAT-RSCODE-032
+    kind: feature
+    source_slug: rscode
+    source_name: RSCode (rokartur/rscode)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "[v1.151.0.5] Polished Source Control, terminal and platform integration — Wrapped commi..."
+    summary: "Polished Source Control, terminal and platform integration — Wrapped commit messages with wheel scrolling and snippets, added DEC 2026 synchronized terminal output and profile m..."
+    origin: upstream-release
+    origin_ref: https://github.com/rokartur/rscode/releases/tag/v1.151.0.5
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e85421035a5d67ac
+  - id: FEAT-RSCODE-033
+    kind: feature
+    source_slug: rscode
+    source_name: RSCode (rokartur/rscode)
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "[v1.151.0.5] Keep state.vscdb and its backup intact under SQLITE_BUSY contention instea..."
+    summary: "Keep state.vscdb and its backup intact under SQLITE_BUSY contention instead of wiping storage. #513"
+    origin: upstream-release
+    origin_ref: https://github.com/rokartur/rscode/releases/tag/v1.151.0.5
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 44dd50b1db4b405a
   - id: FEAT-RTK-001
     kind: feature
     source_slug: rtk
