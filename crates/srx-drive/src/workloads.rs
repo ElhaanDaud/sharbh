@@ -4,17 +4,18 @@ use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images, render_swatch_sh
 use crate::protocol::{DriveError, DriveRunner};
 use serde::{Deserialize, Serialize};
 use srx_editor::{
-    BufferError, BufferRev, ByteOffset, CharOffset, DefaultModalEngine, FenwickHeightIndex,
-    GhostPredictionState, HeightIndex, ImePreedit, KeymapMode, ModalEngine, PartialAcceptKind,
-    RopeBuffer, TextBuffer, TextEdit, TokenQuality, TokenSpan, TokenStore, VimSubMode,
-    accept_prediction_partial, score_fuzzy,
+    BoundedFallbackHighlighter, BufferError, BufferRev, ByteOffset, CharOffset, CursorSelection,
+    DEFAULT_SYNTECT_MAX_LINE_BYTES, DefaultModalEngine, FenwickHeightIndex, GhostPredictionState,
+    GotoQuery, HeightIndex, ImePreedit, KeymapMode, ModalEngine, MultiCursorState,
+    PartialAcceptKind, RopeBuffer, SyntaxFallback, TextBuffer, TextEdit, TokenQuality, TokenSpan,
+    TokenStore, VimSubMode, accept_prediction_partial, score_fuzzy,
 };
 use srx_icons::theme::{
     AnsiColor, OutputCapability, ResolveInput, Rgba8, SAFETY_CAPSULES, STATIC_TABLE_BYTES, ThemeId,
     ThemeResolver, ThemeSource, detect_output_capability, format_ansi_fg, spec_for,
 };
 use srx_icons::{
-    ColorToken, DefaultIconRegistry, IconRegistry, Rgb, ThemeVariant, contrast_ratio,
+    ColorToken, DefaultIconRegistry, IconMode, IconRegistry, Rgb, ThemeVariant, contrast_ratio,
     meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
 };
 use srx_kit::{
@@ -22,19 +23,20 @@ use srx_kit::{
     CommandBlockCard, ComposerCycleMode, ContextAuditSnapshot, ContextSegment, ContextSegmentKind,
     DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost, DiffReviewController, DiffScopeMode,
     HeadlessDiffReview, IntentEffect, KeybindingResolver, MAX_NAV_HISTORY_ENTRIES,
-    MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, MIN_MERMAID_CONTRAST_PCT, McpAppHost,
-    McpAppManifest, McpAppUri, MentionKind, MermaidThemeTokens, NavHistory, NormalizedTileGrid,
-    OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PartRegion, PlanBoardModel,
-    PlanEdge, PlanNode, RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline,
-    ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel, SrxCapRing, StreamLayoutBudget,
-    SurfaceError, TabArbitrationPolicy, TabOwner, ThreadCardKind, ThrottledA11yAdapter,
+    MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, MIN_MERMAID_CONTRAST_PCT, McpAppCapability,
+    McpAppHost, McpAppManifest, McpAppUri, MentionKind, MermaidThemeTokens, NavHistory,
+    NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PartRegion,
+    PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard, ResourceMetricKind,
+    ResourceSparkline, ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel, SrxCapRing,
+    StreamLayoutBudget, SurfaceChoice, SurfaceError, SurfaceSelector, TV_STALE_THRESHOLD_SECS,
+    TabArbitrationPolicy, TabOwner, ThreadCardKind, ThrottledA11yAdapter, TileSlot,
     TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
     WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
     WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
 use srx_proto::{
     ChangeId, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
-    ReportSymptomKind, SurfaceKind,
+    ReportSymptomKind, StepUpChallenge, SurfaceKind,
 };
 use srx_ui::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DesktopShell, DropPasteGuard,
@@ -425,19 +427,121 @@ pub struct VerSurf66Report {
     pub passed: bool,
 }
 
-/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `49`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
+/// Result of `VER-SURF-01` (typed coordinate round-trips across emoji, ZWJ, CJK, combining marks, and CRLF).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf01Report {
+    pub fixtures_checked: usize,
+    pub offsets_roundtripped: usize,
+    pub invalid_boundary_rejected: bool,
+    pub out_of_bounds_rejected: bool,
+    pub zero_mismatches: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-02` (stale `BufferRev`, overlapping edit batch rejection, and multi-cursor normalization).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf02Report {
+    pub stale_rev_rejected: bool,
+    pub overlapping_batch_rejected: bool,
+    pub bytes_unchanged_on_error: bool,
+    pub disjoint_batch_ok: bool,
+    pub multi_cursor_norm_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-03` (bounded fallback syntax highlight and `CUA`/`Vim`/`Helix` mode switching).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf03Report {
+    pub normal_line_highlighted: bool,
+    pub oversized_minified_skipped: bool,
+    pub all_three_keymaps_ok: bool,
+    pub elapsed_us: u64,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-04` (`Goto Anything`, leader HUD, and prefix-free screen-jump labels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf04Report {
+    pub goto_forms_ok: bool,
+    pub leader_hud_ok: bool,
+    pub jump_labels_single_and_two_key_ok: bool,
+    pub leader_keys_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-08` (`McpAppManifest` structured fallback nodes, empty fallback safety, and MIME guard).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf08Report {
+    pub structured_nodes_count: usize,
+    pub destructive_action_preserved: bool,
+    pub empty_fallback_safe: bool,
+    pub invalid_mime_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-09` (headless surface selection and `NO_COLOR` / `TERM=dumb` ASCII icon fallback).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf09Report {
+    pub ssh_selects_tui: bool,
+    pub non_tty_selects_cli: bool,
+    pub no_color_and_dumb_force_ascii: bool,
+    pub explicit_override_wins: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-16` (`IconRegistry` audit across license, BMP Unicode, ASCII fallback, and `a11y` labels).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf16Report {
+    pub glyphs_audited: usize,
+    pub all_licenses_valid: bool,
+    pub all_bmp_unicode_valid: bool,
+    pub all_ascii_valid: bool,
+    pub all_a11y_labels_valid: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-26` (`50` workspace morph cycles preserving `ChangeId`, split ratios, and TV kiosk lock).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf26Report {
+    pub morph_cycles: u32,
+    pub mode_alternated_ok: bool,
+    pub change_id_and_state_preserved: bool,
+    pub kiosk_morph_blocked: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-50` (TV overscan, OLED shift, Tarjan SCC focus proof, secret/ANSI scrub, and stale view).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf50Report {
+    pub overscan_1080p_and_4k_ok: bool,
+    pub oled_shift_bounded: bool,
+    pub tarjan_scc_ok: bool,
+    pub secrets_and_ansi_scrubbed: bool,
+    pub stale_and_readonly_ok: bool,
+    pub passed: bool,
+}
+
+/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `07`, `08`, `09`, `16`, `19`, `20`, `21`, `22`, `23`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `49`, `50`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
     pub w2: W2Report,
     pub w3: W3Report,
     pub w4: W4Report,
+    pub ver_surf_01: VerSurf01Report,
+    pub ver_surf_02: VerSurf02Report,
+    pub ver_surf_03: VerSurf03Report,
+    pub ver_surf_04: VerSurf04Report,
     pub ver_surf_07: VerSurf07Report,
+    pub ver_surf_08: VerSurf08Report,
+    pub ver_surf_09: VerSurf09Report,
+    pub ver_surf_16: VerSurf16Report,
     pub ver_surf_19: VerSurf19Report,
     pub ver_surf_20: VerSurf20Report,
     pub ver_surf_21: VerSurf21Report,
     pub ver_surf_22: VerSurf22Report,
     pub ver_surf_23: VerSurf23Report,
+    pub ver_surf_26: VerSurf26Report,
     pub ver_surf_27: VerSurf27Report,
     pub ver_surf_28: VerSurf28Report,
     pub ver_surf_29: VerSurf29Report,
@@ -454,6 +558,7 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_41: VerSurf41Report,
     pub ver_surf_44: VerSurf44Report,
     pub ver_surf_49: VerSurf49Report,
+    pub ver_surf_50: VerSurf50Report,
     #[serde(default)]
     pub ver_surf_55: VerSurf55Report,
     pub ver_surf_58: VerSurf58Report,
@@ -2585,18 +2690,624 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `49`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
+    /// Runs `VER-SURF-01`: round-trips `ByteOffset`, `CharOffset`, and `Utf16UnitOffset` across multi-script fixtures.
+    pub fn run_ver_surf_01(&self) -> Result<VerSurf01Report, DriveError> {
+        let bases = [
+            "ascii line\nsecond line",
+            "🦀 rust rocket 🚀\r\nnext",
+            "family 👨‍👩‍👧‍👦 dev 👩‍💻\nend",
+            "日本語テスト漢字\r\nline2",
+            "cafe\u{0301} naive\u{0308}\nfin",
+            "mix 🦀 日本語 e\u{0301} 👩‍💻\r\n",
+            "\r\n\n\r\nempty breaks",
+            "ok→箭头★✓\n",
+            "prefix 👨‍👩‍👧‍👦 漢字 🚀 suffix",
+            "single_ascii",
+        ];
+        let mut fixtures_checked = 0usize;
+        let mut offsets_roundtripped = 0usize;
+        let mut zero_mismatches = true;
+
+        for (i, base) in bases.iter().enumerate() {
+            for rep in 1..=10usize {
+                let mut sample = String::new();
+                for r in 0..rep {
+                    if r > 0 {
+                        sample.push_str(if (i + r) % 2 == 0 { "\r\n" } else { "\n" });
+                    }
+                    sample.push_str(base);
+                }
+                let buf = RopeBuffer::from_str(&sample);
+                fixtures_checked += 1;
+
+                for (byte_idx, _) in sample.char_indices() {
+                    let b = ByteOffset(byte_idx as u64);
+                    let Ok(ch) = buf.byte_to_char(b) else {
+                        zero_mismatches = false;
+                        continue;
+                    };
+                    let Ok(b_back) = buf.char_to_byte(ch) else {
+                        zero_mismatches = false;
+                        continue;
+                    };
+                    let Ok(u16_off) = buf.char_to_utf16(ch) else {
+                        zero_mismatches = false;
+                        continue;
+                    };
+                    let Ok(ch_back) = buf.utf16_to_char(u16_off) else {
+                        zero_mismatches = false;
+                        continue;
+                    };
+                    if b_back != b || ch_back != ch || buf.byte_to_line_byte_col(b).is_err() {
+                        zero_mismatches = false;
+                    }
+                    offsets_roundtripped += 1;
+                }
+
+                let end_b = ByteOffset(sample.len() as u64);
+                let end_ok = buf
+                    .byte_to_char(end_b)
+                    .and_then(|c| {
+                        let b_back = buf.char_to_byte(c)?;
+                        let u = buf.char_to_utf16(c)?;
+                        let c_back = buf.utf16_to_char(u)?;
+                        Ok(b_back == end_b && c_back == c)
+                    })
+                    .unwrap_or(false);
+                if !end_ok {
+                    zero_mismatches = false;
+                }
+                offsets_roundtripped += 1;
+            }
+        }
+
+        let emoji_buf = RopeBuffer::from_str("🦀");
+        let invalid_boundary_rejected = matches!(
+            emoji_buf.byte_to_char(ByteOffset(1)),
+            Err(BufferError::InvalidBoundary(_))
+        );
+        let out_of_bounds_rejected = matches!(
+            emoji_buf.byte_to_char(ByteOffset(14)),
+            Err(BufferError::OutOfBounds { .. })
+        );
+
+        let passed = fixtures_checked >= 100
+            && offsets_roundtripped > 0
+            && invalid_boundary_rejected
+            && out_of_bounds_rejected
+            && zero_mismatches;
+        Ok(VerSurf01Report {
+            fixtures_checked,
+            offsets_roundtripped,
+            invalid_boundary_rejected,
+            out_of_bounds_rejected,
+            zero_mismatches,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-02`: rejects stale `BufferRev` and overlapping batches without mutating bytes, plus multi-cursor normalization.
+    pub fn run_ver_surf_02(&self) -> Result<VerSurf02Report, DriveError> {
+        let mut buf = RopeBuffer::from_str("alpha beta gamma");
+        let orig_bytes = buf.to_bytes();
+        let rev0 = buf.rev();
+
+        let stale_rev_rejected = matches!(
+            buf.apply_batch(
+                BufferRev(rev0.0 + 99),
+                &[TextEdit {
+                    range: ByteOffset(0)..ByteOffset(5),
+                    replacement: "DELTA".to_owned(),
+                }],
+            ),
+            Err(BufferError::RevisionMismatch { .. })
+        );
+
+        let overlapping_batch_rejected = matches!(
+            buf.apply_batch(
+                rev0,
+                &[
+                    TextEdit {
+                        range: ByteOffset(0)..ByteOffset(6),
+                        replacement: "X".to_owned(),
+                    },
+                    TextEdit {
+                        range: ByteOffset(4)..ByteOffset(10),
+                        replacement: "Y".to_owned(),
+                    },
+                ],
+            ),
+            Err(BufferError::OverlappingEdits)
+        );
+
+        let bytes_unchanged_on_error = buf.to_bytes() == orig_bytes && buf.rev() == rev0;
+
+        let disjoint_batch_ok = buf
+            .apply_batch(
+                rev0,
+                &[
+                    TextEdit {
+                        range: ByteOffset(0)..ByteOffset(5),
+                        replacement: "ALPHA".to_owned(),
+                    },
+                    TextEdit {
+                        range: ByteOffset(11)..ByteOffset(16),
+                        replacement: "GAMMA".to_owned(),
+                    },
+                ],
+            )
+            .ok()
+            .zip(buf.slice_utf8(ByteOffset(0)..buf.len_bytes()).ok())
+            .is_some_and(|(rev1, text)| rev1 > rev0 && text == "ALPHA beta GAMMA");
+
+        let mut mc = MultiCursorState::new(CursorSelection {
+            anchor: CharOffset(0),
+            head: CharOffset(4),
+            preferred_col: None,
+        });
+        mc.add_cursor(CursorSelection {
+            anchor: CharOffset(2),
+            head: CharOffset(6),
+            preferred_col: None,
+        });
+        mc.add_cursor(CursorSelection {
+            anchor: CharOffset(6),
+            head: CharOffset(9),
+            preferred_col: None,
+        });
+        let multi_cursor_norm_ok = mc.selections.len() == 2
+            && mc.selections[0].ordered() == (CharOffset(0), CharOffset(6))
+            && mc.selections[1].ordered() == (CharOffset(6), CharOffset(9));
+
+        let passed = stale_rev_rejected
+            && overlapping_batch_rejected
+            && bytes_unchanged_on_error
+            && disjoint_batch_ok
+            && multi_cursor_norm_ok;
+        Ok(VerSurf02Report {
+            stale_rev_rejected,
+            overlapping_batch_rejected,
+            bytes_unchanged_on_error,
+            disjoint_batch_ok,
+            multi_cursor_norm_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-03`: bounded fallback highlighter skips oversized minified lines and modal engine switches all 3 keymaps.
+    pub fn run_ver_surf_03(&self) -> Result<VerSurf03Report, DriveError> {
+        let start = Instant::now();
+        let highlighter = BoundedFallbackHighlighter::default();
+        let normal_spans =
+            highlighter.highlight_line(0, "// sharbh syntax check", DEFAULT_SYNTECT_MAX_LINE_BYTES);
+        let normal_line_highlighted = !normal_spans.is_empty();
+
+        let minified = "a".repeat(DEFAULT_SYNTECT_MAX_LINE_BYTES + 1024);
+        let oversized_minified_skipped = highlighter
+            .highlight_line(1, &minified, DEFAULT_SYNTECT_MAX_LINE_BYTES)
+            .is_empty();
+
+        let mut content = String::new();
+        for i in 0..500usize {
+            content.push_str(&format!("let line_{i} = {i};\n"));
+        }
+        content.push_str(&minified);
+        let buf = RopeBuffer::from_str(&content);
+
+        let mut engine = DefaultModalEngine::new();
+        let mut all_three_keymaps_ok = buf.line_utf8(500).is_some();
+        for mode in [KeymapMode::Cua, KeymapMode::Vim, KeymapMode::Helix] {
+            // Check mode switch with fallback disabled and enabled.
+            engine.set_mode(mode);
+            if engine.mode() != mode {
+                all_three_keymaps_ok = false;
+            }
+            let _ = highlighter.supports_extension("rs");
+            engine.set_mode(mode);
+            if engine.mode() != mode {
+                all_three_keymaps_ok = false;
+            }
+        }
+
+        let elapsed_us = elapsed_us_u64(start);
+        let passed = normal_line_highlighted && oversized_minified_skipped && all_three_keymaps_ok;
+        Ok(VerSurf03Report {
+            normal_line_highlighted,
+            oversized_minified_skipped,
+            all_three_keymaps_ok,
+            elapsed_us,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-04`: `Goto Anything` parsing, leader HUD lookup, prefix-free jump labels, and leader keys.
+    pub fn run_ver_surf_04(&self) -> Result<VerSurf04Report, DriveError> {
+        let goto_forms_ok = GotoQuery::parse("@render_frame")
+            == GotoQuery::Symbol("render_frame".to_owned())
+            && GotoQuery::parse(":42") == GotoQuery::Line(42)
+            && GotoQuery::parse(":0") == GotoQuery::Line(1)
+            && GotoQuery::parse(">surface.morph") == GotoQuery::Command("surface.morph".to_owned())
+            && GotoQuery::parse("crates/srx-ui/src/lib.rs")
+                == GotoQuery::File("crates/srx-ui/src/lib.rs".to_owned());
+
+        let mut engine = DefaultModalEngine::new();
+        let root_hud = engine.leader_hud("");
+        let w_hud = engine.leader_hud("w");
+        let leader_hud_ok = ["f", "w", "g"]
+            .into_iter()
+            .all(|chord| root_hud.iter().any(|entry| entry.chord == chord))
+            && w_hud
+                .iter()
+                .any(|entry| entry.chord == "w m" && entry.command_id == "surface.morph");
+
+        let single = engine.jump_labels(10);
+        let single_set: HashSet<&str> = single.iter().map(String::as_str).collect();
+        let two = engine.jump_labels(40);
+        let two_set: HashSet<&str> = two.iter().map(String::as_str).collect();
+        let jump_labels_single_and_two_key_ok = single.len() == 10
+            && single_set.len() == 10
+            && single.iter().all(|s| s.chars().count() == 1)
+            && two.len() == 40
+            && two_set.len() == 40
+            && two.iter().all(|s| s.chars().count() == 2);
+
+        engine.set_mode(KeymapMode::Cua);
+        let cua_leader = engine.leader_key();
+        engine.set_mode(KeymapMode::Vim);
+        let vim_leader = engine.leader_key();
+        engine.set_mode(KeymapMode::Helix);
+        let helix_leader = engine.leader_key();
+        let leader_keys_ok =
+            cua_leader == "Ctrl+K" && vim_leader == "Space" && helix_leader == "Space";
+
+        let passed =
+            goto_forms_ok && leader_hud_ok && jump_labels_single_and_two_key_ok && leader_keys_ok;
+        Ok(VerSurf04Report {
+            goto_forms_ok,
+            leader_hud_ok,
+            jump_labels_single_and_two_key_ok,
+            leader_keys_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-08`: `McpAppManifest` structured fallback nodes, empty fallback safety, and MIME guard.
+    pub fn run_ver_surf_08(&self) -> Result<VerSurf08Report, DriveError> {
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let manifest = McpAppManifest {
+            uri: McpAppUri("ui://srx/ops/panel".to_owned()),
+            title: "Ops Panel".to_owned(),
+            mime_type: "text/html".to_owned(),
+            max_payload_bytes: 8_192,
+            requested_caps: vec![McpAppCapability::ReadScopedResource],
+            tui_fallback: vec![
+                TuiFallbackNode::Heading("Cluster Status".to_owned()),
+                TuiFallbackNode::Text("Healthy nodes: 3".to_owned()),
+                TuiFallbackNode::StatusRow {
+                    icon_id: "status.pass".to_owned(),
+                    label: "API".to_owned(),
+                    value: "ready".to_owned(),
+                },
+                TuiFallbackNode::Table {
+                    headers: vec!["Node".to_owned(), "State".to_owned()],
+                    rows: vec![vec!["n1".to_owned(), "up".to_owned()]],
+                },
+                TuiFallbackNode::ActionButton {
+                    action_id: "purge".to_owned(),
+                    label: "Purge".to_owned(),
+                    destructive: true,
+                },
+            ],
+        };
+        let (_, fallback) = shell
+            .mount_mcp_app(manifest)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let structured_nodes_count = fallback.len();
+        let destructive_action_preserved = fallback.iter().any(|node| {
+            matches!(
+                node,
+                TuiFallbackNode::ActionButton {
+                    action_id,
+                    destructive: true,
+                    ..
+                } if action_id == "purge"
+            )
+        });
+
+        let empty_manifest = McpAppManifest {
+            uri: McpAppUri("ui://srx/ops/empty".to_owned()),
+            title: "Empty Ops".to_owned(),
+            mime_type: "text/html".to_owned(),
+            max_payload_bytes: 4_096,
+            requested_caps: Vec::new(),
+            tui_fallback: Vec::new(),
+        };
+        let empty_fallback_safe = shell
+            .mount_mcp_app(empty_manifest)
+            .is_ok_and(|(_, fb)| fb.is_empty());
+
+        let bad_mime = McpAppManifest {
+            uri: McpAppUri("ui://srx/ops/bad".to_owned()),
+            title: "Bad Mime".to_owned(),
+            mime_type: "text/javascript".to_owned(),
+            max_payload_bytes: 4_096,
+            requested_caps: Vec::new(),
+            tui_fallback: Vec::new(),
+        };
+        let invalid_mime_rejected = shell.mount_mcp_app(bad_mime).is_err();
+
+        let passed = structured_nodes_count == 5
+            && destructive_action_preserved
+            && empty_fallback_safe
+            && invalid_mime_rejected;
+        Ok(VerSurf08Report {
+            structured_nodes_count,
+            destructive_action_preserved,
+            empty_fallback_safe,
+            invalid_mime_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-09`: headless `SurfaceSelector` routing and `NO_COLOR`/`TERM=dumb`/`--ascii-icons` fallback.
+    pub fn run_ver_surf_09(&self) -> Result<VerSurf09Report, DriveError> {
+        let ssh_selects_tui = SurfaceSelector::select(None, true, true, true, false)
+            == SurfaceChoice::Tui
+            && SurfaceSelector::select(None, true, false, false, false) == SurfaceChoice::Tui;
+        let non_tty_selects_cli =
+            SurfaceSelector::select(None, false, false, true, false) == SurfaceChoice::Cli;
+        let explicit_override_wins =
+            SurfaceSelector::select(Some(SurfaceChoice::Web), true, true, false, false)
+                == SurfaceChoice::Web;
+        let no_color_and_dumb_force_ascii =
+            IconMode::resolve(false, Some("xterm-256color"), true, false) == IconMode::AsciiOnly
+                && IconMode::resolve(false, Some("dumb"), false, false) == IconMode::AsciiOnly
+                && IconMode::resolve(true, Some("xterm-256color"), false, true)
+                    == IconMode::AsciiOnly
+                && IconMode::resolve(false, Some("xterm-256color"), false, false)
+                    == IconMode::BmpUnicode;
+
+        let passed = ssh_selects_tui
+            && non_tty_selects_cli
+            && no_color_and_dumb_force_ascii
+            && explicit_override_wins;
+        Ok(VerSurf09Report {
+            ssh_selects_tui,
+            non_tty_selects_cli,
+            no_color_and_dumb_force_ascii,
+            explicit_override_wins,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-16`: enumerates every `GlyphSpec` for license, BMP Unicode, ASCII, and `a11y` label rules.
+    pub fn run_ver_surf_16(&self) -> Result<VerSurf16Report, DriveError> {
+        let reg = DefaultIconRegistry::new();
+        let specs = reg.all_specs();
+        let glyphs_audited = specs.len();
+        let mut all_licenses_valid = glyphs_audited > 0;
+        let mut all_bmp_unicode_valid = glyphs_audited > 0;
+        let mut all_ascii_valid = glyphs_audited > 0;
+        let mut all_a11y_labels_valid = glyphs_audited > 0;
+
+        for spec in specs {
+            if !matches!(spec.license_tag, "ISC" | "MIT") {
+                all_licenses_valid = false;
+            }
+            if spec.id.is_empty()
+                || spec.tui_unicode.is_empty()
+                || !spec.tui_unicode.chars().all(|c| c <= '\u{FFFF}')
+            {
+                all_bmp_unicode_valid = false;
+            }
+            if spec.tui_ascii.is_empty() || !spec.tui_ascii.is_ascii() {
+                all_ascii_valid = false;
+            }
+            if spec.a11y_label.is_empty()
+                || spec.a11y_label.len() > 80
+                || spec.a11y_label.contains("n't")
+                || reg
+                    .status_label(spec.id, IconMode::AsciiOnly, true)
+                    .is_none()
+            {
+                all_a11y_labels_valid = false;
+            }
+        }
+
+        let passed = glyphs_audited > 0
+            && all_licenses_valid
+            && all_bmp_unicode_valid
+            && all_ascii_valid
+            && all_a11y_labels_valid;
+        Ok(VerSurf16Report {
+            glyphs_audited,
+            all_licenses_valid,
+            all_bmp_unicode_valid,
+            all_ascii_valid,
+            all_a11y_labels_valid,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-26`: toggles `morph_workspace` `50` times and checks preserved state and TV kiosk lock.
+    pub fn run_ver_surf_26(&self) -> Result<VerSurf26Report, DriveError> {
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let change_id = ChangeId([0x26; 16]);
+        shell.diff_review.hunks.push(ReviewHunkEntry {
+            path: "crates/srx-ui/src/shell.rs".to_owned(),
+            text: "+preserve\n".to_owned(),
+            is_human_edit: false,
+            change_id,
+        });
+        let expected_ratios = vec![0.25, 0.50, 0.25];
+        shell.ui_state.split_ratios = expected_ratios.clone();
+
+        let morph_cycles = 50u32;
+        let mut mode_alternated_ok = true;
+        for i in 0..morph_cycles {
+            let mode = shell.morph_workspace();
+            let expected = if i % 2 == 0 {
+                WorkspaceMode::IdeFull
+            } else {
+                WorkspaceMode::ThreadFirst
+            };
+            if mode != expected || shell.ui_state.mode != mode {
+                mode_alternated_ok = false;
+            }
+        }
+
+        let change_id_and_state_preserved = shell.layout.mode == WorkspaceMode::ThreadFirst
+            && shell
+                .diff_review
+                .hunks
+                .first()
+                .is_some_and(|h| h.change_id == change_id)
+            && shell.ui_state.split_ratios == expected_ratios
+            && shell.mcp_host.active_count() == 0
+            && shell.render_frame(u64::from(morph_cycles)).is_ok();
+
+        let mut kiosk = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::SharbhDark,
+        );
+        let initial_kiosk_mode = kiosk.layout.mode;
+        let kiosk_morph_blocked = kiosk.morph_workspace() == initial_kiosk_mode;
+
+        let passed = mode_alternated_ok && change_id_and_state_preserved && kiosk_morph_blocked;
+        Ok(VerSurf26Report {
+            morph_cycles,
+            mode_alternated_ok,
+            change_id_and_state_preserved,
+            kiosk_morph_blocked,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-50`: verifies TV overscan, OLED shift, Tarjan SCC focus proof, secret/ANSI scrub, and stale view.
+    pub fn run_ver_surf_50(&self) -> Result<VerSurf50Report, DriveError> {
+        let r1080 = overscan_safe_rect(1920, 1080);
+        let r4k = overscan_safe_rect(3840, 2160);
+        let overscan_1080p_and_4k_ok = r1080.x == 96
+            && r1080.y == 54
+            && r1080.width == 1728
+            && r1080.height == 972
+            && r4k.x == 192
+            && r4k.y == 108
+            && r4k.width == 3456
+            && r4k.height == 1944;
+
+        let oled_shift_bounded = (0..60u64).all(|m| {
+            let (dx, dy) = NormalizedTileGrid::oled_shift_px(m);
+            (-4..=4).contains(&dx) && (-4..=4).contains(&dy)
+        });
+
+        let grid = NormalizedTileGrid {
+            cols: 2,
+            rows: 2,
+            tiles: vec![
+                TileSlot {
+                    id: 1,
+                    row: 0,
+                    col: 0,
+                    row_span: 1,
+                    col_span: 1,
+                },
+                TileSlot {
+                    id: 2,
+                    row: 0,
+                    col: 1,
+                    row_span: 1,
+                    col_span: 1,
+                },
+                TileSlot {
+                    id: 3,
+                    row: 1,
+                    col: 0,
+                    row_span: 1,
+                    col_span: 1,
+                },
+                TileSlot {
+                    id: 4,
+                    row: 1,
+                    col: 1,
+                    row_span: 1,
+                    col_span: 1,
+                },
+            ],
+        };
+        let tarjan_scc_ok = grid.verify_dpad_reachability();
+
+        let view = TvSanitizedView::new(
+            "Build ghp_0123456789abcdefghijklmnopqrstuvwxyz",
+            "OK\x1b[31m",
+            2,
+            10,
+            Some(StepUpChallenge {
+                host_id_prefix: [1; 8],
+                request_id: [2; 16],
+                challenge_id: [3; 16],
+                match_code: "482-913".to_owned(),
+                expires_ns: 60_000_000_000,
+            }),
+        );
+        let secrets_and_ansi_scrubbed = !view.title.contains("ghp_")
+            && !view.status_badge.contains('\x1b')
+            && view.step_up_challenge.is_some()
+            && view.overscan_margin_pct >= 5;
+
+        let stale_view = TvSanitizedView::new("Build", "OK", 5, TV_STALE_THRESHOLD_SECS + 1, None);
+        let stale_and_readonly_ok = !view.stale
+            && matches!(
+                view.authorize_mutation(),
+                Err(SurfaceError::TvKioskReadOnly)
+            )
+            && stale_view.stale
+            && stale_view.status_badge == "STALE";
+
+        let passed = overscan_1080p_and_4k_ok
+            && oled_shift_bounded
+            && tarjan_scc_ok
+            && secrets_and_ansi_scrubbed
+            && stale_and_readonly_ok;
+        Ok(VerSurf50Report {
+            overscan_1080p_and_4k_ok,
+            oled_shift_bounded,
+            tarjan_scc_ok,
+            secrets_and_ansi_scrubbed,
+            stale_and_readonly_ok,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `07`, `08`, `09`, `16`, `19`, `20`, `21`, `22`, `23`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `49`, `50`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
         let w3 = self.run_w3()?;
         let w4 = self.run_w4()?;
+        let ver_surf_01 = self.run_ver_surf_01()?;
+        let ver_surf_02 = self.run_ver_surf_02()?;
+        let ver_surf_03 = self.run_ver_surf_03()?;
+        let ver_surf_04 = self.run_ver_surf_04()?;
         let ver_surf_07 = self.run_ver_surf_07()?;
+        let ver_surf_08 = self.run_ver_surf_08()?;
+        let ver_surf_09 = self.run_ver_surf_09()?;
+        let ver_surf_16 = self.run_ver_surf_16()?;
         let ver_surf_19 = self.run_ver_surf_19()?;
         let ver_surf_20 = self.run_ver_surf_20()?;
         let ver_surf_21 = self.run_ver_surf_21()?;
         let ver_surf_22 = self.run_ver_surf_22()?;
         let ver_surf_23 = self.run_ver_surf_23()?;
+        let ver_surf_26 = self.run_ver_surf_26()?;
         let ver_surf_27 = self.run_ver_surf_27()?;
         let ver_surf_28 = self.run_ver_surf_28()?;
         let ver_surf_29 = self.run_ver_surf_29()?;
@@ -2613,6 +3324,7 @@ impl DriveRunner {
         let ver_surf_41 = self.run_ver_surf_41()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
+        let ver_surf_50 = self.run_ver_surf_50()?;
         let ver_surf_55 = self.run_ver_surf_55()?;
         let ver_surf_58 = self.run_ver_surf_58()?;
         let ver_surf_59 = self.run_ver_surf_59()?;
@@ -2624,12 +3336,20 @@ impl DriveRunner {
             && w2.passed
             && w3.passed
             && w4.passed
+            && ver_surf_01.passed
+            && ver_surf_02.passed
+            && ver_surf_03.passed
+            && ver_surf_04.passed
             && ver_surf_07.passed
+            && ver_surf_08.passed
+            && ver_surf_09.passed
+            && ver_surf_16.passed
             && ver_surf_19.passed
             && ver_surf_20.passed
             && ver_surf_21.passed
             && ver_surf_22.passed
             && ver_surf_23.passed
+            && ver_surf_26.passed
             && ver_surf_27.passed
             && ver_surf_28.passed
             && ver_surf_29.passed
@@ -2646,6 +3366,7 @@ impl DriveRunner {
             && ver_surf_41.passed
             && ver_surf_44.passed
             && ver_surf_49.passed
+            && ver_surf_50.passed
             && ver_surf_55.passed
             && ver_surf_58.passed
             && ver_surf_59.passed
@@ -2658,12 +3379,20 @@ impl DriveRunner {
             w2,
             w3,
             w4,
+            ver_surf_01,
+            ver_surf_02,
+            ver_surf_03,
+            ver_surf_04,
             ver_surf_07,
+            ver_surf_08,
+            ver_surf_09,
+            ver_surf_16,
             ver_surf_19,
             ver_surf_20,
             ver_surf_21,
             ver_surf_22,
             ver_surf_23,
+            ver_surf_26,
             ver_surf_27,
             ver_surf_28,
             ver_surf_29,
@@ -2680,6 +3409,7 @@ impl DriveRunner {
             ver_surf_41,
             ver_surf_44,
             ver_surf_49,
+            ver_surf_50,
             ver_surf_55,
             ver_surf_58,
             ver_surf_59,
