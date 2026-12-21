@@ -15,23 +15,416 @@ use srx_sys::ConfinedDir;
 use srx_verify::{
     AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample, AdvisoryCache,
     AdvisoryStore, AiBlameSpan, AssertionBalanceGate, CacheKey, CallGraphEvidence,
-    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, MigrationCheck,
-    MiriBoundarySample, MutationReport, NonCargoComponent, NonceReplayStore, RawTurnInput,
-    ReachabilityGap, ReachabilityState, SqliteVerifyCache, SteLintBackend, SupplyChainError,
-    SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner, VerifierBackend, VerifyError,
-    VerifyReport, audit_spdx_expression, audit_symbol_table, check_deferred_ratchet,
+    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, MAX_SARIF_BYTES,
+    MigrationCheck, MiriBoundarySample, MutationReport, NonCargoComponent, NonceReplayStore,
+    RawTurnInput, ReachabilityGap, ReachabilityState, SqliteVerifyCache, SteLintBackend,
+    SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner,
+    VerifierBackend, VerifyError, VerifyReport, VerifyRequest, VerifyScheduler,
+    audit_spdx_expression, audit_symbol_table, check_deferred_ratchet,
     compute_file_assertion_delta, decode_base64_strict, encode_base64, evaluate_ade_bench,
     evaluate_adebench_memory, evaluate_ademark, evaluate_assertion_balance, evaluate_diff_scope,
     evaluate_migration_sql, evaluate_miri_boundary, evaluate_mutation_report,
     evaluate_new_code_gate, evaluate_sca_reachability, evaluate_suppression_event,
-    export_offline_proof_bundle, generate_cyclonedx_16_sbom_json, ingest_incident_alert,
-    ingest_sarif_bytes, normalized_code_token_hash, parse_deferred_register, record_replay_tape,
-    replay_tape_offline, scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
+    export_offline_proof_bundle, generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384,
+    ingest_incident_alert, ingest_sarif_bytes, normalized_code_token_hash, parse_deferred_register,
+    record_replay_tape, replay_tape_offline, scan_secrets_lane0, sign_suppression_event,
+    validate_lean4_proof_source,
     verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+const MAX_CLI_FILES: usize = 256;
+const MAX_CLI_FILE_BYTES: u64 = 256 * 1024;
+const MAX_CLI_DEPTH: usize = 8;
+
+fn print_help() {
+    println!("srx-verify - Risk-tiered verification worker for Sharbh");
+    println!();
+    println!("USAGE:");
+    println!(
+        "  srx-verify run --workspace <dir> [--path <rel>]... [--cache-db <path>] [--deferred <path>] [--max-deferred <N>] [--eval-utc <rfc3339>] [--json]"
+    );
+    println!("  srx-verify sarif --file <path> --root <dir> [--json]");
+    println!("  srx-verify --self-test");
+    println!("  srx-verify --help");
+    println!("  srx-verify --version");
+}
+
+fn next_flag<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str, String> {
+    *i += 1;
+    args.get(*i)
+        .map(String::as_str)
+        .ok_or_else(|| format!("missing value for {flag}"))
+}
+
+fn now_utc_and_ns() -> (String, i64) {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    let ns = i64::try_from(dur.as_nanos()).unwrap_or(i64::MAX);
+    let secs = dur.as_secs() as i64;
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let hour = rem / 3_600;
+    let min = (rem % 3_600) / 60;
+    let sec = rem % 60;
+    // Civil date from days since Unix epoch (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = y + if m <= 2 { 1 } else { 0 };
+    (
+        format!("{y:04}-{m:02}-{d:02}T{hour:02}:{min:02}:{sec:02}Z"),
+        ns,
+    )
+}
+
+fn to_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(&mut s, "{b:02x}");
+    }
+    s
+}
+
+fn read_capped_file(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>, String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("cannot inspect '{label}': {e}"))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!("'{label}' must be a regular non-symlink file"));
+    }
+    if meta.len() > max_bytes {
+        return Err(format!(
+            "'{label}' exceeds {} B limit ({} B)",
+            max_bytes,
+            meta.len()
+        ));
+    }
+    let file = File::open(path).map_err(|e| format!("cannot open '{label}': {e}"))?;
+    let mut buf = Vec::with_capacity(meta.len().min(64 * 1024) as usize);
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("cannot read '{label}': {e}"))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!("'{label}' grew beyond {max_bytes} B limit"));
+    }
+    Ok(buf)
+}
+
+fn discover_cli_files(workspace: &Path) -> Result<Vec<String>, String> {
+    let canon = fs::canonicalize(workspace)
+        .map_err(|e| format!("workspace '{}' unavailable: {e}", workspace.display()))?;
+    let mut stack = vec![(canon.clone(), 0usize)];
+    let mut out = Vec::new();
+    while let Some((dir, depth)) = stack.pop() {
+        if out.len() >= MAX_CLI_FILES {
+            break;
+        }
+        let Ok(rd) = fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut children: Vec<_> = rd.filter_map(Result::ok).collect();
+        children.sort_by_key(|e| e.file_name());
+        for child in children {
+            if out.len() >= MAX_CLI_FILES {
+                break;
+            }
+            let name = child.file_name().to_string_lossy().into_owned();
+            let path = child.path();
+            let Ok(meta) = fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            if meta.file_type().is_dir() {
+                if matches!(name.as_str(), ".git" | "target" | "node_modules" | ".srx") {
+                    continue;
+                }
+                if depth < MAX_CLI_DEPTH {
+                    stack.push((path, depth + 1));
+                }
+            } else if meta.file_type().is_file() && meta.len() <= MAX_CLI_FILE_BYTES {
+                let Ok(rel) = path.strip_prefix(&canon) else {
+                    continue;
+                };
+                out.push(rel.to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
+fn run_cli_verify(args: &[String]) -> Result<ExitCode, String> {
+    let mut workspace: Option<PathBuf> = None;
+    let mut paths: Vec<String> = Vec::new();
+    let mut cache_db: Option<PathBuf> = None;
+    let mut deferred_path: Option<PathBuf> = None;
+    let mut max_deferred: Option<usize> = None;
+    let mut eval_utc_arg: Option<String> = None;
+    let mut as_json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--workspace" => {
+                workspace = Some(PathBuf::from(next_flag(args, &mut i, "--workspace")?))
+            }
+            "--path" => paths.push(next_flag(args, &mut i, "--path")?.to_owned()),
+            "--cache-db" => cache_db = Some(PathBuf::from(next_flag(args, &mut i, "--cache-db")?)),
+            "--deferred" => {
+                deferred_path = Some(PathBuf::from(next_flag(args, &mut i, "--deferred")?))
+            }
+            "--max-deferred" => {
+                let raw = next_flag(args, &mut i, "--max-deferred")?;
+                max_deferred = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --max-deferred value: {raw}"))?,
+                );
+            }
+            "--eval-utc" => eval_utc_arg = Some(next_flag(args, &mut i, "--eval-utc")?.to_owned()),
+            "--json" => as_json = true,
+            other => return Err(format!("unknown run option: {other}")),
+        }
+        i += 1;
+    }
+
+    let ws_root = workspace.ok_or_else(|| "missing required --workspace <dir>".to_owned())?;
+    let (default_utc, now_ns) = now_utc_and_ns();
+    let eval_utc = eval_utc_arg.unwrap_or(default_utc);
+    let start = Instant::now();
+
+    let selected_paths = if paths.is_empty() {
+        discover_cli_files(&ws_root)?
+    } else {
+        paths
+    };
+    if selected_paths.is_empty() {
+        return Err("no regular files found to verify".to_owned());
+    }
+
+    let pre_sha =
+        hash_confined_tree_sha384(&ws_root, &selected_paths).map_err(|e| e.to_string())?;
+    let cache_key = CacheKey {
+        tree_sha384: pre_sha,
+        tool_id: "srx-verify-cli".to_owned(),
+        tool_version: env!("CARGO_PKG_VERSION").to_owned(),
+        rule_pack_sha256: [0u8; 32],
+        lane_config_sha256: [0u8; 32],
+    };
+
+    let sqlite_cache = match cache_db {
+        Some(ref path) => Some(SqliteVerifyCache::open(path).map_err(|e| e.to_string())?),
+        None => None,
+    };
+
+    let md_paths: Vec<String> = selected_paths
+        .iter()
+        .filter(|p| p.to_ascii_lowercase().ends_with(".md"))
+        .cloned()
+        .collect();
+
+    let mut cache_hit = false;
+    let mut blocked = false;
+    let mut lint_findings_count = 0usize;
+    let mut secret_hits: Vec<(String, u32)> = Vec::new();
+    let mut deferred_open: Option<usize> = None;
+    let mut deferred_blocked = false;
+    let mut summary_verdict = "pass".to_owned();
+
+    if let Some(ref cache) = sqlite_cache
+        && let Some(cached) = cache.get(&cache_key, now_ns).map_err(|e| e.to_string())?
+    {
+        cache_hit = true;
+        lint_findings_count = cached.findings.len();
+        if cached.disposition == Disposition::Block {
+            blocked = true;
+            summary_verdict = "block".to_owned();
+        }
+    } else {
+        let mut scheduler = VerifyScheduler::new();
+        let backend = SteLintBackend::new(SteGlossary::default());
+        let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
+        if !liveness.clean_twin_passed || !liveness.planted_positive_caught {
+            return Err("srx-lint two-halves liveness self-test failed".to_owned());
+        }
+
+        let mut last_report: Option<VerifyReport> = None;
+        if !md_paths.is_empty() {
+            let req = VerifyRequest {
+                change_id: ChangeId([0u8; 16]),
+                tree_oid: Oid {
+                    algo: RepoHashAlgo::Sha256,
+                    bytes: [0u8; 32],
+                },
+                lane: VerifyLane::Lane0,
+                worktree_root: ws_root.to_string_lossy().into_owned(),
+                changed_paths: md_paths.clone(),
+                eval_utc: eval_utc.clone(),
+                timeout_ms: 30_000,
+                rlimit: None,
+            };
+            let report = scheduler
+                .run_backend(&backend, &req, [0u8; 32], [0u8; 32], now_ns)
+                .map_err(|e| e.to_string())?;
+            lint_findings_count = report.findings.len();
+            if report.disposition == Disposition::Block {
+                blocked = true;
+                summary_verdict = "block".to_owned();
+            }
+            last_report = Some(report);
+        }
+
+        let confined =
+            ConfinedDir::open(&ws_root).map_err(|e| format!("open workspace failed: {e}"))?;
+        let fs_ops = srx_sys::NativeFs;
+        for rel in &selected_paths {
+            let Ok(bytes) =
+                srx_sys::OsFs::read_capped_under(&fs_ops, &confined, rel, MAX_CLI_FILE_BYTES)
+            else {
+                continue;
+            };
+            let Ok(text) = std::str::from_utf8(&bytes) else {
+                continue;
+            };
+            let outcome = scan_secrets_lane0(rel, text);
+            if outcome.disposition == Disposition::Block {
+                secret_hits.push((rel.clone(), outcome.redaction_count.max(1)));
+            }
+        }
+        if !secret_hits.is_empty() {
+            blocked = true;
+            summary_verdict = "block".to_owned();
+        }
+
+        if let Some(ref cache) = sqlite_cache
+            && secret_hits.is_empty()
+            && let Some(ref rep) = last_report
+        {
+            let mut to_store = rep.clone();
+            to_store.cache_key = cache_key.clone();
+            let _ = cache.insert(&to_store, now_ns);
+        }
+    }
+
+    let eff_deferred = deferred_path.or_else(|| {
+        let p = ws_root.join("DEFERRED.md");
+        p.is_file().then_some(p)
+    });
+    if let Some(ref def_path) = eff_deferred {
+        let bytes = read_capped_file(def_path, MAX_CLI_FILE_BYTES, "DEFERRED.md")?;
+        let text = std::str::from_utf8(&bytes)
+            .map_err(|e| format!("DEFERRED.md is not valid UTF-8: {e}"))?;
+        let entries = parse_deferred_register(text);
+        let baseline = max_deferred.unwrap_or(usize::MAX);
+        let (_, disp, open) = check_deferred_ratchet(baseline, &entries, false);
+        deferred_open = Some(open);
+        if disp == Disposition::Block {
+            deferred_blocked = true;
+            blocked = true;
+            summary_verdict = "block".to_owned();
+        }
+    }
+
+    let elapsed_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
+    if as_json {
+        let hits_json: Vec<serde_json::Value> = secret_hits
+            .iter()
+            .map(|(p, c)| serde_json::json!({ "path": p, "count": c }))
+            .collect();
+        let payload = serde_json::json!({
+            "verdict": summary_verdict,
+            "blocked": blocked,
+            "files_scanned": selected_paths.len(),
+            "markdown_files": md_paths.len(),
+            "tree_sha384": to_hex(&pre_sha.0),
+            "cache_hit": cache_hit,
+            "lint_findings": lint_findings_count,
+            "secret_hits": hits_json,
+            "deferred_open": deferred_open,
+            "deferred_blocked": deferred_blocked,
+            "eval_utc": eval_utc,
+            "elapsed_ms": elapsed_ms,
+        });
+        println!("{payload}");
+    } else {
+        println!(
+            "srx-verify run: verdict={summary_verdict} files={} md={} cache_hit={cache_hit} lint_findings={lint_findings_count} secret_files={} deferred_open={} elapsed_ms={elapsed_ms}",
+            selected_paths.len(),
+            md_paths.len(),
+            secret_hits.len(),
+            deferred_open
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "n/a".to_owned())
+        );
+        for (path, count) in &secret_hits {
+            println!("  SECRET: {path} ({count} hit(s))");
+        }
+        if deferred_blocked {
+            println!("  DEFERRED: open count exceeded --max-deferred ceiling");
+        }
+    }
+
+    Ok(if blocked {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+fn run_cli_sarif(args: &[String]) -> Result<ExitCode, String> {
+    let mut file_path: Option<PathBuf> = None;
+    let mut root_dir: Option<PathBuf> = None;
+    let mut as_json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--file" => file_path = Some(PathBuf::from(next_flag(args, &mut i, "--file")?)),
+            "--root" => root_dir = Some(PathBuf::from(next_flag(args, &mut i, "--root")?)),
+            "--json" => as_json = true,
+            other => return Err(format!("unknown sarif option: {other}")),
+        }
+        i += 1;
+    }
+
+    let file = file_path.ok_or_else(|| "missing required --file <path>".to_owned())?;
+    let root = root_dir.ok_or_else(|| "missing required --root <dir>".to_owned())?;
+    let confined = ConfinedDir::open(&root).map_err(|e| format!("open root failed: {e}"))?;
+    let bytes = read_capped_file(&file, MAX_SARIF_BYTES as u64, &file.display().to_string())?;
+    let report = ingest_sarif_bytes(&bytes, &confined, false).map_err(|e| e.to_string())?;
+
+    if as_json {
+        let payload = serde_json::json!({
+            "findings_count": report.findings.len(),
+            "deduplicated_count": report.deduplicated_count,
+            "assurance_cap": format!("{:?}", report.assurance_cap),
+            "findings": report.findings,
+        });
+        println!("{payload}");
+    } else {
+        println!(
+            "srx-verify sarif: findings={} deduplicated={} assurance_cap={:?}",
+            report.findings.len(),
+            report.deduplicated_count,
+            report.assurance_cap
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
 
 fn run_dsse_self_test() -> Result<(), String> {
     let sk = SigningKey::from_bytes(&[7u8; 32]);
@@ -525,12 +918,7 @@ fn main() -> ExitCode {
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
     match arg_refs.as_slice() {
         [] | ["--help" | "-h"] => {
-            println!("srx-verify - Risk-tiered verification worker for Sharbh");
-            println!();
-            println!("USAGE:");
-            println!("  srx-verify --self-test");
-            println!("  srx-verify --help");
-            println!("  srx-verify --version");
+            print_help();
             ExitCode::SUCCESS
         }
         ["--version" | "-V"] => {
@@ -542,6 +930,20 @@ fn main() -> ExitCode {
                 println!("{line}");
                 ExitCode::SUCCESS
             }
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["run", ..] => match run_cli_verify(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["sarif", ..] => match run_cli_sarif(&args[1..]) {
+            Ok(code) => code,
             Err(e) => {
                 eprintln!("ERROR: {e}");
                 ExitCode::FAILURE

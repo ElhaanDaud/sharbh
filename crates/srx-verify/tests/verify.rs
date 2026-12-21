@@ -660,3 +660,150 @@ fn lattice_spoof_glob_scope_slug_and_sod_hardening() {
         Err(SupplyChainError::SodViolation(_))
     ));
 }
+
+#[test]
+fn cli_run_cache_secret_deferred_sarif_and_self_test() {
+    use std::process::Command;
+
+    let bin = env!("CARGO_BIN_EXE_srx-verify");
+    let dir = std::env::temp_dir().join(format!("srx-verify-cli-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+
+    let self_out = Command::new(bin)
+        .arg("--self-test")
+        .output()
+        .unwrap_or_else(|e| panic!("self-test spawn: {e}"));
+    assert!(self_out.status.success());
+    assert!(String::from_utf8_lossy(&self_out.stdout).contains("srx-verify self-test OK"));
+
+    std::fs::write(dir.join("notes.md"), "# Title\nRun the build.\n")
+        .unwrap_or_else(|e| panic!("write notes.md: {e}"));
+    let cache_db = dir.join("verify.db");
+
+    // First run populates SQLite verify_cache.
+    let run1 = Command::new(bin)
+        .args([
+            "run",
+            "--workspace",
+            dir.to_str().unwrap_or("."),
+            "--path",
+            "notes.md",
+            "--cache-db",
+            cache_db.to_str().unwrap_or("verify.db"),
+            "--eval-utc",
+            "2026-12-21T00:00:00Z",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("run1 spawn: {e}"));
+    assert!(
+        run1.status.success(),
+        "run1 failed: {}",
+        String::from_utf8_lossy(&run1.stderr)
+    );
+    let v1: serde_json::Value =
+        serde_json::from_slice(&run1.stdout).unwrap_or_else(|e| panic!("json1: {e}"));
+    assert_eq!(v1["cache_hit"], false);
+    assert_eq!(v1["blocked"], false);
+
+    // Second run hits verify_cache.
+    let run2 = Command::new(bin)
+        .args([
+            "run",
+            "--workspace",
+            dir.to_str().unwrap_or("."),
+            "--path",
+            "notes.md",
+            "--cache-db",
+            cache_db.to_str().unwrap_or("verify.db"),
+            "--eval-utc",
+            "2026-12-21T00:00:00Z",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("run2 spawn: {e}"));
+    assert!(run2.status.success());
+    let v2: serde_json::Value =
+        serde_json::from_slice(&run2.stdout).unwrap_or_else(|e| panic!("json2: {e}"));
+    assert_eq!(v2["cache_hit"], true);
+
+    // Secret canary blocks run with non-zero exit.
+    std::fs::write(
+        dir.join("leak.txt"),
+        "token=ghp_1234567890abcdef1234567890abcdef1234\n",
+    )
+    .unwrap_or_else(|e| panic!("write leak.txt: {e}"));
+    let sec_run = Command::new(bin)
+        .args([
+            "run",
+            "--workspace",
+            dir.to_str().unwrap_or("."),
+            "--path",
+            "leak.txt",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("sec_run spawn: {e}"));
+    assert!(!sec_run.status.success());
+    let vs: serde_json::Value =
+        serde_json::from_slice(&sec_run.stdout).unwrap_or_else(|e| panic!("json sec: {e}"));
+    assert_eq!(vs["blocked"], true);
+    assert_eq!(vs["secret_hits"].as_array().map(Vec::len), Some(1));
+
+    // DEFERRED.md ratchet blocks when open rows exceed --max-deferred.
+    let def_file = dir.join("DEFERRED.md");
+    std::fs::write(&def_file, "| DEF-001 | specs/verify.md | | open |\n")
+        .unwrap_or_else(|e| panic!("write DEFERRED.md: {e}"));
+    let def_run = Command::new(bin)
+        .args([
+            "run",
+            "--workspace",
+            dir.to_str().unwrap_or("."),
+            "--path",
+            "notes.md",
+            "--deferred",
+            def_file.to_str().unwrap_or("DEFERRED.md"),
+            "--max-deferred",
+            "0",
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("def_run spawn: {e}"));
+    assert!(!def_run.status.success());
+    let vd: serde_json::Value =
+        serde_json::from_slice(&def_run.stdout).unwrap_or_else(|e| panic!("json def: {e}"));
+    assert_eq!(vd["deferred_blocked"], true);
+    assert_eq!(vd["deferred_open"], 1);
+
+    // SARIF ingest redacts secrets and caps assurance at UnverifiedCandidate.
+    let sarif_file = dir.join("scan.sarif");
+    std::fs::write(
+        &sarif_file,
+        br#"{"version":"2.1.0","runs":[{"results":[{"ruleId":"R1","level":"error","message":{"text":"key=ghp_1234567890abcdef1234567890abcdef1234"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"notes.md"},"region":{"startLine":1,"endLine":1}}}],"partialFingerprints":{"p":"x"}}]}]}"#,
+    )
+    .unwrap_or_else(|e| panic!("write sarif: {e}"));
+    let sarif_out = Command::new(bin)
+        .args([
+            "sarif",
+            "--file",
+            sarif_file.to_str().unwrap_or("scan.sarif"),
+            "--root",
+            dir.to_str().unwrap_or("."),
+            "--json",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("sarif spawn: {e}"));
+    assert!(
+        sarif_out.status.success(),
+        "sarif failed: {}",
+        String::from_utf8_lossy(&sarif_out.stderr)
+    );
+    let vsa: serde_json::Value =
+        serde_json::from_slice(&sarif_out.stdout).unwrap_or_else(|e| panic!("json sarif: {e}"));
+    assert_eq!(vsa["findings_count"], 1);
+    assert_eq!(vsa["assurance_cap"], "UnverifiedCandidate");
+    assert!(!String::from_utf8_lossy(&sarif_out.stdout).contains("ghp_123456"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
