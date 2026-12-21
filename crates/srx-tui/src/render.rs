@@ -149,12 +149,16 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             theme_header_label(app),
         )
     } else {
-        format!(
+        let base = format!(
             "Sharbh TUI | Mode: {} | Active: {} | Theme: {}",
             app.composer.mode.label(),
             app.active_pane.title(),
             theme_header_label(app),
-        )
+        );
+        match app.worker_diag.summary_badge() {
+            Some(badge) => format!("{base} | {}", app.scrub_text(&badge)),
+            None => base,
+        }
     };
     let bar = Paragraph::new(status).block(Block::default().borders(Borders::ALL));
     frame.render_widget(bar, cols[0]);

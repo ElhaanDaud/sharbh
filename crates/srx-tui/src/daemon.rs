@@ -4,15 +4,17 @@ use crate::app::TuiApp;
 use srx_kit::{SlashDispatchEnvelope, SwarmSlashCommand};
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_LIST, CMD_PLAN_GRAPH, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
-    CMD_SESSION_LIST, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD,
+    CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
+    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST,
+    CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD,
     LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, SocketPlane, rpc_kind,
 };
 use srx_proto::{
-    LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse,
-    PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanProposalApplyRequest,
-    PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest, PlanProposeResponse,
-    RunCreateReq, RunRecord, RunUpdateReq, SwarmEventSubscribeRequest, SwarmPushEvent,
+    IndexStatusResp, LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest,
+    MapRpcResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
+    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest,
+    PlanProposeResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
+    SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
     WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeDiffReq,
     WorktreeDiffResp, WorktreeRecord,
 };
@@ -86,6 +88,24 @@ impl DaemonBridge {
                         .push(format!("[srxd] {pending} pending approval(s)"));
                 }
             }
+        }
+        if let Ok(bytes) = client.call_raw(CMD_INDEX_STATUS, Vec::new())
+            && let Ok(mut idx) = serde_json::from_slice::<IndexStatusResp>(&bytes)
+        {
+            idx.status_line = app.scrub_text(&idx.status_line);
+            app.worker_diag.index_status = Some(idx);
+        }
+        if let Ok(bytes) = client.call_raw(CMD_VERIFY_STATUS, Vec::new())
+            && let Ok(mut vst) = serde_json::from_slice::<VerifyStatusResp>(&bytes)
+        {
+            vst.worker_version = vst.worker_version.map(|v| app.scrub_text(&v));
+            app.worker_diag.verify_status = Some(vst);
+        }
+        if let Ok(bytes) = client.call_raw(CMD_RELAY_STATUS, Vec::new())
+            && let Ok(mut rst) = serde_json::from_slice::<RelayStatusResp>(&bytes)
+        {
+            rst.worker_version = rst.worker_version.map(|v| app.scrub_text(&v));
+            app.worker_diag.relay_status = Some(rst);
         }
         true
     }
@@ -567,6 +587,144 @@ impl DaemonBridge {
                 .push(format!("[srxd] applied {applied_count} plan item(s)"));
         }
         Ok(resp)
+    }
+
+    /// Queries `CMD_INDEX_STATUS` (`0x0801`) from `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn index_status(&self) -> Result<IndexStatusResp, String> {
+        self.call_empty_json(CMD_INDEX_STATUS)
+    }
+
+    #[cfg(not(unix))]
+    pub fn index_status(&self) -> Result<IndexStatusResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Queries `CMD_VERIFY_STATUS` (`0x0901`) from `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn verify_status(&self) -> Result<VerifyStatusResp, String> {
+        self.call_empty_json(CMD_VERIFY_STATUS)
+    }
+
+    #[cfg(not(unix))]
+    pub fn verify_status(&self) -> Result<VerifyStatusResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Runs `CMD_VERIFY_SELF_TEST` (`0x0900`) on `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn verify_self_test(&self) -> Result<VerifySelfTestResp, String> {
+        self.call_empty_json(CMD_VERIFY_SELF_TEST)
+    }
+
+    #[cfg(not(unix))]
+    pub fn verify_self_test(&self) -> Result<VerifySelfTestResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Queries `CMD_RELAY_STATUS` (`0x0D60`) from `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn relay_status(&self) -> Result<RelayStatusResp, String> {
+        self.call_empty_json(CMD_RELAY_STATUS)
+    }
+
+    #[cfg(not(unix))]
+    pub fn relay_status(&self) -> Result<RelayStatusResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Runs `CMD_RELAY_PROBE` (`0x0D61`) on `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn relay_probe(&self) -> Result<RelayProbeResp, String> {
+        self.call_empty_json(CMD_RELAY_PROBE)
+    }
+
+    #[cfg(not(unix))]
+    pub fn relay_probe(&self) -> Result<RelayProbeResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Dispatches `/workers`, `/worker-status`, `/verify-self-test`, or `/relay-probe` against `srxd`.
+    pub fn dispatch_worker_slash(&self, app: &mut TuiApp, line: &str) -> Result<String, String> {
+        match line.trim() {
+            "/workers" | "/worker-status" => {
+                let mut ok_count = 0usize;
+                let mut first_err: Option<String> = None;
+                match self.index_status() {
+                    Ok(mut idx) => {
+                        idx.status_line = app.scrub_text(&idx.status_line);
+                        app.worker_diag.index_status = Some(idx);
+                        ok_count += 1;
+                    }
+                    Err(e) => {
+                        first_err.get_or_insert(e);
+                    }
+                }
+                match self.verify_status() {
+                    Ok(mut vst) => {
+                        vst.worker_version = vst.worker_version.map(|v| app.scrub_text(&v));
+                        app.worker_diag.verify_status = Some(vst);
+                        ok_count += 1;
+                    }
+                    Err(e) => {
+                        first_err.get_or_insert(e);
+                    }
+                }
+                match self.relay_status() {
+                    Ok(mut rst) => {
+                        rst.worker_version = rst.worker_version.map(|v| app.scrub_text(&v));
+                        app.worker_diag.relay_status = Some(rst);
+                        ok_count += 1;
+                    }
+                    Err(e) => {
+                        first_err.get_or_insert(e);
+                    }
+                }
+                if ok_count == 0 {
+                    return Err(first_err.unwrap_or_else(|| "worker status unavailable".to_owned()));
+                }
+                let summary = app.scrub_text(&format!("[srxd] {}", app.worker_diag.summary_line()));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/verify-self-test" => {
+                let resp = self.verify_self_test()?;
+                let scrubbed = app.scrub_text(&resp.summary);
+                let summary = format!(
+                    "[srxd] verify self-test ok={} ({} ms): {scrubbed}",
+                    resp.ok, resp.elapsed_ms
+                );
+                app.worker_diag.last_diagnostic = Some(summary.clone());
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/relay-probe" => {
+                let resp = self.relay_probe()?;
+                let scrubbed = app.scrub_text(&resp.summary);
+                let summary = format!(
+                    "[srxd] relay probe ok={} ({:?}): {scrubbed}",
+                    resp.ok, resp.egress_tier
+                );
+                app.worker_diag.last_diagnostic = Some(summary.clone());
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            _ => Err("usage: /workers, /verify-self-test, or /relay-probe".to_owned()),
+        }
+    }
+
+    #[cfg(unix)]
+    fn call_empty_json<Resp: serde::de::DeserializeOwned>(
+        &self,
+        kind: u16,
+    ) -> Result<Resp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd at {}: {e}", sock.display()))?;
+        let raw = client
+            .call_raw(kind, Vec::new())
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| format!("invalid srxd response JSON: {e}"))
     }
 
     #[cfg(unix)]

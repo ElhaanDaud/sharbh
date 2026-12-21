@@ -104,7 +104,33 @@ pub fn run_interactive(opts: &TuiRunOptions) -> io::Result<()> {
                     if let Some(SubmitAction::Queue(text)) = app.composer.submit_queue()
                         && text.starts_with('/')
                     {
-                        let _ = app.handle_slash_command(&text, default_ctx.clone());
+                        let cmd = text.split_whitespace().next().unwrap_or("");
+                        if matches!(
+                            cmd,
+                            "/workers" | "/worker-status" | "/verify-self-test" | "/relay-probe"
+                        ) {
+                            if let Some(b) = bridge.as_ref() {
+                                if let Err(e) = b.dispatch_worker_slash(&mut app, &text) {
+                                    app.push_chat_line(&format!("[srxd] {e}"));
+                                }
+                            } else {
+                                app.push_chat_line(
+                                    "[srxd] standalone mode (no --state-dir configured)",
+                                );
+                            }
+                        } else if matches!(cmd, "/plan-create" | "/plan-status" | "/plan-dep") {
+                            if let Some(b) = bridge.as_ref() {
+                                if let Err(e) = b.dispatch_plan_slash(&mut app, &text) {
+                                    app.push_chat_line(&format!("[srxd] {e}"));
+                                }
+                            } else {
+                                app.push_chat_line(
+                                    "[srxd] standalone mode (no --state-dir configured)",
+                                );
+                            }
+                        } else {
+                            let _ = app.handle_slash_command(&text, default_ctx.clone());
+                        }
                     }
                 }
                 (KeyCode::Esc, _) => {

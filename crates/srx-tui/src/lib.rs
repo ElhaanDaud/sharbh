@@ -15,6 +15,7 @@ pub use app::{
     ContextSegment, ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DiffReviewController,
     DiffScopeMode, LayoutMode, LeaderGroup, LeaderHud, ResourceMetricKind, ResourceSparkline,
     SlashCommandResult, SubmitAction, TuiApp, TuiDiffReview, TuiError, TuiPane, UndoToast,
+    WorkerDiagState,
 };
 pub use daemon::DaemonBridge;
 pub use render::{render_app, smoke_render_mini_summary, smoke_render_summary};

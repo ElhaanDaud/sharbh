@@ -379,6 +379,85 @@ pub struct ResourceSparkline {
     pub source: &'static str,
 }
 
+/// Live out-of-process worker diagnostics snapshot (`srx-index`, `srx-verify`, `srx-relay`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WorkerDiagState {
+    pub index_status: Option<srx_proto::IndexStatusResp>,
+    pub verify_status: Option<srx_proto::VerifyStatusResp>,
+    pub relay_status: Option<srx_proto::RelayStatusResp>,
+    pub last_diagnostic: Option<String>,
+}
+
+impl WorkerDiagState {
+    /// Returns compact header status chips when at least one worker status is populated.
+    pub fn summary_badge(&self) -> Option<String> {
+        let mut chips = Vec::new();
+        if let Some(idx) = &self.index_status {
+            let chip = if idx.worker_found && idx.db_present {
+                format!("idx:{}c", idx.chunks)
+            } else if idx.worker_found {
+                "idx:no-db".to_owned()
+            } else {
+                "idx:miss".to_owned()
+            };
+            chips.push(chip);
+        }
+        if let Some(vst) = &self.verify_status {
+            chips.push(if vst.worker_found {
+                "vfy:ok".to_owned()
+            } else {
+                "vfy:miss".to_owned()
+            });
+        }
+        if let Some(rst) = &self.relay_status {
+            let chip = if rst.worker_found {
+                format!("rly:{:?}", rst.egress_tier)
+            } else {
+                "rly:miss".to_owned()
+            };
+            chips.push(chip);
+        }
+        if chips.is_empty() {
+            None
+        } else {
+            Some(chips.join(" "))
+        }
+    }
+
+    /// Returns a human-readable summary of all three workers for `/workers` chat output.
+    pub fn summary_line(&self) -> String {
+        let idx = match &self.index_status {
+            Some(i) => format!(
+                "index(found={} db={} chunks={} vecs={} {})",
+                i.worker_found, i.db_present, i.chunks, i.vecs, i.status_line
+            ),
+            None => "index(unavailable)".to_owned(),
+        };
+        let vst = match &self.verify_status {
+            Some(v) => format!(
+                "verify(found={} cache_db={} advisory_db={} ver={})",
+                v.worker_found,
+                v.cache_db_present,
+                v.advisory_db_present,
+                v.worker_version.as_deref().unwrap_or("none")
+            ),
+            None => "verify(unavailable)".to_owned(),
+        };
+        let rst = match &self.relay_status {
+            Some(r) => format!(
+                "relay(found={} tier={:?} allowed={} paired={} ver={})",
+                r.worker_found,
+                r.egress_tier,
+                r.relay_allowed,
+                r.paired_devices,
+                r.worker_version.as_deref().unwrap_or("none")
+            ),
+            None => "relay(unavailable)".to_owned(),
+        };
+        format!("{idx} {vst} {rst}")
+    }
+}
+
 /// Complete state container for the `srx-tui` application.
 pub struct TuiApp {
     pub active_pane: TuiPane,
@@ -388,6 +467,7 @@ pub struct TuiApp {
     pub chat_lines: Vec<String>,
     pub dag_lines: Vec<String>,
     pub swarm_events: Vec<srx_proto::SwarmPushEvent>,
+    pub worker_diag: WorkerDiagState,
     pub diff_review: TuiDiffReview,
     pub mcp_app: Option<McpAppManifest>,
     pub composer: ComposerState,
@@ -427,6 +507,7 @@ impl TuiApp {
             chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
             dag_lines: vec!["[done] 0A  [done] 0B  [active] 0C".to_owned()],
             swarm_events: Vec::new(),
+            worker_diag: WorkerDiagState::default(),
             diff_review: TuiDiffReview::default(),
             mcp_app: None,
             composer: ComposerState::default(),
@@ -675,5 +756,16 @@ impl TuiApp {
     pub fn scrub_text(&self, input: &str) -> String {
         let (clean, _) = self.secrets.redact(input);
         clean
+    }
+
+    /// Appends one scrubbed line into `chat_lines`, keeping at most 256 entries.
+    pub fn push_chat_line(&mut self, line: &str) {
+        const MAX_CHAT_LINES: usize = 256;
+        let clean = self.scrub_text(line);
+        self.chat_lines.push(clean);
+        if self.chat_lines.len() > MAX_CHAT_LINES {
+            let overflow = self.chat_lines.len() - MAX_CHAT_LINES;
+            self.chat_lines.drain(0..overflow);
+        }
     }
 }
