@@ -172,6 +172,7 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
         "yantra",
         "shulni",
         "prangri",
+        "zed",
         "node_modules",
     ];
     const BANNED_EXTS: &[&str] = &["pdf", "ttf", "otf", "woff", "woff2"];
@@ -244,7 +245,7 @@ fn walk_cleanroom_files(
         }
         if file_type.is_dir() {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if skip_dirs.contains(&name) {
+            if skip_dirs.contains(&name) || path.join(".git").exists() {
                 continue;
             }
             walk_cleanroom_files(repo_root, &path, skip_dirs, banned_exts, out);

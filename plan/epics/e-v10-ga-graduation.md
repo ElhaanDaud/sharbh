@@ -5,7 +5,7 @@ id = "01a299a0-0005-7000-8000-000000001001"
 key = "e-v10-ga-graduation"
 kind = "epic"
 title = "v1.0.0 General Availability Freeze, Fuzz, Miri, Soak, and Release Attestations"
-status = "todo"
+status = "done"
 priority = "p2"
 
 [ext]

@@ -978,6 +978,16 @@ fn validate_rejects_benches_scripts_cleanroom_assets_and_unsafe_drift() {
     );
     assert!(validate::run(&dir).is_ok());
 
+    // Submodule and nested Git reference checkouts are skipped cleanly.
+    let _ = fs::create_dir_all(dir.join("zed/assets/fonts"));
+    let _ = fs::write(dir.join("zed/assets/fonts/Lilex-Regular.ttf"), b"font");
+    let _ = fs::create_dir_all(dir.join("vendor-sub"));
+    let _ = fs::write(dir.join("vendor-sub/.git"), b"gitdir: ../.git/modules/vendor-sub\n");
+    let _ = fs::write(dir.join("vendor-sub/spec.pdf"), b"%PDF-1.4");
+    assert!(validate::run(&dir).is_ok());
+    let _ = fs::remove_dir_all(dir.join("zed"));
+    let _ = fs::remove_dir_all(dir.join("vendor-sub"));
+
     let _ = fs::write(dir.join("benches/run.sh"), "#!/bin/sh\n");
     assert!(validate::run(&dir).is_err());
     let _ = fs::remove_file(dir.join("benches/run.sh"));

@@ -36,7 +36,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-v04-debug-wasm`](./epics/e-v04-debug-wasm.md) | `done` | `p2` | `v0.4.0` | `2/2` | DAP Debugger and WASI 0.3 WASM Plugin Host (srx-debug, srx-wasm, srx-wit) |
 | [`e-v04-remote-cluster`](./epics/e-v04-remote-cluster.md) | `done` | `p2` | `v0.4.0` | `3/3` | Remote Hosts, Cluster Scheduler, Telemetry, and Schema v4 |
 | [`e-v04-voice-computer`](./epics/e-v04-voice-computer.md) | `done` | `p2` | `v0.4.0` | `2/2` | Local Voice Dictation and Three-OS Computer Use (srx-voice, srx-computer) |
-| [`e-v10-ga-graduation`](./epics/e-v10-ga-graduation.md) | `todo` | `p2` | `v1.0.0` | `4/4` | v1.0.0 General Availability Freeze, Fuzz, Miri, Soak, and Release Attestations |
+| [`e-v10-ga-graduation`](./epics/e-v10-ga-graduation.md) | `done` | `p2` | `v1.0.0` | `4/4` | v1.0.0 General Availability Freeze, Fuzz, Miri, Soak, and Release Attestations |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
