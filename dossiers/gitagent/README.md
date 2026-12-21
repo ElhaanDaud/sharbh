@@ -1,0 +1,197 @@
+# gitagent
+
+* **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [open-gitagent/gitagent](https://github.com/open-gitagent/gitagent) *(renamed from `open-gitagent/gitclaw`)*
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **Rust** static binary (`Cargo.toml`, `crates/`, `rust-toolchain.toml`) with Git-native agent files (`agent.yaml`, `SOUL.md`, `memory/`, `tools/`, `schedules/`, `workflows/`, `agents/`)
+* **Sharbh Verdict:** **Supersede**
+* **Source Entry:** **gitagent** (`open-gitagent/gitagent`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `open-gitagent/gitagent` | SPDX `MIT` | release `v3.0.0` | stars `767` | pushed `2026-11-08` | verified `2026-12-21` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Ships static `gitagent` binary with `-p`, `--dir`, and `--model` flags. |
+| **TUI** | Partial | Terminal execution prints summaries and drives local Git-backed agents. |
+| **Desktop GUI** | None | CLI-first static binary rather than a native GUI workspace. |
+| **IDE** | None | No built-in editor buffer or IDE extension documented in the root README. |
+| **Web** | None | Repo ships `clients/` helpers without a full browser workbench. |
+| **Mobile** | None | No mobile companion app. |
+| **Tablet** | None | No tablet app. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Distribution channels:** Installs via `scripts/install.sh`, `npm install -g @open-gitagent/gitagent`, `cargo build --release`, or static release script `scripts/build-release.sh`.
+* **One-shot task syntax:** `gitagent -p "fix the failing test" --dir ./project --model anthropic:claude-opus-5-5` runs a task and prints a summary.
+* **Environment auth:** Uses exported provider keys such as `ANTHROPIC_API_KEY`.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* **Git-repository-as-agent:** Commits identity (`SOUL.md`), configuration (`agent.yaml`), memory (`memory/`), tools (`tools/`), schedules (`schedules/`), workflows (`workflows/`), and sub-agents (`agents/`) directly inside Git.
+* **Static Rust binary:** Compiles the entire runtime (`crates/`, `Cargo.toml`) into one self-contained executable with zero Python or Node.js runtime requirement.
+* **Declarative YAML tool contracts:** Declares tools in YAML under `tools/` backed by arbitrary local scripts.
+* **Git-versioned agent memory:** Stores persistent memory files under `memory/` so operators diff, audit, and roll back memory changes with standard Git history.
+* **Built-in schedule and workflow files:** Tracks cron-like `schedules/` and multi-step `workflows/` alongside sub-agent definitions under `agents/`.
+
+```mermaid
+flowchart LR
+    Repo["Git Repo (agent.yaml + SOUL.md + memory/)"] --> Bin["gitagent Static Binary (Rust)"]
+    Repo --> Decl["tools/ + schedules/ + workflows/ + agents/"]
+    Decl --> Bin
+    Bin --> Run["Task Run (-p / --dir / --model)"]
+    Run --> Git["Committed Memory & Audit History"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v3.0.0` (`2026-11-08`, pushed `2026-11-08`, `767` stars, `148` forks, `MIT`):** Renamed from `open-gitagent/gitclaw` to `open-gitagent/gitagent`. Delivered static Rust `v3.0.0` binary unifying `agent.yaml`, `SOUL.md`, Git-tracked `memory/`, YAML script `tools/`, `schedules/`, `workflows/`, `agents/`, and `profiles/`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Primary manifest:** `agent.yaml` configures model selection, enabled tools, runtime settings, and compliance knobs.
+* **Identity file:** `SOUL.md` defines agent persona, boundaries, and operating posture.
+* **Auxiliary directories:** Organizes `memory/`, `tools/`, `schedules/`, `workflows/`, `agents/`, `profiles/`, and `prompts/` directly in Git.
+* **Toolchain pin:** Pins Rust version in `rust-toolchain.toml` and tracks workspace layout in `BLUEPRINT.md`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install binary:** Engineer runs `scripts/install.sh`, `npm install -g @open-gitagent/gitagent`, or `cargo build --release`.
+2. **Define agent repo:** Team commits `agent.yaml`, `SOUL.md`, `tools/`, and `workflows/` into a Git repository.
+3. **Export credentials:** Operator sets `ANTHROPIC_API_KEY` in the shell environment.
+4. **Run agent task:** Engineer executes `gitagent -p "<task>" --dir ./project --model <provider:model>`.
+5. **Audit memory changes:** Team inspects `git diff memory/` to review and roll back persistent agent state.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Benchmark harness:** Repository includes `bench/` and `gitagent_harbor/` for evaluation tracking.
+* **Idle RSS and cold start:** `Unmeasured` inside Sharbh's harness (static Rust binary avoids JS/Python baseline footprint).
+* **GitHub traction:** `767` stars and `148` forks on `open-gitagent/gitagent` (`MIT`), release `v3.0.0`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Script-backed YAML tools:** Running arbitrary local scripts referenced by `tools/` YAML files introduces command-execution risk unless confined by OS sandboxing and capability policies.
+* **Plaintext env-var credentials:** Standard quickstart reads `ANTHROPIC_API_KEY` directly from shell environment variables.
+* **CVEs and advisories:** No CVEs published in NVD inspected as of `2026-12-21`.
+* **User pain points:** Git commits for every memory write cause repository churn and merge conflicts under concurrent multi-agent runs.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Memory-in-Git contention:** Storing live mutable memory inside the same Git tree creates noisy history and conflict hazards compared to SQLite FTS5 + `CAS` storage (`srx-store`).
+* **Single CLI surface:** Lacks native GPU code editor, CoW worktree merge queues (`Refinery`), Web portal, and Mobile approvals.
+* **Untrusted repo risk:** Loading `tools/`, `schedules/`, and `workflows/` straight from a cloned repo requires strict trust-tier gating.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Pure-Rust `MIT` static binary (`v3.0.0`), crystal-clear Git-native artifact layout (`agent.yaml`, `SOUL.md`, `memory/`, `workflows/`), easy diffability, and zero runtime dependencies (`767` stars).
+* **Weaknesses:** Mutable memory in Git creates commit noise, script-backed tools lack uniform OS sandbox defaults, and single-CLI scope misses editor and `Refinery` workflows.
+* **Opportunities:** Validates declarative agent specs (`SOUL.md`, `agent.yaml`, `workflows/`) as versioned project artifacts inside Sharbh's `.srx/` config layer (`ADR-0006`).
+* **Threats:** Cloning untrusted agent repos with auto-run `schedules/` or script `tools/` risks immediate code execution if trust boundaries are missing.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | gitagent (`v3.0.0`) | Sharbh `srx` Target |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Runtime binary | Static Rust binary | Static Rust `srx` / `srxd` |
+| Agent state storage | Mutable files in Git (`memory/`) | SQLite FTS5 + `CAS` + Git-synced specs |
+| Tool isolation | YAML-declared local scripts | `WASI 0.3` + `Cedar` + `Landlock`/`Seatbelt` |
+| Credential storage | Env-var API keys | OS keyring + `ByoProxyInjected` |
+| Multi-agent VCS | Single `--dir` run | CoW worktrees + `Refinery` (`ADR-0005`) |
+
+* **Operational TCO:** Keeping declarative specs in Git while moving high-churn runtime memory into SQLite avoids merge conflicts and keeps repo history clean.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Platform engineer:** Wants version-controlled agent specs (`SOUL.md`, `agent.yaml`) that pass normal PR review and rollback.
+* **Compliance operator:** Wants human-readable audit diffs of tools, schedules, and workflows before deployment.
+* **Multi-agent team:** Needs parallel execution without concurrent commits colliding inside `memory/`.
+* **Switching costs:** Low; Markdown identity files and YAML tool specs map cleanly into Sharbh `.srx/` templates.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in gitagent (`v3.0.0`) | Mitigation in Sharbh (`srx` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Cloned repo impersonates trusted agent spec | Cryptographic signing + repo trust tiers |
+| **Tampering** | Untrusted PR alters `tools/` script bindings | Fail-closed review gate on tool specs |
+| **Repudiation** | Auto-committed memory blurs human vs agent edits | Signed `srx-audit.db` wave lineage |
+| **Information Disclosure** | Secret leaks committed inside `memory/` | Redaction filter + SQLite vault boundary |
+| **Denial of Service** | Unbounded `schedules/` trigger runaway spend | Hard token/CPU budgets in `srxd` |
+| **Elevation of Privilege** | Script-backed YAML tool runs unsandboxed | Default-deny `Landlock`/`Seatbelt`/`Cedar` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Concurrent runs write `memory/` | Git merge conflicts and lost state | Medium | Dirty tree warning | Store live memory in SQLite WAL database |
+| Agent commits secret to `memory/` | Credential leak in Git history | High | Pre-commit secret scanner | Redact before persist; block secret commits |
+| Untrusted repo executes `tools/` script | Host compromise | High | Trust-tier policy check | Disable repo scripts until explicitly allowed |
+| Missing `ANTHROPIC_API_KEY` | Run fails immediately | Low | Preflight check | Prompt keyring auth or local model fallback |
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes gitagent Effective Today
+
+* Packages a complete Git-native agent framework (`agent.yaml`, `SOUL.md`, `memory/`, `tools/`, `schedules/`, `workflows/`, `agents/`) into one static `MIT` Rust binary (`v3.0.0`).
+* Makes agent identity and workflow definitions reviewable through ordinary Git pull requests and diffs.
+
+### How Sharbh Outperforms or Uses It
+
+* **Versioned specs, SQLite runtime memory:** Keeps declarative agent specs reviewable in Git (`.srx/`) while storing noisy mutable memory inside SQLite FTS5 + `CAS` to prevent merge conflicts (`ADR-0003`, `ADR-0006`).
+* **Capability-gated tool execution:** Replaces arbitrary unsandboxed YAML scripts with `WASI 0.3`, `Cedar` policies, and `Landlock`/`Seatbelt` confinement (`ADR-0007`).
+* **Full six-surface ADE:** Extends static single-directory execution into CoW worktrees, `Refinery` merge queues, and cross-OS GUI/Mobile control under `MIT`.
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Committing high-churn mutable agent memory directly into repository Git history.
+* Running arbitrary script-backed YAML tools without OS sandbox defaults.
+* Plaintext shell environment variables for provider API keys.
+
+---
+
+## Primary Sources
+
+* [open-gitagent/gitagent Repository (MIT)](https://github.com/open-gitagent/gitagent)
+* [open-gitagent/gitagent Releases](https://github.com/open-gitagent/gitagent/releases)
+
+---
+
+## Cross-References
+
+* [Moltis Dossier](../moltis/README.md)
+* [OpenBitFun Dossier](../openbitfun/README.md)
+* [CodeMachine CLI Dossier](../codemachine/README.md)
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 2)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)
