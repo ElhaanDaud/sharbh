@@ -12,7 +12,9 @@ pub mod ui;
 pub mod workspace;
 
 pub use daemon::{
-    DaemonSnapshot, decide_daemon_approval, query_daemon_snapshot, update_daemon_run,
+    DaemonSnapshot, MAX_PTY_WRITE_BYTES, decide_daemon_approval, fetch_daemon_worktree_diff,
+    kill_daemon_session, query_daemon_snapshot, read_daemon_session, sanitize_terminal_output,
+    spawn_daemon_session, update_daemon_run, write_daemon_session,
 };
 
 pub use error::WebError;

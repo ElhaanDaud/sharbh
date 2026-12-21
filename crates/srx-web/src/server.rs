@@ -1,7 +1,9 @@
 //! Pure-Rust HTTP/1.1 loopback server implementing `specs/surfaces.md` §6.8 (`VER-SURF-67`).
 
 use crate::daemon::{
-    DaemonSnapshot, decide_daemon_approval, query_daemon_snapshot, update_daemon_run,
+    DaemonSnapshot, MAX_PTY_WRITE_BYTES, decide_daemon_approval, fetch_daemon_worktree_diff,
+    kill_daemon_session, query_daemon_snapshot, read_daemon_session, sanitize_terminal_output,
+    spawn_daemon_session, update_daemon_run, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -23,7 +25,8 @@ use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
 use srx_proto::{
     ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, PairingTicket, PeerRole,
-    RunUpdateReq, SandboxTier, SessionId, SurfaceKind, TrustRank,
+    RunUpdateReq, SandboxTier, SessionId, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SurfaceKind, TrustRank, WorktreeDiffReq, WorktreeDiffResp,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -523,6 +526,8 @@ fn render_ws_html(
     open_file: Option<&crate::workspace::WorkspaceFileView>,
     highlight_line: Option<usize>,
     diff_view: Option<&WorkspaceDiffView>,
+    active_session_output: Option<&SessionReadResp>,
+    worktree_diff: Option<&WorktreeDiffResp>,
     search_query: &str,
     search_scope_dir: bool,
     search_hits: &[WorkspaceSearchHit],
@@ -550,6 +555,8 @@ fn render_ws_html(
         search_hits,
         plan_board: &plan_board,
         daemon: &daemon,
+        active_session_output,
+        worktree_diff,
         audit_events: &audit_events,
         probe_form,
         decision,
@@ -728,6 +735,8 @@ fn dispatch(
                         None,
                         None,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -777,6 +786,8 @@ fn dispatch(
                         None,
                         None,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -816,6 +827,8 @@ fn dispatch(
                         &session,
                         "",
                         &root_entries,
+                        None,
+                        None,
                         None,
                         None,
                         None,
@@ -874,6 +887,8 @@ fn dispatch(
                 open_file.as_ref(),
                 hl_line,
                 None,
+                None,
+                None,
                 "",
                 false,
                 &[],
@@ -927,8 +942,8 @@ fn dispatch(
             };
             let notice = notice_owned.as_deref().map(|m| ("alert-bad", m));
             render_ws_html(
-                cfg, auth, now_ns, &session, dir, &entries, None, None, None, query, scope_dir,
-                &hits, &probe, None, None, notice,
+                cfg, auth, now_ns, &session, dir, &entries, None, None, None, None, None, query,
+                scope_dir, &hits, &probe, None, None, notice,
             )
         }
         ("POST", "/workspace/diff") => {
@@ -990,6 +1005,8 @@ fn dispatch(
                 None,
                 None,
                 diff_view.as_ref(),
+                None,
+                None,
                 "",
                 false,
                 &[],
@@ -1103,6 +1120,8 @@ fn dispatch(
                 None,
                 None,
                 None,
+                None,
+                None,
                 "",
                 false,
                 &[],
@@ -1194,6 +1213,455 @@ fn dispatch(
                 None,
                 None,
                 None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/worktree-diff") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let wt_id = form
+                .get("worktree_id")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let (wt_diff, notice_res) = match &cfg.state_dir {
+                Some(sd) => match fetch_daemon_worktree_diff(
+                    sd,
+                    &WorktreeDiffReq {
+                        id: wt_id.clone(),
+                        cached: false,
+                    },
+                ) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_wt_diff",
+                            &session.role,
+                            &resp.worktree_id,
+                            "OK",
+                        );
+                        (Some(resp), None)
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_wt_diff",
+                            &session.role,
+                            &wt_id,
+                            "DENY",
+                        );
+                        (None, Some(("alert-bad", e.to_string())))
+                    }
+                },
+                None => (
+                    None,
+                    Some((
+                        "alert-warn",
+                        "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                    )),
+                ),
+            };
+            let notice = notice_res.as_ref().map(|(c, m)| (*c, m.as_str()));
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                wt_diff.as_ref(),
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                notice,
+            )
+        }
+        ("POST", "/workspace/daemon/session/spawn") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "pty_spawn", &session.role, "form", "DENY");
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden(
+                        "Only Operator sessions can spawn PTY sessions.".to_owned(),
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let program = form
+                .get("program")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let cwd = cfg.workspace_dir.as_ref().map(|p| p.display().to_string());
+            let (read_resp, notice_res) = match &cfg.state_dir {
+                Some(sd) => match spawn_daemon_session(
+                    sd,
+                    &SessionSpawnReq {
+                        worktree_id: None,
+                        cwd,
+                        program,
+                        args: Vec::new(),
+                        cols: Some(120),
+                        rows: Some(32),
+                    },
+                ) {
+                    Ok(info) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "pty_spawn",
+                            &session.role,
+                            &info.session_id,
+                            "OK",
+                        );
+                        let sr = read_daemon_session(
+                            sd,
+                            &SessionReadReq {
+                                session_id: info.session_id.clone(),
+                                after_seq: 0,
+                                max_bytes: Some(16_384),
+                            },
+                        )
+                        .ok()
+                        .map(|mut r| {
+                            r.data_utf8 = sanitize_terminal_output(&r.data_utf8);
+                            r
+                        });
+                        (
+                            sr,
+                            (
+                                "alert-ok",
+                                format!(
+                                    "Spawned PTY session {} (pid {}).",
+                                    info.session_id, info.pid
+                                ),
+                            ),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(auth, now_ns, "pty_spawn", &session.role, "form", "DENY");
+                        (None, ("alert-bad", e.to_string()))
+                    }
+                },
+                None => (
+                    None,
+                    (
+                        "alert-warn",
+                        "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                    ),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                read_resp.as_ref(),
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/session/read") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let session_id = form
+                .get("session_id")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let (read_resp, notice_res) = match &cfg.state_dir {
+                Some(sd) => match read_daemon_session(
+                    sd,
+                    &SessionReadReq {
+                        session_id: session_id.clone(),
+                        after_seq: 0,
+                        max_bytes: Some(16_384),
+                    },
+                ) {
+                    Ok(mut sr) => {
+                        sr.data_utf8 = sanitize_terminal_output(&sr.data_utf8);
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "pty_read",
+                            &session.role,
+                            &sr.session_id,
+                            "OK",
+                        );
+                        (Some(sr), None)
+                    }
+                    Err(e) => {
+                        record_audit(auth, now_ns, "pty_read", &session.role, &session_id, "DENY");
+                        (None, Some(("alert-bad", e.to_string())))
+                    }
+                },
+                None => (
+                    None,
+                    Some((
+                        "alert-warn",
+                        "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                    )),
+                ),
+            };
+            let notice = notice_res.as_ref().map(|(c, m)| (*c, m.as_str()));
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                read_resp.as_ref(),
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                notice,
+            )
+        }
+        ("POST", "/workspace/daemon/session/write") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "pty_write", &session.role, "form", "DENY");
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can write to PTYs.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let session_id = form
+                .get("session_id")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let mut cmd = form
+                .get("command")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            if cmd.len() < MAX_PTY_WRITE_BYTES && !cmd.ends_with('\n') {
+                cmd.push('\n');
+            }
+            let (read_resp, notice_res) = match &cfg.state_dir {
+                Some(sd) => match write_daemon_session(
+                    sd,
+                    &SessionWriteReq {
+                        session_id: session_id.clone(),
+                        data_utf8: cmd,
+                    },
+                ) {
+                    Ok(()) => {
+                        record_audit(auth, now_ns, "pty_write", &session.role, &session_id, "OK");
+                        thread::sleep(Duration::from_millis(80));
+                        let sr = read_daemon_session(
+                            sd,
+                            &SessionReadReq {
+                                session_id: session_id.clone(),
+                                after_seq: 0,
+                                max_bytes: Some(16_384),
+                            },
+                        )
+                        .ok()
+                        .map(|mut r| {
+                            r.data_utf8 = sanitize_terminal_output(&r.data_utf8);
+                            r
+                        });
+                        (
+                            sr,
+                            ("alert-ok", format!("Sent command to PTY {session_id}.")),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "pty_write",
+                            &session.role,
+                            &session_id,
+                            "DENY",
+                        );
+                        (None, ("alert-bad", e.to_string()))
+                    }
+                },
+                None => (
+                    None,
+                    (
+                        "alert-warn",
+                        "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                    ),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                read_resp.as_ref(),
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/session/kill") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "pty_kill", &session.role, "form", "DENY");
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden(
+                        "Only Operator sessions can kill PTY sessions.".to_owned(),
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let session_id = form
+                .get("session_id")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match kill_daemon_session(
+                    sd,
+                    &SessionKillReq {
+                        session_id: session_id.clone(),
+                    },
+                ) {
+                    Ok(()) => {
+                        record_audit(auth, now_ns, "pty_kill", &session.role, &session_id, "OK");
+                        ("alert-ok", format!("Killed PTY session {session_id}."))
+                    }
+                    Err(e) => {
+                        record_audit(auth, now_ns, "pty_kill", &session.role, &session_id, "DENY");
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
                 "",
                 false,
                 &[],
@@ -1272,6 +1740,8 @@ fn dispatch(
                         None,
                         None,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -1325,6 +1795,8 @@ fn dispatch(
                         None,
                         None,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -1343,6 +1815,8 @@ fn dispatch(
                         &session,
                         dir,
                         &entries,
+                        None,
+                        None,
                         None,
                         None,
                         None,
@@ -1774,6 +2248,221 @@ fn dispatch(
                 }
             }
         }
+        ("POST", "/api/v1/daemon/worktree-diff") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            let parsed: Result<WorktreeDiffReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid worktree diff JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                fetch_daemon_worktree_diff(sd, &req_body)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_wt_diff",
+                        &session.role,
+                        &resp.worktree_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "daemon_wt_diff", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/session/spawn") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "pty_spawn", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can spawn PTY sessions.".to_owned(),
+                ));
+            }
+            let parsed: Result<SessionSpawnReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid session spawn JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                spawn_daemon_session(sd, &req_body)
+            }) {
+                Ok(info) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "pty_spawn",
+                        &session.role,
+                        &info.session_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(info))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "pty_spawn", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/session/read") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            let parsed: Result<SessionReadReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid session read JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                let mut resp = read_daemon_session(sd, &req_body)?;
+                resp.data_utf8 = sanitize_terminal_output(&resp.data_utf8);
+                Ok(resp)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "pty_read",
+                        &session.role,
+                        &resp.session_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "pty_read", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/session/write") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "pty_write", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can write to PTYs.".to_owned(),
+                ));
+            }
+            let parsed: Result<SessionWriteReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid session write JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                let sid = req_body.session_id.clone();
+                write_daemon_session(sd, &req_body)?;
+                Ok(sid)
+            }) {
+                Ok(sid) => {
+                    record_audit(auth, now_ns, "pty_write", &session.role, &sid, "OK");
+                    HttpResponse::json(200, json!({ "written": true, "session_id": sid }))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "pty_write", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/session/kill") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "pty_kill", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can kill PTY sessions.".to_owned(),
+                ));
+            }
+            let parsed: Result<SessionKillReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid session kill JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                let sid = req_body.session_id.clone();
+                kill_daemon_session(sd, &req_body)?;
+                Ok(sid)
+            }) {
+                Ok(sid) => {
+                    record_audit(auth, now_ns, "pty_kill", &session.role, &sid, "OK");
+                    HttpResponse::json(200, json!({ "killed": true, "session_id": sid }))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "pty_kill", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
         ("GET", "/api/v1/workspace/plan") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
@@ -1956,6 +2645,8 @@ fn dispatch_dynamic(
                             &session,
                             "",
                             &entries,
+                            None,
+                            None,
                             None,
                             None,
                             None,

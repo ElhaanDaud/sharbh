@@ -3,7 +3,7 @@
 //! Ships `0 B` JavaScript, zero inline `style=""` attributes, zero cookies, auto dark/light mode,
 //! and all 10 symmetric Sharbh Trinity families + High Contrast sourced directly from `srx-icons`.
 
-use crate::daemon::DaemonSnapshot;
+use crate::daemon::{DaemonSnapshot, sanitize_terminal_output};
 use crate::highlight::highlight_line;
 use crate::security::{WebAuditEvent, WebSessionSummary};
 use crate::workspace::{
@@ -13,7 +13,7 @@ use crate::workspace::{
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
 use srx_policy::PolicyDecision;
-use srx_proto::EgressTier;
+use srx_proto::{EgressTier, SessionReadResp, WorktreeDiffResp};
 
 /// Canonical 11-family Trinity registry: `(slug, display_name, dark_id, light_id)`.
 pub const TRINITY_FAMILIES: &[(&str, &str, ThemeId, ThemeId)] = &[
@@ -110,6 +110,8 @@ pub struct WorkspaceView<'a> {
     pub search_hits: &'a [WorkspaceSearchHit],
     pub plan_board: &'a WorkspacePlanBoard,
     pub daemon: &'a DaemonSnapshot,
+    pub active_session_output: Option<&'a SessionReadResp>,
+    pub worktree_diff: Option<&'a WorktreeDiffResp>,
     pub audit_events: &'a [WebAuditEvent],
     pub probe_form: &'a PolicyProbeInput,
     pub decision: Option<(&'a str, &'a PolicyDecision)>,
@@ -1135,8 +1137,20 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     }
     let mut wt_rows = String::new();
     for wt in &view.daemon.worktrees {
+        let diff_btn = if view.daemon.connected {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/worktree-diff\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"worktree_id\" value=\"{}\">\
+<button class=\"btn\" type=\"submit\">Diff</button></form>",
+                html_escape(&wt.id),
+            )
+        } else {
+            String::new()
+        };
         wt_rows.push_str(&format!(
-            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{}</span></span><span class=\"badge\">{}</span></div>",
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{}</span></span><div class=\"pills\"><span class=\"badge\">{}</span>{diff_btn}</div></div>",
             html_escape(&wt.slug),
             html_escape(&wt.branch),
             html_escape(wt.card_state.as_str()),
@@ -1145,6 +1159,141 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     if wt_rows.is_empty() {
         wt_rows.push_str("<p class=\"badge\">No worktrees registered.</p>");
     }
+    let worktree_diff_html = match view.worktree_diff {
+        Some(wd) => {
+            let mut rows = String::new();
+            for (idx, line) in wd.diff_utf8.lines().enumerate() {
+                let (cls, sig) = if line.starts_with("@@") {
+                    ("code-line--hit", "@")
+                } else if line.starts_with('+') && !line.starts_with("+++") {
+                    ("diff-add", "+")
+                } else if line.starts_with('-') && !line.starts_with("---") {
+                    ("diff-del", "-")
+                } else {
+                    ("diff-ctx", " ")
+                };
+                rows.push_str(&format!(
+                    "<tr class=\"{cls}\"><td class=\"code-ln\">{}</td><td class=\"diff-sig\">{sig}</td><td class=\"code-src\">{}</td></tr>",
+                    idx + 1,
+                    html_escape(line),
+                ));
+            }
+            if rows.is_empty() {
+                rows.push_str("<tr class=\"diff-ctx\"><td class=\"code-ln\">0</td><td class=\"diff-sig\"> </td><td class=\"code-src\">Clean worktree (no diff).</td></tr>");
+            }
+            let trunc_badge = if wd.truncated {
+                " <span class=\"badge badge-warn\">Truncated</span>"
+            } else {
+                ""
+            };
+            format!(
+                "<div class=\"card-spacer\"><h4>Worktree Diff: <code>{}</code>{trunc_badge}</h4>\
+<div class=\"code-view\"><table>{rows}</table></div></div>",
+                html_escape(&wd.worktree_id),
+            )
+        }
+        None => String::new(),
+    };
+    let mut pty_rows = String::new();
+    for sess in &view.daemon.sessions {
+        let state_badge = if sess.alive {
+            "<span class=\"badge badge-ok\">alive</span>".to_owned()
+        } else {
+            let code = sess
+                .exit_code
+                .map(|c| format!("exit {c}"))
+                .unwrap_or_else(|| "exited".to_owned());
+            format!("<span class=\"badge\">{}</span>", html_escape(&code))
+        };
+        let kill_btn = if is_operator && sess.alive {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/session/kill\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"session_id\" value=\"{}\">\
+<button class=\"btn btn-danger\" type=\"submit\">Kill</button></form>",
+                html_escape(&sess.session_id),
+            )
+        } else {
+            String::new()
+        };
+        pty_rows.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{} (pid {})</span></span>\
+<div class=\"pills\">{state_badge}\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/session/read\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"session_id\" value=\"{}\">\
+<button class=\"btn\" type=\"submit\">Read</button></form>\
+{kill_btn}</div></div>",
+            html_escape(&sess.session_id),
+            html_escape(&sess.program),
+            sess.pid,
+            html_escape(&sess.session_id),
+        ));
+    }
+    if pty_rows.is_empty() {
+        pty_rows.push_str("<p class=\"badge\">No live PTY sessions.</p>");
+    }
+    let spawn_pty_form = if is_operator && view.daemon.connected {
+        format!(
+            "<form method=\"post\" action=\"/workspace/daemon/session/spawn\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"search-form\">\
+<input type=\"text\" name=\"program\" placeholder=\"Shell program (optional, e.g. /bin/sh)\">\
+<button class=\"btn btn-primary\" type=\"submit\">Spawn Shell Session</button>\
+</div>\
+</form>"
+        )
+    } else {
+        String::new()
+    };
+    let active_pty_html = match view.active_session_output {
+        Some(sr) => {
+            let cleaned = sanitize_terminal_output(&sr.data_utf8);
+            let display = if cleaned.is_empty() {
+                "No terminal output yet.".to_owned()
+            } else {
+                html_escape(&cleaned)
+            };
+            let status_badge = if sr.alive {
+                "<span class=\"badge badge-ok\">alive</span>".to_owned()
+            } else {
+                let code = sr
+                    .exit_code
+                    .map(|c| format!("exit {c}"))
+                    .unwrap_or_else(|| "exited".to_owned());
+                format!("<span class=\"badge\">{}</span>", html_escape(&code))
+            };
+            let write_form = if is_operator && sr.alive {
+                format!(
+                    "<form class=\"card-spacer\" method=\"post\" action=\"/workspace/daemon/session/write\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"session_id\" value=\"{}\">\
+<div class=\"search-form\">\
+<input type=\"text\" name=\"command\" placeholder=\"Send command to PTY...\">\
+<button class=\"btn btn-primary\" type=\"submit\">Send</button>\
+</div>\
+</form>",
+                    html_escape(&sr.session_id),
+                )
+            } else {
+                String::new()
+            };
+            format!(
+                "<div class=\"card-spacer\">\
+<h4>PTY Output: <code>{}</code> {status_badge} <span class=\"badge\">seq {}</span></h4>\
+<pre class=\"code-view\">{display}</pre>\
+{write_form}\
+</div>",
+                html_escape(&sr.session_id),
+                sr.next_seq,
+            )
+        }
+        None => String::new(),
+    };
     let daemon_card = format!(
         "<div class=\"card card-spacer\">\
 <h2>Live <code>srxd</code> Control Plane {daemon_badge}</h2>\
@@ -1153,7 +1302,8 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div><h3>Approvals</h3><div class=\"audit-list\">{approval_rows}</div></div>\n\
 <div><h3>Runs</h3><div class=\"audit-list\">{run_rows}</div></div>\n\
 </div>\n\
-<div class=\"card-spacer\"><h3>Worktrees</h3><div class=\"audit-list\">{wt_rows}</div></div>\
+<div class=\"card-spacer\"><h3>Worktrees</h3><div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
+<div class=\"card-spacer\"><h3>Live PTY Terminal Console</h3>{spawn_pty_form}<div class=\"audit-list\">{pty_rows}</div>{active_pty_html}</div>\
 </div>\n",
         html_escape(&view.daemon.status_message),
     );
@@ -1345,6 +1495,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
         .iter()
         .filter(|r| r.status == "active")
         .count();
+    let live_ptys = view.daemon.sessions.iter().filter(|s| s.alive).count();
     let daemon_tv_badge = if view.daemon.connected {
         "<span class=\"badge badge-ok\">srxd LIVE</span>"
     } else {
@@ -1381,6 +1532,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{done_count}</div><div class=\"tv-label\">Done</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{open_count}</div><div class=\"tv-label\">Open</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{active_runs}</div><div class=\"tv-label\">Active Runs</div></div>\n\
+<div class=\"tv-kpi\"><div class=\"tv-stat\">{live_ptys}</div><div class=\"tv-label\">Live PTYs</div></div>\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Active Sessions</div></div>\n\
 </section>\n\
 <section class=\"tv-grid\">\n\

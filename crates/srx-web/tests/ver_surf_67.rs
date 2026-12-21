@@ -1503,8 +1503,10 @@ fn ver_surf_67_daemon_bridge_rbac_and_live_unix_ipc() {
     {
         use srx_proto::{
             CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PING, CMD_RUN_LIST, CMD_RUN_UPDATE,
-            CMD_WORKTREE_LIST, FrameFlags, KIND_SERVER_HELLO, PendingApprovalRecord, ProtoVersion,
-            RpcEnvelope, RunRecord, SocketPlane, StreamSeqTracker, WorktreeCardState,
+            CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN,
+            CMD_SESSION_WRITE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, FrameFlags, KIND_SERVER_HELLO,
+            LiveSessionInfo, PendingApprovalRecord, ProtoVersion, RpcEnvelope, RunRecord,
+            SessionReadResp, SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeDiffResp,
             WorktreeRecord, read_wire_frame, write_wire_frame,
         };
         use std::os::unix::net::UnixListener;
@@ -1546,8 +1548,10 @@ fn ver_surf_67_daemon_bridge_rbac_and_live_unix_ipc() {
                 created_ns: 1,
                 decided_ns: None,
             };
+            let mut sessions: Vec<LiveSessionInfo> = Vec::new();
+            let mut pty_buf = String::new();
 
-            for _ in 0..4 {
+            for _ in 0..10 {
                 let Ok((mut stream, _)) = listener.accept() else {
                     break;
                 };
@@ -1602,6 +1606,61 @@ fn ver_surf_67_daemon_bridge_rbac_and_live_unix_ipc() {
                                 run.status = st.to_owned();
                             }
                             serde_json::to_vec(&run).unwrap_or_default()
+                        }
+                        CMD_WORKTREE_DIFF => {
+                            let val: Value = serde_json::from_slice(&env.body_bytes)
+                                .unwrap_or_else(|_| Value::Null);
+                            let id = val["id"].as_str().unwrap_or("wt-1").to_owned();
+                            let resp = WorktreeDiffResp {
+                                worktree_id: id,
+                                diff_utf8: "@@ -1 +1 @@\n-old\n+new\n".to_owned(),
+                                truncated: false,
+                            };
+                            serde_json::to_vec(&resp).unwrap_or_default()
+                        }
+                        CMD_SESSION_LIST => serde_json::to_vec(&sessions).unwrap_or_default(),
+                        CMD_SESSION_SPAWN => {
+                            let info = LiveSessionInfo {
+                                session_id: "sess-1".to_owned(),
+                                worktree_id: Some("wt-1".to_owned()),
+                                cwd: "/tmp".to_owned(),
+                                program: "/bin/sh".to_owned(),
+                                pid: 4242,
+                                cols: 120,
+                                rows: 32,
+                                last_seq: 0,
+                                alive: true,
+                                exit_code: None,
+                                created_ns: 1,
+                            };
+                            sessions.push(info.clone());
+                            serde_json::to_vec(&info).unwrap_or_default()
+                        }
+                        CMD_SESSION_WRITE => {
+                            let val: Value = serde_json::from_slice(&env.body_bytes)
+                                .unwrap_or_else(|_| Value::Null);
+                            let data = val["data_utf8"].as_str().unwrap_or("");
+                            pty_buf.push_str("\x1b[32mSHARBH_WEB_PTY_OK\x1b[0m\t");
+                            pty_buf.push_str("secret=sk-1234567890abcdefghijklmnop\n");
+                            pty_buf.push_str(data);
+                            b"{\"written\":true}".to_vec()
+                        }
+                        CMD_SESSION_READ => {
+                            let resp = SessionReadResp {
+                                session_id: "sess-1".to_owned(),
+                                next_seq: 2,
+                                data_utf8: pty_buf.clone(),
+                                alive: sessions.first().map(|s| s.alive).unwrap_or(false),
+                                exit_code: sessions.first().and_then(|s| s.exit_code),
+                            };
+                            serde_json::to_vec(&resp).unwrap_or_default()
+                        }
+                        CMD_SESSION_KILL => {
+                            if let Some(s) = sessions.first_mut() {
+                                s.alive = false;
+                                s.exit_code = Some(0);
+                            }
+                            b"{\"killed\":true}".to_vec()
                         }
                         _ => b"{}".to_vec(),
                     };
@@ -1772,6 +1831,124 @@ fn ver_surf_67_daemon_bridge_rbac_and_live_unix_ipc() {
         assert_eq!(ok_run.status, 200);
         assert!(ok_run.body.contains("\"status\":\"stopped\""));
 
+        // Worktree unified diff (read-only: allowed for Observer).
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let wt_diff = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/worktree-diff",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"id":"wt-1","cached":false}"#,
+        );
+        let _ = h.join();
+        assert_eq!(wt_diff.status, 200);
+        assert!(wt_diff.body.contains("+new"));
+
+        // Observer denied on PTY mutating RPCs.
+        for (path, body) in [
+            (
+                "/api/v1/daemon/session/spawn",
+                r#"{"worktree_id":null,"cwd":null,"program":"/bin/sh","args":[],"cols":80,"rows":24}"#,
+            ),
+            (
+                "/api/v1/daemon/session/write",
+                r#"{"session_id":"sess-1","data_utf8":"echo hi\n"}"#,
+            ),
+            ("/api/v1/daemon/session/kill", r#"{"session_id":"sess-1"}"#),
+        ] {
+            let h = spawn_one_shot(std::sync::Arc::clone(&server));
+            let resp = send_http(
+                addr,
+                "POST",
+                path,
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Authorization", &obs_bearer),
+                ],
+                body,
+            );
+            let _ = h.join();
+            assert_eq!(resp.status, 403, "expected 403 for observer on {path}");
+        }
+
+        // Operator spawns, writes, reads (scrubbed), and kills live PTY.
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let sp = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/session/spawn",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"worktree_id":null,"cwd":null,"program":"/bin/sh","args":[],"cols":120,"rows":32}"#,
+        );
+        let _ = h.join();
+        assert_eq!(sp.status, 200);
+        assert!(sp.body.contains("\"session_id\":\"sess-1\""));
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let wr = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/session/write",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"session_id":"sess-1","data_utf8":"echo SHARBH_WEB_PTY_OK\n"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(wr.status, 200);
+        assert!(wr.body.contains("\"written\":true"));
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let rd = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/session/read",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"session_id":"sess-1","after_seq":0,"max_bytes":4096}"#,
+        );
+        let _ = h.join();
+        assert_eq!(rd.status, 200);
+        assert!(rd.body.contains("SHARBH_WEB_PTY_OK"));
+        assert!(!rd.body.contains("\\u001b"));
+        assert!(!rd.body.contains("sk-1234567890abcdefghijklmnop"));
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let kl = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/session/kill",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"session_id":"sess-1"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(kl.status, 200);
+        assert!(kl.body.contains("\"killed\":true"));
+
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let post_snap = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/snapshot",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(post_snap.status, 200);
+        assert!(post_snap.body.contains("\"alive\":false"));
+
         let h = spawn_one_shot(std::sync::Arc::clone(&server));
         let audit = send_http(
             addr,
@@ -1784,6 +1961,11 @@ fn ver_surf_67_daemon_bridge_rbac_and_live_unix_ipc() {
         assert_eq!(audit.status, 200);
         assert!(audit.body.contains("daemon_approval"));
         assert!(audit.body.contains("daemon_run"));
+        assert!(audit.body.contains("daemon_wt_diff"));
+        assert!(audit.body.contains("pty_spawn"));
+        assert!(audit.body.contains("pty_write"));
+        assert!(audit.body.contains("pty_read"));
+        assert!(audit.body.contains("pty_kill"));
 
         let _ = mock_thread.join();
         let _ = fs::remove_dir_all(&state_dir);
