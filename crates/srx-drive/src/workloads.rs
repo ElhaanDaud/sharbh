@@ -13,14 +13,18 @@ use srx_icons::{
     meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
 };
 use srx_kit::{
-    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, IntentEffect, NormalizedTileGrid,
-    PacingTier, PaneId, PaneKind, PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard,
-    ReviewHunkEntry, SurfaceError, ThrottledA11yAdapter, TvSanitizedView, UiIntent,
-    UiTelemetryEvent, UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState,
-    WebGpuFallbackReason, WebRenderBackend, WorkspaceMode, overscan_safe_rect,
-    sanitize_mermaid_block,
+    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, DefaultMcpAppHost, IntentEffect,
+    MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri,
+    NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind,
+    PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard, ReviewHunkEntry, SurfaceError,
+    ThrottledA11yAdapter, TuiFallbackNode, TvSanitizedView, UiIntent, UiTelemetryEvent,
+    UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason,
+    WebRenderBackend, WorkspaceMode, overscan_safe_rect, sanitize_mermaid_block,
 };
-use srx_proto::{ChangeId, PackedCell, PackedViewportFrameV1};
+use srx_proto::{
+    ChangeId, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
+    ReportSymptomKind, SurfaceKind,
+};
 use srx_ui::{
     DesktopShell, HeadlessDesktopBackend, Osc8LinkGuard, Osc8LinkKind, PreviewUrlGuard,
     ShmViewportReader, VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame,
@@ -169,13 +173,35 @@ pub struct VerSurf60Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, and `VER-SURF-60`.
+/// Result of `VER-SURF-07` (`MCP Apps` hostile widget URI, frame size, flood termination, occlusion, and zero WebViews).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf07Report {
+    pub non_ui_scheme_rejected: bool,
+    pub oversize_frame_rejected: bool,
+    pub flood_terminated_mount: bool,
+    pub approval_occludes_webview: bool,
+    pub zero_webviews: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-62` (`/report` path redaction, digest confirmation, canary scrub, and TV kiosk denial).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf62Report {
+    pub paths_redacted: bool,
+    pub digest_confirmed: bool,
+    pub canary_secret_blocked: bool,
+    pub kiosk_submission_denied: bool,
+    pub passed: bool,
+}
+
+/// Combined report covering `W1`–`W4`, `VER-SURF-07`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
     pub w2: W2Report,
     pub w3: W3Report,
     pub w4: W4Report,
+    pub ver_surf_07: VerSurf07Report,
     pub ver_surf_30: VerSurf30Report,
     pub ver_surf_33: VerSurf33Report,
     pub ver_surf_34: VerSurf34Report,
@@ -184,6 +210,7 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_49: VerSurf49Report,
     pub ver_surf_58: VerSurf58Report,
     pub ver_surf_60: VerSurf60Report,
+    pub ver_surf_62: VerSurf62Report,
     pub all_passed: bool,
 }
 
@@ -959,12 +986,133 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, and `VER-SURF-60` suite.
+    /// Runs `VER-SURF-07`: hostile `MCP Apps` URI, frame size, flood termination, approval occlusion, and zero WebViews.
+    pub fn run_ver_surf_07(&self) -> Result<VerSurf07Report, DriveError> {
+        let mut host = DefaultMcpAppHost::new();
+        let non_ui_scheme_rejected = matches!(
+            host.mount(McpAppManifest {
+                uri: McpAppUri("https://evil.example".to_owned()),
+                title: "Bad".to_owned(),
+                mime_type: "text/html".to_owned(),
+                max_payload_bytes: 1024,
+                requested_caps: Vec::new(),
+                tui_fallback: Vec::new(),
+            }),
+            Err(SurfaceError::InvalidWidgetUri { .. })
+        );
+        let id = host.mount(McpAppManifest {
+            uri: McpAppUri("ui://panel".to_owned()),
+            title: "Panel".to_owned(),
+            mime_type: "text/html;profile=mcp-app".to_owned(),
+            max_payload_bytes: 1024,
+            requested_caps: Vec::new(),
+            tui_fallback: vec![TuiFallbackNode::Heading("Summary".to_owned())],
+        })?;
+        let oversize_frame_rejected = matches!(
+            host.handle_widget_message(id, &vec![b'a'; MAX_WIDGET_FRAME_BYTES + 1], 1),
+            Err(SurfaceError::WidgetFrameTooLarge { .. })
+        );
+        for _ in 0..MAX_WIDGET_MSGS_PER_SEC {
+            let _ = host.handle_widget_message(id, b"{}", 2)?;
+        }
+        let flood_terminated_mount = matches!(
+            host.handle_widget_message(id, b"{}", 2),
+            Err(SurfaceError::WidgetRateLimited { .. })
+        ) && host.active_count() == 0;
+
+        let mut overlays = OverlayDispatcher::new();
+        overlays.push(OverlayKind::ApprovalCard);
+        let approval_occludes_webview =
+            overlays.webview_occluded() && overlays.handle_escape().is_none();
+
+        let shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let zero_webviews = shell.webview_count() == 0;
+
+        let passed = non_ui_scheme_rejected
+            && oversize_frame_rejected
+            && flood_terminated_mount
+            && approval_occludes_webview
+            && zero_webviews;
+        Ok(VerSurf07Report {
+            non_ui_scheme_rejected,
+            oversize_frame_rejected,
+            flood_terminated_mount,
+            approval_occludes_webview,
+            zero_webviews,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-62`: `/report` path redaction, digest confirmation, canary secret blocking, and TV kiosk denial.
+    pub fn run_ver_surf_62(&self) -> Result<VerSurf62Report, DriveError> {
+        let desktop = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let kiosk = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::SharbhDark,
+        );
+
+        let mut draft = ReportDraft {
+            schema_version: ProtoVersion::CURRENT,
+            kind: ReportKind::Bug,
+            surface: SurfaceKind::DesktopGui,
+            symptom_kind: Some(ReportSymptomKind::WrongResult),
+            title: "Crash in /Users/dev/repo".to_owned(),
+            rendered_body: "Path /Users/dev/repo and home /Users/dev".to_owned(),
+            crate_scope: Some("srx-ui".to_owned()),
+            labels: vec!["ui".to_owned()],
+        };
+        let validation =
+            desktop.prepare_report_draft(&mut draft, "/Users/dev/repo", "/Users/dev")?;
+        let paths_redacted = draft.title == "Crash in <REPO>"
+            && draft.rendered_body == "Path <REPO> and home <HOME>";
+        let digest_confirmed = validation.body_sha256 == draft.body_sha256();
+
+        let mut secret_draft = ReportDraft {
+            schema_version: ProtoVersion::CURRENT,
+            kind: ReportKind::Bug,
+            surface: SurfaceKind::DesktopGui,
+            symptom_kind: Some(ReportSymptomKind::WrongResult),
+            title: "Secret canary".to_owned(),
+            rendered_body: "token=ghp_1234567890abcdef1234567890abcdef1234".to_owned(),
+            crate_scope: Some("srx-ui".to_owned()),
+            labels: vec!["ui".to_owned()],
+        };
+        let canary_secret_blocked = matches!(
+            desktop.prepare_report_draft(&mut secret_draft, "/Users/dev/repo", "/Users/dev"),
+            Err(SurfaceError::SecretBlocked)
+        );
+        let kiosk_submission_denied = matches!(
+            kiosk.prepare_report_draft(&mut draft, "/Users/dev/repo", "/Users/dev"),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+
+        let passed =
+            paths_redacted && digest_confirmed && canary_secret_blocked && kiosk_submission_denied;
+        Ok(VerSurf62Report {
+            paths_redacted,
+            digest_confirmed,
+            canary_secret_blocked,
+            kiosk_submission_denied,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4`, `VER-SURF-07`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62` suite.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
         let w3 = self.run_w3()?;
         let w4 = self.run_w4()?;
+        let ver_surf_07 = self.run_ver_surf_07()?;
         let ver_surf_30 = self.run_ver_surf_30()?;
         let ver_surf_33 = self.run_ver_surf_33()?;
         let ver_surf_34 = self.run_ver_surf_34()?;
@@ -973,10 +1121,12 @@ impl DriveRunner {
         let ver_surf_49 = self.run_ver_surf_49()?;
         let ver_surf_58 = self.run_ver_surf_58()?;
         let ver_surf_60 = self.run_ver_surf_60()?;
+        let ver_surf_62 = self.run_ver_surf_62()?;
         let all_passed = w1.passed
             && w2.passed
             && w3.passed
             && w4.passed
+            && ver_surf_07.passed
             && ver_surf_30.passed
             && ver_surf_33.passed
             && ver_surf_34.passed
@@ -984,12 +1134,14 @@ impl DriveRunner {
             && ver_surf_44.passed
             && ver_surf_49.passed
             && ver_surf_58.passed
-            && ver_surf_60.passed;
+            && ver_surf_60.passed
+            && ver_surf_62.passed;
         Ok(WorkloadsSuiteReport {
             w1,
             w2,
             w3,
             w4,
+            ver_surf_07,
             ver_surf_30,
             ver_surf_33,
             ver_surf_34,
@@ -998,6 +1150,7 @@ impl DriveRunner {
             ver_surf_49,
             ver_surf_58,
             ver_surf_60,
+            ver_surf_62,
             all_passed,
         })
     }

@@ -7,6 +7,7 @@
 use crate::backend::HeadlessDesktopBackend;
 use crate::daemon::{DesktopLiveAction, DesktopLiveResult};
 use crate::shell::DesktopShell;
+use crate::state::SrxCapWriteReport;
 use gpui::{
     App, AsyncApp, Bounds, Context, Rgba, SharedString, WeakEntity, Window, WindowBounds,
     WindowOptions, div, prelude::*, px, size,
@@ -16,10 +17,12 @@ use srx_icons::theme::{Rgba8, ThemeId};
 use srx_kit::{DiffReviewController, DiffScopeMode, ReviewHunkEntry, SurfaceError, WorkspaceMode};
 use srx_proto::{
     ApprovalDecideReq, ChangeId, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
-    PlanProposalApplyResponse, PlanProposeRequest, SessionKillReq, SessionReadReq, SessionSpawnReq,
-    SessionWriteReq, WorktreeCardState, WorktreeCreateReq,
+    PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, ReportDraft, ReportKind,
+    ReportSymptomKind, ReportValidationResult, SessionKillReq, SessionReadReq, SessionSpawnReq,
+    SessionWriteReq, SurfaceKind, WorktreeCardState, WorktreeCreateReq,
 };
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -40,6 +43,7 @@ pub enum DesktopTab {
     Proposals,
     Approvals,
     Pairing,
+    Report,
 }
 
 impl DesktopTab {
@@ -52,6 +56,7 @@ impl DesktopTab {
             Self::Proposals => "Proposals",
             Self::Approvals => "Approvals",
             Self::Pairing => "Pairing",
+            Self::Report => "Report",
         }
     }
 }
@@ -187,6 +192,8 @@ pub struct SharbhDesktopView {
     pub stream_poll_count: u64,
     pub selected_hunk_index: usize,
     pub last_map: Option<MapRpcResponse>,
+    pub active_report_draft: Option<ReportDraft>,
+    pub active_report_validation: Option<ReportValidationResult>,
     pub status_message: String,
     worktree_counter: u32,
 }
@@ -241,6 +248,8 @@ impl SharbhDesktopView {
             stream_poll_count: 0,
             selected_hunk_index: 0,
             last_map: None,
+            active_report_draft: None,
+            active_report_validation: None,
             status_message,
             worktree_counter: 1,
         }
@@ -740,6 +749,61 @@ impl SharbhDesktopView {
             self.last_map = Some(resp);
         }
         Ok(())
+    }
+
+    /// Drafts and scrubs a `/report` diagnostic payload (`K-INV-12`, `INV-SURF-10`).
+    pub fn draft_sanitized_report(
+        &mut self,
+        title: String,
+        body: String,
+        repo_root: &str,
+        home_dir: &str,
+    ) -> Result<ReportValidationResult, SurfaceError> {
+        let mut draft = ReportDraft {
+            schema_version: ProtoVersion::CURRENT,
+            kind: ReportKind::Bug,
+            surface: if self.shell.is_kiosk_tv() {
+                SurfaceKind::TvKiosk
+            } else {
+                SurfaceKind::DesktopGui
+            },
+            symptom_kind: Some(ReportSymptomKind::WrongResult),
+            title,
+            rendered_body: body,
+            crate_scope: Some("srx-ui".to_owned()),
+            labels: vec!["ui".to_owned()],
+        };
+        let validation = self
+            .shell
+            .prepare_report_draft(&mut draft, repo_root, home_dir)?;
+        let mut hex = String::with_capacity(64);
+        for b in validation.body_sha256.0 {
+            let _ = write!(&mut hex, "{b:02x}");
+        }
+        self.status_message = format!("Report drafted (sha256={}).", &hex[..12]);
+        self.active_report_draft = Some(draft);
+        self.active_report_validation = Some(validation.clone());
+        Ok(validation)
+    }
+
+    /// Clears the active `/report` diagnostic draft and validation preview.
+    pub fn clear_report_draft(&mut self) {
+        self.active_report_draft = None;
+        self.active_report_validation = None;
+        self.status_message = "Cleared report draft.".to_owned();
+    }
+
+    /// Flushes scrubbed `.srxcap` telemetry metadata into `dir/desktop.srxcap`.
+    pub fn export_srxcap_snapshot(
+        &mut self,
+        dir: &Path,
+    ) -> Result<SrxCapWriteReport, SurfaceError> {
+        let report = self.shell.flush_telemetry(dir, "desktop.srxcap")?;
+        self.status_message = format!(
+            "Exported .srxcap ({} B, pruned={}).",
+            report.bytes_written, report.pruned_files
+        );
+        Ok(report)
     }
 
     fn apply_action_status(&mut self, res: Result<(), SurfaceError>) {
@@ -2003,6 +2067,135 @@ impl SharbhDesktopView {
             .child(map_panel)
     }
 
+    fn render_report_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let chrome = self.shell.active_theme().chrome();
+        let kiosk = self.shell.is_kiosk_tv();
+        let has_draft = self.active_report_draft.is_some();
+
+        let mut controls = div().flex().flex_row().items_center().gap_2();
+        if kiosk {
+            controls = controls.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.status_warn))
+                    .child("TV kiosk denies /report submission (INV-SURF-10)."),
+            );
+        } else {
+            controls = controls.child(
+                div()
+                    .id("btn-draft-report")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.accent_primary))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let live = this.shell.live_state();
+                        let repo_root = std::env::current_dir()
+                            .map(|p| p.display().to_string())
+                            .unwrap_or_default();
+                        let home_dir = std::env::var("HOME").unwrap_or_default();
+                        let title = format!("Desktop diagnostic ({})", native_backend_label());
+                        let body = format!(
+                            "backend={} theme={} cvd_safe={} wt={} sess={} appr={} repo={} home={}",
+                            native_backend_label(),
+                            this.shell.active_theme().id.slug(),
+                            this.shell.is_cvd_safe(),
+                            live.worktrees.len(),
+                            live.sessions.len(),
+                            live.pending_approval_count,
+                            repo_root,
+                            home_dir
+                        );
+                        let res = this
+                            .draft_sanitized_report(title, body, &repo_root, &home_dir)
+                            .map(|_| ());
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Draft Diagnostic Report"),
+            );
+            if has_draft {
+                controls = controls.child(
+                    div()
+                        .id("btn-clear-report")
+                        .px_3()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.clear_report_draft();
+                            cx.notify();
+                        }))
+                        .child("Clear Draft"),
+                );
+            }
+        }
+
+        let preview = match (&self.active_report_draft, &self.active_report_validation) {
+            (Some(draft), Some(validation)) => {
+                let mut hex = String::with_capacity(64);
+                for b in validation.body_sha256.0 {
+                    let _ = write!(&mut hex, "{b:02x}");
+                }
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_3()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .child(format!("Title: {}", draft.title)),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(draft.rendered_body.clone()),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.status_pass))
+                            .child(format!("body_sha256: {hex}")),
+                    )
+            }
+            _ => div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .text_xs()
+                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                .child("No active report draft. Click Draft Diagnostic Report to preview scrubbed metadata."),
+        };
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap_3()
+            .child(controls)
+            .child(preview)
+    }
+
     fn render_footer(&self) -> impl IntoElement {
         let chrome = self.shell.active_theme().chrome();
         let live = self.shell.live_state();
@@ -2039,6 +2232,7 @@ impl Render for SharbhDesktopView {
             DesktopTab::Proposals,
             DesktopTab::Approvals,
             DesktopTab::Pairing,
+            DesktopTab::Report,
         ];
 
         let mut tab_bar = div().flex().flex_row().gap_2();
@@ -2081,6 +2275,7 @@ impl Render for SharbhDesktopView {
             DesktopTab::Proposals => self.render_proposals_tab(cx).into_any_element(),
             DesktopTab::Approvals => self.render_approvals_tab(cx).into_any_element(),
             DesktopTab::Pairing => self.render_pairing_tab(cx).into_any_element(),
+            DesktopTab::Report => self.render_report_tab(cx).into_any_element(),
         };
 
         div()
@@ -2324,5 +2519,60 @@ diff --git a/src/main.rs b/src/main.rs
                 }
             }
         }
+    }
+
+    #[test]
+    fn desktop_view_report_redacts_paths_blocks_secrets_and_kiosk() {
+        let mut desktop = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        desktop.select_tab(DesktopTab::Report);
+        assert_eq!(desktop.active_tab, DesktopTab::Report);
+
+        let validation = desktop
+            .draft_sanitized_report(
+                "Crash in /Users/dev/repo".to_owned(),
+                "Path /Users/dev/repo and home /Users/dev".to_owned(),
+                "/Users/dev/repo",
+                "/Users/dev",
+            )
+            .unwrap_or_else(|e| panic!("report draft failed: {e}"));
+        let draft = desktop
+            .active_report_draft
+            .as_ref()
+            .unwrap_or_else(|| panic!("expected stored draft"));
+        assert_eq!(draft.title, "Crash in <REPO>");
+        assert_eq!(draft.rendered_body, "Path <REPO> and home <HOME>");
+        assert_eq!(validation.body_sha256, draft.body_sha256());
+
+        let canary_err = desktop.draft_sanitized_report(
+            "Leak test".to_owned(),
+            "token=ghp_1234567890abcdef1234567890abcdef1234".to_owned(),
+            "/Users/dev/repo",
+            "/Users/dev",
+        );
+        assert_eq!(canary_err, Err(SurfaceError::SecretBlocked));
+
+        desktop.clear_report_draft();
+        assert!(desktop.active_report_draft.is_none());
+        assert!(desktop.active_report_validation.is_none());
+
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        assert_eq!(
+            kiosk.draft_sanitized_report(
+                "Blocked".to_owned(),
+                "Should deny on kiosk".to_owned(),
+                "/Users/dev/repo",
+                "/Users/dev",
+            ),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+
+        let dir = std::env::temp_dir().join(format!("srx-gpui-srxcap-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let report = desktop
+            .export_srxcap_snapshot(&dir)
+            .unwrap_or_else(|e| panic!("export srxcap failed: {e}"));
+        assert!(report.bytes_written > 0);
+        assert!(dir.join("desktop.srxcap").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

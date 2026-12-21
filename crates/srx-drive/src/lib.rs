@@ -19,7 +19,7 @@ pub use protocol::{
 #[cfg(unix)]
 pub use protocol::{DriveUdsClient, DriveUdsServer};
 pub use workloads::{
-    VerSurf30Report, VerSurf33Report, VerSurf34Report, VerSurf36Report, VerSurf44Report,
-    VerSurf49Report, VerSurf58Report, VerSurf60Report, W1Report, W2Report, W3Report, W4Report,
-    WorkloadsSuiteReport,
+    VerSurf07Report, VerSurf30Report, VerSurf33Report, VerSurf34Report, VerSurf36Report,
+    VerSurf44Report, VerSurf49Report, VerSurf58Report, VerSurf60Report, VerSurf62Report, W1Report,
+    W2Report, W3Report, W4Report, WorkloadsSuiteReport,
 };

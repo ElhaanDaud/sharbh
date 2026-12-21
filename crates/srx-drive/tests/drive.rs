@@ -248,6 +248,17 @@ fn renderer_workloads_w1_to_w4_all_pass() {
     assert!(suite.ver_surf_60.cycle_edges >= 1);
     assert!(suite.ver_surf_60.cache_hit_identical);
     assert!(suite.ver_surf_60.dangerous_directives_stripped);
+    assert!(suite.ver_surf_07.passed);
+    assert!(suite.ver_surf_07.non_ui_scheme_rejected);
+    assert!(suite.ver_surf_07.oversize_frame_rejected);
+    assert!(suite.ver_surf_07.flood_terminated_mount);
+    assert!(suite.ver_surf_07.approval_occludes_webview);
+    assert!(suite.ver_surf_07.zero_webviews);
+    assert!(suite.ver_surf_62.passed);
+    assert!(suite.ver_surf_62.paths_redacted);
+    assert!(suite.ver_surf_62.digest_confirmed);
+    assert!(suite.ver_surf_62.canary_secret_blocked);
+    assert!(suite.ver_surf_62.kiosk_submission_denied);
     assert!(suite.all_passed);
 }
 
