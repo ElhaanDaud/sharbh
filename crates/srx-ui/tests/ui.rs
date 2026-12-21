@@ -2,7 +2,7 @@ use srx_editor::KeymapMode;
 use srx_icons::theme::ThemeId;
 use srx_kit::{
     DiffScopeMode, DpadDir, IntentEffect, MAX_UI_STATE_BYTES, McpAppCapability, McpAppManifest,
-    McpAppUri, OverlayKind, SurfaceError, TuiFallbackNode, UiIntent, UiStateStore,
+    McpAppUri, OverlayKind, PacingTier, SurfaceError, TuiFallbackNode, UiIntent, UiStateStore,
     UiTelemetryEvent, UiTelemetrySink, WebRenderBackend, WorkspaceMode,
 };
 use srx_proto::{
@@ -719,5 +719,57 @@ fn inv_gui_11_srxcap_disk_flush_mode_0600_and_dir_cap_pruning() {
         assert!(flush_srxcap_to_dir(&dir, "link.srxcap", &shell.telemetry, 4096).is_err());
     }
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn desktop_shell_pacer_and_auto_telemetry_flush() {
+    use std::fs;
+
+    let mut desktop = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::Dark,
+    );
+    assert_eq!(
+        desktop.pacing_tier(true, true, true),
+        PacingTier::Dormant0Hz
+    );
+    assert_eq!(
+        desktop.pacing_tier(false, true, true),
+        PacingTier::Interactive120Hz
+    );
+    assert_eq!(
+        desktop.pacing_tier(false, false, true),
+        PacingTier::BackgroundStream15Hz
+    );
+    assert_eq!(
+        desktop.pacing_tier(false, false, false),
+        PacingTier::Dormant0Hz
+    );
+
+    let tv = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        true,
+        ThemeId::Oled,
+    );
+    assert_eq!(
+        tv.pacing_tier(false, true, true),
+        PacingTier::TvWallboard2Hz
+    );
+    assert_eq!(tv.pacing_tier(true, true, true), PacingTier::Dormant0Hz);
+
+    let _ = desktop.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 1 });
+    let _ = desktop.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 2 });
+    let _ = desktop.dispatch_intent(UiIntent::ReportGpuReset { now_sec: 3 });
+
+    let dir = std::env::temp_dir().join(format!("srx-ui-auto-cap-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let report = desktop
+        .flush_telemetry(&dir, "auto.srxcap")
+        .unwrap_or_else(|e| panic!("flush auto: {e}"));
+    let text = fs::read_to_string(&report.path).unwrap_or_else(|e| panic!("read auto: {e}"));
+    assert!(text.contains("[startup] boot"));
+    assert!(text.contains("gpu_breaker fallback="));
     let _ = fs::remove_dir_all(&dir);
 }

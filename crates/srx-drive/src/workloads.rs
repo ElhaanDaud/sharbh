@@ -9,8 +9,9 @@ use srx_editor::{
 };
 use srx_icons::theme::ThemeId;
 use srx_kit::{
-    A11yAdapter, A11ySemanticBlock, IntentEffect, PaneId, PaneKind, RenderBudget, RenderGuard,
-    ReviewHunkEntry, ThrottledA11yAdapter, UiIntent, WorkspaceMode,
+    A11yAdapter, A11ySemanticBlock, IntentEffect, NormalizedTileGrid, PaneId, PaneKind,
+    RenderBudget, RenderGuard, ReviewHunkEntry, SurfaceError, ThrottledA11yAdapter,
+    TvSanitizedView, UiIntent, WorkspaceMode, overscan_safe_rect,
 };
 use srx_proto::{ChangeId, PackedCell, PackedViewportFrameV1};
 use srx_ui::{
@@ -72,7 +73,19 @@ pub struct VerSurf36Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4` and `VER-SURF-36`.
+/// Result of `VER-SURF-49` (72 h simulated TV kiosk soak, OLED shift, overscan, stale escalation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf49Report {
+    pub simulated_minutes: u64,
+    pub max_abs_oled_shift_px: i8,
+    pub stale_escalated: bool,
+    pub kiosk_mutating_denied: bool,
+    pub dpad_single_scc: bool,
+    pub kiosk_tick_hz: u32,
+    pub passed: bool,
+}
+
+/// Combined report covering `W1`–`W4`, `VER-SURF-36`, and `VER-SURF-49`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -80,6 +93,7 @@ pub struct WorkloadsSuiteReport {
     pub w3: W3Report,
     pub w4: W4Report,
     pub ver_surf_36: VerSurf36Report,
+    pub ver_surf_49: VerSurf49Report,
     pub all_passed: bool,
 }
 
@@ -367,20 +381,79 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` and `VER-SURF-36` suite and aggregates pass/fail status.
+    /// Runs `VER-SURF-49`: simulates `72 h` of OLED pixel shift, overscan safe area, stale escalation, and TV kiosk guards.
+    pub fn run_ver_surf_49(&self) -> Result<VerSurf49Report, DriveError> {
+        let simulated_minutes = 4_320u64;
+        let mut max_abs_oled_shift_px = 0i8;
+        for minute in 0..simulated_minutes {
+            let (dx, dy) = NormalizedTileGrid::oled_shift_px(minute);
+            let peak = dx.saturating_abs().max(dy.saturating_abs());
+            if peak > max_abs_oled_shift_px {
+                max_abs_oled_shift_px = peak;
+            }
+        }
+        let safe = overscan_safe_rect(1920, 1080);
+        let overscan_ok = safe.x >= 6 && safe.y >= 6;
+
+        let tv_view = TvSanitizedView::new("Wallboard ghp_1234567890abcdef", "OK", 2, 61, None);
+        let stale_escalated = tv_view.overscan_margin_pct >= 5
+            && tv_view.stale
+            && tv_view.status_badge == "STALE"
+            && tv_view.title.contains("[REDACTED:SRX]")
+            && !tv_view.title.contains("ghp_1234567890abcdef")
+            && tv_view.authorize_mutation() == Err(SurfaceError::TvKioskReadOnly);
+
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::Oled,
+        );
+        let dpad_single_scc = shell.tv_grid.verify_dpad_reachability();
+        let kiosk_mutating_denied =
+            shell.dispatch_intent(UiIntent::MorphWorkspace) == Err(SurfaceError::TvKioskReadOnly);
+        let kiosk_tick_hz = shell.pacing_tier(false, true, true).target_hz();
+        let dormant_zero = shell.pacing_tier(true, true, true).target_hz() == 0;
+
+        let passed = overscan_ok
+            && max_abs_oled_shift_px <= 6
+            && stale_escalated
+            && kiosk_mutating_denied
+            && dpad_single_scc
+            && kiosk_tick_hz <= 2
+            && dormant_zero;
+
+        Ok(VerSurf49Report {
+            simulated_minutes,
+            max_abs_oled_shift_px,
+            stale_escalated,
+            kiosk_mutating_denied,
+            dpad_single_scc,
+            kiosk_tick_hz,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4`, `VER-SURF-36`, and `VER-SURF-49` suite and aggregates pass/fail status.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
         let w3 = self.run_w3()?;
         let w4 = self.run_w4()?;
         let ver_surf_36 = self.run_ver_surf_36()?;
-        let all_passed = w1.passed && w2.passed && w3.passed && w4.passed && ver_surf_36.passed;
+        let ver_surf_49 = self.run_ver_surf_49()?;
+        let all_passed = w1.passed
+            && w2.passed
+            && w3.passed
+            && w4.passed
+            && ver_surf_36.passed
+            && ver_surf_49.passed;
         Ok(WorkloadsSuiteReport {
             w1,
             w2,
             w3,
             w4,
             ver_surf_36,
+            ver_surf_49,
             all_passed,
         })
     }

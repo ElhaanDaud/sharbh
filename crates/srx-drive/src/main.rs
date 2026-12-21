@@ -12,7 +12,7 @@ fn print_help() {
     println!("  srx-drive smoke");
     println!("  srx-drive swatches");
     println!("  srx-drive bench [--frames <N>]");
-    println!("  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-36|all] [--json]");
+    println!("  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-36|ver-surf-49|all] [--json]");
     println!("  srx-drive send --sock <path> <ping|render|morph|swatches|bench>");
     println!("  srx-drive serve --sock <path> [--requests <N>] [--kiosk-tv] [--theme <slug>]");
     println!("  srx-drive --version | --help");
@@ -190,18 +190,41 @@ fn run() -> Result<(), String> {
                         Err("workload ver-surf-36 failed".to_owned())
                     }
                 }
+                "ver-surf-49" => {
+                    let r = runner.run_ver_surf_49().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-49: minutes={} max_shift_px={} stale={} denied={} scc={} hz={} passed={}",
+                            r.simulated_minutes,
+                            r.max_abs_oled_shift_px,
+                            r.stale_escalated,
+                            r.kiosk_mutating_denied,
+                            r.dpad_single_scc,
+                            r.kiosk_tick_hz,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-49 failed".to_owned())
+                    }
+                }
                 "all" => {
                     let r = runner.run_workloads_all().map_err(|e| e.to_string())?;
                     if json {
                         println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
                     } else {
                         println!(
-                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_36={} all_passed={}",
+                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_36={} ver_surf_49={} all_passed={}",
                             r.w1.passed,
                             r.w2.passed,
                             r.w3.passed,
                             r.w4.passed,
                             r.ver_surf_36.passed,
+                            r.ver_surf_49.passed,
                             r.all_passed
                         );
                     }
@@ -212,7 +235,7 @@ fn run() -> Result<(), String> {
                     }
                 }
                 other => Err(format!(
-                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-36|all)"
+                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-36|ver-surf-49|all)"
                 )),
             }
         }

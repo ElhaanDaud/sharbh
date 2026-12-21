@@ -14,7 +14,7 @@ fn print_help() {
     println!("srx-ui - Sharbh desktop and TV kiosk shell");
     println!("Usage:");
     println!(
-        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--state-dir <path>] [--ui-state <path>]"
+        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
     );
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
     println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
@@ -32,6 +32,7 @@ fn run() -> Result<(), String> {
     let mut frames: u64 = 1000;
     let mut theme_id = ThemeId::Dark;
     let mut ui_state_path: Option<PathBuf> = None;
+    let mut srxcap_dir: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -81,6 +82,13 @@ fn run() -> Result<(), String> {
                     return Err("missing value for --ui-state".to_owned());
                 };
                 ui_state_path = Some(PathBuf::from(path));
+                i += 1;
+            }
+            "--srxcap-dir" => {
+                let Some(dir) = args.get(i + 1) else {
+                    return Err("missing value for --srxcap-dir".to_owned());
+                };
+                srxcap_dir = Some(PathBuf::from(dir));
                 i += 1;
             }
             other => {
@@ -172,6 +180,15 @@ fn run() -> Result<(), String> {
         }
         if let Some(rotated) = rotated_corrupt {
             println!("srx-ui state: rotated_corrupt={rotated}");
+        }
+        if let Some(dir) = srxcap_dir {
+            let report = shell
+                .flush_telemetry(&dir, "smoke.srxcap")
+                .map_err(|e| e.to_string())?;
+            println!(
+                "srx-ui srxcap: bytes={} pruned={}",
+                report.bytes_written, report.pruned_files
+            );
         }
         return Ok(());
     }

@@ -395,6 +395,98 @@ impl A11yAdapter for ThrottledA11yAdapter {
     }
 }
 
+/// Demand-driven 4-tier frame pacing clock (`design/renderer.md` Section 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PacingTier {
+    Interactive120Hz,
+    BackgroundStream15Hz,
+    TvWallboard2Hz,
+    Dormant0Hz,
+}
+
+impl PacingTier {
+    /// Returns the nominal refresh rate in Hz for this pacing tier.
+    pub const fn target_hz(self) -> u32 {
+        match self {
+            Self::Interactive120Hz => 120,
+            Self::BackgroundStream15Hz => 15,
+            Self::TvWallboard2Hz => 2,
+            Self::Dormant0Hz => 0,
+        }
+    }
+
+    /// Returns the minimum interval between frames in microseconds (`None` when dormant).
+    pub const fn frame_interval_us(self) -> Option<u64> {
+        match self {
+            Self::Interactive120Hz => Some(8_333),
+            Self::BackgroundStream15Hz => Some(66_667),
+            Self::TvWallboard2Hz => Some(500_000),
+            Self::Dormant0Hz => None,
+        }
+    }
+}
+
+/// Event-driven adaptive frame pacer enforcing `120 Hz` / `15 Hz` / `2 Hz` / `0 Hz` tiers.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AdaptiveFramePacer {
+    last_wake_us: Option<u64>,
+    pub wake_count: u64,
+}
+
+impl AdaptiveFramePacer {
+    /// Creates a new pacer with no prior wake timestamp.
+    pub const fn new() -> Self {
+        Self {
+            last_wake_us: None,
+            wake_count: 0,
+        }
+    }
+
+    /// Resolves the active [`PacingTier`] with dormant override and `2 Hz` TV kiosk ceiling.
+    pub const fn resolve_tier(
+        dormant: bool,
+        kiosk_tv: bool,
+        interactive: bool,
+        background_stream: bool,
+    ) -> PacingTier {
+        if dormant {
+            PacingTier::Dormant0Hz
+        } else if kiosk_tv {
+            PacingTier::TvWallboard2Hz
+        } else if interactive {
+            PacingTier::Interactive120Hz
+        } else if background_stream {
+            PacingTier::BackgroundStream15Hz
+        } else {
+            PacingTier::Dormant0Hz
+        }
+    }
+
+    /// Returns `true` when `now_us` meets the minimum cadence interval for `tier`.
+    pub fn should_wake(&mut self, now_us: u64, tier: PacingTier) -> bool {
+        let Some(interval_us) = tier.frame_interval_us() else {
+            return false;
+        };
+        let due = match self.last_wake_us {
+            None => true,
+            Some(prev) => now_us.saturating_sub(prev) >= interval_us,
+        };
+        if due {
+            self.last_wake_us = Some(now_us);
+            self.wake_count = self.wake_count.saturating_add(1);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Resets wake history and counters.
+    pub fn reset(&mut self) {
+        self.last_wake_us = None;
+        self.wake_count = 0;
+    }
+}
+
 /// Typed command sent from a UI host into `srx-kit` across the `StranglerSeam`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UiIntent {

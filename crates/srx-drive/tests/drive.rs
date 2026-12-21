@@ -197,6 +197,13 @@ fn renderer_workloads_w1_to_w4_all_pass() {
     assert!(suite.ver_surf_36.vim_normal_ime_suspended);
     assert!(suite.ver_surf_36.zwj_single_step);
     assert_eq!(suite.ver_surf_36.a11y_immediate_flushes, 1);
+    assert!(suite.ver_surf_49.passed);
+    assert_eq!(suite.ver_surf_49.simulated_minutes, 4_320);
+    assert!(suite.ver_surf_49.max_abs_oled_shift_px <= 6);
+    assert!(suite.ver_surf_49.stale_escalated);
+    assert!(suite.ver_surf_49.kiosk_mutating_denied);
+    assert!(suite.ver_surf_49.dpad_single_scc);
+    assert!(suite.ver_surf_49.kiosk_tick_hz <= 2);
     assert!(suite.all_passed);
 }
 

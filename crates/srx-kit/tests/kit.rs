@@ -1,13 +1,13 @@
 use proptest::prelude::*;
 use srx_editor::KeymapMode;
 use srx_kit::{
-    A11yAdapter, A11ySemanticBlock, BreakpointClass, ContextAuditSnapshot, ContextKeyExpr,
-    ContextSegment, ContextSegmentKind, DefaultMcpAppHost, DefaultRenderGuard,
+    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, BreakpointClass, ContextAuditSnapshot,
+    ContextKeyExpr, ContextSegment, ContextSegmentKind, DefaultMcpAppHost, DefaultRenderGuard,
     DiffReviewController, DiffScopeMode, DpadDir, HeadlessDiffReview, KeybindingResolver,
     LayoutTree, MAX_NAV_HISTORY_ENTRIES, MAX_PENDING_A11Y_BLOCKS, MAX_WIDGET_FRAME_BYTES,
     MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri, NavHistory, NormalizedTileGrid,
-    OverlayDispatcher, OverlayKind, PaneId, PaneKind, PlanBoardModel, PlanEdge, PlanNode,
-    RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline, ReviewHunkEntry,
+    OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PlanBoardModel, PlanEdge,
+    PlanNode, RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline, ReviewHunkEntry,
     SafeViewportRect, SrxCapRing, SurfaceChoice, SurfaceError, SurfaceSelector,
     TV_OVERSCAN_PERCENT, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, TileSlot,
     TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
@@ -794,4 +794,48 @@ fn ui_intent_mutating_classification_and_render_guard_paint_count() {
 
     guard.reset_counters();
     assert_eq!(guard.paint_count(editor), 0);
+}
+
+#[test]
+fn adaptive_frame_pacer_enforces_four_tiers_and_zero_hz_dormant() {
+    assert_eq!(
+        AdaptiveFramePacer::resolve_tier(true, true, true, true),
+        PacingTier::Dormant0Hz
+    );
+    assert_eq!(
+        AdaptiveFramePacer::resolve_tier(false, true, true, true),
+        PacingTier::TvWallboard2Hz
+    );
+    assert_eq!(
+        AdaptiveFramePacer::resolve_tier(false, false, true, true),
+        PacingTier::Interactive120Hz
+    );
+    assert_eq!(
+        AdaptiveFramePacer::resolve_tier(false, false, false, true),
+        PacingTier::BackgroundStream15Hz
+    );
+    assert_eq!(
+        AdaptiveFramePacer::resolve_tier(false, false, false, false),
+        PacingTier::Dormant0Hz
+    );
+
+    assert_eq!(PacingTier::Interactive120Hz.target_hz(), 120);
+    assert_eq!(PacingTier::BackgroundStream15Hz.target_hz(), 15);
+    assert_eq!(PacingTier::TvWallboard2Hz.target_hz(), 2);
+    assert_eq!(PacingTier::Dormant0Hz.target_hz(), 0);
+
+    let mut pacer = AdaptiveFramePacer::new();
+    assert!(!pacer.should_wake(0, PacingTier::Dormant0Hz));
+    assert_eq!(pacer.wake_count, 0);
+
+    assert!(pacer.should_wake(100, PacingTier::Interactive120Hz));
+    assert!(!pacer.should_wake(5_000, PacingTier::Interactive120Hz));
+    assert!(pacer.should_wake(8_500, PacingTier::Interactive120Hz));
+    assert_eq!(pacer.wake_count, 2);
+
+    pacer.reset();
+    assert_eq!(pacer.wake_count, 0);
+    assert!(pacer.should_wake(0, PacingTier::TvWallboard2Hz));
+    assert!(!pacer.should_wake(499_999, PacingTier::TvWallboard2Hz));
+    assert!(pacer.should_wake(500_000, PacingTier::TvWallboard2Hz));
 }

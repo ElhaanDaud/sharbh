@@ -4,19 +4,21 @@ use crate::backend::{GpuCircuitBreaker, RgbaFrame, SurfaceBackend};
 use crate::daemon::{
     DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,
 };
+use crate::state::{SrxCapWriteReport, flush_srxcap_to_dir};
 use srx_editor::KeymapMode;
 use srx_icons::DefaultIconRegistry;
 use srx_icons::theme::{THEMES, ThemeId, ThemeSpec};
 use srx_kit::{
-    DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController, HeadlessDiffReview, IntentEffect,
-    KeybindingResolver, LayoutTree, McpAppHost, McpAppManifest, NormalizedTileGrid,
-    OverlayDispatcher, PaneId, PaneKind, PlanBoardModel, RenderBudget, RenderGuard, SrxCapRing,
-    SurfaceError, TileSlot, TuiFallbackNode, UiIntent, UiStateStore, WebGpuFailoverState,
-    WorkspaceMode,
+    AdaptiveFramePacer, DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController,
+    HeadlessDiffReview, IntentEffect, KeybindingResolver, LayoutTree, MAX_SRXCAP_DIR_BYTES,
+    McpAppHost, McpAppManifest, NormalizedTileGrid, OverlayDispatcher, PacingTier, PaneId,
+    PaneKind, PlanBoardModel, RenderBudget, RenderGuard, SrxCapRing, SurfaceError, TileSlot,
+    TuiFallbackNode, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
+    WebGpuFailoverState, WorkspaceMode,
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
 use srx_proto::{ProtoVersion, ReportDraft, ReportValidationResult, SurfaceKind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Structured output emitted by `srx-ui --smoke-render`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +52,7 @@ pub struct DesktopShell {
     pub web_failover: WebGpuFailoverState,
     pub daemon_snapshot: DaemonSnapshot,
     pub telemetry: SrxCapRing,
+    pub pacer: AdaptiveFramePacer,
     backend: Box<dyn SurfaceBackend>,
     theme_id: ThemeId,
     cvd_safe: bool,
@@ -99,6 +102,17 @@ fn default_tv_grid() -> NormalizedTileGrid {
 impl DesktopShell {
     /// Creates a new desktop or TV kiosk shell with zero child WebViews.
     pub fn new(backend: Box<dyn SurfaceBackend>, kiosk_tv: bool, theme_id: ThemeId) -> Self {
+        let backend_name = backend.name();
+        let mut telemetry = SrxCapRing::default();
+        telemetry.record(UiTelemetryEvent {
+            timestamp_sec: 0,
+            category: "boot".to_owned(),
+            detail: format!(
+                "backend={backend_name} theme={} kiosk_tv={kiosk_tv}",
+                theme_id.slug()
+            ),
+            pinned_startup: true,
+        });
         Self {
             layout: LayoutTree::new(1440),
             mcp_host: DefaultMcpAppHost::new(),
@@ -115,7 +129,8 @@ impl DesktopShell {
             gpu_breaker: GpuCircuitBreaker::for_os(std::env::consts::OS),
             web_failover: WebGpuFailoverState::default(),
             daemon_snapshot: DaemonSnapshot::default(),
-            telemetry: SrxCapRing::default(),
+            telemetry,
+            pacer: AdaptiveFramePacer::new(),
             backend,
             theme_id,
             cvd_safe: false,
@@ -124,6 +139,25 @@ impl DesktopShell {
             daemon_client: None,
             live_state: DesktopLiveState::default(),
         }
+    }
+
+    /// Resolves the active 4-tier pacing mode for this shell (`design/renderer.md` Section 4).
+    pub const fn pacing_tier(
+        &self,
+        dormant: bool,
+        interactive: bool,
+        background_stream: bool,
+    ) -> PacingTier {
+        AdaptiveFramePacer::resolve_tier(dormant, self.kiosk_tv, interactive, background_stream)
+    }
+
+    /// Atomically flushes scrubbed `.srxcap` telemetry to `dir/filename` (`INV-GUI-11`).
+    pub fn flush_telemetry(
+        &self,
+        dir: &Path,
+        filename: &str,
+    ) -> Result<SrxCapWriteReport, SurfaceError> {
+        flush_srxcap_to_dir(dir, filename, &self.telemetry, MAX_SRXCAP_DIR_BYTES)
     }
 
     /// Attaches a live `srxd` IPC client targeting `state_dir`.
@@ -204,6 +238,14 @@ impl DesktopShell {
             }
             UiIntent::ReportGpuReset { now_sec } => {
                 let tripped = self.gpu_breaker.record_reset(now_sec);
+                if tripped {
+                    self.telemetry.record(UiTelemetryEvent {
+                        timestamp_sec: now_sec,
+                        category: "gpu_breaker".to_owned(),
+                        detail: format!("fallback={}", self.gpu_breaker.active_backend().as_str()),
+                        pinned_startup: false,
+                    });
+                }
                 IntentEffect::GpuBreakerState { tripped }
             }
             UiIntent::ForceWebCanvas2d => {
