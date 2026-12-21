@@ -54,7 +54,13 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     if opts.target == SiteTarget::GhPages {
         prune_unreferenced_brand_assets(&opts.out)?;
     }
-    let stats = verify_site(&opts.repo, &opts.out, opts.target, &resolver.base_path)?;
+    let stats = verify_site(
+        &opts.repo,
+        &opts.out,
+        opts.target,
+        opts.mode,
+        &resolver.base_path,
+    )?;
 
     let scenario_round_count: usize = data.scenarios.iter().map(|s| s.rounds.len()).sum();
     let manifest = BuildManifest {

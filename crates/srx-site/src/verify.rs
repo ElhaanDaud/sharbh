@@ -1,4 +1,4 @@
-use crate::cli::SiteTarget;
+use crate::cli::{BuildMode, SiteTarget};
 use crate::error::SiteError;
 use flate2::Compression;
 use flate2::GzBuilder;
@@ -11,6 +11,7 @@ use std::process::Command;
 
 pub const TOOLS_GZIP_HARD_CAP: usize = 153_600;
 pub const GH_PAGES_MAX_BYTES: u64 = 25 * 1024 * 1024;
+pub const GH_PAGES_FULL_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone)]
 pub struct VerifyStats {
@@ -35,6 +36,7 @@ pub fn verify_site(
     repo_root: &Path,
     out_dir: &Path,
     target: SiteTarget,
+    mode: BuildMode,
     base_path: &str,
 ) -> Result<VerifyStats, SiteError> {
     let repo_js = count_repo_js_files(repo_root)?;
@@ -69,9 +71,13 @@ pub fn verify_site(
                     "gh-pages output missing .nojekyll.".to_owned(),
                 ));
             }
-            if total_bytes >= GH_PAGES_MAX_BYTES {
+            let (limit_bytes, limit_mb) = match mode {
+                BuildMode::Slim => (GH_PAGES_MAX_BYTES, 25),
+                BuildMode::Full => (GH_PAGES_FULL_MAX_BYTES, 32),
+            };
+            if total_bytes >= limit_bytes {
                 return Err(SiteError::BudgetExceeded(format!(
-                    "gh-pages output size {total_bytes} bytes exceeds 25 MB limit."
+                    "gh-pages output size {total_bytes} bytes exceeds {limit_mb} MB limit."
                 )));
             }
         }
