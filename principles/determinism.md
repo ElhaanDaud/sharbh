@@ -41,7 +41,7 @@ Code correctness is established by deterministic checks, never by an agent gradi
 | Formal `Cedar` `cvc5` policy proofs | Live | `crates/srx-verify/tests/cedar_smt.rs`, `crates/srx-policy/tests/policy.rs` (`DEF-004` closed) |
 | Offline `srx-dream` `Bucket D` self-refine and oracle barrier (`FF-040`, `V-INV-08`) | Live | `crates/srx-dream/tests/dream.rs` and `srx-dream --self-test` (`ci.yml`) |
 | `srx-kernel.db` `user_version = 3 -> 4` backup migration and rollback (`FF-120`) | Live | `crates/srx-store/tests/v4_migration.rs` (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`) |
-| `MutationRunner` and `Lean 4`/`Verus` lanes | Planned (`v0.4.0`) | `srx-verify` `VerifyLane 2` (`MutationRunner` self-test contract landed) |
+| `MutationRunner` and `Lean 4`/`Verus` `VerifyLane 2` gates (`V-TEST-13`, `V-TEST-14`, `V-TEST-29`) | Live | `crates/srx-verify/tests/{formal,lanes}.rs`, `srx-verify lane2`, and `srx-verify --self-test` (`ci.yml`) |
 
 ## 4. Refused Anti-Patterns
 
