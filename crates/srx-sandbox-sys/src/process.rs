@@ -65,21 +65,29 @@ impl ChildProcessHandle {
     }
 }
 
-/// Validates `.cmd`, `.bat`, and `cmd.exe` arguments against CVE-2024-24576 command injection.
+/// Validates `.cmd`, `.bat`, `.btm`, `cmd.exe`, and `command.com` arguments against CVE-2024-24576 command injection.
 pub fn validate_windows_batch_args(program: &str, args: &[String]) -> Result<(), SandboxSysError> {
-    let trimmed = program.trim_end_matches([' ', '.']).to_ascii_lowercase();
+    if program.is_empty() || program.contains(['\0', '\r', '\n']) {
+        return Err(SandboxSysError::UnsafeBatchArgument(program.to_owned()));
+    }
+    let trimmed = program
+        .trim()
+        .trim_end_matches([' ', '.'])
+        .to_ascii_lowercase();
     let basename = trimmed.rsplit(['\\', '/']).next().unwrap_or(&trimmed);
     let is_batch = trimmed.ends_with(".cmd")
         || trimmed.ends_with(".bat")
+        || trimmed.ends_with(".btm")
         || basename == "cmd"
-        || basename == "cmd.exe";
+        || basename == "cmd.exe"
+        || basename == "command.com";
     if !is_batch {
         return Ok(());
     }
     for arg in args {
-        if arg.contains([
-            '\r', '\n', '\0', '"', '%', '&', '|', '<', '>', '^', '!', '(', ')', ';',
-        ]) {
+        if arg.chars().any(|c| c.is_ascii_control())
+            || arg.contains(['"', '%', '&', '|', '<', '>', '^', '!', '(', ')', ';'])
+        {
             return Err(SandboxSysError::UnsafeBatchArgument(arg.clone()));
         }
     }
@@ -91,6 +99,22 @@ pub fn spawn_confined_process(plan: &JailPlan) -> Result<ChildProcessHandle, San
     let Some((program, args)) = plan.command.split_first() else {
         return Err(SandboxSysError::EmptyCommand);
     };
+    if program.is_empty() || program.contains('\0') {
+        return Err(SandboxSysError::SpawnFailed("invalid program name".into()));
+    }
+    if args.iter().any(|a| a.contains('\0')) {
+        return Err(SandboxSysError::SpawnFailed(
+            "argument contains NUL byte".into(),
+        ));
+    }
+    if plan.worktree_root.is_empty()
+        || plan.worktree_root.contains('\0')
+        || !std::path::Path::new(&plan.worktree_root).is_dir()
+    {
+        return Err(SandboxSysError::SpawnFailed(
+            "worktree_root is not an existing directory".into(),
+        ));
+    }
     validate_windows_batch_args(program, args)?;
     let scrubbed = scrub_child_env(&plan.clean_env);
 
@@ -109,7 +133,7 @@ pub fn spawn_confined_process(plan: &JailPlan) -> Result<ChildProcessHandle, San
             metal_cache_dir: plan.metal_cache_dir.clone(),
         });
         let mut c = std::process::Command::new("/usr/bin/sandbox-exec");
-        c.arg("-p").arg(profile).arg(program).args(args);
+        c.arg("-p").arg(profile).arg("--").arg(program).args(args);
         c
     } else {
         let mut c = std::process::Command::new(program);
@@ -159,6 +183,12 @@ pub fn spawn_confined_process(plan: &JailPlan) -> Result<ChildProcessHandle, San
     #[cfg(unix)]
     let pgid =
         i32::try_from(pid).map_err(|_| SandboxSysError::SpawnFailed("invalid pid".into()))?;
+    #[cfg(unix)]
+    if pgid <= 1 {
+        return Err(SandboxSysError::SpawnFailed(
+            "invalid process group id".into(),
+        ));
+    }
     Ok(ChildProcessHandle {
         pid,
         #[cfg(unix)]
@@ -174,6 +204,11 @@ pub fn terminate_process_group(
 ) -> Result<(), SandboxSysError> {
     #[cfg(unix)]
     {
+        if handle.pgid <= 1 {
+            return Err(SandboxSysError::SpawnFailed(
+                "invalid process group id".into(),
+            ));
+        }
         if handle.try_wait()?.is_some() {
             return Ok(());
         }
@@ -269,6 +304,11 @@ pub fn apply_linux_jail_in_current_process(plan: &JailPlan) -> Result<(), Sandbo
         .map_err(|e| SandboxSysError::JailFailed(format!("landlock create: {e}")))?;
 
     if plan.deny_network {
+        if plan.allow_loopback_port == Some(0) {
+            return Err(SandboxSysError::JailFailed(
+                "allow_loopback_port must be > 0".into(),
+            ));
+        }
         if let Some(port) = plan.allow_loopback_port {
             ruleset = ruleset
                 .add_rule(NetPort::new(port, AccessNet::ConnectTcp))
@@ -319,9 +359,14 @@ pub fn apply_linux_jail_in_current_process(plan: &JailPlan) -> Result<(), Sandbo
         }
     }
 
-    ruleset
+    let status = ruleset
         .restrict_self()
         .map_err(|e| SandboxSysError::JailFailed(format!("landlock restrict_self: {e}")))?;
+    if status.ruleset == landlock::RulesetStatus::NotEnforced {
+        return Err(SandboxSysError::JailFailed(
+            "landlock ruleset not enforced by kernel".into(),
+        ));
+    }
 
     let nnp_rc = {
         #[allow(unsafe_code)]
@@ -368,16 +413,26 @@ fn apply_seccomp_filter() -> Result<(), SandboxSysError> {
         libc::SYS_userfaultfd,
         libc::SYS_ptrace,
         libc::SYS_keyctl,
+        libc::SYS_kexec_load,
+        libc::SYS_process_vm_readv,
+        libc::SYS_process_vm_writev,
+        libc::SYS_perf_event_open,
+        libc::SYS_open_by_handle_at,
     ] {
         rules.insert(nr, vec![]);
     }
 
-    // Block TIOCSTI (0x5412) terminal input injection via ioctl.
+    // Block TIOCSTI (0x5412) and TIOCLINUX (0x541C) terminal input injection via ioctl.
     let tiocsti_cond = SeccompCondition::new(1, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, 0x5412)
         .map_err(|e| SandboxSysError::JailFailed(format!("seccomp tiocsti cond: {e}")))?;
     let tiocsti_rule = SeccompRule::new(vec![tiocsti_cond])
         .map_err(|e| SandboxSysError::JailFailed(format!("seccomp tiocsti rule: {e}")))?;
-    rules.insert(libc::SYS_ioctl, vec![tiocsti_rule]);
+    let tioclinux_cond =
+        SeccompCondition::new(1, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, 0x541C)
+            .map_err(|e| SandboxSysError::JailFailed(format!("seccomp tioclinux cond: {e}")))?;
+    let tioclinux_rule = SeccompRule::new(vec![tioclinux_cond])
+        .map_err(|e| SandboxSysError::JailFailed(format!("seccomp tioclinux rule: {e}")))?;
+    rules.insert(libc::SYS_ioctl, vec![tiocsti_rule, tioclinux_rule]);
 
     let filter = SeccompFilter::new(
         rules,

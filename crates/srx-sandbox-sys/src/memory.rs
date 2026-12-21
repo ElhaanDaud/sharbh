@@ -43,6 +43,11 @@ pub fn total_memory_bytes() -> Result<u64, SandboxSysError> {
                 std::io::Error::last_os_error()
             )));
         }
+        if len != core::mem::size_of::<u64>() || mem == 0 {
+            return Err(SandboxSysError::SpawnFailed(
+                "sysctl HW_MEMSIZE returned invalid length or zero".into(),
+            ));
+        }
         Ok(mem)
     }
     #[cfg(not(target_os = "macos"))]
@@ -122,6 +127,9 @@ pub fn proc_pidpath(pid: u32) -> Option<String> {
     #[cfg(target_os = "macos")]
     {
         let pid_i32 = i32::try_from(pid).ok()?;
+        if pid_i32 <= 0 {
+            return None;
+        }
         let mut buf = [0u8; PROC_PIDPATHINFO_MAXSIZE];
         // SAFETY: `buf` is valid writable storage of length `PROC_PIDPATHINFO_MAXSIZE`.
         #[allow(unsafe_code)]
@@ -136,7 +144,12 @@ pub fn proc_pidpath(pid: u32) -> Option<String> {
             return None;
         }
         let len = usize::try_from(n).ok()?.min(buf.len());
-        String::from_utf8(buf[..len].to_vec()).ok()
+        let slice = &buf[..len];
+        let trimmed = slice
+            .iter()
+            .position(|&b| b == 0)
+            .map_or(slice, |idx| &slice[..idx]);
+        String::from_utf8(trimmed.to_vec()).ok()
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -282,13 +295,20 @@ mod darwin_proc {
     }
 
     pub(super) fn find_listener_pid(port: u16) -> Option<u32> {
+        if port == 0 {
+            return None;
+        }
+        const MAX_PID_CAP: usize = 131_072;
+        const MAX_FD_CAP: usize = 65_536;
         // SAFETY: Query required buffer size with null buffer.
         #[allow(unsafe_code)]
         let needed = unsafe { proc_listpids(PROC_ALL_PIDS, 0, core::ptr::null_mut(), 0) };
         if needed <= 0 {
             return None;
         }
-        let pid_cap = (needed as usize / core::mem::size_of::<libc::c_int>()).saturating_add(64);
+        let pid_cap = (needed as usize / core::mem::size_of::<libc::c_int>())
+            .saturating_add(64)
+            .min(MAX_PID_CAP);
         let mut pids = vec![0 as libc::c_int; pid_cap];
         let pid_buf_bytes = i32::try_from(
             pids.len()
@@ -322,7 +342,9 @@ mod darwin_proc {
             if fd_bytes <= 0 {
                 continue;
             }
-            let fd_cap = (fd_bytes as usize / core::mem::size_of::<ProcFdInfo>()).saturating_add(8);
+            let fd_cap = (fd_bytes as usize / core::mem::size_of::<ProcFdInfo>())
+                .saturating_add(8)
+                .min(MAX_FD_CAP);
             let mut fds = vec![
                 ProcFdInfo {
                     proc_fd: 0,
@@ -371,7 +393,11 @@ mod darwin_proc {
                         info_len,
                     )
                 };
-                if got < info_len || info.psi.soi_kind != SOCKINFO_TCP {
+                if got < info_len
+                    || info.psi.soi_kind != SOCKINFO_TCP
+                    || (info.psi.soi_family != libc::AF_INET
+                        && info.psi.soi_family != libc::AF_INET6)
+                {
                     continue;
                 }
                 // SAFETY: `soi_kind == SOCKINFO_TCP` guarantees `pri_tcp` is active.
@@ -417,20 +443,26 @@ unsafe impl Sync for MappedWeightFile {}
 
 #[cfg(unix)]
 impl MappedWeightFile {
-    /// Opens a regular non-empty file with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK` and maps it read-only.
+    /// Opens a regular non-empty file with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC` and maps it read-only.
     pub fn open_readonly(path: &Path) -> Result<Self, SandboxSysError> {
         use std::ffi::CString;
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
         use std::os::unix::ffi::OsStrExt;
 
-        let c_path = CString::new(path.as_os_str().as_bytes())
+        let raw_bytes = path.as_os_str().as_bytes();
+        if raw_bytes.is_empty() || raw_bytes.ends_with(b"/") {
+            return Err(SandboxSysError::SpawnFailed(
+                "weight path is empty or ends with separator".into(),
+            ));
+        }
+        let c_path = CString::new(raw_bytes)
             .map_err(|_| SandboxSysError::SpawnFailed("weight path contains NUL byte".into()))?;
-        // SAFETY: `c_path` is a valid NUL-terminated path string; flags prevent symlink follow and FIFO hang.
+        // SAFETY: `c_path` is a valid NUL-terminated path string; flags prevent symlink follow, FIFO hang, and exec leak.
         #[allow(unsafe_code)]
         let raw_fd = unsafe {
             libc::open(
                 c_path.as_ptr(),
-                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
+                libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
             )
         };
         if raw_fd < 0 {
@@ -483,7 +515,7 @@ impl MappedWeightFile {
             )
         };
         drop(fd);
-        if ptr == libc::MAP_FAILED {
+        if ptr == libc::MAP_FAILED || ptr.is_null() {
             return Err(SandboxSysError::SpawnFailed(format!(
                 "mmap weight file failed: {}",
                 std::io::Error::last_os_error()

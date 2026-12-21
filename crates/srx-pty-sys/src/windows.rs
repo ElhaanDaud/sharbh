@@ -24,6 +24,11 @@ pub struct SpawnedPty {
 impl SpawnedPty {
     /// Resizes the ConPTY viewport.
     pub fn resize(&self, cols: u16, rows: u16) -> Result<(), PtySysError> {
+        if cols == 0 || rows == 0 {
+            return Err(PtySysError::Io(
+                "PTY dimensions must be non-zero".to_owned(),
+            ));
+        }
         let size = COORD {
             X: i16::try_from(cols).unwrap_or(i16::MAX),
             Y: i16::try_from(rows).unwrap_or(i16::MAX),
@@ -64,9 +69,9 @@ impl SpawnedPty {
                 )
             }
         };
-        if ok == 0 {
+        if ok == 0 || list.NumberOfProcessIdsInList == 0 {
             return Err(PtySysError::Io(
-                "QueryInformationJobObject failed".to_owned(),
+                "QueryInformationJobObject failed or returned no processes".to_owned(),
             ));
         }
         let pid = list.ProcessIdList[0];
@@ -168,6 +173,11 @@ pub unsafe fn create_conpty_handle(
     input_read: HANDLE,
     output_write: HANDLE,
 ) -> Result<HPCON, PtySysError> {
+    if cols == 0 || rows == 0 {
+        return Err(PtySysError::Io(
+            "PTY dimensions must be non-zero".to_owned(),
+        ));
+    }
     let size = COORD {
         X: i16::try_from(cols).unwrap_or(i16::MAX),
         Y: i16::try_from(rows).unwrap_or(i16::MAX),
@@ -199,5 +209,10 @@ pub fn spawn_pty(req: &SpawnPtyRequest) -> Result<SpawnedPty, PtySysError> {
 
 /// Formats a Windows owner-scoped Named Pipe path for one workspace group.
 pub fn format_socket_path(group_hex_16: &str) -> Result<PathBuf, PtySysError> {
+    if group_hex_16.len() != 16 || !group_hex_16.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(PtySysError::SocketPathTooLong(
+            "expected 16 hex characters for socket name".to_owned(),
+        ));
+    }
     Ok(PathBuf::from(format!(r"\\.\pipe\srx-pty-{group_hex_16}")))
 }

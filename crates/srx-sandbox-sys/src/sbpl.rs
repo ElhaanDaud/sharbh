@@ -1,6 +1,6 @@
 //! macOS Seatbelt (SBPL) profile generator with read-only `plan/**` and config protection.
 
-use std::path::Path;
+use std::path::{Component, Path};
 
 const PROTECTED_SUBDIRS: &[&str] = &["plan", ".git", ".githooks", ".srx", ".agents"];
 
@@ -23,18 +23,41 @@ fn escape_sbpl_string(raw: &str) -> String {
         match ch {
             '\\' => out.push_str("\\\\"),
             '"' => out.push_str("\\\""),
-            '\n' | '\r' | '\0' => {}
+            c if c.is_ascii_control() => {}
             other => out.push(other),
         }
     }
     out
 }
 
-fn expand_canonical_variants(raw: &str) -> Vec<String> {
+fn is_safe_abs_subpath(raw: &str, allow_root: bool) -> bool {
+    if raw.is_empty() || raw.chars().any(|c| c.is_ascii_control()) {
+        return false;
+    }
+    let path = Path::new(raw);
+    if !path.is_absolute() {
+        return false;
+    }
+    if path
+        .components()
+        .any(|comp| matches!(comp, Component::ParentDir))
+    {
+        return false;
+    }
+    if !allow_root && raw.bytes().all(|b| b == b'/') {
+        return false;
+    }
+    true
+}
+
+fn expand_canonical_variants(raw: &str, allow_root: bool) -> Vec<String> {
+    if !is_safe_abs_subpath(raw, allow_root) {
+        return Vec::new();
+    }
     let mut variants = vec![raw.to_owned()];
     if let Ok(canonical) = std::fs::canonicalize(raw) {
         let canon_str = canonical.to_string_lossy().into_owned();
-        if canon_str != raw {
+        if canon_str != raw && is_safe_abs_subpath(&canon_str, allow_root) {
             variants.push(canon_str);
         }
     }
@@ -46,7 +69,7 @@ fn expand_canonical_variants(raw: &str) -> Vec<String> {
 /// Keeps `plan/**`, `.git/**`, `.githooks/**`, `.srx/**`, and `.agents/**` read-only
 /// inside the worktree and restricts Mach lookups.
 pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
-    let wt_variants = expand_canonical_variants(&cfg.worktree_root);
+    let wt_variants = expand_canonical_variants(&cfg.worktree_root, false);
 
     let mut lines = vec![
         "(version 1)".to_owned(),
@@ -59,27 +82,16 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
         "(allow file-read* (literal \"/\") (subpath \"/usr\") (subpath \"/bin\") (subpath \"/System\") (subpath \"/Library\") (subpath \"/private/var/db/dyld\") (literal \"/dev/null\") (literal \"/dev/urandom\") (literal \"/dev/tty\"))".to_owned(),
     ];
 
+    // Emit all allow file-write* rules BEFORE deny file-write* rules so macOS SBPL
+    // last-match-wins semantics keep protected subdirs and read-only mounts immutable.
     for wt in &wt_variants {
         let escaped = escape_sbpl_string(wt);
         lines.push(format!("(allow file-read* (subpath \"{escaped}\"))"));
         lines.push(format!("(allow file-write* (subpath \"{escaped}\"))"));
-        for sub in PROTECTED_SUBDIRS {
-            let sub_path = Path::new(wt).join(sub);
-            let sub_escaped = escape_sbpl_string(&sub_path.to_string_lossy());
-            lines.push(format!("(deny file-write* (subpath \"{sub_escaped}\"))"));
-        }
     }
 
     lines.push("(allow file-write* (literal \"/dev/null\") (literal \"/dev/tty\"))".to_owned());
     lines.push("(allow mach-lookup (global-name \"com.apple.system.logger\") (global-name \"com.apple.CoreServices.coreservicesd\"))".to_owned());
-
-    for ro in &cfg.read_only_mounts {
-        for variant in expand_canonical_variants(ro) {
-            let escaped = escape_sbpl_string(&variant);
-            lines.push(format!("(allow file-read* (subpath \"{escaped}\"))"));
-            lines.push(format!("(deny file-write* (subpath \"{escaped}\"))"));
-        }
-    }
 
     if cfg.allow_metal {
         lines.push(
@@ -88,7 +100,7 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
         lines.push("(allow mach-lookup (global-name \"com.apple.MTLCompilerService\"))".to_owned());
     }
     if let Some(dir) = &cfg.metal_cache_dir {
-        for variant in expand_canonical_variants(dir) {
+        for variant in expand_canonical_variants(dir, false) {
             let escaped = escape_sbpl_string(&variant);
             lines.push(format!(
                 "(allow file-read* file-write* (subpath \"{escaped}\"))"
@@ -98,7 +110,9 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
 
     if cfg.deny_network {
         lines.push("(deny network*)".to_owned());
-        if let Some(port) = cfg.allow_loopback_port {
+        if let Some(port) = cfg.allow_loopback_port
+            && port > 0
+        {
             lines.push(format!(
                 "(allow network-outbound (remote tcp \"localhost:{port}\"))"
             ));
@@ -108,7 +122,7 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
             lines.push("(allow network-inbound (local tcp \"localhost:*\"))".to_owned());
         }
         if let Some(dir) = &cfg.allow_unix_socket_dir {
-            for variant in expand_canonical_variants(dir) {
+            for variant in expand_canonical_variants(dir, false) {
                 let escaped = escape_sbpl_string(&variant);
                 lines.push(format!(
                     "(allow network-bind (local unix-socket (subpath \"{escaped}\")))"
@@ -126,6 +140,22 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
         }
     } else {
         lines.push("(allow network-outbound)".to_owned());
+    }
+
+    // Read-only mounts and protected worktree subdirs must come AFTER all write allows.
+    for ro in &cfg.read_only_mounts {
+        for variant in expand_canonical_variants(ro, true) {
+            let escaped = escape_sbpl_string(&variant);
+            lines.push(format!("(allow file-read* (subpath \"{escaped}\"))"));
+            lines.push(format!("(deny file-write* (subpath \"{escaped}\"))"));
+        }
+    }
+    for wt in &wt_variants {
+        for sub in PROTECTED_SUBDIRS {
+            let sub_path = Path::new(wt).join(sub);
+            let sub_escaped = escape_sbpl_string(&sub_path.to_string_lossy());
+            lines.push(format!("(deny file-write* (subpath \"{sub_escaped}\"))"));
+        }
     }
 
     lines.join("\n")

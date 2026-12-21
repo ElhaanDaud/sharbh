@@ -38,14 +38,36 @@ const BLOCKED_EXACT: &[&str] = &[
     "RUBYOPT",
     "PERL5OPT",
     "RUSTC_WRAPPER",
+    "RUSTC_WORKSPACE_WRAPPER",
+    "CARGO_BUILD_RUSTC_WRAPPER",
     "DATABASE_URL",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "GIT_CONFIG_PARAMETERS",
+    "GIT_CONFIG_COUNT",
+    "GIT_EXEC_PATH",
+    "GIT_TEMPLATE_DIR",
+    "GIT_PROXY_COMMAND",
+    "GIT_EXTERNAL_DIFF",
+    "GIT_PAGER",
+    "PYTHONPATH",
+    "PYTHONHOME",
+    "PERL5LIB",
+    "PERLLIB",
+    "RUBYLIB",
+    "NODE_PATH",
+    "CLASSPATH",
 ];
 
 const BLOCKED_SUFFIXES: &[&str] = &[
     "_API_KEY",
     "_TOKEN",
     "_SECRET",
+    "_SECRET_KEY",
+    "_ACCESS_KEY",
+    "_SIGNING_KEY",
+    "_ENCRYPTION_KEY",
     "_PASSWORD",
+    "_PASSWD",
     "_CREDENTIAL",
     "_PRIVATE_KEY",
     "_COOKIE",
@@ -53,10 +75,23 @@ const BLOCKED_SUFFIXES: &[&str] = &[
     "_AUTH",
 ];
 
-const BLOCKED_PREFIXES: &[&str] = &["AZURE_", "SRX_RECONNECT_", "SRX_MASTER_KEY"];
+const BLOCKED_PREFIXES: &[&str] = &[
+    "AZURE_",
+    "AWS_",
+    "SSH_",
+    "GCP_",
+    "CLOUDSDK_",
+    "LD_",
+    "DYLD_",
+    "SRX_RECONNECT_",
+    "SRX_MASTER_KEY",
+];
 
-/// Returns `true` when `key` matches a blocked secret or credential variable name.
+/// Returns `true` when `key` matches a blocked secret, loader, or invalid variable name.
 pub fn is_blocked_env_key(key: &str) -> bool {
+    if key.is_empty() || key.contains('=') || key.chars().any(|c| c.is_ascii_control()) {
+        return true;
+    }
     let upper = key.to_ascii_uppercase();
     if BLOCKED_EXACT.contains(&upper.as_str()) {
         return true;
@@ -70,13 +105,13 @@ pub fn is_blocked_env_key(key: &str) -> bool {
     false
 }
 
-/// Filters an explicit child environment map and drops all secret keys.
+/// Filters an explicit child environment map and drops all secret keys and NUL values.
 ///
 /// Never reads ambient environment variables from the host process.
 pub fn scrub_child_env(explicit: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     explicit
         .iter()
-        .filter(|(k, _)| !is_blocked_env_key(k))
+        .filter(|(k, v)| !is_blocked_env_key(k) && !v.contains('\0'))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect()
 }

@@ -61,6 +61,11 @@ pub fn open_pty(
     cell_width_px: u16,
     cell_height_px: u16,
 ) -> Result<PtyPair, PtySysError> {
+    if cols == 0 || rows == 0 {
+        return Err(PtySysError::Io(
+            "PTY dimensions must be non-zero".to_owned(),
+        ));
+    }
     let mut master_raw: libc::c_int = -1;
     let mut slave_raw: libc::c_int = -1;
     let mut ws = libc::winsize {
@@ -104,11 +109,24 @@ pub fn open_pty(
 }
 
 fn set_cloexec(fd: libc::c_int) -> Result<(), PtySysError> {
+    let flags = {
+        #[allow(unsafe_code)]
+        // SAFETY: Valid owned descriptor; `F_GETFD` reads current descriptor flags.
+        unsafe {
+            libc::fcntl(fd, libc::F_GETFD)
+        }
+    };
+    if flags < 0 {
+        return Err(PtySysError::Io(format!(
+            "fcntl(F_GETFD) failed: {}",
+            std::io::Error::last_os_error()
+        )));
+    }
     let rc = {
         #[allow(unsafe_code)]
-        // SAFETY: Valid owned descriptor; `F_SETFD` with `FD_CLOEXEC` prevents leaks across exec.
+        // SAFETY: Valid owned descriptor; preserve existing flags while setting `FD_CLOEXEC`.
         unsafe {
-            libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC)
+            libc::fcntl(fd, libc::F_SETFD, flags | libc::FD_CLOEXEC)
         }
     };
     if rc != 0 {
@@ -124,6 +142,24 @@ fn set_cloexec(fd: libc::c_int) -> Result<(), PtySysError> {
 ///
 /// Omits `PR_SET_PDEATHSIG` so live shells survive `srxd` restarts.
 pub fn spawn_pty(req: &SpawnPtyRequest) -> Result<SpawnedPty, PtySysError> {
+    if req.program.is_empty() || req.program.contains('\0') {
+        return Err(PtySysError::Io("invalid PTY program name".to_owned()));
+    }
+    if req.args.iter().any(|a| a.contains('\0')) {
+        return Err(PtySysError::Io("PTY argument contains NUL byte".to_owned()));
+    }
+    if req.cwd.is_empty() || req.cwd.contains('\0') || !Path::new(&req.cwd).is_dir() {
+        return Err(PtySysError::Io(
+            "PTY cwd is not an existing directory".to_owned(),
+        ));
+    }
+    if req
+        .env
+        .iter()
+        .any(|(k, v)| k.is_empty() || k.contains(['=', '\0']) || v.contains('\0'))
+    {
+        return Err(PtySysError::Io("invalid PTY environment entry".to_owned()));
+    }
     validate_windows_batch_args(&req.program, &req.args)?;
     let _guard = SPAWN_LOCK
         .lock()
@@ -176,6 +212,9 @@ pub fn spawn_pty(req: &SpawnPtyRequest) -> Result<SpawnedPty, PtySysError> {
     drop(pair.slave);
     let pid = child.id();
     let pgid = i32::try_from(pid).map_err(|_| PtySysError::Io("invalid child pid".to_owned()))?;
+    if pgid <= 1 {
+        return Err(PtySysError::Io("invalid child process group id".to_owned()));
+    }
     Ok(SpawnedPty {
         master: pair.master,
         pid,
@@ -192,6 +231,11 @@ pub fn resize_pty(
     cell_width_px: u16,
     cell_height_px: u16,
 ) -> Result<(), PtySysError> {
+    if cols == 0 || rows == 0 {
+        return Err(PtySysError::Io(
+            "PTY dimensions must be non-zero".to_owned(),
+        ));
+    }
     let ws = libc::winsize {
         ws_row: rows,
         ws_col: cols,
@@ -260,11 +304,15 @@ pub fn is_echo_enabled(master: &OwnedFd) -> Result<bool, PtySysError> {
 
 /// Terminates a process group with `SIGTERM`, waits up to `grace_ms`, then sends `SIGKILL`.
 pub fn terminate_group(pgid: i32, grace_ms: u64) -> Result<(), PtySysError> {
-    if pgid <= 0 {
+    if pgid <= 1 {
         return Err(PtySysError::Io("invalid process group id".to_owned()));
     }
+    const MAX_GRACE_MS: u64 = 60_000;
     send_group_signal(pgid, libc::SIGTERM);
-    let deadline = Instant::now() + Duration::from_millis(grace_ms);
+    let now = Instant::now();
+    let deadline = now
+        .checked_add(Duration::from_millis(grace_ms.min(MAX_GRACE_MS)))
+        .unwrap_or(now);
     while Instant::now() < deadline {
         if !group_exists(pgid) {
             return Ok(());
@@ -277,7 +325,7 @@ pub fn terminate_group(pgid: i32, grace_ms: u64) -> Result<(), PtySysError> {
 
 /// Escalates `SIGINT` (0 ms) -> `SIGTERM` (80 ms) -> `SIGKILL` (160 ms) within `200 ms`.
 pub fn instant_cancel_200ms(pgid: i32) -> Result<(), PtySysError> {
-    if pgid <= 0 {
+    if pgid <= 1 {
         return Err(PtySysError::Io("invalid process group id".to_owned()));
     }
     let start = Instant::now();
@@ -325,8 +373,56 @@ fn wait_group_gone(pgid: i32, deadline: Instant) -> bool {
     !group_exists(pgid)
 }
 
+fn verify_regular_owned_0600(file: &File, path: &Path, label: &str) -> Result<(), PtySysError> {
+    let mut st = std::mem::MaybeUninit::<libc::stat>::zeroed();
+    let rc = {
+        #[allow(unsafe_code)]
+        // SAFETY: `file` is a valid owned descriptor and `st` is writable stack memory.
+        unsafe {
+            libc::fstat(file.as_raw_fd(), st.as_mut_ptr())
+        }
+    };
+    if rc != 0 {
+        return Err(PtySysError::Io(format!(
+            "fstat failed: {}",
+            std::io::Error::last_os_error()
+        )));
+    }
+    let st = {
+        #[allow(unsafe_code)]
+        // SAFETY: `fstat` succeeded, so `st` is initialized.
+        unsafe {
+            st.assume_init()
+        }
+    };
+    if (st.st_mode & libc::S_IFMT) != libc::S_IFREG {
+        return Err(PtySysError::SymlinkRejected(path.display().to_string()));
+    }
+    let euid = {
+        #[allow(unsafe_code)]
+        // SAFETY: `geteuid()` cannot fail and takes no pointers.
+        unsafe {
+            libc::geteuid()
+        }
+    };
+    if st.st_uid != euid {
+        return Err(PtySysError::Io(format!("{label} owned by different uid")));
+    }
+    use std::os::unix::fs::PermissionsExt;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))
+        .map_err(|e| PtySysError::Io(format!("chmod 0600 {label} failed: {e}")))?;
+    Ok(())
+}
+
 /// Acquires an exclusive non-blocking `flock` on `<sock_path>.claim.lock`.
 pub fn claim_socket_lock(sock_path: &Path) -> Result<SocketClaimGuard, PtySysError> {
+    use std::os::unix::ffi::OsStrExt;
+    let raw_bytes = sock_path.as_os_str().as_bytes();
+    if raw_bytes.is_empty() || raw_bytes.ends_with(b"/") {
+        return Err(PtySysError::Io(
+            "socket path is empty or ends with separator".to_owned(),
+        ));
+    }
     let lock_path = PathBuf::from(format!("{}.claim.lock", sock_path.to_string_lossy()));
     if let Some(parent) = lock_path.parent()
         && !parent.as_os_str().is_empty()
@@ -353,9 +449,10 @@ pub fn claim_socket_lock(sock_path: &Path) -> Result<SocketClaimGuard, PtySysErr
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
         .open(&lock_path)
         .map_err(|e| PtySysError::Io(format!("open claim lock failed: {e}")))?;
+    verify_regular_owned_0600(&file, &lock_path, "claim lock")?;
 
     let rc = {
         #[allow(unsafe_code)]
@@ -398,8 +495,11 @@ pub fn format_socket_path(group_hex_16: &str) -> Result<PathBuf, PtySysError> {
     Ok(path)
 }
 
-/// Opens a pipe-mode log file with `O_NOFOLLOW` and verifies `S_ISREG`.
+/// Opens a pipe-mode log file with `O_NOFOLLOW`, verifies `S_ISREG` and owner UID, and enforces `0600`.
 pub fn open_pipe_log_nofollow(path: &Path) -> Result<File, PtySysError> {
+    if path.as_os_str().is_empty() {
+        return Err(PtySysError::Io("pipe log path is empty".to_owned()));
+    }
     let file = OpenOptions::new()
         .write(true)
         .create(true)
@@ -408,29 +508,6 @@ pub fn open_pipe_log_nofollow(path: &Path) -> Result<File, PtySysError> {
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
         .open(path)
         .map_err(|e| PtySysError::SymlinkRejected(format!("{}: {e}", path.display())))?;
-    let mut st = std::mem::MaybeUninit::<libc::stat>::zeroed();
-    let rc = {
-        #[allow(unsafe_code)]
-        // SAFETY: `file` is a valid owned descriptor and `st` is writable stack memory.
-        unsafe {
-            libc::fstat(file.as_raw_fd(), st.as_mut_ptr())
-        }
-    };
-    if rc != 0 {
-        return Err(PtySysError::Io(format!(
-            "fstat failed: {}",
-            std::io::Error::last_os_error()
-        )));
-    }
-    let mode = {
-        #[allow(unsafe_code)]
-        // SAFETY: `fstat` succeeded, so `st` is initialized.
-        unsafe {
-            st.assume_init().st_mode
-        }
-    };
-    if (mode & libc::S_IFMT) != libc::S_IFREG {
-        return Err(PtySysError::SymlinkRejected(path.display().to_string()));
-    }
+    verify_regular_owned_0600(&file, path, "pipe log")?;
     Ok(file)
 }
