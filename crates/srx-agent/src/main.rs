@@ -451,7 +451,7 @@ fn read_capped_stdin_json(label: &str) -> Result<Vec<u8>, String> {
 }
 
 fn run_work_wave_cli(args: &[String]) -> Result<(), String> {
-    if !args.iter().any(|a| a == "--stdin-json") {
+    if args.len() != 1 || args[0] != "--stdin-json" {
         return Err("usage: srx-agent work-wave --stdin-json".to_owned());
     }
     let buf = read_capped_stdin_json("work-wave")?;
@@ -464,7 +464,7 @@ fn run_work_wave_cli(args: &[String]) -> Result<(), String> {
 }
 
 fn run_loop_tick_cli(args: &[String]) -> Result<(), String> {
-    if !args.iter().any(|a| a == "--stdin-json") {
+    if args.len() != 1 || args[0] != "--stdin-json" {
         return Err("usage: srx-agent loop-tick --stdin-json".to_owned());
     }
     let buf = read_capped_stdin_json("loop-tick")?;

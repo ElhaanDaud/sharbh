@@ -159,9 +159,76 @@ pub fn advance_inner_attempt(node: &mut DagNode, now_ns: i64) -> Result<u32, Ker
     Ok(node.attempt)
 }
 
+/// Maximum tasks accepted in one `/work` dispatch manifest.
+pub const MAX_WORK_DISPATCH_TASKS: usize = 64;
+/// Maximum `owned_globs` patterns accepted per `/work` task.
+pub const MAX_OWNED_GLOBS_PER_TASK: usize = 32;
+/// Maximum UTF-8 length of a `/work` task `verify_cmd`.
+pub const MAX_VERIFY_CMD_BYTES: usize = 4_096;
+const MAX_OWNED_GLOB_BYTES: usize = 256;
+
+fn wildcard_matches_literal(pattern: &[u8], text: &[u8]) -> bool {
+    let mut dp = vec![false; text.len() + 1];
+    dp[0] = true;
+    for &p in pattern {
+        match p {
+            b'*' => {
+                for j in 1..=text.len() {
+                    dp[j] = dp[j] || dp[j - 1];
+                }
+            }
+            b'?' => {
+                for j in (1..=text.len()).rev() {
+                    dp[j] = dp[j - 1];
+                }
+                dp[0] = false;
+            }
+            _ => {
+                for j in (1..=text.len()).rev() {
+                    dp[j] = dp[j - 1] && text[j - 1] == p;
+                }
+                dp[0] = false;
+            }
+        }
+    }
+    dp[text.len()]
+}
+
 fn is_plan_dir_glob(glob: &str) -> bool {
-    let norm = glob.trim().trim_start_matches("./");
-    norm == "plan" || norm.starts_with("plan/")
+    let trimmed = glob.trim();
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_OWNED_GLOB_BYTES
+        || trimmed.chars().any(char::is_control)
+    {
+        return true;
+    }
+    if trimmed.starts_with('/') || trimmed.starts_with('\\') {
+        return true;
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return true;
+    }
+    let norm = trimmed.replace('\\', "/");
+    let mut first_seg: Option<String> = None;
+    for seg in norm.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            return true;
+        }
+        if first_seg.is_none() {
+            first_seg = Some(seg.to_ascii_lowercase());
+        }
+    }
+    let Some(first) = first_seg else {
+        return true;
+    };
+    if first == "plan" || first == "**" || first.contains('[') {
+        return true;
+    }
+    wildcard_matches_literal(first.as_bytes(), b"plan")
 }
 
 fn work_task_reaches(start: &str, goal: &str, deps: &BTreeMap<&str, Vec<&str>>) -> bool {
@@ -203,6 +270,11 @@ impl WorkDagPlanner {
                 "work dispatch manifest must declare at least one task".to_owned(),
             ));
         }
+        if manifest.tasks.len() > MAX_WORK_DISPATCH_TASKS {
+            return Err(KernelError::PlanInvalid(format!(
+                "work dispatch manifest exceeds task cap ({MAX_WORK_DISPATCH_TASKS})"
+            )));
+        }
 
         let mut by_key: BTreeMap<&str, &srx_proto::WorkTaskSpec> = BTreeMap::new();
         for task in &manifest.tasks {
@@ -212,9 +284,18 @@ impl WorkDagPlanner {
                     task.key
                 )));
             }
-            if task.verify_cmd.trim().is_empty() {
+            if task.verify_cmd.trim().is_empty()
+                || task.verify_cmd.len() > MAX_VERIFY_CMD_BYTES
+                || task.verify_cmd.chars().any(char::is_control)
+            {
                 return Err(KernelError::PlanInvalid(format!(
-                    "task `{}` requires non-empty verify_cmd",
+                    "task `{}` requires non-empty verify_cmd (<= {MAX_VERIFY_CMD_BYTES} bytes, no control chars)",
+                    task.key
+                )));
+            }
+            if task.owned_globs.len() > MAX_OWNED_GLOBS_PER_TASK {
+                return Err(KernelError::PlanInvalid(format!(
+                    "task `{}` exceeds owned_globs cap ({MAX_OWNED_GLOBS_PER_TASK})",
                     task.key
                 )));
             }
@@ -459,4 +540,73 @@ pub trait WorkflowRunner: Send + Sync {
         actor: &str,
         now_ns: i64,
     ) -> Result<(), KernelError>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_WORK_DISPATCH_TASKS, WorkDagPlanner, is_plan_dir_glob};
+    use srx_proto::{WorkDispatchManifest, WorkTaskSpec};
+
+    #[test]
+    fn plan_glob_guard_blocks_bypasses_and_allows_valid_paths() {
+        for bad in [
+            "",
+            "   ",
+            "plan",
+            "plan/**",
+            "././plan/tasks/t-1.md",
+            "PLAN/x.md",
+            r"plan\x.md",
+            "src/../plan/x.md",
+            "/etc/passwd",
+            r"C:\plan\x.md",
+            "**",
+            "*",
+            "pla?/**",
+            "[pq]lan/a.md",
+            "plan\nfoo",
+        ] {
+            assert!(is_plan_dir_glob(bad), "expected forbidden glob: {bad:?}");
+        }
+        for ok in [
+            "planning/**",
+            "crates/a/**",
+            "src/plan.rs",
+            "docs/readme.md",
+        ] {
+            assert!(!is_plan_dir_glob(ok), "expected allowed glob: {ok:?}");
+        }
+    }
+
+    #[test]
+    fn validate_manifest_enforces_task_cap_and_control_char_checks() {
+        let tasks: Vec<WorkTaskSpec> = (0..=MAX_WORK_DISPATCH_TASKS)
+            .map(|i| WorkTaskSpec {
+                key: format!("t-{i}"),
+                depends_on: Vec::new(),
+                owned_globs: vec![format!("crates/c{i}/**")],
+                verify_cmd: "true".to_owned(),
+            })
+            .collect();
+        let over_cap = WorkDispatchManifest {
+            epic_key: "e-cap".to_owned(),
+            tasks,
+            max_concurrency: 1,
+            budget_micro_usd: 100_000,
+        };
+        assert!(WorkDagPlanner::validate_manifest(&over_cap).is_err());
+
+        let ctrl_cmd = WorkDispatchManifest {
+            epic_key: "e-ctrl".to_owned(),
+            tasks: vec![WorkTaskSpec {
+                key: "t-1".to_owned(),
+                depends_on: Vec::new(),
+                owned_globs: vec!["crates/a/**".to_owned()],
+                verify_cmd: "true\x1b".to_owned(),
+            }],
+            max_concurrency: 1,
+            budget_micro_usd: 100_000,
+        };
+        assert!(WorkDagPlanner::validate_manifest(&ctrl_cmd).is_err());
+    }
 }

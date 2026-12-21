@@ -1544,6 +1544,74 @@ const WORKER_VERIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_sec
 const MAX_VERIFY_STREAM_BYTES: u64 = 64 * 1024;
 /// Maximum ticks executed by one `srx-agent loop-tick` worker invocation.
 const MAX_WORKER_LOOP_TICKS: u32 = 32;
+/// Maximum UTF-8 length of a `Bucket D` `verify_cmd`.
+const MAX_VERIFY_CMD_BYTES: usize = 4_096;
+/// Maximum parsed `argv` entries in one `Bucket D` `verify_cmd`.
+const MAX_VERIFY_ARGS: usize = 64;
+/// Maximum UTF-8 length of a worker `workspace_root` path.
+const MAX_WORKSPACE_ROOT_BYTES: usize = 4_096;
+const MAX_OWNED_GLOB_BYTES: usize = 256;
+
+const FORBIDDEN_VERIFY_EXECUTABLES: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "fish",
+    "ksh",
+    "csh",
+    "tcsh",
+    "ash",
+    "mksh",
+    "cmd",
+    "cmd.exe",
+    "powershell",
+    "powershell.exe",
+    "pwsh",
+    "pwsh.exe",
+    "env",
+    "sudo",
+    "su",
+    "doas",
+    "eval",
+    "exec",
+    "nohup",
+    "xargs",
+];
+
+fn validate_workspace_root_syntax(raw: &str) -> Result<&std::path::Path, AgentError> {
+    if raw.trim().is_empty()
+        || raw.len() > MAX_WORKSPACE_ROOT_BYTES
+        || raw.chars().any(char::is_control)
+    {
+        return Err(AgentError::PolicyDenied {
+            reason: "workspace_root is empty, oversized, or contains control characters".to_owned(),
+        });
+    }
+    let path = std::path::Path::new(raw);
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(AgentError::PolicyDenied {
+            reason: "workspace_root must not contain parent traversal".to_owned(),
+        });
+    }
+    Ok(path)
+}
+
+fn validate_workspace_root(raw: &str) -> Result<std::path::PathBuf, AgentError> {
+    let path = validate_workspace_root_syntax(raw)?;
+    let meta = std::fs::symlink_metadata(path).map_err(|e| AgentError::PolicyDenied {
+        reason: format!("workspace_root unavailable: {e}"),
+    })?;
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Err(AgentError::PolicyDenied {
+            reason: "workspace_root must be a non-symlink directory".to_owned(),
+        });
+    }
+    Ok(path.to_path_buf())
+}
 
 /// Splits a deterministic `Bucket D` `--verify` command into `argv` without invoking a shell.
 fn parse_verify_argv(cmd: &str) -> Result<Vec<String>, AgentError> {
@@ -1553,7 +1621,12 @@ fn parse_verify_argv(cmd: &str) -> Result<Vec<String>, AgentError> {
             reason: "verify_cmd must not be empty".to_owned(),
         });
     }
-    if trimmed.chars().any(|c| matches!(c, '\n' | '\r' | '\0')) {
+    if trimmed.len() > MAX_VERIFY_CMD_BYTES {
+        return Err(AgentError::PolicyDenied {
+            reason: format!("verify_cmd exceeds {MAX_VERIFY_CMD_BYTES} bytes"),
+        });
+    }
+    if trimmed.chars().any(char::is_control) {
         return Err(AgentError::PolicyDenied {
             reason: "verify_cmd contains forbidden control characters".to_owned(),
         });
@@ -1637,7 +1710,82 @@ fn parse_verify_argv(cmd: &str) -> Result<Vec<String>, AgentError> {
             reason: "verify_cmd resolved to empty executable".to_owned(),
         });
     }
+    if argv.len() > MAX_VERIFY_ARGS {
+        return Err(AgentError::PolicyDenied {
+            reason: format!("verify_cmd exceeds {MAX_VERIFY_ARGS} arguments"),
+        });
+    }
+    if std::path::Path::new(&argv[0])
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(AgentError::PolicyDenied {
+            reason: "verify_cmd executable must not contain parent traversal".to_owned(),
+        });
+    }
+    let basename = argv[0]
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if FORBIDDEN_VERIFY_EXECUTABLES.contains(&basename.as_str()) {
+        return Err(AgentError::PolicyDenied {
+            reason: format!("verify_cmd executable '{basename}' is forbidden"),
+        });
+    }
     Ok(argv)
+}
+
+fn strip_ansi_bidi_and_controls(raw: &str) -> String {
+    fn is_bidi_control(ch: char) -> bool {
+        matches!(
+            ch,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        )
+    }
+
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' || next == '\u{009C}' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    let _ = chars.next();
+                }
+                None => {}
+            }
+            continue;
+        }
+        if is_bidi_control(ch) {
+            continue;
+        }
+        if matches!(ch, '\n' | '\r' | '\t') {
+            out.push(' ');
+        } else if !ch.is_control() {
+            out.push(ch);
+        }
+    }
+    out.trim().to_owned()
 }
 
 fn scrub_and_truncate_verify_output(raw: &[u8]) -> String {
@@ -1649,7 +1797,8 @@ fn scrub_and_truncate_verify_output(raw: &[u8]) -> String {
     if cached_secret_matcher().scan(trimmed.as_bytes()) != ScrubStatus::Clean {
         return "[REDACTED_SECRET]".to_owned();
     }
-    truncate_utf8_bytes(trimmed, MAX_FAILURE_DIGEST_SUMMARY_BYTES)
+    let cleaned = strip_ansi_bidi_and_controls(trimmed);
+    truncate_utf8_bytes(&cleaned, MAX_FAILURE_DIGEST_SUMMARY_BYTES)
 }
 
 fn run_bucket_d_verify(
@@ -1661,11 +1810,12 @@ fn run_bucket_d_verify(
     use std::process::{Command, Stdio};
     use std::time::Instant;
 
+    let validated_root = validate_workspace_root(&workspace_root.to_string_lossy())?;
     let argv = parse_verify_argv(verify_cmd)?;
     let start = Instant::now();
     let mut cmd = Command::new(&argv[0]);
     cmd.args(&argv[1..])
-        .current_dir(workspace_root)
+        .current_dir(&validated_root)
         .env_clear()
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -1754,11 +1904,68 @@ fn run_bucket_d_verify(
     ))
 }
 
+fn wildcard_matches_literal(pattern: &[u8], text: &[u8]) -> bool {
+    let mut dp = vec![false; text.len() + 1];
+    dp[0] = true;
+    for &p in pattern {
+        match p {
+            b'*' => {
+                for j in 1..=text.len() {
+                    dp[j] = dp[j] || dp[j - 1];
+                }
+            }
+            b'?' => {
+                for j in (1..=text.len()).rev() {
+                    dp[j] = dp[j - 1];
+                }
+                dp[0] = false;
+            }
+            _ => {
+                for j in (1..=text.len()).rev() {
+                    dp[j] = dp[j - 1] && text[j - 1] == p;
+                }
+                dp[0] = false;
+            }
+        }
+    }
+    dp[text.len()]
+}
+
 fn is_forbidden_plan_glob(glob: &str) -> bool {
     let trimmed = glob.trim();
-    let without_dot = trimmed.strip_prefix("./").unwrap_or(trimmed);
-    let norm = without_dot.trim_start_matches('/');
-    norm == "plan" || norm.starts_with("plan/")
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_OWNED_GLOB_BYTES
+        || trimmed.chars().any(char::is_control)
+    {
+        return true;
+    }
+    if trimmed.starts_with('/') || trimmed.starts_with('\\') {
+        return true;
+    }
+    let bytes = trimmed.as_bytes();
+    if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
+        return true;
+    }
+    let norm = trimmed.replace('\\', "/");
+    let mut first_seg: Option<String> = None;
+    for seg in norm.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            return true;
+        }
+        if first_seg.is_none() {
+            first_seg = Some(seg.to_ascii_lowercase());
+        }
+    }
+    let Some(first) = first_seg else {
+        return true;
+    };
+    if first == "plan" || first == "**" || first.contains('[') {
+        return true;
+    }
+    wildcard_matches_literal(first.as_bytes(), b"plan")
 }
 
 /// Runs one `/work` DAG task verification command out-of-process with secret scrubbing.
@@ -1799,6 +2006,18 @@ pub fn execute_work_wave_worker(
             error: Some(err.to_string()),
         });
     }
+    if let Err(err) = validate_workspace_root_syntax(&req.workspace_root) {
+        return Ok(srx_proto::WorkWaveWorkerResponse {
+            task_key: req.task.key.clone(),
+            wave_index: req.wave_index,
+            exit_code: -1,
+            stdout_summary: String::new(),
+            stderr_summary: String::new(),
+            duration_ms: 0,
+            passed: false,
+            error: Some(err.to_string()),
+        });
+    }
     if req.dry_run {
         return Ok(srx_proto::WorkWaveWorkerResponse {
             task_key: req.task.key.clone(),
@@ -1811,11 +2030,22 @@ pub fn execute_work_wave_worker(
             error: None,
         });
     }
-    match run_bucket_d_verify(
-        std::path::Path::new(&req.workspace_root),
-        &req.task.verify_cmd,
-        WORKER_VERIFY_TIMEOUT,
-    ) {
+    let workspace_root = match validate_workspace_root(&req.workspace_root) {
+        Ok(p) => p,
+        Err(err) => {
+            return Ok(srx_proto::WorkWaveWorkerResponse {
+                task_key: req.task.key.clone(),
+                wave_index: req.wave_index,
+                exit_code: -1,
+                stdout_summary: String::new(),
+                stderr_summary: String::new(),
+                duration_ms: 0,
+                passed: false,
+                error: Some(err.to_string()),
+            });
+        }
+    };
+    match run_bucket_d_verify(&workspace_root, &req.task.verify_cmd, WORKER_VERIFY_TIMEOUT) {
         Ok((exit_code, stdout_summary, stderr_summary, duration_ms)) => {
             let passed = exit_code == 0;
             let error = (!passed).then(|| {
@@ -1853,12 +2083,10 @@ pub fn execute_work_wave_worker(
 pub fn execute_loop_tick_worker(
     req: &srx_proto::LoopTickWorkerRequest,
 ) -> Result<srx_proto::LoopTickWorkerResponse, AgentError> {
+    validate_workspace_root_syntax(&req.workspace_root)?;
     parse_verify_argv(&req.config.verify_cmd)?;
-    let mut driver = UnifiedLoopDriver::new(
-        &req.task_key,
-        req.config.clone(),
-        SessionId(req.session_id),
-    )?;
+    let mut driver =
+        UnifiedLoopDriver::new(&req.task_key, req.config.clone(), SessionId(req.session_id))?;
     if req.dry_run {
         let snap = driver.snapshot();
         return Ok(srx_proto::LoopTickWorkerResponse {
@@ -1876,7 +2104,7 @@ pub fn execute_loop_tick_worker(
         });
     }
 
-    let workspace = std::path::Path::new(&req.workspace_root);
+    let workspace = validate_workspace_root(&req.workspace_root)?;
     let mut ticks_executed = 0u32;
     let mut last_exit_code = -1i32;
     let mut prev_summary: Option<String> = None;
@@ -1887,7 +2115,7 @@ pub fn execute_loop_tick_worker(
 
     while ticks_executed < MAX_WORKER_LOOP_TICKS {
         let (exit_code, stdout_summary, stderr_summary, _dur_ms) =
-            run_bucket_d_verify(workspace, &req.config.verify_cmd, WORKER_VERIFY_TIMEOUT)?;
+            run_bucket_d_verify(&workspace, &req.config.verify_cmd, WORKER_VERIFY_TIMEOUT)?;
         ticks_executed = ticks_executed.saturating_add(1);
         last_exit_code = exit_code;
 

@@ -1141,3 +1141,154 @@ fn work_wave_and_loop_tick_workers_enforce_safe_argv_and_secret_scrubbing() {
     assert_eq!(lp_dry.ticks_executed, 0);
     assert_eq!(lp_dry.status, "dry_run");
 }
+
+#[test]
+fn work_wave_and_loop_tick_hardening_guards() {
+    use srx_agent::{execute_loop_tick_worker, execute_work_wave_worker};
+    use srx_proto::{LoopConfigDto, LoopTickWorkerRequest, WorkTaskSpec, WorkWaveWorkerRequest};
+
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "srx-agent-h-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&tmp_dir).unwrap_or_else(|e| panic!("mkdir tmp: {e}"));
+    let tmp = tmp_dir.to_string_lossy().into_owned();
+
+    // Forbidden shell interpreters, wrappers, control chars, and >64 args rejected.
+    let too_many_args = format!(
+        "echo {}",
+        (0..70).map(|i| i.to_string()).collect::<Vec<_>>().join(" ")
+    );
+    for bad_cmd in [
+        "sh -c true",
+        "/bin/bash -c echo",
+        "env true",
+        "echo ok\x1b",
+        &too_many_args,
+    ] {
+        let resp = execute_work_wave_worker(&WorkWaveWorkerRequest {
+            run_id: [1u8; 16],
+            epic_key: "e-h".to_owned(),
+            wave_index: 0,
+            task: WorkTaskSpec {
+                key: "t-bad".to_owned(),
+                depends_on: Vec::new(),
+                owned_globs: Vec::new(),
+                verify_cmd: bad_cmd.to_owned(),
+            },
+            workspace_root: tmp.clone(),
+            dry_run: false,
+        })
+        .unwrap_or_else(|e| panic!("work wave bad_cmd {bad_cmd}: {e}"));
+        assert!(!resp.passed, "expected rejection for {bad_cmd:?}");
+    }
+
+    // plan/** bypasses rejected, planning/notes.md accepted.
+    for bad_glob in [
+        "././plan/x",
+        "PLAN/x",
+        r"plan\x",
+        "src/../plan/x",
+        "**",
+        "pla?/x",
+    ] {
+        let resp = execute_work_wave_worker(&WorkWaveWorkerRequest {
+            run_id: [1u8; 16],
+            epic_key: "e-h".to_owned(),
+            wave_index: 0,
+            task: WorkTaskSpec {
+                key: "t-glob".to_owned(),
+                depends_on: Vec::new(),
+                owned_globs: vec![bad_glob.to_owned()],
+                verify_cmd: "true".to_owned(),
+            },
+            workspace_root: tmp.clone(),
+            dry_run: false,
+        })
+        .unwrap_or_else(|e| panic!("work wave bad_glob {bad_glob}: {e}"));
+        assert!(!resp.passed, "expected rejection for glob {bad_glob:?}");
+        assert!(resp.error.unwrap_or_default().contains("plan/**"));
+    }
+
+    let ok_glob = execute_work_wave_worker(&WorkWaveWorkerRequest {
+        run_id: [1u8; 16],
+        epic_key: "e-h".to_owned(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-ok-glob".to_owned(),
+            depends_on: Vec::new(),
+            owned_globs: vec!["planning/notes.md".to_owned()],
+            verify_cmd: "true".to_owned(),
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("work wave ok_glob: {e}"));
+    assert!(ok_glob.passed);
+
+    // ANSI/control sequences stripped from stdout_summary.
+    let ansi = execute_work_wave_worker(&WorkWaveWorkerRequest {
+        run_id: [1u8; 16],
+        epic_key: "e-h".to_owned(),
+        wave_index: 0,
+        task: WorkTaskSpec {
+            key: "t-ansi".to_owned(),
+            depends_on: Vec::new(),
+            owned_globs: Vec::new(),
+            verify_cmd: "printf \\033[31mOK\\033[0m".to_owned(),
+        },
+        workspace_root: tmp.clone(),
+        dry_run: false,
+    })
+    .unwrap_or_else(|e| panic!("work wave ansi: {e}"));
+    assert!(ansi.passed);
+    assert!(!ansi.stdout_summary.contains('\x1b'));
+    assert!(ansi.stdout_summary.contains("OK"));
+
+    // Symlinked workspace_root rejected fail-closed on Unix.
+    #[cfg(unix)]
+    {
+        let link = tmp_dir.with_extension("link");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&tmp_dir, &link)
+            .unwrap_or_else(|e| panic!("symlink workspace_root: {e}"));
+        let link_str = link.to_string_lossy().into_owned();
+        let wv = execute_work_wave_worker(&WorkWaveWorkerRequest {
+            run_id: [1u8; 16],
+            epic_key: "e-h".to_owned(),
+            wave_index: 0,
+            task: WorkTaskSpec {
+                key: "t-sym".to_owned(),
+                depends_on: Vec::new(),
+                owned_globs: Vec::new(),
+                verify_cmd: "true".to_owned(),
+            },
+            workspace_root: link_str.clone(),
+            dry_run: false,
+        })
+        .unwrap_or_else(|e| panic!("work wave symlink: {e}"));
+        assert!(!wv.passed);
+
+        let lp = execute_loop_tick_worker(&LoopTickWorkerRequest {
+            run_id: [2u8; 16],
+            session_id: [3u8; 16],
+            task_key: "t-sym".to_owned(),
+            config: LoopConfigDto {
+                verify_cmd: "true".to_owned(),
+                max_generations: 2,
+                max_attempts_per_generation: 2,
+                max_stalls: 2,
+                task_usd_cap_micros: 100_000,
+            },
+            workspace_root: link_str,
+            dry_run: false,
+        });
+        assert!(lp.is_err());
+        let _ = std::fs::remove_file(&link);
+    }
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
