@@ -64,6 +64,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v2.4.1` (verified `2026-12-20`, `14,308` stars):** Advances `diesel-rs/diesel` (`MIT OR Apache-2.0`) with daily-active maintenance across `SQLite`, `PostgreSQL`, and `MySQL`.
+* **Native `view!` macro (`v2.4`):** Adds `include_views = true` in `diesel.toml` to prevent accidental write queries against SQL views.
+* **Improved typing (`#[dsl::auto_type]` & `jiff`):** Expands reusable query-fragment inference and adds `jiff` time support alongside `chrono`.
+* **Portable `sqlite-bundled` CLI:** Lets `diesel_cli --no-default-features --features "sqlite-bundled"` run without system `libsqlite3` setup.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `diesel.toml` `[print_schema]` | Project root | Sets `file`, `with_docs = true`, `include_views = true` | Preserved in Diesel target repos |
+| `DATABASE_URL` | Environment | Target DB for `setup`, `migration run`, `print-schema` | Ephemeral worktree DB via `DbBranchProvider` |
+| `#[diesel(check_for_backend(...))]` | Rust derive | Validates struct-to-column types per DB engine | Checked offline via `cargo check` |
+| `sqlite-bundled` feature | `diesel_cli` | Embeds SQLite without external system libs | Used in isolated agent worktrees |
+| `src/schema.rs` (`table!`, `view!`) | Generated file | Enables zero-DB offline compile-time checks | Audited alongside plain `up.sql`/`down.sql` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Offline type-checking:** Agents editing Diesel repos run `cargo check` inside CoW worktrees with zero live DB sockets or credentials.
+2. **Readable SQL migrations:** Engineers review plain `up.sql` and `down.sql` files directly in Git diffs without running Rust DDL builders.
+3. **Ephemeral schema refresh:** When migrations change, `diesel_cli` executes against an isolated `DbBranchProvider` dev DB to regenerate `src/schema.rs`.
+4. **Core daemon separation:** Sharbh's own async `srxd` metadata stores stay on direct parameterized `rusqlite`/`sqlx` SQL with no sync Diesel blocking.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v2.4.1` holds `14,308` GitHub stars with daily-active commits pushed `2026-12-20`.
@@ -82,6 +112,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Mature `MIT OR Apache-2.0` compile-time query safety (`v2.4.1`, `14,308` stars); offline `schema.rs` checking; readable plain SQL migrations; `v2.4` `view!` safety and `jiff` support. |
+| **Weaknesses** | Synchronous core blocks Tokio without `spawn_blocking`/`diesel-async`; regenerating `schema.rs` needs a live DB; heavy trait-solver errors and compile cost. |
+| **Opportunities** | First-class supported workspace target so agents verify Diesel-based user repos offline without touching production databases. |
+| **Threats** | `schema.rs` drifting behind `up.sql` edits; developers importing blocking Diesel calls onto `srxd`'s async event loop. |
+
+### Strategic Takeaways
+
+* **SO:** Support Diesel as a first-class workspace target (`ADR-0002`, `ADR-0007`) verified offline via `cargo check` and ephemeral `DbBranchProvider` DBs.
+* **WO:** Keep Sharbh's own async `srxd` stores on direct parameterized `rusqlite`/`sqlx` SQL to avoid blocking calls and DSL compile weight.
+* **ST:** Isolate `diesel_cli` migration runs strictly against per-worktree ephemeral databases with zero production credentials.
+* **WT:** Prompt agents to regenerate `src/schema.rs` whenever `up.sql` changes so schema drift never lands silently.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Diesel` (`v2.4.1`) | Alternatives (`sqlx`, `SeaORM`, `rusqlite`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT OR Apache-2.0`) | Same OSS terms; runtime ORMs shift errors late | Zero fee; target-repo `Foundation` |
+| **Idle Footprint** | `0 MB` in `srxd` (not linked internally) | `rusqlite` leanest for local WAL | `rusqlite` core; Diesel target |
+| **Offline / Air-Gap** | `cargo check` offline via `schema.rs` | `sqlx` needs `.sqlx/`; `rusqlite` local | Offline agent type-checking |
+| **Extensibility** | `table!`, `view!`, `#[dsl::auto_type]`, 3 DBs | `SeaORM` async; `sqlx` raw SQL | Ephemeral `DbBranchProvider` |
+| **Governance / License** | `MIT OR Apache-2.0` | Permissive OSS mix | `MIT` core (`srxd` separate) |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rust Backend Developer** | Catch SQL column/type bugs offline | Runtime query errors ship to staging | Low; plain SQL migrations stay in Git | Offline `schema.rs` + `view!` checks |
+| **Autonomous Coding Agent** | Verify ORM edits safely without DB creds | Live DB connections break sandboxed runs | Zero inside CoW worktrees | `cargo check` + ephemeral dev DB |
+| **ADE Runtime Maintainer** | Keep `srxd` event loop non-blocking | Sync Diesel stalls Tokio tasks | Zero; `srxd` uses `rusqlite` | Clean core vs. target boundary |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue DB URL misleads `diesel_cli` migration | Explicit ephemeral `DbBranchProvider` URL | User exports prod `DATABASE_URL` |
+| **Tampering** | Stale `schema.rs` masks broken SQL column | CI check regenerating `schema.rs` on diff | Skipped migration check locally |
+| **Repudiation** | Unreviewed schema change applied directly | Plain `up.sql`/`down.sql` reviewed in Git | Manual out-of-band DB edits |
+| **Information Disclosure** | `DATABASE_URL` secret leaked to agent prompt | Strip prod DB creds inside `srx-sandbox` | Dev `.env` copied into worktree |
+| **Denial of Service** | Blocking Diesel call stalls async executor | Banned inside `srxd`; `spawn_blocking` rule | Unchecked third-party plugin code |
+| **Elevation of Privilege** | Agent runs `migration run` against prod DB | Ephemeral local DB default + policy gate | User overrides DB guard explicitly |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`schema.rs` drifts from `up.sql`** | Medium | High | Broken runtime query | CI `print-schema` diff check | Re-run migration on ephemeral DB |
+| **Blocking call enters Tokio loop** | High | Low | Stalled `srxd` latency | Architecture / review gate | Keep Diesel out of `srxd` |
+| **Complex DSL trait error slows fix** | Low | High | Slow agent iteration | `rustc` error output | Keep query helpers small (`auto_type`) |
+| **Missing system `libsqlite3`** | Low | Medium | `diesel_cli` install fails | `srx doctor` check | Use `--features sqlite-bundled` |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -90,7 +184,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Reused as a `Foundation`:** Supported first-class workspace-target ORM/migration crate for Diesel-based repositories (keeping Sharbh's own async `srxd` crates on parameterized `rusqlite`/`sqlx` SQL).
+* **Reused as a `Foundation` (`ADR-0002`, `ADR-0007`):** Supported first-class workspace-target ORM/migration crate for Diesel-based repositories (keeping Sharbh's own async `srxd` crates on parameterized `rusqlite`/`sqlx` SQL).
 * **Sandboxed offline checking:** Agents editing Diesel repositories verify query correctness offline via `cargo check` inside CoW worktrees with zero DB credentials.
 * **Ephemeral migration targets:** Optional `diesel_cli` runs execute against per-worktree ephemeral DBs behind `DbBranchProvider`.
 

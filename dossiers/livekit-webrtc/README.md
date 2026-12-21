@@ -67,6 +67,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`livekit-session/v0.1.2` (verified `2026-12-20`, `526` stars):** Advances the modular `Apache-2.0` `livekit/rust-sdks` workspace (`livekit`, `livekit-api`, `livekit-protocol`, `livekit-signaling`, `livekit-rpc`, `livekit-session`).
+* **Production SFU media stack:** Adds simulcast, `SVC` (`AV1`/`VP9`), `FlexFEC-03` loss recovery, `AEC`/`NS` audio DSP, and Apple `VideoToolbox` hardware acceleration.
+* **Hermetic SDK override (`LK_CUSTOM_WEBRTC`):** Lets CI point `webrtc-sys-build` to a checksum-verified local `libwebrtc` tarball instead of fetching online.
+* **Session state structuring:** `livekit-session/v0.1.2` organizes room state, context propagation, and worker handshakes cleanly across desktop and mobile.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| Feature `collab-livekit` | Cargo build | Default-off gate isolating `libwebrtc` | Restricted strictly to `srx-collab` |
+| `LK_CUSTOM_WEBRTC` | Environment | Uses local SDK path instead of HTTP download | Mandatory in reproducible/air-gapped CI |
+| Workspace TLS (`rustls` only) | Cargo check | Blocks `openssl-sys` linkage | Prevents `BoringSSL` symbol collisions |
+| `ResourceLeaseBroker` media lease | Runtime | Arbitrates hardware encode/decode vs. LLMs | Prevents VRAM starvation on `16 GB` laptops |
+| Restricted turn-detection weights | Packaging | Upstream proprietary weights excluded | Never bundled in `MIT` archives |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Default lean build:** Standard `srxd`, `srx-pty`, and `srx-editor` builds leave `collab-livekit` off with zero `libwebrtc` or `BoringSSL` bytes.
+2. **Hermetic opt-in CI:** Media-enabled builds set `LK_CUSTOM_WEBRTC` to a SHA-256-verified SDK directory and pass `cargo tree` `rustls` checks.
+3. **Multi-party A/V room:** Teams joining LiveKit SFU rooms spawn isolated `srx-collab` with `AEC`/`NS`, simulcast, and `VideoToolbox` acceleration.
+4. **Codec crash containment:** If C++ `libwebrtc` hits a decoder fault, only the `srx-collab` worker exits while terminals and `srxd` stay live.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `526` GitHub stars, release `livekit-session/v0.1.2`, pushed `2026-12-20`, license `Apache-2.0`.
@@ -85,6 +115,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Production SFU media (`FlexFEC-03`, `AV1`/`VP9` `SVC`, simulcast, `AEC`/`NS`, `VideoToolbox`); `Apache-2.0` modular Rust wrappers (`livekit-session/v0.1.2`); desktop + iOS/Android reach. |
+| **Weaknesses** | `40–100+ MB` prebuilt static `libwebrtc` tarball; default `build.rs` network fetch; embedded `BoringSSL` collides with `openssl-sys`; large C++ non-Cargo SBOM surface. |
+| **Opportunities** | Offloads heavy multi-party A/V cleanly from pure-Rust `webrtc-rs` via opt-in `collab-livekit` feature inside `srx-collab`. |
+| **Threats** | C++ decoder crash blast radius if linked into `srxd`; VRAM contention with local LLMs; proprietary turn-detection weights leaking into `MIT` bundles. |
+
+### Strategic Takeaways
+
+* **SO:** Gate `livekit-webrtc` strictly behind default-off `collab-livekit` (`ADR-0005`, `FF-040`) inside `srx-collab` while `webrtc-rs` handles data channels.
+* **WO:** Set `LK_CUSTOM_WEBRTC` in CI with SHA-256 verification to eliminate silent `webrtc-sys-build` downloads.
+* **ST:** Enforce workspace-wide `rustls` via `cargo tree` so `BoringSSL` never collides with `openssl-sys`, and track `libwebrtc` in non-Cargo SBOMs.
+* **WT:** Arbitrate video codecs through `ResourceLeaseBroker` and exclude proprietary turn-detection weights from Sharbh releases.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `livekit-webrtc` (`v0.1.2`) | Alternatives (`webrtc-rs` pure Rust, Electron/browser WebRTC) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`Apache-2.0`); external SFU optional | `webrtc-rs` lacks A/V DSP; Electron heavy | Opt-in `collab-livekit` only |
+| **Idle Footprint** | `0 MB` default (feature off); `40–100+ MB` when on | `webrtc-rs` lean Cargo build | Zero bloat in standard builds |
+| **Offline / Air-Gap** | Needs `LK_CUSTOM_WEBRTC` for build; self-host SFU | `webrtc-rs` builds offline natively | Hermetic CI + zero solo egress |
+| **Extensibility** | Simulcast, `SVC`, `FlexFEC-03`, `AEC`/`NS`, `VideoToolbox` | `webrtc-rs` data channels only | Dual stack: `webrtc-rs` + LiveKit |
+| **Governance / License** | `Apache-2.0` + C++ `libwebrtc`/`BoringSSL` SBOM | Pure-Rust `MIT`/`Apache-2.0` | `MIT` core + non-Cargo SBOM |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Remote Team Collaborator** | Run crisp multi-party voice/screen calls | Pure-Rust WebRTC lacks `AEC`/`NS`/`SVC` | Low; opt-in `collab-livekit` feature | `FlexFEC-03` + `VideoToolbox` |
+| **Build & Release Engineer** | Keep default binaries lean and offline | `40–100+ MB` `build.rs` online downloads | Low; default-off feature flag | Hermetic `LK_CUSTOM_WEBRTC` |
+| **Solo Developer** | Avoid C++ media deps for local work | Mandatory media SDKs bloat installs | Zero; never compiled by default | Clean `srx-collab` separation |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged SFU token joins private call room | Signed LiveKit room tokens + TLS | Compromised token-minting service |
+| **Tampering** | Online `build.rs` fetches altered `libwebrtc` | Mandatory `LK_CUSTOM_WEBRTC` + SHA-256 | Unpinned dev laptop builds |
+| **Repudiation** | Unrecorded call participant or screen share | Room signaling audit in `srx-audit.db` | External SFU log gaps |
+| **Information Disclosure** | Media traffic routed without E2EE/TLS | Encrypted WebRTC SRTP/DTLS + SFU policy | SFU operator sees un-E2EE tracks |
+| **Denial of Service** | Video decode saturates CPU/VRAM on `16 GB` host | `ResourceLeaseBroker` codec arbitration | Transient LLM slowdown in call |
+| **Elevation of Privilege** | C++ decoder bug inside `libwebrtc` | Airlocked `srx-collab` worker process | OS sandbox escape zero-day |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`BoringSSL` / `openssl-sys` link error** | High | Medium | Build failure | CI `cargo tree` `rustls` check | Strip `openssl-sys` transitive dep |
+| **Offline build fails in `webrtc-sys-build`** | Medium | High | `collab-livekit` CI | Offline Cargo build test | Stage SDK via `LK_CUSTOM_WEBRTC` |
+| **Video decode crashes `srx-collab`** | High | Low | Active A/V room only | Worker exit monitor | Restart `srx-collab`; `srxd` unaffected |
+| **VRAM contention slows local LLM** | Medium | Medium | Parallel chat latency | `ResourceLeaseBroker` telemetry | Drop video tier or use audio-only |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -93,7 +187,7 @@ flowchart LR
 * Broad desktop and mobile platform reach from one shared Rust core.
 
 ### How Sharbh Outperforms or Uses It
-* **Default-off `collab-livekit` feature:** Compiled strictly inside `srx-collab` when explicitly enabled. Standard Sharbh builds (`srxd`, `srx-pty`, `srx-editor`) contain zero `libwebrtc` bytes and zero `BoringSSL` symbols.
+* **Default-off `collab-livekit` feature (`ADR-0005`, `FF-040`):** Compiled strictly inside `srx-collab` when explicitly enabled. Standard Sharbh builds (`srxd`, `srx-pty`, `srx-editor`) contain zero `libwebrtc` bytes and zero `BoringSSL` symbols.
 * **Hermetic `LK_CUSTOM_WEBRTC` staging:** CI and release builds pass checksum-verified local SDK paths, forbidding silent internet fetches inside `build.rs`.
 * **CI `cargo tree` `rustls` gate:** Blocks `openssl-sys` workspace-wide so `BoringSSL` never collides with TLS stacks.
 * **Resource Lease Broker arbitration:** Schedules hardware video encode/decode leases so calls do not starve local LLM VRAM or unified RAM.

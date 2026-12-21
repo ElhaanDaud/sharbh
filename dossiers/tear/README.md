@@ -67,6 +67,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.4.0` (verified `2026-12-19`, `2,144` stars):** Advances `anomalyco/tear` (`MIT`) to a host-centric simulation model (`TestInfo` lists named hosts directly).
+* **Wire Protocol `v4`:** Canonical framing in `crates/tear-protocol/src/wire.rs` validated across Rust, TypeScript (`*.tear.ts`), Swift, and Kotlin via `WireConformanceTest`.
+* **Prioritized IPC fallback:** Selects host transport in order: `TEAR_CHANNEL_FDS`, `TEAR_CHANNEL_ADDR`, `TEAR_SOCKET`, then `stdio`.
+* **Replay tokens & viewer:** Ships compact `tpbt1_...`/`tpbt2_...` replay tokens, `--replay <token>`, `--record rec`, `--listen`, and `tear view` stepping.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `TEAR_CHANNEL_FDS` / `ADDR` / `SOCKET` | Environment | Overrides default `stdio` IPC channel order | Used in sandboxed multi-process trials |
+| `--replay <token>` (`tpbt1_`/`tpbt2_`) | `tear-cli` | Reproduces exact shrunk interleaving locally | Embedded inside `VerificationEnvelope` |
+| `--record rec` + `tear view` | `tear-cli` | Saves trace for frame-by-frame visual inspection | Debugging view for SSE/sync races |
+| `--listen` | `tear-cli` | Opens loopback socket for iOS/Android hosts | Tests companion mobile sync clients |
+| `[dev-dependencies]` isolation | Cargo layout | Keeps test core out of production binaries | Zero bytes inside release `srxd` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Real-app SSE stress:** `srx-verify` drives actual `srx-llm` SSE provider code through chunk splits, dropped frames, and cancellation races.
+2. **Automatic step shrinking:** On invariant failure, `tear-pbt-core` shrinks the action trace down to the shortest counterexample sequence.
+3. **One-token agent repro:** Failing CI attaches `tpbt1_...` or `tpbt2_...` inside `VerificationEnvelope` so fixing agents replay the bug in milliseconds.
+4. **Cross-surface parity:** Rust daemons, TypeScript UIs, and mobile clients share identical Protocol `v4` behavioral models.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `2,144` GitHub stars, release `v0.4.0`, pushed `2026-12-19`, license `MIT`.
@@ -85,6 +115,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Pure-Rust `MIT` core (`v0.4.0`, `2,144` stars); real-app DST + model-based PBT; automatic step shrinking; compact replay tokens; cross-language C ABI/`WASM` bindings (`Rust`, `TS`, `Swift`, `Kotlin`). |
+| **Weaknesses** | Pre-1.0 protocol churn (`v0.4.0` reshaped `TestInfo`); reference models need upkeep; determinism breaks if code bypasses controlled clocks/entropy; overlaps `turmoil`/`proptest` if unscoped. |
+| **Opportunities** | Targets messy `srx-llm` SSE streaming, `JSON-RPC` reconnects, and desktop/mobile companion sync contracts under one `MIT` engine. |
+| **Threats** | Duplicated model harnesses across four test tools; silent nondeterminism leaks; unpinned pre-1.0 wire breaks in CI. |
+
+### Strategic Takeaways
+
+* **SO:** Scope `tear` to streaming/protocol model sequences and cross-language sync (`ADR-0006`) inside `srx-verify`.
+* **WO:** Partition test lanes clearly: `proptest` for pure data, `turmoil` for Tokio TCP/fs, `tear` for real-app SSE and companion protocol sequences.
+* **ST:** Pin exact `tear` Protocol `v4` revisions in CI and enforce `WireConformanceTest` across companion bindings.
+* **WT:** Attach `tpbt1_`/`tpbt2_` replay tokens directly inside `VerificationEnvelope` diagnostics and isolate crates under `[dev-dependencies]`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Tear` (`v0.4.0`) | Alternatives (`turmoil`, `proptest`, mock-only integration tests) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT`); cuts flaky integration upkeep | Mocks hide real SSE/sync races | Real-app DST with replay tokens |
+| **Idle Footprint** | `0 MB` in production (`dev-dependencies`) | Same dev-only isolation | Zero bytes in release `srxd` |
+| **Offline / Air-Gap** | `100%` offline loopback/IPC trials | Same local execution | Deterministic offline CI |
+| **Extensibility** | Rust, TS, Swift, Kotlin, C ABI, `WASM` | `turmoil` Tokio-only; `proptest` pure data | Layered `proptest`+`turmoil`+`tear` |
+| **Governance / License** | `MIT` (`anomalyco/tear`) | `MIT` / `Apache-2.0` | `MIT` core (`Cargo.lock` pinned) |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Streaming Protocol Engineer** | Catch partial UTF-8 and cancel races in SSE | Mock tests miss real framing bugs | Low; drives real `srx-llm` host | `tpbt1_`/`tpbt2_` shrunk replay |
+| **Cross-Platform Client Dev** | Keep Rust, Web, and Mobile sync aligned | Separate ad-hoc test suites drift | Low via Protocol `v4` conformance | Shared `tear-pbt-core` model |
+| **Autonomous Fix Agent** | Reproduce CI race failures deterministically | Unrepeatable flaky logs stall fixes | Zero; `--replay <token>` built in | Embedded `VerificationEnvelope` token |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue local process connects to `--listen` port | Bind loopback only inside test sandbox | Shared multi-user CI host access |
+| **Tampering** | Altered clock/RNG breaks deterministic replay | Controlled hooks + conformance tests | Unshimmed transitive syscall |
+| **Repudiation** | Flaky CI run fails without reproducible token | Archive `tpbt1_`/`tpbt2_` + `--record` | Purged ephemeral CI logs |
+| **Information Disclosure** | Recorded trace captures sensitive dev tokens | Synthetic test fixtures only | Developer records real API session |
+| **Denial of Service** | Massive trial horizon stalls CI runner | Bounded trial count and step caps | Long nightly fuzz sweeps |
+| **Elevation of Privilege** | Test harness accidentally linked into `srxd` | Strictly `[dev-dependencies]` isolated | Misconfigured workspace features |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Pre-1.0 protocol bump breaks hosts** | Medium | High | Companion test suites | `WireConformanceTest` in CI | Pin version; update bindings together |
+| **Thin reference model misses race** | High | Medium | Escaped SSE/sync bug | Code review + coverage audit | Strengthen model state invariants |
+| **Uncontrolled clock breaks `--replay`** | Medium | Medium | Non-reproducible failure | Double-replay CI check | Route time/RNG through host hooks |
+| **Overlapping harnesses waste CI time** | Low | Medium | Slower PR checks | Layer ownership guideline | Keep pure/Tokio/model lanes distinct |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -93,7 +187,7 @@ flowchart LR
 * Directly battle-tested on messy LLM SSE streaming failures (partial chunks, retries, cancellation races).
 
 ### How Sharbh Outperforms or Uses It
-* **Companion `Foundation` in `srx-verify`:** Complements `proptest`, `bolero`, and `turmoil` with clear layer ownership.
+* **Companion `Foundation` in `srx-verify` (`ADR-0006`):** Complements `proptest`, `bolero`, and `turmoil` with clear layer ownership.
 * **Targeted streaming and sync suites:** Exercises `srx-llm` SSE provider adapters, `JSON-RPC` reconnect loops, `EventBus` idempotency replays, and desktop/mobile companion sync state machines.
 * **Agent-friendly replay tokens:** Attaches failing `tpbt1_...`/`tpbt2_...` tokens straight inside `VerificationEnvelope` diagnostics so fixing agents replay shrunk failures in milliseconds.
 

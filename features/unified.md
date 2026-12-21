@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 1116 | 3587 | 0 | 0 | 1875 | 158 | 6736 |
+| `feature` | 1117 | 3587 | 0 | 0 | 1875 | 158 | 6737 |
 | `pain-point` | 555 | 4821 | 0 | 0 | 1 | 39 | 5416 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **1671** | **8568** | **0** | **0** | **1961** | **233** | **12433** |
+| **Total** | **1672** | **8568** | **0** | **0** | **1961** | **233** | **12434** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-1671 items wait for maintainer approval before implementation.
+1672 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -539,6 +539,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-LINUX-LANDLOCK-SECCOMPILER-019` | `feature` | [linux-landlock-seccompiler](../dossiers/linux-landlock-seccompiler/README.md) | Async-signal-safe trampoline | `dossier` | `cargo xtask track approve FEAT-LINUX-LANDLOCK-SECCOMPILER-019` |
 | `FEAT-LINUX-LANDLOCK-SECCOMPILER-020` | `feature` | [linux-landlock-seccompiler](../dossiers/linux-landlock-seccompiler/README.md) | Unprivileged, daemonless Linux confinement with sub-millisecond startup overhead—ideal ... | `dossier` | `cargo xtask track approve FEAT-LINUX-LANDLOCK-SECCOMPILER-020` |
 | `FEAT-LINUX-LANDLOCK-SECCOMPILER-021` | `feature` | [linux-landlock-seccompiler](../dossiers/linux-landlock-seccompiler/README.md) | Permissive Rust crates (MIT OR Apache-2.0 and Apache-2.0 OR BSD-3-Clause) compile strai... | `dossier` | `cargo xtask track approve FEAT-LINUX-LANDLOCK-SECCOMPILER-021` |
+| `FEAT-LOCAL-HYBRID-BM25-VECTOR-RRF-013` | `feature` | [local-hybrid-bm25-vector-rrf](../dossiers/local-hybrid-bm25-vector-rrf/README.md) | Composite crate stack | `dossier` | `cargo xtask track approve FEAT-LOCAL-HYBRID-BM25-VECTOR-RRF-013` |
 | `FEAT-MCP-016` | `feature` | [mcp](../dossiers/mcp/README.md) | Mandatory discovery (server/discover) | `dossier` | `cargo xtask track approve FEAT-MCP-016` |
 | `FEAT-MCP-017` | `feature` | [mcp](../dossiers/mcp/README.md) | Multi Round-Trip Requests (MRTR) | `dossier` | `cargo xtask track approve FEAT-MCP-017` |
 | `FEAT-MCP-018` | `feature` | [mcp](../dossiers/mcp/README.md) | Lazy schema budget control | `dossier` | `cargo xtask track approve FEAT-MCP-018` |
@@ -2650,7 +2651,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-023` | [zenterm](../dossiers/zenterm/README.md) | Thoughtful spatial UX pairing directory-bound directional tiling, two hideable per-tab ... | `Supersede` | `pending-approval` | `srx-pty` |
 | `FEAT-ZENTERM-024` | [zenterm](../dossiers/zenterm/README.md) | Clean Ghostty theme reuse and zero-telemetry local-first CLI setup (zen setup claude, z... | `Supersede` | `pending-approval` | `srx-pty` |
 
-### 3.2 Editor and UI (457 features)
+### 3.2 Editor and UI (458 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2863,6 +2864,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-LLAMA-SWAP-008` | [llama-swap](../dossiers/llama-swap/README.md) | [v285] UI sessions and sign-out: UI sign-in sessions now survive restarts, expire after... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-LLAMAFILE-004` | [llamafile](../dossiers/llamafile/README.md) | [0.10.7] docs: document API server and built-in tools by @angpt in https://github.com/m... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-LLMLINGUA-010` | [llmlingua](../dossiers/llmlingua/README.md) | [v0.2.2] Prereleased(LLMLinguia): fix the chuck issue and prepare for v0.2.2 by @pzs19,... | `Supersede` | `rejected` | `unassigned` |
+| `FEAT-LOCAL-HYBRID-BM25-VECTOR-RRF-013` | [local-hybrid-bm25-vector-rrf](../dossiers/local-hybrid-bm25-vector-rrf/README.md) | Composite crate stack | `Foundation` | `pending-approval` | `srx-index` |
 | `FEAT-META-INFER-009` | [meta-infer](../dossiers/meta-infer/README.md) | [v1.3.0] New models for C/C++/ObjC family: folly (Function, Expected, Try), C file oper... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-METAGPT-CHATDEV-013` | [metagpt-chatdev](../dossiers/metagpt-chatdev/README.md) | Zero native ADE/VCS primitives | `Disqualified` | `approved` | `srx-index` |
 | `FEAT-MISTRAL-VIBE-003` | [mistral-vibe](../dossiers/mistral-vibe/README.md) | CLI and TUI | `Interop` | `approved` | `srx-tui` |
@@ -14531,7 +14533,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [llmlingua](../dossiers/llmlingua/README.md) | `Supersede` | [microsoft/LLMLingua](https://github.com/microsoft/LLMLingua) | `tier2-supersede` | 20 | 14 | 0 | 17 | 16 |
 | [lm-studio](../dossiers/lm-studio/README.md) | `Interop` | — | `none` | 8 | 9 | 0 | 0 | 9 |
 | [lmql](../dossiers/lmql/README.md) | `Supersede` | [eth-sri/lmql](https://github.com/eth-sri/lmql) | `tier2-supersede` | 8 | 9 | 2 | 0 | 17 |
-| [local-hybrid-bm25-vector-rrf](../dossiers/local-hybrid-bm25-vector-rrf/README.md) | `Foundation` | [quickwit-oss/tantivy](https://github.com/quickwit-oss/tantivy) | `tier3-foundation` | 12 | 15 | 0 | 0 | 27 |
+| [local-hybrid-bm25-vector-rrf](../dossiers/local-hybrid-bm25-vector-rrf/README.md) | `Foundation` | [quickwit-oss/tantivy](https://github.com/quickwit-oss/tantivy) | `tier3-foundation` | 13 | 15 | 0 | 1 | 27 |
 | [longhorizon-harness](../dossiers/longhorizon-harness/README.md) | `Supersede` | [AMAP-ML/LongHorizon-Harness](https://github.com/AMAP-ML/LongHorizon-Harness) | `tier2-supersede` | 17 | 7 | 0 | 10 | 13 |
 | [loro-automerge-yrs](../dossiers/loro-automerge-yrs/README.md) | `Foundation` | [loro-dev/loro](https://github.com/loro-dev/loro) | `tier3-foundation` | 13 | 15 | 0 | 0 | 28 |
 | [lsif-stack-graphs](../dossiers/lsif-stack-graphs/README.md) | `Disqualified` | [github/stack-graphs](https://github.com/github/stack-graphs) | `none` | 13 | 14 | 0 | 0 | 27 |

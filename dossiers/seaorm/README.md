@@ -63,6 +63,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`2.0.4` (verified `2026-12-15`, `10,044` stars):** Upgrades `SeaQL/sea-orm` (`MIT OR Apache-2.0`) to Rust `Edition 2024`, `sea-query 1.0`, `sqlx 0.9`, and `tokio` (dropping `async-std`).
+* **Dense entity format (`2.0`):** Declares `has_one` and `has_many` relations directly on model structs with `.with()` path-based loading.
+* **Dedicated `InsertMany` API:** Returns `Option<Value>` for `last_insert_id` and handles empty iterators cleanly without panicking.
+* **SQLite `RETURNING` & `MockDatabase`:** Enables SQLite `RETURNING` by default and provides mock query adapters for DB-free unit tests.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `sea-orm-cli generate entity --entity-format dense` | CLI | Emits compact `2.0` relation attributes | Used when targeting SeaORM repos |
+| `sea-orm-cli migrate up/down/status` | CLI | Runs Rust-authored `sea-orm-migration` DDL | Previewed on ephemeral `DbBranchProvider` DB |
+| `DATABASE_URL` | Environment | Target DB for CLI generation and migrations | Isolated per worktree; no prod creds |
+| `sqlx-*` & `runtime-tokio-rustls` | Cargo feature | Picks backend and pure-Rust TLS | Keeps `openssl-sys` off workspace |
+| `mock` feature (`MockDatabase`) | Test feature | Runs unit tests without live SQL server | Fast agent feedback loop in CI |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Multi-DB entity modeling:** Teams model `SQLite`, `PostgreSQL`, `MySQL`, and `MariaDB` schemas once using `2.0` dense entities and `.with()` loaders.
+2. **DB-free unit tests:** Agents run fast query logic checks against `MockDatabase` inside sandboxes with zero SQL containers.
+3. **Ephemeral migration preview:** Before proposing DDL changes, agents run `sea-orm-migration` against ephemeral SQLite or `DbBranchProvider` databases.
+4. **Slim daemon boundary:** Sharbh's own internal SQLite stores stay on plain parameterized SQL so `srxd` avoids ORM proc-macro compile bloat.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository baseline:** `2.0.4` carries `10,044` GitHub stars with active commits pushed `2026-12-15`.
@@ -81,6 +111,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | `Edition 2024` + `tokio` + `sqlx 0.9` alignment (`2.0.4`, `10,044` stars, `MIT OR Apache-2.0`); dense `2.0` entities; `InsertMany`; `MockDatabase`; runtime multi-DB support. |
+| **Weaknesses** | Rust-authored DDL hides plain SQL diffs from static linters; proc-macro compile cost; shifts some checks from compile time to runtime; `1.x`->`2.0` `ExprTrait` migration churn. |
+| **Opportunities** | Clean async ORM target for multi-database Rust repos edited inside Sharbh worktrees. |
+| **Threats** | Proc-macro bloat if leaked into `srxd`; unreadable migration reviews on critical schemas; accidental `openssl-tls` feature selection. |
+
+### Strategic Takeaways
+
+* **SO:** Support SeaORM as a first-class workspace target (`ADR-0002`, `ADR-0007`) while keeping `srxd` on lean parameterized `sqlx`/`rusqlite`.
+* **WO:** Preview Rust-authored `sea-orm-migration` DDL on ephemeral `DbBranchProvider` DBs so reviewers inspect exact emitted SQL.
+* **ST:** Force `runtime-tokio-rustls` in Cargo configs and isolate any future optional SeaORM plugin behind a first-party trait.
+* **WT:** Never replace plain SQL migrations in Sharbh's own internal SQLite stores with opaque Rust DDL builders.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `SeaORM` (`2.0.4`) | Alternatives (`Diesel`, `sqlx`, `rusqlite`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT OR Apache-2.0`) | Same OSS terms; `rusqlite` simpler locally | Zero fee; target-repo `Foundation` |
+| **Idle Footprint** | `0 MB` in `srxd` (not linked internally) | `rusqlite` lowest compile/runtime weight | `rusqlite`/`sqlx` core; SeaORM target |
+| **Offline / Air-Gap** | `MockDatabase` + SQLite run offline | `Diesel` checks offline via `schema.rs` | Sandboxed ephemeral DB tests |
+| **Extensibility** | Dynamic runtime multi-DB + `sea-query 1.0` | `Diesel` compile-time DSL; `sqlx` raw SQL | Optional trait-isolated adapters |
+| **Governance / License** | `MIT OR Apache-2.0` (`SeaQL/sea-orm`) | Permissive OSS mix | `MIT` core (`srxd` separate) |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Async Rust Web Dev** | Ship one app across SQLite, Postgres, MySQL | `1.x` enum boilerplate & `async-std` legacy | Medium (`1.x`->`2.0` `ExprTrait` shift) | `Edition 2024` dense entities |
+| **Autonomous Test Agent** | Test query logic without Docker DBs | Spinning Postgres per test is slow | Low via `MockDatabase` | Fast offline sandbox tests |
+| **Security / Schema Reviewer** | Audit exact DDL diffs before deploy | Rust migrations hide raw SQL text | Low with ephemeral SQL preview | `DbBranchProvider` dry-run |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue DB endpoint intercepts connection pool | `runtime-tokio-rustls` TLS verification | Local dev TLS-off flags |
+| **Tampering** | Unreviewed Rust DDL alters prod schema | Ephemeral migration preview + Git review | Subtle conditional branch in Rust DDL |
+| **Repudiation** | Unlogged bulk `InsertMany` or delete | `srx-audit.db` + DB audit logs | Direct external CLI run |
+| **Information Disclosure** | Unparameterized `sea-query` raw string | Typed `ExprTrait` / `sqlx` binding | Developer uses raw interpolated SQL |
+| **Denial of Service** | Unbounded `.with()` loader triggers huge fetch | Explicit pagination + pool caps | Missing LIMIT on custom query |
+| **Elevation of Privilege** | Agent migrates live prod `DATABASE_URL` | Ephemeral DB default + stripped prod env | Explicit user override |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Runtime column mismatch escapes build** | Medium | Medium | One query endpoint | `MockDatabase` + ephemeral DB test | Fix entity attribute and re-test |
+| **Opaque Rust DDL hides breaking drop** | High | Medium | Database schema | Preview emitted SQL on branch DB | Require explicit rollback migration |
+| **`1.x` -> `2.0` `ExprTrait` compile break** | Low | High | Repo upgrade PR | `cargo check` diagnostics | Import `ExprTrait` / update `InsertMany` |
+| **Proc-macro bloat slows `srxd`** | Medium | Low | Core build duration | CI `cargo tree` boundary gate | Keep SeaORM outside `srxd` |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -90,7 +184,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Reused as a `Foundation`:** Supported first-class workspace-target crate for SeaORM-based repositories (while Sharbh's internal `MIT` metadata crates use direct parameterized `sqlx`/`rusqlite` SQL for minimal compile footprint and readable DDL diffs).
+* **Reused as a `Foundation` (`ADR-0002`, `ADR-0007`):** Supported first-class workspace-target crate for SeaORM-based repositories (while Sharbh's internal `MIT` metadata crates use direct parameterized `sqlx`/`rusqlite` SQL for minimal compile footprint and readable DDL diffs).
 * **Sandboxed migration previews:** Agents editing `sea-orm-migration` crates execute generated SQL safely against ephemeral SQLite or `DbBranchProvider` test databases before proposing diffs.
 * **Trait-isolated adapters:** Any future SeaORM integration inside optional plugins wraps behind a first-party Sharbh repository trait per `AGENTS.md` Section 2.
 

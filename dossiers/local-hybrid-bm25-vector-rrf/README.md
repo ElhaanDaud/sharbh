@@ -40,18 +40,49 @@
 * **Dense semantic recall (vectors):** Retrieves conceptually related functions, ADRs, and comments even when query wording diverges from symbol names.
 * **Rank-invariant fusion (`RRF k=60`):** Combines disparate score scales robustly so top hits agreeing across both rankers float cleanly to the top.
 * **Incremental branch-aware invalidation:** Re-chunks and re-embeds only changed `tree-sitter` spans keyed by content hash to avoid full-repo rebuilds.
+* **Composite crate stack:** Combines `SQLite FTS5`, `tantivy` `0.27.x`, `sqlite-vec`, `fastembed-rs`, `tree-sitter`, and `scip_edges` behind Sharbh's `HybridSearch` trait with escaped `MATCH` queries and `RRF k=60` fusion.
 
 ```mermaid
 flowchart LR
     Src["Source Files + Docs"] --> Chunk["tree-sitter AST Chunker"]
     Chunk --> Bm25["BM25 Index (SQLite FTS5 / Tantivy)"]
-    Chunk --> Vec["Local Embeddings (fastembed-rs -> sqlite-vec)"]
+    Chunk --> Vec["Local Embeddings (fastembed-rs to sqlite-vec)"]
     Query["Agent / User Query"] --> Bm25
     Query --> Vec
     Bm25 --> Rrf["Reciprocal Rank Fusion (k = 60)"]
     Vec --> Rrf
     Rrf --> Slice["Top-K Ranked Spans + Byte Offsets"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **Composite stack (`SQLite FTS5` / `tantivy 0.27.x` + `sqlite-vec` / `fastembed-rs` + `RRF k=60`, verified `2026-12-20`):** Combines permissive `MIT`, `Apache-2.0`, and Public Domain Rust/C components with zero external DB daemons.
+* **AST-aware chunking (`tree-sitter`):** Splits code along function, struct, trait, and impl spans with file path, symbol name, and byte offsets.
+* **Single-file WAL durability:** Keeps lexical `FTS5` and dense `sqlite-vec` tables inside one local SQLite file instead of running Qdrant, Chroma, or Weaviate.
+* **Optional Tantivy tier:** Scales large monorepos onto pure-Rust `tantivy 0.27.x` segments when flat `sqlite-vec` scans hit latency limits.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| RRF smoothing constant (`k=60`) | Ranker | Computes `1/(60+r_bm25) + 1/(60+r_vec)` | Fixed default in `HybridSearch` (`srx-index`) |
+| Chunker boundary (`tree-sitter`) | Indexer | Chunks by AST symbol with byte offsets | Replaces fixed-line sliding windows |
+| `FTS5` query escaping | Query parser | Tokenizes raw user/agent terms before `MATCH` | Blocks `FTS5` syntax/wildcard injection |
+| `Batch` lease priority | Resource policy | Throttles bulk embedding jobs under load | Controlled by `ResourceLeaseBroker` |
+| Backend switch (`FTS5` vs. `tantivy`) | Scale config | SQLite `FTS5` default; `tantivy` optional | `.srx/index.yaml` `lexical_backend` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-daemon onboarding:** Opening a repo builds incremental `FTS5` + AST chunks inside one local SQLite WAL file with zero Docker containers.
+2. **Exact + semantic fusion:** Queries combine exact identifier matches (BM25) with conceptual matches (vectors) via calibration-free `RRF k=60`.
+3. **Structural graph boost:** `srx-index` enriches top-K RRF spans with 1–2 hop `scip_edges` caller/impact neighbors for `srx-agent`.
+4. **Freshness-checked hits:** Worktree content hashes invalidate stale chunks automatically so deleted symbols never haunt agent context.
 
 ---
 
@@ -77,6 +108,70 @@ flowchart LR
 * **Brute-force vector ceiling:** Flat `sqlite-vec` scans slow down past hundreds of thousands of high-dimensional chunks unless partitioned by repo/branch or upgraded to approximate indexes.
 * **Initial cold-index CPU cost:** Embedding a large monorepo on CPU takes noticeably longer than building BM25 alone; progressive lazy indexing mitigates UX lag.
 * **English-weighted embedding models:** Default small local models require careful evaluation on non-English comments or domain abbreviations.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Zero external vector DB daemon; `MIT`/`Apache-2.0`/Public Domain stack; AST-aware `tree-sitter` chunking; calibration-free `RRF k=60`; `100%` offline `AirgapLocal` privacy. |
+| **Weaknesses** | Flat `sqlite-vec` slows at hundreds of thousands of high-dim chunks; CPU cold embedding slower than BM25 alone; small English-weighted models need tuning for jargon. |
+| **Opportunities** | Fuses lexical, dense, and `SCIP` 1–2 hop caller context inside `srx-index` and `srx-memory` with minimal idle RAM. |
+| **Threats** | `FTS5` `MATCH` syntax/wildcard injection on raw queries; stale chunk hallucinations when indexes lag edits; bulk embed RAM spikes competing with compilers. |
+
+### Strategic Takeaways
+
+* **SO:** Wrap `SQLite FTS5`/`tantivy` + `sqlite-vec`/`fastembed-rs` behind `HybridSearch` (`ADR-0001`, `ADR-0002`, `ADR-0003`, `FF-IDX-001`).
+* **WO:** Serve `FTS5` immediately during progressive background embedding so cold repos stay usable instantly.
+* **ST:** Sanitize all `FTS5` `MATCH` inputs, key chunks to content hashes, and throttle bulk batches under `ResourceLeaseBroker` (`ADR-0004`, `ADR-0007`).
+* **WT:** Never require Qdrant, Chroma, Milvus, or cloud embedding APIs for solo repositories.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Local Hybrid (`FTS5`+`vec`+`RRF`) | Alternatives (`Qdrant`/`Weaviate`, Cloud Embeddings, `grep`-only) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT`/`Apache-2.0`/PD) | Cloud embeddings bill per token; DBs add ops cost | Zero fee; single SQLite file |
+| **Idle Footprint** | Minimal SQLite WAL inside `srxd` | Vector DB sidecars burn hundreds of MiB+ | Zero external daemons |
+| **Offline / Air-Gap** | `100%` offline local inference | Cloud APIs fail offline | `AirgapLocal` default |
+| **Extensibility** | AST chunks + `RRF k=60` + `SCIP` edges | `grep` misses semantics; vec-only blurs IDs | `FTS5` + vectors + `SCIP` |
+| **Governance / License** | `MIT` / `Apache-2.0` / Public Domain | Cloud SaaS data retention | `MIT` core + hash-keyed index |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Solo Developer** | Search symbols and concepts with zero setup | Running Qdrant/Docker just for code search | Zero; single SQLite file | Progressive local hybrid index |
+| **Agent Context Builder** | Fetch exact identifiers plus conceptual docs | Dense-only blurs hex codes/flags | Low behind `HybridSearch` trait | `RRF k=60` + `scip_edges` |
+| **Air-Gapped Team** | Keep proprietary source off cloud embedders | SaaS RAG uploads repo slices | Zero; rebuilds via content hash | On-device `fastembed-rs` + `FTS5` |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Stale deleted symbols returned as active code | Worktree content-hash / tree OID checks | Brief lag during active bulk write |
+| **Tampering** | Raw agent query injects `FTS5` `MATCH` syntax | Tokenize and escape every query term | Subtle edge case in custom tokenizer |
+| **Repudiation** | Unrecorded index model changes alter rankings | Record chunker/model hash in DB header | Manual DB edits outside `srx-index` |
+| **Information Disclosure** | Source chunks uploaded to cloud embeddings | Strictly local compute; zero egress | Local SQLite file permissions |
+| **Denial of Service** | Bulk embedding starves CPU/RAM during builds | `Batch` lease priority + chunk caps | Slow first embed on huge repos |
+| **Elevation of Privilege** | Indexer reads untrusted symlinks outside repo | Canonicalized path check inside repo root | Kernel symlink race if unsandboxed |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`FTS5` syntax error on raw query** | Low | High | One search query fails | Escaper unit/fuzz tests | Strip operators; retry literal match |
+| **Flat `sqlite-vec` slows on huge repo** | Medium | Medium | High search tail latency | Latency threshold alert | Partition by repo or switch to `tantivy` |
+| **Stale chunks mislead agent edit** | Medium | Medium | Wasted agent turn | Content-hash verification | Re-chunk changed file immediately |
+| **Bulk embed competes with `cargo`** | Medium | Medium | Slow compile times | `ResourceLeaseBroker` load check | Yield `Batch` worker until idle |
 
 ---
 
