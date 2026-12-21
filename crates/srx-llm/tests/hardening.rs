@@ -1,8 +1,27 @@
-//! Security hardening regression tests for `srx-llm` CAS, calibration, and loopback HTTP/UDS guards.
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Security hardening regression tests for `srx-llm` CAS, calibration, IPC, and loopback HTTP/UDS guards.
 
 use srx_llm::fit::CalibrationStore;
-use srx_llm::{EngineKind, HyperLocalClient};
-use std::path::PathBuf;
+use srx_llm::{
+    EngineKind, HyperLocalClient, MAX_WORKER_MODEL_PATH_BYTES, WorkerEvent, WorkerRequest,
+    decode_worker_event, decode_worker_request, encode_worker_event, encode_worker_request,
+    import_model, parse_gguf_header, verify_model,
+};
+use srx_proto::rpc_kind::{CMD_WORKER_INFER, CMD_WORKER_LOAD};
+use srx_proto::{FrameFlags, ProtoVersion, RpcEnvelope, StreamSeqTracker, encode_worker_frame};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+fn temp_dir(tag: &str) -> PathBuf {
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("srx-llm-harden-{tag}-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir failed: {e}"));
+    dir
+}
 
 #[test]
 fn calibration_store_rejects_unknown_fields_bidi_and_traversal() {
@@ -88,7 +107,7 @@ fn hyper_local_client_rejects_bad_uds_and_model_chars() {
 #[cfg(unix)]
 #[test]
 fn cas_calibration_and_uds_reject_symlinks() {
-    use srx_llm::cas::{WeightCasStore, verify_model};
+    use srx_llm::cas::WeightCasStore;
     use srx_llm::{
         AccountHandle, BlobDigest, CacheRetention, CancelToken, GrammarConstraint, LlmRequest,
         LlmTransport, ModelIntent,
@@ -96,7 +115,6 @@ fn cas_calibration_and_uds_reject_symlinks() {
     use srx_proto::{ContentDigest, IdempotencyKey, SessionId};
     use std::fs;
     use std::os::unix::fs::symlink;
-    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
     use tokio::net::UnixListener;
 
@@ -185,4 +203,183 @@ fn cas_calibration_and_uds_reject_symlinks() {
     });
 
     let _ = fs::remove_dir_all(&base);
+}
+
+#[test]
+fn parse_gguf_header_rejects_empty_bidi_and_symlink() {
+    assert!(parse_gguf_header(Path::new("")).is_err());
+    assert!(parse_gguf_header(Path::new("/tmp/model\u{202E}.gguf")).is_err());
+
+    #[cfg(unix)]
+    {
+        let dir = temp_dir("gguf-sym");
+        let target = dir.join("real.gguf");
+        std::fs::write(&target, b"GGUF\x03\x00\x00\x00").unwrap_or_else(|e| panic!("write: {e}"));
+        let link = dir.join("link.gguf");
+        std::os::unix::fs::symlink(&target, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(parse_gguf_header(&link).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn hyper_local_client_rejects_invalid_uds_and_bidi_fields() {
+    // Relative UDS path.
+    assert!(
+        HyperLocalClient::new(
+            "http://localhost".to_owned(),
+            EngineKind::Ollama,
+            Some(PathBuf::from("relative/engine.sock")),
+            None,
+            None,
+            0,
+        )
+        .is_err()
+    );
+    // Parent traversal in UDS path.
+    assert!(
+        HyperLocalClient::new(
+            "http://localhost".to_owned(),
+            EngineKind::Ollama,
+            Some(PathBuf::from("/tmp/../run/engine.sock")),
+            None,
+            None,
+            0,
+        )
+        .is_err()
+    );
+    // BiDi override in UDS path.
+    assert!(
+        HyperLocalClient::new(
+            "http://localhost".to_owned(),
+            EngineKind::Ollama,
+            Some(PathBuf::from("/tmp/eng\u{202E}ine.sock")),
+            None,
+            None,
+            0,
+        )
+        .is_err()
+    );
+    // BiDi override in api_key.
+    assert!(
+        HyperLocalClient::new(
+            "http://127.0.0.1:11434".to_owned(),
+            EngineKind::Ollama,
+            None,
+            None,
+            Some("sk-\u{2066}secret".to_owned()),
+            0,
+        )
+        .is_err()
+    );
+    // BiDi override in base_url.
+    assert!(
+        HyperLocalClient::new(
+            "http://127.0.0.1:11434\u{200F}".to_owned(),
+            EngineKind::Ollama,
+            None,
+            None,
+            None,
+            0,
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn worker_load_validates_model_path_on_encode_and_decode() {
+    let clean = "/models/sha256/model.gguf".to_owned();
+    let frame = encode_worker_request(
+        1,
+        0,
+        &WorkerRequest::Load {
+            model_path: clean.clone(),
+        },
+    )
+    .unwrap_or_else(|e| panic!("encode clean load failed: {e}"));
+    let mut seq = StreamSeqTracker::new();
+    let (_, req) =
+        decode_worker_request(&frame, &mut seq).unwrap_or_else(|e| panic!("decode failed: {e}"));
+    assert_eq!(req, WorkerRequest::Load { model_path: clean });
+
+    let oversized = format!("/models/{}.gguf", "a".repeat(MAX_WORKER_MODEL_PATH_BYTES));
+    for bad in [
+        "",
+        "/models/../escape.gguf",
+        "/models/bad\nname.gguf",
+        "/models/bad\u{202E}name.gguf",
+        "/models/bad\0name.gguf",
+        oversized.as_str(),
+    ] {
+        assert!(
+            encode_worker_request(
+                2,
+                1,
+                &WorkerRequest::Load {
+                    model_path: bad.to_owned(),
+                },
+            )
+            .is_err(),
+            "encode must reject: {bad:?}"
+        );
+
+        let body = serde_json::json!({ "model_path": bad }).to_string();
+        let env = RpcEnvelope {
+            proto_version: ProtoVersion::CURRENT,
+            kind: CMD_WORKER_LOAD,
+            body_bytes: body.into_bytes(),
+            ext_bytes: Vec::new(),
+        };
+        let raw_frame = encode_worker_frame(FrameFlags::empty(), 0, &env)
+            .unwrap_or_else(|e| panic!("raw frame encode failed: {e}"));
+        let mut rx_seq = StreamSeqTracker::new();
+        assert!(
+            decode_worker_request(&raw_frame, &mut rx_seq).is_err(),
+            "decode must reject: {bad:?}"
+        );
+    }
+}
+
+#[test]
+fn worker_event_sanitizes_and_caps_error_fields() {
+    let raw_code = format!("err\u{202E}\n{}", "c".repeat(300));
+    let raw_msg = format!("bad\u{0085}\t{}", "m".repeat(5_000));
+    let frame = encode_worker_event(
+        CMD_WORKER_INFER,
+        Some(7),
+        0,
+        &WorkerEvent::Error {
+            code: raw_code,
+            message: raw_msg,
+        },
+    )
+    .unwrap_or_else(|e| panic!("encode error event failed: {e}"));
+
+    let mut seq = StreamSeqTracker::new();
+    let (_, req_id, event) =
+        decode_worker_event(&frame, &mut seq).unwrap_or_else(|e| panic!("decode failed: {e}"));
+    assert_eq!(req_id, Some(7));
+    match event {
+        WorkerEvent::Error { code, message } => {
+            assert_eq!(code.len(), 128);
+            assert!(code.starts_with("err"));
+            assert!(!code.contains('\u{202E}'));
+            assert!(!code.contains('\n'));
+            assert_eq!(message.len(), 4_096);
+            assert!(message.starts_with("bad"));
+            assert!(!message.contains('\u{0085}'));
+            assert!(!message.contains('\t'));
+        }
+        other => panic!("expected Error event, got {other:?}"),
+    }
+}
+
+#[test]
+fn cas_rejects_empty_and_bidi_paths() {
+    assert!(import_model(Path::new(""), Path::new("/tmp"), 1).is_err());
+    assert!(import_model(Path::new("/tmp/m\u{202E}.gguf"), Path::new("/tmp"), 1).is_err());
+    assert!(import_model(Path::new("/tmp/m.gguf"), Path::new(""), 1).is_err());
+    assert!(import_model(Path::new("/tmp/m.gguf"), Path::new("/tmp/w\u{2066}"), 1).is_err());
+    assert!(verify_model(Path::new("")).is_err());
+    assert!(verify_model(Path::new("/tmp/m\u{202E}.gguf")).is_err());
 }

@@ -1506,7 +1506,7 @@ pub fn record_calibration(
     Ok(rec)
 }
 
-fn open_calibration_nofollow(path: &Path) -> Result<File, LlmError> {
+fn open_regular_nofollow_readonly(path: &Path, label: &str) -> Result<File, LlmError> {
     #[cfg(unix)]
     {
         use rustix::fs::{Mode, OFlags, openat};
@@ -1515,7 +1515,7 @@ fn open_calibration_nofollow(path: &Path) -> Result<File, LlmError> {
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
         let name = path.file_name().ok_or_else(|| LlmError::TransportFailed {
-            detail: "calibration path missing file name".to_owned(),
+            detail: format!("{label} path missing file name"),
         })?;
         let dir_fd = openat(
             rustix::fs::CWD,
@@ -1524,7 +1524,7 @@ fn open_calibration_nofollow(path: &Path) -> Result<File, LlmError> {
             Mode::empty(),
         )
         .map_err(|e| LlmError::TransportFailed {
-            detail: format!("open calibration dir {}: {e}", parent.display()),
+            detail: format!("open {label} dir {}: {e}", parent.display()),
         })?;
         let fd = openat(
             &dir_fd,
@@ -1533,16 +1533,20 @@ fn open_calibration_nofollow(path: &Path) -> Result<File, LlmError> {
             Mode::empty(),
         )
         .map_err(|e| LlmError::TransportFailed {
-            detail: format!("open calibration {}: {e}", path.display()),
+            detail: format!("open {label} {}: {e}", path.display()),
         })?;
         Ok(File::from(fd))
     }
     #[cfg(not(unix))]
     {
         File::open(path).map_err(|e| LlmError::TransportFailed {
-            detail: format!("open calibration {}: {e}", path.display()),
+            detail: format!("open {label} {}: {e}", path.display()),
         })
     }
+}
+
+fn open_calibration_nofollow(path: &Path) -> Result<File, LlmError> {
+    open_regular_nofollow_readonly(path, "calibration")
 }
 
 /// Maps standard GGML `LLAMA_FTYPE` IDs to human-readable quantization labels.
@@ -1584,9 +1588,18 @@ pub fn quant_label(file_type: u32) -> &'static str {
 
 /// Parses a GGUF v2/v3 file header safely without loading weights or large tokenizer arrays.
 pub fn parse_gguf_header(path: &Path) -> Result<GgufHeaderSummary, LlmError> {
-    if path.to_string_lossy().chars().any(char::is_control) {
+    if path.as_os_str().is_empty() {
         return Err(LlmError::TransportFailed {
-            detail: "gguf path contains control characters".to_owned(),
+            detail: "gguf path must not be empty".to_owned(),
+        });
+    }
+    if path
+        .to_string_lossy()
+        .chars()
+        .any(|c| c.is_control() || is_bidi_override(c))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "gguf path contains control or BiDi override characters".to_owned(),
         });
     }
     let link_meta = std::fs::symlink_metadata(path).map_err(|e| LlmError::TransportFailed {
@@ -1597,9 +1610,7 @@ pub fn parse_gguf_header(path: &Path) -> Result<GgufHeaderSummary, LlmError> {
             detail: format!("gguf {} must be a regular non-symlink file", path.display()),
         });
     }
-    let file = File::open(path).map_err(|e| LlmError::TransportFailed {
-        detail: format!("open gguf {}: {e}", path.display()),
-    })?;
+    let file = open_regular_nofollow_readonly(path, "gguf")?;
     let file_meta = file.metadata().map_err(|e| LlmError::TransportFailed {
         detail: format!("metadata gguf {}: {e}", path.display()),
     })?;

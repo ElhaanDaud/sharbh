@@ -41,8 +41,9 @@ pub use guard::{
 };
 pub use http::{DEFAULT_HTTP_TIMEOUT_MS, EngineKind, HyperLocalClient};
 pub use ipc::{
-    WorkerEvent, WorkerPipeClient, WorkerRequest, decode_worker_event, decode_worker_request,
-    encode_worker_event, encode_worker_request, validate_worker_infer_caps,
+    MAX_WORKER_MODEL_PATH_BYTES, WorkerEvent, WorkerPipeClient, WorkerRequest, decode_worker_event,
+    decode_worker_request, encode_worker_event, encode_worker_request, validate_worker_infer_caps,
+    validate_worker_model_path,
 };
 pub use pool::{
     DEFAULT_REFRESH_TIMEOUT_MS, MAX_ACCOUNTS_PER_PROVIDER, MAX_CONSECUTIVE_FAULTS, MAX_PROVIDERS,

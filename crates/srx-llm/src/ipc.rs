@@ -74,6 +74,66 @@ struct OkRespBody {
     ok: bool,
 }
 
+/// Maximum UTF-8 byte length permitted for `WorkerRequest::Load::model_path`.
+pub const MAX_WORKER_MODEL_PATH_BYTES: usize = 4_096;
+const MAX_WORKER_ERROR_CODE_BYTES: usize = 128;
+const MAX_WORKER_ERROR_MESSAGE_BYTES: usize = 4_096;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+/// Validates a worker `model_path` against empty, oversized, traversal, control, and BiDi inputs.
+pub fn validate_worker_model_path(model_path: &str) -> Result<(), LlmError> {
+    if model_path.is_empty() {
+        return Err(LlmError::TransportFailed {
+            detail: "worker model_path must not be empty".to_owned(),
+        });
+    }
+    if model_path.len() > MAX_WORKER_MODEL_PATH_BYTES {
+        return Err(LlmError::TransportFailed {
+            detail: format!(
+                "worker model_path length {} exceeds cap {MAX_WORKER_MODEL_PATH_BYTES}",
+                model_path.len()
+            ),
+        });
+    }
+    if model_path
+        .chars()
+        .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "worker model_path contains control or BiDi override characters".to_owned(),
+        });
+    }
+    if std::path::Path::new(model_path)
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "worker model_path must not contain parent directory traversal".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+fn sanitize_error_field(raw: &str, max_bytes: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_bytes));
+    for c in raw.chars() {
+        if c.is_control() || is_bidi_override(c) {
+            continue;
+        }
+        if out.len().saturating_add(c.len_utf8()) > max_bytes {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Enforces `MAX_WORKER_PROMPT_BYTES` (`4 MiB`) and `MAX_GRAMMAR_BYTES` (`4 KiB`).
 pub fn validate_worker_infer_caps(req: &WorkerInferReq) -> Result<(), LlmError> {
     if req.prompt.len() > MAX_WORKER_PROMPT_BYTES {
@@ -123,12 +183,15 @@ pub fn encode_worker_request(
     req: &WorkerRequest,
 ) -> Result<Vec<u8>, LlmError> {
     let (kind, body_bytes) = match req {
-        WorkerRequest::Load { model_path } => (
-            CMD_WORKER_LOAD,
-            serde_json::to_vec(&LoadReqBody {
-                model_path: model_path.clone(),
-            }),
-        ),
+        WorkerRequest::Load { model_path } => {
+            validate_worker_model_path(model_path)?;
+            (
+                CMD_WORKER_LOAD,
+                serde_json::to_vec(&LoadReqBody {
+                    model_path: model_path.clone(),
+                }),
+            )
+        }
         WorkerRequest::Infer { req: infer } => {
             validate_worker_infer_caps(infer)?;
             (CMD_WORKER_INFER, serde_json::to_vec(infer))
@@ -171,6 +234,7 @@ pub fn decode_worker_request(
                 serde_json::from_slice(&env.body_bytes).map_err(|e| LlmError::TransportFailed {
                     detail: format!("decode CMD_WORKER_LOAD: {e}"),
                 })?;
+            validate_worker_model_path(&body.model_path)?;
             WorkerRequest::Load {
                 model_path: body.model_path,
             }
@@ -276,8 +340,8 @@ pub fn decode_worker_event(
             env.kind,
             req_id,
             WorkerEvent::Error {
-                code: payload.code,
-                message: payload.message,
+                code: sanitize_error_field(&payload.code, MAX_WORKER_ERROR_CODE_BYTES),
+                message: sanitize_error_field(&payload.message, MAX_WORKER_ERROR_MESSAGE_BYTES),
             },
         ));
     }

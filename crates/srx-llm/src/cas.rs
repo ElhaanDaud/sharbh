@@ -224,12 +224,39 @@ pub fn estimate_model_mib(file_size_bytes: u64, ctx_tokens: u32) -> u32 {
     u32::try_from(weights_mib.saturating_add(kv_mib)).unwrap_or(u32::MAX)
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+fn validate_cas_path(path: &Path, label: &str) -> Result<(), LlmError> {
+    if path.as_os_str().is_empty() {
+        return Err(LlmError::TransportFailed {
+            detail: format!("{label} must not be empty"),
+        });
+    }
+    if path
+        .to_string_lossy()
+        .chars()
+        .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: format!("{label} contains control or BiDi override characters"),
+        });
+    }
+    Ok(())
+}
+
 /// Imports a `.gguf` file into `<weights_dir>/<sha256_hex>/model.gguf` with a `sidecar.json`.
 pub fn import_model(
     src: &Path,
     weights_dir: &Path,
     quota_gib: u32,
 ) -> Result<ModelImportResponse, LlmError> {
+    validate_cas_path(src, "source model path")?;
+    validate_cas_path(weights_dir, "weights_dir")?;
     let src_meta = std::fs::symlink_metadata(src).map_err(|e| LlmError::TransportFailed {
         detail: format!("stat {}: {e}", src.display()),
     })?;
@@ -450,6 +477,10 @@ pub fn import_model(
 
 /// Fast `<5 ms` symlink + sidecar `(dev, ino, byte_size, mtime_ns)` verification.
 pub fn verify_model(model_path: &Path) -> Result<WeightSidecar, LlmError> {
+    validate_cas_path(model_path, "model_path").map_err(|e| LlmError::WeightDigestMismatch {
+        expected: "valid non-empty model path without control or BiDi characters".to_owned(),
+        actual: e.to_string(),
+    })?;
     let model_meta =
         std::fs::symlink_metadata(model_path).map_err(|e| LlmError::WeightDigestMismatch {
             expected: "readable model.gguf".to_owned(),

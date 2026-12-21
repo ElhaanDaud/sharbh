@@ -23,6 +23,7 @@ const fn is_bidi_override(ch: char) -> bool {
 
 fn validate_uds_path(path: &Path) -> Result<(), LlmError> {
     if path.as_os_str().is_empty()
+        || !path.is_absolute()
         || path
             .to_string_lossy()
             .chars()
@@ -30,7 +31,9 @@ fn validate_uds_path(path: &Path) -> Result<(), LlmError> {
         || path.components().any(|c| matches!(c, Component::ParentDir))
     {
         return Err(LlmError::TransportFailed {
-            detail: "uds_path is empty or contains control, bidi, or parent traversal".to_owned(),
+            detail:
+                "uds_path must be a non-empty absolute path without control, bidi, or parent traversal"
+                    .to_owned(),
         });
     }
     Ok(())
@@ -224,6 +227,11 @@ impl HyperLocalClient {
         receipt_hdr: Option<&str>,
     ) -> Result<hyper::Response<hyper::body::Incoming>, LlmError> {
         reject_control_chars(path, "request path")?;
+        if !path.starts_with('/') || path.chars().any(char::is_whitespace) {
+            return Err(LlmError::TransportFailed {
+                detail: "request path must start with '/' and contain no whitespace".to_owned(),
+            });
+        }
         if let Some(h) = host_override {
             reject_control_chars(h, "upstream_host")?;
             if h.is_empty()
@@ -841,9 +849,12 @@ async fn process_stream_line(
 }
 
 fn reject_control_chars(raw: &str, field: &str) -> Result<(), LlmError> {
-    if raw.chars().any(|c| c == '\0' || c.is_control()) {
+    if raw
+        .chars()
+        .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
         return Err(LlmError::TransportFailed {
-            detail: format!("control character in {field}"),
+            detail: format!("control or BiDi override character in {field}"),
         });
     }
     Ok(())
