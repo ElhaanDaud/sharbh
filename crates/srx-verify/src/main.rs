@@ -3,7 +3,7 @@
 
 //! `srx-verify` disposable worker CLI supporting `--help`, `--version`, and `--self-test`.
 
-use ed25519_dalek::SigningKey;
+use ed25519_dalek::{Signer, SigningKey};
 use srx_lint::SteGlossary;
 use srx_policy::CedarPolicyEngine;
 use srx_proto::{
@@ -14,21 +14,26 @@ use srx_proto::{
 use srx_sys::ConfinedDir;
 use srx_verify::{
     AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample, AdvisoryCache,
-    AdvisoryStore, AiBlameSpan, AssertionBalanceGate, CacheKey, CallGraphEvidence,
-    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, MAX_SARIF_BYTES,
-    MigrationCheck, MiriBoundarySample, MutationReport, NonCargoComponent, NonceReplayStore,
-    RawTurnInput, ReachabilityGap, ReachabilityState, SqliteVerifyCache, SteLintBackend,
-    SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner,
-    VerifierBackend, VerifyError, VerifyReport, VerifyRequest, VerifyScheduler,
-    audit_spdx_expression, audit_symbol_table, check_deferred_ratchet,
-    compute_file_assertion_delta, decode_base64_strict, encode_base64, evaluate_ade_bench,
-    evaluate_adebench_memory, evaluate_ademark, evaluate_assertion_balance, evaluate_diff_scope,
-    evaluate_migration_sql, evaluate_miri_boundary, evaluate_mutation_report,
-    evaluate_new_code_gate, evaluate_sca_reachability, evaluate_suppression_event,
-    export_offline_proof_bundle, generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384,
-    ingest_incident_alert, ingest_sarif_bytes, normalized_code_token_hash, parse_deferred_register,
-    record_replay_tape, replay_tape_offline, scan_secrets_lane0, sign_suppression_event,
-    validate_lean4_proof_source, verify_offline_proof_bundle,
+    AdvisoryStore, AiBlameSpan, AssertionBalanceGate, COMPSIG_MLDSA65_ED25519_LABEL, CacheKey,
+    CallGraphEvidence, DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot,
+    HybridManifestArtifact, HybridReleaseManifest, HybridSignerKey, MAX_SARIF_BYTES,
+    MLDSA65_SIG_BYTES, MLDSA65_VK_BYTES, MigrationCheck, MiriBoundarySample, MlDsa65Verifier,
+    MutationReport, NonCargoComponent, NonceReplayStore, OID_MLDSA65_ED25519_SHA512,
+    PQC_RELEASE_MANIFEST_SCHEMA_V1, PqcConstantTimeSample, RawTurnInput, ReachabilityGap,
+    ReachabilityState, Rp2350BudgetSample, Rp2350Isa, Rp2350PqcRole, SqliteVerifyCache,
+    SteLintBackend, SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot,
+    TrustRootSigner, VerifierBackend, VerifyError, VerifyReport, VerifyRequest, VerifyScheduler,
+    audit_spdx_expression, audit_symbol_table, canonical_manifest_signing_bytes,
+    check_deferred_ratchet, composite_mldsa65_ed25519_prehash, compute_file_assertion_delta,
+    decode_base64_strict, encode_base64, evaluate_ade_bench, evaluate_adebench_memory,
+    evaluate_ademark, evaluate_assertion_balance, evaluate_diff_scope, evaluate_migration_sql,
+    evaluate_miri_boundary, evaluate_mutation_report, evaluate_new_code_gate,
+    evaluate_pqc_constant_time, evaluate_rp2350_pqc_budget, evaluate_sca_reachability,
+    evaluate_suppression_event, export_offline_proof_bundle, generate_cyclonedx_16_sbom_json,
+    hash_confined_tree_sha384, ingest_incident_alert, ingest_sarif_bytes,
+    normalized_code_token_hash, parse_deferred_register, record_replay_tape, replay_tape_offline,
+    scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
+    verify_hybrid_release_manifest, verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
@@ -864,6 +869,150 @@ fn run_miri_self_test() -> Result<(), String> {
     Ok(())
 }
 
+struct SelfTestMlDsa(bool);
+
+impl MlDsa65Verifier for SelfTestMlDsa {
+    fn verify_mldsa65(
+        &self,
+        _vk: &[u8; MLDSA65_VK_BYTES],
+        _msg: &[u8],
+        _ctx: &[u8],
+        _sig: &[u8; MLDSA65_SIG_BYTES],
+    ) -> bool {
+        self.0
+    }
+}
+
+fn run_pqc_self_test() -> Result<(), String> {
+    let sk = SigningKey::from_bytes(&[17u8; 32]);
+    let ed_vk = sk.verifying_key().to_bytes();
+    let trust_root = TrustRoot {
+        version: 1,
+        not_before_ns: 0,
+        expires_ns: 1_000,
+        quorum_m: 1,
+        signers: vec![TrustRootSigner {
+            key_id: "pqc-k1".to_owned(),
+            principal_nfc: "release-bot".to_owned(),
+            public_key_bytes: ed_vk.to_vec(),
+        }],
+        revoked_key_ids: BTreeSet::new(),
+    };
+    let mut manifest = HybridReleaseManifest {
+        schema_version: PQC_RELEASE_MANIFEST_SCHEMA_V1.to_owned(),
+        release_version: "0.0.1".to_owned(),
+        composite_oid: OID_MLDSA65_ED25519_SHA512.to_owned(),
+        composite_label: COMPSIG_MLDSA65_ED25519_LABEL.to_owned(),
+        min_envelope_version: 2,
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        nonce: "pqc-self-test-1".to_owned(),
+        context: "srx-release".to_owned(),
+        key_id: "pqc-k1".to_owned(),
+        artifacts: vec![HybridManifestArtifact {
+            rel_path: "bin/srx".to_owned(),
+            sha256: [5u8; 32],
+            sha384: Sha384Digest([6u8; 48]),
+            size_bytes: 1_024,
+        }],
+        ed25519_sig_b64: String::new(),
+        mldsa65_sig_b64: encode_base64(&[0x42u8; MLDSA65_SIG_BYTES]),
+        slh_dsa: None,
+    };
+    let canonical =
+        canonical_manifest_signing_bytes(&manifest).map_err(|e| format!("pqc canonical: {e}"))?;
+    let m_prime = composite_mldsa65_ed25519_prehash(manifest.context.as_bytes(), &canonical)
+        .map_err(|e| format!("pqc prehash: {e}"))?;
+    manifest.ed25519_sig_b64 = encode_base64(&sk.sign(&m_prime).to_bytes());
+    let signer_key = HybridSignerKey {
+        key_id: "pqc-k1".to_owned(),
+        ed25519_vk: ed_vk,
+        mldsa65_vk: vec![0x24u8; MLDSA65_VK_BYTES],
+    };
+    let mut replay = NonceReplayStore::new(16);
+    verify_hybrid_release_manifest(
+        &manifest,
+        &signer_key,
+        "0.0.1",
+        500,
+        &trust_root,
+        1,
+        false,
+        &SelfTestMlDsa(true),
+        None,
+        &mut replay,
+    )
+    .map_err(|e| format!("pqc valid manifest rejected: {e}"))?;
+
+    let mut downgraded = manifest;
+    downgraded.min_envelope_version = 1;
+    downgraded.nonce = "pqc-self-test-2".to_owned();
+    if !matches!(
+        verify_hybrid_release_manifest(
+            &downgraded,
+            &signer_key,
+            "0.0.1",
+            500,
+            &trust_root,
+            1,
+            false,
+            &SelfTestMlDsa(true),
+            None,
+            &mut replay,
+        ),
+        Err(SupplyChainError::SignatureInvalid(_))
+    ) {
+        return Err("pqc G17.5 downgrade check did not fail closed".to_owned());
+    }
+
+    let oid = Oid {
+        algo: RepoHashAlgo::Sha256,
+        bytes: [10u8; 32],
+    };
+    let ct = evaluate_pqc_constant_time(&PqcConstantTimeSample {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 10,
+        target_arch: "aarch64".to_owned(),
+        ctgrind_secret_branches: 0,
+        binsec_secret_branches: 0,
+        dudect_traces: 1_000_000,
+        dudect_abs_t_milli: 1_200,
+        dwt_cyccnt_parity_ok: true,
+        recorded_ns: 1,
+    })
+    .map_err(|e| format!("pqc g17.2: {e}"))?;
+    if ct.disposition != Disposition::ShipEligible {
+        return Err("pqc g17.2 clean sample did not pass".to_owned());
+    }
+
+    let waiver = evaluate_rp2350_pqc_budget(&Rp2350BudgetSample {
+        change_id: ChangeId([2u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 10,
+        isa: Rp2350Isa::Hazard3Rv32imac,
+        role: Rp2350PqcRole::FullSigner,
+        crypto_arena_sram_bytes: 16 * 1024,
+        flash_bytes: 48 * 1024,
+        slh_dsa_sign_symbol_count: 0,
+        trng_fault_fail_closed: true,
+        soak_secs: 3_600,
+        isolation_locks_active: true,
+        rv32imac_ct_kernel_verified: false,
+        latency_ms: 20,
+        energy_mj: 5,
+        recorded_ns: 2,
+    })
+    .map_err(|e| format!("pqc g17.4: {e}"))?;
+    if waiver.disposition != Disposition::Block {
+        return Err("pqc g17.4 RV32IMAC waiver did not block".to_owned());
+    }
+    Ok(())
+}
+
 fn run_self_test() -> Result<String, String> {
     let backend = SteLintBackend::new(SteGlossary::default());
     let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
@@ -906,8 +1055,9 @@ fn run_self_test() -> Result<String, String> {
     run_lanes_self_test()?;
     run_benchmarks_self_test()?;
     run_miri_self_test()?;
+    run_pqc_self_test()?;
     Ok(
-        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass"
+        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass pqc_manifest=pass"
             .to_owned(),
     )
 }

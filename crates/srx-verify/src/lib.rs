@@ -10,6 +10,7 @@ pub mod engine;
 pub mod gates;
 pub mod lanes;
 pub mod lattice;
+pub mod pqc;
 pub mod quality;
 pub mod replay;
 pub mod sarif;
@@ -54,6 +55,17 @@ pub use lanes::{
 };
 pub use lattice::{
     compute_disposition, enforce_bucket_cap, is_transient_unknown, verify_override_allowed,
+};
+pub use pqc::{
+    COMPSIG_MLDSA65_ED25519_LABEL, DetachedSlhDsaSig, ED25519_SIG_BYTES, ED25519_VK_BYTES,
+    G17_2_DUDECT_MAX_ABS_T_MILLI, G17_2_DUDECT_MIN_TRACES, G17_4_RP2350_MAX_FLASH_BYTES,
+    G17_4_RP2350_MAX_SRAM_BYTES, G17_4_RP2350_MIN_SOAK_SECS, HybridManifestArtifact,
+    HybridReleaseManifest, HybridSignerKey, MAX_MANIFEST_ARTIFACTS, MLDSA65_SIG_BYTES,
+    MLDSA65_VK_BYTES, MlDsa65Verifier, OID_MLDSA65_ED25519_SHA512, PQC_MIN_ENVELOPE_VERSION,
+    PQC_RELEASE_MANIFEST_SCHEMA_V1, PqcConstantTimeSample, Rp2350BudgetSample, Rp2350Isa,
+    Rp2350PqcRole, SLH_DSA_MIN_SIG_BYTES, SlhDsaVerifier, canonical_manifest_signing_bytes,
+    composite_mldsa65_ed25519_prehash, evaluate_pqc_constant_time, evaluate_rp2350_pqc_budget,
+    verify_hybrid_release_manifest,
 };
 pub use quality::{
     AiBlameSpan, HunkSnapshot, InlineSuppressionHit, MAX_SECRET_SCAN_BYTES, NewCodeGateVerdict,
