@@ -18,9 +18,15 @@ class RoadmapScreen extends StatefulWidget {
   const RoadmapScreen({
     super.key,
     required this.client,
+    this.livePlanItems = const [],
+    this.livePlanMermaid = '',
+    this.liveSwarmEvents = const [],
   });
 
   final GatewayClient client;
+  final List<PlanListItem> livePlanItems;
+  final String livePlanMermaid;
+  final List<SwarmPushEvent> liveSwarmEvents;
 
   @override
   State<RoadmapScreen> createState() => _RoadmapScreenState();
@@ -36,8 +42,30 @@ class _RoadmapScreenState extends State<RoadmapScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.client.token.isNotEmpty) {
+    if (widget.livePlanMermaid.trim().isNotEmpty) {
+      _graph = PlanGraphResp(mermaid: widget.livePlanMermaid, markdown: '').parseDag();
+    }
+    if (widget.livePlanItems.isNotEmpty) {
+      _items = widget.livePlanItems;
+    }
+    if (_graph == null && widget.client.token.isNotEmpty) {
       _loadGraph();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RoadmapScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final mermaidChanged = widget.livePlanMermaid != oldWidget.livePlanMermaid;
+    final itemsChanged = widget.livePlanItems != oldWidget.livePlanItems;
+    if (mermaidChanged || itemsChanged) {
+      setState(() {
+        if (widget.livePlanMermaid.trim().isNotEmpty) {
+          _graph = PlanGraphResp(mermaid: widget.livePlanMermaid, markdown: '').parseDag();
+        }
+        _items = widget.livePlanItems;
+        _error = null;
+      });
     }
   }
 
@@ -397,6 +425,34 @@ class _RoadmapScreenState extends State<RoadmapScreen> {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Live Plan & Swarm Events',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  if (widget.liveSwarmEvents.isEmpty)
+                    const Text('No live events yet. Plan edits and swarm waves appear here.')
+                  else
+                    Card(
+                      child: Column(
+                        children: [
+                          for (final ev in widget.liveSwarmEvents.reversed.take(6))
+                            ListTile(
+                              dense: true,
+                              leading: Icon(
+                                ev.isPlanEvent ? Icons.account_tree_outlined : Icons.bolt,
+                                size: 18,
+                                color: ev.isPlanEvent
+                                    ? Theme.of(context).colorScheme.primary
+                                    : Theme.of(context).colorScheme.secondary,
+                              ),
+                              title: Text('#${ev.seq} [${ev.kind}] ${ev.taskKey} (${ev.status})'),
+                              subtitle: ev.summary.isNotEmpty ? Text(ev.summary) : null,
+                            ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   ExpansionTile(
                     title: const Text('Sanitized Mermaid Source'),

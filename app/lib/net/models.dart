@@ -566,21 +566,74 @@ class PlanMutationResp {
       );
 }
 
+class SwarmPushEvent {
+  const SwarmPushEvent({
+    required this.seq,
+    required this.kind,
+    required this.taskKey,
+    this.waveIndex = 0,
+    this.generation = 0,
+    this.attempt = 0,
+    required this.status,
+    this.exitCode,
+    this.summary = '',
+    this.timestampNs = 0,
+  });
+
+  final int seq;
+  final String kind;
+  final String taskKey;
+  final int waveIndex;
+  final int generation;
+  final int attempt;
+  final String status;
+  final int? exitCode;
+  final String summary;
+  final int timestampNs;
+
+  bool get isPlanEvent => kind.startsWith('plan_');
+
+  factory SwarmPushEvent.fromJson(Map<String, dynamic> json) => SwarmPushEvent(
+        seq: (json['seq'] as num?)?.toInt() ?? 0,
+        kind: json['kind'] as String? ?? '',
+        taskKey: json['task_key'] as String? ?? '',
+        waveIndex: (json['wave_index'] as num?)?.toInt() ?? 0,
+        generation: (json['generation'] as num?)?.toInt() ?? 0,
+        attempt: (json['attempt'] as num?)?.toInt() ?? 0,
+        status: json['status'] as String? ?? '',
+        exitCode: (json['exit_code'] as num?)?.toInt(),
+        summary: json['summary'] as String? ?? '',
+        timestampNs: (json['timestamp_ns'] as num?)?.toInt() ?? 0,
+      );
+}
+
 class GatewaySnapshot {
   const GatewaySnapshot({
     this.worktrees = const [],
     this.runs = const [],
     this.sessions = const [],
     this.approvals = const [],
+    this.planItems = const [],
+    this.planMermaid = '',
+    this.swarmEvents = const [],
   });
 
   final List<WorktreeRecord> worktrees;
   final List<RunRecord> runs;
   final List<LiveSessionInfo> sessions;
   final List<PendingApprovalRecord> approvals;
+  final List<PlanListItem> planItems;
+  final String planMermaid;
+  final List<SwarmPushEvent> swarmEvents;
 
   int get pendingApprovalCount =>
       approvals.where((a) => a.status == 'pending').length;
+
+  /// Parses the live SSE Mermaid flowchart into a layered DAG, or returns null when empty.
+  PlanDagGraph? parsePlanDag() {
+    if (planMermaid.trim().isEmpty) return null;
+    return PlanGraphResp(mermaid: planMermaid, markdown: '').parseDag();
+  }
 
   factory GatewaySnapshot.fromJson(Map<String, dynamic> json) => GatewaySnapshot(
         worktrees: (json['worktrees'] as List<dynamic>? ?? const [])
@@ -598,6 +651,15 @@ class GatewaySnapshot {
         approvals: (json['approvals'] as List<dynamic>? ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(PendingApprovalRecord.fromJson)
+            .toList(),
+        planItems: (json['plan_items'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(PlanListItem.fromJson)
+            .toList(),
+        planMermaid: json['plan_mermaid'] as String? ?? '',
+        swarmEvents: (json['swarm_events'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(SwarmPushEvent.fromJson)
             .toList(),
       );
 }

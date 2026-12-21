@@ -51,6 +51,9 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
   List<PendingApprovalRecord> _approvals = const [];
   List<GateRecord> _gates = const [];
   List<PairedDeviceRecord> _pairs = const [];
+  List<PlanListItem> _planItems = const [];
+  String _planMermaid = '';
+  List<SwarmPushEvent> _swarmEvents = const [];
 
   @override
   void initState() {
@@ -98,6 +101,9 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
           _runs = snap.runs;
           _sessions = snap.sessions;
           _approvals = snap.approvals;
+          _planItems = snap.planItems;
+          _planMermaid = snap.planMermaid;
+          _swarmEvents = snap.swarmEvents;
         });
       },
       onError: (_) {
@@ -122,6 +128,20 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
       final approvals = await _client.listApprovals();
       final pairs = await _client.listPairs();
       final gates = runs.isNotEmpty ? await _client.listGates(runs.first.id) : <GateRecord>[];
+      String planMermaid = _planMermaid;
+      List<PlanListItem> planItems = _planItems;
+      try {
+        final graph = await _client.planGraph();
+        planMermaid = graph.mermaid;
+      } catch (_) {
+        // Keep previous roadmap when older gateways lack /api/v1/plan/graph.
+      }
+      try {
+        final listResp = await _client.listPlanItems();
+        planItems = listResp.items;
+      } catch (_) {
+        // Keep previous plan items when older gateways lack /api/v1/plan/items.
+      }
       if (!mounted) return;
       setState(() {
         _worktrees = worktrees;
@@ -130,6 +150,8 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
         _approvals = approvals;
         _pairs = pairs;
         _gates = gates;
+        _planMermaid = planMermaid;
+        _planItems = planItems;
       });
     } catch (_) {
       if (mounted) {
@@ -145,6 +167,7 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
         client: _client,
         worktrees: _worktrees,
         runs: _runs,
+        swarmEvents: _swarmEvents,
         onRefresh: _refresh,
         onInspectDiff: (id) {
           setState(() {
@@ -165,6 +188,9 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
       ),
       RoadmapScreen(
         client: _client,
+        livePlanItems: _planItems,
+        livePlanMermaid: _planMermaid,
+        liveSwarmEvents: _swarmEvents,
       ),
       ApprovalsScreen(
         client: _client,

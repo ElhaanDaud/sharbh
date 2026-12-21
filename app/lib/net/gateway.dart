@@ -426,6 +426,28 @@ class GatewayClient {
     return null;
   }
 
+  /// Parses one raw SSE block into a [SwarmPushEvent] when `event: swarm`.
+  static SwarmPushEvent? parseSseSwarmEventBlock(String block) {
+    String? eventName;
+    final dataLines = <String>[];
+    for (final rawLine in block.split('\n')) {
+      final line = rawLine.trimRight();
+      if (line.startsWith('event:')) {
+        eventName = line.substring(6).trim();
+      } else if (line.startsWith('data:')) {
+        dataLines.add(line.substring(5).trim());
+      }
+    }
+    if (eventName != 'swarm' || dataLines.isEmpty) {
+      return null;
+    }
+    final decoded = jsonDecode(dataLines.join('\n'));
+    if (decoded is Map<String, dynamic>) {
+      return SwarmPushEvent.fromJson(decoded);
+    }
+    return null;
+  }
+
   /// Streams live daemon snapshots from `/api/v1/events/sse`.
   Stream<GatewaySnapshot> connectSse() async* {
     final request = http.Request(

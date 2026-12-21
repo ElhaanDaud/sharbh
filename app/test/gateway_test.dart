@@ -363,4 +363,100 @@ void main() {
     expect(removed.item.dependsOn, isEmpty);
     expect(recorded['POST /api/v1/plan/mutate:set_status']?['status'], 'in_progress');
   });
+
+  test('GatewaySnapshot and SSE parser decode live plan items, mermaid DAG, and swarm events', () {
+    final payload = {
+      'worktrees': [],
+      'runs': [],
+      'sessions': [],
+      'approvals': [],
+      'plan_items': [
+        {
+          'key': 't-alpha',
+          'kind': 'task',
+          'title': 'Alpha',
+          'status': 'done',
+          'priority': 'p0',
+          'depends_on': [],
+          'labels': [],
+          'content_blake3_hex': 'a' * 64,
+        },
+        {
+          'key': 't-beta',
+          'kind': 'task',
+          'title': 'Beta',
+          'status': 'in_progress',
+          'priority': 'p1',
+          'depends_on': ['t-alpha'],
+          'labels': [],
+          'content_blake3_hex': 'b' * 64,
+        },
+      ],
+      'plan_mermaid':
+          'flowchart TD\n  n_t_alpha["[DONE] Alpha"]\n  n_t_beta["[IN_PROGRESS] Beta"]\n  n_t_alpha --> n_t_beta\n',
+      'swarm_events': [
+        {
+          'seq': 1,
+          'run_id': List.filled(16, 0),
+          'kind': 'plan_status_changed',
+          'task_key': 't-beta',
+          'wave_index': 0,
+          'generation': 0,
+          'attempt': 0,
+          'status': 'in_progress',
+          'summary': 'Set t-beta status to in_progress',
+          'timestamp_ns': 10,
+        },
+      ],
+    };
+    final snap = GatewaySnapshot.fromJson(payload);
+    expect(snap.planItems.length, 2);
+    expect(snap.swarmEvents.single.isPlanEvent, isTrue);
+    final dag = snap.parsePlanDag();
+    expect(dag, isNotNull);
+    expect(dag!.nodes.length, 2);
+    expect(dag.edges.length, 1);
+
+    final sseSnap = GatewayClient.parseSseSnapshotBlock(
+      'event: snapshot\ndata: ${jsonEncode(payload)}',
+    );
+    expect(sseSnap, isNotNull);
+    expect(sseSnap!.planItems.length, 2);
+    expect(sseSnap.swarmEvents.single.kind, 'plan_status_changed');
+
+    expect(
+      GatewayClient.parseSseSwarmEventBlock(
+        'event: snapshot\ndata: ${jsonEncode(payload)}',
+      ),
+      isNull,
+    );
+    expect(
+      GatewayClient.parseSseSwarmEventBlock('event: heartbeat\ndata: {}'),
+      isNull,
+    );
+    final planEv = GatewayClient.parseSseSwarmEventBlock(
+      'event: swarm\ndata: ${jsonEncode({
+        'seq': 2,
+        'kind': 'plan_status_changed',
+        'task_key': 't-beta',
+        'status': 'done',
+        'summary': 'Completed',
+      })}',
+    );
+    expect(planEv, isNotNull);
+    expect(planEv!.seq, 2);
+    expect(planEv.isPlanEvent, isTrue);
+    expect(planEv.status, 'done');
+
+    final workEv = GatewayClient.parseSseSwarmEventBlock(
+      'event: swarm\ndata: ${jsonEncode({
+        'seq': 3,
+        'kind': 'work_task_done',
+        'task_key': 't-work',
+        'status': 'passed',
+      })}',
+    );
+    expect(workEv, isNotNull);
+    expect(workEv!.isPlanEvent, isFalse);
+  });
 }

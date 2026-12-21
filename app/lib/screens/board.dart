@@ -10,6 +10,7 @@ class BoardScreen extends StatelessWidget {
     required this.client,
     required this.worktrees,
     required this.runs,
+    this.swarmEvents = const [],
     required this.onRefresh,
     this.onInspectDiff,
   });
@@ -17,6 +18,7 @@ class BoardScreen extends StatelessWidget {
   final GatewayClient client;
   final List<WorktreeRecord> worktrees;
   final List<RunRecord> runs;
+  final List<SwarmPushEvent> swarmEvents;
   final Future<void> Function() onRefresh;
   final void Function(String worktreeId)? onInspectDiff;
 
@@ -118,6 +120,28 @@ class BoardScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
+          if (swarmEvents.isNotEmpty) ...[
+            Text('Live Events (${swarmEvents.length})',
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: swarmEvents.reversed
+                  .take(4)
+                  .map(
+                    (ev) => Chip(
+                      avatar: Icon(
+                        ev.isPlanEvent ? Icons.account_tree_outlined : Icons.bolt,
+                        size: 16,
+                      ),
+                      label: Text('[${ev.kind}] ${ev.taskKey} (${ev.status})'),
+                    ),
+                  )
+                  .toList(),
+            ),
+            const SizedBox(height: 16),
+          ],
           if (runs.isNotEmpty) ...[
             Text('Runs (${runs.length})',
                 style: Theme.of(context).textTheme.titleMedium),
