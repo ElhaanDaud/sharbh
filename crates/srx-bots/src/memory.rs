@@ -20,6 +20,12 @@ use uuid::Uuid;
 pub const MAX_SOUL_BYTES: usize = 64 * 1024;
 /// Maximum `MEMORY.md` file size (`256 KiB`).
 pub const MAX_MEMORY_BYTES: usize = 256 * 1024;
+/// Maximum files indexed in one read-only `Look Around` request.
+pub const MAX_LOOK_AROUND_FILES: usize = 64;
+/// Maximum input entries accepted by one zero-tool `Memory Upkeep` run.
+pub const MAX_UPKEEP_INPUT_ENTRIES: usize = 2_048;
+/// Maximum byte length allowed for one `Memory Upkeep` entry (`16 KiB`).
+pub const MAX_UPKEEP_ENTRY_BYTES: usize = 16 * 1024;
 /// Default token ceiling for nightly zero-tool `Memory Upkeep`.
 pub const DEFAULT_UPKEEP_MAX_TOKENS: usize = 2048;
 /// Hard token ceiling for zero-tool `Memory Upkeep`.
@@ -132,6 +138,12 @@ pub fn run_look_around(
     now_ns: i64,
 ) -> Result<LookAroundReport, BotError> {
     validate_ident("bot_id", &req.bot_id, 128)?;
+    if req.files.len() > MAX_LOOK_AROUND_FILES {
+        return Err(BotError::InvalidInput(format!(
+            "Look Around file count {} exceeds {MAX_LOOK_AROUND_FILES}",
+            req.files.len()
+        )));
+    }
     for tool in &req.requested_tools {
         let lower = tool.trim().to_ascii_lowercase();
         if !READ_ONLY_LOOK_AROUND_TOOLS.contains(&lower.as_str()) {
@@ -185,12 +197,15 @@ pub fn run_look_around(
         let decision = policy
             .evaluate(&policy_req, now_ns)
             .map_err(|e| BotError::PolicyDenied(e.to_string()))?;
-        if matches!(decision.verdict, PolicyVerdict::Forbid { .. }) {
-            return Err(BotError::PolicyDenied(
-                decision
-                    .deny_reason
-                    .unwrap_or_else(|| "Cedar forbade Look Around read".to_owned()),
-            ));
+        if !matches!(decision.verdict, PolicyVerdict::Permit) {
+            return Err(BotError::PolicyDenied(decision.deny_reason.unwrap_or_else(
+                || {
+                    format!(
+                        "Cedar verdict {:?} denied Look Around read",
+                        decision.verdict
+                    )
+                },
+            )));
         }
 
         store
@@ -216,6 +231,7 @@ pub fn run_look_around(
 
 /// One candidate memory line considered during zero-tool `Memory Upkeep`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MemoryEntry {
     pub text: String,
     pub trust_rank: TrustRank,
@@ -224,6 +240,7 @@ pub struct MemoryEntry {
 
 /// Configuration for nightly zero-tool `Memory Upkeep` (`FF-100`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MemoryUpkeepConfig {
     pub max_tokens: usize,
     pub max_entries: usize,
@@ -244,6 +261,7 @@ impl Default for MemoryUpkeepConfig {
 
 /// Deterministic output produced by [`run_memory_upkeep`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MemoryUpkeepResult {
     pub kept_entries: Vec<MemoryEntry>,
     pub dropped_entries: usize,
@@ -269,16 +287,28 @@ pub fn run_memory_upkeep(
             "max_tokens must be within 1..={HARD_UPKEEP_MAX_TOKENS}"
         )));
     }
-    if cfg.max_entries == 0 {
-        return Err(BotError::InvalidInput(
-            "max_entries must be >= 1".to_owned(),
-        ));
+    if cfg.max_entries == 0 || cfg.max_entries > MAX_UPKEEP_INPUT_ENTRIES {
+        return Err(BotError::InvalidInput(format!(
+            "max_entries must be within 1..={MAX_UPKEEP_INPUT_ENTRIES}"
+        )));
+    }
+    if entries.len() > MAX_UPKEEP_INPUT_ENTRIES {
+        return Err(BotError::InvalidInput(format!(
+            "input entry count {} exceeds {MAX_UPKEEP_INPUT_ENTRIES}",
+            entries.len()
+        )));
     }
 
     let mut dedup: BTreeMap<String, MemoryEntry> = BTreeMap::new();
     let mut secrets_scrubbed = 0u32;
 
     for raw in entries {
+        if raw.text.len() > MAX_UPKEEP_ENTRY_BYTES {
+            return Err(BotError::PayloadTooLarge {
+                actual_bytes: raw.text.len(),
+                max_bytes: MAX_UPKEEP_ENTRY_BYTES,
+            });
+        }
         let flattened = sanitize_memory_line(raw.text.trim());
         let (clean, scrubbed) = scrub_bot_secrets(flattened.trim(), matcher);
         secrets_scrubbed = secrets_scrubbed.saturating_add(scrubbed);

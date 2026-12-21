@@ -4,7 +4,7 @@ use crate::{BotError, hex_decode, hex_encode, validate_ident};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use srx_proto::TrustRank;
-use std::collections::{HashSet, VecDeque};
+use std::collections::BTreeMap;
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
@@ -18,10 +18,24 @@ pub const DEFAULT_MAX_FUTURE_SKEW_SECS: i64 = 60;
 pub const DEFAULT_MAX_BODY_BYTES: usize = 256 * 1024;
 /// Default maximum nonces held in the replay cache.
 pub const DEFAULT_MAX_SEEN_NONCES: usize = 4096;
+/// Hard ceiling for webhook request body size (`4 MiB`).
+pub const MAX_WEBHOOK_BODY_BYTES: usize = 4 * 1024 * 1024;
+/// Hard ceiling for nonces held in the replay cache.
+pub const MAX_WEBHOOK_SEEN_NONCES: usize = 65_536;
 /// Hard ceiling for past replay window in seconds (`24 hours`).
 pub const MAX_REPLAY_WINDOW_SECS: i64 = 86_400;
 /// Hard ceiling for future clock skew tolerance in seconds (`1 hour`).
 pub const MAX_FUTURE_SKEW_SECS: i64 = 3_600;
+
+fn validate_nonce(nonce: &str) -> Result<(), BotError> {
+    validate_ident("nonce", nonce, 128)?;
+    if nonce.contains('.') || nonce.chars().any(char::is_whitespace) {
+        return Err(BotError::InvalidInput(
+            "webhook nonce must not contain '.' or whitespace".to_owned(),
+        ));
+    }
+    Ok(())
+}
 
 /// Configuration for [`WebhookVerifier`]. Secret bytes are zeroized on drop and redacted in `Debug`.
 #[derive(Clone)]
@@ -80,16 +94,14 @@ pub struct VerifiedWebhook {
 #[derive(Debug)]
 pub struct WebhookVerifier {
     cfg: WebhookConfig,
-    seen_order: VecDeque<String>,
-    seen_set: HashSet<String>,
+    seen: BTreeMap<String, i64>,
 }
 
 impl WebhookVerifier {
     pub fn new(cfg: WebhookConfig) -> Self {
         Self {
             cfg,
-            seen_order: VecDeque::new(),
-            seen_set: HashSet::new(),
+            seen: BTreeMap::new(),
         }
     }
 
@@ -119,7 +131,7 @@ impl WebhookVerifier {
         nonce: &str,
         body: &[u8],
     ) -> Result<String, BotError> {
-        validate_ident("nonce", nonce, 128)?;
+        validate_nonce(nonce)?;
         let mac = self.compute_mac(timestamp_secs, nonce, body)?;
         Ok(hex_encode(&mac))
     }
@@ -133,7 +145,7 @@ impl WebhookVerifier {
         body: &[u8],
         now_secs: i64,
     ) -> Result<VerifiedWebhook, BotError> {
-        validate_ident("nonce", nonce, 128)?;
+        validate_nonce(nonce)?;
         if self.cfg.replay_window_secs < 0 || self.cfg.replay_window_secs > MAX_REPLAY_WINDOW_SECS {
             return Err(BotError::InvalidInput(format!(
                 "replay_window_secs must be within 0..={MAX_REPLAY_WINDOW_SECS}"
@@ -145,10 +157,15 @@ impl WebhookVerifier {
                 "max_future_skew_secs must be within 0..={MAX_FUTURE_SKEW_SECS}"
             )));
         }
-        if self.cfg.max_seen_nonces == 0 {
-            return Err(BotError::InvalidInput(
-                "max_seen_nonces must be >= 1".to_owned(),
-            ));
+        if self.cfg.max_body_bytes == 0 || self.cfg.max_body_bytes > MAX_WEBHOOK_BODY_BYTES {
+            return Err(BotError::InvalidInput(format!(
+                "max_body_bytes must be within 1..={MAX_WEBHOOK_BODY_BYTES}"
+            )));
+        }
+        if self.cfg.max_seen_nonces == 0 || self.cfg.max_seen_nonces > MAX_WEBHOOK_SEEN_NONCES {
+            return Err(BotError::InvalidInput(format!(
+                "max_seen_nonces must be within 1..={MAX_WEBHOOK_SEEN_NONCES}"
+            )));
         }
         if signature_hex.trim().len() != 64 {
             return Err(BotError::SignatureInvalid(
@@ -174,7 +191,7 @@ impl WebhookVerifier {
                 -age
             )));
         }
-        if self.seen_set.contains(nonce) {
+        if self.seen.contains_key(nonce) {
             return Err(BotError::WebhookReplayed(nonce.to_owned()));
         }
 
@@ -186,15 +203,16 @@ impl WebhookVerifier {
             ));
         }
 
-        if self.cfg.max_seen_nonces > 0 {
-            if self.seen_order.len() >= self.cfg.max_seen_nonces
-                && let Some(evicted) = self.seen_order.pop_front()
-            {
-                self.seen_set.remove(&evicted);
-            }
-            self.seen_set.insert(nonce.to_owned());
-            self.seen_order.push_back(nonce.to_owned());
+        self.seen.retain(|_, exp| *exp >= now_secs);
+        if self.seen.len() >= self.cfg.max_seen_nonces {
+            return Err(BotError::RateLimited(
+                "webhook replay cache full of unexpired nonces".to_owned(),
+            ));
         }
+        let expires_secs = timestamp_secs
+            .saturating_add(self.cfg.replay_window_secs)
+            .max(now_secs);
+        self.seen.insert(nonce.to_owned(), expires_secs);
 
         Ok(VerifiedWebhook {
             timestamp_secs,

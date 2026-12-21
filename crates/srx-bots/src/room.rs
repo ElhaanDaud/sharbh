@@ -1,7 +1,7 @@
 //! Ed25519-signed `@mention` group rooms and monotonic taint propagation (`FF-099`).
 
 use crate::{BotError, hex_decode, hex_encode, validate_ident};
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use srx_proto::TrustRank;
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
@@ -15,10 +15,13 @@ pub const MAX_ROOM_SEEN_IDS: usize = 1024;
 pub const MAX_ROOM_MESSAGES: usize = 512;
 /// Maximum UTF-8 bytes allowed in one room message body.
 pub const MAX_ROOM_BODY_BYTES: usize = 8 * 1024;
+/// Maximum extracted `@mention` entries retained per room message.
+pub const MAX_ROOM_MENTIONS: usize = 64;
 const ROOM_SIGN_DOMAIN: &[u8] = b"SRX-BOT-ROOM-V1\0";
 
 /// Authenticated identity for a bot participating in cross-host rooms.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BotIdentity {
     pub bot_id: String,
     pub host_id: String,
@@ -29,6 +32,11 @@ impl BotIdentity {
     pub fn validate(&self) -> Result<(), BotError> {
         validate_ident("bot_id", &self.bot_id, 128)?;
         validate_ident("host_id", &self.host_id, 128)?;
+        if self.verifying_key == [0u8; 32] {
+            return Err(BotError::SignatureInvalid(
+                "verifying key must not be all-zero".to_owned(),
+            ));
+        }
         Ok(())
     }
 }
@@ -75,7 +83,7 @@ pub fn extract_mentions(body: &str) -> Vec<String> {
             idx += 1;
         }
     }
-    seen.into_iter().collect()
+    seen.into_iter().take(MAX_ROOM_MENTIONS).collect()
 }
 
 /// Computes the monotonic minimum `TrustRank`. Metadata may lower trust, never raise it.
@@ -118,6 +126,11 @@ pub fn sign_room_message(
     source_rank: TrustRank,
     timestamp_ns: i64,
 ) -> Result<SignedRoomMessage, BotError> {
+    if message_id.is_nil() {
+        return Err(BotError::InvalidInput(
+            "message_id must not be nil".to_owned(),
+        ));
+    }
     validate_ident("room_id", room_id, 128)?;
     validate_ident("sender_bot_id", sender_bot_id, 128)?;
     validate_ident("sender_host_id", sender_host_id, 128)?;
@@ -151,6 +164,11 @@ pub fn verify_room_message(
     max_skew_ns: i64,
 ) -> Result<(), BotError> {
     identity.validate()?;
+    if msg.message_id.is_nil() {
+        return Err(BotError::InvalidInput(
+            "message_id must not be nil".to_owned(),
+        ));
+    }
     validate_ident("room_id", &msg.room_id, 128)?;
     if msg.sender_bot_id != identity.bot_id || msg.sender_host_id != identity.host_id {
         return Err(BotError::SignatureInvalid(
@@ -163,13 +181,21 @@ pub fn verify_room_message(
             max_bytes: MAX_ROOM_BODY_BYTES,
         });
     }
-    if max_skew_ns >= 0 {
-        let delta = now_ns.saturating_sub(msg.timestamp_ns).saturating_abs();
-        if delta > max_skew_ns {
-            return Err(BotError::WebhookExpired(format!(
-                "room message skew {delta} ns exceeds {max_skew_ns} ns"
-            )));
-        }
+    if msg.mentions != extract_mentions(&msg.body) {
+        return Err(BotError::SignatureInvalid(
+            "message mentions do not match body".to_owned(),
+        ));
+    }
+    if max_skew_ns < 0 {
+        return Err(BotError::InvalidInput(
+            "max_skew_ns must be >= 0".to_owned(),
+        ));
+    }
+    let delta = now_ns.saturating_sub(msg.timestamp_ns).saturating_abs();
+    if delta > max_skew_ns {
+        return Err(BotError::WebhookExpired(format!(
+            "room message skew {delta} ns exceeds {max_skew_ns} ns"
+        )));
     }
     let vk = VerifyingKey::from_bytes(&identity.verifying_key)
         .map_err(|_| BotError::SignatureInvalid("invalid Ed25519 verifying key".to_owned()))?;
@@ -178,7 +204,7 @@ pub fn verify_room_message(
         .try_into()
         .map_err(|_| BotError::SignatureInvalid("signature must be 64 bytes".to_owned()))?;
     let sig = Signature::from_bytes(&sig_arr);
-    vk.verify(&canonical_room_bytes(msg), &sig)
+    vk.verify_strict(&canonical_room_bytes(msg), &sig)
         .map_err(|_| BotError::SignatureInvalid("Ed25519 signature mismatch".to_owned()))
 }
 

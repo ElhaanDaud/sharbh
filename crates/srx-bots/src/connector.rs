@@ -10,7 +10,10 @@ use srx_proto::{EgressTier, TrustRank};
 use srx_store::{KernelStore, LocalAutomationRecord};
 use std::collections::BTreeMap;
 use std::net::IpAddr;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
+
+/// Maximum distinct automation rate-limit buckets tracked in memory.
+pub const MAX_AUTOMATION_BUCKETS: usize = 1_024;
 
 /// Supported local-direct connectors whose tokens stay inside `srx-proxy --broker` (`FF-102`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +49,11 @@ impl BrokerTokenRef {
     /// Enforces `srx-proxy --broker` indirection and refuses literal secrets or local hosts.
     pub fn validate(&self, matcher: &LinearSecretMatcher) -> Result<(), BotError> {
         if self.broker_socket.as_os_str().is_empty()
+            || !self.broker_socket.is_absolute()
+            || self
+                .broker_socket
+                .components()
+                .any(|c| matches!(c, Component::ParentDir))
             || self
                 .broker_socket
                 .to_string_lossy()
@@ -53,7 +61,8 @@ impl BrokerTokenRef {
                 .any(char::is_control)
         {
             return Err(BotError::BrokerViolation(
-                "broker_socket must be non-empty without control chars".to_owned(),
+                "broker_socket must be absolute without parent traversal or control chars"
+                    .to_owned(),
             ));
         }
         validate_ident("keychain_ref", &self.keychain_ref, 256)?;
@@ -71,15 +80,17 @@ impl BrokerTokenRef {
             ));
         }
 
-        let host = self.allowed_host.trim().to_ascii_lowercase();
-        if host.is_empty()
-            || host.contains('*')
-            || host.contains('/')
-            || host.contains('@')
-            || host.chars().any(|c| c.is_whitespace() || c.is_control())
-        {
+        let host_trimmed = self.allowed_host.trim().to_ascii_lowercase();
+        let host = host_trimmed.trim_end_matches('.');
+        let invalid_label = host.split('.').any(|lbl| {
+            lbl.is_empty() || lbl.len() > 63 || lbl.starts_with('-') || lbl.ends_with('-')
+        });
+        let valid_chars = host
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'.'));
+        if host.is_empty() || host.len() > 253 || invalid_label || !valid_chars {
             return Err(BotError::BrokerViolation(
-                "allowed_host must be an exact DNS hostname without wildcards".to_owned(),
+                "allowed_host must be an exact DNS hostname without wildcards or ports".to_owned(),
             ));
         }
         if host == "localhost" || host.ends_with(".localhost") || host.parse::<IpAddr>().is_ok() {
@@ -101,6 +112,7 @@ pub enum IMessageTransport {
 
 /// Opt-in iMessage `Interop` configuration. Disabled by default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct IMessageInteropConfig {
     pub opt_in_enabled: bool,
     pub transport: IMessageTransport,
@@ -128,7 +140,10 @@ pub fn validate_imessage_access(
     }
     if let Some(p) = path {
         let lower = p.to_string_lossy().to_ascii_lowercase();
-        if lower.contains("chat.db") || lower.contains("library/messages") {
+        if lower.contains("chat.db")
+            || lower.contains("library/messages")
+            || lower.contains("library\\messages")
+        {
             return Err(BotError::ForbiddenChatDb(format!(
                 "direct Messages DB access refused for '{}'",
                 p.display()
@@ -183,12 +198,18 @@ impl AutomationTriggerGate {
         source_kind: &str,
         now_ns: i64,
     ) -> Result<AutomationDecision, BotError> {
+        validate_ident("source_kind", source_kind, 64)?;
         if !automation.enabled {
             return Err(BotError::PolicyDenied(
                 "automation trigger is disabled".to_owned(),
             ));
         }
-        let is_network = matches!(source_kind, "webhook" | "slack" | "linear" | "github");
+        let norm_source = source_kind.trim().to_ascii_lowercase();
+        let is_local = matches!(
+            norm_source.as_str(),
+            "schedule" | "cron" | "timer" | "local" | "fs_watch" | "git_hook"
+        );
+        let is_network = !is_local;
         if is_network && host_egress == EgressTier::AirgapLocal {
             return Err(BotError::AirgapBlocked(format!(
                 "source '{source_kind}' blocked in AirgapLocal mode"
@@ -202,6 +223,15 @@ impl AutomationTriggerGate {
             ));
         }
         let hour_ns = 3_600_000_000_000i64;
+        self.hourly_buckets
+            .retain(|_, (start, _)| now_ns.saturating_sub(*start) < hour_ns);
+        if !self.hourly_buckets.contains_key(&automation.automation_id)
+            && self.hourly_buckets.len() >= MAX_AUTOMATION_BUCKETS
+        {
+            return Err(BotError::RateLimited(format!(
+                "automation rate-limit bucket capacity ({MAX_AUTOMATION_BUCKETS}) reached"
+            )));
+        }
         let bucket = self
             .hourly_buckets
             .entry(automation.automation_id)

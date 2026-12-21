@@ -95,11 +95,11 @@ pub(crate) fn validate_no_symlink_ancestors(path: &Path) -> Result<(), BotError>
 
 pub use connector::{
     AutomationDecision, AutomationTriggerGate, BrokerTokenRef, IMessageInteropConfig,
-    IMessageTransport, LocalConnectorKind, RelayBridgeCodec, RelayBridgeKind, VerifiedBridgeEvent,
-    validate_imessage_access,
+    IMessageTransport, LocalConnectorKind, MAX_AUTOMATION_BUCKETS, RelayBridgeCodec,
+    RelayBridgeKind, VerifiedBridgeEvent, validate_imessage_access,
 };
 pub use eval::{
-    BotEvalCase, BotEvalCaseKind, BotEvalCaseResult, BotEvalReport, BotEvalSuite,
+    BotEvalCase, BotEvalCaseKind, BotEvalCaseResult, BotEvalReport, BotEvalSuite, MAX_EVAL_CASES,
     MAX_EVAL_SUITE_BYTES, default_offline_eval_suite, load_eval_suite, run_offline_eval_suite,
 };
 pub use importer::{
@@ -108,21 +108,24 @@ pub use importer::{
 };
 pub use memory::{
     BotFileOrigin, DEFAULT_UPKEEP_MAX_TOKENS, HARD_UPKEEP_MAX_TOKENS, LoadedBotDoc,
-    LookAroundReport, LookAroundRequest, MAX_MEMORY_BYTES, MAX_SOUL_BYTES, MemoryEntry,
-    MemoryUpkeepConfig, MemoryUpkeepResult, load_bot_markdown, run_look_around, run_memory_upkeep,
+    LookAroundReport, LookAroundRequest, MAX_LOOK_AROUND_FILES, MAX_MEMORY_BYTES, MAX_SOUL_BYTES,
+    MAX_UPKEEP_ENTRY_BYTES, MAX_UPKEEP_INPUT_ENTRIES, MemoryEntry, MemoryUpkeepConfig,
+    MemoryUpkeepResult, load_bot_markdown, run_look_around, run_memory_upkeep,
     trust_rank_for_origin,
 };
 pub use room::{
-    BotIdentity, GroupRoom, MAX_ROOM_MEMBERS, MAX_ROOM_MESSAGES, MAX_ROOM_SEEN_IDS,
-    SignedRoomMessage, extract_mentions, propagate_taint_rank, sign_room_message,
-    verify_room_message,
+    BotIdentity, GroupRoom, MAX_ROOM_MEMBERS, MAX_ROOM_MENTIONS, MAX_ROOM_MESSAGES,
+    MAX_ROOM_SEEN_IDS, SignedRoomMessage, extract_mentions, propagate_taint_rank,
+    sign_room_message, verify_room_message,
 };
 pub use templates::{
     BOT_TEMPLATE_COUNT, BotTemplate, BotTemplateView, builtin_templates, find_template,
 };
 pub use webhook::{
     DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_FUTURE_SKEW_SECS, DEFAULT_MAX_SEEN_NONCES,
-    DEFAULT_REPLAY_WINDOW_SECS, VerifiedWebhook, WebhookConfig, WebhookVerifier,
+    DEFAULT_REPLAY_WINDOW_SECS, MAX_FUTURE_SKEW_SECS, MAX_REPLAY_WINDOW_SECS,
+    MAX_WEBHOOK_BODY_BYTES, MAX_WEBHOOK_SEEN_NONCES, VerifiedWebhook, WebhookConfig,
+    WebhookVerifier,
 };
 
 /// Typed errors returned by `srx-bots`.

@@ -7,7 +7,7 @@ use crate::importer::{scrub_bot_secrets, validate_import_file};
 use crate::memory::{MemoryEntry, MemoryUpkeepConfig, run_memory_upkeep};
 use crate::room::{BotIdentity, GroupRoom, propagate_taint_rank, sign_room_message};
 use crate::webhook::{WebhookConfig, WebhookVerifier};
-use crate::{BotError, read_regular_file_bounded};
+use crate::{BotError, read_regular_file_bounded, validate_ident};
 use ed25519_dalek::SigningKey;
 use serde::{Deserialize, Serialize};
 use srx_policy::LinearSecretMatcher;
@@ -17,6 +17,8 @@ use uuid::Uuid;
 
 /// Maximum JSON size accepted when loading an external offline `bot-eval` suite (`512 KiB`).
 pub const MAX_EVAL_SUITE_BYTES: usize = 512 * 1024;
+/// Maximum test cases accepted inside one loaded `bot-eval` suite.
+pub const MAX_EVAL_CASES: usize = 256;
 
 /// Built-in deterministic evaluation check kinds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -57,6 +59,7 @@ pub struct BotEvalSuite {
 
 /// Result recorded for one executed eval case.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BotEvalCaseResult {
     pub id: String,
     pub kind: BotEvalCaseKind,
@@ -66,6 +69,7 @@ pub struct BotEvalCaseResult {
 
 /// Aggregate report returned by [`run_offline_eval_suite`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BotEvalReport {
     pub suite: String,
     pub total: usize,
@@ -156,8 +160,19 @@ pub fn default_offline_eval_suite() -> BotEvalSuite {
 /// Loads an offline `bot-eval` suite JSON file safely (non-symlink, bounded `512 KiB`).
 pub fn load_eval_suite(path: &Path) -> Result<BotEvalSuite, BotError> {
     let bytes = read_regular_file_bounded(path, MAX_EVAL_SUITE_BYTES)?;
-    serde_json::from_slice(&bytes)
-        .map_err(|e| BotError::InvalidInput(format!("invalid bot-eval fixture: {e}")))
+    let suite: BotEvalSuite = serde_json::from_slice(&bytes)
+        .map_err(|e| BotError::InvalidInput(format!("invalid bot-eval fixture: {e}")))?;
+    validate_ident("eval suite name", &suite.name, 128)?;
+    if suite.cases.is_empty() || suite.cases.len() > MAX_EVAL_CASES {
+        return Err(BotError::InvalidInput(format!(
+            "eval suite case count {} must be within 1..={MAX_EVAL_CASES}",
+            suite.cases.len()
+        )));
+    }
+    for case in &suite.cases {
+        validate_ident("eval case id", &case.id, 128)?;
+    }
+    Ok(suite)
 }
 
 /// Executes every case in `suite` completely offline with zero network calls.
