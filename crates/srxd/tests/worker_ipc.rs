@@ -182,4 +182,44 @@ mod unix_worker_ipc {
         let _ = std::fs::remove_dir_all(&work_dir);
         Ok(())
     }
+
+    #[tokio::test]
+    async fn verify_status_rejects_symlinked_cache_and_advisory_dbs()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let state_dir = temp_dir("vs")?;
+        let work_dir = temp_dir("vw")?;
+        let rt = Arc::new(DaemonRuntime::open(DaemonConfig::zero_config(
+            state_dir.clone(),
+            work_dir.clone(),
+        ))?);
+        let target = state_dir.join("real.db");
+        std::fs::write(&target, b"")?;
+
+        let verify_env = RpcEnvelope {
+            proto_version: ProtoVersion::CURRENT,
+            kind: CMD_VERIFY_STATUS,
+            body_bytes: Vec::new(),
+            ext_bytes: Vec::new(),
+        };
+
+        let cache_link = state_dir.join("verify-cache.db");
+        std::os::unix::fs::symlink(&target, &cache_link)?;
+        assert!(matches!(
+            rt.handle_rpc(SocketPlane::Client, &verify_env),
+            Err(DaemonError::BadRequest(_))
+        ));
+        let _ = std::fs::remove_file(&cache_link);
+
+        let adv_link = state_dir.join("srx-advisory.db");
+        std::os::unix::fs::symlink(&target, &adv_link)?;
+        assert!(matches!(
+            rt.handle_rpc(SocketPlane::Client, &verify_env),
+            Err(DaemonError::BadRequest(_))
+        ));
+        let _ = std::fs::remove_file(&adv_link);
+
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+        Ok(())
+    }
 }

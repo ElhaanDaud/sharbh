@@ -1977,7 +1977,7 @@ impl DaemonRuntime {
             db_present: true,
             chunks,
             vecs,
-            status_line: line,
+            status_line: sanitize_worker_line(&line, MAX_WORKER_STATUS_BYTES),
         })
     }
 
@@ -2000,7 +2000,9 @@ impl DaemonRuntime {
                     std::time::Duration::from_secs(5),
                 )
                 .ok()
-                .map(|out| String::from_utf8_lossy(&out).trim().to_owned());
+                .map(|out| {
+                    sanitize_worker_line(&String::from_utf8_lossy(&out), MAX_WORKER_VERSION_BYTES)
+                });
                 (true, ver)
             }
             None => (false, None),
@@ -2037,9 +2039,15 @@ impl DaemonRuntime {
         ) {
             Ok(stdout) => {
                 let line = String::from_utf8_lossy(&stdout).trim().to_owned();
-                (line.contains("srx-verify self-test OK"), line)
+                (
+                    line.contains("srx-verify self-test OK"),
+                    sanitize_worker_line(&line, MAX_WORKER_STATUS_BYTES),
+                )
             }
-            Err(err) => (false, err.to_string()),
+            Err(err) => (
+                false,
+                sanitize_worker_line(&err.to_string(), MAX_WORKER_STATUS_BYTES),
+            ),
         };
         let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
         self.append_worker_audit(
@@ -2068,7 +2076,9 @@ impl DaemonRuntime {
                     std::time::Duration::from_secs(5),
                 )
                 .ok()
-                .map(|out| String::from_utf8_lossy(&out).trim().to_owned());
+                .map(|out| {
+                    sanitize_worker_line(&String::from_utf8_lossy(&out), MAX_WORKER_VERSION_BYTES)
+                });
                 (true, ver)
             }
             None => (false, None),
@@ -2120,9 +2130,15 @@ impl DaemonRuntime {
             match run_worker_json(&relay_bin, &args, None, std::time::Duration::from_secs(10)) {
                 Ok(stdout) => {
                     let line = String::from_utf8_lossy(&stdout).trim().to_owned();
-                    (line.contains("srx-relay bridge ready"), line)
+                    (
+                        line.contains("srx-relay bridge ready"),
+                        sanitize_worker_line(&line, MAX_WORKER_STATUS_BYTES),
+                    )
                 }
-                Err(err) => (false, err.to_string()),
+                Err(err) => (
+                    false,
+                    sanitize_worker_line(&err.to_string(), MAX_WORKER_STATUS_BYTES),
+                ),
             };
         self.append_worker_audit(
             "srx-relay",
@@ -2829,6 +2845,40 @@ fn parse_kv_u64(line: &str, prefix: &str) -> Option<u64> {
         .find_map(|tok| tok.strip_prefix(prefix)?.parse::<u64>().ok())
 }
 
+const MAX_WORKER_STATUS_BYTES: usize = 1_024;
+const MAX_WORKER_VERSION_BYTES: usize = 256;
+const MAX_WORKER_STDIN_BYTES: usize = 2 * 1024 * 1024;
+
+fn sanitize_worker_line(raw: &str, max_bytes: usize) -> String {
+    use srx_policy::SecretMatcher as _;
+    let (redacted, _) = srx_policy::LinearSecretMatcher::new().redact(raw);
+    let mut cleaned = String::new();
+    let mut prev_space = true;
+    for ch in redacted.chars() {
+        let mapped = if ch.is_control() || ch.is_whitespace() {
+            ' '
+        } else {
+            ch
+        };
+        if mapped == ' ' {
+            if !prev_space {
+                if cleaned.len() + 1 > max_bytes {
+                    break;
+                }
+                cleaned.push(' ');
+                prev_space = true;
+            }
+        } else {
+            if cleaned.len() + mapped.len_utf8() > max_bytes {
+                break;
+            }
+            cleaned.push(mapped);
+            prev_space = false;
+        }
+    }
+    cleaned.trim_end().to_owned()
+}
+
 fn run_worker_json(
     bin: &Path,
     args: &[String],
@@ -2840,6 +2890,14 @@ fn run_worker_json(
 
     const MAX_WORKER_STDOUT: u64 = 1024 * 1024;
     const MAX_WORKER_STDERR: u64 = 64 * 1024;
+
+    if let Some(bytes) = stdin_bytes
+        && bytes.len() > MAX_WORKER_STDIN_BYTES
+    {
+        return Err(DaemonError::BadRequest(format!(
+            "worker stdin payload exceeds {MAX_WORKER_STDIN_BYTES} bytes"
+        )));
+    }
 
     let mut cmd = Command::new(bin);
     cmd.args(args)
@@ -2869,14 +2927,16 @@ fn run_worker_json(
         .spawn()
         .map_err(|e| DaemonError::Io(format!("spawn {}: {e}", bin.display())))?;
 
-    if let Some(bytes) = stdin_bytes
+    let stdin_handle = if let Some(bytes) = stdin_bytes
         && let Some(mut stdin) = child.stdin.take()
     {
         let owned = bytes.to_vec();
-        std::thread::spawn(move || {
+        Some(std::thread::spawn(move || {
             let _ = stdin.write_all(&owned);
-        });
-    }
+        }))
+    } else {
+        None
+    };
 
     let stdout_handle = child.stdout.take().map(|stdout| {
         std::thread::spawn(move || -> Result<Vec<u8>, String> {
@@ -2906,6 +2966,9 @@ fn run_worker_json(
                 if Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
+                    if let Some(h) = stdin_handle {
+                        let _ = h.join();
+                    }
                     return Err(DaemonError::Io(format!(
                         "worker {} timed out",
                         bin.display()
@@ -2916,6 +2979,9 @@ fn run_worker_json(
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                if let Some(h) = stdin_handle {
+                    let _ = h.join();
+                }
                 return Err(DaemonError::Io(format!(
                     "wait worker {}: {e}",
                     bin.display()
@@ -2924,6 +2990,9 @@ fn run_worker_json(
         }
     };
 
+    if let Some(h) = stdin_handle {
+        let _ = h.join();
+    }
     if let Some(h) = stderr_handle {
         let _ = h.join();
     }
@@ -2941,4 +3010,44 @@ fn run_worker_json(
         )));
     }
     Ok(stdout)
+}
+
+#[cfg(test)]
+mod worker_sanitize_tests {
+    use super::sanitize_worker_line;
+    use super::sup::is_safe_executable;
+
+    #[test]
+    fn sanitize_redacts_strips_control_and_truncates_utf8() {
+        let raw = "ok\r\nkey=ghp_SecretWorker12345\0  ééééé";
+        let clean = sanitize_worker_line(raw, 64);
+        assert!(!clean.contains('\r'));
+        assert!(!clean.contains('\n'));
+        assert!(!clean.contains('\0'));
+        assert!(!clean.contains("ghp_SecretWorker12345"));
+
+        let short = sanitize_worker_line("aéé", 4);
+        assert!(short.len() <= 4);
+        assert_eq!(short, "aé");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn safe_executable_checks_exec_and_rejects_world_writable() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("srxd-exec-chk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let bin = dir.join("tool");
+        let _ = std::fs::write(&bin, b"#!/bin/sh\n");
+
+        let _ = std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o644));
+        assert!(!is_safe_executable(&bin));
+        let _ = std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o777));
+        assert!(!is_safe_executable(&bin));
+        let _ = std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755));
+        assert!(is_safe_executable(&bin));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

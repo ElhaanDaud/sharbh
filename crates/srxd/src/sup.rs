@@ -1521,12 +1521,31 @@ fn collect_env_keys(keys: &[&str]) -> BTreeMap<String, String> {
     map
 }
 
+pub(crate) fn is_safe_executable(path: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.file_type().is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        (mode & 0o111) != 0 && (mode & 0o002) == 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
 pub(crate) fn locate_sibling_or_path(name: &str) -> Option<PathBuf> {
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
     {
         let candidate = dir.join(name);
-        if candidate.is_file() {
+        if is_safe_executable(&candidate) {
             return Some(candidate);
         }
         // Cargo integration test binaries live in `<target>/deps/` or
@@ -1535,7 +1554,7 @@ pub(crate) fn locate_sibling_or_path(name: &str) -> Option<PathBuf> {
             && let Some(parent) = dir.parent()
         {
             let parent_candidate = parent.join(name);
-            if parent_candidate.is_file() {
+            if is_safe_executable(&parent_candidate) {
                 return Some(parent_candidate);
             }
         }
@@ -1545,7 +1564,7 @@ pub(crate) fn locate_sibling_or_path(name: &str) -> Option<PathBuf> {
             && let Some(profile_dir) = build_dir.parent()
         {
             let profile_candidate = profile_dir.join(name);
-            if profile_candidate.is_file() {
+            if is_safe_executable(&profile_candidate) {
                 return Some(profile_candidate);
             }
         }
@@ -1557,7 +1576,7 @@ fn find_in_path(name: &str) -> Option<PathBuf> {
     let path_var = std::env::var_os("PATH")?;
     for dir in std::env::split_paths(&path_var) {
         let candidate = dir.join(name);
-        if candidate.is_file() {
+        if is_safe_executable(&candidate) {
             return Some(candidate);
         }
     }
