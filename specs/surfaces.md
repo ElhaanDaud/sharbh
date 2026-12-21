@@ -1336,3 +1336,15 @@ pub trait ComputerControl: Send + Sync {
 | Verification ID | Crate | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
 | `VER-SURF-67` | `srx-web`, `srx-relay` | Probe Document vs. Worker CSP headers, abort QR modal mid-scan, inject `SRX-WEB-E01..E05`, and check cross-origin storage isolation. | Top-level `index.html` locks `connect-src 'self'`; Worker scopes `connect-src` to pinned relays; `MediaStreamTrack.stop()` fires immediately; zero shared cookies or storage with `sharbh.dev`. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`10.1002/spe.4380251203`](https://doi.org/10.1002/spe.4380251203) | `adopt` | [editor](../research/editor.md) | Ropes ground immutable, low-allocation text buffers across desktop and web editors. |
+| [`10.1145/3359061.3361085`](https://doi.org/10.1145/3359061.3361085) | `adopt` | [editor](../research/editor.md) | Incremental GLR parsing grounds responsive syntax trees across editor surfaces. |
+| [`2508.10074v2`](https://arxiv.org/abs/2508.10074v2) | `adopt` | [editor](../research/editor.md) | Next Edit Prediction shapes inline edit suggestions across editor panes. |
+| [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | `baseline` | [editor](../research/editor.md) | Resolution-independent GPU curve rendering informs crisp vector UI text and icons. |
+| [`2611.17955v1`](https://arxiv.org/abs/2611.17955v1) | `validate` | [agents](../research/agents.md) | WebArena-Pro grounds reproducible multimodal web-surface evaluation checks. |

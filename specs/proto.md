@@ -1993,3 +1993,16 @@ CI executes every gate below before any commit lands on `main`.
 5. **Non-canonical `SHA-1` `Oid`:** Set byte `25` of a `RepoHashAlgo::Sha1` `Oid` to `0x01`. Verify decoder rejects it as non-canonical.
 6. **Socket claim-lock probe:** On APFS, ext4, tmpfs, and Windows, verify sibling `<sock>.claim.lock` `flock(LOCK_EX)` serializes dead-socket claims with zero TOCTOU race and zero `ENOTSUP` errors.
 7. **Slow-reader ring pressure:** Stall a client consumer while `srx-pty` fills a `4 MiB` `SCM_RIGHTS` ring. Verify producers never overwrite unread slots and `srxd` RSS stays under `50 MiB`.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`RFC 9000`](https://www.rfc-editor.org/rfc/rfc9000) | `adopt` | [transport](../research/transport.md) | QUIC defines multiplexed, encrypted, loss-tolerant stream framing on UDP. |
+| [`RFC 9114`](https://www.rfc-editor.org/rfc/rfc9114) | `adopt` | [transport](../research/transport.md) | HTTP/3 specifies control and request framing over QUIC streams. |
+| [`RFC 9001`](https://www.rfc-editor.org/rfc/rfc9001) | `adopt` | [transport](../research/transport.md) | TLS 1.3 handshake binding protects transport encryption and peer identity. |
+| [`RFC 9221`](https://www.rfc-editor.org/rfc/rfc9221) | `adopt` | [transport](../research/transport.md) | Unreliable datagrams carry low-latency ephemeral updates without head-of-line blocking. |
+| [`2309.16395v1`](https://arxiv.org/abs/2309.16395v1) | `counterpoint` | [transport](../research/transport.md) | User-space QUIC 10G variance motivates UDP buffer tuning and TCP/TLS fallback. |
+| [`2203.11977v1`](https://arxiv.org/abs/2203.11977v1) | `counterpoint` | [transport](../research/transport.md) | Middlebox fallback stalls motivate explicit block-versus-congestion timeout classification. |

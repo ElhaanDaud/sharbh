@@ -1951,3 +1951,15 @@ pub trait PlanEngine: Send + Sync {
 | `KRN-FF-08` | `srx-store` | Attempt `HolisticCheckpoint` revert with new `activity_events` and concurrent `plan_exec_links` | All five Section 6.1 non-rewindable tables stay excluded from snapshot overwrite; only the reverted campaign's active `plan_exec_links` rows transition to `Reverted`. |
 | `KRN-FF-09` | `srx-sys`, `srx-kernel` | Feed `5,000` plan files, parent-dir symlink (`plan/tasks -> ~/.ssh`), FIFO, `con` key, `9 KiB` header, and `A -> B -> A` cycle | Rejects symlink, FIFO, and reserved key; caps header at `8 KiB`; quarantines cycle; keeps `srxd` RAM `< 2 MB`. |
 | `KRN-FF-10` | `srx-kernel`, `srx-vcs` | Merge two parallel branches; drift frontmatter or body while lease stays active; supply stale `expected_blake3` | `Refinery` outputs byte-identical `plan/README.md`; emits `PlanOverlayMismatch` on frontmatter or body drift; rejects stale write. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`2308.00352v7`](https://arxiv.org/abs/2308.00352v7) | `baseline` | [orchestration](../research/orchestration.md) | MetaGPT supplies the baseline for SOP-guided multi-agent orchestration workflows. |
+| [`2503.13657v3`](https://arxiv.org/abs/2503.13657v3) | `threat` | [orchestration](../research/orchestration.md) | Multi-agent failure taxonomy motivates deterministic Task DAG leases and `Refinery` gates. |
+| [`2611.12856v1`](https://arxiv.org/abs/2611.12856v1) | `validate` | [orchestration](../research/orchestration.md) | WorkflowArena validates executable workflow orchestration checks across task graphs. |
+| [`2611.19140v1`](https://arxiv.org/abs/2611.19140v1) | `validate` | [orchestration](../research/orchestration.md) | Coordination-overhead analysis bounds parallel worker fan-out inside agentic swarms. |
+| [`2611.35056v1`](https://arxiv.org/abs/2611.35056v1) | `validate` | [orchestration](../research/orchestration.md) | Design-intent capture supports Git-native `plan/` specifications before code edits. |

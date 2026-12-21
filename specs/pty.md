@@ -822,3 +822,15 @@ These rules align `srx-pty` with Section 3.3.1, `PTY-18`, and [features/freeze.m
 | :--- | :--- | :--- | :--- | :--- |
 | `PTY-23` | `srx-pty` | Send `OSC 52;?`, `OSC 10/11/12`, `OSC 633`, `OSC 7`, `OSC 99`, and `5 KiB` `DA`/`DSR` burst | Disables `OSC 52;?` and `10/11/12`; caps `DA`/`DSR` at `4 KiB`; sanitizes `OSC 7/99`. | `VerifyLane::Lane2` |
 | `PTY-24` | `srx-pty`, `srxd` | Hibernate `20` idle sessions; drop agent hook heartbeats for `121 s` | Base RSS stays below `15 MB`; status falls back cleanly to `OSC 7501`. | `VerifyLane::Lane1` |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`2601.11868`](https://arxiv.org/abs/2601.11868) | `baseline` | [terminal](../research/terminal.md) | Terminal-Bench defines realistic terminal-agent tasks for shell and PTY execution. |
+| [`2606.28480`](https://arxiv.org/abs/2606.28480) | `validate` | [terminal](../research/terminal.md) | TUA-Bench evaluates general-purpose terminal-use safety and reliability. |
+| [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1) | `threat` | [terminal](../research/terminal.md) | Terminal CIA prompt-injection risks ground strict `OSC` and `CSI` sanitization. |
+| [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench anchors executable repository task harnesses over real shell environments. |
+| [`2511.16858v3`](https://arxiv.org/abs/2511.16858v3) | `threat` | [agents](../research/agents.md) | Test overfitting motivates blind holdout isolation outside agent PTY visibility. |

@@ -752,3 +752,15 @@ pub trait ManagedRemoteServer: Send + Sync {
 | `TC-32` | `srx-remote` | Tamper guest WSL relay digest or attempt unauthenticated loopback bind | Fails closed before launch; emits audit event. |
 | `TC-33` | `srx-remote` | Downgrade `release_epoch_ns` or fail remote `srxd` health probe | Rejects downgrade; rolls back atomically on probe fault. |
 | `TC-34` | `srx-remote` | Include shell secret inside remote layout snapshot | Rejects secret fields; restores declarative layout only. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`W1709547319`](https://openalex.org/W1709547319) | `adopt` | [terminal](../research/terminal.md) | Mosh grounds resilient state-synchronized remote shells for `srx-remote`. |
+| [`RFC 9000`](https://www.rfc-editor.org/rfc/rfc9000) | `adopt` | [transport](../research/transport.md) | QUIC defines encrypted multiplexed transport for remote compute sessions. |
+| [`2309.16395v1`](https://arxiv.org/abs/2309.16395v1) | `counterpoint` | [transport](../research/transport.md) | High-rate 10G QUIC variance motivates TCP/TLS relay fallback and buffer telemetry. |
+| [`10.1145/3381052.3381315`](https://doi.org/10.1145/3381052.3381315) | `adopt` | [security](../research/security.md) | Firecracker microVMs ground ephemeral isolated compute sandboxes in `srx-cluster`. |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | `adopt` | [decoding](../research/decoding.md) | Cerberus motivates entropy-gated adaptive parallel decoding for compute scheduling. |
