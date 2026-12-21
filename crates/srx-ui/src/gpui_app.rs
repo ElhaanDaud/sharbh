@@ -23,13 +23,14 @@ use srx_kit::{
 };
 use srx_proto::{
     ApprovalDecideReq, ChangeId, IndexStatusResp, LoopConfigDto, LoopStartRequest,
-    LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
-    PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, RelayProbeResp, RelayStatusResp,
-    ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult, RunCreateReq, RunRecord,
-    RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq, SurfaceKind,
-    SwarmEventSubscribeRequest, VerifySelfTestResp, VerifyStatusResp, WorkDispatchManifest,
-    WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec, WorktreeCardState,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
+    LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanListItem,
+    PlanMutationOp, PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, RelayProbeResp,
+    RelayStatusResp, ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult,
+    RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq,
+    SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, VerifySelfTestResp, VerifyStatusResp,
+    WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
+    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -318,6 +319,8 @@ pub struct SharbhDesktopView {
     pub plan_mermaid: Option<String>,
     pub plan_layout: Option<PlanDagLayout>,
     pub plan_direction_lr: bool,
+    pub plan_items: Vec<PlanListItem>,
+    pub selected_plan_key: Option<String>,
     pub last_index_status: Option<IndexStatusResp>,
     pub last_verify_status: Option<VerifyStatusResp>,
     pub last_verify_self_test: Option<VerifySelfTestResp>,
@@ -333,6 +336,7 @@ pub struct SharbhDesktopView {
     pub status_message: String,
     worktree_counter: u32,
     run_counter: u32,
+    plan_task_counter: u32,
 }
 
 impl SharbhDesktopView {
@@ -414,6 +418,8 @@ impl SharbhDesktopView {
             plan_mermaid: None,
             plan_layout: None,
             plan_direction_lr: false,
+            plan_items: Vec::new(),
+            selected_plan_key: None,
             last_index_status: None,
             last_verify_status: None,
             last_verify_self_test: None,
@@ -429,6 +435,7 @@ impl SharbhDesktopView {
             status_message,
             worktree_counter: 1,
             run_counter: 1,
+            plan_task_counter: 1,
         }
     }
 
@@ -3447,6 +3454,7 @@ impl SharbhDesktopView {
                 self.shell.plan_board = board;
                 self.plan_mermaid = Some(markdown);
                 self.plan_layout = Some(layout);
+                let _ = self.load_plan_items();
                 self.status_message = if cycles > 0 {
                     format!(
                         "Loaded roadmap: {node_count} nodes, {edge_count} edges, {cycles} cycle(s)."
@@ -3455,6 +3463,166 @@ impl SharbhDesktopView {
                     format!("Loaded roadmap: {node_count} nodes, {edge_count} edges.")
                 };
                 Ok(node_count)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
+    }
+
+    /// Loads structured `plan/tasks/*.md` items from `srxd` (`rpc_kind::PLAN_LIST`).
+    pub fn load_plan_items(&mut self) -> Result<usize, SurfaceError> {
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanList)?;
+        match result {
+            DesktopLiveResult::PlanList(resp) => {
+                let count = resp.items.len();
+                self.plan_items = resp.items;
+                if self.selected_plan_key.is_none()
+                    || !self
+                        .plan_items
+                        .iter()
+                        .any(|i| Some(&i.key) == self.selected_plan_key.as_ref())
+                {
+                    self.selected_plan_key = self.plan_items.first().map(|i| i.key.clone());
+                }
+                Ok(count)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
+    }
+
+    /// Selects one plan task key in the Roadmap inspector.
+    pub fn select_plan_item(&mut self, key: String) {
+        self.selected_plan_key = Some(key);
+    }
+
+    /// Creates a new `plan/tasks/<key>.md` task via `rpc_kind::PLAN_MUTATE`.
+    pub fn create_plan_task(
+        &mut self,
+        key: String,
+        title: String,
+    ) -> Result<PlanListItem, SurfaceError> {
+        let op = PlanMutationOp::CreateTask {
+            key,
+            title,
+            kind: None,
+            status: Some("todo".to_owned()),
+            priority: Some("p2".to_owned()),
+            epic: None,
+            depends_on: Vec::new(),
+            labels: Vec::new(),
+        };
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanMutate(op))?;
+        match result {
+            DesktopLiveResult::PlanMutated(resp) => {
+                self.selected_plan_key = Some(resp.item.key.clone());
+                self.status_message = format!("Created plan task {}.", resp.item.key);
+                let _ = self.load_plan_graph();
+                Ok(resp.item)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
+    }
+
+    /// Creates a numbered quick plan task via `rpc_kind::PLAN_MUTATE`.
+    pub fn create_quick_plan_task(&mut self) -> Result<PlanListItem, SurfaceError> {
+        let n = self.plan_task_counter;
+        self.plan_task_counter = self.plan_task_counter.saturating_add(1);
+        self.create_plan_task(format!("t-quick-{n}"), format!("Quick task {n}"))
+    }
+
+    /// Updates a plan task status via `rpc_kind::PLAN_MUTATE`.
+    pub fn set_plan_task_status(
+        &mut self,
+        key: String,
+        status: &str,
+    ) -> Result<PlanListItem, SurfaceError> {
+        let expected_blake3_hex = self
+            .plan_items
+            .iter()
+            .find(|i| i.key == key)
+            .map(|i| i.content_blake3_hex.clone());
+        let op = PlanMutationOp::SetStatus {
+            key,
+            status: status.to_owned(),
+            expected_blake3_hex,
+        };
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanMutate(op))?;
+        match result {
+            DesktopLiveResult::PlanMutated(resp) => {
+                self.status_message = format!("Updated {} -> {}.", resp.item.key, resp.item.status);
+                let _ = self.load_plan_graph();
+                Ok(resp.item)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
+    }
+
+    /// Adds a dependency edge (`blocker_key -> key`) via `rpc_kind::PLAN_MUTATE`.
+    pub fn add_plan_dependency(
+        &mut self,
+        key: String,
+        blocker_key: String,
+    ) -> Result<PlanListItem, SurfaceError> {
+        let op = PlanMutationOp::AddDep {
+            key,
+            blocker_key,
+            expected_blake3_hex: None,
+        };
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanMutate(op))?;
+        match result {
+            DesktopLiveResult::PlanMutated(resp) => {
+                self.status_message = format!(
+                    "Added dependency on {} ({} total).",
+                    resp.item.key,
+                    resp.item.depends_on.len()
+                );
+                let _ = self.load_plan_graph();
+                Ok(resp.item)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
+    }
+
+    /// Removes a dependency edge (`blocker_key -> key`) via `rpc_kind::PLAN_MUTATE`.
+    pub fn remove_plan_dependency(
+        &mut self,
+        key: String,
+        blocker_key: String,
+    ) -> Result<PlanListItem, SurfaceError> {
+        let op = PlanMutationOp::RemoveDep {
+            key,
+            blocker_key,
+            expected_blake3_hex: None,
+        };
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanMutate(op))?;
+        match result {
+            DesktopLiveResult::PlanMutated(resp) => {
+                self.status_message = format!(
+                    "Removed dependency on {} ({} total).",
+                    resp.item.key,
+                    resp.item.depends_on.len()
+                );
+                let _ = self.load_plan_graph();
+                Ok(resp.item)
             }
             _ => Err(SurfaceError::Platform(
                 "unexpected daemon response".to_owned(),
@@ -3480,6 +3648,7 @@ impl SharbhDesktopView {
 
     fn render_roadmap_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let chrome = self.shell.active_theme().chrome();
+        let kiosk = self.shell.is_kiosk_tv();
         let node_count = self.shell.plan_board.nodes.len();
         let edge_count = self.shell.plan_board.edges.len();
         let cycle_count = self.plan_layout.as_ref().map_or(0, |l| l.cycle_edges);
@@ -3529,19 +3698,41 @@ impl SharbhDesktopView {
                         cx.notify();
                     }))
                     .child(dir_label),
-            )
-            .child(
+            );
+        if !kiosk {
+            toolbar = toolbar.child(
                 div()
-                    .px_2()
+                    .id("roadmap-new-task")
+                    .px_3()
                     .py_1()
                     .rounded_sm()
                     .bg(rgba8_to_gpui(chrome.bg_elevated))
                     .border_1()
-                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .border_color(rgba8_to_gpui(chrome.accent_primary))
                     .text_xs()
-                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
-                    .child(format!("{node_count} nodes · {edge_count} edges")),
+                    .text_color(rgba8_to_gpui(chrome.accent_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Err(err) = this.create_quick_plan_task() {
+                            this.status_message = format!("Create task failed: {err}");
+                        }
+                        cx.notify();
+                    }))
+                    .child("+ New Task"),
             );
+        }
+        toolbar = toolbar.child(
+            div()
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .text_xs()
+                .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                .child(format!("{node_count} nodes · {edge_count} edges")),
+        );
         if cycle_count > 0 {
             toolbar = toolbar.child(
                 div()
@@ -3614,12 +3805,23 @@ impl SharbhDesktopView {
                     let badge_color = match node.status.as_str() {
                         "done" => rgba8_to_gpui(chrome.status_pass),
                         "blocked" | "failed" => rgba8_to_gpui(chrome.status_fail),
-                        "in-progress" | "active" => rgba8_to_gpui(chrome.status_info),
+                        "in_progress" | "in-progress" | "in_review" | "in-review" | "active" => {
+                            rgba8_to_gpui(chrome.status_info)
+                        }
                         "backlog" => rgba8_to_gpui(chrome.status_warn),
                         _ => rgba8_to_gpui(chrome.fg_secondary),
                     };
+                    let node_key = node.id.clone();
+                    let is_selected = self.selected_plan_key.as_deref() == Some(node_key.as_str());
+                    let border_col = if is_selected {
+                        rgba8_to_gpui(chrome.accent_primary)
+                    } else {
+                        rgba8_to_gpui(chrome.border_subtle)
+                    };
+                    let click_key = node_key.clone();
                     lane = lane.child(
                         div()
+                            .id(SharedString::from(format!("roadmap-node-{node_key}")))
                             .flex()
                             .flex_col()
                             .gap_1()
@@ -3627,7 +3829,12 @@ impl SharbhDesktopView {
                             .rounded_sm()
                             .bg(rgba8_to_gpui(chrome.bg_elevated))
                             .border_1()
-                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .border_color(border_col)
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.select_plan_item(click_key.clone());
+                                cx.notify();
+                            }))
                             .child(
                                 div()
                                     .flex()
@@ -3723,13 +3930,104 @@ impl SharbhDesktopView {
                     .child(mermaid_text.to_owned()),
             );
 
-        div()
+        let mut inspector = div()
             .flex()
             .flex_col()
-            .flex_1()
-            .gap_3()
-            .child(toolbar)
-            .child(graph_container)
+            .gap_2()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle));
+        if !kiosk && let Some(sel_key) = self.selected_plan_key.clone() {
+            let sel_item = self.plan_items.iter().find(|i| i.key == sel_key);
+            let mut status_row = div().flex().flex_row().flex_wrap().gap_1();
+            for st in ["todo", "in_progress", "in_review", "done", "blocked"] {
+                let k = sel_key.clone();
+                let st_owned = st.to_owned();
+                status_row = status_row.child(
+                    div()
+                        .id(SharedString::from(format!("roadmap-st-{sel_key}-{st}")))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Err(err) = this.set_plan_task_status(k.clone(), &st_owned) {
+                                this.status_message = format!("Status update failed: {err}");
+                            }
+                            cx.notify();
+                        }))
+                        .child(st),
+                );
+            }
+            let mut dep_row = div().flex().flex_row().flex_wrap().gap_1();
+            for other in &self.plan_items {
+                if other.key == sel_key {
+                    continue;
+                }
+                let has_dep = sel_item.is_some_and(|s| s.depends_on.contains(&other.key));
+                let k = sel_key.clone();
+                let blocker = other.key.clone();
+                let label = if has_dep {
+                    format!("-dep {}", other.key)
+                } else {
+                    format!("+dep {}", other.key)
+                };
+                dep_row = dep_row.child(
+                    div()
+                        .id(SharedString::from(format!(
+                            "roadmap-dep-{sel_key}-{}",
+                            other.key
+                        )))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(if has_dep {
+                            rgba8_to_gpui(chrome.status_warn)
+                        } else {
+                            rgba8_to_gpui(chrome.border_subtle)
+                        })
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let res = if has_dep {
+                                this.remove_plan_dependency(k.clone(), blocker.clone())
+                            } else {
+                                this.add_plan_dependency(k.clone(), blocker.clone())
+                            };
+                            if let Err(err) = res {
+                                this.status_message = format!("Dependency update failed: {err}");
+                            }
+                            cx.notify();
+                        }))
+                        .child(label),
+                );
+            }
+            inspector = inspector
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                        .child(format!("Selected Task: {sel_key}")),
+                )
+                .child(status_row)
+                .child(dep_row);
+        }
+
+        let mut root = div().flex().flex_col().flex_1().gap_3().child(toolbar);
+        if !kiosk && self.selected_plan_key.is_some() {
+            root = root.child(inspector);
+        }
+        root.child(graph_container)
             .child(edge_box)
             .child(mermaid_box)
     }

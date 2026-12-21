@@ -2461,3 +2461,282 @@ fn ver_surf_67_hardening_pty_spawn_read_write_and_worktree_diff_guards() {
     let _ = mock.join();
     let _ = fs::remove_dir_all(&root);
 }
+
+#[cfg(unix)]
+#[test]
+fn plan_mutate_routes_enforce_operator_role_zero_js_and_audit() {
+    use srx_proto::{
+        FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, PlanListItem, PlanListResponse,
+        PlanMutationOp, PlanMutationResponse, ProtoVersion, RpcEnvelope, SocketPlane,
+        StreamSeqTracker, read_wire_frame, rpc_kind, write_wire_frame,
+    };
+
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+        % 1_000_000_000;
+    let dir = std::env::temp_dir().join(format!("sw-pm-{nanos}"));
+    let _ = fs::remove_dir_all(&dir);
+    let state_dir = dir.join("state");
+    let ws_dir = dir.join("ws");
+    let _ = fs::create_dir_all(&state_dir);
+    let _ = fs::create_dir_all(ws_dir.join("plan/tasks"));
+    fs::write(
+        ws_dir.join("plan/tasks/t-alpha.md"),
+        "<!-- srx:plan:meta -->\n```toml\nkey = \"t-alpha\"\nkind = \"task\"\ntitle = \"Alpha\"\nstatus = \"todo\"\npriority = \"p1\"\nepic = \"e-demo\"\n```\n# Alpha\n",
+    )
+    .unwrap_or_else(|e| panic!("write t-alpha: {e}"));
+
+    let sock_path = state_dir.join("client.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&sock_path)
+        .unwrap_or_else(|e| panic!("bind mock sock: {e}"));
+    let mock = std::thread::spawn(move || {
+        for _ in 0..3 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut rx_seq = StreamSeqTracker::new();
+            let Ok((_h, hello)) = read_wire_frame(&mut stream, true, &mut rx_seq) else {
+                continue;
+            };
+            if hello.kind != KIND_CLIENT_HELLO {
+                continue;
+            }
+            let mut sh_bytes = Vec::with_capacity(36);
+            sh_bytes.extend_from_slice(&[1u8, 0u8]);
+            sh_bytes.extend_from_slice(&[5u8; 32]);
+            sh_bytes.extend_from_slice(&[0u8, 0u8]);
+            let sh = RpcEnvelope {
+                proto_version: ProtoVersion::CURRENT,
+                kind: KIND_SERVER_HELLO,
+                body_bytes: sh_bytes,
+                ext_bytes: Vec::new(),
+            };
+            if write_wire_frame(
+                &mut stream,
+                SocketPlane::Client,
+                FrameFlags::empty(),
+                0,
+                &sh,
+                true,
+            )
+            .is_err()
+            {
+                continue;
+            }
+            if read_wire_frame(&mut stream, true, &mut rx_seq).is_err() {
+                continue;
+            }
+            let mut tx_seq = 1u64;
+            while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut rx_seq) {
+                let body = match env.kind {
+                    rpc_kind::PLAN_LIST => serde_json::to_vec(&PlanListResponse {
+                        items: vec![PlanListItem {
+                            key: "t-alpha".to_owned(),
+                            kind: "task".to_owned(),
+                            title: "Alpha".to_owned(),
+                            status: "todo".to_owned(),
+                            priority: "p1".to_owned(),
+                            epic: None,
+                            depends_on: Vec::new(),
+                            labels: Vec::new(),
+                            content_blake3_hex: "1".repeat(64),
+                        }],
+                        diagnostics: Vec::new(),
+                    })
+                    .unwrap_or_default(),
+                    rpc_kind::PLAN_MUTATE => {
+                        let op: PlanMutationOp = serde_json::from_slice(&env.body_bytes).unwrap_or(
+                            PlanMutationOp::SetStatus {
+                                key: "t-alpha".to_owned(),
+                                status: "done".to_owned(),
+                                expected_blake3_hex: None,
+                            },
+                        );
+                        let (key, status) = match op {
+                            PlanMutationOp::CreateTask { key, .. } => (key, "todo".to_owned()),
+                            PlanMutationOp::SetStatus { key, status, .. } => (key, status),
+                            PlanMutationOp::AddDep { key, .. }
+                            | PlanMutationOp::RemoveDep { key, .. } => (key, "todo".to_owned()),
+                        };
+                        serde_json::to_vec(&PlanMutationResponse {
+                            item: PlanListItem {
+                                key,
+                                kind: "task".to_owned(),
+                                title: "Alpha".to_owned(),
+                                status,
+                                priority: "p1".to_owned(),
+                                epic: None,
+                                depends_on: Vec::new(),
+                                labels: Vec::new(),
+                                content_blake3_hex: "2".repeat(64),
+                            },
+                            diagnostics: Vec::new(),
+                            readme_synced: true,
+                        })
+                        .unwrap_or_default()
+                    }
+                    _ => b"[]".to_vec(),
+                };
+                let resp = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: env.kind,
+                    body_bytes: body,
+                    ext_bytes: Vec::new(),
+                };
+                if write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Client,
+                    FrameFlags::RESPONSE,
+                    tx_seq,
+                    &resp,
+                    false,
+                )
+                .is_err()
+                {
+                    break;
+                }
+                tx_seq = tx_seq.saturating_add(1);
+            }
+        }
+    });
+
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            state_dir: Some(state_dir),
+            workspace_dir: Some(ws_dir),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let minted = send_http(addr, "POST", "/api/v1/pair/mint", &[], "");
+    let _ = h.join();
+    let mv: Value = serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("{e}"));
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let claimed = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &serde_json::json!({ "ticket": mv["ticket"] }).to_string(),
+    );
+    let _ = h.join();
+    let cv: Value = serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("{e}"));
+    let op_tok = cv["session_token"].as_str().unwrap_or("").to_owned();
+    let op_bearer = format!("Bearer {op_tok}");
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let inv = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/invite",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &op_bearer),
+        ],
+        r#"{"role":"Observer","ttl_secs":60}"#,
+    );
+    let _ = h.join();
+    let iv: Value = serde_json::from_str(&inv.body).unwrap_or_else(|e| panic!("{e}"));
+    let handoff = iv["handoff_path"].as_str().unwrap_or("").to_owned();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let obs_page = send_http(addr, "POST", &handoff, &[], "");
+    let _ = h.join();
+    let marker = "name=\"session_token\" value=\"";
+    let start = obs_page
+        .body
+        .find(marker)
+        .map(|i| i + marker.len())
+        .unwrap_or_else(|| panic!("missing observer token"));
+    let end = obs_page.body[start..]
+        .find('"')
+        .map(|i| start + i)
+        .unwrap_or(start);
+    let obs_tok = obs_page.body[start..end].to_owned();
+    let obs_bearer = format!("Bearer {obs_tok}");
+
+    // Observer denied on JSON and form mutate routes.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let obs_api = send_http(
+        addr,
+        "POST",
+        "/api/v1/daemon/plan/mutate",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &obs_bearer),
+        ],
+        r#"{"op":"set_status","key":"t-alpha","status":"done"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(obs_api.status, 403);
+
+    let obs_form_body = format!(
+        "session_token={}&op=set_status&key=t-alpha&status=done",
+        url_encode(&obs_tok)
+    );
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let obs_form = send_http(
+        addr,
+        "POST",
+        "/workspace/plan/mutate",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &obs_form_body,
+    );
+    let _ = h.join();
+    assert_eq!(obs_form.status, 403);
+
+    // Operator succeeds on JSON mutate and zero-JS form mutate with strict CSP intact.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let op_api = send_http(
+        addr,
+        "POST",
+        "/api/v1/daemon/plan/mutate",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &op_bearer),
+        ],
+        r#"{"op":"set_status","key":"t-alpha","status":"in_progress"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(op_api.status, 200);
+    assert!(op_api.body.contains("\"status\":\"in_progress\""));
+
+    let op_form_body = format!(
+        "session_token={}&op=set_status&key=t-alpha&status=done",
+        url_encode(&op_tok)
+    );
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let op_form = send_http(
+        addr,
+        "POST",
+        "/workspace/plan/mutate",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &op_form_body,
+    );
+    let _ = h.join();
+    assert_eq!(op_form.status, 200);
+    assert!(op_form.body.contains("alert-ok"));
+    assert!(op_form.body.contains("Edit Plan Tasks"));
+    assert!(!op_form.body.contains("<script"));
+    assert!(!op_form.body.contains("style=\""));
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let audit = send_http(
+        addr,
+        "GET",
+        "/api/v1/workspace/audit",
+        &[("Authorization", &op_bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(audit.status, 200);
+    assert!(audit.body.contains("daemon_plan"));
+
+    let _ = mock.join();
+    let _ = fs::remove_dir_all(&dir);
+}

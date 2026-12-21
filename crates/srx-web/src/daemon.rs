@@ -6,10 +6,10 @@ use crate::error::WebError;
 use serde::Serialize;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
-    ApprovalDecideReq, IndexStatusResp, LiveSessionInfo, PendingApprovalRecord, RelayProbeResp,
-    RelayStatusResp, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionSpawnReq, SessionWriteReq, VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord,
+    ApprovalDecideReq, IndexStatusResp, LiveSessionInfo, PendingApprovalRecord, PlanListResponse,
+    PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunRecord, RunUpdateReq,
+    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
+    VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
 };
 use std::path::Path;
 
@@ -241,6 +241,77 @@ pub fn sanitize_terminal_output(raw: &str) -> String {
     redacted
 }
 
+fn is_valid_plan_key(key: &str) -> bool {
+    let bytes = key.as_bytes();
+    (2..=32).contains(&bytes.len())
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+}
+
+fn validate_plan_mutation_op(op: &PlanMutationOp) -> Result<(), WebError> {
+    let check_status = |st: &str| {
+        if matches!(
+            st,
+            "backlog" | "todo" | "in_progress" | "in_review" | "blocked" | "done" | "cancelled"
+        ) {
+            Ok(())
+        } else {
+            Err(WebError::BadRequest(format!(
+                "Invalid plan status '{st}'. Expected backlog, todo, in_progress, in_review, blocked, done, or cancelled."
+            )))
+        }
+    };
+    match op {
+        PlanMutationOp::CreateTask {
+            key,
+            title,
+            status,
+            depends_on,
+            ..
+        } => {
+            if !is_valid_plan_key(key) {
+                return Err(WebError::BadRequest(format!("Invalid plan key '{key}'.")));
+            }
+            if title.trim().is_empty() || title.len() > 256 || title.chars().any(char::is_control) {
+                return Err(WebError::BadRequest(
+                    "Invalid plan title: must be 1..=256 bytes with no control characters."
+                        .to_owned(),
+                ));
+            }
+            if let Some(st) = status.as_deref() {
+                check_status(st)?;
+            }
+            for dep in depends_on {
+                if !is_valid_plan_key(dep) {
+                    return Err(WebError::BadRequest(format!(
+                        "Invalid dependency key '{dep}'."
+                    )));
+                }
+            }
+            Ok(())
+        }
+        PlanMutationOp::SetStatus { key, status, .. } => {
+            if !is_valid_plan_key(key) {
+                return Err(WebError::BadRequest(format!("Invalid plan key '{key}'.")));
+            }
+            check_status(status)
+        }
+        PlanMutationOp::AddDep {
+            key, blocker_key, ..
+        }
+        | PlanMutationOp::RemoveDep {
+            key, blocker_key, ..
+        } => {
+            if !is_valid_plan_key(key) || !is_valid_plan_key(blocker_key) {
+                return Err(WebError::BadRequest("Invalid plan key.".to_owned()));
+            }
+            Ok(())
+        }
+    }
+}
+
 #[cfg(unix)]
 mod unix {
     use super::{
@@ -256,10 +327,11 @@ mod unix {
         CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
         CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
         CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-        IndexStatusResp, LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, RelayProbeResp,
-        RelayStatusResp, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
-        SessionSpawnReq, SessionWriteReq, SocketPlane, VerifySelfTestResp, VerifyStatusResp,
-        WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+        IndexStatusResp, LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, PlanListResponse,
+        PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunRecord,
+        RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+        SessionWriteReq, SocketPlane, VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq,
+        WorktreeDiffResp, WorktreeRecord, rpc_kind,
     };
     use std::os::unix::fs::FileTypeExt;
     use std::path::{Component, Path};
@@ -413,6 +485,21 @@ mod unix {
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid run update payload: {e}")))?;
         call_json(&mut client, CMD_RUN_UPDATE, &body)
+    }
+
+    pub fn list_plan_items(state_dir: &Path) -> Result<PlanListResponse, WebError> {
+        let mut client = connect(state_dir)?;
+        call_json(&mut client, rpc_kind::PLAN_LIST, &[])
+    }
+
+    pub fn mutate_plan(
+        state_dir: &Path,
+        op: &PlanMutationOp,
+    ) -> Result<PlanMutationResponse, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(op)
+            .map_err(|e| WebError::BadRequest(format!("Invalid plan mutation payload: {e}")))?;
+        call_json(&mut client, rpc_kind::PLAN_MUTATE, &body)
     }
 
     pub fn spawn_session(
@@ -639,6 +726,40 @@ pub fn fetch_daemon_worktree_diff(
     #[cfg(not(unix))]
     {
         let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists durable `plan/tasks/*.md` items from `srxd` (`rpc_kind::PLAN_LIST`).
+pub fn list_daemon_plan_items(state_dir: &Path) -> Result<PlanListResponse, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_plan_items(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Applies one validated key-based `plan/` mutation via `srxd` (`rpc_kind::PLAN_MUTATE`).
+pub fn mutate_daemon_plan(
+    state_dir: &Path,
+    op: &PlanMutationOp,
+) -> Result<PlanMutationResponse, WebError> {
+    validate_plan_mutation_op(op)?;
+    #[cfg(unix)]
+    {
+        unix::mutate_plan(state_dir, op)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, op);
         Err(WebError::Forbidden(
             "Local Unix IPC unavailable on this target.".to_owned(),
         ))

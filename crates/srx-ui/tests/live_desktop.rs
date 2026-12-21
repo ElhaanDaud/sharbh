@@ -11,14 +11,15 @@ mod unix_desktop_tests {
         CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, ContentDigest,
         EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO, KIND_SERVER_HELLO,
         LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq,
-        PairedDeviceRecord, PendingApprovalRecord, PlanItemId, PlanKind, PlanOp,
-        PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry, PlanProposeRequest,
-        PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope,
-        RunCreateReq, RunRecord, RunUpdateReq, ServerHello, SessionKillReq, SessionReadReq,
-        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker,
-        VerifySelfTestResp, VerifyStatusResp, WorktreeCardState, WorktreeCardUpdateReq,
-        WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
-        read_wire_frame, rpc_kind, write_wire_frame,
+        PairedDeviceRecord, PendingApprovalRecord, PlanItemId, PlanKind, PlanListItem,
+        PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanOp, PlanProposalApplyResponse,
+        PlanProposalBatch, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse,
+        ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope, RunCreateReq, RunRecord,
+        RunUpdateReq, ServerHello, SessionKillReq, SessionReadReq, SessionReadResp,
+        SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker, VerifySelfTestResp,
+        VerifyStatusResp, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq,
+        WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq, read_wire_frame,
+        rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
@@ -48,6 +49,7 @@ mod unix_desktop_tests {
     struct MockOrchState {
         worktrees: Vec<WorktreeRecord>,
         runs: Vec<RunRecord>,
+        plan_items: Vec<PlanListItem>,
         next_wt: u32,
         next_run: u32,
     }
@@ -66,6 +68,41 @@ mod unix_desktop_tests {
                     updated_ns: 1,
                 }],
                 runs: Vec::new(),
+                plan_items: vec![
+                    PlanListItem {
+                        key: "t-alpha".to_owned(),
+                        kind: "task".to_owned(),
+                        title: "Alpha foundation".to_owned(),
+                        status: "done".to_owned(),
+                        priority: "p0".to_owned(),
+                        epic: None,
+                        depends_on: Vec::new(),
+                        labels: Vec::new(),
+                        content_blake3_hex: "1".repeat(64),
+                    },
+                    PlanListItem {
+                        key: "t-beta".to_owned(),
+                        kind: "task".to_owned(),
+                        title: "Beta wiring".to_owned(),
+                        status: "in_progress".to_owned(),
+                        priority: "p1".to_owned(),
+                        epic: None,
+                        depends_on: vec!["t-alpha".to_owned()],
+                        labels: Vec::new(),
+                        content_blake3_hex: "2".repeat(64),
+                    },
+                    PlanListItem {
+                        key: "t-gamma".to_owned(),
+                        kind: "task".to_owned(),
+                        title: "Gamma verify".to_owned(),
+                        status: "todo".to_owned(),
+                        priority: "p2".to_owned(),
+                        epic: None,
+                        depends_on: vec!["t-beta".to_owned()],
+                        labels: Vec::new(),
+                        content_blake3_hex: "3".repeat(64),
+                    },
+                ],
                 next_wt: 2,
                 next_run: 1,
             }
@@ -131,17 +168,110 @@ mod unix_desktop_tests {
                     while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
                         let body = match env.kind {
                             CMD_PING => serde_json::json!({ "ok": true }).to_string().into_bytes(),
-                            CMD_PLAN_GRAPH => "\
-```mermaid
-flowchart TD
-    n_alpha[\"[DONE] Alpha foundation\"]
-    n_beta[\"[IN-PROGRESS] Beta wiring\"]
-    n_gamma[\"[TODO] Gamma verify\"]
-    n_alpha --> n_beta
-    n_beta --> n_gamma
-```"
-                            .as_bytes()
-                            .to_vec(),
+                            CMD_PLAN_GRAPH => {
+                                let guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                let mut lines =
+                                    vec!["```mermaid".to_owned(), "flowchart TD".to_owned()];
+                                for it in &guard.plan_items {
+                                    let nid = it.key.replace('-', "_");
+                                    lines.push(format!(
+                                        "    {nid}[\"[{}] {}\"]",
+                                        it.status.to_ascii_uppercase(),
+                                        it.title
+                                    ));
+                                }
+                                for it in &guard.plan_items {
+                                    let to_id = it.key.replace('-', "_");
+                                    for dep in &it.depends_on {
+                                        let from_id = dep.replace('-', "_");
+                                        lines.push(format!("    {from_id} --> {to_id}"));
+                                    }
+                                }
+                                lines.push("```".to_owned());
+                                lines.join("\n").into_bytes()
+                            }
+                            rpc_kind::PLAN_LIST => {
+                                let guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                serde_json::to_vec(&PlanListResponse {
+                                    items: guard.plan_items.clone(),
+                                    diagnostics: Vec::new(),
+                                })
+                                .unwrap_or_default()
+                            }
+                            rpc_kind::PLAN_MUTATE => {
+                                let op: PlanMutationOp = serde_json::from_slice(&env.body_bytes)
+                                    .unwrap_or(PlanMutationOp::SetStatus {
+                                        key: "t-alpha".to_owned(),
+                                        status: "done".to_owned(),
+                                        expected_blake3_hex: None,
+                                    });
+                                let mut guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                let item = match op {
+                                    PlanMutationOp::CreateTask { key, title, .. } => {
+                                        let rec = PlanListItem {
+                                            key,
+                                            kind: "task".to_owned(),
+                                            title,
+                                            status: "todo".to_owned(),
+                                            priority: "p2".to_owned(),
+                                            epic: None,
+                                            depends_on: Vec::new(),
+                                            labels: Vec::new(),
+                                            content_blake3_hex: "9".repeat(64),
+                                        };
+                                        guard.plan_items.push(rec.clone());
+                                        rec
+                                    }
+                                    PlanMutationOp::SetStatus { key, status, .. } => {
+                                        if let Some(it) =
+                                            guard.plan_items.iter_mut().find(|i| i.key == key)
+                                        {
+                                            it.status = status;
+                                            it.clone()
+                                        } else {
+                                            guard.plan_items[0].clone()
+                                        }
+                                    }
+                                    PlanMutationOp::AddDep {
+                                        key, blocker_key, ..
+                                    } => {
+                                        if let Some(it) =
+                                            guard.plan_items.iter_mut().find(|i| i.key == key)
+                                        {
+                                            if !it.depends_on.contains(&blocker_key) {
+                                                it.depends_on.push(blocker_key);
+                                            }
+                                            it.clone()
+                                        } else {
+                                            guard.plan_items[0].clone()
+                                        }
+                                    }
+                                    PlanMutationOp::RemoveDep {
+                                        key, blocker_key, ..
+                                    } => {
+                                        if let Some(it) =
+                                            guard.plan_items.iter_mut().find(|i| i.key == key)
+                                        {
+                                            it.depends_on.retain(|d| d != &blocker_key);
+                                            it.clone()
+                                        } else {
+                                            guard.plan_items[0].clone()
+                                        }
+                                    }
+                                };
+                                serde_json::to_vec(&PlanMutationResponse {
+                                    item,
+                                    diagnostics: Vec::new(),
+                                    readme_synced: true,
+                                })
+                                .unwrap_or_default()
+                            }
                             CMD_WORKTREE_LIST => {
                                 let guard = orch_state
                                     .lock()
@@ -1451,6 +1581,62 @@ flowchart TD
         let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
         assert_eq!(kiosk.poll_swarm_events(8), Ok(1));
         assert_eq!(kiosk.shell.swarm_events.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_creates_transitions_and_edits_plan_dependencies_with_kiosk_guard() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gpmut");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Roadmap);
+        assert_eq!(view.load_plan_graph(), Ok(3));
+        assert_eq!(view.plan_items.len(), 3);
+
+        let created = view
+            .create_plan_task("t-delta".to_owned(), "Delta task".to_owned())
+            .unwrap_or_else(|e| panic!("create task: {e}"));
+        assert_eq!(created.key, "t-delta");
+        assert_eq!(view.selected_plan_key.as_deref(), Some("t-delta"));
+
+        let updated = view
+            .set_plan_task_status("t-delta".to_owned(), "in_progress")
+            .unwrap_or_else(|e| panic!("set status: {e}"));
+        assert_eq!(updated.status, "in_progress");
+
+        let with_dep = view
+            .add_plan_dependency("t-delta".to_owned(), "t-alpha".to_owned())
+            .unwrap_or_else(|e| panic!("add dep: {e}"));
+        assert_eq!(with_dep.depends_on, vec!["t-alpha".to_owned()]);
+
+        let no_dep = view
+            .remove_plan_dependency("t-delta".to_owned(), "t-alpha".to_owned())
+            .unwrap_or_else(|e| panic!("remove dep: {e}"));
+        assert!(no_dep.depends_on.is_empty());
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(kiosk.load_plan_graph(), Ok(4));
+        assert_eq!(
+            kiosk.create_quick_plan_task(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.set_plan_task_status("t-alpha".to_owned(), "todo"),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.add_plan_dependency("t-delta".to_owned(), "t-alpha".to_owned()),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.remove_plan_dependency("t-beta".to_owned(), "t-alpha".to_owned()),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

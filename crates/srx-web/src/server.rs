@@ -2,9 +2,9 @@
 
 use crate::daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, decide_daemon_approval, fetch_daemon_worktree_diff,
-    kill_daemon_session, query_daemon_snapshot, read_daemon_session, run_daemon_relay_probe,
-    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, update_daemon_run,
-    write_daemon_session,
+    kill_daemon_session, list_daemon_plan_items, mutate_daemon_plan, query_daemon_snapshot,
+    read_daemon_session, run_daemon_relay_probe, run_daemon_verify_self_test,
+    sanitize_terminal_output, spawn_daemon_session, update_daemon_run, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -26,8 +26,9 @@ use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
 use srx_proto::{
     ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, PairingTicket, PeerRole,
-    RunUpdateReq, SandboxTier, SessionId, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionSpawnReq, SessionWriteReq, SurfaceKind, TrustRank, WorktreeDiffReq, WorktreeDiffResp,
+    PlanMutationOp, RunUpdateReq, SandboxTier, SessionId, SessionKillReq, SessionReadReq,
+    SessionReadResp, SessionSpawnReq, SessionWriteReq, SurfaceKind, TrustRank, WorktreeDiffReq,
+    WorktreeDiffResp,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -1398,6 +1399,144 @@ fn dispatch(
                 Some((notice_res.0, &notice_res.1)),
             )
         }
+        ("POST", "/workspace/plan/mutate") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "daemon_plan", &session.role, "form", "DENY");
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden(
+                        "Only Operator sessions can mutate plan tasks.".to_owned(),
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let op_kind = form.get("op").map(String::as_str).unwrap_or("");
+            let key = form.get("key").map(String::as_str).unwrap_or("").to_owned();
+            let title = form
+                .get("title")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let status = form
+                .get("status")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let priority = form
+                .get("priority")
+                .map(String::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let blocker_key = form
+                .get("blocker_key")
+                .map(String::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let parsed_op = match op_kind {
+                "create_task" => Ok(PlanMutationOp::CreateTask {
+                    key: key.clone(),
+                    title,
+                    kind: None,
+                    status: None,
+                    priority,
+                    epic: None,
+                    depends_on: Vec::new(),
+                    labels: Vec::new(),
+                }),
+                "set_status" => Ok(PlanMutationOp::SetStatus {
+                    key: key.clone(),
+                    status,
+                    expected_blake3_hex: None,
+                }),
+                "add_dep" => Ok(PlanMutationOp::AddDep {
+                    key: key.clone(),
+                    blocker_key,
+                    expected_blake3_hex: None,
+                }),
+                "remove_dep" => Ok(PlanMutationOp::RemoveDep {
+                    key: key.clone(),
+                    blocker_key,
+                    expected_blake3_hex: None,
+                }),
+                other => Err(WebError::BadRequest(format!(
+                    "Invalid plan mutation op '{other}'."
+                ))),
+            };
+            let notice_res = match (&cfg.state_dir, parsed_op) {
+                (Some(sd), Ok(op)) => match mutate_daemon_plan(sd, &op) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_plan",
+                            &session.role,
+                            &format!("{op_kind}:{}", resp.item.key),
+                            "OK",
+                        );
+                        (
+                            "alert-ok",
+                            format!(
+                                "Plan task {} updated ({}).",
+                                resp.item.key, resp.item.status
+                            ),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_plan",
+                            &session.role,
+                            &format!("{op_kind}:{key}"),
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                (None, _) => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+                (_, Err(e)) => {
+                    record_audit(auth, now_ns, "daemon_plan", &session.role, op_kind, "DENY");
+                    ("alert-bad", e.to_string())
+                }
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
         ("POST", "/workspace/daemon/worktree-diff") => {
             let form = parse_form(&req.body);
             let token = form.get("session_token").map(String::as_str).unwrap_or("");
@@ -2560,6 +2699,79 @@ fn dispatch(
                         "api",
                         "DENY",
                     );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("GET", "/api/v1/daemon/plan/items") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            match &cfg.state_dir {
+                Some(sd) => match list_daemon_plan_items(sd) {
+                    Ok(resp) => HttpResponse::json(200, json!(resp)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("POST", "/api/v1/daemon/plan/mutate") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "daemon_plan", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can mutate plan tasks.".to_owned(),
+                ));
+            }
+            let parsed: Result<PlanMutationOp, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid plan mutate JSON: {e}")));
+            match parsed.and_then(|op| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                mutate_daemon_plan(sd, &op)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_plan",
+                        &session.role,
+                        &resp.item.key,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "daemon_plan", &session.role, "api", "DENY");
                     HttpResponse::err_json(&err)
                 }
             }

@@ -312,6 +312,10 @@ textarea { min-height: 120px; resize: vertical; }
 .plan-mermaid-box { margin-top: 0.55rem; font-size: 0.76rem; color: var(--prose); }
 .plan-mermaid-box summary { cursor: pointer; font-weight: 660; color: var(--accent-hi); }
 .plan-mermaid { margin: 0.45rem 0 0; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--ink); font-family: var(--font-mono); font-size: 0.74rem; overflow-x: auto; }
+.plan-edit-box { margin-top: 0.65rem; padding: 0.6rem 0.75rem; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); }
+.plan-edit-box summary { cursor: pointer; font-size: 0.78rem; font-weight: 660; color: var(--accent-hi); }
+.plan-edit-grid { display: grid; gap: 0.65rem; margin-top: 0.65rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.plan-edit-form { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.55rem; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); }
 .code-line--hit { background: var(--diff-hunk-bg); }
 .code-line--hit .code-ln { color: var(--diff-hunk-fg); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
 .diff-add { background: var(--diff-add-bg); color: var(--diff-add-fg); }
@@ -1049,6 +1053,41 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             ));
         }
         let dag_html = render_plan_dag_svg(view.plan_board);
+        let edit_html = if view.session.role == "Operator" {
+            let dir_val = html_escape(view.current_dir);
+            format!(
+                "<details class=\"plan-edit-box\"><summary>Edit Plan Tasks</summary>\
+<div class=\"plan-edit-grid\">\
+<form class=\"plan-edit-form\" method=\"post\" action=\"/workspace/plan/mutate\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{dir_val}\">\
+<input type=\"hidden\" name=\"op\" value=\"create_task\">\
+<label class=\"field-lbl\">Create Task</label>\
+<input type=\"text\" name=\"key\" placeholder=\"t-new-task\">\
+<input type=\"text\" name=\"title\" placeholder=\"Task title\">\
+<select name=\"priority\"><option value=\"p0\">p0</option><option value=\"p1\">p1</option><option value=\"p2\" selected>p2</option><option value=\"p3\">p3</option></select>\
+<button class=\"btn btn-primary\" type=\"submit\">Create</button></form>\
+<form class=\"plan-edit-form\" method=\"post\" action=\"/workspace/plan/mutate\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{dir_val}\">\
+<input type=\"hidden\" name=\"op\" value=\"set_status\">\
+<label class=\"field-lbl\">Update Status</label>\
+<input type=\"text\" name=\"key\" placeholder=\"t-task\">\
+<select name=\"status\"><option value=\"backlog\">backlog</option><option value=\"todo\" selected>todo</option><option value=\"in_progress\">in_progress</option><option value=\"in_review\">in_review</option><option value=\"blocked\">blocked</option><option value=\"done\">done</option><option value=\"cancelled\">cancelled</option></select>\
+<button class=\"btn\" type=\"submit\">Update</button></form>\
+<form class=\"plan-edit-form\" method=\"post\" action=\"/workspace/plan/mutate\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{dir_val}\">\
+<label class=\"field-lbl\">Edit Dependency</label>\
+<input type=\"text\" name=\"key\" placeholder=\"t-task\">\
+<input type=\"text\" name=\"blocker_key\" placeholder=\"t-blocker\">\
+<select name=\"op\"><option value=\"add_dep\" selected>add_dep</option><option value=\"remove_dep\">remove_dep</option></select>\
+<button class=\"btn\" type=\"submit\">Apply</button></form>\
+</div></details>"
+            )
+        } else {
+            String::new()
+        };
         format!(
             "<div class=\"card card-spacer\">\
 <input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-all\" checked>\
@@ -1061,6 +1100,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <span class=\"badge badge-ok\">{done_count} done</span> \
 <span class=\"badge badge-warn\">{open_count} open</span></h2>\
 {dag_html}\
+{edit_html}\
 <div class=\"plan-tabs\" role=\"group\" aria-label=\"Filter plan items\">\
 <label class=\"plan-tab\" for=\"plan-all\">All</label>\
 <label class=\"plan-tab\" for=\"plan-done\">Done</label>\
