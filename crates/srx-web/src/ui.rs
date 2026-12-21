@@ -179,7 +179,8 @@ pub fn render_pairing_page(
 ) -> String {
     let notice_html = match notice {
         Some((cls, msg)) => format!(
-            "<div class=\"alert {cls}\"><strong>{}</strong></div>\n",
+            "<div class=\"alert {}\"><strong>{}</strong></div>\n",
+            html_escape(cls),
             html_escape(msg)
         ),
         None => String::new(),

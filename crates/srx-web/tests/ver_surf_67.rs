@@ -499,3 +499,158 @@ fn ver_surf_67_path_traversal_and_html_form_flow() {
 
     let _ = fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn ver_surf_67_hardening_self_signed_ticket_csrf_smuggling_and_bounds() {
+    use ed25519_dalek::SigningKey;
+    use srx_web::{is_loopback_bind, mint_signed_ticket, validate_relay_url};
+
+    // 1. Foreign/self-signed PairingTicket rejected by WebAuthState and HTTP /api/v1/pair/claim.
+    let mut auth = WebAuthState::new();
+    let now = system_now_ns();
+    let attacker_key = SigningKey::from_bytes(&[0x42; 32]);
+    let forged = mint_signed_ticket(&attacker_key, 60, now, None, 1)
+        .unwrap_or_else(|e| panic!("mint forged failed: {e}"));
+    let err = auth.claim_ticket(&forged, "127.0.0.1", None, now).err();
+    assert_eq!(err.as_ref().map(WebError::code), Some("SRX-WEB-E02"));
+
+    // 2. Relay URL CSP injection and malformed bind checks.
+    for bad_relay in [
+        "https://a.dev'unsafe-inline'",
+        "https://a.dev,https://b.dev",
+    ] {
+        assert_eq!(
+            validate_relay_url(bad_relay, EgressTier::InternetRelay)
+                .err()
+                .as_ref()
+                .map(WebError::code),
+            Some("SRX-WEB-E03"),
+            "expected SRX-WEB-E03 for {bad_relay}"
+        );
+    }
+    assert!(!is_loopback_bind("localhost:notaport"));
+
+    // 3. Spin up server with static root for HTTP smuggling, CSRF, forged ticket, and symlink checks.
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = std::env::temp_dir().join(format!("srx-web-harden-{nanos}"));
+    let _ = fs::create_dir_all(tmp.join("assets"));
+    fs::write(tmp.join("assets/ok.css"), "body{}").unwrap_or_else(|e| panic!("write css: {e}"));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(tmp.join("assets/ok.css"), tmp.join("assets/link.css"))
+            .unwrap_or_else(|e| panic!("symlink: {e}"));
+    }
+
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            root_dir: Some(tmp.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    // Forged ticket rejected 401 over HTTP.
+    let forged_body = serde_json::json!({ "ticket": forged }).to_string();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let forged_resp = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &forged_body,
+    );
+    let _ = h.join();
+    assert_eq!(forged_resp.status, 401);
+
+    // Cross-site POSTs rejected with 403.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let csrf_origin = send_http(
+        addr,
+        "POST",
+        "/pair/local",
+        &[("Origin", "https://evil.example")],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(csrf_origin.status, 403);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let csrf_fetch = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/mint",
+        &[("Sec-Fetch-Site", "cross-site")],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(csrf_fetch.status, 403);
+
+    // Same-origin POST succeeds with 200.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let same_origin = send_http(
+        addr,
+        "POST",
+        "/pair/local",
+        &[("Origin", "http://127.0.0.1")],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(same_origin.status, 200);
+
+    // HTTP smuggling guards: Transfer-Encoding, duplicate Content-Length, invalid Content-Length, oversize.
+    let raw_cases: [(&str, u16); 4] = [
+        (
+            "POST /api/v1/pair/mint HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            400,
+        ),
+        (
+            "POST /api/v1/pair/mint HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            400,
+        ),
+        (
+            "POST /api/v1/pair/mint HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: abc\r\nConnection: close\r\n\r\n",
+            400,
+        ),
+        (
+            "POST /api/v1/pair/mint HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 70000\r\nConnection: close\r\n\r\n",
+            413,
+        ),
+    ];
+    for (raw_req, expected_status) in raw_cases {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let mut s = TcpStream::connect(addr).unwrap_or_else(|e| panic!("connect: {e}"));
+        s.write_all(raw_req.as_bytes())
+            .unwrap_or_else(|e| panic!("write: {e}"));
+        let mut raw_resp = String::new();
+        let _ = s.read_to_string(&mut raw_resp);
+        let _ = h.join();
+        let status = raw_resp
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|c| c.parse::<u16>().ok())
+            .unwrap_or(0);
+        assert_eq!(status, expected_status, "resp={raw_resp}");
+    }
+
+    // Dot segment and symlink inside root_dir/assets/ rejected with 403.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let dot_resp = send_http(addr, "GET", "/assets/./ok.css", &[], "");
+    let _ = h.join();
+    assert_eq!(dot_resp.status, 403);
+
+    #[cfg(unix)]
+    {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let sym_resp = send_http(addr, "GET", "/assets/link.css", &[], "");
+        let _ = h.join();
+        assert_eq!(sym_resp.status, 403);
+    }
+
+    let _ = fs::remove_dir_all(&tmp);
+}

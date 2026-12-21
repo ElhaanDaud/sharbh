@@ -6,7 +6,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_kit::WebGpuFailoverState;
 use srx_proto::{EgressTier, PairingTicket, PeerRole, SurfaceKind};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -23,6 +25,12 @@ pub const RATE_WINDOW_NS: i64 = 60 * 1_000_000_000;
 pub const MAX_PAIRING_PER_IP: u32 = 16;
 /// Maximum pending opaque `/r/<slug>` entries held in memory.
 pub const MAX_SLUG_ENTRIES: usize = 256;
+/// Maximum unexpired replay-tracked pairing nonces held in memory.
+pub const MAX_USED_NONCES: usize = 4096;
+/// Maximum active in-memory web sessions.
+pub const MAX_ACTIVE_SESSIONS: usize = 256;
+/// Maximum tracked client IP rate-limit buckets.
+pub const MAX_IP_RATE_BUCKETS: usize = 4096;
 /// Normative Document CSP (`connect-src 'self'`; zero remote hosts).
 pub const DOCUMENT_CSP: &str = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 
@@ -55,7 +63,9 @@ pub fn is_loopback_bind(bind: &str) -> bool {
     if let Ok(addr) = bind.parse::<SocketAddr>() {
         return addr.ip().is_loopback();
     }
-    if let Some((host, _)) = bind.rsplit_once(':') {
+    if let Some((host, port)) = bind.rsplit_once(':')
+        && port.parse::<u16>().is_ok()
+    {
         let bare = host.trim_matches(['[', ']']);
         return bare.eq_ignore_ascii_case("localhost") || bare == "127.0.0.1" || bare == "::1";
     }
@@ -75,9 +85,12 @@ pub fn validate_relay_url(raw: &str, egress: EgressTier) -> Result<String, WebEr
             "Relay URL must not be empty.".to_owned(),
         ));
     }
-    if url.contains('*')
-        || url.contains(';')
-        || url.chars().any(|c| c.is_whitespace() || c.is_control())
+    if !url.is_ascii()
+        || url.bytes().any(|b| {
+            b <= 0x20
+                || b == 0x7F
+                || matches!(b, b'*' | b';' | b'\'' | b'"' | b',' | b'\\' | b'<' | b'>')
+        })
     {
         return Err(WebError::RelayConnectBlocked(format!(
             "Relay URL '{url}' contains forbidden wildcard, whitespace, or delimiter."
@@ -93,10 +106,21 @@ pub fn validate_relay_url(raw: &str, egress: EgressTier) -> Result<String, WebEr
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("wss://"))
         .unwrap_or("");
-    let host_part = rest.split('/').next().unwrap_or("");
+    let host_part = rest.split(['/', '?', '#']).next().unwrap_or("");
     if host_part.is_empty() || host_part.contains('@') {
         return Err(WebError::RelayConnectBlocked(format!(
             "Relay URL '{url}' has an invalid authority."
+        )));
+    }
+    if !host_part.starts_with('[')
+        && let Some((host, port_str)) = host_part.rsplit_once(':')
+        && (host.is_empty()
+            || !(1..=5).contains(&port_str.len())
+            || !port_str.bytes().all(|b| b.is_ascii_digit())
+            || !port_str.parse::<u16>().is_ok_and(|p| p >= 1))
+    {
+        return Err(WebError::RelayConnectBlocked(format!(
+            "Relay URL '{url}' has an invalid port."
         )));
     }
     Ok(url.to_owned())
@@ -104,6 +128,17 @@ pub fn validate_relay_url(raw: &str, egress: EgressTier) -> Result<String, WebEr
 
 /// Validates the complete server configuration fail-closed before binding sockets.
 pub fn validate_config(cfg: &WebSecurityConfig) -> Result<(), WebError> {
+    let valid_bind = cfg.bind.parse::<SocketAddr>().is_ok()
+        || cfg
+            .bind
+            .rsplit_once(':')
+            .is_some_and(|(h, p)| !h.is_empty() && p.parse::<u16>().is_ok());
+    if !valid_bind {
+        return Err(WebError::BadRequest(format!(
+            "Invalid bind address '{}'.",
+            cfg.bind
+        )));
+    }
     if !is_loopback_bind(&cfg.bind) && !cfg.allow_remote {
         return Err(WebError::Forbidden(format!(
             "Refusing non-loopback bind '{}' without --allow-remote.",
@@ -192,12 +227,29 @@ pub fn compute_sas_code(ticket: &PairingTicket, session_salt: &[u8; 32]) -> Stri
     format!("{:03}-{:03}", num / 1_000, num % 1_000)
 }
 
-/// Derives fresh 32-byte key material from monotonic sequence, clock, and label.
+/// Derives fresh 32-byte key material from OS CSPRNG, `RandomState`, clock, and label.
 pub fn derive_ephemeral_bytes(label: &[u8], counter: u64) -> [u8; 32] {
     let now = system_now_ns();
     let seq = ENTROPY_SEQ.fetch_add(1, Ordering::Relaxed);
     let mut hasher = Sha256::new();
-    hasher.update(b"srx.web.entropy.v1");
+    hasher.update(b"srx.web.entropy.v2");
+    #[cfg(unix)]
+    {
+        use std::io::Read;
+        let mut os_bytes = [0u8; 32];
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom")
+            && f.read_exact(&mut os_bytes).is_ok()
+        {
+            hasher.update(os_bytes);
+        }
+        os_bytes.zeroize();
+    }
+    for i in 0u64..4 {
+        let mut rs = RandomState::new().build_hasher();
+        rs.write_u64(i);
+        rs.write_u64(seq);
+        hasher.update(rs.finish().to_le_bytes());
+    }
     hasher.update(label);
     hasher.update(now.to_le_bytes());
     hasher.update(seq.to_le_bytes());
@@ -207,6 +259,24 @@ pub fn derive_ephemeral_bytes(label: &[u8], counter: u64) -> [u8; 32] {
     let mut out = [0u8; 32];
     out.copy_from_slice(&digest);
     out
+}
+
+fn constant_time_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= a[i] ^ b[i];
+    }
+    std::hint::black_box(diff) == 0
+}
+
+fn constant_time_str_eq(a: &str, b: &str) -> bool {
+    let da: [u8; 32] = Sha256::digest(a.as_bytes()).into();
+    let db: [u8; 32] = Sha256::digest(b.as_bytes()).into();
+    constant_time_eq_32(&da, &db)
+}
+
+fn is_valid_session_token(token: &str) -> bool {
+    token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 /// Mints a short-lived Ed25519-signed [`PairingTicket`] (`1..=120 s` TTL).
@@ -285,7 +355,7 @@ impl From<&WebSession> for WebSessionSummary {
 /// Stateful single-use ticket, slug, rate-limit, and session registry.
 pub struct WebAuthState {
     host_key: SigningKey,
-    used_nonces: BTreeSet<[u8; 32]>,
+    used_nonces: BTreeMap<[u8; 32], i64>,
     ip_attempts: BTreeMap<String, (i64, u32)>,
     slugs: BTreeMap<String, (PairingTicket, i64)>,
     sessions: BTreeMap<String, WebSession>,
@@ -301,10 +371,12 @@ impl Default for WebAuthState {
 impl WebAuthState {
     /// Creates a new auth state with an ephemeral Ed25519 host key.
     pub fn new() -> Self {
-        let seed = derive_ephemeral_bytes(b"host_key", 0);
+        let mut seed = derive_ephemeral_bytes(b"host_key", 0);
+        let host_key = SigningKey::from_bytes(&seed);
+        seed.zeroize();
         Self {
-            host_key: SigningKey::from_bytes(&seed),
-            used_nonces: BTreeSet::new(),
+            host_key,
+            used_nonces: BTreeMap::new(),
             ip_attempts: BTreeMap::new(),
             slugs: BTreeMap::new(),
             sessions: BTreeMap::new(),
@@ -401,6 +473,17 @@ impl WebAuthState {
                 "Ticket expired or TTL exceeds 120 seconds.".to_owned(),
             ));
         }
+        if ticket.intended_surface != SurfaceKind::Web {
+            return Err(WebError::PairingTicketRejected(
+                "Ticket is not bound to the Web surface.".to_owned(),
+            ));
+        }
+        let expected_host_key = self.host_key.verifying_key().to_bytes();
+        if !constant_time_eq_32(&ticket.host_node_id, &expected_host_key) {
+            return Err(WebError::PairingTicketRejected(
+                "Ticket host_node_id does not match this host.".to_owned(),
+            ));
+        }
         let pk = VerifyingKey::from_bytes(&ticket.host_node_id)
             .map_err(|_| WebError::PairingTicketRejected("Invalid host public key.".to_owned()))?;
         let sig = Signature::from_bytes(&ticket.host_sig);
@@ -408,20 +491,34 @@ impl WebAuthState {
         pk.verify(&msg, &sig)
             .map_err(|_| WebError::PairingTicketRejected("Invalid host signature.".to_owned()))?;
 
-        if !self.used_nonces.insert(ticket.nonce) {
+        self.used_nonces.retain(|_, exp| *exp > now_ns);
+        if self.used_nonces.contains_key(&ticket.nonce) {
             return Err(WebError::PairingTicketRejected(
                 "Ticket nonce was already used.".to_owned(),
             ));
         }
+        if self.used_nonces.len() >= MAX_USED_NONCES {
+            return Err(WebError::PairingTicketRejected(
+                "Pairing nonce registry capacity reached.".to_owned(),
+            ));
+        }
+        self.used_nonces.insert(ticket.nonce, ticket.expires_ns);
 
         self.counter = self.counter.wrapping_add(1);
         let salt = derive_ephemeral_bytes(b"sas_salt", self.counter);
         let sas_code = compute_sas_code(ticket, &salt);
         if let Some(expected) = expected_sas.map(str::trim).filter(|s| !s.is_empty())
-            && expected != sas_code
+            && !constant_time_str_eq(expected, &sas_code)
         {
             return Err(WebError::InnerE2eeHandshakeFailed(
                 "SAS verification code mismatch.".to_owned(),
+            ));
+        }
+
+        self.sessions.retain(|_, s| s.expires_ns > now_ns);
+        if self.sessions.len() >= MAX_ACTIVE_SESSIONS {
+            return Err(WebError::PairingTicketRejected(
+                "Active web session capacity reached.".to_owned(),
             ));
         }
 
@@ -445,6 +542,9 @@ impl WebAuthState {
 
     /// Returns a session summary when `token` is active and unexpired.
     pub fn get_session(&mut self, token: &str, now_ns: i64) -> Option<WebSessionSummary> {
+        if !is_valid_session_token(token) {
+            return None;
+        }
         let expired = self
             .sessions
             .get(token)
@@ -458,6 +558,9 @@ impl WebAuthState {
 
     /// Removes and drops an active session, zeroizing [`WebSessionKey`] via `ZeroizeOnDrop`.
     pub fn logout(&mut self, token: &str) -> bool {
+        if !is_valid_session_token(token) {
+            return false;
+        }
         self.sessions.remove(token).is_some()
     }
 
@@ -469,6 +572,13 @@ impl WebAuthState {
     fn check_rate_limit(&mut self, client_ip: &str, now_ns: i64) -> Result<(), WebError> {
         self.ip_attempts
             .retain(|_, (start, _)| now_ns.saturating_sub(*start) < RATE_WINDOW_NS);
+        if !self.ip_attempts.contains_key(client_ip)
+            && self.ip_attempts.len() >= MAX_IP_RATE_BUCKETS
+        {
+            return Err(WebError::PairingTicketRejected(
+                "Pairing rate-limit table capacity reached.".to_owned(),
+            ));
+        }
         let entry = self
             .ip_attempts
             .entry(client_ip.to_owned())
@@ -503,4 +613,23 @@ pub fn hex_encode(bytes: &[u8]) -> String {
         out.push(HEX[(b & 0x0f) as usize] as char);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_ticket_signed_for_non_web_surface() {
+        let mut auth = WebAuthState::new();
+        let now = system_now_ns();
+        let mut ticket = auth
+            .mint_ticket(60, None, now)
+            .unwrap_or_else(|e| panic!("mint failed: {e}"));
+        ticket.intended_surface = SurfaceKind::Cli;
+        let msg = pairing_ticket_signing_bytes(&ticket);
+        ticket.host_sig = auth.host_key.sign(&msg).to_bytes();
+        let err = auth.claim_ticket(&ticket, "127.0.0.1", None, now).err();
+        assert_eq!(err.as_ref().map(WebError::code), Some("SRX-WEB-E02"));
+    }
 }

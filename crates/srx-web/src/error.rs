@@ -20,6 +20,9 @@ pub enum WebError {
     /// Camera permission denied or stream initialization failed.
     #[error("SRX-WEB-E05: Camera access aborted: {0}. Paste the PairingTicket JSON manually.")]
     CameraAccessAborted(String),
+    /// Request headers or body exceeded configured limits.
+    #[error("Payload too large: {0}")]
+    PayloadTooLarge(String),
     /// Request was malformed or exceeded bounds.
     #[error("Bad request: {0}")]
     BadRequest(String),
@@ -46,6 +49,7 @@ impl WebError {
             Self::RelayConnectBlocked(_) => "SRX-WEB-E03",
             Self::InnerE2eeHandshakeFailed(_) => "SRX-WEB-E04",
             Self::CameraAccessAborted(_) => "SRX-WEB-E05",
+            Self::PayloadTooLarge(_) => "SRX-WEB-PAYLOAD-TOO-LARGE",
             Self::BadRequest(_) => "SRX-WEB-BAD-REQUEST",
             Self::Unauthorized(_) => "SRX-WEB-UNAUTHORIZED",
             Self::Forbidden(_) => "SRX-WEB-FORBIDDEN",
@@ -58,6 +62,7 @@ impl WebError {
     pub fn http_status(&self) -> u16 {
         match self {
             Self::OriginIsolationMissing | Self::BadRequest(_) => 400,
+            Self::PayloadTooLarge(_) => 413,
             Self::PairingTicketRejected(_) | Self::Unauthorized(_) => 401,
             Self::RelayConnectBlocked(_)
             | Self::InnerE2eeHandshakeFailed(_)

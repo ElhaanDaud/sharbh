@@ -17,16 +17,50 @@ use srx_proto::{
 };
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 /// Maximum accepted HTTP request body size (`64 KiB`).
 pub const MAX_BODY_BYTES: usize = 65_536;
+/// Maximum accepted HTTP header block size (`32 KiB`).
+pub const MAX_HEADER_BYTES: usize = 32 * 1024;
 /// Maximum accepted HTTP header line count.
 pub const MAX_HEADER_LINES: usize = 64;
+/// Maximum concurrent worker threads spawned by `serve_forever`.
+pub const MAX_CONCURRENT_WEB_CONNS: usize = 64;
+/// Maximum size of a single static asset read from `root_dir` (`16 MiB`).
+const MAX_STATIC_ASSET_BYTES: u64 = 16 * 1024 * 1024;
+
+struct ConnSlotGuard(Arc<AtomicUsize>);
+
+impl ConnSlotGuard {
+    fn try_acquire(counter: &Arc<AtomicUsize>) -> Option<Self> {
+        let mut current = counter.load(Ordering::Acquire);
+        while current < MAX_CONCURRENT_WEB_CONNS {
+            match counter.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Some(Self(Arc::clone(counter))),
+                Err(next) => current = next,
+            }
+        }
+        None
+    }
+}
+
+impl Drop for ConnSlotGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 /// Origin-isolated HTTP/1.1 server for `srx web serve`.
 pub struct WebServer {
@@ -34,6 +68,7 @@ pub struct WebServer {
     local_addr: SocketAddr,
     cfg: Arc<WebSecurityConfig>,
     auth: Arc<Mutex<WebAuthState>>,
+    active_conns: Arc<AtomicUsize>,
 }
 
 impl WebServer {
@@ -47,6 +82,7 @@ impl WebServer {
             local_addr,
             cfg: Arc::new(cfg),
             auth: Arc::new(Mutex::new(WebAuthState::new())),
+            active_conns: Arc::new(AtomicUsize::new(0)),
         })
     }
 
@@ -62,17 +98,29 @@ impl WebServer {
         Ok(())
     }
 
-    /// Serves incoming connections until terminated.
+    /// Serves incoming connections until terminated, enforcing `MAX_CONCURRENT_WEB_CONNS`.
     pub fn serve_forever(&self) -> Result<(), WebError> {
         for incoming in self.listener.incoming() {
             match incoming {
-                Ok(stream) => {
+                Ok(mut stream) => {
+                    let Some(guard) = ConnSlotGuard::try_acquire(&self.active_conns) else {
+                        let resp = HttpResponse::json(
+                            503,
+                            json!({
+                                "error_code": "SRX-WEB-OVERLOADED",
+                                "message": "Too many concurrent connections.",
+                            }),
+                        );
+                        let _ = write_response(&mut stream, &resp);
+                        continue;
+                    };
                     let peer = stream
                         .peer_addr()
                         .unwrap_or_else(|_| SocketAddr::from(([127, 0, 0, 1], 0)));
                     let cfg = Arc::clone(&self.cfg);
                     let auth = Arc::clone(&self.auth);
                     let _ = thread::spawn(move || {
+                        let _guard = guard;
                         handle_connection(stream, peer, &cfg, &auth);
                     });
                 }
@@ -151,8 +199,10 @@ fn status_reason(code: u16) -> &'static str {
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        408 => "Request Timeout",
         409 => "Conflict",
         413 => "Payload Too Large",
+        503 => "Service Unavailable",
         _ => "Internal Server Error",
     }
 }
@@ -166,6 +216,7 @@ fn handle_connection(
     let Ok(mut write_stream) = stream.try_clone() else {
         return;
     };
+    let _ = write_stream.set_write_timeout(Some(Duration::from_secs(10)));
     let resp = match read_request(stream) {
         Ok(req) => dispatch(&req, peer, cfg, auth),
         Err(err) => HttpResponse::err_json(&err),
@@ -173,49 +224,133 @@ fn handle_connection(
     let _ = write_response(&mut write_stream, &resp);
 }
 
-fn read_request(stream: TcpStream) -> Result<HttpRequest, WebError> {
-    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
-    let mut reader = BufReader::new(stream);
-    let mut req_line = String::new();
-    let read_n = reader.read_line(&mut req_line)?;
-    if read_n == 0 {
-        return Err(WebError::BadRequest("Empty request.".to_owned()));
+fn read_request(mut stream: TcpStream) -> Result<HttpRequest, WebError> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 4096];
+    let header_end = loop {
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            if pos > MAX_HEADER_BYTES {
+                return Err(WebError::PayloadTooLarge(
+                    "HTTP headers exceed 32 KiB limit.".to_owned(),
+                ));
+            }
+            break pos;
+        }
+        if buf.len() > MAX_HEADER_BYTES {
+            return Err(WebError::PayloadTooLarge(
+                "HTTP headers exceed 32 KiB limit.".to_owned(),
+            ));
+        }
+        let n = stream.read(&mut tmp)?;
+        if n == 0 {
+            return Err(WebError::BadRequest(
+                "Empty or truncated headers.".to_owned(),
+            ));
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    };
+
+    let header_str = std::str::from_utf8(&buf[..header_end])
+        .map_err(|_| WebError::BadRequest("HTTP headers are not valid UTF-8.".to_owned()))?;
+    let mut lines = header_str.split("\r\n");
+    let req_line = lines
+        .next()
+        .ok_or_else(|| WebError::BadRequest("Missing HTTP request line.".to_owned()))?;
+    if req_line.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0) {
+        return Err(WebError::BadRequest(
+            "Control byte in HTTP request line.".to_owned(),
+        ));
     }
-    let mut parts = req_line.split_whitespace();
-    let method = parts
-        .next()
-        .ok_or_else(|| WebError::BadRequest("Missing HTTP method.".to_owned()))?
-        .to_owned();
-    let raw_target = parts
-        .next()
-        .ok_or_else(|| WebError::BadRequest("Missing HTTP target.".to_owned()))?;
+    let mut parts = req_line.split(' ');
+    let (Some(method_raw), Some(raw_target), Some(version), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return Err(WebError::BadRequest(
+            "Malformed HTTP request line.".to_owned(),
+        ));
+    };
+    if method_raw.is_empty()
+        || !raw_target.starts_with('/')
+        || (version != "HTTP/1.1" && version != "HTTP/1.0")
+    {
+        return Err(WebError::BadRequest(
+            "Invalid HTTP method, target, or version.".to_owned(),
+        ));
+    }
+    let method = method_raw.to_owned();
     let path = raw_target.split('?').next().unwrap_or("/").to_owned();
 
     let mut headers = BTreeMap::new();
-    for _ in 0..MAX_HEADER_LINES {
-        let mut line = String::new();
-        let n = reader.read_line(&mut line)?;
-        if n == 0 || line == "\r\n" || line == "\n" {
-            break;
+    let mut header_count = 0usize;
+    let mut content_len = 0usize;
+    let mut seen_content_length = false;
+    for line in lines {
+        header_count += 1;
+        if header_count > MAX_HEADER_LINES {
+            return Err(WebError::PayloadTooLarge(
+                "HTTP header line count exceeds limit.".to_owned(),
+            ));
         }
-        if let Some((k, v)) = line.split_once(':') {
-            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_owned());
+        let Some((k, v)) = line.split_once(':') else {
+            return Err(WebError::BadRequest(
+                "Malformed HTTP header line.".to_owned(),
+            ));
+        };
+        let key = k.trim().to_ascii_lowercase();
+        let val = v.trim();
+        if key.is_empty()
+            || key.bytes().any(|b| b <= 0x20 || b == 0x7F)
+            || val.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7F)
+        {
+            return Err(WebError::BadRequest(
+                "Invalid HTTP header name or value.".to_owned(),
+            ));
         }
+        if key == "transfer-encoding" {
+            return Err(WebError::BadRequest(
+                "Transfer-Encoding is not supported.".to_owned(),
+            ));
+        }
+        if key == "content-length" {
+            if seen_content_length {
+                return Err(WebError::BadRequest(
+                    "Duplicate Content-Length header.".to_owned(),
+                ));
+            }
+            seen_content_length = true;
+            if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(WebError::BadRequest("Invalid Content-Length.".to_owned()));
+            }
+            content_len = val
+                .parse::<usize>()
+                .map_err(|_| WebError::BadRequest("Invalid Content-Length.".to_owned()))?;
+            if content_len > MAX_BODY_BYTES {
+                return Err(WebError::PayloadTooLarge(
+                    "Request body exceeds 64 KiB limit.".to_owned(),
+                ));
+            }
+        }
+        headers.insert(key, val.to_owned());
     }
 
-    let content_len = headers
-        .get("content-length")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(0);
-    if content_len > MAX_BODY_BYTES {
-        return Err(WebError::BadRequest(
-            "Request body exceeds 64 KiB limit.".to_owned(),
-        ));
+    let mut body = buf[header_end + 4..].to_vec();
+    while body.len() < content_len {
+        let n = stream.read(&mut tmp)?;
+        if n == 0 {
+            return Err(WebError::BadRequest(
+                "Truncated HTTP request body.".to_owned(),
+            ));
+        }
+        body.extend_from_slice(&tmp[..n]);
+        if body.len() > MAX_BODY_BYTES {
+            return Err(WebError::PayloadTooLarge(
+                "Request body exceeds 64 KiB limit.".to_owned(),
+            ));
+        }
     }
-    let mut body = vec![0u8; content_len];
-    if content_len > 0 {
-        reader.read_exact(&mut body)?;
-    }
+    body.truncate(content_len);
 
     Ok(HttpRequest {
         method,
@@ -223,6 +358,42 @@ fn read_request(stream: TcpStream) -> Result<HttpRequest, WebError> {
         headers,
         body,
     })
+}
+
+fn check_same_origin_post(headers: &BTreeMap<String, String>) -> Result<(), WebError> {
+    if let Some(fetch_site) = headers.get("sec-fetch-site")
+        && !fetch_site.eq_ignore_ascii_case("same-origin")
+        && !fetch_site.eq_ignore_ascii_case("none")
+    {
+        return Err(WebError::Forbidden(
+            "Cross-site POST rejected (Sec-Fetch-Site).".to_owned(),
+        ));
+    }
+    if let Some(origin) = headers.get("origin") {
+        let Some(host) = headers.get("host").map(String::as_str) else {
+            return Err(WebError::Forbidden(
+                "POST with Origin requires Host header.".to_owned(),
+            ));
+        };
+        if origin
+            .bytes()
+            .any(|b| b <= 0x20 || b == 0x7F || matches!(b, b'@' | b'?' | b'#'))
+        {
+            return Err(WebError::Forbidden(
+                "Malformed Origin header on POST.".to_owned(),
+            ));
+        }
+        let authority = origin
+            .strip_prefix("http://")
+            .or_else(|| origin.strip_prefix("https://"))
+            .ok_or_else(|| WebError::Forbidden("Unsupported Origin scheme on POST.".to_owned()))?;
+        if !authority.eq_ignore_ascii_case(host) {
+            return Err(WebError::Forbidden(
+                "Cross-origin POST rejected.".to_owned(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Result<()> {
@@ -254,6 +425,17 @@ fn dispatch(
     let client_ip = peer.ip().to_string();
     let now_ns = system_now_ns();
     let loopback = is_loopback_bind(&cfg.bind);
+    let peer_loopback = peer.ip().is_loopback();
+
+    if req.method == "POST"
+        && let Err(err) = check_same_origin_post(&req.headers)
+    {
+        return if req.path.starts_with("/api/") {
+            HttpResponse::err_json(&err)
+        } else {
+            HttpResponse::err_html(cfg.egress, &err)
+        };
+    }
 
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/") => {
@@ -311,7 +493,7 @@ fn dispatch(
             }),
         ),
         ("POST", "/pair/local") => {
-            if !loopback {
+            if !loopback || !peer_loopback {
                 return HttpResponse::err_html(
                     cfg.egress,
                     &WebError::Forbidden("Loopback pairing disabled on remote bind.".to_owned()),
@@ -423,7 +605,7 @@ fn dispatch(
             )
         }
         ("POST", "/api/v1/pair/mint") => {
-            if !loopback {
+            if !loopback || !peer_loopback {
                 return HttpResponse::err_json(&WebError::Forbidden(
                     "Mint API restricted to loopback.".to_owned(),
                 ));
@@ -580,6 +762,7 @@ fn dispatch_dynamic(
                         headers: vec![
                             ("X-Content-Type-Options", "nosniff".to_owned()),
                             ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
+                            ("Cache-Control", "no-store".to_owned()),
                         ],
                         body: bytes,
                     };
@@ -614,17 +797,29 @@ impl WithStatus for HttpResponse {
 }
 
 fn serve_confined_file(root: &Path, rel: &str) -> Result<Vec<u8>, WebError> {
-    if rel.contains('\0') || rel.contains('\\') || rel.starts_with('/') {
+    if rel.contains('\0') || rel.contains('\\') || rel.contains('%') || rel.starts_with('/') {
         return Err(WebError::Forbidden("Invalid asset path.".to_owned()));
     }
     for segment in rel.split('/') {
-        if segment == ".." || segment.is_empty() {
+        if segment == "." || segment == ".." || segment.is_empty() {
             return Err(WebError::Forbidden("Path traversal rejected.".to_owned()));
         }
     }
     let canon_root = fs::canonicalize(root)
         .map_err(|_| WebError::Forbidden("Static root directory unavailable.".to_owned()))?;
     let target = canon_root.join(rel);
+    let link_meta = fs::symlink_metadata(&target)
+        .map_err(|_| WebError::Forbidden("Asset not found or inaccessible.".to_owned()))?;
+    if link_meta.file_type().is_symlink() || !link_meta.file_type().is_file() {
+        return Err(WebError::Forbidden(
+            "Asset symlink or non-regular file rejected.".to_owned(),
+        ));
+    }
+    if link_meta.len() > MAX_STATIC_ASSET_BYTES {
+        return Err(WebError::PayloadTooLarge(
+            "Static asset exceeds 16 MiB limit.".to_owned(),
+        ));
+    }
     let canon_target = fs::canonicalize(&target)
         .map_err(|_| WebError::Forbidden("Asset not found or inaccessible.".to_owned()))?;
     if !canon_target.starts_with(&canon_root) || !canon_target.is_file() {
