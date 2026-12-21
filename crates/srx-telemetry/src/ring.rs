@@ -21,6 +21,75 @@ pub const DEFAULT_MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 /// Default retained rotating JSONL file count (`8` files = `256 MiB` hard cap).
 pub const DEFAULT_MAX_FILES: usize = 8;
 
+/// Maximum length allowed for a rotating sink `date_tag`.
+pub const MAX_DATE_TAG_BYTES: usize = 32;
+
+/// Maximum number of distinct 1-minute rollup buckets retained in memory.
+pub const MAX_ROLLUP_BUCKETS: usize = 4_096;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+#[cfg(target_os = "macos")]
+fn is_system_root_symlink(path: &Path) -> bool {
+    matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_system_root_symlink(_path: &Path) -> bool {
+    false
+}
+
+fn check_dir_ancestors_no_symlink(dir: &Path) -> Result<(), TelemetryError> {
+    for anc in dir.ancestors() {
+        if anc.as_os_str().is_empty() || is_system_root_symlink(anc) {
+            continue;
+        }
+        match fs::symlink_metadata(anc) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
+                return Err(TelemetryError::InvalidPath(format!(
+                    "telemetry directory ancestor is a symlink or non-directory: {}",
+                    anc.display()
+                )));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(TelemetryError::Storage(format!(
+                    "stat telemetry directory {}: {e}",
+                    anc.display()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Trait matching `specs/compute.md` §2.3 for rotating local JSONL / opt-in OTLP sinks.
 pub trait TelemetrySink: Send + Sync {
     fn emit(&self, event: &AdeSpanEvent) -> Result<(), String>;
@@ -53,13 +122,14 @@ impl RotatingSinkConfig {
             ));
         }
         if self.date_tag.is_empty()
+            || self.date_tag.len() > MAX_DATE_TAG_BYTES
             || !self
                 .date_tag
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         {
             return Err(TelemetryError::InvalidConfig(
-                "date_tag must be non-empty ASCII [a-zA-Z0-9-]".to_owned(),
+                "date_tag must be 1..=32 ASCII [a-zA-Z0-9-] bytes".to_owned(),
             ));
         }
         Ok(())
@@ -170,6 +240,7 @@ impl LocalTelemetryStore {
     /// Rejects symlinks and enforces `max_file_bytes` and `max_files` retention caps.
     pub fn flush_to_jsonl(&self, config: &RotatingSinkConfig) -> Result<usize, TelemetryError> {
         config.validate()?;
+        check_dir_ancestors_no_symlink(&config.dir)?;
         fs::create_dir_all(&config.dir)
             .map_err(|e| TelemetryError::Storage(format!("create telemetry dir failed: {e}")))?;
         let dir_meta = fs::symlink_metadata(&config.dir)
@@ -213,13 +284,25 @@ impl LocalTelemetryStore {
                     file_path.display()
                 )));
             }
-            let mut file = OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&file_path)
-                .map_err(|e| {
-                    TelemetryError::Storage(format!("open telemetry JSONL failed: {e}"))
-                })?;
+            let mut opts = OpenOptions::new();
+            opts.create(true).append(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.mode(0o600).custom_flags(UNIX_O_NOFOLLOW);
+            }
+            let mut file = opts.open(&file_path).map_err(|e| {
+                TelemetryError::Storage(format!("open telemetry JSONL failed: {e}"))
+            })?;
+            let file_meta = file.metadata().map_err(|e| {
+                TelemetryError::Storage(format!("stat opened telemetry JSONL failed: {e}"))
+            })?;
+            if !file_meta.file_type().is_file() {
+                return Err(TelemetryError::InvalidPath(format!(
+                    "refusing non-regular telemetry file: {}",
+                    file_path.display()
+                )));
+            }
             file.write_all(&line).map_err(|e| {
                 TelemetryError::Storage(format!("write telemetry JSONL failed: {e}"))
             })?;
@@ -287,16 +370,17 @@ impl TelemetrySink for LocalTelemetryStore {
         let bucket_str = bucket_label(clean.bucket);
         let dur_ms =
             (clean.end_unix_ns.saturating_sub(clean.start_unix_ns)).max(0) as u64 / 1_000_000;
-        let entry = guard
-            .rollups
-            .entry((minute_unix_s, bucket_str))
-            .or_insert_with(|| MinuteRollup {
-                minute_unix_s,
-                bucket: bucket_str.to_owned(),
-                span_count: 0,
-                error_count: 0,
-                total_duration_ms: 0,
-            });
+        let key = (minute_unix_s, bucket_str);
+        if !guard.rollups.contains_key(&key) && guard.rollups.len() >= MAX_ROLLUP_BUCKETS {
+            let _ = guard.rollups.pop_first();
+        }
+        let entry = guard.rollups.entry(key).or_insert_with(|| MinuteRollup {
+            minute_unix_s,
+            bucket: bucket_str.to_owned(),
+            span_count: 0,
+            error_count: 0,
+            total_duration_ms: 0,
+        });
         entry.span_count = entry.span_count.saturating_add(1);
         if !clean.status_ok {
             entry.error_count = entry.error_count.saturating_add(1);

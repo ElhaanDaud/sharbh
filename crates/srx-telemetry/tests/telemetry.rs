@@ -169,3 +169,109 @@ fn validates_active_span_buckets_and_sarif_export() -> Result<(), Box<dyn std::e
     ));
     Ok(())
 }
+
+#[test]
+fn hardening_multi_bearer_delimited_emails_spoof_trim_and_nofollow_jsonl()
+-> Result<(), Box<dyn std::error::Error>> {
+    let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.signaturevalue12345";
+    let sk1 = "tok_first_secret_123";
+    let sk2 = "tok_second_secret_456";
+    let basic = "dXNlcjpwYXNzMTIzNA==";
+    let span = sample_span(
+        7,
+        vec![
+            (" srx.policy_applied ".to_owned(), "true".to_owned()),
+            (" gen_ai.prompt\n".to_owned(), "secret prompt".to_owned()),
+            (
+                "alice@example.com".to_owned(),
+                "spiffe://sharbh.local/worker".to_owned(),
+            ),
+            (
+                "multi_auth".to_owned(),
+                format!("Bearer {sk1}, Bearer  {sk2}, Basic {basic}, jwt={jwt}"),
+            ),
+            (
+                "emails".to_owned(),
+                "a@b.com,c@d.com u=alice@example.com&v=bob@example.com mailto:carol@example.org"
+                    .to_owned(),
+            ),
+        ],
+    );
+    let batch = export_otlp_batch(
+        &OtlpExportConfig {
+            enabled: true,
+            endpoint: None,
+            include_prompt_text: false,
+        },
+        std::slice::from_ref(&span),
+    )?;
+    let encoded = serde_json::to_string(&batch)?;
+    for forbidden in [
+        sk1,
+        sk2,
+        basic,
+        jwt,
+        "secret prompt",
+        "a@b.com",
+        "c@d.com",
+        "alice@example.com",
+        "bob@example.com",
+        "carol@example.org",
+    ] {
+        assert!(!encoded.contains(forbidden), "leaked: {forbidden}");
+    }
+    assert!(encoded.contains("spiffe://sharbh.local/worker"));
+
+    // Oversized date_tag rejected.
+    let dir = temp_dir("hard-jsonl")?;
+    let store = LocalTelemetryStore::new(16);
+    store.emit(&span).map_err(|e| format!("emit failed: {e}"))?;
+    let bad_cfg = RotatingSinkConfig::new(dir.clone(), "2".repeat(33));
+    assert!(matches!(
+        store.flush_to_jsonl(&bad_cfg),
+        Err(TelemetryError::InvalidConfig(_))
+    ));
+
+    // Normal flush writes 0600 file on Unix.
+    let cfg = RotatingSinkConfig::new(dir.clone(), "20261221");
+    assert_eq!(store.flush_to_jsonl(&cfg)?, 1);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let log_file = dir.join("spans-20261221-0001.jsonl");
+        let mode = fs::metadata(&log_file)?.permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "expected 0600 JSONL mode, got {mode:o}");
+
+        let target = dir.join("keep.txt");
+        fs::write(&target, b"keep")?;
+
+        // Symlinked directory rejected before create_dir_all.
+        let sym_dir = dir.join("sym-dir");
+        let real_sub = dir.join("real-sub");
+        fs::create_dir_all(&real_sub)?;
+        symlink(&real_sub, &sym_dir)?;
+        store
+            .emit(&sample_span(8, vec![]))
+            .map_err(|e| format!("emit failed: {e}"))?;
+        let sym_dir_cfg = RotatingSinkConfig::new(sym_dir, "20261221");
+        assert!(matches!(
+            store.flush_to_jsonl(&sym_dir_cfg),
+            Err(TelemetryError::InvalidPath(_))
+        ));
+
+        // Pre-existing symlinked JSONL file rejected without touching target.
+        let sym_out = temp_dir("hard-symfile")?;
+        let sym_file = sym_out.join("spans-20261221-0001.jsonl");
+        symlink(&target, &sym_file)?;
+        let sym_file_cfg = RotatingSinkConfig::new(sym_out.clone(), "20261221");
+        assert!(matches!(
+            store.flush_to_jsonl(&sym_file_cfg),
+            Err(TelemetryError::InvalidPath(_))
+        ));
+        assert_eq!(fs::read(&target)?, b"keep");
+        let _ = fs::remove_dir_all(&sym_out);
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}

@@ -17,57 +17,143 @@ const PROMPT_ATTR_KEYS: &[&str] = &[
     "raw_prompt",
 ];
 
-fn redact_bearer_and_emails(input: &str, redactions: &mut usize) -> String {
-    let mut out = input.to_owned();
-    loop {
-        let lower = out.to_ascii_lowercase();
-        let Some(pos) = lower.find("bearer ") else {
-            break;
-        };
-        let start = pos + 7;
-        let tail = &out[start..];
+fn redact_auth_scheme(input: &str, scheme: &str, redactions: &mut usize) -> String {
+    let lower = input.to_ascii_lowercase();
+    let mut out = String::with_capacity(input.len());
+    let mut pos = 0usize;
+    while let Some(rel) = lower[pos..].find(scheme) {
+        let match_idx = pos + rel;
+        let after_scheme = match_idx + scheme.len();
+        let left_ok = match_idx == 0
+            || !input[..match_idx]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        out.push_str(&input[pos..after_scheme]);
+        if !left_ok {
+            pos = after_scheme;
+            continue;
+        }
+        let ws_len = input[after_scheme..]
+            .bytes()
+            .take_while(|b| *b == b' ' || *b == b'\t')
+            .count();
+        let tok_start = after_scheme + ws_len;
+        out.push_str(&input[after_scheme..tok_start]);
+        let tail = &input[tok_start..];
+        if tail.starts_with(REDACTED_MARKER) {
+            out.push_str(REDACTED_MARKER);
+            pos = tok_start + REDACTED_MARKER.len();
+            continue;
+        }
         let tok_len = tail
             .bytes()
-            .take_while(|b| !b.is_ascii_whitespace() && *b != b';' && *b != b'"' && *b != b'\'')
-            .count();
-        if tok_len == 0 || tail.starts_with(REDACTED_MARKER) {
-            break;
-        }
-        out.replace_range(start..start + tok_len, REDACTED_MARKER);
-        *redactions += 1;
-    }
-
-    // Simple deterministic email scrubbing for local PII protection (`CMP-17`).
-    let tokens: Vec<&str> = out.split_whitespace().collect();
-    if tokens.iter().any(|t| looks_like_email(t)) {
-        let replaced: Vec<String> = tokens
-            .into_iter()
-            .map(|t| {
-                if looks_like_email(t) {
-                    *redactions += 1;
-                    REDACTED_MARKER.to_owned()
-                } else {
-                    t.to_owned()
-                }
+            .take_while(|b| {
+                !b.is_ascii_whitespace() && !matches!(*b, b';' | b'"' | b'\'' | b',' | b')' | b'>')
             })
-            .collect();
-        out = replaced.join(" ");
+            .count();
+        if tok_len > 0 {
+            out.push_str(REDACTED_MARKER);
+            *redactions += 1;
+            pos = tok_start + tok_len;
+        } else {
+            pos = tok_start;
+        }
+    }
+    out.push_str(&input[pos..]);
+    out
+}
+
+fn redact_jwts(input: &str, redactions: &mut usize) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(pos) = rest.find("eyJ") {
+        out.push_str(&rest[..pos]);
+        let candidate = &rest[pos..];
+        let tok_len = candidate
+            .bytes()
+            .take_while(|b| b.is_ascii_alphanumeric() || matches!(*b, b'-' | b'_' | b'.'))
+            .count();
+        let token = &candidate[..tok_len];
+        let is_jwt = tok_len >= 20
+            && token.split('.').count() == 3
+            && token.split('.').all(|p| !p.is_empty());
+        if is_jwt {
+            out.push_str(REDACTED_MARKER);
+            *redactions += 1;
+        } else {
+            out.push_str(token);
+        }
+        rest = &candidate[tok_len..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn is_email_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'%' | b'+' | b'-' | b'@')
+}
+
+fn redact_emails_delimited(input: &str, redactions: &mut usize) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if !is_email_byte(bytes[i]) {
+            let Some(ch) = input[i..].chars().next() else {
+                break;
+            };
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        let start = i;
+        while i < bytes.len() && is_email_byte(bytes[i]) {
+            i += 1;
+        }
+        let run = &input[start..i];
+        let leading_dots = run.bytes().take_while(|b| *b == b'.').count();
+        let trailing_dots = run.bytes().rev().take_while(|b| *b == b'.').count();
+        if leading_dots + trailing_dots >= run.len() {
+            out.push_str(run);
+            continue;
+        }
+        let core_start = start + leading_dots;
+        let core_end = i - trailing_dots;
+        let core = &input[core_start..core_end];
+        let in_spiffe = input[..core_start]
+            .to_ascii_lowercase()
+            .ends_with("spiffe://");
+        if !in_spiffe && looks_like_email(core) {
+            out.push_str(&input[start..core_start]);
+            out.push_str(REDACTED_MARKER);
+            out.push_str(&input[core_end..i]);
+            *redactions += 1;
+        } else {
+            out.push_str(run);
+        }
     }
     out
 }
 
+fn redact_bearer_and_emails(input: &str, redactions: &mut usize) -> String {
+    let s1 = redact_auth_scheme(input, "bearer ", redactions);
+    let s2 = redact_auth_scheme(&s1, "basic ", redactions);
+    let s3 = redact_jwts(&s2, redactions);
+    redact_emails_delimited(&s3, redactions)
+}
+
 fn looks_like_email(token: &str) -> bool {
-    let trimmed =
-        token.trim_matches(|c: char| matches!(c, ',' | ';' | '"' | '\'' | '(' | ')' | '<' | '>'));
-    let Some((local, domain)) = trimmed.split_once('@') else {
+    let Some((local, domain)) = token.split_once('@') else {
         return false;
     };
     !local.is_empty()
         && !domain.is_empty()
         && !domain.contains('@')
         && domain.contains('.')
+        && !domain.starts_with('.')
+        && !domain.ends_with('.')
         && !local.contains(':')
-        && !trimmed.starts_with("spiffe://")
 }
 
 /// Scrubs a single text value with `LinearSecretMatcher`, Bearer, and email redaction.
@@ -91,7 +177,8 @@ pub fn scrub_span_event(
 
     let mut attrs = Vec::with_capacity(event.attrs.len() + usize::from(stamp_policy_applied));
     for (k, v) in &event.attrs {
-        let lower = k.to_ascii_lowercase();
+        let trimmed_k = k.trim();
+        let lower = trimmed_k.to_ascii_lowercase();
         if SPOOFED_ATTR_KEYS.contains(&lower.as_str()) {
             redactions += 1;
             continue;
@@ -100,9 +187,10 @@ pub fn scrub_span_event(
             redactions += 1;
             continue;
         }
+        let (clean_k, key_hits) = scrub_text_value(trimmed_k);
         let (clean_v, hits) = scrub_text_value(v);
-        redactions += hits;
-        attrs.push((k.clone(), clean_v));
+        redactions += key_hits + hits;
+        attrs.push((clean_k, clean_v));
     }
 
     if stamp_policy_applied {
