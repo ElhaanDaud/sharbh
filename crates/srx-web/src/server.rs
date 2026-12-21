@@ -5,7 +5,8 @@ use crate::daemon::{
     dispatch_daemon_work, fetch_daemon_worktree_diff, kill_daemon_session, list_daemon_plan_items,
     mutate_daemon_plan, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
     run_daemon_relay_probe, run_daemon_verify_self_test, sanitize_terminal_output,
-    spawn_daemon_session, start_daemon_loop, update_daemon_run, write_daemon_session,
+    spawn_daemon_session, start_daemon_loop, stream_daemon_swarm_events, update_daemon_run,
+    write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -50,8 +51,36 @@ pub const MAX_HEADER_BYTES: usize = 32 * 1024;
 pub const MAX_HEADER_LINES: usize = 64;
 /// Maximum concurrent worker threads spawned by `serve_forever`.
 pub const MAX_CONCURRENT_WEB_CONNS: usize = 64;
+/// Maximum concurrent authenticated SSE streams held open by `WebServer`.
+pub const MAX_CONCURRENT_WEB_SSE: usize = 16;
 /// Maximum size of a single static asset read from `root_dir` (`16 MiB`).
 const MAX_STATIC_ASSET_BYTES: u64 = 16 * 1024 * 1024;
+
+struct SseSlotGuard(Arc<AtomicUsize>);
+
+impl SseSlotGuard {
+    fn try_acquire(counter: &Arc<AtomicUsize>) -> Option<Self> {
+        let mut current = counter.load(Ordering::Acquire);
+        while current < MAX_CONCURRENT_WEB_SSE {
+            match counter.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Some(Self(Arc::clone(counter))),
+                Err(next) => current = next,
+            }
+        }
+        None
+    }
+}
+
+impl Drop for SseSlotGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 struct ConnSlotGuard(Arc<AtomicUsize>);
 
@@ -86,6 +115,7 @@ pub struct WebServer {
     cfg: Arc<WebSecurityConfig>,
     auth: Arc<Mutex<WebAuthState>>,
     active_conns: Arc<AtomicUsize>,
+    active_sse: Arc<AtomicUsize>,
     app_css: Arc<Vec<u8>>,
 }
 
@@ -101,6 +131,7 @@ impl WebServer {
             cfg: Arc::new(cfg),
             auth: Arc::new(Mutex::new(WebAuthState::new())),
             active_conns: Arc::new(AtomicUsize::new(0)),
+            active_sse: Arc::new(AtomicUsize::new(0)),
             app_css: Arc::new(build_app_css().into_bytes()),
         })
     }
@@ -113,7 +144,14 @@ impl WebServer {
     /// Serves a single accepted HTTP connection synchronously.
     pub fn serve_once(&self) -> Result<(), WebError> {
         let (stream, peer) = self.listener.accept()?;
-        handle_connection(stream, peer, &self.cfg, &self.auth, &self.app_css);
+        handle_connection(
+            stream,
+            peer,
+            &self.cfg,
+            &self.auth,
+            &self.active_sse,
+            &self.app_css,
+        );
         Ok(())
     }
 
@@ -138,10 +176,11 @@ impl WebServer {
                         .unwrap_or_else(|_| SocketAddr::from(([127, 0, 0, 1], 0)));
                     let cfg = Arc::clone(&self.cfg);
                     let auth = Arc::clone(&self.auth);
+                    let active_sse = Arc::clone(&self.active_sse);
                     let app_css = Arc::clone(&self.app_css);
                     let _ = thread::spawn(move || {
                         let _guard = guard;
-                        handle_connection(stream, peer, &cfg, &auth, &app_css);
+                        handle_connection(stream, peer, &cfg, &auth, &active_sse, &app_css);
                     });
                 }
                 Err(e) => return Err(WebError::Io(e)),
@@ -233,6 +272,7 @@ fn handle_connection(
     peer: SocketAddr,
     cfg: &WebSecurityConfig,
     auth: &Mutex<WebAuthState>,
+    active_sse: &Arc<AtomicUsize>,
     app_css: &[u8],
 ) {
     let Ok(mut write_stream) = stream.try_clone() else {
@@ -240,10 +280,201 @@ fn handle_connection(
     };
     let _ = write_stream.set_write_timeout(Some(Duration::from_secs(10)));
     let resp = match read_request(stream) {
+        Ok(req) if req.method == "GET" && req.path == "/api/v1/daemon/events/sse" => {
+            handle_sse_connection(&req, &mut write_stream, cfg, auth, active_sse);
+            return;
+        }
         Ok(req) => dispatch(&req, peer, cfg, auth, app_css),
         Err(err) => HttpResponse::err_json(&err),
     };
     let _ = write_response(&mut write_stream, &resp);
+}
+
+fn build_web_sse_snapshot(cfg: &WebSecurityConfig, state_dir: &Path) -> serde_json::Value {
+    let daemon = load_daemon(cfg);
+    let plan_items = list_daemon_plan_items(state_dir)
+        .map(|r| r.items)
+        .unwrap_or_default();
+    let plan_mermaid = load_plan(cfg).render_mermaid_source();
+    json!({
+        "daemon": daemon,
+        "plan_items": plan_items,
+        "plan_mermaid": plan_mermaid,
+    })
+}
+
+fn write_sse_frame(stream: &mut TcpStream, event: &str, data: &str) -> std::io::Result<()> {
+    let frame = format!("event: {event}\ndata: {data}\n\n");
+    stream.write_all(frame.as_bytes())?;
+    stream.flush()
+}
+
+fn handle_sse_connection(
+    req: &HttpRequest,
+    stream: &mut TcpStream,
+    cfg: &WebSecurityConfig,
+    auth: &Mutex<WebAuthState>,
+    active_sse: &Arc<AtomicUsize>,
+) {
+    let now_ns = system_now_ns();
+    let Some(token) = bearer_token(&req.headers) else {
+        let _ = write_response(
+            stream,
+            &HttpResponse::err_json(&WebError::Unauthorized(
+                "Missing Bearer session token.".to_owned(),
+            )),
+        );
+        return;
+    };
+    let Some(session) = auth
+        .lock()
+        .ok()
+        .and_then(|mut a| a.get_session(token, now_ns))
+    else {
+        let _ = write_response(
+            stream,
+            &HttpResponse::err_json(&WebError::Unauthorized(
+                "Invalid or revoked session token.".to_owned(),
+            )),
+        );
+        return;
+    };
+    let Some(_sse_guard) = SseSlotGuard::try_acquire(active_sse) else {
+        let _ = write_response(
+            stream,
+            &HttpResponse::json(
+                503,
+                json!({
+                    "error_code": "SRX-WEB-OVERLOADED",
+                    "message": "Too many concurrent SSE streams.",
+                }),
+            ),
+        );
+        return;
+    };
+    let Some(state_dir) = cfg.state_dir.as_deref() else {
+        let _ = write_response(
+            stream,
+            &HttpResponse::err_json(&WebError::BadRequest(
+                "No --state-dir configured.".to_owned(),
+            )),
+        );
+        return;
+    };
+    let max_events = match req.query.get("max_events") {
+        Some(raw) => match raw.parse::<u32>() {
+            Ok(n) if n <= MAX_SWARM_EVENTS as u32 => n,
+            _ => {
+                let _ = write_response(
+                    stream,
+                    &HttpResponse::err_json(&WebError::BadRequest(format!(
+                        "Invalid max_events: must be 0..={MAX_SWARM_EVENTS}."
+                    ))),
+                );
+                return;
+            }
+        },
+        None => 0,
+    };
+    let run_id = match req.query.get("run_id") {
+        Some(raw) => {
+            if raw.len() != 32 {
+                let _ = write_response(
+                    stream,
+                    &HttpResponse::err_json(&WebError::BadRequest(
+                        "Invalid run_id: expected 32 hex characters.".to_owned(),
+                    )),
+                );
+                return;
+            }
+            let mut id = [0u8; 16];
+            let bytes = raw.as_bytes();
+            for i in 0..16 {
+                let (Some(hi), Some(lo)) = (hex_val(bytes[i * 2]), hex_val(bytes[i * 2 + 1]))
+                else {
+                    let _ = write_response(
+                        stream,
+                        &HttpResponse::err_json(&WebError::BadRequest(
+                            "Invalid run_id: expected 32 hex characters.".to_owned(),
+                        )),
+                    );
+                    return;
+                };
+                id[i] = (hi << 4) | lo;
+            }
+            Some(id)
+        }
+        None => None,
+    };
+    record_audit(
+        auth,
+        now_ns,
+        "daemon_sse",
+        &session.role,
+        "/api/v1/daemon/events/sse",
+        "OK",
+    );
+
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nCache-Control: no-cache, no-store\r\nX-Content-Type-Options: nosniff\r\nCross-Origin-Resource-Policy: same-origin\r\nConnection: keep-alive\r\n\r\n";
+    if stream.write_all(head.as_bytes()).is_err() || stream.flush().is_err() {
+        return;
+    }
+
+    let initial = build_web_sse_snapshot(cfg, state_dir);
+    if write_sse_frame(stream, "snapshot", &initial.to_string()).is_err() {
+        return;
+    }
+
+    let sub_req = SwarmEventSubscribeRequest { run_id, max_events };
+    let mut max_seq = 0u64;
+    let mut delivered = 0u32;
+    let mut idle_ticks = 0u32;
+    let _ = stream_daemon_swarm_events(state_dir, &sub_req, Duration::from_millis(250), |ev_opt| {
+        match ev_opt {
+            Some(ev) => {
+                idle_ticks = 0;
+                if ev.seq > 0 && ev.seq <= max_seq {
+                    return true;
+                }
+                max_seq = max_seq.max(ev.seq);
+                let is_plan = ev.kind.starts_with("plan_");
+                let Ok(json_ev) = serde_json::to_string(&ev) else {
+                    return true;
+                };
+                if write_sse_frame(stream, "swarm", &json_ev).is_err() {
+                    return false;
+                }
+                if is_plan {
+                    let snap = build_web_sse_snapshot(cfg, state_dir);
+                    if write_sse_frame(stream, "snapshot", &snap.to_string()).is_err() {
+                        return false;
+                    }
+                }
+                delivered = delivered.saturating_add(1);
+                !(max_events > 0 && delivered >= max_events)
+            }
+            None => {
+                idle_ticks = idle_ticks.saturating_add(1);
+                if max_events > 0 && idle_ticks >= 4 {
+                    return false;
+                }
+                if idle_ticks.is_multiple_of(60) {
+                    let still_valid = auth
+                        .lock()
+                        .ok()
+                        .and_then(|mut a| a.get_session(token, system_now_ns()))
+                        .is_some();
+                    if !still_valid {
+                        return false;
+                    }
+                    if write_sse_frame(stream, "heartbeat", "{}").is_err() {
+                        return false;
+                    }
+                }
+                true
+            }
+        }
+    });
 }
 
 fn read_request(mut stream: TcpStream) -> Result<HttpRequest, WebError> {
@@ -504,6 +735,7 @@ fn render_tv_resp(
     cfg: &WebSecurityConfig,
     auth: &Mutex<WebAuthState>,
     now_ns: i64,
+    refresh_secs: Option<u16>,
 ) -> HttpResponse {
     let label = workspace_label(cfg);
     let plan_board = load_plan(cfg);
@@ -515,6 +747,7 @@ fn render_tv_resp(
         plan_board: &plan_board,
         daemon: &daemon,
         disconnected_secs: 0,
+        refresh_secs,
     };
     HttpResponse::html(200, render_tv_wallboard(&view))
 }
@@ -613,7 +846,12 @@ fn dispatch(
                         );
                     }
                 }
-                return render_tv_resp(cfg, auth, now_ns);
+                let refresh_secs = req
+                    .query
+                    .get("refresh")
+                    .and_then(|s| s.parse::<u16>().ok())
+                    .map(|n| n.clamp(5, 300));
+                return render_tv_resp(cfg, auth, now_ns, refresh_secs);
             }
             if let Some(root) = &cfg.root_dir
                 && let Ok(bytes) = serve_confined_file(root, "index.html")
@@ -654,7 +892,12 @@ fn dispatch(
                     );
                 }
             }
-            render_tv_resp(cfg, auth, now_ns)
+            let refresh_secs = req
+                .query
+                .get("refresh")
+                .and_then(|s| s.parse::<u16>().ok())
+                .map(|n| n.clamp(5, 300));
+            render_tv_resp(cfg, auth, now_ns, refresh_secs)
         }
         ("POST", "/tv") => {
             let tv =

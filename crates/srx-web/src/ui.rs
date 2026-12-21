@@ -127,6 +127,7 @@ pub struct TvWallboardView<'a> {
     pub plan_board: &'a WorkspacePlanBoard,
     pub daemon: &'a DaemonSnapshot,
     pub disconnected_secs: u64,
+    pub refresh_secs: Option<u16>,
 }
 
 const BASE_APP_CSS: &str = r#"/* Sharbh Web Workspace (app.sharbh.dev) — 0 B JS · COOP/COEP · Strict CSP */
@@ -1594,7 +1595,12 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     );
     let daemon_card = format!(
         "<div class=\"card card-spacer\">\
-<h2>Live <code>srxd</code> Control Plane {daemon_badge}</h2>\
+<h2>Live <code>srxd</code> Control Plane {daemon_badge} <span class=\"badge\">SSE: /api/v1/daemon/events/sse</span></h2>\
+<div class=\"btn-row\"><form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<button class=\"btn\" type=\"submit\">Refresh Live State</button>\
+</form></div>\
 <p>{}</p>\
 <div class=\"grid grid-2\">\n\
 <div><h3>Approvals</h3><div class=\"audit-list\">{approval_rows}</div></div>\n\
@@ -1801,6 +1807,40 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
     } else {
         "<span class=\"badge badge-warn\">srxd Standalone</span>"
     };
+    let mut event_rows = String::new();
+    for ev in view.daemon.swarm_events.iter().rev().take(6) {
+        let san = TvSanitizedView::new(
+            format!("{} {}", ev.task_key, ev.summary),
+            &ev.status,
+            TV_OVERSCAN_PERCENT as u8,
+            0,
+            None,
+        );
+        let st_cls = match san.status_badge.as_str() {
+            "passed" | "converged" | "done" => "status-done",
+            "failed" | "halted" | "rejected" | "blocked" => "badge-warn",
+            _ => "badge-info",
+        };
+        event_rows.push_str(&format!(
+            "<div class=\"tv-card-row\"><span><span class=\"tv-key\">#{} [{}]</span> {}</span><span class=\"badge {st_cls}\">{}</span></div>",
+            ev.seq,
+            html_escape(&ev.kind),
+            html_escape(&san.title),
+            html_escape(&san.status_badge),
+        ));
+    }
+    if event_rows.is_empty() {
+        event_rows.push_str("<div class=\"tv-card-row\">No live events yet.</div>");
+    }
+    let meta_refresh = view
+        .refresh_secs
+        .map(|secs| format!("<meta http-equiv=\"refresh\" content=\"{secs}\">\n"))
+        .unwrap_or_default();
+    let refresh_btn = if view.refresh_secs.is_some() {
+        "<a class=\"btn\" href=\"/tv\">Pause Refresh</a>"
+    } else {
+        "<a class=\"btn\" href=\"/tv?refresh=10\">Auto-Refresh 10s</a>"
+    };
     let egress_label = format!("{:?}", view.egress);
     let fams = family_radios();
     format!(
@@ -1809,7 +1849,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <head>\n\
 <meta charset=\"utf-8\">\n\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-<title>{} — Sharbh TV</title>\n\
+{meta_refresh}<title>{} — Sharbh TV</title>\n\
 <link rel=\"stylesheet\" href=\"/assets/app.css\">\n\
 </head>\n\
 <body>\n\
@@ -1824,7 +1864,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <div class=\"pills\"><span class=\"badge {badge_cls}\">{}</span>{daemon_tv_badge}<span class=\"badge\">Overscan: {}%</span><span class=\"badge badge-info\">{}</span></div>\n\
 <h1 class=\"tv-title\">{}</h1>\n\
 </div>\n\
-<div class=\"pills\"><a class=\"btn\" href=\"/\">Standard Pairing</a></div>\n\
+<div class=\"pills\">{refresh_btn}<a class=\"btn\" href=\"/\">Standard Pairing</a></div>\n\
 </header>\n\
 <section class=\"tv-kpis\">\n\
 <div class=\"tv-kpi\"><div class=\"tv-stat\">{}</div><div class=\"tv-label\">Epics</div></div>\n\
@@ -1838,6 +1878,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 <section class=\"tv-grid\">\n\
 <div class=\"tv-card\"><h2>Epics</h2>{epic_rows}</div>\n\
 <div class=\"tv-card\"><h2>Tasks</h2>{task_rows}</div>\n\
+<div class=\"tv-card\"><h2>Live Plan &amp; Swarm Events</h2>{event_rows}</div>\n\
 </section>\n\
 <footer class=\"footer\">Read-Only Kiosk (INV-SURF-10) &middot; OLED Drift Active &middot; 0 Secrets &middot; 0 Cookies &middot; 0 B JS</footer>\n\
 </main>\n\

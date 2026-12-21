@@ -920,6 +920,74 @@ mod unix {
         drain_swarm_events_on_client(&mut client, req, timeout)
     }
 
+    pub fn stream_swarm_events<F>(
+        state_dir: &Path,
+        req: &srx_proto::SwarmEventSubscribeRequest,
+        poll_timeout: std::time::Duration,
+        mut on_event: F,
+    ) -> Result<(), WebError>
+    where
+        F: FnMut(Option<srx_proto::SwarmPushEvent>) -> bool,
+    {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid swarm subscribe payload: {e}")))?;
+        let ack = client
+            .call_raw(rpc_kind::SWARM_EVENT_SUBSCRIBE, body)
+            .map_err(|e| {
+                let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+                WebError::BadRequest(format!("srxd RPC error (0x013a): {msg}"))
+            })?;
+        let subscribed = serde_json::from_slice::<serde_json::Value>(&ack)
+            .ok()
+            .and_then(|v| v.get("subscribed").and_then(serde_json::Value::as_bool))
+            .unwrap_or(false);
+        if !subscribed {
+            return Ok(());
+        }
+        client
+            .set_read_timeout(Some(poll_timeout))
+            .map_err(|e| WebError::BadRequest(format!("Failed to set read timeout: {e}")))?;
+        let limit = if req.max_events == 0 {
+            0usize
+        } else {
+            (req.max_events as usize).min(super::MAX_SWARM_EVENTS)
+        };
+        let mut delivered = 0usize;
+        loop {
+            match client.try_recv_push() {
+                Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
+                    let mut ev: srx_proto::SwarmPushEvent = serde_json::from_slice(&env.body_bytes)
+                        .map_err(|e| {
+                            WebError::BadRequest(format!("Invalid swarm push JSON: {e}"))
+                        })?;
+                    super::sanitize_swarm_event(&mut ev);
+                    delivered = delivered.saturating_add(1);
+                    if !on_event(Some(ev)) {
+                        break;
+                    }
+                    if limit > 0 && delivered >= limit {
+                        break;
+                    }
+                }
+                Ok(Some(_)) => continue,
+                Ok(None) => {
+                    if !on_event(None) {
+                        break;
+                    }
+                }
+                Err(e) if e.to_string().contains("unexpected eof") => break,
+                Err(e) => {
+                    let msg = LinearSecretMatcher::new().redact(&e.to_string()).0;
+                    return Err(WebError::BadRequest(format!(
+                        "srxd push stream error (0x013b): {msg}"
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn dispatch_work(
         state_dir: &Path,
         req: &srx_proto::WorkDispatchRequest,
@@ -1167,6 +1235,29 @@ pub fn query_daemon_swarm_events(
         let _ = (state_dir, req, timeout);
         Err(WebError::Forbidden(
             "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Streams sanitized live swarm and `plan/` push events (`0x013A`/`0x013B`) from `srxd`.
+pub fn stream_daemon_swarm_events<F>(
+    state_dir: &Path,
+    req: &SwarmEventSubscribeRequest,
+    poll_timeout: Duration,
+    on_event: F,
+) -> Result<(), WebError>
+where
+    F: FnMut(Option<SwarmPushEvent>) -> bool,
+{
+    #[cfg(unix)]
+    {
+        unix::stream_swarm_events(state_dir, req, poll_timeout, on_event)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req, poll_timeout, on_event);
+        Err(WebError::BadRequest(
+            "Live srxd IPC requires Unix.".to_owned(),
         ))
     }
 }
