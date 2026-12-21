@@ -121,19 +121,11 @@ impl CollabDb {
         {
             use std::fs::OpenOptions;
             use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-            if !existed {
-                let _ = OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .mode(0o600)
-                    .custom_flags(libc::O_NOFOLLOW)
-                    .open(&resolved)
-                    .map_err(|e| CollabError::Storage(format!("create collab db: {e}")))?;
-            } else {
+            let open_existing_regular = |target: &Path| -> Result<std::fs::File, CollabError> {
                 let file = OpenOptions::new()
                     .read(true)
                     .custom_flags(libc::O_NOFOLLOW)
-                    .open(&resolved)
+                    .open(target)
                     .map_err(|e| CollabError::Storage(format!("open collab db nofollow: {e}")))?;
                 let meta = file
                     .metadata()
@@ -144,13 +136,27 @@ impl CollabDb {
                         path.display()
                     )));
                 }
-            }
-            if let Ok(meta) = std::fs::symlink_metadata(&resolved)
-                && meta.file_type().is_file()
-            {
-                std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(0o600))
-                    .map_err(|e| CollabError::Storage(format!("chmod 0600 collab db: {e}")))?;
-            }
+                Ok(file)
+            };
+            let file = if !existed {
+                match OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .mode(0o600)
+                    .custom_flags(libc::O_NOFOLLOW)
+                    .open(&resolved)
+                {
+                    Ok(file) => file,
+                    Err(e) if e.kind() == ErrorKind::AlreadyExists => {
+                        open_existing_regular(&resolved)?
+                    }
+                    Err(e) => return Err(CollabError::Storage(format!("create collab db: {e}"))),
+                }
+            } else {
+                open_existing_regular(&resolved)?
+            };
+            file.set_permissions(std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| CollabError::Storage(format!("chmod 0600 collab db: {e}")))?;
         }
         #[cfg(not(unix))]
         let _ = existed;

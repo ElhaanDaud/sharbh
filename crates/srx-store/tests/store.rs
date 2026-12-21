@@ -1081,3 +1081,48 @@ fn store_hardening_binds_migration_backup_path_and_rejects_bad_intent_or_audit_p
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn concurrent_open_brand_new_db_handles_create_race() {
+    let dir = std::env::temp_dir().join(format!(
+        "srx-store-create-race-{}-{}",
+        std::process::id(),
+        Uuid::now_v7()
+    ));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let kernel_path = dir.join("srx-kernel.db");
+
+    let thread_count = 8usize;
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(thread_count));
+    let mut handles = Vec::with_capacity(thread_count);
+    for _ in 0..thread_count {
+        let kp = kernel_path.clone();
+        let b = std::sync::Arc::clone(&barrier);
+        handles.push(std::thread::spawn(move || -> Result<(), KernelError> {
+            b.wait();
+            let _store = KernelStore::open(&kp)?;
+            Ok(())
+        }));
+    }
+    for h in handles {
+        let res = h
+            .join()
+            .unwrap_or_else(|_| panic!("cold-open worker panicked"));
+        assert!(res.is_ok(), "concurrent cold-open failed: {res:?}");
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::symlink_metadata(&kernel_path).unwrap_or_else(|e| panic!("stat: {e}"));
+        assert!(meta.file_type().is_file());
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+
+        let link_path = dir.join("srx-kernel-link.db");
+        std::os::unix::fs::symlink(&kernel_path, &link_path)
+            .unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(KernelStore::open(&link_path).is_err());
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

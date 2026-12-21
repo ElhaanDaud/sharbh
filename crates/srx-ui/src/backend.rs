@@ -239,30 +239,83 @@ impl SurfaceBackend for HeadlessDesktopBackend {
         };
 
         let chrome = theme.chrome();
-        for y in 0..self.height {
-            for x in 0..self.width {
-                let color = if y < header_end {
-                    chrome.bg_recessed
-                } else if y >= footer_start {
-                    if x < self.width / 3 {
-                        chrome.status_pass
-                    } else if x < (self.width * 2) / 3 {
-                        chrome.accent_primary
-                    } else {
-                        chrome.fg_primary
-                    }
-                } else if x < rail_end {
-                    chrome.bg_elevated
-                } else if x == pulse_x && y == header_end + 1 {
-                    chrome.focus_ring
-                } else {
-                    chrome.bg_canvas
-                };
-                let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
-                pixels[idx] = color.r;
-                pixels[idx + 1] = color.g;
-                pixels[idx + 2] = color.b;
-                pixels[idx + 3] = color.a;
+        let width_usize = self.width as usize;
+        let height_usize = self.height as usize;
+        let row_bytes = width_usize * 4;
+        let header_rows_end = header_end.min(self.height) as usize;
+        let body_rows_end = footer_start.clamp(header_end, self.height) as usize;
+        let rail_end_usize = (rail_end as usize).min(width_usize);
+        let third = (self.width / 3) as usize;
+        let two_thirds = ((self.width * 2) / 3) as usize;
+
+        if header_rows_end > 0 {
+            let mut header_row = vec![0u8; row_bytes];
+            let c = chrome.bg_recessed;
+            fill_rgba_span(&mut header_row, 0, width_usize, [c.r, c.g, c.b, c.a]);
+            for row in pixels[..header_rows_end * row_bytes].chunks_exact_mut(row_bytes) {
+                row.copy_from_slice(&header_row);
+            }
+        }
+
+        if body_rows_end > header_rows_end {
+            let mut body_row = vec![0u8; row_bytes];
+            let elev = chrome.bg_elevated;
+            let canvas = chrome.bg_canvas;
+            fill_rgba_span(
+                &mut body_row,
+                0,
+                rail_end_usize,
+                [elev.r, elev.g, elev.b, elev.a],
+            );
+            fill_rgba_span(
+                &mut body_row,
+                rail_end_usize,
+                width_usize,
+                [canvas.r, canvas.g, canvas.b, canvas.a],
+            );
+            for row in pixels[header_rows_end * row_bytes..body_rows_end * row_bytes]
+                .chunks_exact_mut(row_bytes)
+            {
+                row.copy_from_slice(&body_row);
+            }
+            let pulse_y = header_end.saturating_add(1) as usize;
+            let pulse_x_usize = pulse_x as usize;
+            if pulse_y >= header_rows_end
+                && pulse_y < body_rows_end
+                && pulse_x_usize >= rail_end_usize
+                && pulse_x_usize < width_usize
+            {
+                let ring = chrome.focus_ring;
+                let idx = pulse_y * row_bytes + pulse_x_usize * 4;
+                pixels[idx..idx + 4].copy_from_slice(&[ring.r, ring.g, ring.b, ring.a]);
+            }
+        }
+
+        if body_rows_end < height_usize {
+            let mut footer_row = vec![0u8; row_bytes];
+            let pass = chrome.status_pass;
+            let accent = chrome.accent_primary;
+            let fg = chrome.fg_primary;
+            fill_rgba_span(
+                &mut footer_row,
+                0,
+                third.min(width_usize),
+                [pass.r, pass.g, pass.b, pass.a],
+            );
+            fill_rgba_span(
+                &mut footer_row,
+                third.min(width_usize),
+                two_thirds.min(width_usize),
+                [accent.r, accent.g, accent.b, accent.a],
+            );
+            fill_rgba_span(
+                &mut footer_row,
+                two_thirds.min(width_usize),
+                width_usize,
+                [fg.r, fg.g, fg.b, fg.a],
+            );
+            for row in pixels[body_rows_end * row_bytes..].chunks_exact_mut(row_bytes) {
+                row.copy_from_slice(&footer_row);
             }
         }
 
@@ -275,5 +328,94 @@ impl SurfaceBackend for HeadlessDesktopBackend {
 
     fn tick_hz(&self, active_streaming: bool) -> u32 {
         if active_streaming { ACTIVE_TICK_HZ } else { 0 }
+    }
+}
+
+fn fill_rgba_span(row: &mut [u8], start_x: usize, end_x: usize, color: [u8; 4]) {
+    if start_x >= end_x {
+        return;
+    }
+    let start = start_x * 4;
+    let end = end_x * 4;
+    if let Some(slice) = row.get_mut(start..end) {
+        for px in slice.as_chunks_mut::<4>().0 {
+            *px = color;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use srx_icons::theme::{ThemeId, spec_for};
+
+    fn reference_render(
+        width: u32,
+        height: u32,
+        frame_index: u64,
+        theme: &ThemeSpec,
+        mode: WorkspaceMode,
+    ) -> Vec<u8> {
+        let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
+        let rail_end = match mode {
+            WorkspaceMode::ThreadFirst => width / 4,
+            WorkspaceMode::IdeFull => width / 5,
+        };
+        let header_end = (height / 8).max(4);
+        let footer_start = height.saturating_sub(header_end);
+        let pulse_x = if width > 0 {
+            (frame_index as u32) % width
+        } else {
+            0
+        };
+        let chrome = theme.chrome();
+        for y in 0..height {
+            for x in 0..width {
+                let color = if y < header_end {
+                    chrome.bg_recessed
+                } else if y >= footer_start {
+                    if x < width / 3 {
+                        chrome.status_pass
+                    } else if x < (width * 2) / 3 {
+                        chrome.accent_primary
+                    } else {
+                        chrome.fg_primary
+                    }
+                } else if x < rail_end {
+                    chrome.bg_elevated
+                } else if x == pulse_x && y == header_end + 1 {
+                    chrome.focus_ring
+                } else {
+                    chrome.bg_canvas
+                };
+                let idx = ((y as usize) * (width as usize) + (x as usize)) * 4;
+                pixels[idx] = color.r;
+                pixels[idx + 1] = color.g;
+                pixels[idx + 2] = color.b;
+                pixels[idx + 3] = color.a;
+            }
+        }
+        pixels
+    }
+
+    #[test]
+    fn headless_row_blit_matches_reference_pixel_for_pixel() {
+        let theme = spec_for(ThemeId::SharbhDark, false);
+        for (width, height) in [(160, 96), (12, 6), (8, 4)] {
+            let mut backend =
+                HeadlessDesktopBackend::new(width, height, GpuBackend::VulkanLavapipe);
+            for mode in [WorkspaceMode::ThreadFirst, WorkspaceMode::IdeFull] {
+                for frame_index in [0u64, 1, 40, 159] {
+                    let frame = backend
+                        .render_frame(frame_index, theme, mode)
+                        .unwrap_or_else(|e| panic!("render_frame failed: {e}"));
+                    let expected = reference_render(width, height, frame_index, theme, mode);
+                    assert_eq!(
+                        frame.pixels, expected,
+                        "mismatch for {width}x{height} mode={mode:?} frame={frame_index}"
+                    );
+                }
+            }
+        }
     }
 }

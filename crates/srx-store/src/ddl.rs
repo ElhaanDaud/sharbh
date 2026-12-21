@@ -70,45 +70,55 @@ pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, KernelError> {
     {
         use std::fs::OpenOptions;
         use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        if !existed {
-            let _ = OpenOptions::new()
+        let open_existing_regular = |path: &Path| -> Result<std::fs::File, KernelError> {
+            let file = OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(path)
+                .map_err(|e| {
+                    KernelError::Storage(format!(
+                        "open db nofollow '{}' failed: {e}",
+                        path.display()
+                    ))
+                })?;
+            let meta = file.metadata().map_err(|e| {
+                KernelError::Storage(format!("stat open db '{}' failed: {e}", path.display()))
+            })?;
+            if !meta.file_type().is_file() {
+                return Err(KernelError::Storage(format!(
+                    "db path '{}' must be a regular non-symlink file",
+                    path.display()
+                )));
+            }
+            Ok(file)
+        };
+        let file = if !existed {
+            match OpenOptions::new()
                 .write(true)
                 .create_new(true)
                 .mode(0o600)
                 .custom_flags(libc::O_NOFOLLOW)
                 .open(&resolved)
-                .map_err(|e| {
-                    KernelError::Storage(format!("create db '{}' failed: {e}", resolved.display()))
-                })?;
-        } else {
-            let file = OpenOptions::new()
-                .read(true)
-                .custom_flags(libc::O_NOFOLLOW)
-                .open(&resolved)
-                .map_err(|e| {
-                    KernelError::Storage(format!(
-                        "open db nofollow '{}' failed: {e}",
+            {
+                Ok(file) => file,
+                Err(e) if e.kind() == ErrorKind::AlreadyExists => open_existing_regular(&resolved)?,
+                Err(e) => {
+                    return Err(KernelError::Storage(format!(
+                        "create db '{}' failed: {e}",
                         resolved.display()
-                    ))
-                })?;
-            let meta = file.metadata().map_err(|e| {
-                KernelError::Storage(format!("stat open db '{}' failed: {e}", resolved.display()))
-            })?;
-            if !meta.file_type().is_file() {
-                return Err(KernelError::Storage(format!(
-                    "db path '{}' must be a regular non-symlink file",
-                    resolved.display()
-                )));
+                    )));
+                }
             }
-        }
-        std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(0o600)).map_err(
-            |e| {
+        } else {
+            open_existing_regular(&resolved)?
+        };
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| {
                 KernelError::Storage(format!(
                     "set_permissions 0600 on '{}' failed: {e}",
                     resolved.display()
                 ))
-            },
-        )?;
+            })?;
     }
     #[cfg(not(unix))]
     let _ = existed;
