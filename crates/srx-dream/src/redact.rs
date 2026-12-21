@@ -13,6 +13,10 @@ pub const MAX_CANDIDATE_ID_BYTES: usize = 128;
 pub const MAX_DIFF_SUMMARY_BYTES: usize = 2_048;
 /// Maximum number of metadata entries attached to a [`CandidateProposal`].
 pub const MAX_METADATA_ENTRIES: usize = 32;
+/// Maximum byte length allowed for a metadata key.
+pub const MAX_METADATA_KEY_BYTES: usize = 64;
+/// Maximum byte length allowed for a metadata value.
+pub const MAX_METADATA_VALUE_BYTES: usize = 1_024;
 
 /// Metadata keys forbidden from carrying raw prompts or secrets across the boundary.
 pub const FORBIDDEN_PROMPT_KEYS: &[&str] = &[
@@ -27,6 +31,21 @@ pub const FORBIDDEN_PROMPT_KEYS: &[&str] = &[
     "password",
     "token",
     "bearer",
+];
+
+const EXTRA_FORBIDDEN_KEY_SUBSTRINGS: &[&str] = &[
+    "apikey",
+    "auth",
+    "authorization",
+    "cookie",
+    "credential",
+    "privatekey",
+    "sshkey",
+    "accesskey",
+    "secretkey",
+    "passwd",
+    "jwt",
+    "sessionid",
 ];
 
 /// Candidate proposal emitted by a `CandidateProposer` using hashed prompt provenance only.
@@ -89,11 +108,27 @@ pub fn sanitize_proposal_for_admission(proposal: &CandidateProposal) -> Result<(
     check_no_secret(&matcher, "diff_summary", &proposal.diff_summary)?;
 
     for (key, value) in &proposal.metadata {
-        let lower_key = key.trim().to_ascii_lowercase();
-        if FORBIDDEN_PROMPT_KEYS
-            .iter()
-            .any(|banned| lower_key == *banned || lower_key.contains(banned))
+        if key.trim().is_empty()
+            || key.len() > MAX_METADATA_KEY_BYTES
+            || key.chars().any(char::is_control)
         {
+            return Err(DreamError::PromptOrSecretLeakDetected(
+                "metadata key failed bounds or control-char check".to_owned(),
+            ));
+        }
+        if value.len() > MAX_METADATA_VALUE_BYTES || value.chars().any(char::is_control) {
+            return Err(DreamError::PromptOrSecretLeakDetected(
+                "metadata value failed bounds or control-char check".to_owned(),
+            ));
+        }
+        let normalized_key = normalize_metadata_key(key);
+        let is_forbidden = FORBIDDEN_PROMPT_KEYS.iter().any(|banned| {
+            let norm_banned = normalize_metadata_key(banned);
+            normalized_key == norm_banned || normalized_key.contains(&norm_banned)
+        }) || EXTRA_FORBIDDEN_KEY_SUBSTRINGS
+            .iter()
+            .any(|banned| normalized_key == *banned || normalized_key.contains(banned));
+        if is_forbidden {
             return Err(DreamError::PromptOrSecretLeakDetected(format!(
                 "forbidden metadata key '{key}'"
             )));
@@ -103,6 +138,13 @@ pub fn sanitize_proposal_for_admission(proposal: &CandidateProposal) -> Result<(
     }
 
     Ok(())
+}
+
+fn normalize_metadata_key(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !matches!(c, '_' | '-' | ' ' | '\t'))
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
 }
 
 fn check_no_secret(

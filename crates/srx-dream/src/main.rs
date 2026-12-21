@@ -21,6 +21,7 @@ use std::fs;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 fn print_help() {
@@ -151,10 +152,17 @@ impl HoldoutProbe for SelfTestOracleProbe {
 }
 
 fn run_self_test() -> Result<(), String> {
-    let dir = std::env::temp_dir().join(format!("srx-dream-self-test-{}", std::process::id()));
-    let _ = fs::remove_dir_all(&dir);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+        "srx-dream-self-test-{}-{nanos}",
+        std::process::id()
+    ));
+    fs::create_dir(&dir).map_err(|e| format!("mkdir self-test dir: {e}"))?;
     let tree = dir.join("workspace");
-    fs::create_dir_all(&tree).map_err(|e| format!("mkdir workspace: {e}"))?;
+    fs::create_dir(&tree).map_err(|e| format!("mkdir workspace: {e}"))?;
     fs::write(tree.join("lib.rs"), "pub fn ok() -> bool { true }\n")
         .map_err(|e| format!("write lib.rs: {e}"))?;
 

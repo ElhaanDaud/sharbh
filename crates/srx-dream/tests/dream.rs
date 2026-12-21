@@ -524,3 +524,282 @@ fn cli_self_test_and_v_inv_08_manifest_isolation() {
         );
     }
 }
+
+#[test]
+fn hardening_metadata_normalization_and_bounds() {
+    let tree = Sha384Digest([0x22; 48]);
+    for bad_key in ["api-key", "System-Prompt", "auth_header", "session-id"] {
+        let mut prop = base_proposal("c-norm", tree, 500, 10, 5);
+        prop.metadata.insert(bad_key.to_owned(), "val".to_owned());
+        assert!(
+            sanitize_proposal_for_admission(&prop).is_err(),
+            "expected forbidden normalized key '{bad_key}' to be rejected"
+        );
+    }
+
+    let mut long_key = base_proposal("c-klen", tree, 500, 10, 5);
+    long_key.metadata.insert("k".repeat(65), "ok".to_owned());
+    assert!(sanitize_proposal_for_admission(&long_key).is_err());
+
+    let mut long_val = base_proposal("c-vlen", tree, 500, 10, 5);
+    long_val
+        .metadata
+        .insert("note".to_owned(), "v".repeat(1_025));
+    assert!(sanitize_proposal_for_admission(&long_val).is_err());
+
+    let mut ctrl_val = base_proposal("c-ctrl", tree, 500, 10, 5);
+    ctrl_val
+        .metadata
+        .insert("note".to_owned(), "bad\x1b[31mval".to_owned());
+    assert!(sanitize_proposal_for_admission(&ctrl_val).is_err());
+}
+
+#[test]
+fn hardening_ledger_traversal_symlink_and_post_crash_repair() {
+    let dir = temp_dir("ledger-hardening");
+    assert!(DreamLedger::open(dir.join("..").join("escape.jsonl")).is_err());
+
+    #[cfg(unix)]
+    {
+        let target = dir.join("real.jsonl");
+        fs::write(&target, "").unwrap_or_else(|e| panic!("write target: {e}"));
+        let link = dir.join("link.jsonl");
+        std::os::unix::fs::symlink(&target, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(DreamLedger::open(&link).is_err());
+    }
+
+    let ledger_path = dir.join("repair.jsonl");
+    let ledger = DreamLedger::open(&ledger_path).unwrap_or_else(|e| panic!("open: {e}"));
+    let rec1 = srx_dream::DreamJournalRecord {
+        round: 1,
+        candidate_id: "c1".to_owned(),
+        tree_sha384: Sha384Digest([1u8; 48]),
+        prompt_sha256: compute_prompt_digest("p1"),
+        disposition: Disposition::Hold,
+        oracle_receipt_id: None,
+        oracle_verdict: None,
+        stop_reason: None,
+        eval_utc: "2026-12-21T12:00:00Z".to_owned(),
+    };
+    ledger
+        .append(&rec1)
+        .unwrap_or_else(|e| panic!("append 1: {e}"));
+
+    let mut f = OpenOptions::new()
+        .append(true)
+        .open(&ledger_path)
+        .unwrap_or_else(|e| panic!("append tail: {e}"));
+    let _ = f.write_all(b"{\"round\":2,\"candidate_id\":\"trun");
+    drop(f);
+
+    let rec2 = srx_dream::DreamJournalRecord {
+        round: 2,
+        candidate_id: "c2".to_owned(),
+        ..rec1
+    };
+    ledger
+        .append(&rec2)
+        .unwrap_or_else(|e| panic!("append 2: {e}"));
+
+    let recovered = ledger.recover().unwrap_or_else(|e| panic!("recover: {e}"));
+    assert!(!recovered.truncated_tail_discarded);
+    assert_eq!(recovered.records.len(), 2);
+    assert_eq!(recovered.records[1].candidate_id, "c2");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn hardening_worker_custody_binding_and_foreign_receipt_mirror() {
+    struct MismatchVerifier;
+    impl DeterministicVerifier for MismatchVerifier {
+        fn verify(
+            &mut self,
+            proposal: &CandidateProposal,
+        ) -> Result<Vec<VerifyReport>, DreamError> {
+            let mut rep = make_report(
+                proposal.tree_sha384,
+                Bucket::Deterministic,
+                VerificationStatus::Verified,
+            );
+            rep.envelope.post_tree_sha384 = Sha384Digest([0x99; 48]);
+            Ok(vec![rep])
+        }
+    }
+
+    let dir = temp_dir("worker-hardening");
+    let (_ws, tree, store, barrier) = setup_oracle(&dir, 4, ProbeMode::Pass);
+
+    // Mismatched post_tree_sha384 from verifier must never invoke oracle or admit.
+    let mut bad_worker = DreamWorker::new(
+        SeqProposer {
+            items: vec![base_proposal("c-mismatch", tree, 900, 10, 5)],
+            idx: 0,
+        },
+        MismatchVerifier,
+        barrier,
+        None,
+    );
+    let bad_sum = bad_worker
+        .run(&base_config(DreamBudget::default()))
+        .unwrap_or_else(|e| panic!("bad run: {e}"));
+    assert_eq!(bad_sum.stop_reason, StopReason::ProposerExhausted);
+    assert_eq!(bad_sum.oracle_probes_used, 0);
+    assert!(bad_sum.admitted_candidate_id.is_none());
+
+    // Pre-existing pending oracle receipt must NOT be stamped Admitted or attributed to new candidate.
+    let stale_dir = dir.join("stale");
+    let (_ws_s, tree_s, store_s, barrier_s) = setup_oracle(&stale_dir, 4, ProbeMode::Pass);
+    let stale_id = [0x55u8; 16];
+    let stale_view = AuthorView {
+        run_id: [0x11; 16],
+        task_id: "old-task".to_owned(),
+        candidate_bundle_sha256: compute_prompt_digest("old"),
+        candidate_tree_sha384: tree_s,
+        eval_utc: EvalUtc("2026-12-21T11:00:00Z".to_owned()),
+        requested_suite_id: "suite-a".to_owned(),
+    };
+    let now_ns = 1_766_318_400_000_000_000i64;
+    store_s
+        .reserve_probe(stale_id, &stale_view, tree_s, Bucket::Deterministic, now_ns)
+        .unwrap_or_else(|e| panic!("reserve stale: {e}"));
+    let tree_oid = Oid::from_slice(RepoHashAlgo::Sha256, &[2u8; 32])
+        .unwrap_or_else(|| panic!("invalid tree_oid"));
+    let stale_env = VerificationEnvelope {
+        schema_version: ProtoVersion::CURRENT,
+        envelope_id: *Uuid::now_v7().as_bytes(),
+        change_id: ChangeId([1u8; 16]),
+        tree_oid,
+        pre_tree_sha384: tree_s,
+        post_tree_sha384: tree_s,
+        bucket: Bucket::Deterministic,
+        tier: EvidenceTier::DynamicTest,
+        status: VerificationStatus::Verified,
+        verdict: Verdict::Pass,
+        verifier_id: "old-probe".to_owned(),
+        tool_version: "0.0.1".to_owned(),
+        eval_utc: "2026-12-21T11:00:00Z".to_owned(),
+        duration_ms: 1,
+        evidence_digest: ContentDigest([7u8; 32]),
+        read_only_verified: true,
+        summary: "stale".to_owned(),
+    };
+    store_s
+        .complete_probe(stale_id, tree_s, true, &stale_env, now_ns)
+        .unwrap_or_else(|e| panic!("complete stale: {e}"));
+
+    let ledger_path = stale_dir.join("dream.jsonl");
+    let ledger = DreamLedger::open(&ledger_path).unwrap_or_else(|e| panic!("open ledger: {e}"));
+    let mut worker = DreamWorker::new(
+        SeqProposer {
+            items: vec![base_proposal("cand-new", tree_s, 950, 10, 5)],
+            idx: 0,
+        },
+        StaticVerifier {
+            bucket: Bucket::Deterministic,
+            status: VerificationStatus::Verified,
+        },
+        barrier_s,
+        Some(ledger),
+    );
+    let sum = worker
+        .run(&base_config(DreamBudget::default()))
+        .unwrap_or_else(|e| panic!("stale run: {e}"));
+    assert_eq!(sum.stop_reason, StopReason::Admitted);
+    let recovered = DreamLedger::open(&ledger_path)
+        .unwrap_or_else(|e| panic!("reopen: {e}"))
+        .recover()
+        .unwrap_or_else(|e| panic!("recover: {e}"));
+    let stale_rec = recovered
+        .records
+        .iter()
+        .find(|r| r.oracle_receipt_id == Some(stale_id))
+        .unwrap_or_else(|| panic!("missing mirrored stale receipt"));
+    assert_eq!(stale_rec.stop_reason, None);
+    assert_eq!(stale_rec.candidate_id, "recovered-pending-suite-a");
+    assert_eq!(stale_rec.disposition, Disposition::Hold);
+
+    // Non-admitted oracle receipt must be written once (no duplicate line for same receipt_id).
+    struct FailProbe;
+    impl HoldoutProbe for FailProbe {
+        fn run_liveness(&self) -> Result<ProbeLiveness, OracleError> {
+            Ok(ProbeLiveness {
+                detector_id: "fail-probe".to_owned(),
+                detector_version: "0.0.1".to_owned(),
+                clean_control_ok: true,
+                planted_positive_ok: true,
+            })
+        }
+        fn run_probe(
+            &self,
+            _target_root: &Path,
+            view: &AuthorView,
+        ) -> Result<ProbeRunOutcome, OracleError> {
+            let tree_oid = Oid::from_slice(RepoHashAlgo::Sha256, &[2u8; 32]).ok_or_else(|| {
+                OracleError::IsolationCheckFailed {
+                    reason: "invalid tree_oid".to_owned(),
+                }
+            })?;
+            Ok(ProbeRunOutcome {
+                bucket: Bucket::Deterministic,
+                envelope: VerificationEnvelope {
+                    schema_version: ProtoVersion::CURRENT,
+                    envelope_id: *Uuid::now_v7().as_bytes(),
+                    change_id: ChangeId([1u8; 16]),
+                    tree_oid,
+                    pre_tree_sha384: view.candidate_tree_sha384,
+                    post_tree_sha384: view.candidate_tree_sha384,
+                    bucket: Bucket::Deterministic,
+                    tier: EvidenceTier::DynamicTest,
+                    status: VerificationStatus::Violated,
+                    verdict: Verdict::Fail,
+                    verifier_id: "fail-probe".to_owned(),
+                    tool_version: "0.0.1".to_owned(),
+                    eval_utc: view.eval_utc.0.clone(),
+                    duration_ms: 1,
+                    evidence_digest: ContentDigest([8u8; 32]),
+                    read_only_verified: true,
+                    summary: "failed".to_owned(),
+                },
+            })
+        }
+    }
+    let fail_dir = dir.join("fail");
+    let ws_f = fail_dir.join("ws");
+    fs::create_dir_all(&ws_f).unwrap_or_else(|e| panic!("mkdir ws_f: {e}"));
+    fs::write(ws_f.join("lib.rs"), "pub fn x() {}\n").unwrap_or_else(|e| panic!("write: {e}"));
+    let (tree_f, _) = walk_tree_custody(&ws_f).unwrap_or_else(|e| panic!("custody: {e}"));
+    let store_f = Arc::new(
+        OracleStore::open(&fail_dir.join("srx-oracle.db"), now_ns)
+            .unwrap_or_else(|e| panic!("open: {e}")),
+    );
+    store_f
+        .register_budget("suite-a", [1u8; 16], [2u8; 32], 4, now_ns)
+        .unwrap_or_else(|e| panic!("reg: {e}"));
+    let fail_ledger_path = fail_dir.join("dream.jsonl");
+    let fail_ledger =
+        DreamLedger::open(&fail_ledger_path).unwrap_or_else(|e| panic!("open fail ledger: {e}"));
+    let mut fail_worker = DreamWorker::new(
+        SeqProposer {
+            items: vec![base_proposal("cand-fail", tree_f, 500, 10, 5)],
+            idx: 0,
+        },
+        StaticVerifier {
+            bucket: Bucket::Deterministic,
+            status: VerificationStatus::Verified,
+        },
+        LocalOracleBarrier::new(ws_f, Arc::clone(&store_f), FailProbe),
+        Some(fail_ledger),
+    );
+    let fail_sum = fail_worker
+        .run(&base_config(DreamBudget::default()))
+        .unwrap_or_else(|e| panic!("fail run: {e}"));
+    assert_eq!(fail_sum.stop_reason, StopReason::ProposerExhausted);
+    let fail_rec = DreamLedger::open(&fail_ledger_path)
+        .unwrap_or_else(|e| panic!("reopen fail: {e}"))
+        .recover()
+        .unwrap_or_else(|e| panic!("recover fail: {e}"));
+    assert_eq!(fail_rec.records.len(), 1);
+    let _ = store;
+    let _ = fs::remove_dir_all(&dir);
+}
