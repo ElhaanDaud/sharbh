@@ -3,7 +3,17 @@ import 'package:flutter/material.dart';
 import '../net/gateway.dart';
 import '../net/models.dart';
 
-/// Read-only Mermaid project-management DAG and roadmap screen.
+const List<String> _canonicalPlanStatuses = [
+  'backlog',
+  'todo',
+  'in_progress',
+  'in_review',
+  'blocked',
+  'done',
+  'cancelled',
+];
+
+/// Interactive Mermaid project-management DAG and roadmap screen.
 class RoadmapScreen extends StatefulWidget {
   const RoadmapScreen({
     super.key,
@@ -21,6 +31,7 @@ class _RoadmapScreenState extends State<RoadmapScreen> {
   bool _directionLr = false;
   String? _error;
   PlanDagGraph? _graph;
+  List<PlanListItem> _items = const [];
 
   @override
   void initState() {
@@ -38,9 +49,17 @@ class _RoadmapScreenState extends State<RoadmapScreen> {
     });
     try {
       final resp = await widget.client.planGraph();
+      List<PlanListItem> items = _items;
+      try {
+        final listResp = await widget.client.listPlanItems();
+        items = listResp.items;
+      } catch (_) {
+        // Keep rendering DAG even if older gateway lacks /api/v1/plan/items.
+      }
       if (!mounted) return;
       setState(() {
         _graph = resp.parseDag();
+        _items = items;
         _loading = false;
       });
     } catch (err) {
@@ -52,12 +71,142 @@ class _RoadmapScreenState extends State<RoadmapScreen> {
     }
   }
 
+  Future<void> _runMutation(Future<PlanMutationResp> Function() action) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await action();
+      await _loadGraph();
+    } catch (err) {
+      if (!mounted) return;
+      setState(() {
+        _error = err.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _showCreateTaskDialog() async {
+    final keyCtl = TextEditingController();
+    final titleCtl = TextEditingController();
+    String priority = 'p2';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('New Plan Task'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: keyCtl,
+                decoration: const InputDecoration(
+                  labelText: 'Task Key (e.g. t-new-task)',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: titleCtl,
+                decoration: const InputDecoration(labelText: 'Title'),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: priority,
+                decoration: const InputDecoration(labelText: 'Priority'),
+                items: const ['p0', 'p1', 'p2', 'p3']
+                    .map((p) => DropdownMenuItem(value: p, child: Text(p)))
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setLocal(() => priority = v);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Create'),
+            ),
+          ],
+        ),
+      ),
+    );
+    final key = keyCtl.text.trim();
+    final title = titleCtl.text.trim();
+    keyCtl.dispose();
+    titleCtl.dispose();
+    if (confirmed == true && key.isNotEmpty && title.isNotEmpty) {
+      await _runMutation(
+        () => widget.client.createPlanTask(key, title, priority: priority),
+      );
+    }
+  }
+
+  Future<void> _showDependencyDialog(PlanListItem item) async {
+    final candidates = _items.where((c) => c.key != item.key).toList();
+    if (candidates.isEmpty) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Dependencies for ${item.key}'),
+        content: SizedBox(
+          width: 300,
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final other in candidates)
+                ListTile(
+                  dense: true,
+                  title: Text(other.key),
+                  subtitle: Text(other.title),
+                  trailing: item.dependsOn.contains(other.key)
+                      ? TextButton(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _runMutation(
+                              () => widget.client
+                                  .removePlanDependency(item.key, other.key),
+                            );
+                          },
+                          child: const Text('Remove'),
+                        )
+                      : TextButton(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            _runMutation(
+                              () => widget.client
+                                  .addPlanDependency(item.key, other.key),
+                            );
+                          },
+                          child: const Text('Add'),
+                        ),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Color _statusColor(BuildContext context, String status) {
     final scheme = Theme.of(context).colorScheme;
     return switch (status) {
       'done' => Colors.green,
       'blocked' || 'failed' => scheme.error,
-      'in-progress' || 'active' => scheme.primary,
+      'in_progress' || 'in-progress' || 'in_review' || 'in-review' || 'active' =>
+        scheme.primary,
       'backlog' => Colors.amber,
       _ => scheme.secondary,
     };
@@ -73,11 +222,18 @@ class _RoadmapScreenState extends State<RoadmapScreen> {
       }
     }
     final sortedLayers = layers.keys.toList()..sort();
+    final readOnly = widget.client.tvKiosk;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Roadmap DAG'),
         actions: [
+          if (!readOnly)
+            IconButton(
+              tooltip: 'New Task',
+              onPressed: _showCreateTaskDialog,
+              icon: const Icon(Icons.add),
+            ),
           FilterChip(
             label: Text(_directionLr ? 'LR' : 'TD'),
             selected: _directionLr,
@@ -167,6 +323,57 @@ class _RoadmapScreenState extends State<RoadmapScreen> {
                             ],
                           ),
                   ),
+                  if (!readOnly && _items.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Plan Tasks',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 6),
+                    for (final item in _items)
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 6),
+                        child: ListTile(
+                          dense: true,
+                          title: Text('${item.key} - ${item.title}'),
+                          subtitle: Text(
+                            item.dependsOn.isEmpty
+                                ? 'No dependencies'
+                                : 'Depends on: ${item.dependsOn.join(', ')}',
+                          ),
+                          trailing: Wrap(
+                            spacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              IconButton(
+                                tooltip: 'Edit Dependencies',
+                                icon: const Icon(Icons.link, size: 18),
+                                onPressed: () => _showDependencyDialog(item),
+                              ),
+                              PopupMenuButton<String>(
+                                tooltip: 'Change Status',
+                                onSelected: (status) => _runMutation(
+                                  () => widget.client.setPlanTaskStatus(
+                                    item.key,
+                                    status,
+                                    expectedBlake3Hex: item.contentBlake3Hex,
+                                  ),
+                                ),
+                                itemBuilder: (_) => _canonicalPlanStatuses
+                                    .map(
+                                      (s) => PopupMenuItem(
+                                        value: s,
+                                        child: Text(s),
+                                      ),
+                                    )
+                                    .toList(),
+                                child: Chip(label: Text(item.status)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                   const SizedBox(height: 12),
                   Text(
                     'Dependencies',

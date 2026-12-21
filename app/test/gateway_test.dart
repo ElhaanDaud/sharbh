@@ -284,4 +284,83 @@ void main() {
     expect(cyclicDag.cycleEdges, greaterThanOrEqualTo(1));
     expect(cyclicDag.edges.any((e) => e.cycleConflict), isTrue);
   });
+
+  test('Plan list and mutate contract allows kiosk read and blocks kiosk writes', () async {
+    final recorded = <String, Map<String, dynamic>>{};
+    final mock = MockClient((req) async {
+      final decoded = req.body.isEmpty
+          ? <String, dynamic>{}
+          : Map<String, dynamic>.from(jsonDecode(req.body) as Map);
+      recorded['${req.method} ${req.url.path}:${decoded['op'] ?? ''}'] = decoded;
+      return switch ('${req.method} ${req.url.path}') {
+        'GET /api/v1/plan/items' => http.Response(
+            jsonEncode({
+              'items': [
+                {
+                  'key': 't-alpha',
+                  'kind': 'task',
+                  'title': 'Alpha',
+                  'status': 'done',
+                  'priority': 'p0',
+                  'depends_on': [],
+                  'labels': [],
+                  'content_blake3_hex': '1' * 64,
+                },
+              ],
+              'diagnostics': [],
+            }),
+            200,
+          ),
+        'POST /api/v1/plan/mutate' => http.Response(
+            jsonEncode({
+              'item': {
+                'key': decoded['key'] ?? 't-new',
+                'kind': 'task',
+                'title': decoded['title'] ?? 'Task',
+                'status': decoded['status'] ?? 'todo',
+                'priority': decoded['priority'] ?? 'p2',
+                'depends_on': decoded['op'] == 'add_dep'
+                    ? [decoded['blocker_key']]
+                    : [],
+                'labels': [],
+                'content_blake3_hex': '2' * 64,
+              },
+              'diagnostics': [],
+              'readme_synced': true,
+            }),
+            200,
+          ),
+        _ => http.Response('{}', 404),
+      };
+    });
+
+    final kiosk = GatewayClient(
+      baseUrl: 'http://127.0.0.1:7840',
+      token: 'tok',
+      tvKiosk: true,
+      httpClient: mock,
+    );
+    final kioskList = await kiosk.listPlanItems();
+    expect(kioskList.items.single.key, 't-alpha');
+    expect(() => kiosk.createPlanTask('t-x', 'Blocked'), throwsStateError);
+    expect(() => kiosk.setPlanTaskStatus('t-alpha', 'todo'), throwsStateError);
+    expect(() => kiosk.addPlanDependency('t-b', 't-alpha'), throwsStateError);
+    expect(() => kiosk.removePlanDependency('t-b', 't-alpha'), throwsStateError);
+
+    final client = GatewayClient(
+      baseUrl: 'http://127.0.0.1:7840',
+      token: 'tok',
+      httpClient: mock,
+    );
+    final created = await client.createPlanTask('t-beta', 'Beta', priority: 'p1');
+    expect(created.item.key, 't-beta');
+    expect(created.readmeSynced, isTrue);
+    final moved = await client.setPlanTaskStatus('t-beta', 'in_progress');
+    expect(moved.item.status, 'in_progress');
+    final added = await client.addPlanDependency('t-beta', 't-alpha');
+    expect(added.item.dependsOn, ['t-alpha']);
+    final removed = await client.removePlanDependency('t-beta', 't-alpha');
+    expect(removed.item.dependsOn, isEmpty);
+    expect(recorded['POST /api/v1/plan/mutate:set_status']?['status'], 'in_progress');
+  });
 }

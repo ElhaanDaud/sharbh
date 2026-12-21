@@ -488,6 +488,84 @@ class PlanGraphResp {
   }
 }
 
+class PlanListItem {
+  const PlanListItem({
+    required this.key,
+    required this.kind,
+    required this.title,
+    required this.status,
+    required this.priority,
+    this.epic,
+    this.dependsOn = const [],
+    this.labels = const [],
+    required this.contentBlake3Hex,
+  });
+
+  final String key;
+  final String kind;
+  final String title;
+  final String status;
+  final String priority;
+  final String? epic;
+  final List<String> dependsOn;
+  final List<String> labels;
+  final String contentBlake3Hex;
+
+  factory PlanListItem.fromJson(Map<String, dynamic> json) => PlanListItem(
+        key: json['key'] as String? ?? '',
+        kind: json['kind'] as String? ?? 'task',
+        title: json['title'] as String? ?? '',
+        status: json['status'] as String? ?? 'todo',
+        priority: json['priority'] as String? ?? 'p2',
+        epic: json['epic'] as String?,
+        dependsOn: (json['depends_on'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        labels: (json['labels'] as List<dynamic>? ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        contentBlake3Hex: json['content_blake3_hex'] as String? ?? '',
+      );
+}
+
+class PlanListResp {
+  const PlanListResp({
+    this.items = const [],
+    this.diagnostics = const [],
+  });
+
+  final List<PlanListItem> items;
+  final List<dynamic> diagnostics;
+
+  factory PlanListResp.fromJson(Map<String, dynamic> json) => PlanListResp(
+        items: (json['items'] as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(PlanListItem.fromJson)
+            .toList(),
+        diagnostics: json['diagnostics'] as List<dynamic>? ?? const [],
+      );
+}
+
+class PlanMutationResp {
+  const PlanMutationResp({
+    required this.item,
+    this.diagnostics = const [],
+    this.readmeSynced = false,
+  });
+
+  final PlanListItem item;
+  final List<dynamic> diagnostics;
+  final bool readmeSynced;
+
+  factory PlanMutationResp.fromJson(Map<String, dynamic> json) => PlanMutationResp(
+        item: PlanListItem.fromJson(
+          Map<String, dynamic>.from(json['item'] as Map? ?? const {}),
+        ),
+        diagnostics: json['diagnostics'] as List<dynamic>? ?? const [],
+        readmeSynced: json['readme_synced'] as bool? ?? false,
+      );
+}
+
 class GatewaySnapshot {
   const GatewaySnapshot({
     this.worktrees = const [],

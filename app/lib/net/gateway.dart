@@ -119,6 +119,74 @@ class GatewayClient {
     return PlanGraphResp.fromJson(Map<String, dynamic>.from(data));
   }
 
+  /// Lists structured `plan/tasks/*.md` items (allowed in TV kiosk mode).
+  Future<PlanListResp> listPlanItems() async {
+    final data = await _getJson('/api/v1/plan/items') as Map<dynamic, dynamic>;
+    return PlanListResp.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  /// Creates one new `plan/tasks/<key>.md` task via `POST /api/v1/plan/mutate`.
+  Future<PlanMutationResp> createPlanTask(
+    String key,
+    String title, {
+    String? priority,
+    List<String> dependsOn = const [],
+  }) async {
+    final data = await _postJson('/api/v1/plan/mutate', {
+      'op': 'create_task',
+      'key': key,
+      'title': title,
+      if (priority != null) 'priority': priority,
+      if (dependsOn.isNotEmpty) 'depends_on': dependsOn,
+    });
+    return PlanMutationResp.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Transitions one plan task to a canonical status slug via `POST /api/v1/plan/mutate`.
+  Future<PlanMutationResp> setPlanTaskStatus(
+    String key,
+    String status, {
+    String? expectedBlake3Hex,
+  }) async {
+    final data = await _postJson('/api/v1/plan/mutate', {
+      'op': 'set_status',
+      'key': key,
+      'status': status,
+      if (expectedBlake3Hex != null) 'expected_blake3_hex': expectedBlake3Hex,
+    });
+    return PlanMutationResp.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Adds one dependency edge (`blockerKey -> key`) via `POST /api/v1/plan/mutate`.
+  Future<PlanMutationResp> addPlanDependency(
+    String key,
+    String blockerKey, {
+    String? expectedBlake3Hex,
+  }) async {
+    final data = await _postJson('/api/v1/plan/mutate', {
+      'op': 'add_dep',
+      'key': key,
+      'blocker_key': blockerKey,
+      if (expectedBlake3Hex != null) 'expected_blake3_hex': expectedBlake3Hex,
+    });
+    return PlanMutationResp.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Removes one dependency edge (`blockerKey -> key`) via `POST /api/v1/plan/mutate`.
+  Future<PlanMutationResp> removePlanDependency(
+    String key,
+    String blockerKey, {
+    String? expectedBlake3Hex,
+  }) async {
+    final data = await _postJson('/api/v1/plan/mutate', {
+      'op': 'remove_dep',
+      'key': key,
+      'blocker_key': blockerKey,
+      if (expectedBlake3Hex != null) 'expected_blake3_hex': expectedBlake3Hex,
+    });
+    return PlanMutationResp.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
   /// Reads a bounded unified Git diff for one worktree (allowed in TV kiosk mode).
   Future<WorktreeDiffResp> worktreeDiff(String id, {bool cached = false}) async {
     final resp = await _http.post(
