@@ -1,12 +1,14 @@
 //! Pure-Rust HTTP/1.1 loopback server implementing `specs/surfaces.md` §6.8 (`VER-SURF-67`).
 
 use crate::daemon::{
-    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, decide_daemon_approval,
-    dispatch_daemon_work, fetch_daemon_worktree_diff, get_daemon_plan_item, kill_daemon_session,
-    list_daemon_plan_items, mutate_daemon_plan, query_daemon_mcp_status, query_daemon_snapshot,
-    query_daemon_swarm_events, read_daemon_session, run_daemon_mcp_probe, run_daemon_relay_probe,
-    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, start_daemon_loop,
-    stream_daemon_swarm_events, update_daemon_run, write_daemon_session,
+    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, call_daemon_mcp_tool,
+    decide_daemon_approval, dispatch_daemon_work, fetch_daemon_worktree_diff, get_daemon_plan_item,
+    grant_daemon_mcp_tool, kill_daemon_session, list_daemon_plan_items, mutate_daemon_plan,
+    query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
+    query_daemon_swarm_events, read_daemon_session, revoke_daemon_mcp_tool, run_daemon_mcp_probe,
+    run_daemon_relay_probe, run_daemon_verify_self_test, sanitize_terminal_output,
+    spawn_daemon_session, start_daemon_loop, stream_daemon_swarm_events, update_daemon_run,
+    write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -31,10 +33,11 @@ use srx_policy::{
 };
 use srx_proto::{
     ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, LoopConfigDto,
-    LoopStartRequest, McpProbeReq, PairingTicket, PeerRole, PlanMutationOp, RunUpdateReq,
-    SandboxTier, SessionId, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
-    SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, TrustRank, WorkDispatchManifest,
-    WorkDispatchRequest, WorkTaskSpec, WorktreeDiffReq, WorktreeDiffResp,
+    LoopStartRequest, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq,
+    PairingTicket, PeerRole, PlanMutationOp, RunUpdateReq, SandboxTier, SessionId, SessionKillReq,
+    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SurfaceKind,
+    SwarmEventSubscribeRequest, TrustRank, WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec,
+    WorktreeDiffReq, WorktreeDiffResp,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -1678,6 +1681,351 @@ fn dispatch(
                     "alert-warn",
                     "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
                 ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/mcp/grant") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_mcp_grant",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can grant MCP tools.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let session_id = form
+                .get("session_id")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "web-session".to_owned());
+            let server_id = form.get("server_id").cloned().unwrap_or_default();
+            let tool_name = form.get("tool_name").cloned().unwrap_or_default();
+            let max_risk = form
+                .get("max_risk")
+                .map(String::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(parse_web_action_risk)
+                .transpose();
+            let ttl_secs = form
+                .get("ttl_secs")
+                .map(String::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .map(|s| {
+                    s.parse::<u64>()
+                        .map_err(|_| WebError::BadRequest("Invalid ttl_secs.".to_owned()))
+                })
+                .transpose();
+            let res = max_risk.and_then(|risk| {
+                ttl_secs.and_then(|ttl| {
+                    let sd = cfg.state_dir.as_deref().ok_or_else(|| {
+                        WebError::BadRequest("No --state-dir configured.".to_owned())
+                    })?;
+                    grant_daemon_mcp_tool(
+                        sd,
+                        &McpGrantReq {
+                            session_id,
+                            server_id,
+                            tool_name,
+                            max_risk: risk,
+                            ttl_secs: ttl,
+                        },
+                    )
+                })
+            });
+            let notice_res = match res {
+                Ok(g) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_grant",
+                        &session.role,
+                        "form",
+                        "OK",
+                    );
+                    (
+                        "alert-ok",
+                        format!(
+                            "Granted {}/{} to {}",
+                            g.server_id, g.tool_name, g.session_id
+                        ),
+                    )
+                }
+                Err(e) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_grant",
+                        &session.role,
+                        "form",
+                        "DENY",
+                    );
+                    ("alert-bad", e.to_string())
+                }
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/mcp/revoke") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_mcp_revoke",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden(
+                        "Only Operator sessions can revoke MCP grants.".to_owned(),
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let session_id = form.get("session_id").cloned().unwrap_or_default();
+            let server_id = form
+                .get("server_id")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let tool_name = form
+                .get("tool_name")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let res = cfg
+                .state_dir
+                .as_deref()
+                .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))
+                .and_then(|sd| {
+                    revoke_daemon_mcp_tool(
+                        sd,
+                        &McpRevokeReq {
+                            session_id,
+                            server_id,
+                            tool_name,
+                        },
+                    )
+                });
+            let notice_res = match res {
+                Ok(r) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_revoke",
+                        &session.role,
+                        "form",
+                        "OK",
+                    );
+                    (
+                        "alert-ok",
+                        format!(
+                            "Revoked {} grant(s); {} remaining",
+                            r.revoked_count, r.remaining_grants
+                        ),
+                    )
+                }
+                Err(e) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_revoke",
+                        &session.role,
+                        "form",
+                        "DENY",
+                    );
+                    ("alert-bad", e.to_string())
+                }
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/mcp/call") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_mcp_call",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can call MCP tools.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let session_id = form.get("session_id").cloned().unwrap_or_default();
+            let server_id = form.get("server_id").cloned().unwrap_or_default();
+            let tool_name = form.get("tool_name").cloned().unwrap_or_default();
+            let arguments_json = form
+                .get("arguments_json")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty())
+                .or_else(|| Some("{}".to_owned()));
+            let agent_mode = form
+                .get("agent_mode")
+                .map(|s| s.trim().to_owned())
+                .filter(|s| !s.is_empty());
+            let res = cfg
+                .state_dir
+                .as_deref()
+                .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))
+                .and_then(|sd| {
+                    call_daemon_mcp_tool(
+                        sd,
+                        &McpCallReq {
+                            session_id,
+                            server_id,
+                            tool_name,
+                            arguments_json,
+                            agent_mode,
+                            action_risk: None,
+                            tainted_by_untrusted_read: false,
+                            action_consumes_tainted_input: false,
+                            human_approved: false,
+                            expected_schema_digest_hex: None,
+                        },
+                    )
+                });
+            let notice_res = match res {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_call",
+                        &session.role,
+                        if resp.ok { "pass" } else { "fail" },
+                        if resp.ok { "OK" } else { "DENY" },
+                    );
+                    (
+                        if resp.ok { "alert-ok" } else { "alert-warn" },
+                        format!(
+                            "MCP call {}/{} ok={} verdict={} redacted={}: {}",
+                            resp.server_id,
+                            resp.tool_name,
+                            resp.ok,
+                            resp.policy_verdict,
+                            resp.redacted_secrets,
+                            resp.result_json
+                        ),
+                    )
+                }
+                Err(e) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_call",
+                        &session.role,
+                        "form",
+                        "DENY",
+                    );
+                    ("alert-bad", e.to_string())
+                }
             };
             render_ws_html(
                 cfg,
@@ -3372,6 +3720,217 @@ fn dispatch(
                 }
             }
         }
+        ("GET", "/api/v1/daemon/mcp/grants") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let session_id = req.query.get("session_id").cloned();
+            let server_id = req.query.get("server_id").cloned();
+            let filter = McpGrantsListReq {
+                session_id,
+                server_id,
+            };
+            match &cfg.state_dir {
+                Some(sd) => match query_daemon_mcp_grants(sd, &filter) {
+                    Ok(resp) => HttpResponse::json(200, json!(resp)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("POST", "/api/v1/daemon/mcp/grant") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_mcp_grant",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can grant MCP tools.".to_owned(),
+                ));
+            }
+            let parsed: Result<McpGrantReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid MCP grant JSON: {e}")));
+            let res = parsed.and_then(|grant_req| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                grant_daemon_mcp_tool(sd, &grant_req)
+            });
+            match res {
+                Ok(resp) => {
+                    record_audit(auth, now_ns, "daemon_mcp_grant", &session.role, "api", "OK");
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_grant",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/mcp/revoke") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_mcp_revoke",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can revoke MCP grants.".to_owned(),
+                ));
+            }
+            let parsed: Result<McpRevokeReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid MCP revoke JSON: {e}")));
+            let res = parsed.and_then(|revoke_req| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                revoke_daemon_mcp_tool(sd, &revoke_req)
+            });
+            match res {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_revoke",
+                        &session.role,
+                        "api",
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_revoke",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/mcp/call") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_mcp_call",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can call MCP tools.".to_owned(),
+                ));
+            }
+            let parsed: Result<McpCallReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid MCP call JSON: {e}")));
+            let res = parsed.and_then(|call_req| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                call_daemon_mcp_tool(sd, &call_req)
+            });
+            match res {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_call",
+                        &session.role,
+                        if resp.ok { "pass" } else { "fail" },
+                        if resp.ok { "OK" } else { "DENY" },
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_call",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
         ("POST", "/api/v1/daemon/relay/probe") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
@@ -4276,6 +4835,18 @@ fn bearer_token(headers: &BTreeMap<String, String>) -> Option<&str> {
         .and_then(|v| v.strip_prefix("Bearer "))
         .map(str::trim)
         .filter(|s| !s.is_empty())
+}
+
+fn parse_web_action_risk(raw: &str) -> Result<ActionRisk, WebError> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "read-only" | "readonly" => Ok(ActionRisk::ReadOnly),
+        "local-reversible" => Ok(ActionRisk::LocalReversible),
+        "local-state-write" => Ok(ActionRisk::LocalStateWrite),
+        "network-read" => Ok(ActionRisk::NetworkRead),
+        "external-mutation" => Ok(ActionRisk::ExternalMutation),
+        "destructive" | "destructive-or-privilege" => Ok(ActionRisk::DestructiveOrPrivilege),
+        other => Err(WebError::BadRequest(format!("Invalid max_risk '{other}'."))),
+    }
 }
 
 fn parse_form(body: &[u8]) -> BTreeMap<String, String> {

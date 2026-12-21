@@ -7,12 +7,13 @@ use serde::Serialize;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
     ApprovalDecideReq, IndexStatusResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse,
-    McpProbeReq, McpProbeResp, McpStatusResp, PendingApprovalRecord, PlanGetResponse,
-    PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
-    RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
-    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp,
-    VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeDiffReq, WorktreeDiffResp,
-    WorktreeRecord,
+    McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp,
+    McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PendingApprovalRecord,
+    PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp,
+    RelayStatusResp, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent,
+    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
+    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -49,7 +50,45 @@ const MAX_WORKER_SUMMARY_BYTES: usize = 1_024;
 const MAX_MCP_SERVERS: usize = 16;
 const MAX_MCP_TOOLS: usize = 128;
 const MAX_MCP_STDERR_BYTES: usize = 512;
+const MAX_MCP_GRANTS: usize = 64;
+const MAX_MCP_RESULT_BYTES: usize = 8 * 1024;
 const MAX_PLAN_BODY_BYTES: usize = 32 * 1024;
+
+fn sanitize_mcp_grant(grant: &mut McpGrantDto) {
+    grant.session_id = sanitize_inline_label(&grant.session_id, MAX_ID_BYTES);
+    grant.server_id = sanitize_inline_label(&grant.server_id, MAX_ID_BYTES);
+    grant.tool_name = sanitize_inline_label(&grant.tool_name, MAX_ID_BYTES);
+    grant.schema_digest_hex = sanitize_inline_label(&grant.schema_digest_hex, 64);
+    grant.tool_fingerprint_hex = sanitize_inline_label(&grant.tool_fingerprint_hex, 64);
+}
+
+fn sanitize_mcp_grants_list(resp: &mut McpGrantsListResp) {
+    resp.grants.truncate(MAX_MCP_GRANTS);
+    for g in &mut resp.grants {
+        sanitize_mcp_grant(g);
+    }
+}
+
+fn sanitize_mcp_call(resp: &mut McpCallResp) {
+    resp.server_id = sanitize_inline_label(&resp.server_id, MAX_ID_BYTES);
+    resp.tool_name = sanitize_inline_label(&resp.tool_name, MAX_ID_BYTES);
+    resp.session_id = sanitize_inline_label(&resp.session_id, MAX_ID_BYTES);
+    resp.schema_digest_hex = sanitize_inline_label(&resp.schema_digest_hex, 64);
+    resp.tool_fingerprint_hex = sanitize_inline_label(&resp.tool_fingerprint_hex, 64);
+    resp.policy_verdict = sanitize_inline_label(&resp.policy_verdict, 64);
+    let clean_result = sanitize_terminal_output(&resp.result_json);
+    let (bounded, was_truncated) = truncate_utf8_bytes(&clean_result, MAX_MCP_RESULT_BYTES);
+    resp.result_json = bounded.to_owned();
+    resp.truncated |= was_truncated;
+    resp.error = resp
+        .error
+        .take()
+        .map(|e| sanitize_inline_label(&e, MAX_WORKER_SUMMARY_BYTES));
+    resp.stderr_tail = resp
+        .stderr_tail
+        .take()
+        .map(|s| sanitize_inline_label(&s, MAX_MCP_STDERR_BYTES));
+}
 
 fn sanitize_mcp_status(resp: &mut McpStatusResp) {
     resp.protocol_version = sanitize_inline_label(&resp.protocol_version, 32);
@@ -244,6 +283,7 @@ pub struct DaemonSnapshot {
     pub verify_status: Option<VerifyStatusResp>,
     pub relay_status: Option<RelayStatusResp>,
     pub mcp_status: Option<McpStatusResp>,
+    pub mcp_grants: Vec<McpGrantDto>,
     pub swarm_events: Vec<SwarmPushEvent>,
 }
 
@@ -675,23 +715,26 @@ mod unix {
     use super::{
         DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PLAN_BODY_BYTES, MAX_PLAN_LABEL_BYTES,
         MAX_PLAN_LIST_ITEMS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES,
-        MAX_WORKTREE_DIFF_BYTES, sanitize_inline_label, sanitize_mcp_probe, sanitize_mcp_status,
+        MAX_WORKTREE_DIFF_BYTES, sanitize_inline_label, sanitize_mcp_call, sanitize_mcp_grant,
+        sanitize_mcp_grants_list, sanitize_mcp_probe, sanitize_mcp_status,
         sanitize_terminal_output, truncate_utf8_bytes,
     };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
     use srx_proto::{
-        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE,
-        CMD_MCP_STATUS, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_RUN_UPDATE,
+        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_CALL,
+        CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
+        CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_RUN_UPDATE,
         CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
         CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-        IndexStatusResp, LiveSessionInfo, LocalRpcClient, McpProbeReq, McpProbeResp, McpStatusResp,
-        PendingApprovalRecord, PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp,
-        PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunRecord, RunUpdateReq,
-        SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
-        SocketPlane, VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq, WorktreeDiffResp,
-        WorktreeRecord, rpc_kind,
+        IndexStatusResp, LiveSessionInfo, LocalRpcClient, McpCallReq, McpCallResp, McpGrantDto,
+        McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
+        McpRevokeResp, McpStatusResp, PendingApprovalRecord, PlanGetRequest, PlanGetResponse,
+        PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
+        RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+        SessionWriteReq, SocketPlane, VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq,
+        WorktreeDiffResp, WorktreeRecord, rpc_kind,
     };
     use std::os::unix::fs::FileTypeExt;
     use std::path::{Component, Path};
@@ -816,6 +859,16 @@ mod unix {
         if let Some(ref mut mcp) = mcp_status {
             sanitize_mcp_status(mcp);
         }
+        let mcp_grants = serde_json::to_vec(&McpGrantsListReq::default())
+            .ok()
+            .and_then(|body| {
+                call_json::<McpGrantsListResp>(&mut client, CMD_MCP_GRANTS_LIST, &body).ok()
+            })
+            .map(|mut resp| {
+                sanitize_mcp_grants_list(&mut resp);
+                resp.grants
+            })
+            .unwrap_or_default();
         let swarm_events = drain_swarm_events_on_client(
             &mut client,
             &srx_proto::SwarmEventSubscribeRequest {
@@ -836,6 +889,7 @@ mod unix {
             verify_status,
             relay_status,
             mcp_status,
+            mcp_grants,
             swarm_events,
         }
     }
@@ -1005,6 +1059,46 @@ mod unix {
             .map_err(|e| WebError::BadRequest(format!("Invalid MCP probe payload: {e}")))?;
         let mut resp: McpProbeResp = call_json(&mut client, CMD_MCP_PROBE, &body)?;
         sanitize_mcp_probe(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn query_mcp_grants(
+        state_dir: &Path,
+        req: &McpGrantsListReq,
+    ) -> Result<McpGrantsListResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid MCP grants payload: {e}")))?;
+        let mut resp: McpGrantsListResp = call_json(&mut client, CMD_MCP_GRANTS_LIST, &body)?;
+        sanitize_mcp_grants_list(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn grant_mcp_tool(state_dir: &Path, req: &McpGrantReq) -> Result<McpGrantDto, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid MCP grant payload: {e}")))?;
+        let mut resp: McpGrantDto = call_json(&mut client, CMD_MCP_GRANT, &body)?;
+        sanitize_mcp_grant(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn revoke_mcp_tool(
+        state_dir: &Path,
+        req: &McpRevokeReq,
+    ) -> Result<McpRevokeResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid MCP revoke payload: {e}")))?;
+        call_json(&mut client, CMD_MCP_REVOKE, &body)
+    }
+
+    pub fn call_mcp_tool(state_dir: &Path, req: &McpCallReq) -> Result<McpCallResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid MCP call payload: {e}")))?;
+        let mut resp: McpCallResp = call_json(&mut client, CMD_MCP_CALL, &body)?;
+        sanitize_mcp_call(&mut resp);
         Ok(resp)
     }
 
@@ -1421,6 +1515,111 @@ pub fn run_daemon_mcp_probe(state_dir: &Path, req: &McpProbeReq) -> Result<McpPr
     #[cfg(unix)]
     {
         unix::run_mcp_probe(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Queries active per-session MCP tool grants (`CMD_MCP_GRANTS_LIST`) from `srxd`.
+pub fn query_daemon_mcp_grants(
+    state_dir: &Path,
+    req: &McpGrantsListReq,
+) -> Result<McpGrantsListResp, WebError> {
+    if let Some(id) = req.session_id.as_deref() {
+        validate_identifier(id, "session_id")?;
+    }
+    if let Some(id) = req.server_id.as_deref() {
+        validate_identifier(id, "server_id")?;
+    }
+    #[cfg(unix)]
+    {
+        unix::query_mcp_grants(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Creates or refreshes an explicit per-session MCP tool grant (`CMD_MCP_GRANT`) on `srxd`.
+pub fn grant_daemon_mcp_tool(state_dir: &Path, req: &McpGrantReq) -> Result<McpGrantDto, WebError> {
+    validate_identifier(&req.session_id, "session_id")?;
+    validate_identifier(&req.server_id, "server_id")?;
+    if req.tool_name.trim().is_empty()
+        || req.tool_name.len() > MAX_ID_BYTES
+        || req
+            .tool_name
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(WebError::BadRequest("Invalid MCP tool_name.".to_owned()));
+    }
+    #[cfg(unix)]
+    {
+        unix::grant_mcp_tool(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Revokes matching per-session MCP tool grants (`CMD_MCP_REVOKE`) on `srxd`.
+pub fn revoke_daemon_mcp_tool(
+    state_dir: &Path,
+    req: &McpRevokeReq,
+) -> Result<McpRevokeResp, WebError> {
+    validate_identifier(&req.session_id, "session_id")?;
+    if let Some(id) = req.server_id.as_deref() {
+        validate_identifier(id, "server_id")?;
+    }
+    if let Some(name) = req.tool_name.as_deref()
+        && (name.trim().is_empty()
+            || name.len() > MAX_ID_BYTES
+            || name.chars().any(|c| c.is_control() || c.is_whitespace()))
+    {
+        return Err(WebError::BadRequest("Invalid MCP tool_name.".to_owned()));
+    }
+    #[cfg(unix)]
+    {
+        unix::revoke_mcp_tool(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Calls a granted MCP tool through Cedar policy enforcement (`CMD_MCP_CALL`) on `srxd`.
+pub fn call_daemon_mcp_tool(state_dir: &Path, req: &McpCallReq) -> Result<McpCallResp, WebError> {
+    validate_identifier(&req.session_id, "session_id")?;
+    validate_identifier(&req.server_id, "server_id")?;
+    if req.tool_name.trim().is_empty()
+        || req.tool_name.len() > MAX_ID_BYTES
+        || req
+            .tool_name
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(WebError::BadRequest("Invalid MCP tool_name.".to_owned()));
+    }
+    #[cfg(unix)]
+    {
+        unix::call_mcp_tool(state_dir, req)
     }
     #[cfg(not(unix))]
     {

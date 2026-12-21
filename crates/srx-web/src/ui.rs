@@ -1558,6 +1558,70 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
                     srv.tool_count,
                 ));
             }
+            for tool in mcp.tools.iter().take(6) {
+                let srv_esc = html_escape(&tool.server_id);
+                let tool_esc = html_escape(&tool.name);
+                let desc_esc = html_escape(&tool.description);
+                let grant_form = if is_operator && view.daemon.connected {
+                    format!(
+                        " <form method=\"post\" action=\"/workspace/daemon/mcp/grant\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"session_id\" value=\"web-session\">\
+<input type=\"hidden\" name=\"server_id\" value=\"{srv_esc}\">\
+<input type=\"hidden\" name=\"tool_name\" value=\"{tool_esc}\">\
+<button class=\"btn\" type=\"submit\">Grant</button>\
+</form>"
+                    )
+                } else {
+                    String::new()
+                };
+                html.push_str(&format!(
+                    "<div class=\"audit-row\"><span class=\"badge\">tool {srv_esc}/{tool_esc}</span> \
+<span>{desc_esc}</span>{grant_form}</div>"
+                ));
+            }
+            if !view.daemon.mcp_grants.is_empty() {
+                html.push_str(&format!(
+                    "<div class=\"audit-row\"><span class=\"badge\">MCP Grants: {}</span></div>",
+                    view.daemon.mcp_grants.len()
+                ));
+                for grant in view.daemon.mcp_grants.iter().take(6) {
+                    let sess_esc = html_escape(&grant.session_id);
+                    let srv_esc = html_escape(&grant.server_id);
+                    let tool_esc = html_escape(&grant.tool_name);
+                    let actions_html = if is_operator && view.daemon.connected {
+                        format!(
+                            " <div class=\"btn-row\">\
+<form method=\"post\" action=\"/workspace/daemon/mcp/call\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"session_id\" value=\"{sess_esc}\">\
+<input type=\"hidden\" name=\"server_id\" value=\"{srv_esc}\">\
+<input type=\"hidden\" name=\"tool_name\" value=\"{tool_esc}\">\
+<input type=\"hidden\" name=\"arguments_json\" value=\"{{}}\">\
+<button class=\"btn\" type=\"submit\">Call</button>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/mcp/revoke\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"session_id\" value=\"{sess_esc}\">\
+<input type=\"hidden\" name=\"server_id\" value=\"{srv_esc}\">\
+<input type=\"hidden\" name=\"tool_name\" value=\"{tool_esc}\">\
+<button class=\"btn\" type=\"submit\">Revoke</button>\
+</form>\
+</div>"
+                        )
+                    } else {
+                        String::new()
+                    };
+                    html.push_str(&format!(
+                        "<div class=\"audit-row\"><span class=\"badge\">{sess_esc} {srv_esc}/{tool_esc}</span> \
+<span class=\"badge\">risk={:?}</span>{actions_html}</div>",
+                        grant.max_risk
+                    ));
+                }
+            }
             html
         }
         None => "<div class=\"audit-row\"><span class=\"badge\">MCP: Unavailable</span></div>"

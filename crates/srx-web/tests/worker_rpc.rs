@@ -4,14 +4,16 @@
 mod unix_worker_rpc_tests {
     use serde_json::Value;
     use srx_proto::{
-        CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE, CMD_MCP_STATUS, CMD_PING,
+        ActionRisk, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT,
+        CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PING,
         CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST,
         CMD_VERIFY_STATUS, CMD_WORKTREE_LIST, EgressTier, FrameFlags, IndexStatusResp,
-        KIND_SERVER_HELLO, LoopStartResponse, McpProbeResp, McpServerStatusDto, McpStatusResp,
-        McpToolStubDto, PlanGetResponse, PlanListItem, ProtoVersion, RelayProbeResp,
-        RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker, SwarmPushEvent,
-        VerifySelfTestResp, VerifyStatusResp, WorkDispatchResponse, WorkTaskExecutionDto,
-        read_wire_frame, rpc_kind, write_wire_frame,
+        KIND_SERVER_HELLO, LoopStartResponse, McpCallResp, McpGrantDto, McpGrantsListResp,
+        McpProbeResp, McpRevokeResp, McpServerStatusDto, McpStatusResp, McpToolStubDto,
+        PlanGetResponse, PlanListItem, ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope,
+        SocketPlane, StreamSeqTracker, SwarmPushEvent, TrustRank, VerifySelfTestResp,
+        VerifyStatusResp, WorkDispatchResponse, WorkTaskExecutionDto, read_wire_frame, rpc_kind,
+        write_wire_frame,
     };
     use srx_web::{WebSecurityConfig, WebServer, query_daemon_snapshot};
     use std::fs;
@@ -230,6 +232,52 @@ mod unix_worker_rpc_tests {
                                     name: "echo_tool".to_owned(),
                                     description: format!("Echo token={FAKE_SECRET}"),
                                 }],
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_GRANT => serde_json::to_vec(&McpGrantDto {
+                                session_id: "web-session".to_owned(),
+                                server_id: "demo-mcp".to_owned(),
+                                tool_name: "echo_tool".to_owned(),
+                                schema_digest_hex: "a".repeat(64),
+                                tool_fingerprint_hex: "b".repeat(64),
+                                max_risk: ActionRisk::ReadOnly,
+                                granted_ns: 100,
+                                expires_ns: 200,
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_GRANTS_LIST => serde_json::to_vec(&McpGrantsListResp {
+                                grants: vec![McpGrantDto {
+                                    session_id: "web-session".to_owned(),
+                                    server_id: "demo-mcp".to_owned(),
+                                    tool_name: "echo_tool".to_owned(),
+                                    schema_digest_hex: "a".repeat(64),
+                                    tool_fingerprint_hex: "b".repeat(64),
+                                    max_risk: ActionRisk::ReadOnly,
+                                    granted_ns: 100,
+                                    expires_ns: 200,
+                                }],
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_CALL => serde_json::to_vec(&McpCallResp {
+                                ok: true,
+                                server_id: "demo-mcp".to_owned(),
+                                tool_name: "echo_tool".to_owned(),
+                                session_id: "web-session".to_owned(),
+                                schema_digest_hex: "a".repeat(64),
+                                tool_fingerprint_hex: "b".repeat(64),
+                                trust_rank: TrustRank::ToolOutput,
+                                policy_verdict: "Permit".to_owned(),
+                                result_json: format!(r#"{{"msg":"ok token={FAKE_SECRET}"}}"#),
+                                truncated: false,
+                                redacted_secrets: 1,
+                                elapsed_ms: 5,
+                                error: None,
+                                stderr_tail: Some(format!("stderr token={FAKE_SECRET}")),
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_REVOKE => serde_json::to_vec(&McpRevokeResp {
+                                revoked_count: 1,
+                                remaining_grants: 0,
                             })
                             .unwrap_or_default(),
                             rpc_kind::PLAN_GET => serde_json::to_vec(&PlanGetResponse {
@@ -629,6 +677,97 @@ mod unix_worker_rpc_tests {
         assert!(mcp_op_html.body.contains("alert-ok"));
         assert!(mcp_op_html.body.contains("MCP probe:"));
         assert!(!mcp_op_html.body.contains(FAKE_SECRET));
+        assert!(!mcp_op_html.body.contains("<script"));
+        assert!(!mcp_op_html.body.contains("style="));
+
+        // MCP grants/grant/call/revoke REST API + HTML form routes + Observer 403 guards.
+        let obs_bearer = format!("Bearer {obs_tok}");
+        let h = spawn_one_shot(Arc::clone(&server));
+        let grants_api = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/mcp/grants",
+            &[("Authorization", &obs_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(grants_api.status, 200, "{}", grants_api.body);
+        assert!(grants_api.body.contains("echo_tool"));
+
+        for path in [
+            "/api/v1/daemon/mcp/grant",
+            "/api/v1/daemon/mcp/call",
+            "/api/v1/daemon/mcp/revoke",
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let deny = send_http(addr, "POST", path, &[("Authorization", &obs_bearer)], "{}");
+            let _ = h.join();
+            assert_eq!(deny.status, 403, "expected 403 on {path}");
+        }
+
+        let grant_json =
+            r#"{"session_id":"web-session","server_id":"demo-mcp","tool_name":"echo_tool"}"#;
+        let h = spawn_one_shot(Arc::clone(&server));
+        let grant_api = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/mcp/grant",
+            &[("Authorization", &op_bearer)],
+            grant_json,
+        );
+        let _ = h.join();
+        assert_eq!(grant_api.status, 200, "{}", grant_api.body);
+        assert!(grant_api.body.contains("web-session"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let call_api = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/mcp/call",
+            &[("Authorization", &op_bearer)],
+            grant_json,
+        );
+        let _ = h.join();
+        assert_eq!(call_api.status, 200, "{}", call_api.body);
+        assert!(call_api.body.contains("Permit"));
+        assert!(!call_api.body.contains(FAKE_SECRET));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let revoke_api = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/mcp/revoke",
+            &[("Authorization", &op_bearer)],
+            grant_json,
+        );
+        let _ = h.join();
+        assert_eq!(revoke_api.status, 200, "{}", revoke_api.body);
+        assert!(revoke_api.body.contains("\"revoked_count\":1"));
+
+        let grant_form = format!(
+            "session_token={}&dir=&session_id=web-session&server_id=demo-mcp&tool_name=echo_tool",
+            url_encode(&op_tok)
+        );
+        for (path, expected_text) in [
+            ("/workspace/daemon/mcp/grant", "Granted demo-mcp/echo_tool"),
+            ("/workspace/daemon/mcp/call", "MCP call demo-mcp/echo_tool"),
+            ("/workspace/daemon/mcp/revoke", "Revoked 1 grant(s)"),
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let res = send_http(
+                addr,
+                "POST",
+                path,
+                &[("Content-Type", "application/x-www-form-urlencoded")],
+                &grant_form,
+            );
+            let _ = h.join();
+            assert_eq!(res.status, 200, "{path}: {}", res.body);
+            assert!(res.body.contains(expected_text), "{path}: {}", res.body);
+            assert!(!res.body.contains(FAKE_SECRET));
+            assert!(!res.body.contains("<script"));
+            assert!(!res.body.contains("style="));
+        }
 
         // POST /api/v1/daemon/plan/mutate rejects invalid fields, self-dep, bad hex, and secrets (400).
         for payload in [
