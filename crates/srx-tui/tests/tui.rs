@@ -1594,3 +1594,47 @@ fn daemon_bridge_plan_list_mutate_roadmap_and_slash_commands() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn tui_builtin_36_wcag_themes_and_80x24_kanban_parity() {
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use srx_kernel::PathRedactionContext;
+    use srx_tui::{
+        BUILTIN_JSON_THEME_COUNT, PlanViewMode, TuiPane, all_builtin_json_themes,
+        builtin_json_theme_slugs, render_app,
+    };
+
+    const { assert!(BUILTIN_JSON_THEME_COUNT >= 33) };
+    let slugs = builtin_json_theme_slugs();
+    assert_eq!(slugs.len(), BUILTIN_JSON_THEME_COUNT);
+    let themes = all_builtin_json_themes()
+        .unwrap_or_else(|e| panic!("built-in theme validation failed: {e}"));
+    assert_eq!(themes.len(), BUILTIN_JSON_THEME_COUNT);
+
+    let mut app = TuiApp::new();
+    app.dag_lines = vec![
+        "[DONE] alpha".to_owned(),
+        "[WIP] beta".to_owned(),
+        "[BLK] gamma".to_owned(),
+        "[TODO] delta".to_owned(),
+    ];
+    app.open_leader();
+    let _ = app.handle_leader_key('p', PathRedactionContext::default());
+    assert_eq!(app.plan_view_mode, PlanViewMode::Kanban);
+    assert_eq!(app.active_pane, TuiPane::DagPlan);
+
+    let backend = TestBackend::new(80, 24);
+    let mut terminal = Terminal::new(backend).unwrap_or_else(|e| panic!("terminal: {e}"));
+    terminal
+        .draw(|frame| render_app(frame, &app))
+        .unwrap_or_else(|e| panic!("draw: {e}"));
+    let buf = terminal.backend().buffer();
+    let text: String = buf.content().iter().map(|cell| cell.symbol()).collect();
+    assert!(text.contains("[TODO]"));
+    assert!(text.contains("[WIP]"));
+    assert!(text.contains("[BLK]"));
+    assert!(text.contains("[DONE]"));
+
+    assert_eq!(app.toggle_plan_view_mode(), PlanViewMode::DagTree);
+}

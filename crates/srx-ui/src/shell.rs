@@ -51,6 +51,8 @@ pub struct DesktopShell {
     pub icons: DefaultIconRegistry,
     pub diff_review: HeadlessDiffReview,
     pub plan_board: PlanBoardModel,
+    pub plan_viewport: srx_kit::PlanViewport,
+    pub collapsed_plan_epics: Vec<String>,
     pub proposal_review: Option<PlanProposalReviewModel>,
     pub swarm_events: Vec<srx_proto::SwarmPushEvent>,
     pub last_swarm_event_seq: u64,
@@ -139,6 +141,8 @@ impl DesktopShell {
             icons: DefaultIconRegistry::new(),
             diff_review: HeadlessDiffReview::default(),
             plan_board: PlanBoardModel::default(),
+            plan_viewport: srx_kit::PlanViewport::default(),
+            collapsed_plan_epics: Vec::new(),
             proposal_review: None,
             swarm_events: Vec::new(),
             last_swarm_event_seq: 0,
@@ -613,6 +617,18 @@ impl DesktopShell {
             return Err(SurfaceError::TvKioskReadOnly);
         }
         Ok(Some(env))
+    }
+
+    /// Marks `MainStage` dirty, computes the frustum-culled Plan DAG frame, and flushes `PartViewHost` (`FF-129`).
+    pub fn visible_plan_frame(&mut self) -> srx_kit::VisiblePlanFrame {
+        self.parts.mark_dirty(PartRegion::MainStage);
+        let frame =
+            self.plan_board
+                .cull_viewport(self.plan_viewport, true, &self.collapsed_plan_epics);
+        let _ = self
+            .parts
+            .flush_dirty(&mut self.render_guard, &RenderBudget::default());
+        frame
     }
 
     /// Opens an interactive `PlanProposalBatch` diff review inside `DesktopShell`.

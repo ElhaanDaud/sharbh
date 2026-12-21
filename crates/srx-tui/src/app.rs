@@ -35,6 +35,14 @@ pub enum LayoutMode {
     Mini,
 }
 
+/// Active rendering mode inside `TuiPane::DagPlan` (`FF-129`, toggled with `F6` / `SPC p`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum PlanViewMode {
+    #[default]
+    DagTree,
+    Kanban,
+}
+
 /// Active mnemonic group in the `<leader>` (`SPC` / `Ctrl+K`) HUD (`FF-064`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LeaderGroup {
@@ -473,6 +481,7 @@ impl WorkerDiagState {
 pub struct TuiApp {
     pub active_pane: TuiPane,
     pub layout_mode: LayoutMode,
+    pub plan_view_mode: PlanViewMode,
     pub leader_hud: LeaderHud,
     pub sessions: Vec<String>,
     pub chat_lines: Vec<String>,
@@ -514,6 +523,7 @@ impl TuiApp {
         Self {
             active_pane: TuiPane::ChatPty,
             layout_mode: LayoutMode::Full,
+            plan_view_mode: PlanViewMode::DagTree,
             leader_hud: LeaderHud::default(),
             sessions: vec!["session-main (PairXp)".to_owned()],
             chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
@@ -610,6 +620,15 @@ impl TuiApp {
         self.layout_mode
     }
 
+    /// Toggles `TuiPane::DagPlan` between DAG tree and 4-column Kanban (`F6` / `SPC p`, `FF-129`).
+    pub fn toggle_plan_view_mode(&mut self) -> PlanViewMode {
+        self.plan_view_mode = match self.plan_view_mode {
+            PlanViewMode::DagTree => PlanViewMode::Kanban,
+            PlanViewMode::Kanban => PlanViewMode::DagTree,
+        };
+        self.plan_view_mode
+    }
+
     /// Opens the `/report` composer modal for `kind`.
     pub fn open_report_composer(&mut self, kind: ReportKind, ctx: PathRedactionContext) {
         self.report_modal = Some(ReportComposerModal::open(kind, ctx));
@@ -653,6 +672,12 @@ impl TuiApp {
             }
             (LeaderGroup::Root, 'a') => {
                 self.leader_hud.group = LeaderGroup::Agent;
+                SlashCommandResult::None
+            }
+            (LeaderGroup::Root, 'p') => {
+                self.cancel_leader();
+                let _ = self.toggle_plan_view_mode();
+                self.active_pane = TuiPane::DagPlan;
                 SlashCommandResult::None
             }
             (LeaderGroup::Help, 'r') => {

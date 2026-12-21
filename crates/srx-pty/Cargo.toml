@@ -12,6 +12,11 @@ description = "Persistent workspace-group terminal multiplexer, bounded OSC pars
 name = "srx-pty"
 path = "src/main.rs"
 
+[features]
+default = []
+# Opt-in libghostty-vt backend adapter seam (`FF-066`). Default remains `alacritty_terminal`.
+ghostty-vt = []
+
 [lints]
 workspace = true
 

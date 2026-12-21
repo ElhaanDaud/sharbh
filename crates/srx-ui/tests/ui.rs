@@ -1307,3 +1307,79 @@ fn def005_desktop_shell_a11y_latency_gate_and_zero_webview_deps() {
         );
     }
 }
+
+#[test]
+fn srx_media_capability_tokens_and_plan_part_view_culling() {
+    use srx_kit::{PlanEdge, PlanNode, PlanViewport};
+    use srx_ui::{MediaStreamError, MediaStreamRegistry};
+    use std::time::Instant;
+
+    let mut reg = MediaStreamRegistry::new([0x42; 32]);
+    let payload = b"0123456789abcdef";
+    let tok = reg
+        .issue_token("assets/clip.mp4", "video/mp4", payload.len() as u64, 1_000)
+        .unwrap_or_else(|e| panic!("issue token: {e}"));
+
+    // Traversal rejected at issuance.
+    assert!(matches!(
+        reg.issue_token("../etc/passwd", "text/plain", 10, 1_000),
+        Err(MediaStreamError::UnsafePath { .. })
+    ));
+
+    let uri = format!("srx-media://{}/assets/clip.mp4", tok.token_id);
+    let ok = reg
+        .serve_slice(&uri, &tok, "bytes=4-9", 500, payload)
+        .unwrap_or_else(|e| panic!("serve_slice: {e}"));
+    assert_eq!(ok.bytes, b"456789");
+    assert_eq!(ok.content_range_header, "bytes 4-9/16");
+
+    // Wrong path, expired token, and tampered MAC all fail closed.
+    let bad_uri = format!("srx-media://{}/assets/other.mp4", tok.token_id);
+    assert!(matches!(
+        reg.serve_slice(&bad_uri, &tok, "bytes=0-3", 500, payload),
+        Err(MediaStreamError::ScopeMismatch)
+    ));
+    assert!(matches!(
+        reg.serve_slice(&uri, &tok, "bytes=0-3", 1_000, payload),
+        Err(MediaStreamError::Expired)
+    ));
+    let mut tampered = tok.clone();
+    tampered.mac[0] ^= 0xFF;
+    assert!(matches!(
+        reg.serve_slice(&uri, &tampered, "bytes=0-3", 500, payload),
+        Err(MediaStreamError::InvalidMac)
+    ));
+
+    // DesktopShell frustum-culled Plan DAG PartView update stays fast.
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    for i in 0..80usize {
+        shell.plan_board.nodes.push(PlanNode {
+            id: format!("n-{i}"),
+            label: format!("Node {i}"),
+            epic: "e-1".to_owned(),
+            status: "todo".to_owned(),
+        });
+        if i > 0 {
+            shell.plan_board.edges.push(PlanEdge {
+                from: format!("n-{}", i - 1),
+                to: format!("n-{i}"),
+                cycle_conflict: false,
+            });
+        }
+    }
+    shell.plan_viewport = PlanViewport {
+        pan_x: 0,
+        pan_y: 0,
+        zoom_bps: 10_000,
+        width: 800,
+        height: 400,
+    };
+    let start = Instant::now();
+    let frame = shell.visible_plan_frame();
+    assert!(start.elapsed().as_millis() < 25);
+    assert!(frame.culled_nodes > 50);
+}

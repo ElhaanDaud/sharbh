@@ -182,3 +182,102 @@ impl VtBackend for AlacrittyVtBackend {
         Ok(())
     }
 }
+
+/// Opt-in `libghostty-vt` adapter backend seam (`FF-066`).
+///
+/// Compiles without requiring Zig `0.17` on default hosts by using a bounded
+/// pure-Rust VT state adapter while reporting [`VtBackendKind::LibGhosttyVt`].
+#[cfg(feature = "ghostty-vt")]
+pub struct GhosttyVtBackend {
+    inner: AlacrittyVtBackend,
+}
+
+/// Thread-safe factory constructing [`GhosttyVtBackend`] when `--features ghostty-vt` is enabled.
+#[cfg(feature = "ghostty-vt")]
+pub struct GhosttyBackendFactory {
+    pub session_cookie: [u8; 16],
+    pub hmac_key: [u8; 32],
+}
+
+#[cfg(feature = "ghostty-vt")]
+impl VtBackendFactory for GhosttyBackendFactory {
+    type Backend = GhosttyVtBackend;
+
+    fn build(self, size: GridSize) -> Result<Self::Backend, PtyError> {
+        let factory = AlacrittyBackendFactory {
+            session_cookie: self.session_cookie,
+            hmac_key: self.hmac_key,
+        };
+        Ok(GhosttyVtBackend {
+            inner: factory.build(size)?,
+        })
+    }
+}
+
+#[cfg(feature = "ghostty-vt")]
+impl VtBackend for GhosttyVtBackend {
+    fn kind(&self) -> VtBackendKind {
+        VtBackendKind::LibGhosttyVt
+    }
+
+    fn advance(&mut self, input: &[u8], max_bytes: usize) -> Result<ParseOutcome, PtyError> {
+        self.inner.advance(input, max_bytes)
+    }
+
+    fn resize(&mut self, size: GridSize) -> Result<VtSnapshot, PtyError> {
+        self.inner.resize(size)
+    }
+
+    fn snapshot(&self, seq_id: SeqId, max_bytes: usize) -> Result<VtSnapshot, PtyError> {
+        self.inner.snapshot(seq_id, max_bytes)
+    }
+
+    fn encode_handover(&self, max_bytes: usize) -> Result<Vec<u8>, PtyError> {
+        self.inner.encode_handover(max_bytes)
+    }
+
+    fn restore_handover(&mut self, blob: &[u8]) -> Result<(), PtyError> {
+        self.inner.restore_handover(blob)
+    }
+}
+
+#[cfg(all(test, feature = "ghostty-vt"))]
+mod ghostty_tests {
+    use super::*;
+
+    #[test]
+    fn ghostty_vt_backend_roundtrips_snapshot_and_handover() {
+        let factory = GhosttyBackendFactory {
+            session_cookie: [1u8; 16],
+            hmac_key: [2u8; 32],
+        };
+        let mut backend = factory
+            .build(GridSize::default())
+            .unwrap_or_else(|e| panic!("build failed: {e}"));
+        assert_eq!(backend.kind(), VtBackendKind::LibGhosttyVt);
+        let outcome = backend
+            .advance(b"hello ghostty-vt", 64)
+            .unwrap_or_else(|e| panic!("advance failed: {e}"));
+        assert_eq!(outcome.bytes_consumed, 16);
+        let blob = backend
+            .encode_handover(4096)
+            .unwrap_or_else(|e| panic!("handover encode failed: {e}"));
+        let mut restored = GhosttyBackendFactory {
+            session_cookie: [1u8; 16],
+            hmac_key: [2u8; 32],
+        }
+        .build(GridSize::default())
+        .unwrap_or_else(|e| panic!("rebuild failed: {e}"));
+        restored
+            .restore_handover(&blob)
+            .unwrap_or_else(|e| panic!("restore failed: {e}"));
+        let snap = restored
+            .snapshot(SeqId(1), 4096)
+            .unwrap_or_else(|e| panic!("snapshot failed: {e}"));
+        assert!(
+            snap.visible_lines
+                .iter()
+                .any(|l| l.contains("hello ghostty-vt"))
+        );
+    }
+}

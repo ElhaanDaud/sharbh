@@ -1,0 +1,171 @@
+//! Passive data-only terminal config importers (`FF-075`).
+//!
+//! Parses `Ghostty`, `Kitty`, `Warp`, `Conductor`, and `orca.yaml` purely as
+//! passive visual preferences. Records and drops executable, hook, or include
+//! directives without spawning any process.
+
+use thiserror::Error;
+
+/// Maximum accepted terminal config import size (`256 KiB`).
+pub const MAX_TERMINAL_CONFIG_BYTES: usize = 256 * 1024;
+
+/// Supported external terminal config formats (`FF-075`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TerminalImportFormat {
+    Ghostty,
+    Kitty,
+    Warp,
+    Conductor,
+    OrcaYaml,
+}
+
+/// Passive visual preferences extracted by [`import_terminal_config`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedTerminalConfig {
+    pub format: TerminalImportFormat,
+    pub font_family: Option<String>,
+    pub font_size: Option<u16>,
+    pub background_hex: Option<String>,
+    pub foreground_hex: Option<String>,
+    pub cursor_style: Option<String>,
+    pub scrollback_lines: Option<u32>,
+    pub theme_name: Option<String>,
+    pub ignored_unsafe_keys: Vec<String>,
+}
+
+/// Errors returned by [`import_terminal_config`].
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum TerminalImportError {
+    #[error("terminal config exceeds {MAX_TERMINAL_CONFIG_BYTES} bytes")]
+    TooLarge,
+}
+
+const UNSAFE_KEYS: &[&str] = &[
+    "command",
+    "shell",
+    "exec",
+    "startup_script",
+    "startup-script",
+    "watcher",
+    "include",
+    "env_script",
+    "hooks",
+    "hook",
+    "on_start",
+    "on-start",
+    "custom-shader",
+    "shell-integration",
+    "map",
+];
+
+fn is_unsafe_key(key: &str) -> bool {
+    let lower = key.trim().to_ascii_lowercase();
+    UNSAFE_KEYS.contains(&lower.as_str())
+}
+
+fn contains_shell_subst(val: &str) -> bool {
+    val.contains("$(") || val.contains('`')
+}
+
+fn normalize_hex(val: &str) -> Option<String> {
+    let cleaned = val.trim().trim_matches(|c| c == '"' || c == '\'');
+    let bytes = cleaned.as_bytes();
+    if bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(u8::is_ascii_hexdigit) {
+        Some(cleaned.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+fn clean_str(val: &str) -> Option<String> {
+    let trimmed = val.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_control) {
+        None
+    } else {
+        Some(trimmed.chars().take(64).collect())
+    }
+}
+
+/// Parses an external terminal config strictly as passive data with zero script execution.
+pub fn import_terminal_config(
+    format: TerminalImportFormat,
+    raw: &str,
+) -> Result<ImportedTerminalConfig, TerminalImportError> {
+    if raw.len() > MAX_TERMINAL_CONFIG_BYTES {
+        return Err(TerminalImportError::TooLarge);
+    }
+
+    let mut cfg = ImportedTerminalConfig {
+        format,
+        font_family: None,
+        font_size: None,
+        background_hex: None,
+        foreground_hex: None,
+        cursor_style: None,
+        scrollback_lines: None,
+        theme_name: None,
+        ignored_unsafe_keys: Vec::new(),
+    };
+
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//") {
+            continue;
+        }
+        let Some((raw_key, raw_val)) = split_kv(format, trimmed) else {
+            continue;
+        };
+        let key = raw_key.trim().to_ascii_lowercase();
+        let val = raw_val.trim();
+
+        if is_unsafe_key(&key) || contains_shell_subst(val) {
+            cfg.ignored_unsafe_keys.push(key);
+            continue;
+        }
+
+        match key.as_str() {
+            "font-family" | "font_family" | "font" => {
+                cfg.font_family = clean_str(val);
+            }
+            "font-size" | "font_size" => {
+                let num = val.trim_matches(|c| c == '"' || c == '\'');
+                if let Ok(parsed) = num.parse::<f32>()
+                    && parsed.is_finite()
+                    && (6.0..=96.0).contains(&parsed)
+                {
+                    cfg.font_size = Some(parsed.round() as u16);
+                }
+            }
+            "background" | "bg" => {
+                cfg.background_hex = normalize_hex(val);
+            }
+            "foreground" | "fg" => {
+                cfg.foreground_hex = normalize_hex(val);
+            }
+            "cursor-style" | "cursor_style" | "cursor_shape" => {
+                cfg.cursor_style = clean_str(val);
+            }
+            "scrollback-limit" | "scrollback_lines" | "scrollback" => {
+                if let Ok(n) = val.parse::<u32>() {
+                    cfg.scrollback_lines = Some(n.min(500_000));
+                }
+            }
+            "theme" | "name" | "color_scheme" => {
+                cfg.theme_name = clean_str(val);
+            }
+            _ => {}
+        }
+    }
+
+    Ok(cfg)
+}
+
+fn split_kv(format: TerminalImportFormat, line: &str) -> Option<(&str, &str)> {
+    match format {
+        TerminalImportFormat::Ghostty => line.split_once('='),
+        TerminalImportFormat::Kitty => line.split_once(char::is_whitespace),
+        TerminalImportFormat::Warp | TerminalImportFormat::OrcaYaml => line.split_once(':'),
+        TerminalImportFormat::Conductor => line.split_once(':').or_else(|| line.split_once('=')),
+    }
+}

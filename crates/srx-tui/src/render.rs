@@ -206,11 +206,41 @@ fn render_chat(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 }
 
 fn render_dag(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
-    let lines: Vec<Line<'_>> = app
-        .dag_lines
-        .iter()
-        .map(|s| Line::from(app.scrub_text(s)))
-        .collect();
+    let lines: Vec<Line<'_>> = match app.plan_view_mode {
+        crate::PlanViewMode::DagTree => app
+            .dag_lines
+            .iter()
+            .map(|s| Line::from(app.scrub_text(s)))
+            .collect(),
+        crate::PlanViewMode::Kanban => {
+            let mut todo = Vec::new();
+            let mut wip = Vec::new();
+            let mut blk = Vec::new();
+            let mut done = Vec::new();
+            for raw in &app.dag_lines {
+                let clean = app.scrub_text(raw);
+                let lower = clean.to_ascii_lowercase();
+                if lower.contains("[done]") {
+                    done.push(clean);
+                } else if lower.contains("[blocked]") || lower.contains("[blk]") {
+                    blk.push(clean);
+                } else if lower.contains("[active]")
+                    || lower.contains("[wip]")
+                    || lower.contains("[in-progress]")
+                {
+                    wip.push(clean);
+                } else {
+                    todo.push(clean);
+                }
+            }
+            vec![
+                Line::from(format!("[TODO] ({}): {}", todo.len(), todo.join(" | "))),
+                Line::from(format!("[WIP]  ({}): {}", wip.len(), wip.join(" | "))),
+                Line::from(format!("[BLK]  ({}): {}", blk.len(), blk.join(" | "))),
+                Line::from(format!("[DONE] ({}): {}", done.len(), done.join(" | "))),
+            ]
+        }
+    };
     let widget = Paragraph::new(lines)
         .block(pane_block(TuiPane::DagPlan, app))
         .wrap(Wrap { trim: true });

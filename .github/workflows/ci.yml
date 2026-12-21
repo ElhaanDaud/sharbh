@@ -317,6 +317,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: cargo xtask docs check
 
+      - name: Verify opt-in ghostty-vt PTY backend seam (FF-066)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test -p srx-pty --features ghostty-vt
+
   supply-chain:
     runs-on: ubuntu-latest
     steps:

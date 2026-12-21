@@ -1306,3 +1306,122 @@ fn def005_a11y_latency_gate_enforces_cadence_and_interactive_flush() {
     assert!(overflow_report.passed);
     assert_eq!(overflow_report.dropped_stream_blocks, 6);
 }
+
+#[test]
+fn plan_dag_manhattan_culling_kanban_and_term_importers() {
+    use srx_kit::{
+        PlanBoardModel, PlanEdge, PlanNode, PlanViewport, TerminalImportError,
+        TerminalImportFormat, import_terminal_config,
+    };
+    use std::time::Instant;
+
+    let mut board = PlanBoardModel::new();
+    for i in 0..250usize {
+        board.nodes.push(PlanNode {
+            id: format!("t-{i}"),
+            label: format!("Task {i}"),
+            epic: if i % 2 == 0 {
+                "e-alpha".to_owned()
+            } else {
+                "e-beta".to_owned()
+            },
+            status: match i % 4 {
+                0 => "done",
+                1 => "wip",
+                2 => "blocked",
+                _ => "todo",
+            }
+            .to_owned(),
+        });
+        if i > 0 {
+            board.edges.push(PlanEdge {
+                from: format!("t-{}", i - 1),
+                to: format!("t-{i}"),
+                cycle_conflict: false,
+            });
+        }
+    }
+
+    let kanban = board.kanban_view();
+    assert_eq!(
+        kanban.done.len() + kanban.in_progress.len() + kanban.blocked.len() + kanban.todo.len(),
+        250
+    );
+
+    let start = Instant::now();
+    let frame = board.cull_viewport(
+        PlanViewport {
+            pan_x: 0,
+            pan_y: 0,
+            zoom_bps: 10_000,
+            width: 800,
+            height: 600,
+        },
+        true,
+        &[],
+    );
+    let elapsed = start.elapsed();
+    assert!(
+        elapsed.as_millis() < 25,
+        "frustum cull too slow: {elapsed:?}"
+    );
+    assert!(frame.culled_nodes > 200);
+    assert!(!frame.visible_nodes.is_empty());
+    for edge in &frame.visible_edges {
+        for pair in edge.waypoints.windows(2) {
+            assert!(pair[0].x == pair[1].x || pair[0].y == pair[1].y);
+        }
+    }
+
+    // Collapsing an epic removes its nodes from the routed output.
+    let collapsed = board.cull_viewport(PlanViewport::default(), true, &["e-alpha".to_owned()]);
+    assert_eq!(collapsed.total_nodes, 125);
+
+    // Passive terminal config importers strip unsafe keys across all 5 formats.
+    let ghostty = import_terminal_config(
+        TerminalImportFormat::Ghostty,
+        "font-family = JetBrains Mono\nfont-size = 14\nbackground = #0b1016\ncommand = /bin/sh\n",
+    )
+    .unwrap_or_else(|e| panic!("ghostty import: {e}"));
+    assert_eq!(ghostty.font_family.as_deref(), Some("JetBrains Mono"));
+    assert_eq!(ghostty.font_size, Some(14));
+    assert_eq!(ghostty.background_hex.as_deref(), Some("#0b1016"));
+    assert_eq!(ghostty.ignored_unsafe_keys, vec!["command".to_owned()]);
+
+    let kitty = import_terminal_config(
+        TerminalImportFormat::Kitty,
+        "font_family Fira Code\ninclude other.conf\n",
+    )
+    .unwrap_or_else(|e| panic!("kitty import: {e}"));
+    assert_eq!(kitty.font_family.as_deref(), Some("Fira Code"));
+    assert_eq!(kitty.ignored_unsafe_keys, vec!["include".to_owned()]);
+
+    let warp = import_terminal_config(
+        TerminalImportFormat::Warp,
+        "name: Sharbh\naccent: \"#e8842a\"\nbackground: \"#0b1016\"\nstartup_script: $(evil)\n",
+    )
+    .unwrap_or_else(|e| panic!("warp import: {e}"));
+    assert_eq!(warp.theme_name.as_deref(), Some("Sharbh"));
+    assert_eq!(warp.ignored_unsafe_keys, vec!["startup_script".to_owned()]);
+
+    let conductor = import_terminal_config(
+        TerminalImportFormat::Conductor,
+        "theme: dark\nhooks: run-me\n",
+    )
+    .unwrap_or_else(|e| panic!("conductor import: {e}"));
+    assert_eq!(conductor.ignored_unsafe_keys, vec!["hooks".to_owned()]);
+
+    let orca = import_terminal_config(
+        TerminalImportFormat::OrcaYaml,
+        "cursor_style: bar\nexec: \"$(id)\"\n",
+    )
+    .unwrap_or_else(|e| panic!("orca import: {e}"));
+    assert_eq!(orca.cursor_style.as_deref(), Some("bar"));
+    assert_eq!(orca.ignored_unsafe_keys, vec!["exec".to_owned()]);
+
+    let huge = "a".repeat(srx_kit::MAX_TERMINAL_CONFIG_BYTES + 1);
+    assert!(matches!(
+        import_terminal_config(TerminalImportFormat::Ghostty, &huge),
+        Err(TerminalImportError::TooLarge)
+    ));
+}

@@ -8,6 +8,7 @@ pub mod mcp_host;
 pub mod overlay;
 pub mod part;
 pub mod plan;
+pub mod term_import;
 pub mod tv;
 pub mod types;
 
@@ -31,9 +32,14 @@ pub use part::{
     PartViewHost, RovingTabIndex,
 };
 pub use plan::{
-    LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES, PlanBoardModel, PlanDagLayout, PlanEdge,
-    PlanNode, PlanProposalReviewModel, ProposalReviewAction, parse_mermaid_flowchart_to_board,
-    sanitize_mermaid_block,
+    KanbanBoardView, KanbanColumnKind, LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES,
+    ManhattanPoint, PlanBoardModel, PlanDagLayout, PlanEdge, PlanNode, PlanNodeRect,
+    PlanProposalReviewModel, PlanViewport, ProposalReviewAction, RoutedPlanEdge, VisiblePlanFrame,
+    parse_mermaid_flowchart_to_board, sanitize_mermaid_block,
+};
+pub use term_import::{
+    ImportedTerminalConfig, MAX_TERMINAL_CONFIG_BYTES, TerminalImportError, TerminalImportFormat,
+    import_terminal_config,
 };
 pub use tv::{
     DpadDir, NormalizedTileGrid, SafeViewportRect, TV_OVERSCAN_PERCENT, TV_STALE_THRESHOLD_SECS,

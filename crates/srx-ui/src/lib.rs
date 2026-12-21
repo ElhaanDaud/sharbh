@@ -7,6 +7,7 @@ pub mod backend;
 pub mod daemon;
 #[cfg(feature = "gpui-native")]
 pub mod gpui_app;
+pub mod media;
 pub mod security;
 pub mod shell;
 pub mod shm;
@@ -21,6 +22,10 @@ pub use backend::{
 pub use daemon::{
     DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,
     UiDaemonBridge,
+};
+pub use media::{
+    MAX_MEDIA_CHUNK_BYTES, MAX_MEDIA_FILE_BYTES, MediaByteRange, MediaCapabilityToken,
+    MediaRangeResponse, MediaStreamError, MediaStreamRegistry, parse_range_header,
 };
 pub use security::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DropPasteGuard, DropPastePayload,

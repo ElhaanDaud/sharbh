@@ -43,6 +43,87 @@ pub struct PlanDagLayout {
     pub auto_collapsed: bool,
 }
 
+/// Pan/zoom viewport bounds in canvas coordinates (`zoom_bps`: `10_000 = 1.0x`, `FF-129`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlanViewport {
+    pub pan_x: i32,
+    pub pan_y: i32,
+    pub zoom_bps: u16,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Default for PlanViewport {
+    fn default() -> Self {
+        Self {
+            pan_x: 0,
+            pan_y: 0,
+            zoom_bps: 10_000,
+            width: 1280,
+            height: 720,
+        }
+    }
+}
+
+/// Screen-space bounding rectangle for one laid-out DAG node (`FF-129`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanNodeRect {
+    pub id: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub layer: usize,
+    pub order: usize,
+    pub status: String,
+    pub epic: String,
+    pub label: String,
+}
+
+/// Integer canvas point along an orthogonal Manhattan edge route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ManhattanPoint {
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Orthogonal Manhattan-routed dependency edge (`FF-129`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoutedPlanEdge {
+    pub from: String,
+    pub to: String,
+    pub waypoints: Vec<ManhattanPoint>,
+    pub cycle_conflict: bool,
+}
+
+/// Frustum-culled slice of the Plan DAG canvas ready for `PartView` paint (`FF-129`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VisiblePlanFrame {
+    pub visible_nodes: Vec<PlanNodeRect>,
+    pub visible_edges: Vec<RoutedPlanEdge>,
+    pub total_nodes: usize,
+    pub culled_nodes: usize,
+    pub auto_collapsed: bool,
+}
+
+/// Canonical Kanban column identifiers (`FF-129`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KanbanColumnKind {
+    Todo,
+    InProgress,
+    Blocked,
+    Done,
+}
+
+/// Four-column headless Kanban projection over [`PlanBoardModel`] (`FF-129`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KanbanBoardView {
+    pub todo: Vec<PlanNode>,
+    pub in_progress: Vec<PlanNode>,
+    pub blocked: Vec<PlanNode>,
+    pub done: Vec<PlanNode>,
+}
+
 /// Headless Kanban and task DAG model (`VER-SURF-60`).
 #[derive(Debug, Default)]
 pub struct PlanBoardModel {
@@ -137,6 +218,173 @@ impl PlanBoardModel {
         };
         self.cached = Some(layout.clone());
         layout
+    }
+
+    /// Computes orthogonal Manhattan-routed edges and pixel bounding boxes for non-collapsed epics (`FF-129`).
+    pub fn compute_manhattan_routes(
+        &mut self,
+        direction_lr: bool,
+        collapsed_epics: &[String],
+    ) -> (Vec<PlanNodeRect>, Vec<RoutedPlanEdge>) {
+        const NODE_W: i32 = 180;
+        const NODE_H: i32 = 64;
+        const GAP_X: i32 = 48;
+        const GAP_Y: i32 = 28;
+
+        let layout = self.compute_layout(direction_lr, collapsed_epics);
+        let mut node_map: BTreeMap<&str, &PlanNode> = BTreeMap::new();
+        for node in &self.nodes {
+            node_map.insert(node.id.as_str(), node);
+        }
+
+        let mut rects = Vec::with_capacity(layout.nodes.len());
+        let mut rect_index: BTreeMap<String, usize> = BTreeMap::new();
+        for laid in &layout.nodes {
+            let Some(meta) = node_map.get(laid.id.as_str()).copied() else {
+                continue;
+            };
+            if !meta.epic.is_empty() && collapsed_epics.iter().any(|e| e == &meta.epic) {
+                continue;
+            }
+            let (col, row) = if direction_lr {
+                (laid.layer as i32, laid.order as i32)
+            } else {
+                (laid.order as i32, laid.layer as i32)
+            };
+            let x = col.saturating_mul(NODE_W + GAP_X);
+            let y = row.saturating_mul(NODE_H + GAP_Y);
+            let idx = rects.len();
+            rect_index.insert(meta.id.clone(), idx);
+            rects.push(PlanNodeRect {
+                id: meta.id.clone(),
+                x,
+                y,
+                width: NODE_W,
+                height: NODE_H,
+                layer: laid.layer,
+                order: laid.order,
+                status: meta.status.clone(),
+                epic: meta.epic.clone(),
+                label: meta.label.clone(),
+            });
+        }
+
+        let mut routed = Vec::with_capacity(self.edges.len());
+        for edge in &self.edges {
+            let (Some(&fi), Some(&ti)) = (rect_index.get(&edge.from), rect_index.get(&edge.to))
+            else {
+                continue;
+            };
+            let a = &rects[fi];
+            let b = &rects[ti];
+            let waypoints = if direction_lr {
+                let start_x = a.x.saturating_add(a.width);
+                let start_y = a.y.saturating_add(a.height / 2);
+                let end_x = b.x;
+                let end_y = b.y.saturating_add(b.height / 2);
+                let mid_x = start_x.saturating_add(end_x.saturating_sub(start_x) / 2);
+                vec![
+                    ManhattanPoint {
+                        x: start_x,
+                        y: start_y,
+                    },
+                    ManhattanPoint {
+                        x: mid_x,
+                        y: start_y,
+                    },
+                    ManhattanPoint { x: mid_x, y: end_y },
+                    ManhattanPoint { x: end_x, y: end_y },
+                ]
+            } else {
+                let start_x = a.x.saturating_add(a.width / 2);
+                let start_y = a.y.saturating_add(a.height);
+                let end_x = b.x.saturating_add(b.width / 2);
+                let end_y = b.y;
+                let mid_y = start_y.saturating_add(end_y.saturating_sub(start_y) / 2);
+                vec![
+                    ManhattanPoint {
+                        x: start_x,
+                        y: start_y,
+                    },
+                    ManhattanPoint {
+                        x: start_x,
+                        y: mid_y,
+                    },
+                    ManhattanPoint { x: end_x, y: mid_y },
+                    ManhattanPoint { x: end_x, y: end_y },
+                ]
+            };
+            routed.push(RoutedPlanEdge {
+                from: edge.from.clone(),
+                to: edge.to.clone(),
+                waypoints,
+                cycle_conflict: edge.cycle_conflict,
+            });
+        }
+
+        (rects, routed)
+    }
+
+    /// Performs deterministic AABB frustum culling for the interactive DAG canvas (`FF-129`).
+    pub fn cull_viewport(
+        &mut self,
+        viewport: PlanViewport,
+        direction_lr: bool,
+        collapsed_epics: &[String],
+    ) -> VisiblePlanFrame {
+        let zoom = i64::from(viewport.zoom_bps.clamp(1_000, 40_000));
+        let inv_w =
+            (i64::from(viewport.width) * 10_000 / zoom).clamp(1, i64::from(i32::MAX)) as i32;
+        let inv_h =
+            (i64::from(viewport.height) * 10_000 / zoom).clamp(1, i64::from(i32::MAX)) as i32;
+        let min_x = viewport.pan_x;
+        let min_y = viewport.pan_y;
+        let max_x = min_x.saturating_add(inv_w);
+        let max_y = min_y.saturating_add(inv_h);
+
+        let (rects, edges) = self.compute_manhattan_routes(direction_lr, collapsed_epics);
+        let total_nodes = rects.len();
+        let mut visible_nodes = Vec::new();
+        let mut visible_ids: BTreeMap<String, ()> = BTreeMap::new();
+        for rect in rects {
+            let rx2 = rect.x.saturating_add(rect.width);
+            let ry2 = rect.y.saturating_add(rect.height);
+            let intersects = rect.x <= max_x && rx2 >= min_x && rect.y <= max_y && ry2 >= min_y;
+            if intersects {
+                visible_ids.insert(rect.id.clone(), ());
+                visible_nodes.push(rect);
+            }
+        }
+        let culled_nodes = total_nodes.saturating_sub(visible_nodes.len());
+        let visible_edges = edges
+            .into_iter()
+            .filter(|e| visible_ids.contains_key(&e.from) || visible_ids.contains_key(&e.to))
+            .collect();
+        let auto_collapsed = self.nodes.len() > MAX_PLAN_DAG_NODES;
+
+        VisiblePlanFrame {
+            visible_nodes,
+            visible_edges,
+            total_nodes,
+            culled_nodes,
+            auto_collapsed,
+        }
+    }
+
+    /// Groups plan nodes into four canonical Kanban columns (`FF-129`).
+    pub fn kanban_view(&self) -> KanbanBoardView {
+        let mut view = KanbanBoardView::default();
+        for node in &self.nodes {
+            match node.status.trim().to_ascii_lowercase().as_str() {
+                "done" | "complete" | "completed" => view.done.push(node.clone()),
+                "in-progress" | "in_progress" | "wip" | "active" => {
+                    view.in_progress.push(node.clone());
+                }
+                "blocked" | "blk" | "failed" => view.blocked.push(node.clone()),
+                _ => view.todo.push(node.clone()),
+            }
+        }
+        view
     }
 
     fn topology_digest(&self) -> [u8; 32] {

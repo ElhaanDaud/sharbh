@@ -14,9 +14,9 @@ pub mod workspace;
 pub use app::{
     ApprovalDecisionOption, ApprovalModal, ComposerCycleMode, ComposerState, ContextAuditOverlay,
     ContextSegment, ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DiffReviewController,
-    DiffScopeMode, LayoutMode, LeaderGroup, LeaderHud, ResourceMetricKind, ResourceSparkline,
-    SlashCommandResult, SubmitAction, TuiApp, TuiDiffReview, TuiError, TuiPane, UndoToast,
-    WorkerDiagState,
+    DiffScopeMode, LayoutMode, LeaderGroup, LeaderHud, PlanViewMode, ResourceMetricKind,
+    ResourceSparkline, SlashCommandResult, SubmitAction, TuiApp, TuiDiffReview, TuiError, TuiPane,
+    UndoToast, WorkerDiagState,
 };
 pub use daemon::DaemonBridge;
 pub use render::{render_app, smoke_render_mini_summary, smoke_render_summary};
@@ -26,8 +26,9 @@ pub use runtime::{
     handle_key_event, run_interactive,
 };
 pub use theme::{
-    MAX_THEME_JSON_BYTES, MIN_THEME_CONTRAST_RATIO, ThemeSchemaColors, ThemeSchemaDocument,
-    ansi_to_ratatui, validate_theme_json, wcag_contrast_ratio,
+    BUILTIN_JSON_THEME_COUNT, MAX_THEME_JSON_BYTES, MIN_THEME_CONTRAST_RATIO, ThemeSchemaColors,
+    ThemeSchemaDocument, all_builtin_json_themes, ansi_to_ratatui, builtin_json_theme,
+    builtin_json_theme_slugs, validate_theme_json, wcag_contrast_ratio,
 };
 pub use workspace::{
     DEFAULT_TUI_VIEW_LINES, MAX_TUI_FILE_BYTES, MAX_TUI_SEARCH_MATCHES, TuiFileExcerpt,

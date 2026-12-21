@@ -28,3 +28,5 @@ pub use server::{
 pub use shell_init::{ShellKind, generate_shell_init};
 pub use types::*;
 pub use vt::{AlacrittyBackendFactory, AlacrittyVtBackend, VtBackend, VtBackendFactory};
+#[cfg(feature = "ghostty-vt")]
+pub use vt::{GhosttyBackendFactory, GhosttyVtBackend};
