@@ -1,6 +1,6 @@
 //! Git-native `plan/` Markdown + Mermaid project management contracts.
 
-use crate::{ContentDigest, Sha256Digest};
+use crate::{ContentDigest, DeclassificationReceipt, Sha256Digest};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
@@ -140,6 +140,16 @@ pub enum PlanOp {
         key: String,
         kind: PlanKind,
         title: String,
+        #[serde(default)]
+        priority: Option<PlanPriority>,
+        #[serde(default)]
+        epic: Option<String>,
+        #[serde(default)]
+        depends_on: Vec<String>,
+        #[serde(default)]
+        labels: Vec<String>,
+        #[serde(default)]
+        body_cas: Option<ContentDigest>,
     },
     SetScalarField {
         id: PlanItemId,
@@ -186,4 +196,53 @@ pub struct EffectivePlanBadge {
     pub git_status: PlanStatus,
     pub live_overlay_state: Option<String>,
     pub overlay_mismatch: bool,
+}
+
+/// One atomic proposal item inside [`PlanProposalBatch`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanProposalEntry {
+    pub expected_blake3: Option<ContentDigest>,
+    pub op: PlanOp,
+}
+
+/// Read-only planning proposal batch (`rpc_kind::PLAN_PROPOSE = 0x0133`, `CapFlags::PLAN_V1`).
+/// Task prose stays in CAS referenced by `PlanOp::CreateTask::body_cas` to respect `INLINE_PAYLOAD_CAP`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanProposalBatch {
+    pub entries: Vec<PlanProposalEntry>,
+    pub tainted_sources: Vec<ContentDigest>,
+    pub bundle_blake3: ContentDigest,
+}
+
+/// Request applying a validated [`PlanProposalBatch`] with optional declassification proof.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanProposalApplyRequest {
+    pub batch: PlanProposalBatch,
+    pub declassification: Option<DeclassificationReceipt>,
+}
+
+/// Conflict record returned when an entry fails validation or compare-and-swap digest checks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanProposalConflict {
+    pub entry_index: u32,
+    pub key_or_path: String,
+    pub code: String,
+    pub message: String,
+}
+
+/// Result of attempting to apply a [`PlanProposalBatch`] under `.plan.lock`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum PlanProposalApplyResponse {
+    Applied {
+        applied_count: u32,
+        bundle_blake3: ContentDigest,
+    },
+    Conflict {
+        conflicts: Vec<PlanProposalConflict>,
+    },
 }

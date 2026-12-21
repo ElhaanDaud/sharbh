@@ -520,3 +520,184 @@ fn airgap_egress_forbid_tainted_approval_unverified_peer_and_receipt_risk() {
     assert!(is_protected_path(".env.local"));
     assert!(!is_protected_path("src/plan/mod.rs"));
 }
+
+#[test]
+fn v_swm_01_plan_explore_inv_9b_tools_egress_and_secrets() {
+    let eng = engine();
+
+    for mode in [AgentMode::Plan, AgentMode::Explore] {
+        // Planted fault 1: mutating CallMcp/InvokeTool/CallA2a denied even when pinned.
+        for action in ["CallMcp", "InvokeTool", "CallA2a"] {
+            for risk in [ActionRisk::LocalReversible, ActionRisk::LocalStateWrite] {
+                let mut ctx = base_ctx();
+                ctx.agent_mode = mode;
+                ctx.action_risk = risk;
+                ctx.pinned_allowlist_match = true;
+                let req = PolicyRequest {
+                    principal_type: "Agent".into(),
+                    principal_id: "a1".into(),
+                    action: action.into(),
+                    resource_type: "Tool".into(),
+                    resource_id: "srv:write".into(),
+                    context: ctx,
+                };
+                let dec = eng.evaluate(&req, 10).unwrap_or_else(|e| panic!("{e}"));
+                assert!(
+                    matches!(dec.verdict, PolicyVerdict::Forbid { .. })
+                        && dec
+                            .determining_policy_ids
+                            .iter()
+                            .any(|id| id == "inv-9b-plan-explore-write-tools"),
+                    "action={action} risk={risk:?} got {dec:?}"
+                );
+            }
+
+            // Planted fault 2: unpinned read-only CallMcp/InvokeTool/CallA2a denied.
+            let mut ctx_unpinned = base_ctx();
+            ctx_unpinned.agent_mode = mode;
+            ctx_unpinned.action_risk = ActionRisk::ReadOnly;
+            ctx_unpinned.pinned_allowlist_match = false;
+            ctx_unpinned.egress_tier = EgressTier::InternetRelay;
+            let req_unpinned = PolicyRequest {
+                principal_type: "Agent".into(),
+                principal_id: "a1".into(),
+                action: action.into(),
+                resource_type: "Tool".into(),
+                resource_id: "srv:unpinned".into(),
+                context: ctx_unpinned,
+            };
+            let dec_unpinned = eng
+                .evaluate(&req_unpinned, 10)
+                .unwrap_or_else(|e| panic!("{e}"));
+            assert!(
+                matches!(dec_unpinned.verdict, PolicyVerdict::Forbid { .. })
+                    && dec_unpinned
+                        .determining_policy_ids
+                        .iter()
+                        .any(|id| id == "inv-9b-plan-explore-write-tools"),
+                "unpinned action={action} got {dec_unpinned:?}"
+            );
+        }
+
+        // Clean control 1: pinned read-only CallMcp permitted.
+        let mut ctx_ro = base_ctx();
+        ctx_ro.agent_mode = mode;
+        ctx_ro.action_risk = ActionRisk::ReadOnly;
+        ctx_ro.pinned_allowlist_match = true;
+        let req_ro = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: "CallMcp".into(),
+            resource_type: "Tool".into(),
+            resource_id: "srv:read".into(),
+            context: ctx_ro,
+        };
+        assert_eq!(
+            eng.evaluate(&req_ro, 10).map(|d| d.verdict),
+            Ok(PolicyVerdict::Permit)
+        );
+
+        // Clean control 2: pinned remote LLM EgressHttp and InjectSecret allowed (advice only).
+        for action in ["EgressHttp", "InjectSecret"] {
+            let mut ctx_llm = base_ctx();
+            ctx_llm.agent_mode = mode;
+            ctx_llm.egress_tier = EgressTier::InternetRelay;
+            ctx_llm.action_risk = ActionRisk::NetworkRead;
+            ctx_llm.target_is_pinned_llm_provider = true;
+            ctx_llm.pinned_allowlist_match = true;
+            let req_llm = PolicyRequest {
+                principal_type: "Agent".into(),
+                principal_id: "a1".into(),
+                action: action.into(),
+                resource_type: "Endpoint".into(),
+                resource_id: "llm-pinned".into(),
+                context: ctx_llm,
+            };
+            let decision = eng.evaluate(&req_llm, 10).unwrap_or_else(|e| panic!("{e}"));
+            assert!(decision.cedar_allow && !decision.cedar_forbid);
+        }
+
+        // Clean control 3: upfront human-approved Lane-C NetworkRead EgressHttp allowed.
+        let mut ctx_lanec = base_ctx();
+        ctx_lanec.agent_mode = mode;
+        ctx_lanec.egress_tier = EgressTier::InternetRelay;
+        ctx_lanec.action_risk = ActionRisk::NetworkRead;
+        ctx_lanec.target_is_pinned_llm_provider = false;
+        ctx_lanec.pinned_allowlist_match = true;
+        ctx_lanec.human_approved = true;
+        let req_lanec = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: "EgressHttp".into(),
+            resource_type: "Endpoint".into(),
+            resource_id: "https://example.org/rfc".into(),
+            context: ctx_lanec,
+        };
+        let dec_lanec = eng
+            .evaluate(&req_lanec, 10)
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert!(dec_lanec.cedar_allow && !dec_lanec.cedar_forbid);
+
+        // Planted fault 3a: unapproved non-LLM EgressHttp forbidden.
+        let mut ctx_eg_deny = base_ctx();
+        ctx_eg_deny.agent_mode = mode;
+        ctx_eg_deny.egress_tier = EgressTier::InternetRelay;
+        ctx_eg_deny.action_risk = ActionRisk::NetworkRead;
+        ctx_eg_deny.target_is_pinned_llm_provider = false;
+        ctx_eg_deny.pinned_allowlist_match = true;
+        ctx_eg_deny.human_approved = false;
+        let req_eg_deny = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: "EgressHttp".into(),
+            resource_type: "Endpoint".into(),
+            resource_id: "https://example.org/rfc".into(),
+            context: ctx_eg_deny,
+        };
+        assert!(matches!(
+            eng.evaluate(&req_eg_deny, 10).map(|d| d.verdict),
+            Ok(PolicyVerdict::Forbid { rule_id }) if rule_id == "inv-9b-plan-explore-egress"
+        ));
+
+        // Planted fault 3b: ExternalMutation EgressHttp forbidden even if approved.
+        let mut ctx_mut = base_ctx();
+        ctx_mut.agent_mode = mode;
+        ctx_mut.egress_tier = EgressTier::InternetRelay;
+        ctx_mut.action_risk = ActionRisk::ExternalMutation;
+        ctx_mut.pinned_allowlist_match = true;
+        ctx_mut.human_approved = true;
+        let req_mut = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: "EgressHttp".into(),
+            resource_type: "Endpoint".into(),
+            resource_id: "https://example.org/post".into(),
+            context: ctx_mut,
+        };
+        assert!(matches!(
+            eng.evaluate(&req_mut, 10).map(|d| d.verdict),
+            Ok(PolicyVerdict::Forbid { rule_id }) if rule_id == "inv-9b-plan-explore-egress"
+        ));
+
+        // Planted fault 3c: non-LLM InjectSecret forbidden even when pinned and approved.
+        let mut ctx_sec = base_ctx();
+        ctx_sec.agent_mode = mode;
+        ctx_sec.egress_tier = EgressTier::InternetRelay;
+        ctx_sec.action_risk = ActionRisk::NetworkRead;
+        ctx_sec.target_is_pinned_llm_provider = false;
+        ctx_sec.pinned_allowlist_match = true;
+        ctx_sec.human_approved = true;
+        let req_sec = PolicyRequest {
+            principal_type: "Agent".into(),
+            principal_id: "a1".into(),
+            action: "InjectSecret".into(),
+            resource_type: "SecretSlot".into(),
+            resource_id: "gh-token".into(),
+            context: ctx_sec,
+        };
+        assert!(matches!(
+            eng.evaluate(&req_sec, 10).map(|d| d.verdict),
+            Ok(PolicyVerdict::Forbid { rule_id }) if rule_id == "inv-9b-plan-explore-secret"
+        ));
+    }
+}

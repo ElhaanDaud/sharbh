@@ -23,9 +23,10 @@ pub mod version;
 
 pub use auth::*;
 pub use codec::{
+    EXT_TAG_CAMPAIGN_ID, EXT_TAG_PARENT_SPAN_ID, EXT_TAG_RUN_ID, EXT_TAG_TRACE_ID,
     EXT_TLV_MUST_UNDERSTAND, ExtTlvEntry, FRAME_HEADER_LEN, FRAME_HEADER_VERSION, FrameFlags,
-    FrameHeader, StreamSeqTracker, crc32c_pure, decode_ext_tlv, decode_frame, decode_frame_header,
-    encode_ext_tlv, encode_frame,
+    FrameHeader, SWARM_TRACE_KNOWN_TAGS, StreamSeqTracker, SwarmTraceExt, crc32c_pure,
+    decode_ext_tlv, decode_frame, decode_frame_header, encode_ext_tlv, encode_frame,
 };
 pub use daemon_rpc::*;
 pub use ids::*;

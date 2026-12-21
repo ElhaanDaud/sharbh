@@ -192,6 +192,7 @@ bitflags! {
         const PIN_ORDER_V1          = 1 << 13;
         const WEB_TRANSPORT_V1      = 1 << 14;
         const PLAN_V1               = 1 << 15;
+        // Bit 16 (`SWARM_V1`) is reserved for v0.2.0 `/work`, `/loop`, and `--council` extensions.
     }
 }
 
@@ -211,6 +212,7 @@ pub mod rpc_kind {
     pub const PLAN_DISPATCH: u16 = 0x0134;
     pub const PLAN_SYNC: u16 = 0x0135;
     pub const PLAN_DELTA: u16 = 0x0136;
+    pub const PLAN_PROPOSE_APPLY: u16 = 0x0137;
 
     pub const POLICY_RANGE_START: u16 = 0x0200;
     pub const PREVIEW_PROXY_START: u16 = 0x0210;

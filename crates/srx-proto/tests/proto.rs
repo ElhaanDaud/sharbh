@@ -704,3 +704,109 @@ fn report_wire_roundtrip_bounds_and_digest() {
         Err(ReportBoundsError::UnexpectedFeatureSymptom)
     );
 }
+
+#[test]
+fn plan_proposal_batch_and_swarm_trace_tlv_roundtrip() {
+    let entry = PlanProposalEntry {
+        expected_blake3: Some(ContentDigest([0x11; 32])),
+        op: PlanOp::CreateTask {
+            id: PlanItemId([0x22; 16]),
+            key: "t-swarm-1".into(),
+            kind: PlanKind::Task,
+            title: "Add inv-9b".into(),
+            priority: Some(PlanPriority::P1),
+            epic: Some("e-swarm".into()),
+            depends_on: vec!["t-swarm-0".into()],
+            labels: vec!["security".into()],
+            body_cas: Some(ContentDigest([0x33; 32])),
+        },
+    };
+    let batch = PlanProposalBatch {
+        entries: vec![entry],
+        tainted_sources: vec![ContentDigest([0x44; 32])],
+        bundle_blake3: ContentDigest([0x55; 32]),
+    };
+    let req = PlanProposalApplyRequest {
+        batch: batch.clone(),
+        declassification: None,
+    };
+    let pc = match postcard::to_allocvec(&req) {
+        Ok(b) => b,
+        Err(e) => panic!("postcard encode failed: {e}"),
+    };
+    assert!(pc.len() < INLINE_PAYLOAD_CAP);
+    let back: PlanProposalApplyRequest = match postcard::from_bytes(&pc) {
+        Ok(v) => v,
+        Err(e) => panic!("postcard decode failed: {e}"),
+    };
+    assert_eq!(back, req);
+
+    let json = match serde_json::to_string(&batch) {
+        Ok(s) => s,
+        Err(e) => panic!("json encode failed: {e}"),
+    };
+    let batch_back: PlanProposalBatch = match serde_json::from_str(&json) {
+        Ok(v) => v,
+        Err(e) => panic!("json decode failed: {e}"),
+    };
+    assert_eq!(batch_back, batch);
+
+    let applied = PlanProposalApplyResponse::Applied {
+        applied_count: 1,
+        bundle_blake3: ContentDigest([0x55; 32]),
+    };
+    let conflict = PlanProposalApplyResponse::Conflict {
+        conflicts: vec![PlanProposalConflict {
+            entry_index: 0,
+            key_or_path: "plan/tasks/t-swarm-1.md".into(),
+            code: "DIGEST_MISMATCH".into(),
+            message: "expected blake3 differs".into(),
+        }],
+    };
+    for resp in [applied, conflict] {
+        let enc = match postcard::to_allocvec(&resp) {
+            Ok(b) => b,
+            Err(e) => panic!("resp encode failed: {e}"),
+        };
+        let dec: PlanProposalApplyResponse = match postcard::from_bytes(&enc) {
+            Ok(v) => v,
+            Err(e) => panic!("resp decode failed: {e}"),
+        };
+        assert_eq!(dec, resp);
+    }
+
+    assert_eq!(rpc_kind::PLAN_PROPOSE, 0x0133);
+    assert_eq!(rpc_kind::PLAN_PROPOSE_APPLY, 0x0137);
+    assert!(CapFlags::PLAN_V1.contains(CapFlags::from_bits_truncate(1 << 15)));
+
+    let trace = SwarmTraceExt {
+        trace_id: Some([1u8; 16]),
+        parent_span_id: Some([2u8; 8]),
+        campaign_id: Some([3u8; 16]),
+        run_id: Some([4u8; 16]),
+    };
+    let encoded_tlv = match encode_ext_tlv(&trace.to_tlv_entries()) {
+        Ok(b) => b,
+        Err(e) => panic!("tlv encode failed: {e}"),
+    };
+    let decoded_entries = match decode_ext_tlv(&encoded_tlv, SWARM_TRACE_KNOWN_TAGS) {
+        Ok(v) => v,
+        Err(e) => panic!("tlv decode failed: {e}"),
+    };
+    let trace_back = match SwarmTraceExt::from_tlv_entries(&decoded_entries) {
+        Ok(v) => v,
+        Err(e) => panic!("trace parse failed: {e}"),
+    };
+    assert_eq!(trace_back, trace);
+
+    // Reject malformed TLV length.
+    let bad = vec![ExtTlvEntry {
+        tag: EXT_TAG_TRACE_ID,
+        flags: 0,
+        value: vec![0u8; 4],
+    }];
+    assert!(matches!(
+        SwarmTraceExt::from_tlv_entries(&bad),
+        Err(ProtoError::Codec(_))
+    ));
+}

@@ -230,6 +230,47 @@ forbid (
     context.agentMode == "Plan" || context.agentMode == "Explore"
 };
 
+// Invariant 9b-tools (`FF-133`): Plan and Explore block MCP, tool, and A2A calls unless
+// read-only (`actionRisk == 0`) and pinned in `McpScopePolicy::plan_readonly_allowlist`.
+@id("inv-9b-plan-explore-write-tools")
+forbid (
+    principal is Srx::Agent,
+    action in [
+        Srx::Action::"CallMcp",
+        Srx::Action::"InvokeTool",
+        Srx::Action::"CallA2a"
+    ],
+    resource
+) when {
+    (context.agentMode == "Plan" || context.agentMode == "Explore") &&
+    (context.actionRisk > 0 || !context.pinnedAllowlistMatch)
+};
+
+// Invariant 9b-egress (`FF-133`): Plan and Explore permit EgressHttp only for pinned LLM
+// providers (`targetIsPinnedLlmProvider && actionRisk == 3`) or upfront human-approved
+// Lane-C reads (`pinnedAllowlistMatch && humanApproved && actionRisk == 3`, zero secrets).
+@id("inv-9b-plan-explore-egress")
+forbid (
+    principal is Srx::Agent,
+    action == Srx::Action::"EgressHttp",
+    resource
+) when {
+    (context.agentMode == "Plan" || context.agentMode == "Explore") &&
+    !(context.targetIsPinnedLlmProvider && context.actionRisk == 3) &&
+    !(context.pinnedAllowlistMatch && context.humanApproved && context.actionRisk == 3)
+};
+
+// Invariant 9b-secret (`FF-133`): Plan and Explore forbid non-LLM secret injection.
+@id("inv-9b-plan-explore-secret")
+forbid (
+    principal is Srx::Agent,
+    action == Srx::Action::"InjectSecret",
+    resource
+) when {
+    (context.agentMode == "Plan" || context.agentMode == "Explore") &&
+    !(context.targetIsPinnedLlmProvider && context.actionRisk == 3)
+};
+
 // Baseline permit allowing safe operations unless a forbid invariant fires.
 @id("base-permit-safe-defaults")
 permit (

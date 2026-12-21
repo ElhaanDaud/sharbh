@@ -268,6 +268,106 @@ pub fn decode_frame(
     Ok((hdr, envelope))
 }
 
+/// `no_std` extension TLV tag for a 16-byte distributed trace ID.
+pub const EXT_TAG_TRACE_ID: u16 = 0x0010;
+/// `no_std` extension TLV tag for an 8-byte parent span ID.
+pub const EXT_TAG_PARENT_SPAN_ID: u16 = 0x0011;
+/// `no_std` extension TLV tag for a 16-byte campaign ID.
+pub const EXT_TAG_CAMPAIGN_ID: u16 = 0x0012;
+/// `no_std` extension TLV tag for a 16-byte swarm run ID.
+pub const EXT_TAG_RUN_ID: u16 = 0x0013;
+
+/// Known extension TLV tag list for swarm trace correlation.
+pub const SWARM_TRACE_KNOWN_TAGS: &[u16] = &[
+    EXT_TAG_TRACE_ID,
+    EXT_TAG_PARENT_SPAN_ID,
+    EXT_TAG_CAMPAIGN_ID,
+    EXT_TAG_RUN_ID,
+];
+
+/// Typed swarm trace context carried in `RpcEnvelope::ext_bytes` TLV entries.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SwarmTraceExt {
+    pub trace_id: Option<[u8; 16]>,
+    pub parent_span_id: Option<[u8; 8]>,
+    pub campaign_id: Option<[u8; 16]>,
+    pub run_id: Option<[u8; 16]>,
+}
+
+impl SwarmTraceExt {
+    /// Serializes populated trace fields into `ExtTlvEntry` items.
+    pub fn to_tlv_entries(&self) -> Vec<ExtTlvEntry> {
+        let mut entries = Vec::new();
+        if let Some(id) = self.trace_id {
+            entries.push(ExtTlvEntry {
+                tag: EXT_TAG_TRACE_ID,
+                flags: 0,
+                value: id.to_vec(),
+            });
+        }
+        if let Some(id) = self.parent_span_id {
+            entries.push(ExtTlvEntry {
+                tag: EXT_TAG_PARENT_SPAN_ID,
+                flags: 0,
+                value: id.to_vec(),
+            });
+        }
+        if let Some(id) = self.campaign_id {
+            entries.push(ExtTlvEntry {
+                tag: EXT_TAG_CAMPAIGN_ID,
+                flags: 0,
+                value: id.to_vec(),
+            });
+        }
+        if let Some(id) = self.run_id {
+            entries.push(ExtTlvEntry {
+                tag: EXT_TAG_RUN_ID,
+                flags: 0,
+                value: id.to_vec(),
+            });
+        }
+        entries
+    }
+
+    /// Parses trace fields from decoded TLV entries and rejects invalid lengths.
+    pub fn from_tlv_entries(entries: &[ExtTlvEntry]) -> Result<Self, ProtoError> {
+        let mut out = Self::default();
+        for entry in entries {
+            match entry.tag {
+                EXT_TAG_TRACE_ID => {
+                    let bytes: [u8; 16] =
+                        entry.value.as_slice().try_into().map_err(|_| {
+                            ProtoError::Codec("trace_id TLV must be 16 bytes".into())
+                        })?;
+                    out.trace_id = Some(bytes);
+                }
+                EXT_TAG_PARENT_SPAN_ID => {
+                    let bytes: [u8; 8] = entry.value.as_slice().try_into().map_err(|_| {
+                        ProtoError::Codec("parent_span_id TLV must be 8 bytes".into())
+                    })?;
+                    out.parent_span_id = Some(bytes);
+                }
+                EXT_TAG_CAMPAIGN_ID => {
+                    let bytes: [u8; 16] = entry.value.as_slice().try_into().map_err(|_| {
+                        ProtoError::Codec("campaign_id TLV must be 16 bytes".into())
+                    })?;
+                    out.campaign_id = Some(bytes);
+                }
+                EXT_TAG_RUN_ID => {
+                    let bytes: [u8; 16] = entry
+                        .value
+                        .as_slice()
+                        .try_into()
+                        .map_err(|_| ProtoError::Codec("run_id TLV must be 16 bytes".into()))?;
+                    out.run_id = Some(bytes);
+                }
+                _ => {}
+            }
+        }
+        Ok(out)
+    }
+}
+
 /// One typed TLV entry inside `RpcEnvelope::ext_bytes`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExtTlvEntry {
