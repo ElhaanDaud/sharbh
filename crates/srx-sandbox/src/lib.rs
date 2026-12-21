@@ -3,6 +3,7 @@
 
 //! Sandbox facade, SSRF guard, `PreviewProxy`, and feature-gated `srx-proxy` / `srx-jail`.
 
+pub mod broker;
 #[cfg(feature = "proxy")]
 pub mod kdf;
 mod preview;
@@ -12,6 +13,11 @@ pub mod proxy_server;
 mod scrub;
 mod ssrf;
 mod types;
+
+pub use broker::{
+    BrokerSecretRef, BrokerSecretResolver, InMemoryBrokerResolver, MAX_BROKER_REF_BYTES,
+    parse_broker_secret_ref,
+};
 
 pub use preview::{LoopbackPreviewProxy, MAX_PREVIEW_ROUTES, PREVIEW_COOKIE_NAME};
 pub use provider::{LocalSandboxProvider, MIN_KDF_MEMORY_KIB, run_doctor_probes};

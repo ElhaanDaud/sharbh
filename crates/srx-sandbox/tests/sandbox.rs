@@ -435,3 +435,69 @@ fn g17_7_streaming_scrubber_detects_armored_pqc_keys_across_chunk_splits() {
     assert_eq!(count_wrap, 1);
     assert_eq!(redacted_wrap, "[REDACTED:SRX]");
 }
+
+#[test]
+fn ff012_broker_secret_refs_parse_resolve_and_reject_unsafe_inputs() {
+    use srx_sandbox::{
+        BrokerSecretRef, BrokerSecretResolver, InMemoryBrokerResolver, parse_broker_secret_ref,
+    };
+
+    let aws = parse_broker_secret_ref("aws://us-east-1/sharbh/gitlab#token")
+        .unwrap_or_else(|e| panic!("aws ref: {e}"));
+    assert_eq!(
+        aws,
+        BrokerSecretRef::AwsSecretsManager {
+            region: "us-east-1".to_owned(),
+            secret_id: "sharbh/gitlab".to_owned(),
+            json_key: Some("token".to_owned()),
+        }
+    );
+    assert_eq!(aws.redacted_label(), "aws://us-east-1/sharbh/gitlab#token");
+
+    let op = parse_broker_secret_ref("op://Engineering/Linear/api_key")
+        .unwrap_or_else(|e| panic!("op ref: {e}"));
+    assert_eq!(
+        op,
+        BrokerSecretRef::OnePassword {
+            vault: "Engineering".to_owned(),
+            item: "Linear".to_owned(),
+            field: "api_key".to_owned(),
+        }
+    );
+
+    let kc = parse_broker_secret_ref("keychain://sharbh/gitea")
+        .unwrap_or_else(|e| panic!("keychain ref: {e}"));
+    assert_eq!(kc.redacted_label(), "keychain://sharbh/gitea");
+
+    for bad in [
+        "",
+        "http://example.com/secret",
+        "aws://us-east-1/../etc/passwd",
+        "op://vault/item/field;rm",
+        "op://vault/item",
+        "keychain://svc/acct$HOME",
+        "op://vault/item/ghp_1234567890abcdef1234",
+        "aws://us-east-1/bad space",
+    ] {
+        assert!(
+            parse_broker_secret_ref(bad).is_err(),
+            "expected rejection for {bad:?}"
+        );
+    }
+
+    let mut resolver = InMemoryBrokerResolver::new();
+    resolver
+        .insert("op://Engineering/Linear/api_key", "lin_secret_value_123")
+        .unwrap_or_else(|e| panic!("insert: {e}"));
+    assert_eq!(
+        resolver
+            .resolve(&op)
+            .unwrap_or_else(|e| panic!("resolve: {e}")),
+        "lin_secret_value_123"
+    );
+    let miss_err = resolver
+        .resolve(&kc)
+        .err()
+        .unwrap_or_else(|| panic!("expected miss"));
+    assert!(!miss_err.to_string().contains("lin_secret_value_123"));
+}
