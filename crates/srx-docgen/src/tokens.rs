@@ -11,6 +11,7 @@ use std::sync::OnceLock;
 pub const FAMILY_COUNT: usize = 10;
 pub const THEME_COUNT: usize = 22;
 pub const SAFETY_CAPSULE_COUNT: usize = 4;
+pub const C8_LUT_MAX_ENTRIES: usize = 256;
 
 pub const FAMILY_SLUGS: &[&str] = &[
     "sharbh", "patra", "sandhya", "shunya", "sutra", "aranya", "nalanda", "yantra", "shulni",
@@ -731,6 +732,387 @@ pub fn quantize_ansi256(rgb: Rgb8) -> u8 {
         }
     }
     best_idx
+}
+
+/// Packs an 8-bit RGB triple into RGB565 via hardware bit-shift, matching `sbc_pack_rgb565`.
+pub const fn pack_rgb565(rgb: Rgb8) -> u16 {
+    ((rgb.r as u16 >> 3) << 11) | ((rgb.g as u16 >> 2) << 5) | (rgb.b as u16 >> 3)
+}
+
+/// Unpacks an RGB565 pixel back to 8-bit sRGB using bit replication.
+pub const fn unpack_rgb565(packed: u16) -> Rgb8 {
+    let r5 = ((packed >> 11) & 0x1f) as u8;
+    let g6 = ((packed >> 5) & 0x3f) as u8;
+    let b5 = (packed & 0x1f) as u8;
+    Rgb8 {
+        r: (r5 << 3) | (r5 >> 2),
+        g: (g6 << 2) | (g6 >> 4),
+        b: (b5 << 3) | (b5 >> 2),
+    }
+}
+
+/// Round-trips an 8-bit sRGB color through RGB565 quantization.
+pub const fn quantize_rgb565(rgb: Rgb8) -> Rgb8 {
+    unpack_rgb565(pack_rgb565(rgb))
+}
+
+/// Quantizes `rgb` to RGB565 and steps down clipped channels until OKLCH `L <= ink_max_l`.
+pub fn quantize_rgb565_with_ink_cap(rgb: Rgb8, ink_max_l: f64) -> Rgb8 {
+    let mut r5 = rgb.r >> 3;
+    let mut g6 = rgb.g >> 2;
+    let mut b5 = rgb.b >> 3;
+    loop {
+        let packed = ((r5 as u16) << 11) | ((g6 as u16) << 5) | (b5 as u16);
+        let cand = unpack_rgb565(packed);
+        if rgb8_to_oklch(cand)[0] <= ink_max_l + 1e-4 {
+            return cand;
+        }
+        let prev = (r5, g6, b5);
+        if r5 == 31 {
+            r5 -= 1;
+        }
+        if g6 == 63 {
+            g6 -= 1;
+        }
+        if b5 == 31 {
+            b5 -= 1;
+        }
+        if (r5, g6, b5) == prev {
+            if g6 > 0 {
+                g6 -= 1;
+            } else if r5 > 0 {
+                r5 -= 1;
+            } else if b5 > 0 {
+                b5 -= 1;
+            } else {
+                return cand;
+            }
+        }
+    }
+}
+
+/// 256-entry `DRM_FORMAT_C8` lookup table materialized for one theme.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct C8ThemeLut {
+    pub slug: String,
+    pub entries: Vec<Rgb8>,
+}
+
+impl C8ThemeLut {
+    pub fn index_of(&self, rgb: Rgb8) -> Option<u8> {
+        self.entries
+            .iter()
+            .position(|entry| *entry == rgb)
+            .and_then(|idx| u8::try_from(idx).ok())
+    }
+}
+
+/// Report returned by `audit_sbc_quantized_tokens` (`G13`).
+#[derive(Debug, Clone)]
+pub struct SbcQuantReport {
+    pub theme_count: usize,
+    pub max_c8_lut_entries: usize,
+    pub rgb565_diagnostics: Vec<TokenDiagnostic>,
+    pub c8_diagnostics: Vec<TokenDiagnostic>,
+}
+
+fn collect_theme_blended_surfaces(theme: &ThemeResolved) -> Vec<(String, Rgb8)> {
+    let mut surfaces = Vec::new();
+    let Some(bg_canvas) = theme.chrome.get("bg_canvas") else {
+        return surfaces;
+    };
+    if let (Some(hover), Some(alpha)) = (
+        theme.chrome.get("bg_hover"),
+        theme.chrome_alpha.get("bg_hover_alpha"),
+    ) {
+        surfaces.push((
+            "blend(bg_hover,bg_canvas)".to_owned(),
+            blend_srgb(hover.rgb, *alpha, bg_canvas.rgb),
+        ));
+    }
+    if let (Some(sel), Some(alpha)) = (
+        theme.chrome.get("bg_selection"),
+        theme.chrome_alpha.get("bg_selection_alpha"),
+    ) {
+        surfaces.push((
+            "blend(bg_selection,bg_canvas)".to_owned(),
+            blend_srgb(sel.rgb, *alpha, bg_canvas.rgb),
+        ));
+    }
+    for prefix in ["add", "del", "change", "conflict", "hunk"] {
+        let bg_key = format!("{prefix}_bg");
+        let alpha_key = format!("{prefix}_bg_alpha");
+        if let (Some(dbg), Some(alpha)) = (
+            theme.diff.get(&bg_key),
+            theme.diff_alpha.get(&alpha_key),
+        ) {
+            surfaces.push((
+                format!("blend({bg_key})"),
+                blend_srgb(dbg.rgb, *alpha, bg_canvas.rgb),
+            ));
+        }
+        let wbg_key = format!("{prefix}_word_bg");
+        let wa_key = format!("{prefix}_word_bg_alpha");
+        if let (Some(wbg), Some(alpha)) = (
+            theme.diff.get(&wbg_key),
+            theme.diff_alpha.get(&wa_key),
+        ) {
+            surfaces.push((
+                format!("blend({wbg_key})"),
+                blend_srgb(wbg.rgb, *alpha, bg_canvas.rgb),
+            ));
+        }
+    }
+    surfaces
+}
+
+/// Builds a deterministic 256-entry `DRM_FORMAT_C8` LUT for one theme with `bg_canvas` at slot `0`.
+pub fn build_c8_theme_lut(theme: &ThemeResolved) -> Result<C8ThemeLut, String> {
+    let mut entries = Vec::new();
+    let mut seen: BTreeSet<(u8, u8, u8)> = BTreeSet::new();
+    if let Some(bg_canvas) = theme.chrome.get("bg_canvas") {
+        entries.push(bg_canvas.rgb);
+        seen.insert(bg_canvas.rgb.to_array_tuple());
+    }
+    let mut unique: BTreeSet<(u8, u8, u8)> = BTreeSet::new();
+    for map in [
+        &theme.chrome,
+        &theme.safety,
+        &theme.diff,
+        &theme.ansi,
+        &theme.syntax,
+        &theme.cvd_overrides,
+    ] {
+        for col in map.values() {
+            unique.insert(col.rgb.to_array_tuple());
+        }
+    }
+    for (_label, rgb) in collect_theme_blended_surfaces(theme) {
+        unique.insert(rgb.to_array_tuple());
+    }
+    for (r, g, b) in unique {
+        if seen.insert((r, g, b)) {
+            entries.push(Rgb8 { r, g, b });
+        }
+    }
+    if entries.len() > C8_LUT_MAX_ENTRIES {
+        return Err(format!(
+            "theme={} requires {} C8 LUT entries, exceeding maximum {C8_LUT_MAX_ENTRIES}",
+            theme.slug,
+            entries.len()
+        ));
+    }
+    Ok(C8ThemeLut {
+        slug: theme.slug.clone(),
+        entries,
+    })
+}
+
+fn map_theme_colors<F>(theme: &ThemeResolved, mut f: F) -> Result<ThemeResolved, String>
+where
+    F: FnMut(Rgb8) -> Result<Rgb8, String>,
+{
+    let mut mapped = theme.clone();
+    for map in [
+        &mut mapped.chrome,
+        &mut mapped.safety,
+        &mut mapped.diff,
+        &mut mapped.ansi,
+        &mut mapped.syntax,
+        &mut mapped.cvd_overrides,
+    ] {
+        for col in map.values_mut() {
+            let next = f(col.rgb)?;
+            col.rgb = next;
+            col.oklch = rgb8_to_oklch(next);
+        }
+    }
+    Ok(mapped)
+}
+
+fn check_rgb565_quantized_blended_pairs(tokens: &BrandTokens, diags: &mut Vec<TokenDiagnostic>) {
+    for slug in POLARITY_THEMES {
+        let Some(t) = tokens.themes.get(*slug) else {
+            continue;
+        };
+        let Some(bg_canvas) = t.chrome.get("bg_canvas") else {
+            continue;
+        };
+        if let (Some(hover), Some(alpha), Some(fg)) = (
+            t.chrome.get("bg_hover"),
+            t.chrome_alpha.get("bg_hover_alpha"),
+            t.chrome.get("fg_primary"),
+        ) {
+            let qcomp = quantize_rgb565(blend_srgb(hover.rgb, *alpha, bg_canvas.rgb));
+            check_pair(
+                diags,
+                slug,
+                "rgb565(fg_primary)",
+                fg,
+                "rgb565(blend(bg_hover,bg_canvas))",
+                qcomp,
+                t.contrast_floor,
+            );
+        }
+        let qsel = t
+            .chrome
+            .get("bg_selection")
+            .zip(t.chrome_alpha.get("bg_selection_alpha"))
+            .map(|(sel, alpha)| quantize_rgb565(blend_srgb(sel.rgb, *alpha, bg_canvas.rgb)));
+        if let (Some(comp), Some(fg)) = (qsel, t.chrome.get("fg_primary")) {
+            check_pair(
+                diags,
+                slug,
+                "rgb565(fg_primary)",
+                fg,
+                "rgb565(blend(bg_selection,bg_canvas))",
+                comp,
+                t.contrast_floor,
+            );
+        }
+        for key in SYNTAX_KEYS {
+            if let (Some(fg), Some(comp)) = (t.syntax.get(*key), qsel) {
+                check_pair(
+                    diags,
+                    slug,
+                    &format!("rgb565({key})"),
+                    fg,
+                    "rgb565(blend(bg_selection,bg_canvas))",
+                    comp,
+                    t.contrast_floor,
+                );
+            }
+        }
+        for prefix in ["add", "del", "change", "conflict", "hunk"] {
+            let bg_key = format!("{prefix}_bg");
+            let alpha_key = format!("{prefix}_bg_alpha");
+            let fg_key = format!("{prefix}_fg");
+            if let (Some(dbg), Some(da), Some(dfg)) = (
+                t.diff.get(&bg_key),
+                t.diff_alpha.get(&alpha_key),
+                t.diff.get(&fg_key),
+            ) {
+                let qcomp = quantize_rgb565(blend_srgb(dbg.rgb, *da, bg_canvas.rgb));
+                check_pair(
+                    diags,
+                    slug,
+                    &format!("rgb565({fg_key})"),
+                    dfg,
+                    &format!("rgb565(blend({bg_key}))"),
+                    qcomp,
+                    t.contrast_floor,
+                );
+            }
+            let wbg_key = format!("{prefix}_word_bg");
+            let wa_key = format!("{prefix}_word_bg_alpha");
+            if let (Some(wbg), Some(wa), Some(dfg)) = (
+                t.diff.get(&wbg_key),
+                t.diff_alpha.get(&wa_key),
+                t.diff.get(&fg_key),
+            ) {
+                let qcomp = quantize_rgb565(blend_srgb(wbg.rgb, *wa, bg_canvas.rgb));
+                check_pair(
+                    diags,
+                    slug,
+                    &format!("rgb565({fg_key})"),
+                    dfg,
+                    &format!("rgb565(blend({wbg_key}))"),
+                    qcomp,
+                    t.contrast_floor,
+                );
+            }
+        }
+    }
+}
+
+fn check_rgb565_ansi_non_collision(tokens: &BrandTokens, diags: &mut Vec<TokenDiagnostic>) {
+    for slug in POLARITY_THEMES {
+        let Some(t) = tokens.themes.get(*slug) else {
+            continue;
+        };
+        let mut codes: Vec<(u8, u16, &ResolvedColor)> = Vec::new();
+        for role_idx in 1..=4u8 {
+            if let Some(col) = t.ansi.get(&format!("color_{role_idx}")) {
+                codes.push((role_idx, pack_rgb565(col.rgb), col));
+            }
+        }
+        for i in 0..codes.len() {
+            for j in (i + 1)..codes.len() {
+                if codes[i].1 == codes[j].1 {
+                    diags.push(TokenDiagnostic {
+                        file: codes[i].2.file.clone(),
+                        line: codes[i].2.line,
+                        severity: Severity::Error,
+                        code: "TOKEN_RGB565_ANSI_COLLISION",
+                        message: format!(
+                            "theme={slug} rgb565(color_{}) and rgb565(color_{}) collide on 0x{:04X}",
+                            codes[i].0, codes[j].0, codes[i].1
+                        ),
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Audits all themes after `RGB565` and 256-entry `DRM_FORMAT_C8` LUT quantization (`G13`).
+pub fn audit_sbc_quantized_tokens(tokens: &BrandTokens) -> Result<SbcQuantReport, String> {
+    let mut rgb565_tokens = tokens.clone();
+    for (slug, theme) in &mut rgb565_tokens.themes {
+        let Some(orig_theme) = tokens.themes.get(slug) else {
+            continue;
+        };
+        let mut qtheme = map_theme_colors(theme, |rgb| Ok(quantize_rgb565(rgb)))?;
+        if let (Some(orig_fg), Some(qfg)) = (
+            orig_theme.chrome.get("fg_primary"),
+            qtheme.chrome.get_mut("fg_primary"),
+        ) {
+            let capped = quantize_rgb565_with_ink_cap(orig_fg.rgb, orig_theme.ink_max_l);
+            qfg.rgb = capped;
+            qfg.oklch = rgb8_to_oklch(capped);
+        }
+        *theme = qtheme;
+    }
+    // `srx-sbc` renders RGB565 directly; do not double-quantize RGB565 -> xterm-256.
+    let mut rgb565_diagnostics: Vec<TokenDiagnostic> = run_audits(&rgb565_tokens)
+        .into_iter()
+        .filter(|d| d.code != "TOKEN_ANSI256_COLLISION" && !d.message.contains("ansi256("))
+        .collect();
+    check_rgb565_ansi_non_collision(&rgb565_tokens, &mut rgb565_diagnostics);
+    check_rgb565_quantized_blended_pairs(&rgb565_tokens, &mut rgb565_diagnostics);
+
+    let mut c8_tokens = tokens.clone();
+    let mut max_c8_lut_entries = 0usize;
+    for slug in POLARITY_THEMES {
+        let Some(orig_theme) = tokens.themes.get(*slug) else {
+            continue;
+        };
+        let lut = build_c8_theme_lut(orig_theme)?;
+        if lut.entries.len() > max_c8_lut_entries {
+            max_c8_lut_entries = lut.entries.len();
+        }
+        let roundtripped = map_theme_colors(orig_theme, |rgb| {
+            let idx = lut.index_of(rgb).ok_or_else(|| {
+                format!(
+                    "theme={slug} color {} missing from C8 LUT",
+                    rgb.to_hex()
+                )
+            })?;
+            lut.entries
+                .get(idx as usize)
+                .copied()
+                .ok_or_else(|| format!("theme={slug} C8 LUT index {idx} out of bounds"))
+        })?;
+        c8_tokens.themes.insert((*slug).to_owned(), roundtripped);
+    }
+    let c8_diagnostics = run_audits(&c8_tokens);
+
+    Ok(SbcQuantReport {
+        theme_count: tokens.themes.len(),
+        max_c8_lut_entries,
+        rgb565_diagnostics,
+        c8_diagnostics,
+    })
 }
 
 pub fn parse_hex_rgb(raw: &str) -> Option<Rgb8> {

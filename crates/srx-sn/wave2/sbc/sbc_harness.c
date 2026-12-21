@@ -15,6 +15,7 @@ _Static_assert(sizeof(srx_DirtyRowSpan_t) == 12u, "DirtyRowSpan size");
 _Static_assert(sizeof(srx_DamageRect_t) == 16u, "DamageRect size");
 _Static_assert(sizeof(srx_LayoutMetricsPod_t) == 8u, "LayoutMetricsPod size");
 _Static_assert(sizeof(srx_SafetyBadgePod_t) == 8u, "SafetyBadgePod size");
+_Static_assert(sizeof(srx_FrameSwapState_t) == 12u, "FrameSwapState POD size");
 
 static int check_swapchain_and_oq2(void) {
     srx_PlaneCaps_t c8_caps = {1u, 1u, 0u};
@@ -230,13 +231,72 @@ static int check_breakpoints_morph_and_badges(void) {
     return 0;
 }
 
+static int check_g13_swapchain_1000_frames_and_blitter_cap(void) {
+    srx_FrameSwapState_t state;
+    uint32_t frame = 0u;
+
+    if (!sn_sbc_blitter_within_1080p_cap(1920u, 1080u)
+        || !sn_sbc_blitter_within_1080p_cap(1280u, 720u)
+        || !sn_sbc_blitter_within_1080p_cap(800u, 480u)
+        || sn_sbc_blitter_within_1080p_cap(0u, 1080u)
+        || sn_sbc_blitter_within_1080p_cap(1920u, 0u)
+        || sn_sbc_blitter_within_1080p_cap(1921u, 1080u)
+        || sn_sbc_blitter_within_1080p_cap(1920u, 1081u)
+        || sn_sbc_blitter_within_1080p_cap(3840u, 2160u)) {
+        fprintf(stderr, "1080p blitter cap check mismatch\n");
+        return 1;
+    }
+
+    state = sn_sbc_swap_init();
+    if (state.front_slot != 0u || !state.slot0_busy || state.slot1_busy
+        || state.frames_presented != 0u || state.busy_write_rejects != 0u) {
+        fprintf(stderr, "swapchain init state mismatch\n");
+        return 1;
+    }
+
+    for (frame = 0u; frame < 1000u; ++frame) {
+        uint8_t prev_front = state.front_slot;
+        uint8_t back = sn_sbc_swap_acquire_back(state);
+        if (back > 1u || back == prev_front || !sn_sbc_swap_can_write_slot(state, back)) {
+            fprintf(stderr, "swapchain acquire failed at frame %u\n", frame);
+            return 1;
+        }
+        state = sn_sbc_swap_present(state, back);
+        if (state.front_slot != back
+            || sn_sbc_swap_can_write_slot(state, back)
+            || state.frames_presented != frame + 1u
+            || state.busy_write_rejects != 0u) {
+            fprintf(stderr, "swapchain present invariant failed at frame %u\n", frame);
+            return 1;
+        }
+        state = sn_sbc_swap_release(state, prev_front);
+    }
+
+    /* Fail-closed negative paths: busy present rejects, full swapchain returns 255. */
+    {
+        uint8_t cur_front = state.front_slot;
+        uint8_t back = sn_sbc_swap_acquire_back(state);
+        srx_FrameSwapState_t rejected = sn_sbc_swap_present(state, cur_front);
+        srx_FrameSwapState_t both_busy = sn_sbc_swap_present(state, back);
+        srx_FrameSwapState_t bad_slot = sn_sbc_swap_present(state, 2u);
+        if (rejected.front_slot != cur_front || rejected.busy_write_rejects != 1u
+            || bad_slot.front_slot != cur_front || bad_slot.busy_write_rejects != 1u
+            || sn_sbc_swap_acquire_back(both_busy) != 255u) {
+            fprintf(stderr, "swapchain fail-closed rejection mismatch\n");
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(void) {
     if (check_swapchain_and_oq2() != 0
         || check_rgb565_packing() != 0
         || check_dirty_rect_coalescing() != 0
-        || check_breakpoints_morph_and_badges() != 0) {
+        || check_breakpoints_morph_and_badges() != 0
+        || check_g13_swapchain_1000_frames_and_blitter_cap() != 0) {
         return 1;
     }
-    printf("wave2 sbc parity ok: rgb565=32768 breakpoints+morph50+coalesce+swapchain+badge verified, idle_timers=0\n");
+    printf("wave2 sbc parity ok: rgb565=32768 breakpoints+morph50+coalesce+swapchain+badge+frames1000+1080p verified, idle_timers=0\n");
     return 0;
 }

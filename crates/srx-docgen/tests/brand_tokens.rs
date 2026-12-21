@@ -1,7 +1,9 @@
 use srx_docgen::sha256::{sha256_hex, sha256_lf_normalized_hex, sha256_manifest_files_hex};
 use srx_docgen::tokens::{
-    CvdKind, FAMILY_COUNT, Rgb8, THEME_COUNT, blend_srgb, clamp_chroma_to_srgb, contrast_ratio,
-    cvd_delta_e_ok, parse_brand_tokens, parse_tokens_toml, quantize_ansi256,
+    C8_LUT_MAX_ENTRIES, CvdKind, FAMILY_COUNT, ResolvedColor, Rgb8, THEME_COUNT,
+    audit_sbc_quantized_tokens, blend_srgb, build_c8_theme_lut, clamp_chroma_to_srgb,
+    contrast_ratio, cvd_delta_e_ok, pack_rgb565, parse_brand_tokens, parse_tokens_toml,
+    quantize_ansi256, quantize_rgb565_with_ink_cap, rgb8_to_oklch, unpack_rgb565,
 };
 use srx_docgen::{check_all, sync_repo};
 use std::fs;
@@ -378,4 +380,94 @@ fn live_brand_tokens_validate_and_generated_rs_compiles() {
         "generated tokens.rs failed rustc check (live file: {})",
         gen_rs.display()
     );
+}
+
+#[test]
+fn g13_rgb565_and_c8_lut_quantization_passes_all_22_themes() {
+    use srx_docgen::check::Severity;
+    assert_eq!(pack_rgb565(Rgb8 { r: 0, g: 0, b: 0 }), 0x0000);
+    assert_eq!(pack_rgb565(Rgb8 { r: 255, g: 255, b: 255 }), 0xffff);
+    assert_eq!(pack_rgb565(Rgb8 { r: 255, g: 0, b: 0 }), 0xf800);
+    assert_eq!(pack_rgb565(Rgb8 { r: 0, g: 255, b: 0 }), 0x07e0);
+    assert_eq!(pack_rgb565(Rgb8 { r: 0, g: 0, b: 255 }), 0x001f);
+    assert_eq!(unpack_rgb565(0x0000), Rgb8 { r: 0, g: 0, b: 0 });
+    assert_eq!(unpack_rgb565(0xffff), Rgb8 { r: 255, g: 255, b: 255 });
+    assert_eq!(unpack_rgb565(0xf800), Rgb8 { r: 255, g: 0, b: 0 });
+    assert_eq!(unpack_rgb565(0x07e0), Rgb8 { r: 0, g: 255, b: 0 });
+    assert_eq!(unpack_rgb565(0x001f), Rgb8 { r: 0, g: 0, b: 255 });
+    let capped = quantize_rgb565_with_ink_cap(
+        Rgb8 {
+            r: 248,
+            g: 250,
+            b: 252,
+        },
+        0.99,
+    );
+    assert_eq!(
+        capped,
+        Rgb8 {
+            r: 247,
+            g: 251,
+            b: 247
+        }
+    );
+    assert!(rgb8_to_oklch(capped)[0] <= 0.990);
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(&manifest_dir);
+    let (manifest, themes) = load_live_brand_sources(root);
+    let refs: Vec<(&str, &str)> = themes
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let tokens = parse_brand_tokens(&manifest, &refs)
+        .unwrap_or_else(|errs| panic!("parse failed: {errs:?}"));
+
+    let report = audit_sbc_quantized_tokens(&tokens)
+        .unwrap_or_else(|err| panic!("sbc quantization audit failed: {err}"));
+    assert_eq!(report.theme_count, THEME_COUNT);
+    assert!(
+        report.max_c8_lut_entries <= C8_LUT_MAX_ENTRIES,
+        "max_c8_lut_entries={} exceeded {C8_LUT_MAX_ENTRIES}",
+        report.max_c8_lut_entries
+    );
+    let rgb565_errors: Vec<_> = report
+        .rgb565_diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    let c8_errors: Vec<_> = report
+        .c8_diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .collect();
+    assert!(
+        rgb565_errors.is_empty(),
+        "G13 RGB565 errors: {rgb565_errors:?}"
+    );
+    assert!(c8_errors.is_empty(), "G13 C8 LUT errors: {c8_errors:?}");
+
+    // Negative test: > 256 unique colors must fail closed.
+    let mut overflow_theme = tokens
+        .themes
+        .get("sharbh-dark")
+        .cloned()
+        .unwrap_or_else(|| panic!("missing sharbh-dark"));
+    for idx in 0..260u16 {
+        let r = (idx & 0xff) as u8;
+        let g = ((idx >> 8) & 0xff) as u8;
+        overflow_theme.syntax.insert(
+            format!("overflow_{idx}"),
+            ResolvedColor {
+                rgb: Rgb8 { r, g, b: 0x33 },
+                oklch: [0.5, 0.1, 120.0],
+                file: "synthetic".to_owned(),
+                line: 1,
+            },
+        );
+    }
+    assert!(build_c8_theme_lut(&overflow_theme).is_err());
 }

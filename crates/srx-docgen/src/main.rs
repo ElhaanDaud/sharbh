@@ -1,6 +1,7 @@
 use srx_docgen::check::Severity;
 use srx_docgen::deferred::check_deferred_gate;
 use srx_docgen::scan::scan_repo;
+use srx_docgen::tokens::audit_sbc_quantized_tokens;
 use srx_docgen::{check_all, sync_repo};
 use std::env;
 use std::path::PathBuf;
@@ -16,6 +17,9 @@ fn print_help() {
     );
     println!("  srx-docgen stats [--repo <path>]  Print repository facts derived from disk.");
     println!("  srx-docgen deferred-check [--repo <path>] [--base-ref <ref>] [--baseline <n>]");
+    println!(
+        "  srx-docgen sbc-check [--repo <path>]  Audit post-RGB565 and C8 LUT WCAG/CVD parity (G13)."
+    );
     println!("  srx-docgen --help                 Show this help text.");
     println!("  srx-docgen --version              Show tool version.");
 }
@@ -128,6 +132,7 @@ fn main() -> ExitCode {
             }
         }
         "deferred-check" => cmd_deferred_check(&args[1..]),
+        "sbc-check" => cmd_sbc_check(&args[1..]),
         "stats" => {
             let repo = match parse_repo_arg(&args[1..]) {
                 Ok(p) => p,
@@ -190,6 +195,73 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn cmd_sbc_check(args: &[String]) -> ExitCode {
+    let repo = match parse_repo_arg(args) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("ERROR: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let facts = match scan_repo(&repo) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("ERROR: sbc-check failed scanning repo: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let Some(tokens_res) = facts.tokens.as_ref() else {
+        eprintln!("ERROR: sbc-check found no brand/tokens.toml.");
+        return ExitCode::FAILURE;
+    };
+    let tokens = match tokens_res {
+        Ok(t) => t,
+        Err(errs) => {
+            eprintln!(
+                "ERROR: sbc-check failed parsing brand tokens ({} issue(s)).",
+                errs.len()
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+    let report = match audit_sbc_quantized_tokens(tokens) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("ERROR: G13 sbc-check failed: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let mut rgb565_errors = 0usize;
+    let mut c8_errors = 0usize;
+    for d in &report.rgb565_diagnostics {
+        if d.severity == Severity::Error {
+            rgb565_errors += 1;
+            eprintln!("rgb565 {}:{} [{}] {}", d.file, d.line, d.code, d.message);
+        } else {
+            eprintln!("WARN rgb565 {}:{} [{}] {}", d.file, d.line, d.code, d.message);
+        }
+    }
+    for d in &report.c8_diagnostics {
+        if d.severity == Severity::Error {
+            c8_errors += 1;
+            eprintln!("c8 {}:{} [{}] {}", d.file, d.line, d.code, d.message);
+        } else {
+            eprintln!("WARN c8 {}:{} [{}] {}", d.file, d.line, d.code, d.message);
+        }
+    }
+    if rgb565_errors > 0 || c8_errors > 0 {
+        eprintln!(
+            "FAIL: G13 sbc-check found rgb565_errors={rgb565_errors} c8_errors={c8_errors}."
+        );
+        return ExitCode::FAILURE;
+    }
+    println!(
+        "OK: G13 sbc-check themes={} max_c8_lut={}/256 rgb565_errors=0 c8_errors=0",
+        report.theme_count, report.max_c8_lut_entries
+    );
+    ExitCode::SUCCESS
 }
 
 fn cmd_deferred_check(args: &[String]) -> ExitCode {

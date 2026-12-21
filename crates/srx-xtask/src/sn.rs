@@ -708,8 +708,22 @@ fn run_parity_sbc(repo_root: &Path) -> Result<(), String> {
             "run Wave 2 srx-sbc parity harness",
         )?;
         run_cargo(repo_root, &["test", "-p", "srx-kit", "--quiet"])?;
+        let repo_str = repo_root.to_string_lossy().into_owned();
+        run_cargo(
+            repo_root,
+            &[
+                "run",
+                "--manifest-path",
+                "crates/srx-docgen/Cargo.toml",
+                "--quiet",
+                "--",
+                "sbc-check",
+                "--repo",
+                &repo_str,
+            ],
+        )?;
         println!(
-            "OK: Wave 2 srx-sbc Pratyangira .sn core passed parity and G16 ABI check (SRX_ABI_VERSION=1u)."
+            "OK: Wave 2 srx-sbc Pratyangira .sn core passed G13 RGB565/C8 LUT + 1000-frame parity and G16 ABI check (SRX_ABI_VERSION=1u)."
         );
         Ok(())
     })();

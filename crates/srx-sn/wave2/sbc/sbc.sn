@@ -43,6 +43,15 @@ pub struct SafetyBadgePod {
     sealed: Bool,
 }
 
+pub struct FrameSwapState {
+    front_slot: U8,
+    slot0_busy: Bool,
+    slot1_busy: Bool,
+    pad0: U8,
+    frames_presented: U32,
+    busy_write_rejects: U32,
+}
+
 pub enum SbcFormat {
     FmtUnknown,
     FmtC8,
@@ -231,5 +240,72 @@ pub fn sbc_select_gui_backend(prefer_sbc: Bool) -> U32 ! {} {
         BackendSrxSbc
     } else {
         BackendGpui
+    }
+}
+
+pub fn sbc_blitter_within_1080p_cap(width: U32, height: U32) -> Bool ! {} {
+    width > 0 && height > 0 && width <= 1920 && height <= 1080 && width * height <= 2073600
+}
+
+pub fn sbc_swap_init() -> FrameSwapState ! {} {
+    FrameSwapState { front_slot: 0, slot0_busy: true, slot1_busy: false, pad0: 0, frames_presented: 0, busy_write_rejects: 0 }
+}
+
+pub fn sbc_swap_can_write_slot(state: FrameSwapState, slot: U8) -> Bool ! {} {
+    if slot == 0 {
+        state.slot0_busy == false
+    } else {
+        if slot == 1 {
+            state.slot1_busy == false
+        } else {
+            false
+        }
+    }
+}
+
+pub fn sbc_swap_acquire_back(state: FrameSwapState) -> U8 ! {} {
+    if state.front_slot == 0 {
+        if state.slot1_busy == false {
+            1
+        } else {
+            255
+        }
+    } else {
+        if state.slot0_busy == false {
+            0
+        } else {
+            255
+        }
+    }
+}
+
+pub fn sbc_swap_present(state: FrameSwapState, slot: U8) -> FrameSwapState ! {} {
+    let writable = sbc_swap_can_write_slot(state, slot)
+    if writable {
+        let next_s0 = if slot == 0 {
+            true
+        } else {
+            state.slot0_busy
+        }
+        let next_s1 = if slot == 1 {
+            true
+        } else {
+            state.slot1_busy
+        }
+        FrameSwapState { front_slot: slot, slot0_busy: next_s0, slot1_busy: next_s1, pad0: 0, frames_presented: state.frames_presented + 1, busy_write_rejects: state.busy_write_rejects }
+    } else {
+        FrameSwapState { front_slot: state.front_slot, slot0_busy: state.slot0_busy, slot1_busy: state.slot1_busy, pad0: 0, frames_presented: state.frames_presented, busy_write_rejects: state.busy_write_rejects + 1 }
+    }
+}
+
+pub fn sbc_swap_release(state: FrameSwapState, slot: U8) -> FrameSwapState ! {} {
+    if slot == 0 {
+        FrameSwapState { front_slot: state.front_slot, slot0_busy: false, slot1_busy: state.slot1_busy, pad0: 0, frames_presented: state.frames_presented, busy_write_rejects: state.busy_write_rejects }
+    } else {
+        if slot == 1 {
+            FrameSwapState { front_slot: state.front_slot, slot0_busy: state.slot0_busy, slot1_busy: false, pad0: 0, frames_presented: state.frames_presented, busy_write_rejects: state.busy_write_rejects }
+        } else {
+            state
+        }
     }
 }

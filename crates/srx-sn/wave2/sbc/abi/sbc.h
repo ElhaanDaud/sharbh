@@ -124,6 +124,22 @@ _Static_assert(offsetof(srx_SafetyBadgePod_t, fg_lut_idx) == 5u, "srx_SafetyBadg
 _Static_assert(offsetof(srx_SafetyBadgePod_t, border_lut_idx) == 6u, "srx_SafetyBadgePod_t.border_lut_idx");
 _Static_assert(offsetof(srx_SafetyBadgePod_t, sealed) == 7u, "srx_SafetyBadgePod_t.sealed");
 
+typedef struct srx_FrameSwapState {
+    uint8_t front_slot;
+    uint8_t slot0_busy;
+    uint8_t slot1_busy;
+    uint8_t pad0;
+    uint32_t frames_presented;
+    uint32_t busy_write_rejects;
+} srx_FrameSwapState_t;
+_Static_assert(sizeof(srx_FrameSwapState_t) == 12u, "srx_FrameSwapState_t size");
+_Static_assert(offsetof(srx_FrameSwapState_t, front_slot) == 0u, "srx_FrameSwapState_t.front_slot");
+_Static_assert(offsetof(srx_FrameSwapState_t, slot0_busy) == 1u, "srx_FrameSwapState_t.slot0_busy");
+_Static_assert(offsetof(srx_FrameSwapState_t, slot1_busy) == 2u, "srx_FrameSwapState_t.slot1_busy");
+_Static_assert(offsetof(srx_FrameSwapState_t, pad0) == 3u, "srx_FrameSwapState_t.pad0");
+_Static_assert(offsetof(srx_FrameSwapState_t, frames_presented) == 4u, "srx_FrameSwapState_t.frames_presented");
+_Static_assert(offsetof(srx_FrameSwapState_t, busy_write_rejects) == 8u, "srx_FrameSwapState_t.busy_write_rejects");
+
 uint32_t sn_sbc_select_format(srx_PlaneCaps_t sn_v_caps);
 srx_SwapchainSpec_t sn_sbc_compute_swapchain(uint32_t sn_v_width, uint32_t sn_v_height, srx_PlaneCaps_t sn_v_caps);
 uint16_t sn_sbc_pack_rgb565(uint8_t sn_v_r, uint8_t sn_v_g, uint8_t sn_v_b);
@@ -137,5 +153,11 @@ srx_SafetyBadgePod_t sn_sbc_safety_badge(uint32_t sn_v_risk_tier, uint8_t sn_v_c
 uint32_t sn_sbc_frame_budget_us(uint8_t sn_v_is_sbc_target);
 uint32_t sn_sbc_idle_timer_count(void);
 uint32_t sn_sbc_select_gui_backend(uint8_t sn_v_prefer_sbc);
+uint8_t sn_sbc_blitter_within_1080p_cap(uint32_t sn_v_width, uint32_t sn_v_height);
+srx_FrameSwapState_t sn_sbc_swap_init(void);
+uint8_t sn_sbc_swap_can_write_slot(srx_FrameSwapState_t sn_v_state, uint8_t sn_v_slot);
+uint8_t sn_sbc_swap_acquire_back(srx_FrameSwapState_t sn_v_state);
+srx_FrameSwapState_t sn_sbc_swap_present(srx_FrameSwapState_t sn_v_state, uint8_t sn_v_slot);
+srx_FrameSwapState_t sn_sbc_swap_release(srx_FrameSwapState_t sn_v_state, uint8_t sn_v_slot);
 
 #endif /* SRX_ABI_SBC_H */
