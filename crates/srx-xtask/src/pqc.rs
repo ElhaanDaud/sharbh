@@ -22,9 +22,10 @@ const REQUIRED_SYMBOLS: [&str; 11] = [
 ];
 
 fn print_usage() {
-    println!("Usage: cargo xtask pqc <check|test|deny|verify-archive>");
+    println!("Usage: cargo xtask pqc <check|test|kat|deny|verify-archive>");
     println!("  check           Run cargo check on excluded crates/srx-pqc-sys");
     println!("  test            Run cargo test on excluded crates/srx-pqc-sys");
+    println!("  kat             Run release G17.1 NIST ACVP KAT vectors and 10,000-round PQC stress suite");
     println!("  deny            Run cargo deny --config deny.toml on crates/srx-pqc-sys");
     println!("  verify-archive  Build non-LTO staticlib (.a/.lib) and verify G17.3 symbols");
 }
@@ -63,6 +64,20 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 None,
             )
         }
+        "kat" => run_cargo(
+            repo_root,
+            &[
+                "test",
+                "--release",
+                "--manifest-path",
+                PQC_MANIFEST,
+                "--test",
+                "kat_g17_1",
+                "--",
+                "--include-ignored",
+            ],
+            None,
+        ),
         "deny" => run_deny(repo_root),
         "verify-archive" => verify_archive(repo_root),
         "-h" | "--help" | "help" => {
