@@ -8,17 +8,18 @@ use serde::Serialize;
 use srx_proto::{
     ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST,
     CMD_GATE_RESOLVE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-    CMD_PAIR_REVOKE, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST,
-    CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST,
-    CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DispatchRecord,
-    GateCreateReq, GateListReq, GateRecord, GateResolveReq, GateResolveResp, LiveSessionInfo,
-    MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus, PairCreateReq, PairRevokeReq,
-    PairedDeviceRecord, PendingApprovalRecord, RunCreateReq, RunRecord, SessionKillReq,
-    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq,
-    TaskListReq, TaskRecord, TaskUpdateReq, WorkerDoneReq, WorkerStartReq, WorktreeCardState,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord, WorktreeRemoveReq, WorktreeStatusReq,
-    WorktreeStatusResp,
+    CMD_PAIR_REVOKE, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
+    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE,
+    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
+    CMD_WORKTREE_UPDATE_CARD, DispatchRecord, GateCreateReq, GateListReq, GateRecord,
+    GateResolveReq, GateResolveResp, LiveSessionInfo, MailboxCheckReq, MailboxMessage,
+    MailboxSendReq, OrchTaskStatus, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
+    PendingApprovalRecord, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq,
+    SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq,
+    TaskRecord, TaskUpdateReq, WorkerDoneReq, WorkerStartReq, WorktreeCardState,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
 };
 use std::path::PathBuf;
 
@@ -72,6 +73,16 @@ pub enum WorktreeAction {
         #[arg(long)]
         json: bool,
     },
+    /// Show bounded unified Git diff for one worktree.
+    Diff {
+        id: String,
+        #[arg(long)]
+        cached: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -90,6 +101,23 @@ pub enum RunAction {
     },
     /// List orchestration runs.
     List {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Update lifecycle status for one run (`active`, `stopped`, or `completed`).
+    Update {
+        id: String,
+        status: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Stop an active orchestration run.
+    Stop {
+        id: String,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
@@ -477,6 +505,29 @@ pub fn cmd_worktree(action: WorktreeAction) -> Result<(), String> {
             )?;
             print_or_json(&val, json, &format!("removed worktree {id}"))
         }
+        WorktreeAction::Diff {
+            id,
+            cached,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: WorktreeDiffResp = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_WORKTREE_DIFF,
+                &WorktreeDiffReq { id, cached },
+            )?;
+            emit(
+                &resp,
+                json,
+                if resp.diff_utf8.is_empty() {
+                    "(no diff)"
+                } else {
+                    &resp.diff_utf8
+                },
+            )
+        }
     }
 }
 
@@ -511,7 +562,12 @@ pub fn cmd_run(action: RunAction) -> Result<(), String> {
             let items: Vec<RunRecord> = rpc_call_empty(&dir, SocketPlane::Client, CMD_RUN_LIST)?;
             let human = items
                 .iter()
-                .map(|r| format!("{}  {}  max_depth={}", r.id, r.name, r.max_depth))
+                .map(|r| {
+                    format!(
+                        "{}  {}  [{}]  max_depth={}",
+                        r.id, r.name, r.status, r.max_depth
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
             emit(
@@ -522,6 +578,42 @@ pub fn cmd_run(action: RunAction) -> Result<(), String> {
                 } else {
                     &human
                 },
+            )
+        }
+        RunAction::Update {
+            id,
+            status,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let rec: RunRecord = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_RUN_UPDATE,
+                &RunUpdateReq { run_id: id, status },
+            )?;
+            emit(&rec, json, &format!("run {} [{}]", rec.id, rec.status))
+        }
+        RunAction::Stop {
+            id,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let rec: RunRecord = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_RUN_UPDATE,
+                &RunUpdateReq {
+                    run_id: id,
+                    status: "stopped".to_owned(),
+                },
+            )?;
+            emit(
+                &rec,
+                json,
+                &format!("stopped run {} [{}]", rec.id, rec.status),
             )
         }
     }
