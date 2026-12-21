@@ -876,6 +876,7 @@ pub fn diff_workspace_files(
         }
     }
 
+    let matcher = LinearSecretMatcher::new();
     let mut out = Vec::with_capacity(m.max(n));
     let (mut i, mut j) = (0usize, 0usize);
     let (mut added, mut removed) = (0usize, 0usize);
@@ -885,7 +886,7 @@ pub fn diff_workspace_files(
                 kind: DiffLineKind::Context,
                 old_line: Some(i + 1),
                 new_line: Some(j + 1),
-                text: lines_a[i].clone(),
+                text: matcher.redact(&lines_a[i]).0,
             });
             i += 1;
             j += 1;
@@ -894,7 +895,7 @@ pub fn diff_workspace_files(
                 kind: DiffLineKind::Removed,
                 old_line: Some(i + 1),
                 new_line: None,
-                text: lines_a[i].clone(),
+                text: matcher.redact(&lines_a[i]).0,
             });
             removed += 1;
             i += 1;
@@ -903,7 +904,7 @@ pub fn diff_workspace_files(
                 kind: DiffLineKind::Added,
                 old_line: None,
                 new_line: Some(j + 1),
-                text: lines_b[j].clone(),
+                text: matcher.redact(&lines_b[j]).0,
             });
             added += 1;
             j += 1;
@@ -914,7 +915,7 @@ pub fn diff_workspace_files(
             kind: DiffLineKind::Removed,
             old_line: Some(i + 1),
             new_line: None,
-            text: lines_a[i].clone(),
+            text: matcher.redact(&lines_a[i]).0,
         });
         removed += 1;
         i += 1;
@@ -924,7 +925,7 @@ pub fn diff_workspace_files(
             kind: DiffLineKind::Added,
             old_line: None,
             new_line: Some(j + 1),
-            text: lines_b[j].clone(),
+            text: matcher.redact(&lines_b[j]).0,
         });
         added += 1;
         j += 1;

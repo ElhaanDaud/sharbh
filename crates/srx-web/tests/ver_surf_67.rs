@@ -1789,3 +1789,253 @@ fn ver_surf_67_daemon_bridge_rbac_and_live_unix_ipc() {
         let _ = fs::remove_dir_all(&state_dir);
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn ver_surf_67_hardening_daemon_ipc_symlinks_validation_and_diff_redaction() {
+    use srx_proto::{
+        ApprovalDecideReq, CMD_APPROVAL_LIST, CMD_PING, CMD_RUN_LIST, CMD_WORKTREE_LIST,
+        FrameFlags, KIND_SERVER_HELLO, PendingApprovalRecord, ProtoVersion, RpcEnvelope, RunRecord,
+        RunUpdateReq, SocketPlane, StreamSeqTracker, read_wire_frame, write_wire_frame,
+    };
+    use srx_web::workspace::diff_workspace_files;
+    use srx_web::{decide_daemon_approval, query_daemon_snapshot, update_daemon_run};
+    use std::os::unix::net::UnixListener;
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("sw-dh-{nanos}"));
+    let _ = fs::create_dir_all(dir.join("ws"));
+    let _ = fs::create_dir_all(dir.join("real-state"));
+
+    // 1. Diff output redacts secrets.
+    fs::write(dir.join("ws/a.txt"), "token = ghp_SecretDiffToken12345\n")
+        .unwrap_or_else(|e| panic!("write a.txt: {e}"));
+    fs::write(dir.join("ws/b.txt"), "token = clean\n")
+        .unwrap_or_else(|e| panic!("write b.txt: {e}"));
+    let diff = diff_workspace_files(&dir.join("ws"), "a.txt", "b.txt", EgressTier::AirgapLocal)
+        .unwrap_or_else(|e| panic!("diff failed: {e}"));
+    assert!(
+        diff.lines
+            .iter()
+            .all(|l| !l.text.contains("ghp_SecretDiffToken12345"))
+    );
+
+    // 2. Approval/run validation rejects empty IDs, control chars, and oversized note.
+    let real_state = dir.join("real-state");
+    assert!(matches!(
+        decide_daemon_approval(
+            &real_state,
+            &ApprovalDecideReq {
+                approval_id: "   ".to_owned(),
+                allow: true,
+                actor: "op".to_owned(),
+                note: None,
+            },
+        ),
+        Err(WebError::BadRequest(_))
+    ));
+    assert!(matches!(
+        decide_daemon_approval(
+            &real_state,
+            &ApprovalDecideReq {
+                approval_id: "ap-1".to_owned(),
+                allow: true,
+                actor: "op\nbad".to_owned(),
+                note: None,
+            },
+        ),
+        Err(WebError::BadRequest(_))
+    ));
+    assert!(matches!(
+        decide_daemon_approval(
+            &real_state,
+            &ApprovalDecideReq {
+                approval_id: "ap-1".to_owned(),
+                allow: true,
+                actor: "op".to_owned(),
+                note: Some("x".repeat(513)),
+            },
+        ),
+        Err(WebError::BadRequest(_))
+    ));
+    assert!(matches!(
+        update_daemon_run(
+            &real_state,
+            &RunUpdateReq {
+                run_id: "bad\rrun".to_owned(),
+                status: "stopped".to_owned(),
+            },
+        ),
+        Err(WebError::BadRequest(_))
+    ));
+
+    // 3. Symlinked state_dir and symlinked client.sock fail closed.
+    let link_state = dir.join("link-state");
+    std::os::unix::fs::symlink(&real_state, &link_state)
+        .unwrap_or_else(|e| panic!("symlink state_dir: {e}"));
+    assert!(!query_daemon_snapshot(Some(&link_state)).connected);
+    assert!(matches!(
+        decide_daemon_approval(
+            &link_state,
+            &ApprovalDecideReq {
+                approval_id: "ap-1".to_owned(),
+                allow: true,
+                actor: "op".to_owned(),
+                note: None,
+            },
+        ),
+        Err(WebError::Forbidden(_))
+    ));
+
+    let fake_sock = dir.join("fake.sock");
+    fs::write(&fake_sock, b"").unwrap_or_else(|e| panic!("write fake: {e}"));
+    let sock_link = real_state.join("client.sock");
+    std::os::unix::fs::symlink(&fake_sock, &sock_link)
+        .unwrap_or_else(|e| panic!("symlink sock: {e}"));
+    assert!(!query_daemon_snapshot(Some(&real_state)).connected);
+    assert!(matches!(
+        decide_daemon_approval(
+            &real_state,
+            &ApprovalDecideReq {
+                approval_id: "ap-1".to_owned(),
+                allow: true,
+                actor: "op".to_owned(),
+                note: None,
+            },
+        ),
+        Err(WebError::Forbidden(_))
+    ));
+    let _ = fs::remove_file(&sock_link);
+
+    // 4. Live mock client.sock redacts secrets in snapshot and hides host path.
+    let listener = UnixListener::bind(&sock_link).unwrap_or_else(|e| panic!("bind mock sock: {e}"));
+    let mock = std::thread::spawn(move || {
+        let run = RunRecord {
+            id: "run-s".to_owned(),
+            name: "Key sk-1234567890abcdefghijklmnop".to_owned(),
+            worktree_id: None,
+            max_depth: 1,
+            status: "active".to_owned(),
+            created_ns: 1,
+        };
+        let approval = PendingApprovalRecord {
+            id: "ap-s".to_owned(),
+            session_id: None,
+            title: "Leak ghp_SecretApproval999".to_owned(),
+            scope: "push".to_owned(),
+            status: "pending".to_owned(),
+            created_ns: 1,
+            decided_ns: None,
+        };
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut rx = StreamSeqTracker::new();
+            if read_wire_frame(&mut stream, true, &mut rx).is_ok() {
+                let mut hello_bytes = Vec::with_capacity(36);
+                hello_bytes.extend_from_slice(&[1, 0]);
+                hello_bytes.extend_from_slice(&[7u8; 32]);
+                hello_bytes.extend_from_slice(&[0, 0]);
+                let sh = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: KIND_SERVER_HELLO,
+                    body_bytes: hello_bytes,
+                    ext_bytes: Vec::new(),
+                };
+                let _ = write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Client,
+                    FrameFlags::empty(),
+                    0,
+                    &sh,
+                    true,
+                );
+                if read_wire_frame(&mut stream, true, &mut rx).is_ok() {
+                    let mut tx_seq = 1u64;
+                    while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut rx) {
+                        let body_bytes = match env.kind {
+                            CMD_PING => b"{\"ok\":true}".to_vec(),
+                            CMD_WORKTREE_LIST => b"[]".to_vec(),
+                            CMD_RUN_LIST => {
+                                serde_json::to_vec(&vec![run.clone()]).unwrap_or_default()
+                            }
+                            CMD_APPROVAL_LIST => {
+                                serde_json::to_vec(&vec![approval.clone()]).unwrap_or_default()
+                            }
+                            _ => b"{}".to_vec(),
+                        };
+                        let resp = RpcEnvelope {
+                            proto_version: ProtoVersion::CURRENT,
+                            kind: env.kind,
+                            body_bytes,
+                            ext_bytes: Vec::new(),
+                        };
+                        if write_wire_frame(
+                            &mut stream,
+                            SocketPlane::Client,
+                            FrameFlags::empty(),
+                            tx_seq,
+                            &resp,
+                            false,
+                        )
+                        .is_err()
+                        {
+                            break;
+                        }
+                        tx_seq = tx_seq.saturating_add(1);
+                    }
+                }
+            }
+        }
+    });
+    let snap = query_daemon_snapshot(Some(&real_state));
+    assert!(snap.connected);
+    assert_eq!(snap.status_message, "Connected to srxd (client.sock)");
+    assert!(!snap.runs[0].name.contains("sk-1234567890abcdefghijklmnop"));
+    assert!(!snap.approvals[0].title.contains("ghp_SecretApproval999"));
+    let _ = mock.join();
+
+    // 5. POST /workspace/daemon/approval with invalid allow=maybe fails closed without hitting srxd.
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            state_dir: Some(real_state.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let paired = send_http(addr, "POST", "/pair/local", &[], "");
+    let _ = h.join();
+    let marker = "name=\"session_token\" value=\"";
+    let start = paired
+        .body
+        .find(marker)
+        .map(|i| i + marker.len())
+        .unwrap_or_else(|| panic!("missing session token"));
+    let end = paired.body[start..]
+        .find('"')
+        .map(|i| start + i)
+        .unwrap_or(start);
+    let tok = paired.body[start..end].to_owned();
+    let form = format!(
+        "session_token={}&approval_id=ap-s&allow=maybe",
+        url_encode(&tok)
+    );
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let bad_allow = send_http(
+        addr,
+        "POST",
+        "/workspace/daemon/approval",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &form,
+    );
+    let _ = h.join();
+    assert_eq!(bad_allow.status, 200);
+    assert!(bad_allow.body.contains("alert-bad"));
+    assert!(bad_allow.body.contains("invalid allow value"));
+
+    let _ = fs::remove_dir_all(&dir);
+}

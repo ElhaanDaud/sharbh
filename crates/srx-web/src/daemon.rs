@@ -9,6 +9,44 @@ use srx_proto::{
 };
 use std::path::Path;
 
+/// Maximum records returned per daemon snapshot list (`worktrees`, `runs`, `approvals`).
+pub const MAX_DAEMON_ITEMS: usize = 128;
+const MAX_ID_BYTES: usize = 128;
+const MAX_NOTE_BYTES: usize = 512;
+
+fn validate_identifier(val: &str, label: &str) -> Result<(), WebError> {
+    if val.trim().is_empty() || val.len() > MAX_ID_BYTES || val.chars().any(char::is_control) {
+        return Err(WebError::BadRequest(format!(
+            "Invalid {label}: must be 1..={MAX_ID_BYTES} bytes with no control characters."
+        )));
+    }
+    Ok(())
+}
+
+fn validate_approval_req(req: &ApprovalDecideReq) -> Result<(), WebError> {
+    validate_identifier(&req.approval_id, "approval_id")?;
+    validate_identifier(&req.actor, "actor")?;
+    if let Some(note) = req.note.as_deref()
+        && (note.len() > MAX_NOTE_BYTES || note.chars().any(char::is_control))
+    {
+        return Err(WebError::BadRequest(format!(
+            "Invalid note: must be <= {MAX_NOTE_BYTES} bytes with no control characters."
+        )));
+    }
+    Ok(())
+}
+
+fn validate_run_req(req: &RunUpdateReq) -> Result<(), WebError> {
+    validate_identifier(&req.run_id, "run_id")?;
+    if !matches!(req.status.as_str(), "active" | "stopped" | "completed") {
+        return Err(WebError::BadRequest(format!(
+            "Invalid run status '{}'. Expected active, stopped, or completed.",
+            req.status
+        )));
+    }
+    Ok(())
+}
+
 /// Live control-plane snapshot fetched from `srxd` over `client.sock`.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct DaemonSnapshot {
@@ -21,18 +59,44 @@ pub struct DaemonSnapshot {
 
 #[cfg(unix)]
 mod unix {
-    use super::DaemonSnapshot;
+    use super::{DaemonSnapshot, MAX_DAEMON_ITEMS};
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
+    use srx_policy::{LinearSecretMatcher, SecretMatcher};
     use srx_proto::{
         ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PING, CMD_RUN_LIST,
         CMD_RUN_UPDATE, CMD_WORKTREE_LIST, LocalRpcClient, PendingApprovalRecord, RunRecord,
         RunUpdateReq, SocketPlane, WorktreeRecord,
     };
-    use std::path::Path;
+    use std::os::unix::fs::FileTypeExt;
+    use std::path::{Component, Path};
 
     fn connect(state_dir: &Path) -> Result<LocalRpcClient, WebError> {
+        if state_dir.to_string_lossy().chars().any(char::is_control)
+            || state_dir
+                .components()
+                .any(|c| matches!(c, Component::ParentDir))
+        {
+            return Err(WebError::Forbidden(
+                "Daemon state directory path is invalid.".to_owned(),
+            ));
+        }
+        let dir_meta = std::fs::symlink_metadata(state_dir).map_err(|_| {
+            WebError::Forbidden("Daemon state directory is unavailable.".to_owned())
+        })?;
+        if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+            return Err(WebError::Forbidden(
+                "Daemon state directory must be a non-symlink directory.".to_owned(),
+            ));
+        }
         let sock = state_dir.join("client.sock");
+        if let Ok(sock_meta) = std::fs::symlink_metadata(&sock)
+            && (sock_meta.file_type().is_symlink() || !sock_meta.file_type().is_socket())
+        {
+            return Err(WebError::Forbidden(
+                "Daemon client.sock must be a real Unix socket.".to_owned(),
+            ));
+        }
         LocalRpcClient::connect(&sock, SocketPlane::Client)
             .map_err(|e| WebError::BadRequest(format!("srxd unavailable: {e}")))
     }
@@ -74,14 +138,30 @@ mod unix {
                 ..DaemonSnapshot::default()
             };
         }
-        let worktrees: Vec<WorktreeRecord> =
+        let matcher = LinearSecretMatcher::new();
+        let mut worktrees: Vec<WorktreeRecord> =
             call_json(&mut client, CMD_WORKTREE_LIST, b"{}").unwrap_or_default();
-        let runs: Vec<RunRecord> = call_json(&mut client, CMD_RUN_LIST, b"{}").unwrap_or_default();
-        let approvals: Vec<PendingApprovalRecord> =
+        worktrees.truncate(MAX_DAEMON_ITEMS);
+        for wt in &mut worktrees {
+            wt.slug = matcher.redact(&wt.slug).0;
+            wt.branch = matcher.redact(&wt.branch).0;
+        }
+        let mut runs: Vec<RunRecord> =
+            call_json(&mut client, CMD_RUN_LIST, b"{}").unwrap_or_default();
+        runs.truncate(MAX_DAEMON_ITEMS);
+        for run in &mut runs {
+            run.name = matcher.redact(&run.name).0;
+        }
+        let mut approvals: Vec<PendingApprovalRecord> =
             call_json(&mut client, CMD_APPROVAL_LIST, b"{}").unwrap_or_default();
+        approvals.truncate(MAX_DAEMON_ITEMS);
+        for ap in &mut approvals {
+            ap.title = matcher.redact(&ap.title).0;
+            ap.scope = matcher.redact(&ap.scope).0;
+        }
         DaemonSnapshot {
             connected: true,
-            status_message: format!("Connected to {}", dir.join("client.sock").display()),
+            status_message: "Connected to srxd (client.sock)".to_owned(),
             worktrees,
             runs,
             approvals,
@@ -134,6 +214,7 @@ pub fn decide_daemon_approval(
     state_dir: &Path,
     req: &ApprovalDecideReq,
 ) -> Result<PendingApprovalRecord, WebError> {
+    validate_approval_req(req)?;
     #[cfg(unix)]
     {
         unix::decide_approval(state_dir, req)
@@ -149,6 +230,7 @@ pub fn decide_daemon_approval(
 
 /// Updates an orchestration run lifecycle status (`CMD_RUN_UPDATE`) on `srxd`.
 pub fn update_daemon_run(state_dir: &Path, req: &RunUpdateReq) -> Result<RunRecord, WebError> {
+    validate_run_req(req)?;
     #[cfg(unix)]
     {
         unix::update_run(state_dir, req)

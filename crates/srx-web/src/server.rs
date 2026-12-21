@@ -1034,12 +1034,29 @@ fn dispatch(
                 .map(String::as_str)
                 .unwrap_or("")
                 .to_owned();
-            let allow = form.get("allow").map(String::as_str) == Some("1");
-            let notice_res = match &cfg.state_dir {
-                Some(sd) => {
+            let allow = match form.get("allow").map(String::as_str) {
+                Some("1") => Ok(true),
+                Some("0") => Ok(false),
+                _ => Err(WebError::BadRequest(
+                    "Missing or invalid allow value (expected 1 or 0).".to_owned(),
+                )),
+            };
+            let notice_res = match (allow, &cfg.state_dir) {
+                (Err(e), _) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_approval",
+                        &session.role,
+                        &approval_id,
+                        "DENY",
+                    );
+                    ("alert-bad", e.to_string())
+                }
+                (Ok(allow_val), Some(sd)) => {
                     let req_body = ApprovalDecideReq {
                         approval_id: approval_id.clone(),
-                        allow,
+                        allow: allow_val,
                         actor: "web-operator".to_owned(),
                         note: None,
                     };
@@ -1071,7 +1088,7 @@ fn dispatch(
                         }
                     }
                 }
-                None => (
+                (Ok(_), None) => (
                     "alert-warn",
                     "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
                 ),
