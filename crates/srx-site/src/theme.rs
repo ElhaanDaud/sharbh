@@ -336,10 +336,8 @@ fn emit_chrome_block(
             "  --srx-header-bg: {};\n",
             if is_hc {
                 v.rgb.to_hex()
-            } else if is_light {
-                rgba(v.rgb, "0.88")
             } else {
-                rgba(v.rgb, "0.86")
+                rgba(v.rgb, "0.96")
             }
         ));
     }

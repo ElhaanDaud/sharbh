@@ -382,11 +382,18 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         ":root:not(:has(.theme-radio))",
         ".mode-switch",
         ".tools-stage",
+        ".tools-stage:has(.filter-input[name=\"v\"]:not(#v-all):checked) .az-strip",
+        "rgba(13, 17, 23, 0.96)",
+        "rgba(255, 255, 255, 0.96)",
         ".a11y-baseline-bar",
         ".gallery-img--mono",
     ] {
         assert!(css.contains(needle), "site.css missing '{needle}'");
     }
+    assert!(
+        !css.contains("scroll-behavior: smooth"),
+        "site.css should not use smooth scrolling (breaks long /tools/#letter-* anchor jumps)"
+    );
     for needle in [
         "cvd-safe",
         ":root:has(#fam-shulni:checked)",

@@ -32,7 +32,7 @@
   --srx-panel: #161D29;
   --srx-elevated: #1E293B;
   --srx-overlay: #273449;
-  --srx-header-bg: rgba(13, 17, 23, 0.84);
+  --srx-header-bg: rgba(13, 17, 23, 0.96);
   --srx-border: rgba(148, 163, 184, 0.30);
   --srx-border-strong: rgba(253, 230, 138, 0.42);
   --srx-specular: rgba(248, 250, 252, 0.08);
@@ -101,7 +101,7 @@
   :root:not(:has(.theme-radio)) {
     color-scheme: light;
     --srx-bg: #FFFFFF; --srx-band: #F6F8FA; --srx-panel: #EEF2F6; --srx-elevated: #FFFFFF; --srx-overlay: #E2E8F0;
-    --srx-header-bg: rgba(255, 255, 255, 0.88);
+    --srx-header-bg: rgba(255, 255, 255, 0.96);
     --srx-border: rgba(15, 23, 42, 0.22); --srx-border-strong: rgba(194, 65, 12, 0.42);
     --srx-specular: rgba(255, 255, 255, 0.9); --srx-grid: rgba(15, 23, 42, 0.04); --srx-grid-major: rgba(194, 65, 12, 0.055);
     --srx-aura-1: transparent; --srx-aura-2: transparent;
@@ -126,7 +126,7 @@
 :root:has(#theme-light:checked) {
   color-scheme: light;
   --srx-bg: #FFFFFF; --srx-band: #F6F8FA; --srx-panel: #EEF2F6; --srx-elevated: #FFFFFF; --srx-overlay: #E2E8F0;
-  --srx-header-bg: rgba(255, 255, 255, 0.88);
+  --srx-header-bg: rgba(255, 255, 255, 0.96);
   --srx-border: rgba(15, 23, 42, 0.22); --srx-border-strong: rgba(194, 65, 12, 0.42);
   --srx-specular: rgba(255, 255, 255, 0.9); --srx-grid: rgba(15, 23, 42, 0.04); --srx-grid-major: rgba(194, 65, 12, 0.055);
   --srx-aura-1: transparent; --srx-aura-2: transparent;
@@ -245,7 +245,7 @@ img, svg, video, canvas { max-width: 100%; height: auto; }
 @keyframes stack-layer-3 { from { transform: translateZ(0px); } to { transform: translateZ(116px); } }
 @keyframes stack-layer-4 { from { transform: translateZ(0px); } to { transform: translateZ(174px); } }
 
-html { font-size: 16px; scroll-behavior: smooth; scroll-padding-top: 84px; background: var(--srx-bg); overflow-x: clip; }
+html { font-size: 16px; scroll-padding-top: 84px; background: var(--srx-bg); overflow-x: clip; }
 body {
   margin: 0; min-height: 100vh; background: var(--srx-bg); color: var(--srx-ink);
   font-family: var(--srx-font-sans); line-height: 1.62; position: relative; overflow-x: clip;
@@ -283,7 +283,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   .sparks { display: none !important; }
 }
@@ -580,6 +579,11 @@ a:hover { color: var(--srx-link-hover); text-decoration-thickness: 2px; }
   pointer-events: none;
   animation: orbit-beam 9s linear infinite;
 }
+@media (prefers-color-scheme: light) {
+  :root:has(#theme-auto:checked) .forge-beam::before,
+  :root:not(:has(.theme-radio)) .forge-beam::before { opacity: 0.42; }
+}
+:root:has(#theme-light:checked) .forge-beam::before { opacity: 0.42; }
 
 /* --- Status Pills & Badges --- */
 .status-pill, .badge-pill {
@@ -797,6 +801,12 @@ strong { color: var(--srx-ink); }
   font-size: 0.74rem; font-weight: 680; padding: 0.28rem 0.68rem; border-radius: var(--srx-r-pill);
   border: 1px solid var(--srx-border); background: var(--srx-elevated); color: var(--srx-prose); cursor: pointer;
 }
+@media (max-width: 520px) {
+  .ade-dots { display: none; }
+  .ade-topbar { justify-content: center; }
+  .ade-tabs { justify-content: center; flex-wrap: nowrap; }
+  .ade-tab { font-size: 0.7rem; padding: 0.24rem 0.5rem; white-space: nowrap; }
+}
 #wb-1:checked ~ .ade-topbar label[for="wb-1"],
 #wb-2:checked ~ .ade-topbar label[for="wb-2"],
 #wb-3:checked ~ .ade-topbar label[for="wb-3"] {
@@ -847,7 +857,7 @@ strong { color: var(--srx-ink); }
 
 /* --- True-Scale 38x Memory Shockwave Bars --- */
 .bar-list { display: flex; flex-direction: column; gap: 0.8rem; margin-top: 0.9rem; }
-.bar-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 82px; gap: 0.75rem; align-items: center; font-size: 0.84rem; }
+.bar-row { display: grid; grid-template-columns: 146px minmax(0, 1fr) 118px; gap: 0.75rem; align-items: center; font-size: 0.84rem; }
 @media (max-width: 560px) {
   .bar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 0.35rem 0.75rem; }
   .bar-row .bar-track { grid-column: 1 / -1; order: 3; }
@@ -867,7 +877,7 @@ strong { color: var(--srx-ink); }
 .bar-w-9 { width: 9%; min-width: 14px; }
 .bar-w-24 { width: 24.3%; min-width: 24px; }
 .bar-w-100 { width: 100%; }
-.bar-num { text-align: right; font-family: var(--srx-font-mono); font-variant-numeric: tabular-nums; color: var(--srx-ink); font-weight: 700; }
+.bar-num { text-align: right; font-family: var(--srx-font-mono); font-variant-numeric: tabular-nums; color: var(--srx-ink); font-weight: 700; white-space: nowrap; }
 
 /* --- Zero-Deadzone Pinned 3D Exploded Architecture Stage --- */
 .stack-stage { margin: var(--srx-section-gap) 0; position: relative; min-height: auto; }
@@ -1422,6 +1432,8 @@ h2:hover .h-anchor, h3:hover .h-anchor, h4:hover .h-anchor, .h-anchor:focus-visi
 .tools-match-bar { order: -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0.5rem 0 0.75rem; padding: 0.55rem 0.85rem; border-radius: var(--srx-r-sm); border: 1px solid var(--srx-border); background: var(--srx-panel); font-family: var(--srx-font-mono); font-size: 0.8rem; color: var(--srx-prose); }
 .tools-match-val::after { content: counter(srx-matches, srx-match-label); color: var(--srx-ink); font-weight: 800; }
 .az-strip { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.tools-stage:has(.filter-input[name="v"]:not(#v-all):checked) .az-strip,
+.tools-stage:has(.filter-input[name="t"]:not(#t-all):checked) .az-strip { display: none; }
 .az-link { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 0.3rem; border-radius: var(--srx-r-xs); border: 1px solid var(--srx-border); background: var(--srx-elevated); color: var(--srx-prose); text-decoration: none; font-size: 0.72rem; font-weight: 700; }
 .az-link:hover { border-color: var(--srx-border-strong); color: var(--srx-accent-hi); }
 .track-filter-drawer { margin: 0.35rem 0 0.85rem; border: 1px solid var(--srx-border); border-radius: var(--srx-r-sm); padding: 0.5rem 0.8rem; background: var(--srx-panel); }
