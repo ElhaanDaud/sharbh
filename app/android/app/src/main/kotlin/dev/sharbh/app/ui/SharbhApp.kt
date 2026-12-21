@@ -1,5 +1,8 @@
 package dev.sharbh.app.ui
 
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -22,18 +26,23 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sharbh.app.net.GatewayClient
 import dev.sharbh.app.net.LiveSessionInfo
 import dev.sharbh.app.net.PendingApprovalRecord
+import dev.sharbh.app.net.PlanDetailResp
+import dev.sharbh.app.net.PlanListItem
 import dev.sharbh.app.net.RunRecord
 import dev.sharbh.app.net.WorktreeRecord
 import dev.sharbh.app.theme.SrxPalette
@@ -66,7 +75,7 @@ fun SharbhApp(
                     0 -> BoardScreen(mod, worktrees, runs)
                     1 -> TerminalScreen(mod, sessions)
                     2 -> DiffScreen(mod, worktrees)
-                    3 -> RoadmapScreen(mod)
+                    3 -> RoadmapScreen(mod, client)
                     4 -> ApprovalsScreen(mod, approvals, onApproveBiometric)
                     else -> PairScreen(mod, client, themeId, cvdSafe, { themeId = it }, { cvdSafe = it })
                 }
@@ -196,10 +205,187 @@ private fun DiffScreen(modifier: Modifier, worktrees: List<WorktreeRecord>) {
 }
 
 @Composable
-private fun RoadmapScreen(modifier: Modifier) {
-    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Roadmap DAG", style = MaterialTheme.typography.titleLarge)
-        Text("Bounded Mermaid dependency graph synced from /api/v1/plan/graph.")
+private fun RoadmapScreen(modifier: Modifier, client: GatewayClient) {
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var items by remember { mutableStateOf<List<PlanListItem>>(emptyList()) }
+    var cycleEdges by remember { mutableIntStateOf(0) }
+    var selectedDetail by remember { mutableStateOf<PlanDetailResp?>(null) }
+    var editTitle by remember { mutableStateOf("") }
+    var editPriority by remember { mutableStateOf("p2") }
+    var editBody by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    fun refreshRoadmap() {
+        Thread {
+            val loadedItems = runCatching { client.listPlanItems().items }.getOrNull()
+            val loadedCycles = runCatching { client.planGraph().parseDag().cycleEdges }.getOrNull()
+            mainHandler.post {
+                if (loadedItems != null) items = loadedItems
+                if (loadedCycles != null) cycleEdges = loadedCycles
+            }
+        }.start()
+    }
+
+    LaunchedEffect(client.baseUrl, client.token) {
+        refreshRoadmap()
+    }
+
+    LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("Roadmap Tasks (${items.size})", style = MaterialTheme.typography.titleLarge)
+            if (cycleEdges > 0) {
+                Text(
+                    "Detected $cycleEdges dependency cycle edge(s).",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (errorMessage != null) {
+                Text(
+                    errorMessage.orEmpty(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        items(items, key = { it.key }) { task ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        Thread {
+                            val result = runCatching { client.getPlanItem(task.key) }
+                            mainHandler.post {
+                                result
+                                    .onSuccess { detail ->
+                                        editTitle = detail.item.title
+                                        editPriority = detail.item.priority
+                                        editBody = detail.bodyMarkdown
+                                        errorMessage = null
+                                        selectedDetail = detail
+                                    }
+                                    .onFailure { err ->
+                                        errorMessage = err.message ?: "Failed to load task detail"
+                                    }
+                            }
+                        }.start()
+                    },
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("${task.key} · ${task.title}", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Status: ${task.status} · Priority: ${task.priority}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+    }
+
+    val detail = selectedDetail
+    if (detail != null) {
+        AlertDialog(
+            onDismissRequest = { selectedDetail = null },
+            title = { Text("${detail.item.key} · ${detail.item.status}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (detail.truncated) {
+                        Text(
+                            "Preview truncated to 32 KiB.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Text(
+                        detail.bodyMarkdown.ifEmpty { "No Markdown body." },
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (!client.tvKiosk) {
+                        OutlinedTextField(
+                            value = editTitle,
+                            onValueChange = { editTitle = it },
+                            label = { Text("Title") },
+                            singleLine = true,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("p0", "p1", "p2", "p3").forEach { level ->
+                                OutlinedButton(onClick = { editPriority = level }) {
+                                    Text(if (editPriority == level) "${level.uppercase()}*" else level.uppercase())
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = editBody,
+                            onValueChange = { editBody = it },
+                            label = { Text("Markdown Body") },
+                            minLines = 3,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                if (!client.tvKiosk) {
+                    Button(onClick = {
+                        Thread {
+                            val res = runCatching {
+                                client.updatePlanTask(
+                                    key = detail.item.key,
+                                    title = editTitle,
+                                    priority = editPriority,
+                                    bodyMarkdown = editBody,
+                                    expectedBlake3Hex = detail.item.contentBlake3Hex,
+                                )
+                            }
+                            mainHandler.post {
+                                res
+                                    .onSuccess {
+                                        errorMessage = null
+                                        selectedDetail = null
+                                        refreshRoadmap()
+                                    }
+                                    .onFailure { err ->
+                                        errorMessage = err.message ?: "Failed to update task"
+                                    }
+                            }
+                        }.start()
+                    }) {
+                        Text("Save")
+                    }
+                } else {
+                    TextButton(onClick = { selectedDetail = null }) { Text("Close") }
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!client.tvKiosk) {
+                        OutlinedButton(onClick = {
+                            Thread {
+                                val res = runCatching {
+                                    client.deletePlanTask(
+                                        key = detail.item.key,
+                                        expectedBlake3Hex = detail.item.contentBlake3Hex,
+                                    )
+                                }
+                                mainHandler.post {
+                                    res
+                                        .onSuccess {
+                                            errorMessage = null
+                                            selectedDetail = null
+                                            refreshRoadmap()
+                                        }
+                                        .onFailure { err ->
+                                            errorMessage = err.message ?: "Failed to delete task"
+                                        }
+                                }
+                            }.start()
+                        }) {
+                            Text("Delete")
+                        }
+                        TextButton(onClick = { selectedDetail = null }) { Text("Close") }
+                    }
+                }
+            },
+        )
     }
 }
 

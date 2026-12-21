@@ -388,14 +388,53 @@ public struct PlanListResp: Codable, Equatable, Sendable {
     public let items: [PlanListItem]
 }
 
+/// Response from `GET /api/v1/plan/item`.
+public struct PlanDetailResp: Codable, Equatable, Sendable {
+    public let item: PlanListItem
+    public let bodyMarkdown: String
+    public let truncated: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case item, truncated
+        case bodyMarkdown = "body_markdown"
+    }
+
+    public init(item: PlanListItem, bodyMarkdown: String, truncated: Bool = false) {
+        self.item = item
+        self.bodyMarkdown = bodyMarkdown
+        self.truncated = truncated
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        item = try container.decode(PlanListItem.self, forKey: .item)
+        bodyMarkdown = try container.decode(String.self, forKey: .bodyMarkdown)
+        truncated = try container.decodeIfPresent(Bool.self, forKey: .truncated) ?? false
+    }
+}
+
 /// Response from `POST /api/v1/plan/mutate`.
 public struct PlanMutationResp: Codable, Equatable, Sendable {
     public let item: PlanListItem
     public let readmeSynced: Bool
+    public let deleted: Bool
 
     enum CodingKeys: String, CodingKey {
-        case item
+        case item, deleted
         case readmeSynced = "readme_synced"
+    }
+
+    public init(item: PlanListItem, readmeSynced: Bool, deleted: Bool = false) {
+        self.item = item
+        self.readmeSynced = readmeSynced
+        self.deleted = deleted
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        item = try container.decode(PlanListItem.self, forKey: .item)
+        readmeSynced = try container.decode(Bool.self, forKey: .readmeSynced)
+        deleted = try container.decodeIfPresent(Bool.self, forKey: .deleted) ?? false
     }
 }
 

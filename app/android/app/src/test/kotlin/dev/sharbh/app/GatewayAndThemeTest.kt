@@ -1,13 +1,17 @@
 package dev.sharbh.app
 
 import dev.sharbh.app.net.GatewayClient
+import dev.sharbh.app.net.PlanDetailResp
 import dev.sharbh.app.net.PlanGraphResp
+import dev.sharbh.app.net.PlanMutationResp
 import dev.sharbh.app.theme.SrxThemeId
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GatewayAndThemeTest {
@@ -27,6 +31,61 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) { client.createWorktree("blocked") }
         assertThrows(IllegalStateException::class.java) { client.decideApproval("a1", true) }
         assertThrows(IllegalStateException::class.java) { client.createPlanTask("T-1", "Blocked") }
+        assertThrows(IllegalStateException::class.java) { client.updatePlanTask("T-1", title = "Blocked Edit") }
+        assertThrows(IllegalStateException::class.java) { client.deletePlanTask("T-1") }
+    }
+
+    @Test
+    fun planDetailAndMutationDeletedDecoding() {
+        val detailJson = JSONObject(
+            """
+            {
+              "item": {
+                "key": "t-alpha",
+                "kind": "task",
+                "title": "Alpha task",
+                "status": "todo",
+                "priority": "p1",
+                "depends_on": [],
+                "labels": ["plan"],
+                "content_blake3_hex": "deadbeef"
+              },
+              "body_markdown": "# Alpha\nBody text.",
+              "truncated": true
+            }
+            """.trimIndent(),
+        )
+        val detail = PlanDetailResp.fromJson(detailJson)
+        assertEquals("t-alpha", detail.item.key)
+        assertEquals("# Alpha\nBody text.", detail.bodyMarkdown)
+        assertTrue(detail.truncated)
+
+        val deleted = PlanMutationResp.fromJson(
+            JSONObject(
+                """
+                {
+                  "item": {"key": "t-alpha", "title": "Alpha task"},
+                  "readme_synced": true,
+                  "deleted": true
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(deleted.readmeSynced)
+        assertTrue(deleted.deleted)
+
+        val updated = PlanMutationResp.fromJson(
+            JSONObject(
+                """
+                {
+                  "item": {"key": "t-alpha", "title": "Alpha task"},
+                  "readme_synced": false
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertFalse(updated.readmeSynced)
+        assertFalse(updated.deleted)
     }
 
     @Test

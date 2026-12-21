@@ -50,6 +50,86 @@ final class SrxMobileKitTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
         }
+
+        do {
+            _ = try await client.updatePlanTask(key: "T-1", title: "Blocked Edit")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            _ = try await client.deletePlanTask(key: "T-1")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+    }
+
+    func testPlanDetailAndDeleteResponseDecoding() throws {
+        let decoder = JSONDecoder()
+        let detailJson = Data("""
+        {
+          "item": {
+            "key": "t-alpha",
+            "kind": "task",
+            "title": "Alpha task",
+            "status": "todo",
+            "priority": "p1",
+            "epic": null,
+            "depends_on": [],
+            "labels": ["plan"],
+            "content_blake3_hex": "deadbeef"
+          },
+          "body_markdown": "# Alpha\\nBody text.",
+          "truncated": true
+        }
+        """.utf8)
+        let detail = try decoder.decode(PlanDetailResp.self, from: detailJson)
+        XCTAssertEqual(detail.item.key, "t-alpha")
+        XCTAssertEqual(detail.bodyMarkdown, "# Alpha\nBody text.")
+        XCTAssertTrue(detail.truncated)
+
+        let deletedJson = Data("""
+        {
+          "item": {
+            "key": "t-alpha",
+            "kind": "task",
+            "title": "Alpha task",
+            "status": "todo",
+            "priority": "p1",
+            "epic": null,
+            "depends_on": [],
+            "labels": [],
+            "content_blake3_hex": "deadbeef"
+          },
+          "readme_synced": true,
+          "deleted": true
+        }
+        """.utf8)
+        let deleted = try decoder.decode(PlanMutationResp.self, from: deletedJson)
+        XCTAssertTrue(deleted.readmeSynced)
+        XCTAssertTrue(deleted.deleted)
+
+        let updatedJson = Data("""
+        {
+          "item": {
+            "key": "t-alpha",
+            "kind": "task",
+            "title": "Alpha task",
+            "status": "todo",
+            "priority": "p0",
+            "epic": null,
+            "depends_on": [],
+            "labels": [],
+            "content_blake3_hex": "cafebabe"
+          },
+          "readme_synced": false
+        }
+        """.utf8)
+        let updated = try decoder.decode(PlanMutationResp.self, from: updatedJson)
+        XCTAssertFalse(updated.readmeSynced)
+        XCTAssertFalse(updated.deleted)
     }
 
     func testSseSnapshotParsing() {

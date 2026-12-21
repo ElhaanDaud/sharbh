@@ -204,10 +204,36 @@ public final class GatewayClient: @unchecked Sendable {
         try decoder.decode(PlanListResp.self, from: await getData("/api/v1/plan/items"))
     }
 
+    /// Reads one `plan/tasks/*.md` item and its bounded Markdown body (allowed in TV kiosk mode).
+    public func getPlanItem(key: String) async throws -> PlanDetailResp {
+        try decoder.decode(PlanDetailResp.self, from: await getData("/api/v1/plan/item", query: ["key": key]))
+    }
+
     public func createPlanTask(key: String, title: String, priority: String? = nil, dependsOn: [String] = []) async throws -> PlanMutationResp {
         var body: [String: Any] = ["op": "create_task", "key": key, "title": title]
         if let priority { body["priority"] = priority }
         if !dependsOn.isEmpty { body["depends_on"] = dependsOn }
+        return try decoder.decode(PlanMutationResp.self, from: await postData("/api/v1/plan/mutate", body: body))
+    }
+
+    public func updatePlanTask(
+        key: String,
+        title: String? = nil,
+        priority: String? = nil,
+        bodyMarkdown: String? = nil,
+        expectedBlake3Hex: String? = nil
+    ) async throws -> PlanMutationResp {
+        var body: [String: Any] = ["op": "update_task", "key": key]
+        if let title { body["title"] = title }
+        if let priority { body["priority"] = priority }
+        if let bodyMarkdown { body["body_markdown"] = bodyMarkdown }
+        if let expectedBlake3Hex { body["expected_blake3_hex"] = expectedBlake3Hex }
+        return try decoder.decode(PlanMutationResp.self, from: await postData("/api/v1/plan/mutate", body: body))
+    }
+
+    public func deletePlanTask(key: String, expectedBlake3Hex: String? = nil) async throws -> PlanMutationResp {
+        var body: [String: Any] = ["op": "delete_task", "key": key]
+        if let expectedBlake3Hex { body["expected_blake3_hex"] = expectedBlake3Hex }
         return try decoder.decode(PlanMutationResp.self, from: await postData("/api/v1/plan/mutate", body: body))
     }
 

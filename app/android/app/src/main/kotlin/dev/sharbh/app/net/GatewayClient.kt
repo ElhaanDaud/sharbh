@@ -94,6 +94,8 @@ class GatewayClient(
 
     fun planGraph(): PlanGraphResp = PlanGraphResp.fromJson(JSONObject(getRaw("/api/v1/plan/graph")))
     fun listPlanItems(): PlanListResp = PlanListResp.fromJson(JSONObject(getRaw("/api/v1/plan/items")))
+    fun getPlanItem(key: String): PlanDetailResp =
+        PlanDetailResp.fromJson(JSONObject(getRaw("/api/v1/plan/item", query = mapOf("key" to key))))
 
     fun createPlanTask(
         key: String,
@@ -104,6 +106,27 @@ class GatewayClient(
         val payload = JSONObject().put("op", "create_task").put("key", key).put("title", title)
         if (priority != null) payload.put("priority", priority)
         if (dependsOn.isNotEmpty()) payload.put("depends_on", JSONArray(dependsOn))
+        return PlanMutationResp.fromJson(JSONObject(postRaw("/api/v1/plan/mutate", payload)))
+    }
+
+    fun updatePlanTask(
+        key: String,
+        title: String? = null,
+        priority: String? = null,
+        bodyMarkdown: String? = null,
+        expectedBlake3Hex: String? = null,
+    ): PlanMutationResp {
+        val payload = JSONObject().put("op", "update_task").put("key", key)
+        if (title != null) payload.put("title", title)
+        if (priority != null) payload.put("priority", priority)
+        if (bodyMarkdown != null) payload.put("body_markdown", bodyMarkdown)
+        if (expectedBlake3Hex != null) payload.put("expected_blake3_hex", expectedBlake3Hex)
+        return PlanMutationResp.fromJson(JSONObject(postRaw("/api/v1/plan/mutate", payload)))
+    }
+
+    fun deletePlanTask(key: String, expectedBlake3Hex: String? = null): PlanMutationResp {
+        val payload = JSONObject().put("op", "delete_task").put("key", key)
+        if (expectedBlake3Hex != null) payload.put("expected_blake3_hex", expectedBlake3Hex)
         return PlanMutationResp.fromJson(JSONObject(postRaw("/api/v1/plan/mutate", payload)))
     }
 

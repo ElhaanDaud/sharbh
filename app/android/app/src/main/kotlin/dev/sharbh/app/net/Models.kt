@@ -198,14 +198,30 @@ data class PlanListResp(
     }
 }
 
+data class PlanDetailResp(
+    val item: PlanListItem,
+    val bodyMarkdown: String = "",
+    val truncated: Boolean = false,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PlanDetailResp = PlanDetailResp(
+            item = PlanListItem.fromJson(json.optJSONObject("item") ?: JSONObject()),
+            bodyMarkdown = json.optString("body_markdown", ""),
+            truncated = json.optBoolean("truncated", false),
+        )
+    }
+}
+
 data class PlanMutationResp(
     val item: PlanListItem,
     val readmeSynced: Boolean = false,
+    val deleted: Boolean = false,
 ) {
     companion object {
         fun fromJson(json: JSONObject): PlanMutationResp = PlanMutationResp(
             item = PlanListItem.fromJson(json.optJSONObject("item") ?: JSONObject()),
             readmeSynced = json.optBoolean("readme_synced", false),
+            deleted = json.optBoolean("deleted", false),
         )
     }
 }

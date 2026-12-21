@@ -205,6 +205,11 @@ struct DiffScreen: View {
     }
 }
 
+private struct PlanDetailSheetItem: Identifiable {
+    let detail: PlanDetailResp
+    var id: String { detail.item.key }
+}
+
 struct RoadmapScreen: View {
     @ObservedObject var store: SharbhStore
     let palette: SrxThemeColors
@@ -213,10 +218,23 @@ struct RoadmapScreen: View {
     @State private var cycleEdges = 0
     @State private var newKey = ""
     @State private var newTitle = ""
+    @State private var selectedSheet: PlanDetailSheetItem?
+    @State private var editTitle = ""
+    @State private var editPriority = "p2"
+    @State private var editBody = ""
+    @State private var errorMessage: String?
+
+    private let priorities = ["p0", "p1", "p2", "p3"]
 
     var body: some View {
         NavigationStack {
             List {
+                if let errorMessage {
+                    Section {
+                        Text(errorMessage)
+                            .foregroundStyle(Color(srxHex: palette.errorHex))
+                    }
+                }
                 if cycleEdges > 0 {
                     Section {
                         Text("Detected \(cycleEdges) dependency cycle edge(s).")
@@ -225,12 +243,19 @@ struct RoadmapScreen: View {
                 }
                 Section("Plan Tasks (\(items.count))") {
                     ForEach(items) { item in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("\(item.key) · \(item.title)").font(.headline)
-                            Text("Status: \(item.status) · Priority: \(item.priority)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        Button {
+                            Task { await openDetail(for: item.key) }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(item.key) · \(item.title)").font(.headline)
+                                Text("Status: \(item.status) · Priority: \(item.priority)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
                 if !store.client.tvKiosk {
@@ -251,6 +276,63 @@ struct RoadmapScreen: View {
             }
             .navigationTitle("Roadmap")
             .task { await loadRoadmap() }
+            .sheet(item: $selectedSheet) { sheet in
+                NavigationStack {
+                    Form {
+                        Section("Task") {
+                            Text("\(sheet.detail.item.key) · \(sheet.detail.item.status)")
+                                .font(.headline)
+                            Text("Priority: \(sheet.detail.item.priority)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Section("Markdown Body Preview") {
+                            if sheet.detail.truncated {
+                                Text("Preview truncated to 32 KiB.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(sheet.detail.bodyMarkdown.isEmpty ? "No Markdown body." : sheet.detail.bodyMarkdown)
+                                .font(.system(.caption, design: .monospaced))
+                                .textSelection(.enabled)
+                        }
+                        if !store.client.tvKiosk {
+                            Section("Edit Task") {
+                                TextField("Task title", text: $editTitle)
+                                Picker("Priority", selection: $editPriority) {
+                                    ForEach(priorities, id: \.self) { level in
+                                        Text(level.uppercased()).tag(level)
+                                    }
+                                }
+                                TextEditor(text: $editBody)
+                                    .font(.system(.caption, design: .monospaced))
+                                    .frame(minHeight: 120)
+                                Button("Save Changes") {
+                                    Task {
+                                        await saveEdit(detail: sheet.detail)
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                            Section {
+                                Button("Delete Task", role: .destructive) {
+                                    Task {
+                                        await deleteTask(detail: sheet.detail)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .navigationTitle(sheet.detail.item.key)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Close") {
+                                selectedSheet = nil
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -260,6 +342,50 @@ struct RoadmapScreen: View {
         }
         if let graph = try? await store.client.planGraph() {
             cycleEdges = graph.parseDag().cycleEdges
+        }
+    }
+
+    private func openDetail(for key: String) async {
+        do {
+            let detail = try await store.client.getPlanItem(key: key)
+            editTitle = detail.item.title
+            editPriority = detail.item.priority
+            editBody = detail.bodyMarkdown
+            errorMessage = nil
+            selectedSheet = PlanDetailSheetItem(detail: detail)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func saveEdit(detail: PlanDetailResp) async {
+        do {
+            _ = try await store.client.updatePlanTask(
+                key: detail.item.key,
+                title: editTitle,
+                priority: editPriority,
+                bodyMarkdown: editBody,
+                expectedBlake3Hex: detail.item.contentBlake3Hex
+            )
+            errorMessage = nil
+            selectedSheet = nil
+            await loadRoadmap()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func deleteTask(detail: PlanDetailResp) async {
+        do {
+            _ = try await store.client.deletePlanTask(
+                key: detail.item.key,
+                expectedBlake3Hex: detail.item.contentBlake3Hex
+            )
+            errorMessage = nil
+            selectedSheet = nil
+            await loadRoadmap()
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }
