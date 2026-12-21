@@ -16,6 +16,12 @@ pub const REPORT_BODY_MAX_CHARS: usize = 65_536;
 /// Maximum number of labels attached to a report draft.
 pub const REPORT_MAX_LABELS: usize = 16;
 
+/// Maximum UTF-8 character length of a single report label.
+pub const REPORT_LABEL_MAX_CHARS: usize = 64;
+
+/// Maximum UTF-8 character length of an optional `crate_scope` value.
+pub const REPORT_CRATE_SCOPE_MAX_CHARS: usize = 128;
+
 /// Kind of structured ADE report submitted via `/report` or `srx report`.
 #[derive(
     Debug,
@@ -72,6 +78,27 @@ pub enum ReportBoundsError {
     MissingBugSymptom,
     #[error("feature report cannot include symptom_kind")]
     UnexpectedFeatureSymptom,
+    #[error("report title contains disallowed control characters")]
+    InvalidTitleControlChars,
+    #[error("report label is empty, oversized, or contains control characters")]
+    InvalidLabel,
+    #[error("report crate_scope is empty, oversized, or contains control characters")]
+    InvalidCrateScope,
+}
+
+fn has_disallowed_report_control(s: &str) -> bool {
+    s.chars().any(|c| {
+        c.is_ascii_control()
+            || matches!(
+                c,
+                '\u{0080}'..='\u{009F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{200E}'
+                    | '\u{200F}'
+                    | '\u{061C}'
+            )
+    })
 }
 
 /// Validated draft submitted through `/report` (aliases `/bug`, `/feature`) or `srx report`.
@@ -109,6 +136,9 @@ impl ReportDraft {
         if self.title.contains('\n') || self.title.contains('\r') {
             return Err(ReportBoundsError::MultilineTitle);
         }
+        if has_disallowed_report_control(&self.title) {
+            return Err(ReportBoundsError::InvalidTitleControlChars);
+        }
         let title_len = self.title.chars().count();
         if title_len > REPORT_TITLE_MAX_CHARS {
             return Err(ReportBoundsError::TitleTooLong {
@@ -131,6 +161,21 @@ impl ReportDraft {
                 len: self.labels.len(),
                 cap: REPORT_MAX_LABELS,
             });
+        }
+        for label in &self.labels {
+            if label.trim().is_empty()
+                || label.chars().count() > REPORT_LABEL_MAX_CHARS
+                || has_disallowed_report_control(label)
+            {
+                return Err(ReportBoundsError::InvalidLabel);
+            }
+        }
+        if let Some(scope) = &self.crate_scope
+            && (scope.trim().is_empty()
+                || scope.chars().count() > REPORT_CRATE_SCOPE_MAX_CHARS
+                || has_disallowed_report_control(scope))
+        {
+            return Err(ReportBoundsError::InvalidCrateScope);
         }
         match (self.kind, self.symptom_kind) {
             (ReportKind::Bug, None) => return Err(ReportBoundsError::MissingBugSymptom),

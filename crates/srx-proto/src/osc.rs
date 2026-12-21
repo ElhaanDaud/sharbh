@@ -89,12 +89,13 @@ fn contains_bidi_control(s: &str) -> bool {
     })
 }
 
-fn has_ascii_control(s: &str) -> bool {
-    s.bytes().any(|b| b < 0x20 || b == 0x7f)
+fn has_control_char(s: &str) -> bool {
+    s.chars()
+        .any(|c| c.is_ascii_control() || ('\u{0080}'..='\u{009F}').contains(&c))
 }
 
 fn parse_osc_133(payload: &str) -> Result<OscEvent, ProtoError> {
-    if has_ascii_control(payload) {
+    if has_control_char(payload) || contains_bidi_control(payload) {
         return Err(ProtoError::Codec("control byte in OSC 133 payload".into()));
     }
     let mut parts = payload.split(';');
@@ -123,7 +124,7 @@ fn parse_osc_133(payload: &str) -> Result<OscEvent, ProtoError> {
 }
 
 fn parse_osc_7501(payload: &str) -> Result<OscEvent, ProtoError> {
-    if has_ascii_control(payload) || contains_bidi_control(payload) {
+    if has_control_char(payload) || contains_bidi_control(payload) {
         return Err(ProtoError::Codec(
             "disallowed control char in OSC 7501".into(),
         ));
@@ -151,7 +152,7 @@ fn parse_osc_7501(payload: &str) -> Result<OscEvent, ProtoError> {
 }
 
 fn parse_osc_7577(payload: &str) -> Result<OscEvent, ProtoError> {
-    if has_ascii_control(payload) || contains_bidi_control(payload) {
+    if has_control_char(payload) || contains_bidi_control(payload) {
         return Err(ProtoError::Codec(
             "disallowed control char in OSC 7577".into(),
         ));
@@ -184,7 +185,7 @@ fn parse_osc_8(payload: &str) -> Result<OscEvent, ProtoError> {
     let (params, uri) = payload
         .split_once(';')
         .ok_or_else(|| ProtoError::Codec("OSC 8 missing params separator".into()))?;
-    if has_ascii_control(params) || has_ascii_control(uri) {
+    if has_control_char(params) || has_control_char(uri) {
         return Err(ProtoError::Codec("control byte in OSC 8 payload".into()));
     }
     if contains_bidi_control(params) || contains_bidi_control(uri) {
@@ -215,11 +216,22 @@ fn parse_osc_8(payload: &str) -> Result<OscEvent, ProtoError> {
         });
     }
 
+    if uri.bytes().any(|b| b.is_ascii_whitespace()) {
+        return Err(ProtoError::Codec("whitespace in OSC 8 URI".into()));
+    }
+
     let lower = uri.to_ascii_lowercase();
-    let scheme_ok = lower.starts_with("https://")
-        || lower.starts_with("http://")
-        || lower.starts_with("sharbh://v1/")
-        || (lower.starts_with("file://") && !is_unc_file_uri(&lower));
+    let scheme_ok = if let Some(rest) = lower.strip_prefix("https://") {
+        !rest.is_empty() && !rest.starts_with('/')
+    } else if let Some(rest) = lower.strip_prefix("http://") {
+        !rest.is_empty() && !rest.starts_with('/')
+    } else if let Some(rest) = lower.strip_prefix("sharbh://v1/") {
+        !rest.is_empty()
+    } else if lower.starts_with("file://") {
+        is_safe_local_file_uri(&lower)
+    } else {
+        false
+    };
     if !scheme_ok {
         return Err(ProtoError::Codec("disallowed OSC 8 URI scheme".into()));
     }
@@ -231,10 +243,18 @@ fn parse_osc_8(payload: &str) -> Result<OscEvent, ProtoError> {
     })
 }
 
-fn is_unc_file_uri(lower_uri: &str) -> bool {
-    let rest = match lower_uri.strip_prefix("file://") {
-        Some(r) => r,
-        None => return false,
+fn is_safe_local_file_uri(lower_uri: &str) -> bool {
+    let Some(rest) = lower_uri.strip_prefix("file://") else {
+        return false;
     };
-    rest.starts_with("\\\\") || rest.starts_with("//") || rest.starts_with("%5c%5c")
+    if rest.contains('\\') || rest.contains("%5c") {
+        return false;
+    }
+    if rest.starts_with('/') && !rest.starts_with("//") {
+        return true;
+    }
+    if let Some(after_host) = rest.strip_prefix("localhost/") {
+        return !after_host.starts_with('/');
+    }
+    false
 }

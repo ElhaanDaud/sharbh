@@ -84,10 +84,21 @@ fn set_cloexec(fd: RawFd) -> Result<(), SysIpcError> {
     Ok(())
 }
 
-/// Verifies that `dir` is a real directory (not a symlink) with zero group or world bits.
+/// Verifies that `dir` is a real directory (not a symlink) with zero group, world, or special bits.
 pub fn verify_private_socket_dir(dir: &Path) -> Result<OsSocketProbe, SysIpcError> {
     let display = dir.to_string_lossy().into_owned();
-    let c_path = CString::new(dir.as_os_str().as_bytes())
+    let raw_bytes = dir.as_os_str().as_bytes();
+    if raw_bytes.is_empty() {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "empty socket directory path",
+        )));
+    }
+    let mut trimmed = raw_bytes;
+    while trimmed.len() > 1 && trimmed.ends_with(b"/") {
+        trimmed = &trimmed[..trimmed.len() - 1];
+    }
+    let c_path = CString::new(trimmed)
         .map_err(|e| SysIpcError::Io(io::Error::new(io::ErrorKind::InvalidInput, e)))?;
 
     let mut lstat_buf: libc::stat = {
@@ -142,7 +153,7 @@ pub fn verify_private_socket_dir(dir: &Path) -> Result<OsSocketProbe, SysIpcErro
 
     #[allow(clippy::useless_conversion)]
     let mode = u32::from(stat_buf.st_mode) & 0o7777;
-    if (mode & 0o077) != 0 {
+    if (mode & 0o7077) != 0 {
         return Err(SysIpcError::InsecurePermissions {
             path: display,
             mode,
@@ -195,6 +206,12 @@ pub fn query_unix_peer_cred(stream: &UnixStream) -> Result<OsPeerCred, SysIpcErr
         if rc != 0 {
             return Err(SysIpcError::Io(io::Error::last_os_error()));
         }
+        if len as usize != mem::size_of::<libc::ucred>() || cred.pid <= 0 {
+            return Err(SysIpcError::Io(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid SO_PEERCRED payload",
+            )));
+        }
         Ok(OsPeerCred::Linux {
             pid: cred.pid as u32,
             uid: cred.uid,
@@ -226,6 +243,16 @@ pub fn query_unix_peer_cred(stream: &UnixStream) -> Result<OsPeerCred, SysIpcErr
         if rc != 0 {
             return Err(SysIpcError::Io(io::Error::last_os_error()));
         }
+        if cred_len as usize != mem::size_of::<libc::xucred>()
+            || cred.cr_version != libc::XUCRED_VERSION
+            || cred.cr_ngroups <= 0
+            || (cred.cr_ngroups as usize) > cred.cr_groups.len()
+        {
+            return Err(SysIpcError::Io(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid LOCAL_PEERCRED payload",
+            )));
+        }
 
         let mut pid: libc::pid_t = 0;
         let mut pid_len = mem::size_of::<libc::pid_t>() as libc::socklen_t;
@@ -242,6 +269,12 @@ pub fn query_unix_peer_cred(stream: &UnixStream) -> Result<OsPeerCred, SysIpcErr
         };
         if rc_pid != 0 {
             return Err(SysIpcError::Io(io::Error::last_os_error()));
+        }
+        if pid_len as usize != mem::size_of::<libc::pid_t>() || pid <= 0 {
+            return Err(SysIpcError::Io(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid LOCAL_PEERPID payload",
+            )));
         }
 
         let mut audit_token = [0u32; 8];
@@ -260,12 +293,14 @@ pub fn query_unix_peer_cred(stream: &UnixStream) -> Result<OsPeerCred, SysIpcErr
         if rc_tok != 0 {
             return Err(SysIpcError::Io(io::Error::last_os_error()));
         }
+        if token_len as usize != mem::size_of::<[u32; 8]>() {
+            return Err(SysIpcError::Io(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "invalid LOCAL_PEERTOKEN payload",
+            )));
+        }
 
-        let gid = if cred.cr_ngroups > 0 {
-            cred.cr_groups[0]
-        } else {
-            0
-        };
+        let gid = cred.cr_groups[0];
         Ok(OsPeerCred::MacOs {
             pid: pid as u32,
             uid: cred.cr_uid,
@@ -298,11 +333,15 @@ pub fn send_with_fds(
             limit: MAX_ANCILLARY_FDS,
         });
     }
-    if data.is_empty() && !fds.is_empty() {
+    if data.is_empty() {
         return Err(SysIpcError::Io(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "SCM_RIGHTS requires at least one payload byte",
+            "send_with_fds requires at least one payload byte",
         )));
+    }
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "tvos"))]
+    {
+        let _ = set_nosigpipe(stream.as_raw_fd());
     }
 
     let mut iov = libc::iovec {
@@ -390,6 +429,12 @@ pub fn recv_with_fds(
     stream: &UnixStream,
     buf: &mut [u8],
 ) -> Result<(usize, Vec<OwnedFd>), SysIpcError> {
+    if buf.is_empty() {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "recv_with_fds requires a non-empty buffer",
+        )));
+    }
     const MAX_CONTROL_FDS: usize = 16;
     let max_fd_bytes = MAX_CONTROL_FDS * mem::size_of::<RawFd>();
     #[allow(unsafe_code)]
@@ -438,6 +483,8 @@ pub fn recv_with_fds(
     let cmsg_buf_start = cmsg_buf.as_ptr().cast::<u8>();
     let mut owned_fds = Vec::new();
     let mut overflow = false;
+    let mut malformed_cmsg = false;
+    let mut saw_negative_fd = false;
     #[allow(unsafe_code)]
     // SAFETY: `recvmsg` populated `msg` control headers within `cmsg_buf`.
     let mut cmsg = unsafe { libc::CMSG_FIRSTHDR(&msg) };
@@ -446,10 +493,8 @@ pub fn recv_with_fds(
         // SAFETY: `cmsg` was produced by `CMSG_FIRSTHDR`/`CMSG_NXTHDR` inside `cmsg_buf`.
         let offset = unsafe { cmsg.cast::<u8>().offset_from(cmsg_buf_start) };
         if offset < 0 || offset as usize >= cmsg_space {
-            return Err(SysIpcError::Io(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "control message header out of bounds",
-            )));
+            malformed_cmsg = true;
+            break;
         }
         let remaining = cmsg_space - offset as usize;
 
@@ -483,22 +528,16 @@ pub fn recv_with_fds(
                         );
                     }
                     if raw_fd < 0 {
-                        return Err(SysIpcError::Io(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            "negative fd in SCM_RIGHTS",
-                        )));
+                        saw_negative_fd = true;
+                        continue;
                     }
                     #[allow(unsafe_code)]
                     // SAFETY: The kernel transferred ownership of valid non-negative `raw_fd` via `SCM_RIGHTS`.
                     let fd = unsafe { OwnedFd::from_raw_fd(raw_fd) };
-                    if owned_fds.len() < MAX_ANCILLARY_FDS && !overflow {
-                        #[cfg(not(target_os = "linux"))]
-                        set_cloexec(fd.as_raw_fd())?;
-                        owned_fds.push(fd);
-                    } else {
+                    if owned_fds.len() >= MAX_ANCILLARY_FDS {
                         overflow = true;
-                        drop(fd);
                     }
+                    owned_fds.push(fd);
                 }
             }
         }
@@ -511,11 +550,27 @@ pub fn recv_with_fds(
         };
     }
 
-    if overflow || (msg.msg_flags & libc::MSG_CTRUNC) != 0 {
+    if malformed_cmsg {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "control message header out of bounds",
+        )));
+    }
+    if saw_negative_fd {
+        return Err(SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "negative fd in SCM_RIGHTS",
+        )));
+    }
+    if overflow || (msg.msg_flags & libc::MSG_CTRUNC) != 0 || owned_fds.len() > MAX_ANCILLARY_FDS {
         return Err(SysIpcError::TooManyFds {
-            count: MAX_ANCILLARY_FDS + 1,
+            count: owned_fds.len().max(MAX_ANCILLARY_FDS + 1),
             limit: MAX_ANCILLARY_FDS,
         });
+    }
+    #[cfg(not(target_os = "linux"))]
+    for fd in &owned_fds {
+        set_cloexec(fd.as_raw_fd())?;
     }
 
     Ok((received as usize, owned_fds))
@@ -659,5 +714,124 @@ mod tests {
             Ok(OsSocketProbe::UnixDir { .. })
         ));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn private_socket_dir_rejects_trailing_slash_symlink_and_setgid() {
+        let dir = temp_dir("special");
+        if let Err(e) = fs::create_dir_all(&dir) {
+            panic!("create_dir_all failed: {e}");
+        }
+        if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)) {
+            panic!("set_permissions 0700 failed: {e}");
+        }
+        let link = temp_dir("slashlink");
+        if let Err(e) = std::os::unix::fs::symlink(&dir, &link) {
+            panic!("symlink failed: {e}");
+        }
+        let slash_link = std::path::PathBuf::from(format!("{}/", link.display()));
+        assert!(matches!(
+            verify_private_socket_dir(&slash_link),
+            Err(SysIpcError::SymlinkRejected(_))
+        ));
+        assert!(matches!(
+            verify_private_socket_dir(Path::new("")),
+            Err(SysIpcError::Io(err)) if err.kind() == io::ErrorKind::InvalidInput
+        ));
+
+        if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o2700)) {
+            panic!("set_permissions 2700 failed: {e}");
+        }
+        assert!(matches!(
+            verify_private_socket_dir(&dir),
+            Err(SysIpcError::InsecurePermissions { .. })
+        ));
+
+        let _ = fs::remove_file(&link);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recv_with_fds_rejects_empty_buffer_and_excess_fds() {
+        let (a, b) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("socketpair failed: {e}"),
+        };
+        let mut empty = [];
+        match recv_with_fds(&b, &mut empty) {
+            Err(SysIpcError::Io(err)) => assert_eq!(err.kind(), io::ErrorKind::InvalidInput),
+            other => panic!("expected InvalidInput for empty recv buffer, got {other:?}"),
+        }
+        match send_with_fds(&a, b"", &[]) {
+            Err(SysIpcError::Io(err)) => assert_eq!(err.kind(), io::ErrorKind::InvalidInput),
+            other => panic!("expected InvalidInput for empty send payload, got {other:?}"),
+        }
+
+        // Send 5 FDs using raw sendmsg and verify recv_with_fds rejects them cleanly.
+        let (e1, e2) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("extra socketpair failed: {e}"),
+        };
+        let (e3, e4) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("extra socketpair 2 failed: {e}"),
+        };
+        let (e5, _e6) = match socketpair_cloexec() {
+            Ok(pair) => pair,
+            Err(e) => panic!("extra socketpair 3 failed: {e}"),
+        };
+        let raw_fds: [RawFd; 5] = [
+            e1.as_raw_fd(),
+            e2.as_raw_fd(),
+            e3.as_raw_fd(),
+            e4.as_raw_fd(),
+            e5.as_raw_fd(),
+        ];
+        let payload = *b"x";
+        let mut iov = libc::iovec {
+            iov_base: payload.as_ptr().cast_mut().cast(),
+            iov_len: payload.len(),
+        };
+        let fds_bytes_len = mem::size_of_val(&raw_fds);
+        #[allow(unsafe_code)]
+        // SAFETY: `CMSG_SPACE` is a pure size calculation on a small stack array size.
+        let control_len = unsafe { libc::CMSG_SPACE(fds_bytes_len as u32) } as usize;
+        let mut cmsg_buf = vec![0u64; control_len.div_ceil(mem::size_of::<u64>())];
+        let mut msg: libc::msghdr = {
+            #[allow(unsafe_code)]
+            // SAFETY: `libc::msghdr` is valid when zero-initialized.
+            unsafe {
+                mem::zeroed()
+            }
+        };
+        msg.msg_iov = &mut iov;
+        msg.msg_iovlen = 1;
+        msg.msg_control = cmsg_buf.as_mut_ptr().cast();
+        #[allow(clippy::useless_conversion)]
+        {
+            msg.msg_controllen = control_len as _;
+        }
+        #[allow(unsafe_code)]
+        // SAFETY: `cmsg_buf` is aligned to `u64` and sized by `CMSG_SPACE(fds_bytes_len)`.
+        unsafe {
+            let cmsg = libc::CMSG_FIRSTHDR(&msg);
+            assert!(!cmsg.is_null());
+            (*cmsg).cmsg_level = libc::SOL_SOCKET;
+            (*cmsg).cmsg_type = libc::SCM_RIGHTS;
+            (*cmsg).cmsg_len = libc::CMSG_LEN(fds_bytes_len as u32) as _;
+            ptr::copy_nonoverlapping(
+                raw_fds.as_ptr().cast::<u8>(),
+                libc::CMSG_DATA(cmsg),
+                fds_bytes_len,
+            );
+            let sent = libc::sendmsg(a.as_raw_fd(), &msg, 0);
+            assert_eq!(sent, 1);
+        }
+
+        let mut buf = [0u8; 8];
+        assert!(matches!(
+            recv_with_fds(&b, &mut buf),
+            Err(SysIpcError::TooManyFds { count: 5, limit: 4 })
+        ));
     }
 }

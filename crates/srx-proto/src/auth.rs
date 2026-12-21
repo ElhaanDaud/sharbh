@@ -42,9 +42,21 @@ impl CapabilityToken {
     }
 }
 
+impl core::fmt::Debug for CapabilityToken {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("CapabilityToken([REDACTED])")
+    }
+}
+
 /// Sealed OS-keyring daemon-to-shim reconnect secret.
 #[derive(ZeroizeOnDrop)]
 pub struct ReconnectSecret([u8; 32]);
+
+impl core::fmt::Debug for ReconnectSecret {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("ReconnectSecret([REDACTED])")
+    }
+}
 
 impl ReconnectSecret {
     /// Constructs a reconnect secret from 32 raw bytes.
@@ -71,6 +83,17 @@ impl ReconnectSecret {
         let mut out = [0u8; 32];
         out.copy_from_slice(&digest);
         Ok(out)
+    }
+
+    /// Verifies a presented challenge MAC in constant time.
+    pub fn verify_challenge_mac(
+        &self,
+        client_nonce: &[u8; 32],
+        daemon_nonce: &[u8; 32],
+        presented_mac: &[u8; 32],
+    ) -> Result<bool, ProtoError> {
+        let expected = self.compute_challenge_mac(client_nonce, daemon_nonce)?;
+        Ok(bool::from(expected.ct_eq(presented_mac)))
     }
 }
 
@@ -167,6 +190,9 @@ pub fn decode_handshake_msg<T: DeserializeOwned>(frame: &[u8]) -> Result<T, Prot
             available: frame.len(),
         });
     }
+    if frame.len() > needed {
+        return Err(ProtoError::Codec("trailing handshake frame bytes".into()));
+    }
     let (msg, remainder): (T, &[u8]) = postcard::take_from_bytes(&frame[4..needed])
         .map_err(|e| ProtoError::Codec(format!("{e}")))?;
     if !remainder.is_empty() {
@@ -220,6 +246,36 @@ pub struct ShmRingDesc {
     pub sealed_flags: u32,
 }
 
+/// Hard byte ceiling for one validated shared-memory ring (`256 MiB`).
+pub const MAX_SHM_RING_BYTES: u64 = 256 * 1024 * 1024;
+
+impl ShmRingDesc {
+    /// Validates ring kind, size bounds, and slot geometry before mapping.
+    pub fn validate(&self) -> Result<(), ProtoError> {
+        if self.ring_kind > 2 {
+            return Err(ProtoError::Codec("invalid SHM ring kind".into()));
+        }
+        if self.byte_len == 0 || self.byte_len > MAX_SHM_RING_BYTES {
+            return Err(ProtoError::FrameTooLarge {
+                len: usize::try_from(self.byte_len).unwrap_or(usize::MAX),
+                cap: usize::try_from(MAX_SHM_RING_BYTES).unwrap_or(usize::MAX),
+            });
+        }
+        let slots_total = u64::from(self.slot_count)
+            .checked_mul(u64::from(self.slot_bytes))
+            .ok_or_else(|| ProtoError::Codec("SHM ring slot geometry overflow".into()))?;
+        if slots_total > self.byte_len {
+            return Err(ProtoError::Codec("SHM ring slots exceed byte_len".into()));
+        }
+        if self.ring_kind == 1 && (self.slot_count < 2 || self.slot_bytes == 0) {
+            return Err(ProtoError::Codec(
+                "double-buffered viewport ring requires >= 2 non-empty slots".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Verifier trait separating OS credential lookup from token policy.
 pub trait PeerAuthenticator: Send + Sync {
     /// Authenticates one peer using OS evidence and a presented token digest.
@@ -248,7 +304,7 @@ impl PqcEnvelopeTofuPin {
         }
     }
 
-    /// Reconstructs a persisted pin, rejecting invalid version floors below `1`.
+    /// Reconstructs a persisted pin, rejecting invalid version floors below `1` or invalid `peer_id`.
     pub fn from_persisted(
         peer_id: impl Into<String>,
         min_envelope_version: u16,
@@ -258,8 +314,18 @@ impl PqcEnvelopeTofuPin {
                 reason: "min_envelope_version must be >= 1",
             });
         }
+        let peer_id = peer_id.into();
+        if peer_id.trim().is_empty()
+            || peer_id
+                .chars()
+                .any(|c| c.is_ascii_control() || ('\u{0080}'..='\u{009F}').contains(&c))
+        {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "invalid peer_id",
+            });
+        }
         Ok(Self {
-            peer_id: peer_id.into(),
+            peer_id,
             min_envelope_version,
         })
     }

@@ -48,8 +48,16 @@ pub fn query_windows_pipe_peer(handle: BorrowedHandle<'_>) -> Result<OsPeerCred,
     unsafe {
         GetTokenInformation(token, TokenUser, std::ptr::null_mut(), 0, &mut needed);
     }
-    if (needed as usize) < std::mem::size_of::<TOKEN_USER>() {
-        let err = io::Error::last_os_error();
+    const MAX_TOKEN_USER_BYTES: u32 = 64 * 1024;
+    if (needed as usize) < std::mem::size_of::<TOKEN_USER>() || needed > MAX_TOKEN_USER_BYTES {
+        let err = if needed > MAX_TOKEN_USER_BYTES {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "windows token user buffer exceeds cap",
+            )
+        } else {
+            io::Error::last_os_error()
+        };
         #[allow(unsafe_code)]
         // SAFETY: Closes the token handle opened above.
         unsafe {
@@ -93,10 +101,19 @@ pub fn query_windows_pipe_peer(handle: BorrowedHandle<'_>) -> Result<OsPeerCred,
     #[allow(unsafe_code)]
     // SAFETY: `sid_ptr` passed `IsValidSid` inside `buf`.
     let sid_len = unsafe { GetLengthSid(sid_ptr) } as usize;
-    if sid_len == 0 {
+    let buf_start = buf.as_ptr() as usize;
+    let buf_len_bytes = buf.len() * std::mem::size_of::<usize>();
+    let buf_end = buf_start.checked_add(buf_len_bytes).ok_or_else(|| {
+        SysIpcError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "windows token user buffer bounds overflow",
+        ))
+    })?;
+    let sid_addr = sid_ptr as usize;
+    if sid_len == 0 || sid_addr < buf_start || sid_addr > buf_end || sid_len > buf_end - sid_addr {
         return Err(SysIpcError::Io(io::Error::new(
             io::ErrorKind::InvalidData,
-            "empty windows token user SID",
+            "invalid windows token user SID bounds",
         )));
     }
     let mut user_sid = vec![0u8; sid_len];

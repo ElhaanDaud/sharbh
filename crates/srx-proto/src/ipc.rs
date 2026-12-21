@@ -101,6 +101,13 @@ impl LocalIpcTransport for UnixUdsTransport {
         handles: &[OwnedIpcHandle],
     ) -> Result<(), ProtoError> {
         use std::os::fd::AsFd;
+        let max_cap = crate::MAX_FRAME_BYTES + crate::FRAME_HEADER_LEN;
+        if frame.is_empty() || frame.len() > max_cap {
+            return Err(ProtoError::FrameTooLarge {
+                len: frame.len(),
+                cap: max_cap,
+            });
+        }
         if handles.len() > srx_proto_sys::MAX_ANCILLARY_FDS {
             return Err(ProtoError::TooManyFds {
                 count: handles.len(),
@@ -218,17 +225,37 @@ pub fn read_wire_frame<R: std::io::Read>(
     } else {
         crate::MAX_FRAME_BYTES + crate::FRAME_HEADER_LEN
     };
-    if total_len < crate::FRAME_HEADER_LEN || total_len > cap {
+    if total_len < crate::FRAME_HEADER_LEN {
+        return Err(ProtoError::TruncatedFrame {
+            needed: crate::FRAME_HEADER_LEN,
+            available: total_len,
+        });
+    }
+    if total_len > cap {
         return Err(ProtoError::FrameTooLarge {
             len: total_len,
             cap,
         });
     }
-    let mut buf = vec![0u8; total_len];
+    let mut hdr_buf = [0u8; crate::FRAME_HEADER_LEN];
     reader
-        .read_exact(&mut buf)
+        .read_exact(&mut hdr_buf)
         .map_err(|e| ProtoError::Io(e.to_string()))?;
-    crate::decode_frame(&buf, handshake, seq)
+    let hdr = crate::decode_frame_header(&hdr_buf, handshake)?;
+    let expected_total = crate::FRAME_HEADER_LEN
+        .checked_add(hdr.payload_len as usize)
+        .ok_or(ProtoError::FrameTooLarge {
+            len: total_len,
+            cap,
+        })?;
+    if total_len != expected_total {
+        return Err(ProtoError::Codec("wire frame length mismatch".into()));
+    }
+    let mut payload = vec![0u8; hdr.payload_len as usize];
+    reader
+        .read_exact(&mut payload)
+        .map_err(|e| ProtoError::Io(e.to_string()))?;
+    crate::codec::decode_frame_body(hdr, &payload, seq)
 }
 
 /// Synchronous zero-`tokio` Unix domain socket RPC client for `srx`, `srx-tui`, and tests.
@@ -255,6 +282,13 @@ fn fresh_client_nonce() -> [u8; 32] {
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let mut hasher = blake3::Hasher::new();
+    let mut os_rand = [0u8; 32];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        use std::io::Read;
+        if f.read_exact(&mut os_rand).is_ok() {
+            hasher.update(&os_rand);
+        }
+    }
     for i in 0..4u64 {
         let mut h = RandomState::new().build_hasher();
         h.write_u64(i);
@@ -277,6 +311,19 @@ impl LocalRpcClient {
         socket_path: &std::path::Path,
         plane: crate::SocketPlane,
     ) -> Result<Self, ProtoError> {
+        use std::os::unix::fs::FileTypeExt;
+        let meta = std::fs::symlink_metadata(socket_path)
+            .map_err(|e| ProtoError::Io(format!("stat {}: {e}", socket_path.display())))?;
+        if meta.file_type().is_symlink() {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "socket path must not be a symlink",
+            });
+        }
+        if !meta.file_type().is_socket() {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "socket path is not a unix socket",
+            });
+        }
         let mut stream = std::os::unix::net::UnixStream::connect(socket_path)
             .map_err(|e| ProtoError::Io(format!("connect {}: {e}", socket_path.display())))?;
         let hello = crate::ClientHello {
@@ -311,13 +358,33 @@ impl LocalRpcClient {
                 reason: "server hello plane mismatch",
             });
         }
+        if hdr.flags.contains(crate::FrameFlags::ERROR) {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "server rejected handshake",
+            });
+        }
         if resp_env.kind != KIND_SERVER_HELLO {
             return Err(ProtoError::PeerAuthFailed {
                 reason: "expected ServerHello frame",
             });
         }
-        let server_hello: crate::ServerHello = postcard::from_bytes(&resp_env.body_bytes)
-            .map_err(|e| ProtoError::Codec(e.to_string()))?;
+        let (server_hello, remainder): (crate::ServerHello, &[u8]) =
+            postcard::take_from_bytes(&resp_env.body_bytes)
+                .map_err(|e| ProtoError::Codec(e.to_string()))?;
+        if !remainder.is_empty() {
+            return Err(ProtoError::Codec("trailing bytes in ServerHello".into()));
+        }
+        if server_hello.negotiated != crate::ProtoVersion::CURRENT {
+            return Err(ProtoError::VersionMismatch {
+                peer: server_hello.negotiated,
+                local: crate::ProtoVersion::CURRENT,
+            });
+        }
+        if server_hello.requires_reconnect_mac {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "server requires reconnect mac",
+            });
+        }
         if server_hello.daemon_nonce == [0u8; 32] {
             return Err(ProtoError::PeerAuthFailed {
                 reason: "daemon returned zero nonce",
@@ -363,7 +430,13 @@ impl LocalRpcClient {
             ext_bytes: Vec::new(),
         };
         let seq = self.send_seq;
-        self.send_seq = self.send_seq.saturating_add(1);
+        let next_seq = self
+            .send_seq
+            .checked_add(1)
+            .ok_or(ProtoError::SequenceViolation {
+                expected: self.send_seq,
+                actual: self.send_seq,
+            })?;
         write_wire_frame(
             &mut self.stream,
             self.plane,
@@ -372,6 +445,7 @@ impl LocalRpcClient {
             &env,
             false,
         )?;
+        self.send_seq = next_seq;
         let (hdr, resp) = read_wire_frame(&mut self.stream, false, &mut self.recv_seq)?;
         if hdr.plane != self.plane {
             return Err(ProtoError::PeerAuthFailed {
@@ -439,17 +513,37 @@ impl LocalRpcClient {
         }
         let total_len = u32::from_le_bytes(len_buf) as usize;
         let cap = crate::MAX_FRAME_BYTES + crate::FRAME_HEADER_LEN;
-        if total_len < crate::FRAME_HEADER_LEN || total_len > cap {
+        if total_len < crate::FRAME_HEADER_LEN {
+            return Err(ProtoError::TruncatedFrame {
+                needed: crate::FRAME_HEADER_LEN,
+                available: total_len,
+            });
+        }
+        if total_len > cap {
             return Err(ProtoError::FrameTooLarge {
                 len: total_len,
                 cap,
             });
         }
-        let mut buf = vec![0u8; total_len];
+        let mut hdr_buf = [0u8; crate::FRAME_HEADER_LEN];
         self.stream
-            .read_exact(&mut buf)
+            .read_exact(&mut hdr_buf)
             .map_err(|e| ProtoError::Io(e.to_string()))?;
-        let (hdr, env) = crate::decode_frame(&buf, false, &mut self.recv_seq)?;
+        let hdr = crate::decode_frame_header(&hdr_buf, false)?;
+        let expected_total = crate::FRAME_HEADER_LEN
+            .checked_add(hdr.payload_len as usize)
+            .ok_or(ProtoError::FrameTooLarge {
+                len: total_len,
+                cap,
+            })?;
+        if total_len != expected_total {
+            return Err(ProtoError::Codec("wire frame length mismatch".into()));
+        }
+        let mut payload = vec![0u8; hdr.payload_len as usize];
+        self.stream
+            .read_exact(&mut payload)
+            .map_err(|e| ProtoError::Io(e.to_string()))?;
+        let (hdr, env) = crate::codec::decode_frame_body(hdr, &payload, &mut self.recv_seq)?;
         if hdr.plane != self.plane {
             return Err(ProtoError::PeerAuthFailed {
                 reason: "push frame plane mismatch",

@@ -202,10 +202,12 @@ pub struct VerificationEnvelope {
 }
 
 impl VerificationEnvelope {
-    /// Returns true only for an explicit `Pass` verdict backed by passing status and intact read-only custody.
+    /// Returns true only for an explicit `Pass` verdict backed by passing status, canonical OID,
+    /// and intact read-only custody.
     pub fn is_pass(&self) -> bool {
         matches!(self.verdict, Verdict::Pass)
             && matches!(self.status.to_verdict(), Verdict::Pass)
+            && self.tree_oid.is_canonical()
             && self.read_only_verified
             && self.pre_tree_sha384 == self.post_tree_sha384
     }
@@ -215,22 +217,38 @@ impl VerificationEnvelope {
         if self.change_id != prior.change_id || self.tree_oid != prior.tree_oid {
             return false;
         }
+        if !self.tree_oid.is_canonical() || !prior.tree_oid.is_canonical() {
+            return false;
+        }
+        if self.verdict != self.status.to_verdict() {
+            return false;
+        }
+        if matches!(self.verdict, Verdict::Pass) && !self.is_pass() {
+            return false;
+        }
+        let prior_non_pass = matches!(
+            prior.verdict,
+            Verdict::Fail | Verdict::Unknown { .. } | Verdict::Unsupported
+        ) || matches!(
+            prior.status.to_verdict(),
+            Verdict::Fail | Verdict::Unknown { .. } | Verdict::Unsupported
+        );
         if matches!(prior.bucket, Bucket::Deterministic)
-            && matches!(
-                prior.verdict,
-                Verdict::Fail | Verdict::Unknown { .. } | Verdict::Unsupported
-            )
+            && prior_non_pass
             && matches!(self.bucket, Bucket::NonDeterministic)
         {
             return false;
         }
-        if matches!(prior.verdict, Verdict::Fail)
-            && matches!(self.verdict, Verdict::Pass)
-            && (!self.is_pass() || self.tier < prior.tier)
+        let effective_tier = if matches!(self.bucket, Bucket::NonDeterministic)
+            && self.tier > EvidenceTier::Heuristic
         {
-            return false;
-        }
-        true
+            EvidenceTier::Heuristic
+        } else {
+            self.tier
+        };
+        !(matches!(prior.verdict, Verdict::Fail)
+            && matches!(self.verdict, Verdict::Pass)
+            && effective_tier < prior.tier)
     }
 }
 

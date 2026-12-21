@@ -53,21 +53,32 @@ impl StreamSeqTracker {
         Self { next_expected: 0 }
     }
 
-    /// Validates `actual` against the expected sequence ID and advances on match.
-    pub fn check_and_advance(&mut self, actual: u64) -> Result<(), ProtoError> {
+    /// Returns the next expected sequence ID.
+    pub const fn next_expected(&self) -> u64 {
+        self.next_expected
+    }
+
+    /// Validates `actual` against the expected sequence ID without advancing state.
+    pub fn check(&self, actual: u64) -> Result<(), ProtoError> {
         if actual != self.next_expected {
             return Err(ProtoError::SequenceViolation {
                 expected: self.next_expected,
                 actual,
             });
         }
-        self.next_expected =
-            self.next_expected
-                .checked_add(1)
-                .ok_or(ProtoError::SequenceViolation {
-                    expected: self.next_expected,
-                    actual,
-                })?;
+        if self.next_expected.checked_add(1).is_none() {
+            return Err(ProtoError::SequenceViolation {
+                expected: self.next_expected,
+                actual,
+            });
+        }
+        Ok(())
+    }
+
+    /// Validates `actual` against the expected sequence ID and advances on match.
+    pub fn check_and_advance(&mut self, actual: u64) -> Result<(), ProtoError> {
+        self.check(actual)?;
+        self.next_expected += 1;
         Ok(())
     }
 }
@@ -292,6 +303,36 @@ pub fn decode_frame_header(
     })
 }
 
+/// Validates payload length, CRC32C, sequence ID (non-mutating until decode succeeds),
+/// and decodes the [`RpcEnvelope`].
+pub(crate) fn decode_frame_body(
+    hdr: FrameHeader,
+    payload: &[u8],
+    seq: &mut StreamSeqTracker,
+) -> Result<(FrameHeader, RpcEnvelope), ProtoError> {
+    let expected_len = hdr.payload_len as usize;
+    if payload.len() < expected_len {
+        return Err(ProtoError::TruncatedFrame {
+            needed: expected_len,
+            available: payload.len(),
+        });
+    }
+    if payload.len() != expected_len {
+        return Err(ProtoError::Codec("frame payload length mismatch".into()));
+    }
+    if compute_crc32c(payload) != hdr.payload_crc32c {
+        return Err(ProtoError::PayloadChecksumMismatch);
+    }
+    seq.check(hdr.seq_id)?;
+    let (envelope, remainder): (RpcEnvelope, &[u8]) =
+        postcard::take_from_bytes(payload).map_err(|e| ProtoError::Codec(format!("{e}")))?;
+    if !remainder.is_empty() {
+        return Err(ProtoError::Codec("trailing bytes in rpc envelope".into()));
+    }
+    seq.check_and_advance(hdr.seq_id)?;
+    Ok((hdr, envelope))
+}
+
 /// Validates header, payload checksum, sequence ID, and decodes the [`RpcEnvelope`].
 pub fn decode_frame(
     raw: &[u8],
@@ -315,17 +356,7 @@ pub fn decode_frame(
             available: raw.len(),
         });
     }
-    let payload = &raw[FRAME_HEADER_LEN..total_needed];
-    if compute_crc32c(payload) != hdr.payload_crc32c {
-        return Err(ProtoError::PayloadChecksumMismatch);
-    }
-    seq.check_and_advance(hdr.seq_id)?;
-    let (envelope, remainder): (RpcEnvelope, &[u8]) =
-        postcard::take_from_bytes(payload).map_err(|e| ProtoError::Codec(format!("{e}")))?;
-    if !remainder.is_empty() {
-        return Err(ProtoError::Codec("trailing bytes in rpc envelope".into()));
-    }
-    Ok((hdr, envelope))
+    decode_frame_body(hdr, &raw[FRAME_HEADER_LEN..total_needed], seq)
 }
 
 /// Validates a 28-byte `SocketPlane::Worker` frame header (`handshake == false`).
@@ -358,17 +389,7 @@ pub fn decode_worker_frame(
             available: raw.len(),
         });
     }
-    let payload = &raw[FRAME_HEADER_LEN..total_needed];
-    if compute_crc32c(payload) != hdr.payload_crc32c {
-        return Err(ProtoError::PayloadChecksumMismatch);
-    }
-    seq.check_and_advance(hdr.seq_id)?;
-    let (envelope, remainder): (RpcEnvelope, &[u8]) =
-        postcard::take_from_bytes(payload).map_err(|e| ProtoError::Codec(format!("{e}")))?;
-    if !remainder.is_empty() {
-        return Err(ProtoError::Codec("trailing bytes in rpc envelope".into()));
-    }
-    Ok((hdr, envelope))
+    decode_frame_body(hdr, &raw[FRAME_HEADER_LEN..total_needed], seq)
 }
 
 /// `no_std` extension TLV tag for a 16-byte distributed trace ID.
@@ -432,12 +453,15 @@ impl SwarmTraceExt {
         entries
     }
 
-    /// Parses trace fields from decoded TLV entries and rejects invalid lengths.
+    /// Parses trace fields from decoded TLV entries and rejects invalid lengths or duplicates.
     pub fn from_tlv_entries(entries: &[ExtTlvEntry]) -> Result<Self, ProtoError> {
         let mut out = Self::default();
         for entry in entries {
             match entry.tag {
                 EXT_TAG_TRACE_ID => {
+                    if out.trace_id.is_some() {
+                        return Err(ProtoError::Codec("duplicate trace_id TLV tag".into()));
+                    }
                     let bytes: [u8; 16] =
                         entry.value.as_slice().try_into().map_err(|_| {
                             ProtoError::Codec("trace_id TLV must be 16 bytes".into())
@@ -445,18 +469,27 @@ impl SwarmTraceExt {
                     out.trace_id = Some(bytes);
                 }
                 EXT_TAG_PARENT_SPAN_ID => {
+                    if out.parent_span_id.is_some() {
+                        return Err(ProtoError::Codec("duplicate parent_span_id TLV tag".into()));
+                    }
                     let bytes: [u8; 8] = entry.value.as_slice().try_into().map_err(|_| {
                         ProtoError::Codec("parent_span_id TLV must be 8 bytes".into())
                     })?;
                     out.parent_span_id = Some(bytes);
                 }
                 EXT_TAG_CAMPAIGN_ID => {
+                    if out.campaign_id.is_some() {
+                        return Err(ProtoError::Codec("duplicate campaign_id TLV tag".into()));
+                    }
                     let bytes: [u8; 16] = entry.value.as_slice().try_into().map_err(|_| {
                         ProtoError::Codec("campaign_id TLV must be 16 bytes".into())
                     })?;
                     out.campaign_id = Some(bytes);
                 }
                 EXT_TAG_RUN_ID => {
+                    if out.run_id.is_some() {
+                        return Err(ProtoError::Codec("duplicate run_id TLV tag".into()));
+                    }
                     let bytes: [u8; 16] = entry
                         .value
                         .as_slice()
@@ -500,6 +533,12 @@ pub const MAX_EXT_TLV_ENTRIES: usize = 64;
 
 /// Decodes extension TLV entries. Rejects unknown critical tags, duplicate tags, extra flags, and excessive entries.
 pub fn decode_ext_tlv(raw: &[u8], known_tags: &[u16]) -> Result<Vec<ExtTlvEntry>, ProtoError> {
+    if raw.len() > MAX_FRAME_BYTES {
+        return Err(ProtoError::FrameTooLarge {
+            len: raw.len(),
+            cap: MAX_FRAME_BYTES,
+        });
+    }
     let mut out = Vec::new();
     let mut seen_tags: Vec<u16> = Vec::new();
     let mut cursor = 0usize;
