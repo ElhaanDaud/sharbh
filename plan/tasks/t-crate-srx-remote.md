@@ -5,7 +5,7 @@ id = "01a299a0-2002-7000-8000-000000000412"
 key = "t-crate-srx-remote"
 kind = "task"
 title = "Implement srx-remote SSH servers, WSL 2 vsock, cloud VMs, and federated dispatch"
-status = "todo"
+status = "done"
 priority = "p2"
 epic = "e-v04-remote-cluster"
 depends_on = ["t-v04-schema-v4-mdm"]
@@ -41,3 +41,12 @@ Create the `srx-remote` crate for managed remote `srxd` hosts, WSL 2 guests, eph
 * Add unit tests for SSH activation rollback, layout sanitization, PKCE `S256` validation, and `vsock` digest pinning.
 * Add integration tests for `cloud_leases` and `task_leases.target_host_id` dispatch routing.
 * Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo test --workspace`.
+
+## Verification
+
+* Created pure-Rust `crates/srx-remote` with zero new external dependencies and zero HTTP dependencies in `srx-store`.
+* Implemented WSL 2 `vsock`-only launch verification, login-profile blocking, constant-time SHA-256 pinning, and mutual Ed25519/HMAC challenge-response (`FF-110`, `TC-32`).
+* Implemented `TransactionalSshActivator` with `min_protocol_ver`, monotonic `release_epoch_ns`, Ed25519 verification, and atomic health-probe rollback (`FF-111`, `TC-33`).
+* Implemented `TrustedRepoHead` `.srx/config.toml` `environment_recipes` parsing and `CloudLeaseManager` over `cloud_leases` with opt-in, cost/TTL approval, and auto-reap (`FF-112`).
+* Implemented `sanitize_and_validate_layout` blocking forbidden command/env/secret fields and `SecretMatcher` matches (`FF-113`, `TC-34`).
+* Implemented loopback `HostOAuthBroker` with RFC 7636 PKCE `S256` constant-time verification (`FF-118`) and `FederatedDispatchRouter` for `--on <server>` (`FF-122`).

@@ -1,0 +1,132 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Managed remote `srxd` servers, WSL 2 `vsock` relay verification, ephemeral cloud VM leases,
+//! sanitized remote layout snapshots, loopback `host-oauth` PKCE `S256` broker, and federated
+//! `--on <server>` dispatch (`specs/compute.md` §6, `FF-110..113`, `FF-118`, `FF-122`).
+
+pub mod cloud;
+pub mod dispatch;
+pub mod layout;
+pub mod oauth;
+pub mod ssh;
+pub mod wsl;
+
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+
+pub use cloud::{CloudLeaseManager, CloudVmApproval, EnvironmentRecipe, parse_environment_recipes};
+pub use dispatch::{FederatedDispatchRouter, FederatedHostSpec, FederatedLeaseAssignment};
+pub use layout::{
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_PANES, PaneLayoutNode, PaneSplitDirection, RemoteLayoutSnapshot,
+    sanitize_and_validate_layout,
+};
+pub use oauth::{
+    HostOAuthBroker, HostOAuthBrokerConfig, PkceSessionTicket, compute_pkce_s256_challenge,
+};
+pub use ssh::{
+    ManagedRemoteServer, RemoteServerPlan, TransactionalSshActivator, sign_remote_server_plan,
+};
+pub use wsl::{
+    WslAuthChallenge, WslAuthResponse, WslDistroSpec, WslTransportBinding, sign_wsl_challenge,
+    verify_wsl_challenge, verify_wsl_launch,
+};
+
+/// Typed errors returned by `srx-remote`.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum RemoteError {
+    #[error("invalid remote input: {0}")]
+    InvalidInput(String),
+    #[error("SHA-256 digest mismatch: {0}")]
+    DigestMismatch(String),
+    #[error("Ed25519 or HMAC signature invalid: {0}")]
+    SignatureInvalid(String),
+    #[error(
+        "release_epoch_ns downgrade rejected: active={active_epoch_ns}, candidate={candidate_epoch_ns}"
+    )]
+    DowngradeRejected {
+        active_epoch_ns: i64,
+        candidate_epoch_ns: i64,
+    },
+    #[error("remote host protocol version too old: required {required}, host {host}")]
+    ProtocolTooOld { required: String, host: String },
+    #[error("remote srxd health probe failed; rolled back atomically: {0}")]
+    HealthProbeFailed(String),
+    #[error("WSL 2 relay requires vsock transport: {0}")]
+    VsockRequired(String),
+    #[error("WSL 2 guest shell profile execution is blocked")]
+    ShellProfileBlocked,
+    #[error("UserGlobal cloud provider opt-in is required")]
+    OptInRequired,
+    #[error("operator cost and TTL approval required: {0}")]
+    ApprovalRequired(String),
+    #[error("untrusted config layer rejected for environment_recipes: {0}")]
+    UntrustedConfigLayer(String),
+    #[error("command or secret field rejected in remote layout snapshot: {0}")]
+    SecretRejected(String),
+    #[error("host-oauth broker requires loopback bind address: {0}")]
+    LoopbackRequired(String),
+    #[error("PKCE S256 verifier did not match challenge")]
+    PkceMismatch,
+    #[error("OAuth state nonce replayed")]
+    NonceReplayed,
+    #[error("OAuth state expired")]
+    StateExpired,
+    #[error("airgap policy blocked remote host dispatch: {0}")]
+    AirgapBlocked(String),
+    #[error("federated target host unavailable: {0}")]
+    HostNotFound(String),
+    #[error("storage error: {0}")]
+    Storage(String),
+    #[error("io error: {0}")]
+    Io(String),
+}
+
+pub(crate) fn sha256_bytes(data: &[u8]) -> [u8; 32] {
+    Sha256::digest(data).into()
+}
+
+pub(crate) fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+/// Encodes raw bytes with RFC 4648 base64url alphabet and no padding (`PKCE S256`).
+pub(crate) fn base64url_encode_no_pad(bytes: &[u8]) -> String {
+    const TBL: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b0 = bytes[i];
+        let b1 = if i + 1 < bytes.len() { bytes[i + 1] } else { 0 };
+        let b2 = if i + 2 < bytes.len() { bytes[i + 2] } else { 0 };
+        out.push(TBL[(b0 >> 2) as usize] as char);
+        out.push(TBL[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if i + 1 < bytes.len() {
+            out.push(TBL[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        }
+        if i + 2 < bytes.len() {
+            out.push(TBL[(b2 & 0x3f) as usize] as char);
+        }
+        i += 3;
+    }
+    out
+}
+
+pub(crate) fn validate_short_id(
+    label: &str,
+    value: &str,
+    max_len: usize,
+) -> Result<(), RemoteError> {
+    if value.trim().is_empty() || value.len() > max_len || value.chars().any(char::is_control) {
+        return Err(RemoteError::InvalidInput(format!(
+            "{label} must be 1..={max_len} bytes without control chars"
+        )));
+    }
+    Ok(())
+}

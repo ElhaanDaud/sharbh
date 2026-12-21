@@ -7959,6 +7959,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-remote"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "ed25519-dalek",
+ "hmac 0.12.1",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-kernel",
+ "srx-policy",
+ "srx-proto",
+ "srx-store",
+ "subtle",
+ "thiserror 2.0.21",
+ "toml 0.8.23",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "srx-sandbox"
 version = "0.0.1"
 dependencies = [

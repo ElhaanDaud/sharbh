@@ -1,0 +1,243 @@
+//! Transactional managed remote `srxd` activation and rollback (`FF-111`, `TC-33`,
+//! `specs/compute.md` §6.2).
+
+use crate::{RemoteError, hex_encode, sha256_bytes, validate_short_id};
+use async_trait::async_trait;
+use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use srx_proto::{ProtoVersion, Sha256Digest};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use subtle::ConstantTimeEq;
+
+const REMOTE_SRXD_DOMAIN: &[u8] = b"SRX-REMOTE-SRXD-V1\0";
+
+/// Signed upgrade plan uploaded to a versioned remote staging path (`specs/compute.md` §6.2).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoteServerPlan {
+    pub target_id: String,
+    pub binary_sha256: Sha256Digest,
+    #[serde(with = "srx_proto::codec::fixed_bytes_64")]
+    pub ed25519_sig: [u8; 64],
+    pub min_protocol_ver: ProtoVersion,
+    pub release_epoch_ns: i64,
+    pub health_timeout_ms: u64,
+}
+
+fn plan_signing_bytes(plan: &RemoteServerPlan) -> Vec<u8> {
+    let mut buf = Vec::with_capacity(96 + plan.target_id.len());
+    buf.extend_from_slice(REMOTE_SRXD_DOMAIN);
+    buf.extend_from_slice(&(plan.target_id.len() as u64).to_le_bytes());
+    buf.extend_from_slice(plan.target_id.as_bytes());
+    buf.extend_from_slice(&plan.binary_sha256.0);
+    buf.extend_from_slice(&plan.min_protocol_ver.major.to_le_bytes());
+    buf.extend_from_slice(&plan.min_protocol_ver.minor.to_le_bytes());
+    buf.extend_from_slice(&plan.release_epoch_ns.to_le_bytes());
+    buf.extend_from_slice(&plan.health_timeout_ms.to_le_bytes());
+    buf
+}
+
+/// Signs a [`RemoteServerPlan`] with the release Ed25519 signing key.
+pub fn sign_remote_server_plan(
+    signing_key: &SigningKey,
+    mut plan: RemoteServerPlan,
+) -> RemoteServerPlan {
+    plan.ed25519_sig = signing_key.sign(&plan_signing_bytes(&plan)).to_bytes();
+    plan
+}
+
+/// Normative transactional SSH activation trait (`specs/compute.md` §6.2).
+#[async_trait]
+pub trait ManagedRemoteServer: Send + Sync {
+    async fn stage_and_verify(&self, plan: &RemoteServerPlan) -> Result<String, RemoteError>;
+    async fn activate_with_rollback(
+        &self,
+        plan: &RemoteServerPlan,
+        staged_ref: &str,
+    ) -> Result<(), RemoteError>;
+}
+
+struct ActivatorState {
+    active_ref: String,
+    previous_ref: Option<String>,
+    active_epoch_ns: i64,
+    staged_bytes: BTreeMap<String, Vec<u8>>,
+    staged_refs: BTreeMap<String, i64>,
+    probe_should_pass: bool,
+}
+
+/// In-memory transactional SSH activator verifying digest, signature, protocol floor,
+/// monotonic `release_epoch_ns`, and atomic symlink rollback on health-probe fault.
+pub struct TransactionalSshActivator {
+    verifying_key: [u8; 32],
+    host_protocol_ver: ProtoVersion,
+    state: Mutex<ActivatorState>,
+}
+
+impl TransactionalSshActivator {
+    pub fn new(
+        verifying_key: [u8; 32],
+        host_protocol_ver: ProtoVersion,
+        initial_ref: impl Into<String>,
+        initial_epoch_ns: i64,
+    ) -> Self {
+        Self {
+            verifying_key,
+            host_protocol_ver,
+            state: Mutex::new(ActivatorState {
+                active_ref: initial_ref.into(),
+                previous_ref: None,
+                active_epoch_ns: initial_epoch_ns,
+                staged_bytes: BTreeMap::new(),
+                staged_refs: BTreeMap::new(),
+                probe_should_pass: true,
+            }),
+        }
+    }
+
+    /// Uploads candidate binary bytes to staging for subsequent `stage_and_verify`.
+    pub fn upload_candidate_bytes(
+        &self,
+        target_id: &str,
+        bytes: Vec<u8>,
+    ) -> Result<(), RemoteError> {
+        validate_short_id("target_id", target_id, 128)?;
+        self.state
+            .lock()
+            .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?
+            .staged_bytes
+            .insert(target_id.to_owned(), bytes);
+        Ok(())
+    }
+
+    /// Controls deterministic health-probe outcome for rollback tests (`TC-33`).
+    pub fn set_health_probe_outcome(&self, pass: bool) -> Result<(), RemoteError> {
+        self.state
+            .lock()
+            .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?
+            .probe_should_pass = pass;
+        Ok(())
+    }
+
+    pub fn active_ref(&self) -> Result<String, RemoteError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?
+            .active_ref
+            .clone())
+    }
+
+    pub fn active_epoch_ns(&self) -> Result<i64, RemoteError> {
+        Ok(self
+            .state
+            .lock()
+            .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?
+            .active_epoch_ns)
+    }
+
+    fn verify_plan(
+        &self,
+        plan: &RemoteServerPlan,
+        active_epoch_ns: i64,
+    ) -> Result<(), RemoteError> {
+        validate_short_id("target_id", &plan.target_id, 128)?;
+        if plan.health_timeout_ms == 0 {
+            return Err(RemoteError::InvalidInput(
+                "health_timeout_ms must be >= 1".to_owned(),
+            ));
+        }
+        let req_ver = (plan.min_protocol_ver.major, plan.min_protocol_ver.minor);
+        let host_ver = (self.host_protocol_ver.major, self.host_protocol_ver.minor);
+        if req_ver > host_ver {
+            return Err(RemoteError::ProtocolTooOld {
+                required: format!("{}.{}", req_ver.0, req_ver.1),
+                host: format!("{}.{}", host_ver.0, host_ver.1),
+            });
+        }
+        if plan.release_epoch_ns <= active_epoch_ns {
+            return Err(RemoteError::DowngradeRejected {
+                active_epoch_ns,
+                candidate_epoch_ns: plan.release_epoch_ns,
+            });
+        }
+        let vk = VerifyingKey::from_bytes(&self.verifying_key)
+            .map_err(|_| RemoteError::SignatureInvalid("invalid verifying key".to_owned()))?;
+        let sig = Signature::from_bytes(&plan.ed25519_sig);
+        vk.verify(&plan_signing_bytes(plan), &sig).map_err(|_| {
+            RemoteError::SignatureInvalid("RemoteServerPlan signature invalid".to_owned())
+        })
+    }
+}
+
+#[async_trait]
+impl ManagedRemoteServer for TransactionalSshActivator {
+    async fn stage_and_verify(&self, plan: &RemoteServerPlan) -> Result<String, RemoteError> {
+        let mut st = self
+            .state
+            .lock()
+            .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?;
+        self.verify_plan(plan, st.active_epoch_ns)?;
+        let candidate = st.staged_bytes.get(&plan.target_id).ok_or_else(|| {
+            RemoteError::InvalidInput(format!("no staged binary for '{}'", plan.target_id))
+        })?;
+        let actual_digest = sha256_bytes(candidate);
+        if !bool::from(actual_digest.ct_eq(&plan.binary_sha256.0)) {
+            return Err(RemoteError::DigestMismatch(format!(
+                "staged binary digest mismatch for '{}'",
+                plan.target_id
+            )));
+        }
+        let staged_ref = format!(
+            "staging/{}/{}-{}",
+            plan.target_id,
+            plan.release_epoch_ns,
+            &hex_encode(&actual_digest)[..12]
+        );
+        st.staged_refs
+            .insert(staged_ref.clone(), plan.release_epoch_ns);
+        Ok(staged_ref)
+    }
+
+    async fn activate_with_rollback(
+        &self,
+        plan: &RemoteServerPlan,
+        staged_ref: &str,
+    ) -> Result<(), RemoteError> {
+        let mut st = self
+            .state
+            .lock()
+            .map_err(|_| RemoteError::Storage("activator mutex poisoned".to_owned()))?;
+        self.verify_plan(plan, st.active_epoch_ns)?;
+        let Some(&staged_epoch) = st.staged_refs.get(staged_ref) else {
+            return Err(RemoteError::InvalidInput(format!(
+                "unknown staged_ref '{staged_ref}'"
+            )));
+        };
+        if staged_epoch != plan.release_epoch_ns {
+            return Err(RemoteError::DowngradeRejected {
+                active_epoch_ns: st.active_epoch_ns,
+                candidate_epoch_ns: staged_epoch,
+            });
+        }
+
+        // Atomic symlink switch.
+        let prior_ref = st.active_ref.clone();
+        let prior_epoch = st.active_epoch_ns;
+        st.previous_ref = Some(prior_ref.clone());
+        st.active_ref = staged_ref.to_owned();
+        st.active_epoch_ns = plan.release_epoch_ns;
+
+        // Run health probe; roll back atomically on failure.
+        if !st.probe_should_pass {
+            st.active_ref = prior_ref;
+            st.active_epoch_ns = prior_epoch;
+            return Err(RemoteError::HealthProbeFailed(format!(
+                "probe failed for '{staged_ref}' within {} ms",
+                plan.health_timeout_ms
+            )));
+        }
+        Ok(())
+    }
+}
