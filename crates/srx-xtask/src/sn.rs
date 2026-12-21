@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+const SHULNI_WORKSPACE_MANIFEST: &str = "shulni/Cargo.toml";
 const SN_MANIFEST: &str = "shulni/crates/srx-sn/Cargo.toml";
 const TOOLCHAIN_MANIFEST: &str = ".srx/c11-toolchains.yaml";
 const BENCH_MANIFEST: &str = "shulni/crates/srx-sn/bench/llm/tasks.yaml";
@@ -80,10 +81,12 @@ fn print_usage() {
     println!(
         "Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint|parity-proto|parity-sbc|parity-runtime|bootstrap-stage2>"
     );
-    println!("  check             Run cargo check on excluded shulni/crates/srx-sn");
-    println!("  test              Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
+    println!("  check             Run cargo check on shulni workspace (sn-base, srx-sn)");
     println!(
-        "  deny              Run cargo deny --config deny.toml on shulni/crates/srx-sn (excludes srx-pqc-sys)"
+        "  test              Verify .srx/c11-toolchains.yaml digests and run shulni workspace tests"
+    );
+    println!(
+        "  deny              Run cargo deny --config deny.toml on shulni workspace (excludes srx-pqc-sys)"
     );
     println!(
         "  probe             Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware"
@@ -114,10 +117,30 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         return Err("Missing sn subcommand.".to_owned());
     };
     match sub {
-        "check" => run_cargo(repo_root, &["check", "--manifest-path", SN_MANIFEST]),
+        "check" => {
+            let _ = require_submodule_file(repo_root, SHULNI_WORKSPACE_MANIFEST, "shulni")?;
+            run_cargo(
+                repo_root,
+                &[
+                    "check",
+                    "--manifest-path",
+                    SHULNI_WORKSPACE_MANIFEST,
+                    "--workspace",
+                ],
+            )
+        }
         "test" => {
             verify_toolchain_manifest(repo_root)?;
-            run_cargo(repo_root, &["test", "--manifest-path", SN_MANIFEST])
+            let _ = require_submodule_file(repo_root, SHULNI_WORKSPACE_MANIFEST, "shulni")?;
+            run_cargo(
+                repo_root,
+                &[
+                    "test",
+                    "--manifest-path",
+                    SHULNI_WORKSPACE_MANIFEST,
+                    "--workspace",
+                ],
+            )
         }
         "deny" => run_deny(repo_root),
         "probe" => run_probe(repo_root),
@@ -162,6 +185,7 @@ fn run_deny(repo_root: &Path) -> Result<(), String> {
                 .to_owned(),
         );
     }
+    let _ = require_submodule_file(repo_root, SHULNI_WORKSPACE_MANIFEST, "shulni")?;
     run_cargo(
         repo_root,
         &[
@@ -169,7 +193,7 @@ fn run_deny(repo_root: &Path) -> Result<(), String> {
             "--config",
             "deny.toml",
             "--manifest-path",
-            SN_MANIFEST,
+            SHULNI_WORKSPACE_MANIFEST,
             "check",
             "licenses",
             "bans",
