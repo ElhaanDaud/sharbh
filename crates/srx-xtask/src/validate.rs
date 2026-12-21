@@ -87,8 +87,6 @@ fn check_workspace_hygiene(repo_root: &Path, errors: &mut Vec<String>) {
         "srx-pty-sys",
         "srx-sandbox-sys",
         "srx-mobile",
-        "srx-index-sys",
-        "srx-onnx",
     ];
     let mut crate_dirs = Vec::new();
     for entry in entries.flatten() {

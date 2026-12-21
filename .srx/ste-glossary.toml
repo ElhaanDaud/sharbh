@@ -74,11 +74,8 @@ technical_names = [
   "PII",
   "PackedViewportFrameV1",
   "PairXp",
-<<<<<<< HEAD
   "PaneEpochArena",
-=======
   "PlanOp",
->>>>>>> 76cf01e (feat(flow,docgen): add hyperplan, brainstorm, and map doors with docgen sync)
   "PolicyMode",
   "Pratyangira",
   "Precedence",
