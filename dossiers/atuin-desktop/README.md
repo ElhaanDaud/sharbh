@@ -14,15 +14,15 @@
 
 ## Core Concepts & Technical Mechanisms
 
-Atuin Desktop (`atuinsh/desktop`) turned static operational docs into local-first **executable runbooks** combining Markdown prose with stateful shell, SQL, HTTP, and metrics blocks inside a Tauri desktop shell.
+Atuin Desktop (`atuinsh/desktop`) turned static operational docs into local-first **executable runbooks** combining `Markdown` prose with stateful `shell`, `SQL`, `HTTP`, and `metrics` blocks inside a `Tauri` desktop shell.
 
-* **Block-based runbook model:** Mixes Markdown commentary with runnable shell scripts, SQL queries, HTTP requests, and structured output views inside one document.
-* **Rust + Tauri execution backend:** Delegates block execution, local storage, and OS process management to a Rust Tauri backend paired with a webview frontend.
-* **Local-first SQLite persistence:** Stores runbook definitions, block states, and execution history locally inside SQLite without requiring cloud sign-in for solo use.
-* **Optional Atuin Hub sync:** Syncs team runbooks across devices via Atuin Hub when users opt into shared workspaces.
-* **Inline variable chaining:** Passes captured outputs from earlier shell, SQL, or HTTP blocks into downstream template variables inside the same runbook.
-* **Built-in database query blocks:** Executes SQL queries against configured Postgres, MySQL, or SQLite targets and renders tabular results inline.
-* **HTTP request blocks:** Fires parameterized REST requests inline during incident response or staging smoke checks.
+* **Block-based runbook model:** Mixes `Markdown` commentary with runnable shell scripts, `SQL` queries, `HTTP` requests, and structured output views inside one document.
+* **Rust + Tauri execution backend:** Delegates block execution, local storage, and OS process management to a `Rust` `Tauri` backend paired with a webview frontend.
+* **Local-first SQLite persistence:** Stores runbook definitions, block states, and execution history locally inside `SQLite` without requiring cloud sign-in for solo use.
+* **Optional Atuin Hub sync:** Syncs team runbooks across devices via `Atuin Hub` when users opt into shared workspaces.
+* **Inline variable chaining:** Passes captured outputs from earlier shell, `SQL`, or `HTTP` blocks into downstream template variables inside the same runbook.
+* **Built-in database query blocks:** Executes `SQL` queries against configured `Postgres`, `MySQL`, or `SQLite` targets and renders tabular results inline.
+* **HTTP request blocks:** Fires parameterized `REST` requests inline during incident response or staging smoke checks.
 * **Replacement for rotting wikis:** Aims to prevent runbook drift by keeping documentation and executable commands inside one versionable artifact.
 * **`Apache-2.0` open-beta licensing:** Published source under permissive `Apache-2.0` during open beta before the repository entered archival freeze.
 * **2026 archival freeze:** Upstream archived `atuinsh/desktop` read-only (`v0.2.20`, last pushed `2026-04-29`), ending active maintenance and security fixes.
@@ -104,6 +104,63 @@ flowchart LR
 * **No ADE policy or sandbox gate:** Runs shell and SQL blocks without `Cedar` policy authorization, OS-level `Landlock`/microVM sandboxing, or `TrustRank` taint tracking.
 * **Disconnected from agent Task DAGs:** Focuses on manual human-clicked runbooks rather than replayable agent-verified `VerificationEnvelope` procedures.
 * **Missing tamper-evident audit trails:** Lacks unified `srx-audit.db` recording linking executed runbook steps to `ChangeId` commits and approver identities.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `Apache-2.0` (`v0.2.20`, `2,442` stars), Rust/Tauri backend, local-first SQLite persistence, and stateful Markdown, shell, SQL, and HTTP executable runbook blocks. |
+| **Weaknesses** | Archived read-only in 2026 (`pushed 2026-04-29`), webview UI overhead, zero `Cedar` policy or `Landlock`/microVM sandboxing, and disconnected from agent Task DAGs. |
+| **Opportunities** | Embed native typed executable runbooks directly into Sharbh's pure-Rust `MIT` block/pane engine over `srx-pty`, `srx-sandbox`, and `srx-audit.db`. |
+| **Threats** | Archived Tauri, webview JS, and SQL/HTTP drivers receive `0` ongoing security patches, creating growing CVE exposure over time. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Atuin Desktop` (`v0.2.20`)** | `Apache-2.0` (archived read-only) | Historical local-first executable Markdown runbook desktop app. | Frozen upstream (`0` security fixes after `2026-04-29`). |
+| **`Sharbh` runbook blocks** | `MIT` (`$0` core software) | Native GPU pane runbooks with `Cedar` gates, CoW worktrees, and `srx-audit.db`. | Built into `srx-ui` rather than standalone Tauri desktop app. |
+| **Static Markdown wikis** | `$0` standard Git/docs | Zero runtime overhead and simple version control. | Commands rot quickly without inline execution or verification. |
+
+* **Maintenance TCO:** Archived source is free (`Apache-2.0`), but self-maintaining Tauri, webview, and SQL driver updates creates unbounded fork cost (`Undisclosed`). Idle RSS and cold-start latency remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **SRE / On-Call Operator Persona:** Runs chained shell, Postgres/MySQL/SQLite, and HTTP smoke-test blocks from one versioned runbook.
+* **Platform Team:** Replaces rotting wikis with executable incident guides backed by `srx-audit.db` provenance and `iroh` P2P sync.
+* **Security Engineer:** Retires archived `v0.2.20` binaries and migrates operational steps behind `Cedar` approval gates.
+* **Switching costs:** Low for Markdown prose and raw SQL/shell scripts; moderate when migrating Atuin Hub team sync tokens and Tauri block state schemas.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Atuin Desktop` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Compromised Atuin Hub token syncs unauthorized runbooks into team workspaces. | Use P2P `iroh` and Git-signed versioned runbooks with verified `ChangeId` provenance. |
+| **Tampering** | Chained template variable injects malicious shell/SQL fragments into downstream blocks. | Enforce `TrustRank` taint tracking and typed Task DAG output contracts. |
+| **Repudiation** | Local SQLite execution history lacks tamper-evident approval signatures. | Record every step, approver identity, and `ChangeId` in `srx-audit.db`. |
+| **Information Disclosure** | SQL or HTTP blocks print secrets directly into local runbook output views. | Redact secret bytes through Sharbh's shared matcher and isolate credentials in host proxies. |
+| **Denial of Service** | Unsandboxed shell block runs destructive host commands or loops indefinitely. | Execute blocks inside default-deny `srx-sandbox` with timeouts and `Cedar` policies. |
+| **Elevation of Privilege** | Unpatched webview/Tauri vulnerability compromises host OS through malicious runbook content. | Eliminate Tauri webviews in favor of native pure-Rust `srx-ui` rendering. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Unpatched CVE in archived `v0.2.20` webview** | High | High | Dependency audit alert | Do not deploy archived binaries; migrate to native Sharbh runbook blocks. |
+| **Unsafe shell/SQL block runs unapproved** | High | Medium | `Cedar` deny log | Require fail-closed `Cedar` policy authorization before block execution. |
+| **Template injection across chained blocks** | High | Medium | `TrustRank` check | Pass typed, escaped Task DAG outputs instead of raw string interpolation. |
+| **Lost team sync after Atuin Hub changes** | Medium | Medium | Sync error notice | Store canonical runbooks inside Git-versioned repos with optional `iroh` sync. |
+| **Webview RAM overhead during incidents** | Low | Medium | OS RSS check | Share one native GPU `srx-ui` and `srx-pty` daemon. |
 
 ---
 

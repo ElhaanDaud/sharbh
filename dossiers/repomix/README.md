@@ -111,6 +111,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `MIT` (`v1.19.0`, `30,024` stars), `XML`/`Markdown`/`JSON`/plain exports, `tree-sitter` `--compress` skeletons, `Secretlint` default-on guard, `--remote` packing, and MCP SDK v2 (`2026-07-28`). |
+| **Weaknesses** | Monolithic snapshots invalidate provider KV caches on every turn, Node.js + WASM `tree-sitter` duplicates `srx-index`, static dumps go stale after edits, and `Secretlint` is heuristic-only. |
+| **Opportunities** | Replace whole-repo dumps with incremental `srx-index` AST/SCIP lookups, exact `models.dev` budgets, and zero-secret host proxy isolation. |
+| **Threats** | Passing `--no-security-check` disables secret regex scanning; stale bundles cause hallucinated edits on refactored files. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Repomix` (`v1.19.0`)** | `MIT` (`$0` OSS Node.js CLI) | One-shot repo packs for chat UIs and SDK v2 `stdio` MCP reads. | Re-packs unchanged files and invalidates KV-cache prefixes. |
+| **`Sharbh srx-index`** | `MIT` (`$0` core software) | Live incremental `tree-sitter`, `SCIP`, SQLite FTS5, and `CAS` spans. | Integrated inside `srxd` rather than standalone `npx` CLI. |
+| **`repomix-rs` (community)** | Community Rust port (`Undisclosed` parity in dossier) | Faster CLI traversal mirroring Repomix ergonomics. | Still snapshot-oriented rather than stateful ADE indexing. |
+
+* **Operational TCO:** Software is free (`MIT`); primary hidden cost is repeated token spend from monolithic snapshots breaking prompt KV caches. Exact Node.js heap on 50k-file monorepos remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Ad-Hoc Chat User Persona:** Packs a GitHub repo quickly with `--remote owner/repo --compress --style xml` for one-shot review.
+* **MCP Client Engineer:** Connects Claude Desktop or compatible hosts via SDK v2 `stdio` with progress and cancellation hooks.
+* **Iterative Multi-Turn Team:** Replaces stale whole-repo dumps with live `srx-index` AST skeletons preserving KV caches.
+* **Switching costs:** Low because `.gitignore`, `.repomixignore`, and glob presets map cleanly into `.srx/` scoped index filters.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Repomix` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | `--remote owner/repo` pulls an unexpected or typosquatted GitHub repository. | Apply trust-gated local checkouts before indexing external sources. |
+| **Tampering** | Crafted repo files or `--ignore` overrides hide malicious payloads or break `--compress`. | Run native `srx-index` parsers inside read-only worker limits. |
+| **Repudiation** | Static exported bundles lose exact commit/worktree provenance once edited. | Anchor `CAS` span slices to exact `ChangeId` and file digests. |
+| **Information Disclosure** | `--no-security-check` or missed regexes export hardcoded keys inside packed bundles. | Rely on mandatory zero-secret child environments and host proxy isolation, not regex alone. |
+| **Denial of Service** | Packing 50k-file monorepos spikes Node.js + WASM `tree-sitter` heap. | Use incremental pure-Rust `srx-index` caching inside bounded memory limits. |
+| **Elevation of Privilege** | Prompt injection hidden inside packed remote files steers downstream MCP clients. | Tag external `--remote` inputs with untrusted `TrustRank` metadata. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Prompt KV-cache bust on every edit turn** | Medium | High | High input-token billing spike | Serve changed `CAS` skeletons from incremental `srx-index`. |
+| **Hardcoded secret leaks despite `Secretlint`** | High | Medium | Egress scan / audit | Keep credentials strictly out of worker trees via host proxy isolation. |
+| **Stale bundle misleads coding agent** | Medium | High | Patch apply failure | Query live `tree-sitter`/`SCIP` state inside `srx-index` instead of static exports. |
+| **Node.js OOM on large monorepo** | Medium | Medium | Process exit / heap cap | Replace JS + WASM traversal with native pure-Rust `srx-index`. |
+| **Accidental `--no-security-check` override** | High | Low | CLI flag policy check | Block opt-out security bypasses inside default Sharbh policy. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

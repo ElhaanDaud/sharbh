@@ -39,6 +39,10 @@
 * **Diff commenting back to agents:** Unified and side-by-side diff views let developers attach line comments and send feedback directly back to the active agent.
 * **Embedded Chromium Design Mode:** Bundles a browser pane with Design Mode for inspecting and guiding frontend UI changes.
 * **SSH and cloud offload:** Dispatches agent sessions locally, over SSH, or to Agentastic Cloud for continuous execution when the laptop sleeps.
+* **Built-in agent catalog:** Ships preconfigured definitions for `30+` external CLI agents across `terminal` and `chat` modes.
+* **Container runtime options:** Selects among `Git` worktrees, macOS `Apple containers`, and `Docker` containers per task.
+* **Companion mobile steering:** Monitors active tasks from `iOS` (`TestFlight`) and `Android` companion layouts across tablet viewports.
+* **Cross-OS Sharbh upgrade:** Replaces `SwiftUI`/`AppKit` and embedded `Chromium` with 3-OS pure-Rust `srx-ui`, `srx-pty`, `srx-sandbox`, and `srx-relay` (`MIT`).
 
 ```mermaid
 flowchart LR
@@ -98,6 +102,63 @@ flowchart LR
 * **Single-OS lock-in:** `SwiftUI` and `AppKit` prevent sharing the desktop core across Linux and Windows.
 * **Wrapper-heavy runtime:** Orchestrates `30+` external agents rather than shipping one audited pure-Rust agent kernel.
 * **Proprietary core:** Closed-source orchestration and cloud tiers block `MIT` reuse or air-gapped self-hosting.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Native macOS `SwiftUI`/`AppKit` + `Ghostty` + `CodeEdit`, "one task = one worktree = one terminal" UX, Apple/Docker containers, `30+` CLI agents, line-comment diffs, and iOS/Android companions. |
+| **Weaknesses** | Proprietary closed-source core, macOS `14.0+` single-OS lock-in, embedded `Chromium` Design Mode RAM cost, and wrapper-heavy orchestration instead of one audited kernel. |
+| **Opportunities** | Deliver the same crisp isolation UX and line-comment diff loop cross-platform on macOS, Linux, and Windows via pure-Rust `srx-ui`, `srx-pty`, and Tier-1 microVMs (`ADR-0008`). |
+| **Threats** | Closed `Agentastic Cloud` creates vendor lock-in for 24/7 tasks; plain host worktrees lack OS confinement when wrapping `30+` external CLIs. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Agentastic`** | Proprietary (`Hobby` `$0` BYO; `A+`, `Pro`, `Teams`, Cloud `Undisclosed` exact prices in dossier) | macOS-only native orchestrator with `Ghostty`, `CodeEdit`, and `Chromium` Design Mode. | Excludes Linux/Windows teams; closed-source cloud tier. |
+| **`Sharbh srx-ui` + `srx-relay`** | `MIT` (`$0` core software) | 3-OS native GPU desktop (`ADR-0001`, `ADR-0005`), Tier-1 microVMs (`ADR-0008`), and self-hosted 24/7 relay. | Replaces `30+` CLI wrappers with one pure-Rust `srx-agent`. |
+| **`Conductor` / `Superset`** | Separate orchestrator ecosystems (`Undisclosed` parity in dossier) | Alternative desktop worktree orchestrators. | Lack unified 3-OS pure-Rust `MIT` ADE core + `srx-oracle`. |
+
+* **Pricing and resource TCO:** `Hobby` desktop tier is free with BYO keys/subscriptions; paid `A+`, `Pro`, `Teams`, and `Agentastic Cloud` prices remain `Undisclosed` in the dossier. Exact `SwiftUI` + `Chromium` idle RSS remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **macOS Parallel Agent Operator Persona:** Runs multiple BYO CLI subscriptions in isolated worktrees or Apple containers with `Cmd+P` navigation and line-comment diffs.
+* **Frontend Design Reviewer:** Inspects UI updates in embedded Chromium Design Mode and sends visual feedback to the owning agent.
+* **Cross-OS Engineering Team:** Migrates off macOS-only `SwiftUI` and proprietary cloud tiers to 3-OS `MIT` Sharbh with self-hosted `srx-relay`.
+* **Switching costs:** Low for BYO API keys, SSH hosts, and Git worktrees; moderate for moving 24/7 background tasks off `Agentastic Cloud` to `srxd` + `srx-relay`.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Agentastic` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Remote companion or SSH connection attaches to an unverified session host. | Enforce E2E encrypted pairing and peer auth on self-hosted `srx-relay`. |
+| **Tampering** | Plain host worktree mode lets wrapped external CLIs mutate sibling configs. | Default to Tier-1 hardware microVMs (`ADR-0008`) inside `srx-sandbox`. |
+| **Repudiation** | Closed orchestration across `30+` external CLIs fragments audit trails. | Run one audited pure-Rust `srx-agent` recording immutable `ChangeId` logs. |
+| **Information Disclosure** | `Agentastic Cloud` executes private repositories on proprietary remote hosts. | Keep 24/7 execution on user-owned machines via self-hosted `srxd` + `srx-relay`. |
+| **Denial of Service** | Embedded `Chromium` Design Mode spikes RAM alongside parallel containers. | Avoid embedded Chromium inside core editor chrome; share native GPU `srx-ui`. |
+| **Elevation of Privilege** | Vulnerable external CLI runs unconfined when Apple/Docker containers are off. | Enforce fail-closed `srx-sandbox` isolation across macOS, Linux, and Windows. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Linux / Windows engineers blocked by macOS lock-in** | High | High | Team onboarding check | Ship unified 3-OS pure-Rust `srx-ui` (`ADR-0001`, `ADR-0005`). |
+| **RAM spike when `Chromium` Design Mode opens** | Medium | High | OS memory pressure alert | Use native lightweight preview rendering outside core editor chrome. |
+| **Unconfined CLI escapes plain host worktree** | High | Medium | Sandbox audit failure | Default every agent task to Tier-1 microVM isolation (`ADR-0008`). |
+| **Cloud outage halts 24/7 background tasks** | Medium | Low | Remote health-check timeout | Self-host overnight runs via `srxd` + `srx-relay`. |
+| **Behavior drift across `30+` wrapped CLI versions** | Medium | Medium | Task schema mismatch | Standardize on one first-party `MIT` `srx-agent` kernel. |
 
 ---
 

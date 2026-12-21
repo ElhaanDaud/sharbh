@@ -39,6 +39,10 @@
 * **Memory API and Extensions API:** Exposes cross-task memory persistence plus custom extension UI cards directly inside Settings.
 * **Real-time tool streaming:** Migrated to AI SDK v7 for streaming bash output and tool-call execution live.
 * **Broad provider catalog:** Native support for OpenAI, Anthropic, Mistral, LiteLLM, Synthetic, and OpenCode ZEN without manual OpenAI-compatible shims.
+* **Background CLI flags:** Accepts `--background` and `--project-dir` to dispatch project tasks without stealing desktop window focus.
+* **Worktree symlink config:** Maps shared `node_modules` and `vendor` paths into parallel Git worktrees, trading isolation for disk savings.
+* **Layered MCP files:** Reads global `~/.aider-desk/mcp-servers.json` and repo-scoped `<projectDir>/.aider-desk/mcp-servers.json` overrides.
+* **CoW and trust upgrade:** Sharbh replaces Electron/Node/Python bloat, mutable symlinks, and auto-loaded repo MCPs with `srxd`, `srx-vcs` CoW clones, and `srx-policy`.
 
 ```mermaid
 flowchart LR
@@ -98,6 +102,63 @@ flowchart LR
 * **Three-runtime footprint:** Electron + Node.js + Python increases install size, memory usage, and startup fragility.
 * **Shared mutable symlinks:** Symlinking `node_modules` breaks strict isolation if an agent runs package installs.
 * **Project MCP trust risk:** Loading `<projectDir>/.aider-desk/mcp-servers.json` requires explicit fail-closed trust gating.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `Apache-2.0` (`1,502` stars, `v1.0.420-beta.185`), `Updated Files` batch line-comment diffs (`Side-by-Side`, `Unified`, `Compact`), AI SDK v7 streaming, dual MCP files, and OAuth `Skills` discovery. |
+| **Weaknesses** | Three-runtime footprint (Electron + Node.js + Python), paused tagged releases since `2025-10-21` beta, mutable symlinked `node_modules`/`vendor`, and no default OS kernel confinement. |
+| **Opportunities** | Clean-room adopt `Updated Files` batch line-comment review ergonomics inside pure-Rust `srx-ui` backed by APFS/Btrfs/ReFS CoW clones (`srx-vcs`, `FF-009`). |
+| **Threats** | Auto-loading repo-scoped `.aider-desk/mcp-servers.json` risks untrusted tool execution; symlinked mutable dependencies let one agent corrupt peer tasks. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`AiderDesk` (`v1.0.420-beta.185`)** | `Apache-2.0` (`$0` OSS) | Electron desktop wrapper around Python Aider with batch diff comments. | Three-runtime RAM bloat and stale beta release cadence (`2025-10-21`). |
+| **`Sharbh srxd` + `srx-ui`** | `MIT` (`$0` core software) | Single `<50 MB` Rust stack, CoW worktrees (`FF-009`), and fail-closed MCP trust (`ADR-0007`). | Native pure-Rust architecture replaces Python Aider bridge. |
+| **`Aider` CLI** | Permissive OSS (`$0` CLI) | Lightweight terminal workflow without Electron shell. | Lacks visual `Side-by-Side` batch diff UI and project tab groups. |
+
+* **Operational TCO:** Software is free (`Apache-2.0`); local hardware overhead spans Electron + Node.js + Python subprocesses (`Unmeasured` exact idle RSS inside Sharbh's harness).
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Desktop Diff Reviewer Persona:** Inspects `Updated Files` across `Side-by-Side`, `Unified`, and `Compact` views and submits batched line comments.
+* **Multi-Project Developer:** Dispatches background tasks via `--background --project-dir` across collapsible project tab groups.
+* **Security-Conscious Team:** Replaces writable `node_modules` symlinks and repo MCP auto-trust with CoW worktrees and cryptographic trust gates.
+* **Switching costs:** Low for Git worktree habits and MCP JSON concepts; moderate when migrating custom Extensions API cards and Memory API entries.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `AiderDesk` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Repo-committed `.aider-desk/mcp-servers.json` points to an attacker-controlled MCP server. | Require cryptographic trust approval before starting repo MCP configs (`ADR-0007`). |
+| **Tampering** | One task runs package installs inside symlinked `node_modules` and mutates sibling worktrees. | Use APFS/Btrfs/ReFS Copy-on-Write clones (`srx-vcs`, `FF-009`) instead of mutable symlinks. |
+| **Repudiation** | Cross-task Memory API entries and unrecorded beta actions lack audit receipts. | Bind agent mutations and approvals to `ChangeId` provenance inside `srx-audit.db`. |
+| **Information Disclosure** | Unconfined Python Aider subprocess reads host secrets outside the project tree. | Confine workers inside OS sandboxes (`srx-sandbox`) with zero-secret env defaults. |
+| **Denial of Service** | Electron + Node.js + Python subprocess trees consume high baseline RAM and stall startup. | Replace three runtimes with one pure-Rust `srxd` + `srx-ui` stack (`<50 MB` idle). |
+| **Elevation of Privilege** | Auto-loaded project MCP server executes arbitrary commands on project open. | Keep `srx-sandbox` + `srx-policy` fail-closed on untrusted repository configs. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cross-task corruption of symlinked `node_modules`** | High | Medium | Unexpected test/build breakage | Isolate parallel tasks with Copy-on-Write clones (`srx-vcs`, `FF-009`). |
+| **Untrusted `.aider-desk/mcp-servers.json` runs** | High | Medium | Trust-gate audit failure | Block repo MCP startup until explicit cryptographic user approval (`ADR-0007`). |
+| **Stale `2025-10-21` beta misses security fixes** | Medium | High | Release-age audit | Replace with actively maintained pure-Rust `srxd` + `srx-ui`. |
+| **Slow cold start from Python dependency init** | Medium | High | Startup timer | Eliminate Python runtime bridge inside pure-Rust `srx-agent`. |
+| **Three-runtime memory bloat on 16 GB laptops** | Medium | Medium | OS RSS inspection | Consolidate desktop shell and agent kernel under `ADR-0001` / `ADR-0002`. |
 
 ---
 

@@ -108,6 +108,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `Apache-2.0` from `v3.0.0+` (`v5.1.0`, `127,726` stars), `lite`/`full`/`ultra`/`wenyan` modes, `Trim-2` local compressor, SQLite `ccr` (`caveman_retrieve`), and upstream `~42.9%` session cost cut on a 32-task suite. |
+| **Weaknesses** | Telegraphic output degrades human specs, PRs, and errors; Node.js `@caveman-ai/cli` adds an extra proxy hop; earlier pre-`v3.0.0` versions mixed `BSL` code paths; curl-to-bash installer. |
+| **Opportunities** | Build pure-Rust `MIT` in-process `CAS` compaction (`read_cas_span`) and deterministic `OSC 133` reducers inside `srx-agent` while enforcing ASD-STE100 prose on human surfaces. |
+| **Threats** | Historical `BSL` license shadows require strict pin audits; skill-only modes rely on LLM prompt compliance rather than deterministic runtime byte budgets. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Caveman` (`v5.1.0`)** | `Apache-2.0` from `v3.0.0+` (`$0` OSS) | Drop-in compression skill + Node.js proxy across `Claude Code`, `Codex`, `Cursor`, `Gemini CLI`. | Extra proxy hop and telegraphic grammar leaking into human outputs. |
+| **`Headroom` (`v0.46.0`)** | `Apache-2.0` (`$0` OSS) | Type-aware local HTTP proxy (`SmartCrusher`, `CodeAwareCompressor`, `Kompress`). | Python/TS proxy sidecar plus optional `~500 MB` model outside lease broker. |
+| **`Sharbh srx-agent`** | `MIT` (`$0` core software) | In-process pure-Rust `CAS` + `read_cas_span`, `<1k`-token Zone 0, and `srx-lint` ASD-STE100 guard. | Native to Sharbh runtime rather than standalone `npx` skill installer. |
+
+* **Cost and benchmark TCO:** Software is free (`Apache-2.0`); upstream cites `~42.9%` total session cost cut (`16.3%`–`33.2%` input cut, `65%`–`75%` output cut) on `Claude Sonnet 5.5` (independent Sharbh Rust replay remains `Unmeasured`).
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Token-Cost-Conscious Engineer Persona:** Cuts repeated `400+`-line tool logs and cache-write fees while keeping exact span recovery via `caveman_retrieve`.
+* **Multi-Agent CLI Operator:** Installs `SKILL.md` rules across `Claude Code`, `Codex`, `Cursor`, and `Gemini CLI` in one command.
+* **Documentation-Strict Team:** Requires crisp ASD-STE100 Issue 9 prose on human PR summaries, specs, and error messages with compact internal tool logs.
+* **Switching costs:** Low for prompt skills (`caveman-compress`); moderate when migrating custom `Trim-2` or SQLite `ccr` workflows to native `srx-agent` `CAS` + `read_cas_span`.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Caveman` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Unverified remote curl-to-bash installer delivers altered `@caveman-ai/cli` binaries. | Distribute pure-Rust `srx-agent` inside signed release archives; no curl-to-bash setup. |
+| **Tampering** | Aggressive `Trim-2` folding drops critical compiler errors or safety context. | Archive exact raw bytes in `CAS` and allow deterministic `read_cas_span` recovery. |
+| **Repudiation** | Compressed outputs hide exact raw tool output behind folded summaries. | Link every compacted token view to immutable `CAS` hashes for audit replay. |
+| **Information Disclosure** | Extra Node.js proxy inspects live prompts and tokens outside host policy gates. | Run compaction in-process inside `srx-agent` with zero external proxy sidecars. |
+| **Denial of Service** | Repeated `caveman_retrieve` misses trigger extra agent round-trips and latency. | Combine `OSC 133` structured reducers with byte-exact span slicing and `llguidance`. |
+| **Elevation of Privilege** | Prompt injection inside archived `400+`-line logs steers agent tool calls on replay. | Apply `TrustRank` taint tags to recovered `CAS` slices before model ingestion. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Telegraphic prose leaks into PRs or specs** | Medium | High | `srx-lint` ASD-STE100 check | Limit compaction to internal agent-to-tool traffic only. |
+| **Historical `BSL` commit enters dependency tree** | High | Low | `SPDX` / release pin audit | Write clean-room `MIT` Rust compaction with zero pre-`v3.0.0` reuse. |
+| **LLM ignores prompt-only brevity rule** | Low | Medium | Token-usage telemetry spike | Enforce deterministic byte budgets and `<= 1,000`-token Zone 0 caps. |
+| **Extra proxy latency or Node.js crash** | Medium | Low | Proxy exit / timeout | Eliminate Node.js sidecar hop via in-process `srx-agent`. |
+| **Missing critical error line after folding** | High | Low | Test failure loop | Preserve raw bytes in SQLite/`CAS` for exact `read_cas_span` lookup. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

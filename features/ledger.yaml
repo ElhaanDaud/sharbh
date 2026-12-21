@@ -9998,7 +9998,7 @@ items:
     title: "Crisp \"one task = one worktree = one terminal\" mental model with Apple container support."
     summary: "Crisp \"one task = one worktree = one terminal\" mental model with Apple container support."
     origin: dossier
-    origin_ref: dossiers/agentastic/README.md#L108
+    origin_ref: dossiers/agentastic/README.md#L169
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -10018,7 +10018,7 @@ items:
     title: Native UI feel (Ghostty + CodeEdit) plus free Hobby BYO local mode and line-comment dif...
     summary: Native UI feel (Ghostty + CodeEdit) plus free Hobby BYO local mode and line-comment diff loops.
     origin: dossier
-    origin_ref: dossiers/agentastic/README.md#L109
+    origin_ref: dossiers/agentastic/README.md#L170
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -10029,6 +10029,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: e213bf8fffa84f17
+  - id: FEAT-AGENTASTIC-009
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Built-in agent catalog
+    summary: Ships preconfigured definitions for 30+ external CLI agents across terminal and chat modes.
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 88fd257492fbad51
+  - id: FEAT-AGENTASTIC-010
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Container runtime options
+    summary: "Selects among Git worktrees, macOS Apple containers, and Docker containers per task."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6eab04fb1bc655f1
+  - id: FEAT-AGENTASTIC-011
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Companion mobile steering
+    summary: Monitors active tasks from iOS (TestFlight) and Android companion layouts across tablet viewports.
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L44
+    sharbh_owner: srx-mobile
+    sharbh_spec: features/surfaces.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5e5d4117760058ff
+  - id: FEAT-AGENTASTIC-012
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Cross-OS Sharbh upgrade
+    summary: "Replaces SwiftUI/AppKit and embedded Chromium with 3-OS pure-Rust srx-ui, srx-pty, srx-sandbox, and srx-relay (MIT)."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b064bc599a755ad4
   - id: FEAT-AGENTGATEWAY-001
     kind: feature
     source_slug: agentgateway
@@ -11858,7 +11938,7 @@ items:
     title: "Clean Updated Files batch line-comment workflow (Side-by-Side, Unified, Compact)."
     summary: "Clean Updated Files batch line-comment workflow (Side-by-Side, Unified, Compact)."
     origin: dossier
-    origin_ref: dossiers/aider-desk/README.md#L108
+    origin_ref: dossiers/aider-desk/README.md#L169
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -11878,7 +11958,7 @@ items:
     title: Dual global/project MCP files plus extension configuration cards and background depende...
     summary: Dual global/project MCP files plus extension configuration cards and background dependency warmup.
     origin: dossier
-    origin_ref: dossiers/aider-desk/README.md#L109
+    origin_ref: dossiers/aider-desk/README.md#L170
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -11889,6 +11969,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: ff2a27d6b9c9fa4f
+  - id: FEAT-AIDER-DESK-009
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Background CLI flags
+    summary: Accepts --background and --project-dir to dispatch project tasks without stealing desktop window focus.
+    origin: dossier
+    origin_ref: dossiers/aider-desk/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ebfb60c6a7847ab
+  - id: FEAT-AIDER-DESK-010
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Worktree symlink config
+    summary: "Maps shared node_modules and vendor paths into parallel Git worktrees, trading isolation for disk savings."
+    origin: dossier
+    origin_ref: dossiers/aider-desk/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0fea14a80e9552a6
+  - id: FEAT-AIDER-DESK-011
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Layered MCP files
+    summary: Reads global ~/.aider-desk/mcp-servers.json and repo-scoped <projectDir>/.aider-desk/mcp-servers.json overrides.
+    origin: dossier
+    origin_ref: dossiers/aider-desk/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e644bbc6d89d128d
+  - id: FEAT-AIDER-DESK-012
+    kind: feature
+    source_slug: aider-desk
+    source_name: AiderDesk
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: CoW and trust upgrade
+    summary: "Sharbh replaces Electron/Node/Python bloat, mutable symlinks, and auto-loaded repo MCPs with srxd, srx-vcs CoW clones, and srx-policy."
+    origin: dossier
+    origin_ref: dossiers/aider-desk/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a4acc87b867b7e4a
   - id: FEAT-AIKIDO-SECURITY-001
     kind: feature
     source_slug: aikido-security
@@ -17438,7 +17598,7 @@ items:
     title: "Proved the ergonomics of uniting Markdown narrative with typed, stateful shell, SQL, HT..."
     summary: "Proved the ergonomics of uniting Markdown narrative with typed, stateful shell, SQL, HTTP, and metrics blocks inside one local-first artifact."
     origin: dossier
-    origin_ref: dossiers/atuin-desktop/README.md#L114
+    origin_ref: dossiers/atuin-desktop/README.md#L171
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -27498,7 +27658,7 @@ items:
     title: Validated the massive cost gain (~42.9% upstream) from pairing lossless local tool-outp...
     summary: Validated the massive cost gain (~42.9% upstream) from pairing lossless local tool-output compression (Trim-2 + SQLite ccr) with exact on-demand span recovery (caveman_retrieve).
     origin: dossier
-    origin_ref: dossiers/caveman/README.md#L115
+    origin_ref: dossiers/caveman/README.md#L172
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -27518,7 +27678,7 @@ items:
     title: "Separates removable prose filler from byte-exact paths, commands, and errors."
     summary: "Separates removable prose filler from byte-exact paths, commands, and errors."
     origin: dossier
-    origin_ref: dossiers/caveman/README.md#L116
+    origin_ref: dossiers/caveman/README.md#L173
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -69898,7 +70058,7 @@ items:
     title: "Routes JSON, code, logs, and prose to specialized compressors instead of applying one b..."
     summary: "Routes JSON, code, logs, and prose to specialized compressors instead of applying one blind text filter."
     origin: dossier
-    origin_ref: dossiers/headroom/README.md#L124
+    origin_ref: dossiers/headroom/README.md#L181
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -69918,7 +70078,7 @@ items:
     title: Protects server-side prompt KV-cache prefixes through CacheAligner stabilization.
     summary: Protects server-side prompt KV-cache prefixes through CacheAligner stabilization.
     origin: dossier
-    origin_ref: dossiers/headroom/README.md#L125
+    origin_ref: dossiers/headroom/README.md#L182
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -69938,7 +70098,7 @@ items:
     title: Pairs aggressive compression with lossless hash-keyed recovery (CCR).
     summary: Pairs aggressive compression with lossless hash-keyed recovery (CCR).
     origin: dossier
-    origin_ref: dossiers/headroom/README.md#L126
+    origin_ref: dossiers/headroom/README.md#L183
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -123198,7 +123358,7 @@ items:
     title: "Simple, MIT-licensed combo of .gitignore filtering, per-file token accounting, --compre..."
     summary: "Simple, MIT-licensed combo of .gitignore filtering, per-file token accounting, --compress tree-sitter skeletons, Secretlint, and MCP SDK v2 progress/cancellation hooks."
     origin: dossier
-    origin_ref: dossiers/repomix/README.md#L118
+    origin_ref: dossiers/repomix/README.md#L175
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -159338,7 +159498,7 @@ items:
     title: Single-OS lock-in
     summary: SwiftUI and AppKit prevent sharing the desktop core across Linux and Windows.
     origin: dossier
-    origin_ref: dossiers/agentastic/README.md#L98
+    origin_ref: dossiers/agentastic/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -159358,7 +159518,7 @@ items:
     title: Wrapper-heavy runtime
     summary: Orchestrates 30+ external agents rather than shipping one audited pure-Rust agent kernel.
     origin: dossier
-    origin_ref: dossiers/agentastic/README.md#L99
+    origin_ref: dossiers/agentastic/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -159378,7 +159538,7 @@ items:
     title: Proprietary core
     summary: Closed-source orchestration and cloud tiers block MIT reuse or air-gapped self-hosting.
     origin: dossier
-    origin_ref: dossiers/agentastic/README.md#L100
+    origin_ref: dossiers/agentastic/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -159398,7 +159558,7 @@ items:
     title: macOS-only native GUI architecture excluding Linux and Windows engineers.
     summary: macOS-only native GUI architecture excluding Linux and Windows engineers.
     origin: dossier
-    origin_ref: dossiers/agentastic/README.md#L119
+    origin_ref: dossiers/agentastic/README.md#L180
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -159418,7 +159578,7 @@ items:
     title: Embedded Chromium browser memory tax inside core editor chrome.
     summary: Embedded Chromium browser memory tax inside core editor chrome.
     origin: dossier
-    origin_ref: dossiers/agentastic/README.md#L120
+    origin_ref: dossiers/agentastic/README.md#L181
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -159438,7 +159598,7 @@ items:
     title: Proprietary cloud tier for continuous 24/7 background tasks.
     summary: Proprietary cloud tier for continuous 24/7 background tasks.
     origin: dossier
-    origin_ref: dossiers/agentastic/README.md#L121
+    origin_ref: dossiers/agentastic/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -160758,7 +160918,7 @@ items:
     title: Three-runtime footprint
     summary: "Electron + Node.js + Python increases install size, memory usage, and startup fragility."
     origin: dossier
-    origin_ref: dossiers/aider-desk/README.md#L98
+    origin_ref: dossiers/aider-desk/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -160778,7 +160938,7 @@ items:
     title: Shared mutable symlinks
     summary: Symlinking node_modules breaks strict isolation if an agent runs package installs.
     origin: dossier
-    origin_ref: dossiers/aider-desk/README.md#L99
+    origin_ref: dossiers/aider-desk/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -160798,7 +160958,7 @@ items:
     title: Project MCP trust risk
     summary: Loading <projectDir>/.aider-desk/mcp-servers.json requires explicit fail-closed trust gating.
     origin: dossier
-    origin_ref: dossiers/aider-desk/README.md#L100
+    origin_ref: dossiers/aider-desk/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -160818,7 +160978,7 @@ items:
     title: Multi-runtime Electron + Node + Python desktop bloat.
     summary: Multi-runtime Electron + Node + Python desktop bloat.
     origin: dossier
-    origin_ref: dossiers/aider-desk/README.md#L119
+    origin_ref: dossiers/aider-desk/README.md#L180
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -160838,7 +160998,7 @@ items:
     title: Mutable symlinked dependency trees shared across parallel agent tasks.
     summary: Mutable symlinked dependency trees shared across parallel agent tasks.
     origin: dossier
-    origin_ref: dossiers/aider-desk/README.md#L120
+    origin_ref: dossiers/aider-desk/README.md#L181
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -160858,7 +161018,7 @@ items:
     title: Auto-trusting repository-committed MCP server configurations.
     summary: Auto-trusting repository-committed MCP server configurations.
     origin: dossier
-    origin_ref: dossiers/aider-desk/README.md#L121
+    origin_ref: dossiers/aider-desk/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -164898,7 +165058,7 @@ items:
     title: Taking runtime dependencies on an archived upstream desktop repository.
     summary: Taking runtime dependencies on an archived upstream desktop repository.
     origin: dossier
-    origin_ref: dossiers/atuin-desktop/README.md#L124
+    origin_ref: dossiers/atuin-desktop/README.md#L181
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -164918,7 +165078,7 @@ items:
     title: Embedding Tauri webviews into a native GPU ADE.
     summary: Embedding Tauri webviews into a native GPU ADE.
     origin: dossier
-    origin_ref: dossiers/atuin-desktop/README.md#L125
+    origin_ref: dossiers/atuin-desktop/README.md#L182
     sharbh_owner: srx-telemetry
     sharbh_spec: specs/agent.md
     status: approved
@@ -164938,7 +165098,7 @@ items:
     title: Executing operational shell or SQL blocks outside default-deny srx-sandbox isolation.
     summary: Executing operational shell or SQL blocks outside default-deny srx-sandbox isolation.
     origin: dossier
-    origin_ref: dossiers/atuin-desktop/README.md#L126
+    origin_ref: dossiers/atuin-desktop/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -172418,7 +172578,7 @@ items:
     title: Shipping a Node.js compression proxy sidecar outside the host policy gate.
     summary: Shipping a Node.js compression proxy sidecar outside the host policy gate.
     origin: dossier
-    origin_ref: dossiers/caveman/README.md#L126
+    origin_ref: dossiers/caveman/README.md#L183
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -172438,7 +172598,7 @@ items:
     title: "Dropping grammar rules in human-facing specifications, PR summaries, or error messages."
     summary: "Dropping grammar rules in human-facing specifications, PR summaries, or error messages."
     origin: dossier
-    origin_ref: dossiers/caveman/README.md#L127
+    origin_ref: dossiers/caveman/README.md#L184
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -172458,7 +172618,7 @@ items:
     title: Pulling historical BSL artifacts instead of writing clean-room MIT Rust compaction.
     summary: Pulling historical BSL artifacts instead of writing clean-room MIT Rust compaction.
     origin: dossier
-    origin_ref: dossiers/caveman/README.md#L128
+    origin_ref: dossiers/caveman/README.md#L185
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -202238,7 +202398,7 @@ items:
     title: Python or Node.js proxy processes sitting outside AgentPolicyGate.
     summary: Python or Node.js proxy processes sitting outside AgentPolicyGate.
     origin: dossier
-    origin_ref: dossiers/headroom/README.md#L137
+    origin_ref: dossiers/headroom/README.md#L194
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: approved
@@ -202258,7 +202418,7 @@ items:
     title: Unmanaged 500 MB sidecar models outside the Resource Lease Broker.
     summary: Unmanaged 500 MB sidecar models outside the Resource Lease Broker.
     origin: dossier
-    origin_ref: dossiers/headroom/README.md#L138
+    origin_ref: dossiers/headroom/README.md#L195
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: approved
@@ -202278,7 +202438,7 @@ items:
     title: Blind comment stripping that deletes safety invariants from source files.
     summary: Blind comment stripping that deletes safety invariants from source files.
     origin: dossier
-    origin_ref: dossiers/headroom/README.md#L139
+    origin_ref: dossiers/headroom/README.md#L196
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: approved
@@ -239198,7 +239358,7 @@ items:
     title: Static whole-repo dumps that invalidate prompt KV caches on every turn.
     summary: Static whole-repo dumps that invalidate prompt KV caches on every turn.
     origin: dossier
-    origin_ref: dossiers/repomix/README.md#L128
+    origin_ref: dossiers/repomix/README.md#L185
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -239218,7 +239378,7 @@ items:
     title: Duplicate Node.js CLI runtimes parsing source files outside srx-index.
     summary: Duplicate Node.js CLI runtimes parsing source files outside srx-index.
     origin: dossier
-    origin_ref: dossiers/repomix/README.md#L129
+    origin_ref: dossiers/repomix/README.md#L186
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved
@@ -239238,7 +239398,7 @@ items:
     title: Treating post-hoc Secretlint scans as a substitute for zero-secret child worker environ...
     summary: Treating post-hoc Secretlint scans as a substitute for zero-secret child worker environments.
     origin: dossier
-    origin_ref: dossiers/repomix/README.md#L130
+    origin_ref: dossiers/repomix/README.md#L187
     sharbh_owner: srx-index
     sharbh_spec: specs/agent.md
     status: approved

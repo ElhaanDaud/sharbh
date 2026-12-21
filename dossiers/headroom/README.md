@@ -117,6 +117,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `Apache-2.0` (`v0.46.0`, `82,349` stars), `ContentRouter`, Rust-accelerated `SmartCrusher` (`<50 ms`), `CodeAwareCompressor`, `Kompress-v2-base` (`~500 MB`), `CacheAligner`, and `CCR` (`headroom_retrieve`). |
+| **Weaknesses** | External Python/TS proxy outside `AgentPolicyGate`, unmanaged `~500 MB` `Kompress` weights outside `ResourceLeaseBroker`, comment-stripping hazard on `SAFETY:` invariants, and separate MCP schema cost. |
+| **Opportunities** | Embed prefix stabilization, JSON collapse, safety-preserving AST skeletons, and `read_cas_span` directly in pure-Rust `srx-agent` with lease-governed optional neural compression. |
+| **Threats** | Passing `--host 0.0.0.0` exposes unauthenticated local traffic; stripping docstrings removes critical invariants and triggers subtle agent regressions. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Headroom` (`v0.46.0`)** | `Apache-2.0` (`$0` OSS) | Local HTTP proxy wrapping `claude`, `codex`, `cursor`, `copilot`, `aider`, `opencode`. | Extra Python/TS proxy hop and optional `~500 MB` model RAM. |
+| **`Caveman` (`v5.1.0`)** | `Apache-2.0` from `v3.0.0+` (`$0` OSS) | Output brevity skills plus `Trim-2` local tool-log proxy. | Telegraphic prose risk on human-facing outputs. |
+| **`Sharbh srx-agent`** | `MIT` (`$0` core software) | In-process pure-Rust `CAS`, `read_cas_span`, `SAFETY:` preservation, and `srx-llm` leases. | Integrated directly into Sharbh rather than `headroom wrap` shims. |
+
+* **Cost and benchmark TCO:** Software is free (`Apache-2.0`); upstream claims `~92%` cuts on code search/SRE logs, `~73%` on GitHub issues, and `~26–40%+` net input cuts. Independent Sharbh Rust head-to-head replay remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **SRE / Incident Engineer Persona:** Compresses `65,694`-token incident logs down to compact slices while keeping exact raw retrieval in `CCR`.
+* **Multi-CLI Developer:** Attaches `headroom wrap <target>` across `claude`, `codex`, `cursor`, and `opencode` with `--budget <USD>` caps.
+* **Safety-Focused Systems Team:** Replaces lossy comment stripping with AST skeletons that preserve `SAFETY:` invariants and doc contracts.
+* **Switching costs:** Low for loopback proxy clients (`127.0.0.1:8787`); moderate when moving JSONL `--log-file` billing scripts to `srx-kernel` SQLite circuit breakers.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Headroom` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Local process binds `127.0.0.1:8787` ahead of `headroom proxy`. | Remove separate HTTP proxy hop by running compaction in-process in `srx-agent`. |
+| **Tampering** | `CodeAwareCompressor` strips `SAFETY:` comments or contract invariants. | Preserve `SAFETY:`, doc contracts, and compiler directives in Sharbh AST skeletons. |
+| **Repudiation** | Separate proxy JSONL logs drift from agent task and `ChangeId` receipts. | Store compaction receipts and spend limits inside `srx-kernel` SQLite. |
+| **Information Disclosure** | `--host 0.0.0.0` or opt-in `HEADROOM_TELEMETRY=on` exposes traffic outside `AgentPolicyGate`. | Enforce `AirgapLocal` deny rules and keep all raw bytes inside local-CA custody. |
+| **Denial of Service** | Unmanaged `~500 MB` `Kompress` weights compete with builds for RAM/VRAM. | Govern optional neural compressors inside `srx-llm` under `ResourceLeaseBroker`. |
+| **Elevation of Privilege** | Prompt injection recovered via `headroom_retrieve` steers wrapped CLI tools. | Tag `read_cas_span` outputs with `TrustRank` before policy-gated execution. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Deleted `SAFETY:` comment causes unsafe patch** | High | Medium | Review / test failure | Keep safety comments, doc contracts, and compiler directives during skeleton generation. |
+| **LAN exposure from `--host 0.0.0.0`** | High | Low | Socket / config audit | Eliminate external HTTP proxy hop inside `srx-agent`. |
+| **RAM pressure from unmanaged `Kompress` model** | Medium | Medium | OS memory pressure alert | Manage optional model weights through `srx-llm` VRAM leases. |
+| **`HEADROOM_MODE` conflicts with shared proxy** | Low | Medium | Startup warning log | Use typed `.srx/config.toml` toggles inside one daemon. |
+| **Extra MCP schema bloat from `headroom_retrieve`** | Low | High | Prompt-token counter | Expose one native `read_cas_span` primitive with minimal stub text. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

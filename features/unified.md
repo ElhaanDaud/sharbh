@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 1922 | 3587 | 0 | 0 | 1875 | 158 | 7542 |
+| `feature` | 1930 | 3587 | 0 | 0 | 1875 | 158 | 7550 |
 | `pain-point` | 665 | 4821 | 0 | 0 | 1 | 39 | 5526 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **2587** | **8568** | **0** | **0** | **1961** | **233** | **13349** |
+| **Total** | **2595** | **8568** | **0** | **0** | **1961** | **233** | **13357** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-2587 items wait for maintainer approval before implementation.
+2595 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -97,6 +97,10 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-AIDER-026` | `feature` | [aider](../dossiers/aider/README.md) | Config hierarchy and YAML schema | `dossier` | `cargo xtask track approve FEAT-AIDER-026` |
 | `FEAT-AIDER-027` | `feature` | [aider](../dossiers/aider/README.md) | Interactive REPL commands | `dossier` | `cargo xtask track approve FEAT-AIDER-027` |
 | `FEAT-AIDER-028` | `feature` | [aider](../dossiers/aider/README.md) | External editor watch mode | `dossier` | `cargo xtask track approve FEAT-AIDER-028` |
+| `FEAT-AIDER-DESK-009` | `feature` | [aider-desk](../dossiers/aider-desk/README.md) | Background CLI flags | `dossier` | `cargo xtask track approve FEAT-AIDER-DESK-009` |
+| `FEAT-AIDER-DESK-010` | `feature` | [aider-desk](../dossiers/aider-desk/README.md) | Worktree symlink config | `dossier` | `cargo xtask track approve FEAT-AIDER-DESK-010` |
+| `FEAT-AIDER-DESK-011` | `feature` | [aider-desk](../dossiers/aider-desk/README.md) | Layered MCP files | `dossier` | `cargo xtask track approve FEAT-AIDER-DESK-011` |
+| `FEAT-AIDER-DESK-012` | `feature` | [aider-desk](../dossiers/aider-desk/README.md) | CoW and trust upgrade | `dossier` | `cargo xtask track approve FEAT-AIDER-DESK-012` |
 | `FEAT-ANTE-008` | `feature` | [ante](../dossiers/ante/README.md) | Compact single-binary footprint | `dossier` | `cargo xtask track approve FEAT-ANTE-008` |
 | `FEAT-ANTE-009` | `feature` | [ante](../dossiers/ante/README.md) | Multi-provider cloud routing | `dossier` | `cargo xtask track approve FEAT-ANTE-009` |
 | `FEAT-ANTE-010` | `feature` | [ante](../dossiers/ante/README.md) | Offline local inference | `dossier` | `cargo xtask track approve FEAT-ANTE-010` |
@@ -2421,6 +2425,10 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-WRENAI-010` | `pain-point` | [wrenai](../dossiers/wrenai/README.md) | No bundled Rust + Python + Next.js + LanceDB full-stack deployment inside Sharbh. | `dossier` | `cargo xtask track approve PAIN-WRENAI-010` |
 | `PAIN-WRENAI-011` | `pain-point` | [wrenai](../dossiers/wrenai/README.md) | No ingestion of repositories containing LICENSE-AGPL-3.0 without automated per-path lic... | `dossier` | `cargo xtask track approve PAIN-WRENAI-011` |
 | `PAIN-WRENAI-012` | `pain-point` | [wrenai](../dossiers/wrenai/README.md) | No solo offline workflow dependent on WrenAI services. | `dossier` | `cargo xtask track approve PAIN-WRENAI-012` |
+| `FEAT-AGENTASTIC-009` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Built-in agent catalog | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-009` |
+| `FEAT-AGENTASTIC-010` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Container runtime options | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-010` |
+| `FEAT-AGENTASTIC-011` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Companion mobile steering | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-011` |
+| `FEAT-AGENTASTIC-012` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Cross-OS Sharbh upgrade | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-012` |
 | `FEAT-AGENTS-MD-013` | `feature` | [agents-md](../dossiers/agents-md/README.md) | Single-source runtime rendering | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-013` |
 | `FEAT-AGENTS-MD-014` | `feature` | [agents-md](../dossiers/agents-md/README.md) | Drift verification in CI | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-014` |
 | `FEAT-AGENTS-MD-015` | `feature` | [agents-md](../dossiers/agents-md/README.md) | No executable frontmatter | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-015` |
@@ -4182,7 +4190,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-009` | [zenterm](../dossiers/zenterm/README.md) | [v2.1.0] Add a Linux machine over SSH, and work in its workspaces, panes and agents fro... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-ZENTERM-010` | [zenterm](../dossiers/zenterm/README.md) | [v2.1.0] Open a site, a local dev server or a file as a page in a pane, tab, drawer or ... | `Supersede` | `approved` | `srx-ui` |
 
-### 3.3 Multi-Agent Orchestration (589 features)
+### 3.3 Multi-Agent Orchestration (593 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -4195,6 +4203,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AGENTASTIC-005` | [agentastic](../dossiers/agentastic/README.md) | Embedded Chromium Design Mode | `Supersede` | `deferred` | `srx-sandbox` |
 | `FEAT-AGENTASTIC-006` | [agentastic](../dossiers/agentastic/README.md) | SSH and cloud offload | `Supersede` | `deferred` | `srx-sandbox` |
 | `FEAT-AGENTASTIC-008` | [agentastic](../dossiers/agentastic/README.md) | Native UI feel (Ghostty + CodeEdit) plus free Hobby BYO local mode and line-comment dif... | `Supersede` | `approved` | `srx-sandbox` |
+| `FEAT-AGENTASTIC-009` | [agentastic](../dossiers/agentastic/README.md) | Built-in agent catalog | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-AGTX-001` | [agtx](../dossiers/agtx/README.md) | Coordinates tasks through a centralized SQLite blackboard cycling across five explicit ... | `Foundation` | `approved` | `srx-sandbox` |
 | `FEAT-AGTX-002` | [agtx](../dossiers/agtx/README.md) | Assigns configurable per-phase agent handovers so distinct models or CLI harnesses can ... | `Foundation` | `approved` | `srx-sandbox` |
 | `FEAT-AGTX-003` | [agtx](../dossiers/agtx/README.md) | Exposes the board and task transitions over stdio MCP (agtx mcp-serve), allowing an orc... | `Foundation` | `approved` | `srx-sandbox` |
@@ -4216,6 +4225,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AIDER-DESK-006` | [aider-desk](../dossiers/aider-desk/README.md) | Broad provider catalog | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AIDER-DESK-007` | [aider-desk](../dossiers/aider-desk/README.md) | Clean Updated Files batch line-comment workflow (Side-by-Side, Unified, Compact). | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AIDER-DESK-008` | [aider-desk](../dossiers/aider-desk/README.md) | Dual global/project MCP files plus extension configuration cards and background depende... | `Supersede` | `approved` | `srx-sandbox` |
+| `FEAT-AIDER-DESK-009` | [aider-desk](../dossiers/aider-desk/README.md) | Background CLI flags | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AIDER-DESK-011` | [aider-desk](../dossiers/aider-desk/README.md) | Layered MCP files | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AIDER-DESK-012` | [aider-desk](../dossiers/aider-desk/README.md) | CoW and trust upgrade | `Supersede` | `pending-approval` | `srx-policy` |
 | `FEAT-ARCHON-001` | [archon](../dossiers/archon/README.md) | Hybrid deterministic graphs | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-ARCHON-002` | [archon](../dossiers/archon/README.md) | Explicit validation gates | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-ARCHON-003` | [archon](../dossiers/archon/README.md) | Human approval checkpoints | `Supersede` | `approved` | `srx-oracle` |
@@ -5136,7 +5148,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-012` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Cooldown quarantine (bulutmuf/opencode-failover, MIT) | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-016` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Keeps multi-agent runs alive across HTTP 429 and 5xx outages via cooldown quarantine an... | `Supersede` | `approved` | `srx-llm` |
 
-### 3.6 Security and Sandboxing (1132 features)
+### 3.6 Security and Sandboxing (1133 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -5154,6 +5166,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AGENT-SUBSTRATE-005` | [agent-substrate](../dossiers/agent-substrate/README.md) | Builds on CNCF Apache-2.0 isolation primitives (gVisor / microVMs) rather than propriet... | `Interop` | `deferred` | `srx-cluster` |
 | `FEAT-AGENT-SUBSTRATE-008` | [agent-substrate](../dossiers/agent-substrate/README.md) | Warm-pool pre-allocation (SandboxWarmPool) | `Interop` | `deferred` | `srx-cluster` |
 | `FEAT-AGENT-SUBSTRATE-009` | [agent-substrate](../dossiers/agent-substrate/README.md) | Open CNCF Apache-2.0 governance | `Interop` | `deferred` | `srx-cluster` |
+| `FEAT-AGENTASTIC-012` | [agentastic](../dossiers/agentastic/README.md) | Cross-OS Sharbh upgrade | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-AGENTS-MD-002` | [agents-md](../dossiers/agents-md/README.md) | Subdirectory AGENTS.md | `Foundation` | `approved` | `srx-sandbox` |
 | `FEAT-AGENTS-MD-016` | [agents-md](../dossiers/agents-md/README.md) | Strict trust downgrade (TrustRank::RepoUnverified) | `Foundation` | `pending-approval` | `srx-agent` |
 | `FEAT-AIKIDO-SECURITY-001` | [aikido-security](../dossiers/aikido-security/README.md) | Consolidated scanner suite | `Supersede` | `approved` | `srx-verify` |
@@ -7162,7 +7175,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZEP-CE-014` | [zep-ce](../dossiers/zep-ce/README.md) | Demonstrated the value of separating short-term session windows from long-term structur... | `Disqualified` | `approved` | `srx-kernel` |
 | `FEAT-ZEP-CE-015` | [zep-ce](../dossiers/zep-ce/README.md) | Showed the value of separating short-term session windows from long-term structured ent... | `Disqualified` | `pending-approval` | `srx-kernel` |
 
-### 3.8 VCS and Worktrees (353 features)
+### 3.8 VCS and Worktrees (356 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -7176,6 +7189,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AGENT-DUEL-016` | [agent-duel](../dossiers/agent-duel/README.md) | Solves reviewer confirmation bias cleanly with vote-before-reveal blind A/B Git worktre... | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-AGENTASTIC-001` | [agentastic](../dossiers/agentastic/README.md) | One task = one worktree = one terminal | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AGENTASTIC-007` | [agentastic](../dossiers/agentastic/README.md) | Crisp "one task = one worktree = one terminal" mental model with Apple container support. | `Supersede` | `approved` | `srx-sandbox` |
+| `FEAT-AGENTASTIC-010` | [agentastic](../dossiers/agentastic/README.md) | Container runtime options | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGENTASTIC-011` | [agentastic](../dossiers/agentastic/README.md) | Companion mobile steering | `Supersede` | `pending-approval` | `srx-mobile` |
 | `FEAT-AGTX-004` | [agtx](../dossiers/agtx/README.md) | Provisions an isolated Git worktree under .agtx/worktrees/ and a dedicated tmux window ... | `Foundation` | `approved` | `srx-sandbox` |
 | `FEAT-AGTX-009` | [agtx](../dossiers/agtx/README.md) | [v1.0.7] chore(deps): bump rmcp from 1.7.0 to 2.0.0 by @dependabot[bot] in https://gith... | `Foundation` | `rejected` | `unassigned` |
 | `FEAT-AGTX-010` | [agtx](../dossiers/agtx/README.md) | [v1.0.7] chore(deps): bump rmcp from 2.0.0 to 2.1.0 by @dependabot[bot] in https://gith... | `Foundation` | `rejected` | `unassigned` |
@@ -7184,6 +7199,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AGTX-013` | [agtx](../dossiers/agtx/README.md) | [v1.0.7] feat(hooks): report opencode's real state — Working, Blocked, and Idle by @mvo... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-AGTX-017` | [agtx](../dossiers/agtx/README.md) | Per-task Git worktree isolation | `Foundation` | `pending-approval` | `srx-sandbox` |
 | `FEAT-AIDER-DESK-001` | [aider-desk](../dossiers/aider-desk/README.md) | Project and Task hierarchy | `Supersede` | `approved` | `srx-sandbox` |
+| `FEAT-AIDER-DESK-010` | [aider-desk](../dossiers/aider-desk/README.md) | Worktree symlink config | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-AIKIDO-SECURITY-006` | [aikido-security](../dossiers/aikido-security/README.md) | Mobile scan support | `Supersede` | `approved` | `srx-mobile` |
 | `FEAT-APPLE-CONTAINERIZATION-006` | [apple-containerization](../dossiers/apple-containerization/README.md) | Speaks standard OCI images with virtiofs worktree mounts and vsock guest control. | `Interop` | `deferred` | `srxd` |
 | `FEAT-ARCHON-004` | [archon](../dossiers/archon/README.md) | Isolated Git worktrees | `Supersede` | `approved` | `srx-oracle` |
@@ -16127,13 +16143,13 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [agent-skills](../dossiers/agent-skills/README.md) | `Foundation` | [anthropics/skills](https://github.com/anthropics/skills) | `tier3-foundation` | 18 | 10 | 0 | 18 | 10 |
 | [agent-substrate](../dossiers/agent-substrate/README.md) | `Interop` | [kubernetes-sigs/agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) | `tier4-interop` | 11 | 14 | 0 | 0 | 14 |
 | [agentapi](../dossiers/agentapi/README.md) | `Supersede` | [coder/agentapi](https://github.com/coder/agentapi) | `tier2-supersede` | 20 | 11 | 0 | 15 | 16 |
-| [agentastic](../dossiers/agentastic/README.md) | `Supersede` | — | `none` | 8 | 6 | 0 | 0 | 12 |
+| [agentastic](../dossiers/agentastic/README.md) | `Supersede` | — | `none` | 12 | 6 | 0 | 4 | 12 |
 | [agentgateway](../dossiers/agentgateway/README.md) | `Interop` | [agentgateway/agentgateway](https://github.com/agentgateway/agentgateway) | `tier4-interop` | 15 | 15 | 0 | 16 | 8 |
 | [agents-md](../dossiers/agents-md/README.md) | `Foundation` | — | `none` | 16 | 14 | 0 | 4 | 26 |
 | [agtx](../dossiers/agtx/README.md) | `Foundation` | [fynnfluegge/agtx](https://github.com/fynnfluegge/agtx) | `tier3-foundation` | 22 | 14 | 0 | 15 | 16 |
 | [ai-design-tools](../dossiers/ai-design-tools/README.md) | `Supersede` | [opencoworkai/open-codesign](https://github.com/opencoworkai/open-codesign) | `tier2-supersede` | 4 | 8 | 0 | 0 | 12 |
 | [aider](../dossiers/aider/README.md) | `Supersede` | [Aider-AI/aider](https://github.com/Aider-AI/aider) | `tier2-supersede` | 28 | 14 | 5 | 3 | 38 |
-| [aider-desk](../dossiers/aider-desk/README.md) | `Supersede` | [hotovo/aider-desk](https://github.com/hotovo/aider-desk) | `tier2-supersede` | 8 | 6 | 0 | 0 | 14 |
+| [aider-desk](../dossiers/aider-desk/README.md) | `Supersede` | [hotovo/aider-desk](https://github.com/hotovo/aider-desk) | `tier2-supersede` | 12 | 6 | 0 | 4 | 14 |
 | [aikido-security](../dossiers/aikido-security/README.md) | `Supersede` | — | `none` | 9 | 9 | 0 | 0 | 18 |
 | [alacritty](../dossiers/alacritty/README.md) | `Foundation` | [alacritty/alacritty](https://github.com/alacritty/alacritty) | `tier3-foundation` | 22 | 14 | 5 | 3 | 28 |
 | [amp](../dossiers/amp/README.md) | `Interop` | — | `none` | 12 | 10 | 0 | 0 | 10 |
