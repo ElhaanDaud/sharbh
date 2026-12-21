@@ -5,7 +5,7 @@ use crate::search::{
     WorkspaceSearchError, WorkspaceSearchReport, WorkspaceSearchSource, WorkspaceWalkResult,
     search_workspace_source,
 };
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -47,6 +47,7 @@ const fn is_bidi_override(ch: char) -> bool {
 fn open_regular_nofollow(path: &Path) -> std::io::Result<File> {
     #[cfg(unix)]
     let file = {
+        use std::fs::OpenOptions;
         use std::os::unix::fs::OpenOptionsExt;
         OpenOptions::new()
             .read(true)
