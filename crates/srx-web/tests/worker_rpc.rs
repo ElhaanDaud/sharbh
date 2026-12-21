@@ -1,0 +1,400 @@
+//! Integration tests for live `srx-index`, `srx-verify`, and `srx-relay` worker RPCs on `srx-web`.
+
+#[cfg(unix)]
+mod unix_worker_rpc_tests {
+    use serde_json::Value;
+    use srx_proto::{
+        CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
+        CMD_RUN_LIST, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_LIST,
+        EgressTier, FrameFlags, IndexStatusResp, KIND_SERVER_HELLO, ProtoVersion, RelayProbeResp,
+        RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker, VerifySelfTestResp,
+        VerifyStatusResp, read_wire_frame, write_wire_frame,
+    };
+    use srx_web::{WebSecurityConfig, WebServer, query_daemon_snapshot};
+    use std::fs;
+    use std::io::{Read, Write};
+    use std::net::{SocketAddr, TcpStream};
+    use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::thread;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    const FAKE_SECRET: &str = "sk-1234567890abcdefghijklmnop";
+
+    struct RawResp {
+        status: u16,
+        body: String,
+    }
+
+    fn send_http(
+        addr: SocketAddr,
+        method: &str,
+        path: &str,
+        extra_headers: &[(&str, &str)],
+        body: &str,
+    ) -> RawResp {
+        let mut stream = TcpStream::connect(addr).unwrap_or_else(|e| panic!("connect failed: {e}"));
+        let mut req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {}\r\nConnection: close\r\n",
+            body.len()
+        );
+        for (k, v) in extra_headers {
+            req.push_str(k);
+            req.push_str(": ");
+            req.push_str(v);
+            req.push_str("\r\n");
+        }
+        req.push_str("\r\n");
+        req.push_str(body);
+        stream
+            .write_all(req.as_bytes())
+            .unwrap_or_else(|e| panic!("write failed: {e}"));
+        let mut raw = String::new();
+        stream
+            .read_to_string(&mut raw)
+            .unwrap_or_else(|e| panic!("read failed: {e}"));
+        let (head, body_part) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+        let status = head
+            .lines()
+            .next()
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|s| s.parse::<u16>().ok())
+            .unwrap_or(0);
+        RawResp {
+            status,
+            body: body_part.to_owned(),
+        }
+    }
+
+    fn spawn_one_shot(server: Arc<WebServer>) -> thread::JoinHandle<()> {
+        thread::spawn(move || {
+            let _ = server.serve_once();
+        })
+    }
+
+    fn url_encode(raw: &str) -> String {
+        let mut out = String::new();
+        for b in raw.bytes() {
+            match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    out.push(b as char);
+                }
+                _ => out.push_str(&format!("%{b:02X}")),
+            }
+        }
+        out
+    }
+
+    fn extract_form_token(html: &str) -> String {
+        let marker = "name=\"session_token\" value=\"";
+        let start = html
+            .find(marker)
+            .map(|i| i + marker.len())
+            .unwrap_or_else(|| panic!("missing session token in html"));
+        let end = html[start..].find('"').map(|i| start + i).unwrap_or(start);
+        html[start..end].to_owned()
+    }
+
+    fn spawn_mock_srxd(state_dir: PathBuf) {
+        let sock_path = state_dir.join("client.sock");
+        let _ = fs::remove_file(&sock_path);
+        let listener =
+            UnixListener::bind(&sock_path).unwrap_or_else(|e| panic!("bind uds failed: {e}"));
+        thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                thread::spawn(move || {
+                    let mut stream = conn;
+                    let mut rx = StreamSeqTracker::new();
+                    if read_wire_frame(&mut stream, true, &mut rx).is_err() {
+                        return;
+                    }
+                    let mut hello_bytes = Vec::with_capacity(36);
+                    hello_bytes.extend_from_slice(&[1, 0]);
+                    hello_bytes.extend_from_slice(&[7u8; 32]);
+                    hello_bytes.extend_from_slice(&[0, 0]);
+                    let sh = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: KIND_SERVER_HELLO,
+                        body_bytes: hello_bytes,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::empty(),
+                        0,
+                        &sh,
+                        true,
+                    )
+                    .is_err()
+                    {
+                        return;
+                    }
+                    if read_wire_frame(&mut stream, true, &mut rx).is_err() {
+                        return;
+                    }
+                    let mut tx_seq = 1u64;
+                    while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut rx) {
+                        let body_bytes = match env.kind {
+                            CMD_PING => b"{\"ok\":true}".to_vec(),
+                            CMD_WORKTREE_LIST | CMD_RUN_LIST | CMD_APPROVAL_LIST
+                            | CMD_SESSION_LIST => b"[]".to_vec(),
+                            CMD_INDEX_STATUS => serde_json::to_vec(&IndexStatusResp {
+                                worker_found: true,
+                                db_present: true,
+                                chunks: 7,
+                                vecs: 7,
+                                status_line: format!("ok token={FAKE_SECRET}"),
+                            })
+                            .unwrap_or_default(),
+                            CMD_VERIFY_STATUS => serde_json::to_vec(&VerifyStatusResp {
+                                worker_found: true,
+                                worker_version: Some(format!("srx-verify 0.0.1 {FAKE_SECRET}")),
+                                cache_db_present: true,
+                                advisory_db_present: true,
+                            })
+                            .unwrap_or_default(),
+                            CMD_RELAY_STATUS => serde_json::to_vec(&RelayStatusResp {
+                                worker_found: true,
+                                worker_version: Some(format!("srx-relay 0.0.1 {FAKE_SECRET}")),
+                                egress_tier: EgressTier::AirgapLocal,
+                                relay_allowed: false,
+                                paired_devices: 2,
+                            })
+                            .unwrap_or_default(),
+                            CMD_VERIFY_SELF_TEST => serde_json::to_vec(&VerifySelfTestResp {
+                                ok: true,
+                                worker_found: true,
+                                summary: format!("self-test ok token={FAKE_SECRET}"),
+                                elapsed_ms: 19,
+                            })
+                            .unwrap_or_default(),
+                            CMD_RELAY_PROBE => serde_json::to_vec(&RelayProbeResp {
+                                ok: true,
+                                worker_found: true,
+                                egress_tier: EgressTier::InternetRelay,
+                                summary: format!("probe ok token={FAKE_SECRET}"),
+                            })
+                            .unwrap_or_default(),
+                            _ => b"{}".to_vec(),
+                        };
+                        let resp = RpcEnvelope {
+                            proto_version: ProtoVersion::CURRENT,
+                            kind: env.kind,
+                            body_bytes,
+                            ext_bytes: Vec::new(),
+                        };
+                        if write_wire_frame(
+                            &mut stream,
+                            SocketPlane::Client,
+                            FrameFlags::RESPONSE,
+                            tx_seq,
+                            &resp,
+                            false,
+                        )
+                        .is_err()
+                        {
+                            break;
+                        }
+                        tx_seq = tx_seq.saturating_add(1);
+                    }
+                });
+            }
+        });
+    }
+
+    #[test]
+    fn web_worker_rpc_snapshot_redaction_and_operator_rbac() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let state_dir = std::env::temp_dir().join(format!("sx-wb-w-{nanos}"));
+        let _ = fs::remove_dir_all(&state_dir);
+        fs::create_dir_all(&state_dir).unwrap_or_else(|e| panic!("mkdir failed: {e}"));
+        spawn_mock_srxd(state_dir.clone());
+
+        // Direct snapshot query populates all three worker statuses and redacts secrets.
+        let snap = query_daemon_snapshot(Some(&state_dir));
+        assert!(snap.connected);
+        let idx = snap
+            .index_status
+            .as_ref()
+            .unwrap_or_else(|| panic!("missing index_status"));
+        assert!(idx.worker_found && idx.db_present);
+        assert_eq!(idx.chunks, 7);
+        assert!(!idx.status_line.contains(FAKE_SECRET));
+
+        let vst = snap
+            .verify_status
+            .as_ref()
+            .unwrap_or_else(|| panic!("missing verify_status"));
+        assert!(vst.worker_found && vst.cache_db_present && vst.advisory_db_present);
+        assert!(
+            !vst.worker_version
+                .as_deref()
+                .unwrap_or("")
+                .contains(FAKE_SECRET)
+        );
+
+        let rst = snap
+            .relay_status
+            .as_ref()
+            .unwrap_or_else(|| panic!("missing relay_status"));
+        assert!(rst.worker_found);
+        assert_eq!(rst.paired_devices, 2);
+        assert!(
+            !rst.worker_version
+                .as_deref()
+                .unwrap_or("")
+                .contains(FAKE_SECRET)
+        );
+
+        // Bind WebServer backed by the mock srxd state directory.
+        let server = Arc::new(
+            WebServer::bind(WebSecurityConfig {
+                bind: "127.0.0.1:0".to_owned(),
+                state_dir: Some(state_dir.clone()),
+                ..WebSecurityConfig::default()
+            })
+            .unwrap_or_else(|e| panic!("bind failed: {e}")),
+        );
+        let addr = server.local_addr();
+
+        // Unauthenticated diagnostic POSTs fail with 401.
+        for path in [
+            "/api/v1/daemon/verify/self-test",
+            "/api/v1/daemon/relay/probe",
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let resp = send_http(addr, "POST", path, &[], "");
+            let _ = h.join();
+            assert_eq!(resp.status, 401, "{path}: {}", resp.body);
+        }
+
+        // Pair an Operator session via /pair/local.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let paired = send_http(addr, "POST", "/pair/local", &[], "");
+        let _ = h.join();
+        assert_eq!(paired.status, 200);
+        assert!(paired.body.contains("Workers"));
+        assert!(paired.body.contains("Run Verify Self-Test"));
+        assert!(paired.body.contains("Probe Relay"));
+        assert!(!paired.body.contains(FAKE_SECRET));
+        let op_tok = extract_form_token(&paired.body);
+        let op_bearer = format!("Bearer {op_tok}");
+
+        // GET /api/v1/daemon/snapshot returns redacted worker statuses.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let snap_api = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/snapshot",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(snap_api.status, 200);
+        assert!(!snap_api.body.contains(FAKE_SECRET));
+        let snap_json: Value =
+            serde_json::from_str(&snap_api.body).unwrap_or_else(|e| panic!("json: {e}"));
+        assert_eq!(snap_json["index_status"]["chunks"], 7);
+        assert_eq!(snap_json["verify_status"]["cache_db_present"], true);
+        assert_eq!(snap_json["relay_status"]["paired_devices"], 2);
+
+        // Operator REST POSTs run diagnostics and redact secrets.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let vself = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/verify/self-test",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(vself.status, 200);
+        assert!(!vself.body.contains(FAKE_SECRET));
+        assert!(vself.body.contains("self-test ok"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let rprobe = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/relay/probe",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(rprobe.status, 200);
+        assert!(!rprobe.body.contains(FAKE_SECRET));
+        assert!(rprobe.body.contains("probe ok"));
+
+        // Operator HTML form POSTs render alert-ok notices without leaking secrets.
+        let form = format!("session_token={}&dir=", url_encode(&op_tok));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let vself_html = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/verify/self-test",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &form,
+        );
+        let _ = h.join();
+        assert_eq!(vself_html.status, 200);
+        assert!(vself_html.body.contains("Workers"));
+        assert!(vself_html.body.contains("alert-ok"));
+        assert!(vself_html.body.contains("self-test ok"));
+        assert!(!vself_html.body.contains(FAKE_SECRET));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let rprobe_html = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/relay/probe",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &form,
+        );
+        let _ = h.join();
+        assert_eq!(rprobe_html.status, 200);
+        assert!(rprobe_html.body.contains("Workers"));
+        assert!(rprobe_html.body.contains("alert-ok"));
+        assert!(rprobe_html.body.contains("probe ok"));
+        assert!(!rprobe_html.body.contains(FAKE_SECRET));
+
+        // Invite and claim an Observer session; diagnostic POSTs must return 403.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let inv = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/invite",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"role":"Observer","ttl_secs":60}"#,
+        );
+        let _ = h.join();
+        assert_eq!(inv.status, 200);
+        let iv: Value = serde_json::from_str(&inv.body).unwrap_or_else(|e| panic!("inv json: {e}"));
+        let handoff = iv["handoff_path"].as_str().unwrap_or("").to_owned();
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_page = send_http(addr, "POST", &handoff, &[], "");
+        let _ = h.join();
+        assert_eq!(obs_page.status, 200);
+        let obs_tok = extract_form_token(&obs_page.body);
+        let obs_bearer = format!("Bearer {obs_tok}");
+
+        for path in [
+            "/api/v1/daemon/verify/self-test",
+            "/api/v1/daemon/relay/probe",
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let denied = send_http(addr, "POST", path, &[("Authorization", &obs_bearer)], "");
+            let _ = h.join();
+            assert_eq!(denied.status, 403, "{path}: {}", denied.body);
+        }
+
+        let _ = fs::remove_dir_all(&state_dir);
+    }
+}

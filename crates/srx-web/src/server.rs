@@ -2,8 +2,9 @@
 
 use crate::daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, decide_daemon_approval, fetch_daemon_worktree_diff,
-    kill_daemon_session, query_daemon_snapshot, read_daemon_session, sanitize_terminal_output,
-    spawn_daemon_session, update_daemon_run, write_daemon_session,
+    kill_daemon_session, query_daemon_snapshot, read_daemon_session, run_daemon_relay_probe,
+    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, update_daemon_run,
+    write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -1224,6 +1225,179 @@ fn dispatch(
                 Some((notice_res.0, &notice_res.1)),
             )
         }
+        ("POST", "/workspace/daemon/verify/self-test") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_verify_self_test",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden(
+                        "Only Operator sessions can run verify self-test.".to_owned(),
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match run_daemon_verify_self_test(sd) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_verify_self_test",
+                            &session.role,
+                            if resp.ok { "pass" } else { "fail" },
+                            if resp.ok { "OK" } else { "DENY" },
+                        );
+                        (
+                            if resp.ok { "alert-ok" } else { "alert-bad" },
+                            format!(
+                                "Verify self-test ({} ms): {}",
+                                resp.elapsed_ms, resp.summary
+                            ),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_verify_self_test",
+                            &session.role,
+                            "form",
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/relay/probe") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_relay_probe",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can run relay probes.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match run_daemon_relay_probe(sd) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_relay_probe",
+                            &session.role,
+                            if resp.ok { "pass" } else { "fail" },
+                            if resp.ok { "OK" } else { "DENY" },
+                        );
+                        (
+                            if resp.ok { "alert-ok" } else { "alert-bad" },
+                            format!("Relay probe ({:?}): {}", resp.egress_tier, resp.summary),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_relay_probe",
+                            &session.role,
+                            "form",
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
         ("POST", "/workspace/daemon/worktree-diff") => {
             let form = parse_form(&req.body);
             let token = form.get("session_token").map(String::as_str).unwrap_or("");
@@ -2244,6 +2418,122 @@ fn dispatch(
                 }
                 Err(err) => {
                     record_audit(auth, now_ns, "daemon_run", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/verify/self-test") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_verify_self_test",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can run verify self-test.".to_owned(),
+                ));
+            }
+            let res = cfg
+                .state_dir
+                .as_deref()
+                .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))
+                .and_then(run_daemon_verify_self_test);
+            match res {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_verify_self_test",
+                        &session.role,
+                        if resp.ok { "pass" } else { "fail" },
+                        if resp.ok { "OK" } else { "DENY" },
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_verify_self_test",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/relay/probe") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_relay_probe",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can run relay probes.".to_owned(),
+                ));
+            }
+            let res = cfg
+                .state_dir
+                .as_deref()
+                .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))
+                .and_then(run_daemon_relay_probe);
+            match res {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_relay_probe",
+                        &session.role,
+                        if resp.ok { "pass" } else { "fail" },
+                        if resp.ok { "OK" } else { "DENY" },
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_relay_probe",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
                     HttpResponse::err_json(&err)
                 }
             }

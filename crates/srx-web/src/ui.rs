@@ -1403,6 +1403,96 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         }
         None => String::new(),
     };
+    let index_row = match &view.daemon.index_status {
+        Some(idx) => {
+            let badge = if idx.worker_found {
+                "badge-ok"
+            } else {
+                "badge-warn"
+            };
+            format!(
+                "<div class=\"audit-row\"><span class=\"badge {badge}\">Index: {}</span> \
+<span class=\"badge\">db={} chunks={} vecs={}</span> \
+<code>{}</code></div>",
+                if idx.worker_found { "found" } else { "missing" },
+                idx.db_present,
+                idx.chunks,
+                idx.vecs,
+                html_escape(&idx.status_line),
+            )
+        }
+        None => "<div class=\"audit-row\"><span class=\"badge\">Index: Unavailable</span></div>"
+            .to_owned(),
+    };
+    let verify_row = match &view.daemon.verify_status {
+        Some(vst) => {
+            let badge = if vst.worker_found {
+                "badge-ok"
+            } else {
+                "badge-warn"
+            };
+            let ver = vst
+                .worker_version
+                .as_deref()
+                .map(|v| format!(" <code>{}</code>", html_escape(v)))
+                .unwrap_or_default();
+            format!(
+                "<div class=\"audit-row\"><span class=\"badge {badge}\">Verify: {}</span> \
+<span class=\"badge\">cache_db={} advisory_db={}</span>{ver}</div>",
+                if vst.worker_found { "found" } else { "missing" },
+                vst.cache_db_present,
+                vst.advisory_db_present,
+            )
+        }
+        None => "<div class=\"audit-row\"><span class=\"badge\">Verify: Unavailable</span></div>"
+            .to_owned(),
+    };
+    let relay_row = match &view.daemon.relay_status {
+        Some(rst) => {
+            let badge = if rst.worker_found {
+                "badge-ok"
+            } else {
+                "badge-warn"
+            };
+            let ver = rst
+                .worker_version
+                .as_deref()
+                .map(|v| format!(" <code>{}</code>", html_escape(v)))
+                .unwrap_or_default();
+            let tier = html_escape(&format!("{:?}", rst.egress_tier));
+            format!(
+                "<div class=\"audit-row\"><span class=\"badge {badge}\">Relay: {}</span> \
+<span class=\"badge\">tier={tier} allowed={} paired={}</span>{ver}</div>",
+                if rst.worker_found { "found" } else { "missing" },
+                rst.relay_allowed,
+                rst.paired_devices,
+            )
+        }
+        None => "<div class=\"audit-row\"><span class=\"badge\">Relay: Unavailable</span></div>"
+            .to_owned(),
+    };
+    let worker_actions_html = if is_operator && view.daemon.connected {
+        format!(
+            "<div class=\"btn-row\">\
+<form method=\"post\" action=\"/workspace/daemon/verify/self-test\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<button class=\"btn\" type=\"submit\">Run Verify Self-Test</button>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/relay/probe\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<button class=\"btn\" type=\"submit\">Probe Relay</button>\
+</form>\
+</div>"
+        )
+    } else {
+        String::new()
+    };
+    let worker_summary_html = format!(
+        "<div class=\"card-spacer\"><h3>Workers</h3>{worker_actions_html}\
+<div class=\"audit-list\">{index_row}{verify_row}{relay_row}</div></div>"
+    );
     let daemon_card = format!(
         "<div class=\"card card-spacer\">\
 <h2>Live <code>srxd</code> Control Plane {daemon_badge}</h2>\
@@ -1411,6 +1501,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div><h3>Approvals</h3><div class=\"audit-list\">{approval_rows}</div></div>\n\
 <div><h3>Runs</h3><div class=\"audit-list\">{run_rows}</div></div>\n\
 </div>\n\
+{worker_summary_html}\
 <div class=\"card-spacer\"><h3>Worktrees</h3><div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
 <div class=\"card-spacer\"><h3>Live PTY Terminal Console</h3>{spawn_pty_form}<div class=\"audit-list\">{pty_rows}</div>{active_pty_html}</div>\
 </div>\n",

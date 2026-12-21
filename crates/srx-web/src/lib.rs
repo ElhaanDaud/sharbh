@@ -13,8 +13,9 @@ pub mod workspace;
 
 pub use daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, decide_daemon_approval, fetch_daemon_worktree_diff,
-    kill_daemon_session, query_daemon_snapshot, read_daemon_session, sanitize_terminal_output,
-    spawn_daemon_session, update_daemon_run, write_daemon_session,
+    kill_daemon_session, query_daemon_snapshot, read_daemon_session, run_daemon_relay_probe,
+    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, update_daemon_run,
+    write_daemon_session,
 };
 
 pub use error::WebError;

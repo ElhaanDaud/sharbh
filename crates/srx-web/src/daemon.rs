@@ -6,9 +6,10 @@ use crate::error::WebError;
 use serde::Serialize;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
-    ApprovalDecideReq, LiveSessionInfo, PendingApprovalRecord, RunRecord, RunUpdateReq,
-    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
-    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    ApprovalDecideReq, IndexStatusResp, LiveSessionInfo, PendingApprovalRecord, RelayProbeResp,
+    RelayStatusResp, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq,
+    WorktreeDiffResp, WorktreeRecord,
 };
 use std::path::Path;
 
@@ -76,6 +77,9 @@ pub struct DaemonSnapshot {
     pub runs: Vec<RunRecord>,
     pub approvals: Vec<PendingApprovalRecord>,
     pub sessions: Vec<LiveSessionInfo>,
+    pub index_status: Option<IndexStatusResp>,
+    pub verify_status: Option<VerifyStatusResp>,
+    pub relay_status: Option<RelayStatusResp>,
 }
 
 /// Strips ANSI CSI/OSC escape sequences and unsafe control chars, then redacts secrets.
@@ -130,12 +134,14 @@ mod unix {
     use serde::de::DeserializeOwned;
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
     use srx_proto::{
-        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PING, CMD_RUN_LIST,
-        CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN,
-        CMD_SESSION_WRITE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, LiveSessionInfo, LocalRpcClient,
-        PendingApprovalRecord, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq,
-        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, WorktreeDiffReq,
-        WorktreeDiffResp, WorktreeRecord,
+        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_PING,
+        CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+        CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+        IndexStatusResp, LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, RelayProbeResp,
+        RelayStatusResp, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
+        SessionSpawnReq, SessionWriteReq, SocketPlane, VerifySelfTestResp, VerifyStatusResp,
+        WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
     };
     use std::os::unix::fs::FileTypeExt;
     use std::path::{Component, Path};
@@ -235,6 +241,25 @@ mod unix {
             sess.program = matcher.redact(&sess.program).0;
             sess.cwd = matcher.redact(&sess.cwd).0;
         }
+        let mut index_status: Option<IndexStatusResp> =
+            call_json(&mut client, CMD_INDEX_STATUS, &[]).ok();
+        if let Some(ref mut idx) = index_status {
+            idx.status_line = matcher.redact(&idx.status_line).0;
+        }
+        let mut verify_status: Option<VerifyStatusResp> =
+            call_json(&mut client, CMD_VERIFY_STATUS, &[]).ok();
+        if let Some(ref mut vst) = verify_status
+            && let Some(ref ver) = vst.worker_version
+        {
+            vst.worker_version = Some(matcher.redact(ver).0);
+        }
+        let mut relay_status: Option<RelayStatusResp> =
+            call_json(&mut client, CMD_RELAY_STATUS, &[]).ok();
+        if let Some(ref mut rst) = relay_status
+            && let Some(ref ver) = rst.worker_version
+        {
+            rst.worker_version = Some(matcher.redact(ver).0);
+        }
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -242,6 +267,9 @@ mod unix {
             runs,
             approvals,
             sessions,
+            index_status,
+            verify_status,
+            relay_status,
         }
     }
 
@@ -322,6 +350,20 @@ mod unix {
             .map_err(|e| WebError::BadRequest(format!("Invalid worktree diff payload: {e}")))?;
         let mut resp: WorktreeDiffResp = call_json(&mut client, CMD_WORKTREE_DIFF, &body)?;
         resp.diff_utf8 = LinearSecretMatcher::new().redact(&resp.diff_utf8).0;
+        Ok(resp)
+    }
+
+    pub fn run_verify_self_test(state_dir: &Path) -> Result<VerifySelfTestResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut resp: VerifySelfTestResp = call_json(&mut client, CMD_VERIFY_SELF_TEST, &[])?;
+        resp.summary = LinearSecretMatcher::new().redact(&resp.summary).0;
+        Ok(resp)
+    }
+
+    pub fn run_relay_probe(state_dir: &Path) -> Result<RelayProbeResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut resp: RelayProbeResp = call_json(&mut client, CMD_RELAY_PROBE, &[])?;
+        resp.summary = LinearSecretMatcher::new().redact(&resp.summary).0;
         Ok(resp)
     }
 }
@@ -461,6 +503,36 @@ pub fn fetch_daemon_worktree_diff(
     #[cfg(not(unix))]
     {
         let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Runs the out-of-process `srx-verify` self-test (`CMD_VERIFY_SELF_TEST`) on `srxd`.
+pub fn run_daemon_verify_self_test(state_dir: &Path) -> Result<VerifySelfTestResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::run_verify_self_test(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Runs the out-of-process `srx-relay` probe (`CMD_RELAY_PROBE`) on `srxd`.
+pub fn run_daemon_relay_probe(state_dir: &Path) -> Result<RelayProbeResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::run_relay_probe(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
         Err(WebError::Forbidden(
             "Local Unix IPC unavailable on this target.".to_owned(),
         ))
