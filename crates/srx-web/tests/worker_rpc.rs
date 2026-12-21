@@ -4,12 +4,14 @@
 mod unix_worker_rpc_tests {
     use serde_json::Value;
     use srx_proto::{
-        CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
-        CMD_RUN_LIST, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_LIST,
-        EgressTier, FrameFlags, IndexStatusResp, KIND_SERVER_HELLO, LoopStartResponse,
-        ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker,
-        SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp, WorkDispatchResponse,
-        WorkTaskExecutionDto, read_wire_frame, rpc_kind, write_wire_frame,
+        CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE, CMD_MCP_STATUS, CMD_PING,
+        CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_SESSION_LIST, CMD_VERIFY_SELF_TEST,
+        CMD_VERIFY_STATUS, CMD_WORKTREE_LIST, EgressTier, FrameFlags, IndexStatusResp,
+        KIND_SERVER_HELLO, LoopStartResponse, McpProbeResp, McpServerStatusDto, McpStatusResp,
+        McpToolStubDto, PlanGetResponse, PlanListItem, ProtoVersion, RelayProbeResp,
+        RelayStatusResp, RpcEnvelope, SocketPlane, StreamSeqTracker, SwarmPushEvent,
+        VerifySelfTestResp, VerifyStatusResp, WorkDispatchResponse, WorkTaskExecutionDto,
+        read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_web::{WebSecurityConfig, WebServer, query_daemon_snapshot};
     use std::fs;
@@ -178,6 +180,72 @@ mod unix_worker_rpc_tests {
                                 worker_found: true,
                                 egress_tier: EgressTier::InternetRelay,
                                 summary: format!("probe ok token={FAKE_SECRET}"),
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_STATUS => serde_json::to_vec(&McpStatusResp {
+                                protocol_version: "2025-03-26".to_owned(),
+                                server_count: 1,
+                                healthy_count: 1,
+                                total_tools: 1,
+                                servers: vec![McpServerStatusDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    pinned: true,
+                                    binary_present: true,
+                                    lifecycle: "ok".to_owned(),
+                                    tool_count: 1,
+                                    last_probe_ok: Some(true),
+                                    last_elapsed_ms: Some(5),
+                                    last_error: None,
+                                    stderr_tail: Some(format!("stderr token={FAKE_SECRET}")),
+                                }],
+                                tools: vec![McpToolStubDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    name: "echo_tool".to_owned(),
+                                    description: format!("Echo token={FAKE_SECRET}"),
+                                }],
+                                last_diagnostic: Some(format!("mcp diag token={FAKE_SECRET}")),
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_PROBE => serde_json::to_vec(&McpProbeResp {
+                                ok: true,
+                                protocol_version: "2025-03-26".to_owned(),
+                                probed_count: 1,
+                                healthy_count: 1,
+                                total_tools: 1,
+                                elapsed_ms: 8,
+                                summary: format!("mcp probe ok token={FAKE_SECRET}"),
+                                servers: vec![McpServerStatusDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    pinned: true,
+                                    binary_present: true,
+                                    lifecycle: "ok".to_owned(),
+                                    tool_count: 1,
+                                    last_probe_ok: Some(true),
+                                    last_elapsed_ms: Some(8),
+                                    last_error: None,
+                                    stderr_tail: Some(format!("stderr token={FAKE_SECRET}")),
+                                }],
+                                tools: vec![McpToolStubDto {
+                                    server_id: "demo-mcp".to_owned(),
+                                    name: "echo_tool".to_owned(),
+                                    description: format!("Echo token={FAKE_SECRET}"),
+                                }],
+                            })
+                            .unwrap_or_default(),
+                            rpc_kind::PLAN_GET => serde_json::to_vec(&PlanGetResponse {
+                                item: PlanListItem {
+                                    key: "t-web".to_owned(),
+                                    kind: "task".to_owned(),
+                                    title: format!("Web task token={FAKE_SECRET}"),
+                                    status: "todo".to_owned(),
+                                    priority: "p1".to_owned(),
+                                    epic: None,
+                                    depends_on: Vec::new(),
+                                    labels: Vec::new(),
+                                    content_blake3_hex: "0".repeat(64),
+                                },
+                                body_markdown: format!("# Body\nSecret {FAKE_SECRET}"),
+                                truncated: false,
                             })
                             .unwrap_or_default(),
                             rpc_kind::SWARM_WORK_DISPATCH => {
@@ -355,6 +423,7 @@ mod unix_worker_rpc_tests {
         for path in [
             "/api/v1/daemon/verify/self-test",
             "/api/v1/daemon/relay/probe",
+            "/api/v1/daemon/mcp/probe",
         ] {
             let h = spawn_one_shot(Arc::clone(&server));
             let resp = send_http(addr, "POST", path, &[], "");
@@ -370,6 +439,10 @@ mod unix_worker_rpc_tests {
         assert!(paired.body.contains("Workers"));
         assert!(paired.body.contains("Run Verify Self-Test"));
         assert!(paired.body.contains("Probe Relay"));
+        assert!(paired.body.contains("Probe MCP"));
+        assert!(paired.body.contains("demo-mcp"));
+        assert!(!paired.body.to_ascii_lowercase().contains("<script"));
+        assert!(!paired.body.to_ascii_lowercase().contains("style=\""));
         assert!(!paired.body.contains(FAKE_SECRET));
         let op_tok = extract_form_token(&paired.body);
         let op_bearer = format!("Bearer {op_tok}");
@@ -477,6 +550,7 @@ mod unix_worker_rpc_tests {
         for path in [
             "/api/v1/daemon/verify/self-test",
             "/api/v1/daemon/relay/probe",
+            "/api/v1/daemon/mcp/probe",
             "/api/v1/daemon/swarm/work",
             "/api/v1/daemon/swarm/loop",
         ] {
@@ -485,6 +559,76 @@ mod unix_worker_rpc_tests {
             let _ = h.join();
             assert_eq!(denied.status, 403, "{path}: {}", denied.body);
         }
+
+        // Read-only MCP status and plan item preview work for Observer and Operator with redaction.
+        for auth_hdr in [&obs_bearer, &op_bearer] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let mcp_st = send_http(
+                addr,
+                "GET",
+                "/api/v1/daemon/mcp/status",
+                &[("Authorization", auth_hdr)],
+                "",
+            );
+            let _ = h.join();
+            assert_eq!(mcp_st.status, 200, "{}", mcp_st.body);
+            assert!(mcp_st.body.contains("2025-03-26"));
+            assert!(!mcp_st.body.contains(FAKE_SECRET));
+
+            let h = spawn_one_shot(Arc::clone(&server));
+            let item = send_http(
+                addr,
+                "GET",
+                "/api/v1/daemon/plan/item?key=t-web",
+                &[("Authorization", auth_hdr)],
+                "",
+            );
+            let _ = h.join();
+            assert_eq!(item.status, 200, "{}", item.body);
+            assert!(item.body.contains("# Body"));
+            assert!(!item.body.contains(FAKE_SECRET));
+        }
+
+        // Operator MCP probe succeeds (REST and HTML form); Observer HTML form denied (403).
+        let h = spawn_one_shot(Arc::clone(&server));
+        let mcp_probe_api = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/mcp/probe",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(mcp_probe_api.status, 200, "{}", mcp_probe_api.body);
+        assert!(mcp_probe_api.body.contains("mcp probe ok"));
+        assert!(!mcp_probe_api.body.contains(FAKE_SECRET));
+
+        let mcp_form_obs = format!("session_token={}&dir=", url_encode(&obs_tok));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let mcp_obs_html = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/mcp/probe",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &mcp_form_obs,
+        );
+        let _ = h.join();
+        assert_eq!(mcp_obs_html.status, 403);
+
+        let mcp_form_op = format!("session_token={}&dir=", url_encode(&op_tok));
+        let h = spawn_one_shot(Arc::clone(&server));
+        let mcp_op_html = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/mcp/probe",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &mcp_form_op,
+        );
+        let _ = h.join();
+        assert_eq!(mcp_op_html.status, 200);
+        assert!(mcp_op_html.body.contains("alert-ok"));
+        assert!(mcp_op_html.body.contains("MCP probe:"));
+        assert!(!mcp_op_html.body.contains(FAKE_SECRET));
 
         // POST /api/v1/daemon/plan/mutate rejects invalid fields, self-dep, bad hex, and secrets (400).
         for payload in [

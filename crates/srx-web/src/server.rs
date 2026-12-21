@@ -2,11 +2,11 @@
 
 use crate::daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, decide_daemon_approval,
-    dispatch_daemon_work, fetch_daemon_worktree_diff, kill_daemon_session, list_daemon_plan_items,
-    mutate_daemon_plan, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
-    run_daemon_relay_probe, run_daemon_verify_self_test, sanitize_terminal_output,
-    spawn_daemon_session, start_daemon_loop, stream_daemon_swarm_events, update_daemon_run,
-    write_daemon_session,
+    dispatch_daemon_work, fetch_daemon_worktree_diff, get_daemon_plan_item, kill_daemon_session,
+    list_daemon_plan_items, mutate_daemon_plan, query_daemon_mcp_status, query_daemon_snapshot,
+    query_daemon_swarm_events, read_daemon_session, run_daemon_mcp_probe, run_daemon_relay_probe,
+    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session, start_daemon_loop,
+    stream_daemon_swarm_events, update_daemon_run, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -31,10 +31,10 @@ use srx_policy::{
 };
 use srx_proto::{
     ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, EgressTier, LoopConfigDto,
-    LoopStartRequest, PairingTicket, PeerRole, PlanMutationOp, RunUpdateReq, SandboxTier,
-    SessionId, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
-    SurfaceKind, SwarmEventSubscribeRequest, TrustRank, WorkDispatchManifest, WorkDispatchRequest,
-    WorkTaskSpec, WorktreeDiffReq, WorktreeDiffResp,
+    LoopStartRequest, McpProbeReq, PairingTicket, PeerRole, PlanMutationOp, RunUpdateReq,
+    SandboxTier, SessionId, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+    SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, TrustRank, WorkDispatchManifest,
+    WorkDispatchRequest, WorkTaskSpec, WorktreeDiffReq, WorktreeDiffResp,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -1550,6 +1550,90 @@ fn dispatch(
                             auth,
                             now_ns,
                             "daemon_verify_self_test",
+                            &session.role,
+                            "form",
+                            "DENY",
+                        );
+                        ("alert-bad", e.to_string())
+                    }
+                },
+                None => (
+                    "alert-warn",
+                    "Standalone mode: pass --state-dir to bridge srxd.".to_owned(),
+                ),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice_res.0, &notice_res.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/mcp/probe") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_mcp_probe",
+                    &session.role,
+                    "form",
+                    "DENY",
+                );
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Forbidden("Only Operator sessions can run MCP probes.".to_owned()),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let notice_res = match &cfg.state_dir {
+                Some(sd) => match run_daemon_mcp_probe(sd, &McpProbeReq::default()) {
+                    Ok(resp) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_mcp_probe",
+                            &session.role,
+                            if resp.ok { "pass" } else { "fail" },
+                            if resp.ok { "OK" } else { "DENY" },
+                        );
+                        (
+                            if resp.ok { "alert-ok" } else { "alert-warn" },
+                            format!("MCP probe: {}", resp.summary),
+                        )
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "daemon_mcp_probe",
                             &session.role,
                             "form",
                             "DENY",
@@ -3163,6 +3247,98 @@ fn dispatch(
                 }
             }
         }
+        ("GET", "/api/v1/daemon/mcp/status") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            match &cfg.state_dir {
+                Some(sd) => match query_daemon_mcp_status(sd) {
+                    Ok(resp) => HttpResponse::json(200, json!(resp)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("POST", "/api/v1/daemon/mcp/probe") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(
+                    auth,
+                    now_ns,
+                    "daemon_mcp_probe",
+                    &session.role,
+                    "api",
+                    "DENY",
+                );
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can run MCP probes.".to_owned(),
+                ));
+            }
+            let parsed: Result<McpProbeReq, WebError> = if req.body.is_empty() {
+                Ok(McpProbeReq::default())
+            } else {
+                serde_json::from_slice(&req.body)
+                    .map_err(|e| WebError::BadRequest(format!("Invalid MCP probe JSON: {e}")))
+            };
+            let res = parsed.and_then(|probe_req| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                run_daemon_mcp_probe(sd, &probe_req)
+            });
+            match res {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_probe",
+                        &session.role,
+                        if resp.ok { "pass" } else { "fail" },
+                        if resp.ok { "OK" } else { "DENY" },
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_mcp_probe",
+                        &session.role,
+                        "api",
+                        "DENY",
+                    );
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
         ("POST", "/api/v1/daemon/relay/probe") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
@@ -3422,6 +3598,37 @@ fn dispatch(
                     );
                     HttpResponse::err_json(&err)
                 }
+            }
+        }
+        ("GET", "/api/v1/daemon/plan/item") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let Some(key) = req.query.get("key").filter(|k| !k.is_empty()) else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "Missing required query parameter: key.".to_owned(),
+                ));
+            };
+            match &cfg.state_dir {
+                Some(sd) => match get_daemon_plan_item(sd, key) {
+                    Ok(resp) => HttpResponse::json(200, json!(resp)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
             }
         }
         ("GET", "/api/v1/daemon/plan/items") => {

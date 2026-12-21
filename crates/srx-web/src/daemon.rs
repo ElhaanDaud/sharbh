@@ -7,11 +7,12 @@ use serde::Serialize;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
     ApprovalDecideReq, IndexStatusResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse,
-    PendingApprovalRecord, PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp,
-    RelayStatusResp, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent,
-    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
-    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    McpProbeReq, McpProbeResp, McpStatusResp, PendingApprovalRecord, PlanGetResponse,
+    PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
+    RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp,
+    VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeDiffReq, WorktreeDiffResp,
+    WorktreeRecord,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -45,6 +46,61 @@ const MAX_PLAN_DEPENDS_ON: usize = 64;
 const MAX_PLAN_LABELS: usize = 16;
 const MAX_PLAN_LABEL_BYTES: usize = 64;
 const MAX_WORKER_SUMMARY_BYTES: usize = 1_024;
+const MAX_MCP_SERVERS: usize = 16;
+const MAX_MCP_TOOLS: usize = 128;
+const MAX_MCP_STDERR_BYTES: usize = 512;
+const MAX_PLAN_BODY_BYTES: usize = 32 * 1024;
+
+fn sanitize_mcp_status(resp: &mut McpStatusResp) {
+    resp.protocol_version = sanitize_inline_label(&resp.protocol_version, 32);
+    resp.last_diagnostic = resp
+        .last_diagnostic
+        .take()
+        .map(|d| sanitize_inline_label(&d, MAX_WORKER_SUMMARY_BYTES));
+    resp.servers.truncate(MAX_MCP_SERVERS);
+    for srv in &mut resp.servers {
+        srv.server_id = sanitize_inline_label(&srv.server_id, MAX_ID_BYTES);
+        srv.lifecycle = sanitize_inline_label(&srv.lifecycle, 32);
+        srv.last_error = srv
+            .last_error
+            .take()
+            .map(|e| sanitize_inline_label(&e, MAX_WORKER_SUMMARY_BYTES));
+        srv.stderr_tail = srv
+            .stderr_tail
+            .take()
+            .map(|s| sanitize_inline_label(&s, MAX_MCP_STDERR_BYTES));
+    }
+    resp.tools.truncate(MAX_MCP_TOOLS);
+    for tool in &mut resp.tools {
+        tool.server_id = sanitize_inline_label(&tool.server_id, MAX_ID_BYTES);
+        tool.name = sanitize_inline_label(&tool.name, MAX_ID_BYTES);
+        tool.description = sanitize_inline_label(&tool.description, MAX_WORKER_SUMMARY_BYTES);
+    }
+}
+
+fn sanitize_mcp_probe(resp: &mut McpProbeResp) {
+    resp.protocol_version = sanitize_inline_label(&resp.protocol_version, 32);
+    resp.summary = sanitize_inline_label(&resp.summary, MAX_WORKER_SUMMARY_BYTES);
+    resp.servers.truncate(MAX_MCP_SERVERS);
+    for srv in &mut resp.servers {
+        srv.server_id = sanitize_inline_label(&srv.server_id, MAX_ID_BYTES);
+        srv.lifecycle = sanitize_inline_label(&srv.lifecycle, 32);
+        srv.last_error = srv
+            .last_error
+            .take()
+            .map(|e| sanitize_inline_label(&e, MAX_WORKER_SUMMARY_BYTES));
+        srv.stderr_tail = srv
+            .stderr_tail
+            .take()
+            .map(|s| sanitize_inline_label(&s, MAX_MCP_STDERR_BYTES));
+    }
+    resp.tools.truncate(MAX_MCP_TOOLS);
+    for tool in &mut resp.tools {
+        tool.server_id = sanitize_inline_label(&tool.server_id, MAX_ID_BYTES);
+        tool.name = sanitize_inline_label(&tool.name, MAX_ID_BYTES);
+        tool.description = sanitize_inline_label(&tool.description, MAX_WORKER_SUMMARY_BYTES);
+    }
+}
 
 fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> (&str, bool) {
     if s.len() <= max_bytes {
@@ -187,6 +243,7 @@ pub struct DaemonSnapshot {
     pub index_status: Option<IndexStatusResp>,
     pub verify_status: Option<VerifyStatusResp>,
     pub relay_status: Option<RelayStatusResp>,
+    pub mcp_status: Option<McpStatusResp>,
     pub swarm_events: Vec<SwarmPushEvent>,
 }
 
@@ -616,23 +673,25 @@ fn validate_plan_mutation_op(op: &PlanMutationOp) -> Result<(), WebError> {
 #[cfg(unix)]
 mod unix {
     use super::{
-        DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PLAN_LABEL_BYTES, MAX_PLAN_LIST_ITEMS,
-        MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES, MAX_WORKTREE_DIFF_BYTES,
-        sanitize_inline_label, sanitize_terminal_output, truncate_utf8_bytes,
+        DaemonSnapshot, MAX_DAEMON_ITEMS, MAX_ID_BYTES, MAX_PLAN_BODY_BYTES, MAX_PLAN_LABEL_BYTES,
+        MAX_PLAN_LIST_ITEMS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES,
+        MAX_WORKTREE_DIFF_BYTES, sanitize_inline_label, sanitize_mcp_probe, sanitize_mcp_status,
+        sanitize_terminal_output, truncate_utf8_bytes,
     };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
     use srx_proto::{
-        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_PING,
-        CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
-        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE,
+        CMD_MCP_STATUS, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_LIST, CMD_RUN_UPDATE,
+        CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
         CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-        IndexStatusResp, LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, PlanListResponse,
-        PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunRecord,
-        RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
-        SessionWriteReq, SocketPlane, VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq,
-        WorktreeDiffResp, WorktreeRecord, rpc_kind,
+        IndexStatusResp, LiveSessionInfo, LocalRpcClient, McpProbeReq, McpProbeResp, McpStatusResp,
+        PendingApprovalRecord, PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp,
+        PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunRecord, RunUpdateReq,
+        SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
+        SocketPlane, VerifySelfTestResp, VerifyStatusResp, WorktreeDiffReq, WorktreeDiffResp,
+        WorktreeRecord, rpc_kind,
     };
     use std::os::unix::fs::FileTypeExt;
     use std::path::{Component, Path};
@@ -752,6 +811,11 @@ mod unix {
         {
             rst.worker_version = Some(sanitize_inline_label(ver, MAX_WORKER_SUMMARY_BYTES));
         }
+        let mut mcp_status: Option<McpStatusResp> =
+            call_json(&mut client, CMD_MCP_STATUS, &[]).ok();
+        if let Some(ref mut mcp) = mcp_status {
+            sanitize_mcp_status(mcp);
+        }
         let swarm_events = drain_swarm_events_on_client(
             &mut client,
             &srx_proto::SwarmEventSubscribeRequest {
@@ -771,6 +835,7 @@ mod unix {
             index_status,
             verify_status,
             relay_status,
+            mcp_status,
             swarm_events,
         }
     }
@@ -924,6 +989,39 @@ mod unix {
         let mut client = connect(state_dir)?;
         let mut resp: RelayProbeResp = call_json(&mut client, CMD_RELAY_PROBE, &[])?;
         resp.summary = sanitize_inline_label(&resp.summary, MAX_WORKER_SUMMARY_BYTES);
+        Ok(resp)
+    }
+
+    pub fn query_mcp_status(state_dir: &Path) -> Result<McpStatusResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut resp: McpStatusResp = call_json(&mut client, CMD_MCP_STATUS, &[])?;
+        sanitize_mcp_status(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn run_mcp_probe(state_dir: &Path, req: &McpProbeReq) -> Result<McpProbeResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid MCP probe payload: {e}")))?;
+        let mut resp: McpProbeResp = call_json(&mut client, CMD_MCP_PROBE, &body)?;
+        sanitize_mcp_probe(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn get_plan_item(state_dir: &Path, key: &str) -> Result<PlanGetResponse, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&PlanGetRequest {
+            key: key.to_owned(),
+        })
+        .map_err(|e| WebError::BadRequest(format!("Invalid plan item payload: {e}")))?;
+        let mut resp: PlanGetResponse = call_json(&mut client, rpc_kind::PLAN_GET, &body)?;
+        resp.item.title = sanitize_inline_label(&resp.item.title, MAX_WORKER_SUMMARY_BYTES);
+        let scrubbed = LinearSecretMatcher::new().redact(&resp.body_markdown).0;
+        let (capped, was_truncated) = truncate_utf8_bytes(&scrubbed, MAX_PLAN_BODY_BYTES);
+        resp.body_markdown = capped.to_owned();
+        if was_truncated {
+            resp.truncated = true;
+        }
         Ok(resp)
     }
 
@@ -1294,6 +1392,57 @@ pub fn run_daemon_relay_probe(state_dir: &Path) -> Result<RelayProbeResp, WebErr
     #[cfg(not(unix))]
     {
         let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Queries live MCP stdio server diagnostics (`CMD_MCP_STATUS`) from `srxd`.
+pub fn query_daemon_mcp_status(state_dir: &Path) -> Result<McpStatusResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::query_mcp_status(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Runs live pinned stdio MCP probes (`CMD_MCP_PROBE`) on `srxd`.
+pub fn run_daemon_mcp_probe(state_dir: &Path, req: &McpProbeReq) -> Result<McpProbeResp, WebError> {
+    if let Some(id) = req.server_id.as_deref() {
+        validate_identifier(id, "server_id")?;
+    }
+    #[cfg(unix)]
+    {
+        unix::run_mcp_probe(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Reads one durable `plan/tasks/*.md` item and bounded Markdown body from `srxd` (`PLAN_GET`).
+pub fn get_daemon_plan_item(state_dir: &Path, key: &str) -> Result<PlanGetResponse, WebError> {
+    if !is_valid_plan_key(key) {
+        return Err(WebError::BadRequest(format!("Invalid plan key '{key}'.")));
+    }
+    #[cfg(unix)]
+    {
+        unix::get_plan_item(state_dir, key)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, key);
         Err(WebError::Forbidden(
             "Local Unix IPC unavailable on this target.".to_owned(),
         ))

@@ -1518,6 +1518,46 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         None => "<div class=\"audit-row\"><span class=\"badge\">Relay: Unavailable</span></div>"
             .to_owned(),
     };
+    let mcp_row = match &view.daemon.mcp_status {
+        Some(mcp) => {
+            let badge = if mcp.server_count == 0 || mcp.healthy_count == mcp.server_count {
+                "badge-ok"
+            } else {
+                "badge-warn"
+            };
+            let mut html = format!(
+                "<div class=\"audit-row\"><span class=\"badge {badge}\">MCP: {}/{}</span> \
+<span class=\"badge\">proto={} tools={}</span></div>",
+                mcp.healthy_count,
+                mcp.server_count,
+                html_escape(&mcp.protocol_version),
+                mcp.total_tools,
+            );
+            for srv in mcp.servers.iter().take(6) {
+                let err_html = srv
+                    .last_error
+                    .as_deref()
+                    .map(|e| format!(" <code>{}</code>", html_escape(e)))
+                    .unwrap_or_default();
+                let tail_html = srv
+                    .stderr_tail
+                    .as_deref()
+                    .map(|t| format!(" <code>stderr: {}</code>", html_escape(t)))
+                    .unwrap_or_default();
+                html.push_str(&format!(
+                    "<div class=\"audit-row\"><span class=\"badge\">{} [{}]</span> \
+<span class=\"badge\">pinned={} tools={}</span>{err_html}{tail_html}</div>",
+                    html_escape(&srv.server_id),
+                    html_escape(&srv.lifecycle),
+                    srv.pinned,
+                    srv.tool_count,
+                ));
+            }
+            html
+        }
+        None => "<div class=\"audit-row\"><span class=\"badge\">MCP: Unavailable</span></div>"
+            .to_owned(),
+    };
     let worker_actions_html = if is_operator && view.daemon.connected {
         format!(
             "<div class=\"btn-row\">\
@@ -1531,6 +1571,11 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <button class=\"btn\" type=\"submit\">Probe Relay</button>\
 </form>\
+<form method=\"post\" action=\"/workspace/daemon/mcp/probe\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<button class=\"btn\" type=\"submit\">Probe MCP</button>\
+</form>\
 </div>"
         )
     } else {
@@ -1538,7 +1583,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     };
     let worker_summary_html = format!(
         "<div class=\"card-spacer\"><h3>Workers</h3>{worker_actions_html}\
-<div class=\"audit-list\">{index_row}{verify_row}{relay_row}</div></div>"
+<div class=\"audit-list\">{index_row}{verify_row}{relay_row}{mcp_row}</div></div>"
     );
     let swarm_rows = if view.daemon.swarm_events.is_empty() {
         "<div class=\"audit-row\"><span class=\"badge\">No recent swarm events.</span></div>"
