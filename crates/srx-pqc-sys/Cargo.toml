@@ -1,0 +1,24 @@
+[package]
+name = "srx-pqc-sys"
+version = "0.1.0-alpha.2"
+edition = "2024"
+rust-version = "1.92.0"
+license = "MIT"
+description = "Excluded non-LTO C-ABI static archive for Track A and Track B PQC primitives (ADR-0010)."
+
+[lib]
+name = "srx_pqc_sys"
+crate-type = ["rlib", "staticlib"]
+
+[profile.release]
+lto = false
+codegen-units = 1
+strip = "none"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+await_holding_lock = "deny"

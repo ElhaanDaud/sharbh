@@ -40,6 +40,7 @@ exclude = [
     "crates/srx-site",
     "crates/srx-track",
     "crates/srx-xtask",
+    "crates/srx-pqc-sys",
     "crates/srx-sn",
     "opencode",
     "orca",
