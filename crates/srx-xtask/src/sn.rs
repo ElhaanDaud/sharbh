@@ -1116,6 +1116,7 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             ("shulni/crates/srx-sn/wave4/stage2/lexer.sn", "shulni"),
             ("shulni/crates/srx-sn/wave4/stage2/parser.sn", "shulni"),
             ("shulni/crates/srx-sn/wave4/stage2/checker.sn", "shulni"),
+            ("shulni/crates/srx-sn/wave4/stage2/emitter.sn", "shulni"),
         ];
         let mut corpus_paths = Vec::with_capacity(corpus.len());
         for (rel, sub) in corpus {
@@ -1303,8 +1304,101 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             "run Wave 4 Stage 2 checker UBSan self-check",
         )?;
 
+        let emitter_sn = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/emitter.sn",
+            "shulni",
+        )?;
+        let emitter_tracked_h = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/abi/emitter.h",
+            "shulni",
+        )?;
+        let emitter_driver_c = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/emitter_driver.c",
+            "shulni",
+        )?;
+        let emitter_out_dir = tmp_root.join("emitter_out");
+        let emitter_abi_dir = tmp_root.join("emitter_abi");
+
+        run_cmd(
+            Command::new(&sn_bin)
+                .args(["fmt", "--check"])
+                .arg(&emitter_sn),
+            "srx-sn fmt --check wave4/stage2/emitter.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin).arg("check").arg(&emitter_sn),
+            "srx-sn check wave4/stage2/emitter.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin)
+                .args(["emit-c11", "--out-dir"])
+                .arg(&emitter_out_dir)
+                .args(["--abi-dir"])
+                .arg(&emitter_abi_dir)
+                .arg(&emitter_sn),
+            "srx-sn emit-c11 wave4/stage2/emitter.sn",
+        )?;
+        let emitter_gen_h = fs::read(emitter_abi_dir.join("emitter.h"))
+            .map_err(|e| format!("Failed reading generated emitter.h: {e}"))?;
+        let emitter_ref_h = fs::read(&emitter_tracked_h).map_err(|e| {
+            format!(
+                "Failed reading tracked '{}': {e}",
+                emitter_tracked_h.display()
+            )
+        })?;
+        if emitter_gen_h != emitter_ref_h {
+            return Err(
+                "ABI drift (G16): generated emitter.h differs from tracked shulni/crates/srx-sn/wave4/stage2/abi/emitter.h."
+                    .to_owned(),
+            );
+        }
+        let emitter_bin = tmp_root.join(format!("stage2_emitter{}", std::env::consts::EXE_SUFFIX));
+        run_cmd(
+            Command::new(&cc)
+                .args([
+                    "-O2",
+                    "-std=c11",
+                    "-pedantic-errors",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-ffp-contract=off",
+                    "-fsanitize=undefined",
+                    "-I",
+                ])
+                .arg(&emitter_abi_dir)
+                .arg(emitter_out_dir.join("emitter.c"))
+                .arg(&emitter_driver_c)
+                .args(["-o"])
+                .arg(&emitter_bin),
+            &format!("{cc} compile Wave 4 Stage 2 emitter"),
+        )?;
+        let mut emitter_cmd = Command::new(&emitter_bin);
+        for (sn_path, crate_name, h_path) in [
+            (&lexer_sn, "lexer", &tracked_h),
+            (&parser_sn, "parser", &parser_tracked_h),
+            (&checker_sn, "checker", &checker_tracked_h),
+            (&emitter_sn, "emitter", &emitter_tracked_h),
+        ] {
+            emitter_cmd
+                .arg("--verify-header")
+                .arg(sn_path)
+                .arg(crate_name)
+                .arg(h_path);
+        }
+        for path in &corpus_paths {
+            emitter_cmd.arg(path);
+        }
+        run_cmd(
+            &mut emitter_cmd,
+            "run Wave 4 Stage 2 emitter UBSan self-check",
+        )?;
+
         println!(
-            "OK: Wave 4 G8 Stage 2 lexer.sn fixed-point, parser.sn, and checker.sn UBSan self-checks verified (files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
+            "OK: Wave 4 G8 Stage 2 lexer.sn, parser.sn, checker.sn, and emitter.sn UBSan self-checks verified (files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
             corpus.len()
         );
         Ok(())
