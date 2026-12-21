@@ -12,6 +12,9 @@ use zeroize::Zeroizing;
 /// Name of the host-locked preview isolation cookie.
 pub const PREVIEW_COOKIE_NAME: &str = "__Host-srx_preview";
 
+/// Maximum concurrent active routes retained in [`LoopbackPreviewProxy`].
+pub const MAX_PREVIEW_ROUTES: usize = 256;
+
 /// Thread-safe in-memory route table enforcing flat `.localhost` hosts and lease TTLs.
 pub struct LoopbackPreviewProxy {
     routes: Mutex<BTreeMap<String, RegisteredRoute>>,
@@ -98,6 +101,17 @@ impl LoopbackPreviewProxy {
         guard.get(branch_slug).map(|r| r.cookie_token.clone())
     }
 
+    /// Removes all preview routes whose lease has expired at `now_ns` and returns how many were purged.
+    pub fn purge_expired(&self, now_ns: i64) -> Result<usize, SandboxError> {
+        let mut guard = self
+            .routes
+            .lock()
+            .map_err(|_| SandboxError::HelperSpawnFailed("preview route lock poisoned".into()))?;
+        let before = guard.len();
+        guard.retain(|_, v| v.route.expires_ns > now_ns);
+        Ok(before.saturating_sub(guard.len()))
+    }
+
     /// Validates cookie, `Origin`, and `Sec-Fetch-Site` on state-changing or WebSocket requests.
     pub fn authorize_request(
         &self,
@@ -180,6 +194,12 @@ impl PreviewProxy for LoopbackPreviewProxy {
             .routes
             .lock()
             .map_err(|_| SandboxError::HelperSpawnFailed("preview route lock poisoned".into()))?;
+        guard.retain(|_, v| v.route.expires_ns > now_ns);
+        if !guard.contains_key(&route.branch_slug) && guard.len() >= MAX_PREVIEW_ROUTES {
+            return Err(SandboxError::PolicyDenied(format!(
+                "preview route table cap ({MAX_PREVIEW_ROUTES}) reached"
+            )));
+        }
         for (slug, existing) in guard.iter() {
             if slug != &route.branch_slug
                 && (existing

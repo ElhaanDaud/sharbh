@@ -5,61 +5,220 @@
 
 #[cfg(not(all(target_os = "linux", feature = "jail")))]
 use srx_proto::{EgressTier, SandboxTier, SessionId};
+use srx_sandbox::probe_host_sandbox;
 #[cfg(not(all(target_os = "linux", feature = "jail")))]
 use srx_sandbox::{LocalSandboxProvider, SandboxProvider, SandboxSpec};
 use std::collections::BTreeMap;
+use std::fs;
 use std::process::ExitCode;
 #[cfg(not(all(target_os = "linux", feature = "jail")))]
 use std::time::Duration;
 
+fn print_help() {
+    println!("srx-jail - Isolated OS confinement wrapper");
+    println!();
+    println!("USAGE:");
+    println!(
+        "  srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--allow-loopback-bind] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
+    );
+    println!("  srx-jail --probe");
+    println!("  srx-jail --version");
+    println!("  srx-jail --help");
+}
+
+struct JailFlags {
+    worktree: String,
+    strict: bool,
+    read_only_mounts: Vec<String>,
+    allow_loopback_bind: bool,
+    allow_unix_socket_dir: Option<String>,
+    restrict_socket_umask: bool,
+}
+
+fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
+    let mut worktree: Option<String> = None;
+    let mut strict = false;
+    let mut read_only_mounts = Vec::new();
+    let mut allow_loopback_bind = false;
+    let mut allow_unix_socket_dir: Option<String> = None;
+    let mut restrict_socket_umask = false;
+
+    let mut i = 0usize;
+    while i < flags.len() {
+        match flags[i].as_str() {
+            "--worktree" => {
+                if worktree.is_some() {
+                    return Err("duplicate flag: --worktree".to_owned());
+                }
+                let Some(val) = flags.get(i + 1) else {
+                    return Err("missing value for --worktree".to_owned());
+                };
+                worktree = Some(val.clone());
+                i += 2;
+            }
+            "--read-only-mount" => {
+                let Some(val) = flags.get(i + 1) else {
+                    return Err("missing value for --read-only-mount".to_owned());
+                };
+                read_only_mounts.push(val.clone());
+                i += 2;
+            }
+            "--allow-unix-socket-dir" => {
+                if allow_unix_socket_dir.is_some() {
+                    return Err("duplicate flag: --allow-unix-socket-dir".to_owned());
+                }
+                let Some(val) = flags.get(i + 1) else {
+                    return Err("missing value for --allow-unix-socket-dir".to_owned());
+                };
+                allow_unix_socket_dir = Some(val.clone());
+                i += 2;
+            }
+            "--strict-airgap" => {
+                strict = true;
+                i += 1;
+            }
+            "--allow-loopback-bind" => {
+                allow_loopback_bind = true;
+                i += 1;
+            }
+            "--restrict-socket-umask" => {
+                restrict_socket_umask = true;
+                i += 1;
+            }
+            other => {
+                return Err(format!("unknown flag '{other}'"));
+            }
+        }
+    }
+
+    Ok(JailFlags {
+        worktree: worktree.unwrap_or_else(|| ".".to_owned()),
+        strict,
+        read_only_mounts,
+        allow_loopback_bind,
+        allow_unix_socket_dir,
+        restrict_socket_umask,
+    })
+}
+
+fn validate_non_symlink_dir(path: &str, label: &str) -> Result<(), String> {
+    if path.is_empty() || path.contains('\0') {
+        return Err(format!("invalid {label} path"));
+    }
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("{label} path unavailable ('{path}'): {e}"))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(format!(
+            "{label} path '{path}' must be a regular non-symlink directory"
+        ));
+    }
+    Ok(())
+}
+
+fn validate_ro_mount(path: &str) -> Result<(), String> {
+    if path.is_empty() || path.contains('\0') {
+        return Err("invalid --read-only-mount path".to_owned());
+    }
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("--read-only-mount path unavailable ('{path}'): {e}"))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!(
+            "--read-only-mount path '{path}' must not be a symlink"
+        ));
+    }
+    if !meta.file_type().is_file() && !meta.file_type().is_dir() {
+        return Err(format!(
+            "--read-only-mount path '{path}' must be a regular file or directory"
+        ));
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--version" || a == "-V") {
+    let sep_idx = args.iter().position(|a| a == "--");
+    let pre_sep = match sep_idx {
+        Some(idx) => &args[..idx],
+        None => args.as_slice(),
+    };
+    if pre_sep.iter().any(|a| a == "--help" || a == "-h") {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+    if pre_sep.iter().any(|a| a == "--version" || a == "-V") {
         println!("srx-jail {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
-    let Some(sep) = args.iter().position(|a| a == "--") else {
+    if pre_sep.iter().any(|a| a == "--probe") {
+        match serde_json::to_string(&probe_host_sandbox()) {
+            Ok(json) => {
+                println!("{json}");
+                return ExitCode::SUCCESS;
+            }
+            Err(err) => {
+                eprintln!("ERROR: failed encoding probe output: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+
+    let Some(sep) = sep_idx else {
         eprintln!(
             "Usage: srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--allow-loopback-bind] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
         );
         return ExitCode::FAILURE;
     };
-    let flags = &args[..sep];
     let command: Vec<String> = args[sep + 1..].to_vec();
     if command.is_empty() {
         eprintln!("ERROR: missing command after '--'.");
         return ExitCode::FAILURE;
     }
-    let worktree = parse_flag(flags, "--worktree").unwrap_or_else(|| ".".to_owned());
-    let strict = flags.iter().any(|a| a == "--strict-airgap");
+    let parsed = match parse_jail_flags(&args[..sep]) {
+        Ok(f) => f,
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if let Err(err) = validate_non_symlink_dir(&parsed.worktree, "--worktree") {
+        eprintln!("ERROR: {err}");
+        return ExitCode::FAILURE;
+    }
+    for mount in &parsed.read_only_mounts {
+        if let Err(err) = validate_ro_mount(mount) {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
+    }
+    if let Some(ref sock_dir) = parsed.allow_unix_socket_dir
+        && let Err(err) = validate_non_symlink_dir(sock_dir, "--allow-unix-socket-dir")
+    {
+        eprintln!("ERROR: {err}");
+        return ExitCode::FAILURE;
+    }
 
     #[cfg(all(target_os = "linux", feature = "jail"))]
     {
-        use srx_sandbox::{probe_host_sandbox, scrub_child_env};
+        use srx_sandbox::scrub_child_env;
         use std::os::unix::process::CommandExt;
         use std::process::Command;
 
-        let read_only_mounts = parse_flags(flags, "--read-only-mount");
-        let allow_loopback_bind = flags.iter().any(|a| a == "--allow-loopback-bind");
-        let allow_unix_socket_dir = parse_flag(flags, "--allow-unix-socket-dir");
-        let restrict_socket_umask = flags.iter().any(|a| a == "--restrict-socket-umask");
-
-        if strict && !probe_host_sandbox().landlock_abi.is_some_and(|v| v >= 4) {
+        if parsed.strict && !probe_host_sandbox().landlock_abi.is_some_and(|v| v >= 4) {
             eprintln!("ERROR: --strict-airgap requires Landlock ABI >= 4.");
             return ExitCode::FAILURE;
         }
         let plan = srx_sandbox_sys::JailPlan {
-            worktree_root: worktree.clone(),
-            read_only_mounts,
+            worktree_root: parsed.worktree.clone(),
+            read_only_mounts: parsed.read_only_mounts,
             command: command.clone(),
             clean_env: BTreeMap::new(),
-            deny_network: strict,
+            deny_network: parsed.strict,
             allow_loopback_port: None,
-            allow_loopback_bind,
-            allow_unix_socket_dir,
+            allow_loopback_bind: parsed.allow_loopback_bind,
+            allow_unix_socket_dir: parsed.allow_unix_socket_dir,
             allow_metal: false,
             metal_cache_dir: None,
-            restrict_socket_umask,
+            restrict_socket_umask: parsed.restrict_socket_umask,
             stdio_piped: false,
             use_seatbelt_if_available: false,
         };
@@ -70,7 +229,7 @@ fn main() -> ExitCode {
         let env_map: BTreeMap<String, String> = std::env::vars().collect();
         let err = Command::new(&command[0])
             .args(&command[1..])
-            .current_dir(&worktree)
+            .current_dir(&parsed.worktree)
             .env_clear()
             .envs(&scrub_child_env(&env_map))
             .exec();
@@ -80,13 +239,18 @@ fn main() -> ExitCode {
 
     #[cfg(not(all(target_os = "linux", feature = "jail")))]
     {
-        let provider = LocalSandboxProvider::new(strict);
+        let _ = (
+            parsed.allow_loopback_bind,
+            parsed.allow_unix_socket_dir,
+            parsed.restrict_socket_umask,
+        );
+        let provider = LocalSandboxProvider::new(parsed.strict);
         let spec = SandboxSpec {
             session_id: SessionId([0u8; 16]),
             requested_tier: SandboxTier::Tier2OsSandbox,
             egress_tier: EgressTier::AirgapLocal,
-            worktree_root: worktree,
-            read_only_mounts: Vec::new(),
+            worktree_root: parsed.worktree,
+            read_only_mounts: parsed.read_only_mounts,
             command,
             clean_env: BTreeMap::new(),
             wall_timeout: Duration::from_secs(60),
@@ -116,32 +280,4 @@ fn main() -> ExitCode {
             }
         }
     }
-}
-
-fn parse_flag(args: &[String], flag: &str) -> Option<String> {
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == flag {
-            return args.get(i + 1).cloned();
-        }
-        i += 1;
-    }
-    None
-}
-
-#[cfg(all(target_os = "linux", feature = "jail"))]
-fn parse_flags(args: &[String], flag: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == flag
-            && let Some(val) = args.get(i + 1)
-        {
-            out.push(val.clone());
-            i += 2;
-            continue;
-        }
-        i += 1;
-    }
-    out
 }

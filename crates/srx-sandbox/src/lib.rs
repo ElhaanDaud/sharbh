@@ -13,7 +13,7 @@ mod scrub;
 mod ssrf;
 mod types;
 
-pub use preview::{LoopbackPreviewProxy, PREVIEW_COOKIE_NAME};
+pub use preview::{LoopbackPreviewProxy, MAX_PREVIEW_ROUTES, PREVIEW_COOKIE_NAME};
 pub use provider::{LocalSandboxProvider, MIN_KDF_MEMORY_KIB, run_doctor_probes};
 pub use scrub::StreamingSecretScrubber;
 pub use srx_sandbox_sys::{
