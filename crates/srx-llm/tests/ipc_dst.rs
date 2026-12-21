@@ -733,6 +733,7 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
         upstream_host: None,
         upstream_scheme: None,
         declassification_receipt_b64: None,
+        prefix_hash: None,
     };
     to_serve_tx
         .send((
@@ -1798,6 +1799,7 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
         upstream_host: None,
         upstream_scheme: None,
         declassification_receipt_b64: None,
+        prefix_hash: None,
     };
     worker
         .send_req(
@@ -2045,5 +2047,74 @@ async fn local_worker_rejects_bad_model_paths_symlinks_and_duplicate_stream_ids(
     }
 
     drop(stdin);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn wave1_exact_append_prefix_kv_reuse_and_chunked_prefill() {
+    use srx_llm::CancelToken;
+    use srx_llm::gguf_engine::LoadedGgufModel;
+
+    let dir = temp_test_dir("kv-reuse");
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let gguf_path = dir.join("tiny-llama-q8.gguf");
+    write_tiny_real_llama_gguf(&gguf_path);
+
+    let mut model =
+        LoadedGgufModel::load(&gguf_path).unwrap_or_else(|e| panic!("load tiny llama: {e}"));
+
+    let mk = |req_id: u64, prompt: String| WorkerInferReq {
+        req_id,
+        model_label: "local".to_owned(),
+        prompt,
+        max_tokens: 2,
+        grammar: GrammarConstraint::None,
+        intent: ModelIntent::EditPredict,
+    };
+
+    // Turn 1: cold prompt with max_tokens=1 leaves only prompt tokens in the KV cache.
+    let mut u1 = None;
+    let mut req1 = mk(1, "hello".to_owned());
+    req1.max_tokens = 1;
+    model
+        .generate_stream(&req1, &CancelToken::new(), |ch| {
+            if let Some(u) = ch.usage {
+                u1 = Some(u);
+            }
+        })
+        .unwrap_or_else(|e| panic!("turn 1: {e}"));
+    let usage1 = u1.unwrap_or_else(|| panic!("missing turn 1 usage"));
+    assert_eq!(usage1.cached_input_tokens, 0);
+
+    // Turn 2: exact append over single-char vocab reuses 100% of Turn 1 KV prefix.
+    let mut u2 = None;
+    model
+        .generate_stream(&mk(2, "hellohi".to_owned()), &CancelToken::new(), |ch| {
+            if let Some(u) = ch.usage {
+                u2 = Some(u);
+            }
+        })
+        .unwrap_or_else(|e| panic!("turn 2: {e}"));
+    let usage2 = u2.unwrap_or_else(|| panic!("missing turn 2 usage"));
+    assert_eq!(
+        usage2.cached_input_tokens, usage1.input_tokens,
+        "expected full prefix reuse on exact append, got {usage2:?} vs {usage1:?}"
+    );
+    assert!(usage2.cached_input_tokens < usage2.input_tokens);
+
+    // Turn 3: > 256 tokens exercises chunked prefill (index_pos > 0 with seq_len > 1).
+    let long_prompt = "h".repeat(300);
+    let mut u3 = None;
+    model
+        .generate_stream(&mk(3, long_prompt), &CancelToken::new(), |ch| {
+            if let Some(u) = ch.usage {
+                u3 = Some(u);
+            }
+        })
+        .unwrap_or_else(|e| panic!("turn 3 chunked prefill: {e}"));
+    let usage3 = u3.unwrap_or_else(|| panic!("missing turn 3 usage"));
+    assert!(usage3.input_tokens > 256, "got {usage3:?}");
+
     let _ = std::fs::remove_dir_all(&dir);
 }

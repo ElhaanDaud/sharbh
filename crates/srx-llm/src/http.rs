@@ -166,6 +166,22 @@ impl HyperLocalClient {
         }
     }
 
+    fn is_anthropic_proxy(&self, req: &LlmRequest) -> bool {
+        self.kind == EngineKind::Proxy
+            && req
+                .upstream_host
+                .as_deref()
+                .is_some_and(|h| h.to_ascii_lowercase().contains("anthropic"))
+    }
+
+    fn request_path_for(&self, req: &LlmRequest) -> &'static str {
+        if self.is_anthropic_proxy(req) {
+            "/v1/messages"
+        } else {
+            self.endpoint_path()
+        }
+    }
+
     async fn send_request(
         &self,
         method: Method,
@@ -261,6 +277,14 @@ impl HyperLocalClient {
     }
 
     fn build_chat_body(&self, req: &LlmRequest, stream: bool) -> Result<Vec<u8>, LlmError> {
+        if self.is_anthropic_proxy(req) {
+            return crate::sse::build_provider_request_body(
+                crate::sse::WireProtocol::AnthropicMessages,
+                req,
+                stream,
+            )
+            .map(String::into_bytes);
+        }
         let messages: serde_json::Value =
             serde_json::from_str(&req.messages_json).map_err(|e| LlmError::TransportFailed {
                 detail: format!("invalid messages_json: {e}"),
@@ -336,6 +360,16 @@ impl HyperLocalClient {
                         serde_json::json!({ "include_usage": true }),
                     );
                 }
+                if self.kind == EngineKind::Proxy
+                    && req.cache_retention != crate::CacheRetention::None
+                    && req.prefix_hash.0.0 != [0u8; 32]
+                {
+                    let mut hex = String::with_capacity(64);
+                    for &b in &req.prefix_hash.0.0 {
+                        hex.push_str(&format!("{b:02x}"));
+                    }
+                    obj.insert("prompt_cache_key".to_owned(), serde_json::json!(hex));
+                }
                 match &req.grammar {
                     GrammarConstraint::None => {}
                     GrammarConstraint::JsonObject => {
@@ -408,7 +442,7 @@ impl LlmTransport for HyperLocalClient {
         let resp = self
             .send_request(
                 Method::POST,
-                self.endpoint_path(),
+                self.request_path_for(&req),
                 payload,
                 host_ov,
                 receipt_hdr,
@@ -468,7 +502,7 @@ impl LlmTransport for HyperLocalClient {
         let resp = self
             .send_request(
                 Method::POST,
-                self.endpoint_path(),
+                self.request_path_for(&req),
                 payload,
                 host_ov,
                 receipt_hdr,
@@ -818,6 +852,7 @@ fn parse_openai_usage(val: &serde_json::Value) -> LlmUsage {
     LlmUsage {
         input_tokens,
         cached_input_tokens,
+        cache_creation_input_tokens: 0,
         output_tokens,
         cache_miss_reason: None,
         estimated_usd_micros: 0,
@@ -838,6 +873,7 @@ fn parse_ollama_usage(val: &serde_json::Value) -> LlmUsage {
     LlmUsage {
         input_tokens,
         cached_input_tokens: 0,
+        cache_creation_input_tokens: 0,
         output_tokens,
         cache_miss_reason: None,
         estimated_usd_micros: 0,

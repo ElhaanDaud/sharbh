@@ -16,6 +16,8 @@ use std::time::Duration;
 
 /// Price multiplier in basis points for cached input tokens (`1_000` = `10%`).
 pub const DEFAULT_CACHED_INPUT_DISCOUNT_BPS: u16 = 1_000;
+/// Price multiplier in basis points for cache-write input tokens (`12_500` = `1.25x`).
+pub const DEFAULT_CACHE_WRITE_SURCHARGE_BPS: u16 = 12_500;
 /// Default TTL in nanoseconds for prompt caches (`5 min`).
 pub const DEFAULT_TTL_EXPIRY_NS: i64 = 300_000_000_000;
 /// Maximum account rotations attempted per candidate model.
@@ -675,6 +677,7 @@ impl LlmRouter {
                                 let mut usage = LlmUsage {
                                     input_tokens: 0,
                                     cached_input_tokens: 0,
+                                    cache_creation_input_tokens: 0,
                                     output_tokens: 0,
                                     cache_miss_reason: None,
                                     estimated_usd_micros: 0,
@@ -684,7 +687,7 @@ impl LlmRouter {
                                     match item {
                                         Ok(chunk) => {
                                             if let Some(u) = chunk.usage.clone() {
-                                                usage = u;
+                                                crate::sse::merge_stream_usage(&mut usage, &u);
                                             }
                                             chunks.push(chunk);
                                         }
@@ -724,11 +727,12 @@ impl LlmRouter {
 
                             let _ = self.pool.report_status(&account, 200, None).await;
                             if usage.estimated_usd_micros == 0 {
-                                usage.estimated_usd_micros = estimate_cost_micros(
+                                usage.estimated_usd_micros = estimate_cost_micros_with_cache_write(
                                     self.catalog.as_ref(),
                                     &candidate.model_id,
                                     usage.input_tokens,
                                     usage.cached_input_tokens,
+                                    usage.cache_creation_input_tokens,
                                     usage.output_tokens,
                                 );
                             }
@@ -912,19 +916,62 @@ pub fn estimate_cost_micros(
     cached_input_tokens: u32,
     output_tokens: u32,
 ) -> u64 {
+    estimate_cost_micros_with_cache_write(
+        catalog,
+        model_id,
+        input_tokens,
+        cached_input_tokens,
+        0,
+        output_tokens,
+    )
+}
+
+/// Estimates request cost in micro-USD including cache-write surcharge (`1.25x`).
+///
+/// Handles both OpenAI-style inclusive `input_tokens` (`cached + write <= input`) and
+/// Anthropic-style exclusive `input_tokens` when `cache_creation_input_tokens > 0`.
+pub fn estimate_cost_micros_with_cache_write(
+    catalog: &dyn ModelCatalog,
+    model_id: &str,
+    input_tokens: u32,
+    cached_input_tokens: u32,
+    cache_creation_input_tokens: u32,
+    output_tokens: u32,
+) -> u64 {
     let Some((in_price, out_price)) = catalog.price_micros_per_mtok(model_id) else {
         return 0;
     };
     if in_price == 0 && out_price == 0 {
         return 0;
     }
-    let cached = u128::from(cached_input_tokens.min(input_tokens));
-    let uncached = u128::from(input_tokens).saturating_sub(cached);
+    let (uncached, cached, write) = if cache_creation_input_tokens == 0 {
+        let c = u128::from(cached_input_tokens.min(input_tokens));
+        let u = u128::from(input_tokens).saturating_sub(c);
+        (u, c, 0u128)
+    } else if u64::from(cached_input_tokens).saturating_add(u64::from(cache_creation_input_tokens))
+        <= u64::from(input_tokens)
+    {
+        let c = u128::from(cached_input_tokens);
+        let w = u128::from(cache_creation_input_tokens);
+        let u = u128::from(input_tokens).saturating_sub(c.saturating_add(w));
+        (u, c, w)
+    } else {
+        (
+            u128::from(input_tokens),
+            u128::from(cached_input_tokens),
+            u128::from(cache_creation_input_tokens),
+        )
+    };
     let in_p = u128::from(in_price);
     let out_p = u128::from(out_price);
     let scaled = cached
         .saturating_mul(in_p)
         .saturating_mul(u128::from(DEFAULT_CACHED_INPUT_DISCOUNT_BPS))
+        .saturating_add(
+            write
+                .saturating_mul(in_p)
+                .saturating_mul(u128::from(DEFAULT_CACHE_WRITE_SURCHARGE_BPS)),
+        )
         .saturating_add(uncached.saturating_mul(in_p).saturating_mul(10_000))
         .saturating_add(
             u128::from(output_tokens)

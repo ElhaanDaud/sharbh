@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Proposed
+* **Status:** Accepted
 * **Date:** 2026-12-20
 * **Standard:** ASD-STE100 Issue 9
 
@@ -229,6 +229,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
 
 * **Local runaway guards:** Phase 1 keeps the frozen constraint on `breaker_events` (5 values) and maps local runaway loops (`$0` cost) to `AttemptCap`, `LoopThrashGuard`, and per-turn timeouts.
 * **Operator CLI:** `srx doctor --verify-local`, `srx model import <path>`, `srx route explain`, `srx llm fit <path>`, `srx llm recommend`, `srx llm status --json`, `srx llm reset-quarantine`, `srx llm rollback --to-interop`, `srx bench --verify-16gb`, and `cargo xtask bench parity`.
+* **Prompt cache and rollback hardening:** `sse.rs` emits Anthropic top-level `system` and `cache_control` breakpoints, emits OpenAI `prompt_cache_key`, parses `cache_creation_input_tokens`, and merges stream usage across `message_start` and `message_delta`. `srx-llm serve` handles `CMD_LLM_ROLLBACK`, honors `LlmInferRequest.prefix_hash`, and writes redacted cache counts to `compute_receipts.ext_jcs`. `gguf_engine.rs` uses `256`-token chunked prefill and exact-append prefix KV reuse with middle-out truncation.
 
 ---
 

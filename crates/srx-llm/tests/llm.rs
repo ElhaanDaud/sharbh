@@ -42,6 +42,7 @@ impl LlmTransport for StallTransport {
             LlmUsage {
                 input_tokens: 1,
                 cached_input_tokens: 0,
+                cache_creation_input_tokens: 0,
                 output_tokens: 1,
                 cache_miss_reason: None,
                 estimated_usd_micros: 0,
@@ -551,6 +552,7 @@ fn zero_usage() -> LlmUsage {
     LlmUsage {
         input_tokens: 1_000,
         cached_input_tokens: 0,
+        cache_creation_input_tokens: 0,
         output_tokens: 200,
         cache_miss_reason: None,
         estimated_usd_micros: 0,
@@ -1215,6 +1217,7 @@ async fn ff_038_router_all_five_cache_miss_reasons_and_v_agt_25_switch_math() {
     let cached_hit = LlmUsage {
         input_tokens: 1_000,
         cached_input_tokens: 800,
+        cache_creation_input_tokens: 0,
         output_tokens: 50,
         cache_miss_reason: None,
         estimated_usd_micros: 0,
@@ -1222,6 +1225,7 @@ async fn ff_038_router_all_five_cache_miss_reasons_and_v_agt_25_switch_math() {
     let evicted = LlmUsage {
         input_tokens: 1_000,
         cached_input_tokens: 0,
+        cache_creation_input_tokens: 0,
         output_tokens: 50,
         cache_miss_reason: None,
         estimated_usd_micros: 0,
@@ -1718,6 +1722,7 @@ async fn wave2_security_and_correctness_regressions() {
     let warm_hit = LlmUsage {
         input_tokens: 1_000,
         cached_input_tokens: 900,
+        cache_creation_input_tokens: 0,
         output_tokens: 50,
         cache_miss_reason: None,
         estimated_usd_micros: 0,
@@ -1920,4 +1925,105 @@ async fn wave2_security_and_correctness_regressions() {
             "expected failure for args {bad_args:?}"
         );
     }
+}
+
+#[test]
+fn wave1_prompt_cache_breakpoints_anthropic_usage_merge_and_write_cost() {
+    use srx_llm::{
+        WireProtocol, build_provider_request_body, estimate_cost_micros_with_cache_write,
+        merge_stream_usage, parse_non_stream_response, parse_sse_event,
+    };
+
+    // 1) Anthropic request hoists system + adds ephemeral cache_control (<= 4 breakpoints).
+    let mut req = make_req(
+        1,
+        1,
+        0xab,
+        ModelIntent::Standard,
+        CacheRetention::Default,
+        GrammarConstraint::None,
+    );
+    req.model_id = "claude-sonnet-4".to_owned();
+    req.messages_json = serde_json::json!([
+        { "role": "system", "content": "You are Sharbh." },
+        { "role": "user", "content": "first turn" },
+        { "role": "assistant", "content": "ok" },
+        { "role": "user", "content": "second turn" },
+    ])
+    .to_string();
+    let anthropic_body = build_provider_request_body(WireProtocol::AnthropicMessages, &req, true)
+        .unwrap_or_else(|e| panic!("anthropic body: {e}"));
+    let val: serde_json::Value =
+        serde_json::from_str(&anthropic_body).unwrap_or_else(|e| panic!("parse: {e}"));
+    assert_eq!(val["system"][0]["type"], "text");
+    assert_eq!(val["system"][0]["cache_control"]["type"], "ephemeral");
+    let msgs = val["messages"]
+        .as_array()
+        .unwrap_or_else(|| panic!("messages array"));
+    assert_eq!(msgs.len(), 3);
+    assert!(msgs.iter().all(|m| m["role"] != "system"));
+    assert_eq!(msgs[1]["content"][0]["cache_control"]["type"], "ephemeral");
+
+    // CacheRetention::None omits cache_control and OpenAI prompt_cache_key.
+    let mut no_cache = req.clone();
+    no_cache.cache_retention = CacheRetention::None;
+    let ac_none: serde_json::Value = serde_json::from_str(
+        &build_provider_request_body(WireProtocol::AnthropicMessages, &no_cache, false)
+            .unwrap_or_else(|e| panic!("anthropic none: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("parse none: {e}"));
+    assert!(ac_none["system"][0].get("cache_control").is_none());
+    let oai_none: serde_json::Value = serde_json::from_str(
+        &build_provider_request_body(WireProtocol::OpenAiChat, &no_cache, false)
+            .unwrap_or_else(|e| panic!("openai none: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("parse oai none: {e}"));
+    assert!(oai_none.get("prompt_cache_key").is_none());
+
+    // OpenAI Chat emits 64-hex prompt_cache_key when caching is enabled.
+    let oai_cached: serde_json::Value = serde_json::from_str(
+        &build_provider_request_body(WireProtocol::OpenAiChat, &req, true)
+            .unwrap_or_else(|e| panic!("openai cached: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("parse oai cached: {e}"));
+    assert_eq!(oai_cached["prompt_cache_key"], "ab".repeat(32));
+
+    // 2) Anthropic streaming usage merge preserves message_start input + cache read/write counts.
+    let start_ev = parse_sse_event(
+        WireProtocol::AnthropicMessages,
+        Some("message_start"),
+        r#"{"type":"message_start","message":{"usage":{"input_tokens":100,"cache_read_input_tokens":800,"cache_creation_input_tokens":200,"output_tokens":1}}}"#,
+    )
+    .unwrap_or_else(|e| panic!("start ev: {e}"));
+    let delta_ev = parse_sse_event(
+        WireProtocol::AnthropicMessages,
+        Some("message_delta"),
+        r#"{"type":"message_delta","usage":{"output_tokens":45}}"#,
+    )
+    .unwrap_or_else(|e| panic!("delta ev: {e}"));
+    let mut acc = start_ev.usage.unwrap_or_else(|| panic!("start usage"));
+    merge_stream_usage(
+        &mut acc,
+        &delta_ev.usage.unwrap_or_else(|| panic!("delta usage")),
+    );
+    assert_eq!(acc.input_tokens, 100);
+    assert_eq!(acc.cached_input_tokens, 800);
+    assert_eq!(acc.cache_creation_input_tokens, 200);
+    assert_eq!(acc.output_tokens, 45);
+
+    // Non-stream Anthropic response also captures cache_creation_input_tokens.
+    let (_, ns_usage) = parse_non_stream_response(
+        WireProtocol::AnthropicMessages,
+        r#"{"content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":50,"cache_read_input_tokens":400,"cache_creation_input_tokens":100,"output_tokens":20}}"#,
+    )
+    .unwrap_or_else(|e| panic!("non-stream: {e}"));
+    let ns_u = ns_usage.unwrap_or_else(|| panic!("ns usage"));
+    assert_eq!(ns_u.cache_creation_input_tokens, 100);
+
+    // 3) Cost math includes 1.25x cache write surcharge for Anthropic exclusive input_tokens.
+    let catalog = StaticModelCatalog;
+    // claude-sonnet-4: $3/Mtok in, $15/Mtok out.
+    // Exclusive: 100 uncached ($300), 800 cached ($240), 200 write ($750) -> 1290 micros.
+    let cost = estimate_cost_micros_with_cache_write(&catalog, "claude-sonnet-4", 100, 800, 200, 0);
+    assert_eq!(cost, 1_290);
 }

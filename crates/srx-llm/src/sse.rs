@@ -286,12 +286,66 @@ impl SseParser {
     }
 }
 
+/// Merges a streaming [`LlmUsage`] delta into an accumulator without clobbering prior counts.
+///
+/// Anthropic emits `input_tokens` and cache counts in `message_start` and only `output_tokens`
+/// in `message_delta`. Preserving non-zero counts avoids zeroing cache telemetry on streams.
+pub fn merge_stream_usage(acc: &mut LlmUsage, delta: &LlmUsage) {
+    if delta.input_tokens > 0 {
+        acc.input_tokens = delta.input_tokens;
+    }
+    if delta.cached_input_tokens > 0 {
+        acc.cached_input_tokens = delta.cached_input_tokens;
+    }
+    if delta.cache_creation_input_tokens > 0 {
+        acc.cache_creation_input_tokens = delta.cache_creation_input_tokens;
+    }
+    acc.output_tokens = acc.output_tokens.max(delta.output_tokens);
+    if delta.cache_miss_reason.is_some() {
+        acc.cache_miss_reason = delta.cache_miss_reason;
+    }
+    if delta.estimated_usd_micros > 0 {
+        acc.estimated_usd_micros = delta.estimated_usd_micros;
+    }
+}
+
+fn hex_32(bytes: &[u8; 32]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn content_to_ephemeral_blocks(content: serde_json::Value) -> serde_json::Value {
+    match content {
+        serde_json::Value::String(s) => serde_json::json!([{
+            "type": "text",
+            "text": s,
+            "cache_control": { "type": "ephemeral" },
+        }]),
+        serde_json::Value::Array(mut blocks) => {
+            if let Some(last) = blocks.last_mut().and_then(serde_json::Value::as_object_mut) {
+                last.insert(
+                    "cache_control".to_owned(),
+                    serde_json::json!({ "type": "ephemeral" }),
+                );
+            }
+            serde_json::Value::Array(blocks)
+        }
+        other => other,
+    }
+}
+
 /// Builds the JSON HTTP request body for the selected [`WireProtocol`].
 pub fn build_provider_request_body(
     protocol: WireProtocol,
     req: &LlmRequest,
     stream: bool,
 ) -> Result<String, LlmError> {
+    let use_cache = req.cache_retention != crate::CacheRetention::None;
     match protocol {
         WireProtocol::SrxLoopback => {
             serde_json::to_string(req).map_err(|e| LlmError::TransportFailed {
@@ -306,26 +360,89 @@ pub fn build_provider_request_body(
                 "max_tokens": req.max_output_tokens,
                 "stream": stream,
             });
-            if stream && let Some(obj) = body.as_object_mut() {
-                obj.insert(
-                    "stream_options".to_owned(),
-                    serde_json::json!({ "include_usage": true }),
-                );
+            if let Some(obj) = body.as_object_mut() {
+                if stream {
+                    obj.insert(
+                        "stream_options".to_owned(),
+                        serde_json::json!({ "include_usage": true }),
+                    );
+                }
+                if use_cache && req.prefix_hash.0.0 != [0u8; 32] {
+                    obj.insert(
+                        "prompt_cache_key".to_owned(),
+                        serde_json::Value::String(hex_32(&req.prefix_hash.0.0)),
+                    );
+                }
             }
             serde_json::to_string(&body).map_err(|e| LlmError::TransportFailed {
                 detail: e.to_string(),
             })
         }
         WireProtocol::AnthropicMessages => {
-            let messages = parse_messages_value(&req.messages_json);
-            let body = serde_json::json!({
-                "model": req.model_id,
-                "messages": messages,
-                "max_tokens": req.max_output_tokens,
-                "stream": stream,
-            });
-            serde_json::to_string(&body).map_err(|e| LlmError::TransportFailed {
-                detail: e.to_string(),
+            let raw_messages = parse_messages_value(&req.messages_json);
+            let mut system_blocks: Vec<serde_json::Value> = Vec::new();
+            let mut messages: Vec<serde_json::Value> = Vec::new();
+            if let serde_json::Value::Array(items) = raw_messages {
+                for item in items {
+                    let is_system = item
+                        .get("role")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(|r| r == "system");
+                    if is_system {
+                        if let Some(content) = item.get("content") {
+                            match content {
+                                serde_json::Value::String(s) => {
+                                    system_blocks.push(serde_json::json!({
+                                        "type": "text",
+                                        "text": s,
+                                    }));
+                                }
+                                serde_json::Value::Array(arr) => {
+                                    system_blocks.extend(arr.iter().cloned());
+                                }
+                                _ => {}
+                            }
+                        }
+                    } else {
+                        messages.push(item);
+                    }
+                }
+            }
+            let mut breakpoints_used = 0usize;
+            if use_cache
+                && let Some(last) = system_blocks
+                    .last_mut()
+                    .and_then(serde_json::Value::as_object_mut)
+            {
+                last.insert(
+                    "cache_control".to_owned(),
+                    serde_json::json!({ "type": "ephemeral" }),
+                );
+                breakpoints_used += 1;
+            }
+            if use_cache && breakpoints_used < 4 && messages.len() >= 2 {
+                let target_idx = messages.len() - 2;
+                if let Some(obj) = messages[target_idx].as_object_mut()
+                    && let Some(content) = obj.remove("content")
+                {
+                    obj.insert("content".to_owned(), content_to_ephemeral_blocks(content));
+                }
+            }
+            let mut body = serde_json::Map::new();
+            body.insert("model".to_owned(), serde_json::json!(req.model_id));
+            if !system_blocks.is_empty() {
+                body.insert("system".to_owned(), serde_json::Value::Array(system_blocks));
+            }
+            body.insert("messages".to_owned(), serde_json::Value::Array(messages));
+            body.insert(
+                "max_tokens".to_owned(),
+                serde_json::json!(req.max_output_tokens),
+            );
+            body.insert("stream".to_owned(), serde_json::json!(stream));
+            serde_json::to_string(&serde_json::Value::Object(body)).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: e.to_string(),
+                }
             })
         }
     }
@@ -413,6 +530,7 @@ pub fn parse_sse_event(
                 delta.usage = Some(LlmUsage {
                     input_tokens,
                     cached_input_tokens,
+                    cache_creation_input_tokens: 0,
                     output_tokens,
                     cache_miss_reason: None,
                     estimated_usd_micros: 0,
@@ -440,6 +558,7 @@ pub fn parse_sse_event(
                         delta.usage = Some(LlmUsage {
                             input_tokens: json_u32(u, "input_tokens"),
                             cached_input_tokens: json_u32(u, "cache_read_input_tokens"),
+                            cache_creation_input_tokens: json_u32(u, "cache_creation_input_tokens"),
                             output_tokens: json_u32(u, "output_tokens"),
                             cache_miss_reason: None,
                             estimated_usd_micros: 0,
@@ -451,6 +570,7 @@ pub fn parse_sse_event(
                         delta.usage = Some(LlmUsage {
                             input_tokens: json_u32(u, "input_tokens"),
                             cached_input_tokens: json_u32(u, "cache_read_input_tokens"),
+                            cache_creation_input_tokens: json_u32(u, "cache_creation_input_tokens"),
                             output_tokens: json_u32(u, "output_tokens"),
                             cache_miss_reason: None,
                             estimated_usd_micros: 0,
@@ -507,6 +627,7 @@ pub fn parse_non_stream_response(
                     .map(|d| json_u32(d, "cached_tokens"))
                     .unwrap_or(0),
                 output_tokens: json_u32(u, "completion_tokens"),
+                cache_creation_input_tokens: 0,
                 cache_miss_reason: None,
                 estimated_usd_micros: 0,
             });
@@ -524,6 +645,7 @@ pub fn parse_non_stream_response(
             let usage = val.get("usage").filter(|v| !v.is_null()).map(|u| LlmUsage {
                 input_tokens: json_u32(u, "input_tokens"),
                 cached_input_tokens: json_u32(u, "cache_read_input_tokens"),
+                cache_creation_input_tokens: json_u32(u, "cache_creation_input_tokens"),
                 output_tokens: json_u32(u, "output_tokens"),
                 cache_miss_reason: None,
                 estimated_usd_micros: 0,

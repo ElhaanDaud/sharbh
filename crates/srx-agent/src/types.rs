@@ -305,6 +305,7 @@ impl LlmTransport for LoopbackProxyTransport {
                     .and_then(|v| v.as_u64())
                     .unwrap_or(0) as u32,
                 cached_input_tokens: 0,
+                cache_creation_input_tokens: 0,
                 output_tokens: val
                     .pointer("/usage/completion_tokens")
                     .or_else(|| val.pointer("/usage/output_tokens"))
@@ -320,6 +321,7 @@ impl LlmTransport for LoopbackProxyTransport {
             LlmUsage {
                 input_tokens: 0,
                 cached_input_tokens: 0,
+                cache_creation_input_tokens: 0,
                 output_tokens: 0,
                 cache_miss_reason: None,
                 estimated_usd_micros: 0,
@@ -346,6 +348,7 @@ impl LlmTransport for LoopbackProxyTransport {
         let mut usage = LlmUsage {
             input_tokens: 0,
             cached_input_tokens: 0,
+            cache_creation_input_tokens: 0,
             output_tokens: 0,
             cache_miss_reason: None,
             estimated_usd_micros: 0,

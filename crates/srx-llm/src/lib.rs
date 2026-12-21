@@ -61,13 +61,14 @@ pub use quota::{
     parse_reset_delay_ms, quota_key,
 };
 pub use router::{
-    CacheSwitchEstimate, DEFAULT_CACHED_INPUT_DISCOUNT_BPS, DEFAULT_TTL_EXPIRY_NS, FallbackLadder,
-    LlmRouter, MAX_POOL_ROTATIONS_PER_CANDIDATE, MAX_ROUTE_ATTEMPTS, MAX_TRACKED_SESSIONS,
-    RouteCandidate, RouteDecision, RouteOutcome, RouterState, estimate_cost_micros, select_route,
+    CacheSwitchEstimate, DEFAULT_CACHE_WRITE_SURCHARGE_BPS, DEFAULT_CACHED_INPUT_DISCOUNT_BPS,
+    DEFAULT_TTL_EXPIRY_NS, FallbackLadder, LlmRouter, MAX_POOL_ROTATIONS_PER_CANDIDATE,
+    MAX_ROUTE_ATTEMPTS, MAX_TRACKED_SESSIONS, RouteCandidate, RouteDecision, RouteOutcome,
+    RouterState, estimate_cost_micros, estimate_cost_micros_with_cache_write, select_route,
 };
 pub use sse::{
     ChunkedDecoder, MAX_SSE_EVENT_BYTES, ParsedSseDelta, SseEvent, SseParser, WireProtocol,
-    build_provider_request_body, parse_non_stream_response, parse_sse_event,
+    build_provider_request_body, merge_stream_usage, parse_non_stream_response, parse_sse_event,
 };
 pub use types::{
     AccountHandle, AccountLeaseGuard, AuthKind, BlobDigest, CacheMissReason, CacheRetention,

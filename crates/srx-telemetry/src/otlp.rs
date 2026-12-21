@@ -33,6 +33,8 @@ fn map_semconv_key(key: &str) -> &str {
         "request_model" => "gen_ai.request.model",
         "response_model" => "gen_ai.response.model",
         "input_tokens" => "gen_ai.usage.input_tokens",
+        "cached_input_tokens" => "gen_ai.usage.cache_read.input_tokens",
+        "cache_creation_input_tokens" => "gen_ai.usage.cache_creation.input_tokens",
         "output_tokens" => "gen_ai.usage.output_tokens",
         "target_id" => "srx.compute.target_id",
         "platform" => "srx.compute.platform",
@@ -162,4 +164,21 @@ pub fn export_otlp_batch(
             }]
         }]
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::map_semconv_key;
+
+    #[test]
+    fn maps_cache_usage_keys_to_genai_semconv() {
+        assert_eq!(
+            map_semconv_key("cached_input_tokens"),
+            "gen_ai.usage.cache_read.input_tokens"
+        );
+        assert_eq!(
+            map_semconv_key("cache_creation_input_tokens"),
+            "gen_ai.usage.cache_creation.input_tokens"
+        );
+    }
 }

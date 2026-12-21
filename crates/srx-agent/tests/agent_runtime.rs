@@ -50,6 +50,7 @@ fn chunk_reply(text: &str, usd_micros: u64) -> MockReply {
         LlmUsage {
             input_tokens: 10,
             cached_input_tokens: 0,
+            cache_creation_input_tokens: 0,
             output_tokens: 5,
             cache_miss_reason: None,
             estimated_usd_micros: usd_micros,
@@ -1376,6 +1377,7 @@ async fn wave2_security_regressions_chunk_secrets_idempotency_lanec_and_goal_gua
         LlmUsage {
             input_tokens: 5,
             cached_input_tokens: 0,
+            cache_creation_input_tokens: 0,
             output_tokens: 5,
             cache_miss_reason: None,
             estimated_usd_micros: 0,

@@ -28,6 +28,7 @@ const EDIT_PREDICT_MAX_PROMPT_TOKENS: usize = 2_048;
 const DEFAULT_MAX_PROMPT_TOKENS: usize = 8_192;
 const MAX_DECODE_TOKENS: u32 = 4_096;
 const MAX_GRAMMAR_CACHE: usize = 32;
+const PREFILL_CHUNK_TOKENS: usize = 256;
 const INSTRUCT_EOT_TOKENS: &[&str] = &[
     "<|eot_id|>",
     "<|im_end|>",
@@ -109,6 +110,7 @@ pub struct LoadedGgufModel {
     tokenizer: Tokenizer,
     parser_factory: ParserFactory,
     grammar_cache: Vec<(GrammarConstraint, Constraint)>,
+    cached_prompt_ids: Vec<u32>,
     eos_token: u32,
     stop_tokens: Vec<u32>,
     bos_token: Option<u32>,
@@ -269,6 +271,7 @@ impl LoadedGgufModel {
             tokenizer,
             parser_factory,
             grammar_cache: Vec::new(),
+            cached_prompt_ids: Vec::new(),
             eos_token,
             stop_tokens,
             bos_token,
@@ -287,8 +290,6 @@ impl LoadedGgufModel {
         mut on_chunk: impl FnMut(StreamChunk),
     ) -> Result<(), LlmError> {
         let mut constraint = self.get_or_build_constraint(&req.grammar)?;
-
-        self.model.clear_kv_cache();
 
         if req.prompt.len() > MAX_RAW_PROMPT_BYTES {
             return Err(LlmError::TransportFailed {
@@ -316,7 +317,9 @@ impl LoadedGgufModel {
         };
         if prompt_ids.len() > prompt_cap {
             let drain_len = prompt_ids.len() - prompt_cap;
-            prompt_ids.drain(0..drain_len);
+            let head_keep = (prompt_cap / 4).min(512).min(prompt_ids.len());
+            let end = head_keep.saturating_add(drain_len).min(prompt_ids.len());
+            prompt_ids.drain(head_keep..end);
         }
         if prompt_ids.is_empty() {
             prompt_ids.push(self.bos_token.unwrap_or(self.eos_token));
@@ -326,8 +329,32 @@ impl LoadedGgufModel {
         let mut output_tokens = 0u32;
         let mut seq = 0u64;
 
-        let mut pending_tokens: Vec<u32> = prompt_ids;
-        let mut pos: usize = 0;
+        let (reused_tokens, mut pos, mut pending_tokens): (usize, usize, Vec<u32>) =
+            if !self.cached_prompt_ids.is_empty()
+                && prompt_ids.len() > self.cached_prompt_ids.len()
+                && prompt_ids.starts_with(&self.cached_prompt_ids)
+            {
+                let reused = self.cached_prompt_ids.len();
+                (reused, reused, prompt_ids[reused..].to_vec())
+            } else {
+                self.clear_kv_cache();
+                (0, 0, prompt_ids)
+            };
+        let cached_input_tokens = u32::try_from(reused_tokens).unwrap_or(u32::MAX);
+
+        while pending_tokens.len() > PREFILL_CHUNK_TOKENS {
+            if cancel.is_cancelled() {
+                return Err(LlmError::StreamCancelled);
+            }
+            let chunk: Vec<u32> = pending_tokens.drain(..PREFILL_CHUNK_TOKENS).collect();
+            if let Err(e) = self.forward_last_logits(&chunk, pos) {
+                self.clear_kv_cache();
+                return Err(e);
+            }
+            pos = pos.saturating_add(chunk.len());
+            self.cached_prompt_ids.extend_from_slice(&chunk);
+        }
+
         let max_steps = req.max_tokens.clamp(1, MAX_DECODE_TOKENS) as usize;
         let mut emitted_done = false;
         let mut decoder = IncrementalDecoder::new();
@@ -354,8 +381,15 @@ impl LoadedGgufModel {
                         };
                         Some(only)
                     } else {
-                        let logits = self.forward_last_logits(&pending_tokens, pos)?;
+                        let logits = match self.forward_last_logits(&pending_tokens, pos) {
+                            Ok(t) => t,
+                            Err(e) => {
+                                self.clear_kv_cache();
+                                return Err(e);
+                            }
+                        };
                         pos = pos.saturating_add(pending_tokens.len());
+                        self.cached_prompt_ids.extend_from_slice(&pending_tokens);
                         pending_tokens.clear();
                         let logit_vec = logits
                             .to_dtype(DType::F32)
@@ -369,8 +403,15 @@ impl LoadedGgufModel {
                         Some(tok)
                     }
                 } else {
-                    let logits = self.forward_last_logits(&pending_tokens, pos)?;
+                    let logits = match self.forward_last_logits(&pending_tokens, pos) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            self.clear_kv_cache();
+                            return Err(e);
+                        }
+                    };
                     pos = pos.saturating_add(pending_tokens.len());
+                    self.cached_prompt_ids.extend_from_slice(&pending_tokens);
                     pending_tokens.clear();
                     Some(pick_argmax_tensor(&logits)?)
                 };
@@ -412,7 +453,8 @@ impl LoadedGgufModel {
                         done: true,
                         usage: Some(LlmUsage {
                             input_tokens,
-                            cached_input_tokens: 0,
+                            cached_input_tokens,
+                            cache_creation_input_tokens: 0,
                             output_tokens,
                             cache_miss_reason: None,
                             estimated_usd_micros: 0,
@@ -428,8 +470,15 @@ impl LoadedGgufModel {
                 });
                 pending_tokens.extend_from_slice(&emitted);
             } else {
-                let logits = self.forward_last_logits(&pending_tokens, pos)?;
+                let logits = match self.forward_last_logits(&pending_tokens, pos) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        self.clear_kv_cache();
+                        return Err(e);
+                    }
+                };
                 pos = pos.saturating_add(pending_tokens.len());
+                self.cached_prompt_ids.extend_from_slice(&pending_tokens);
                 pending_tokens.clear();
                 let next_tok = pick_argmax_tensor(&logits)?;
                 if self.is_stop_token(next_tok) {
@@ -447,7 +496,8 @@ impl LoadedGgufModel {
                         done: true,
                         usage: Some(LlmUsage {
                             input_tokens,
-                            cached_input_tokens: 0,
+                            cached_input_tokens,
+                            cache_creation_input_tokens: 0,
                             output_tokens,
                             cache_miss_reason: None,
                             estimated_usd_micros: 0,
@@ -474,7 +524,8 @@ impl LoadedGgufModel {
                 done: true,
                 usage: Some(LlmUsage {
                     input_tokens,
-                    cached_input_tokens: 0,
+                    cached_input_tokens,
+                    cache_creation_input_tokens: 0,
                     output_tokens,
                     cache_miss_reason: None,
                     estimated_usd_micros: 0,
@@ -531,6 +582,7 @@ impl LoadedGgufModel {
     /// Clears the model KV cache to reclaim idle attention memory.
     pub fn clear_kv_cache(&mut self) {
         self.model.clear_kv_cache();
+        self.cached_prompt_ids.clear();
     }
 
     fn get_or_build_constraint(

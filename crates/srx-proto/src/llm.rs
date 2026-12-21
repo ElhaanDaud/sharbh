@@ -210,12 +210,18 @@ pub struct ResourceGrantDto {
     pub state: LeaseState,
 }
 
+fn is_zero_u32(v: &u32) -> bool {
+    *v == 0
+}
+
 /// Token usage and cost record carried on terminal `StreamChunk` events.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LlmUsage {
     pub input_tokens: u32,
     pub cached_input_tokens: u32,
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub cache_creation_input_tokens: u32,
     pub output_tokens: u32,
     pub cache_miss_reason: Option<CacheMissReason>,
     pub estimated_usd_micros: u64,
@@ -248,6 +254,8 @@ pub struct LlmInferRequest {
     pub upstream_scheme: Option<String>,
     /// Base64url-encoded UTF-8 JSON for `DeclassificationReceipt`.
     pub declassification_receipt_b64: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix_hash: Option<[u8; 32]>,
 }
 
 /// Wire DTO for one streamed inference chunk on `CMD_LLM_INFER`.

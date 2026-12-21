@@ -1041,17 +1041,17 @@ mod serve_impl {
     use srx_proto::rpc_kind::{
         CMD_AUDIT_ENVELOPE, CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LLM_CANCEL,
         CMD_LLM_DOCTOR_LOCAL, CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT, CMD_LLM_POOL_SYNC,
-        CMD_LLM_REGISTER, CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
-        CMD_PRESSURE_UPDATE, CMD_SUP_SPAWN_LLAMA, CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER,
-        CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_LEASE_REVOKE,
-        CMD_WORKER_LOAD,
+        CMD_LLM_REGISTER, CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROLLBACK, CMD_LLM_ROUTE_EXPLAIN,
+        CMD_LLM_STATUS, CMD_PRESSURE_UPDATE, CMD_SUP_SPAWN_LLAMA, CMD_SUP_SPAWN_LOCAL,
+        CMD_SUP_STOP_WORKER, CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM,
+        CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
     };
     use srx_proto::{
         ComputeReceiptDto, DoctorLocalResponse, ErrorPayload, FrameFlags, LlmInferChunk,
         LlmInferRequest, ModelImportRequest, PressureLevel, ProtoVersion, ResetQuarantineRequest,
-        ResourceGrantDto, ResourceRequestDto, RouteExplainRequest, RouteExplainResponse,
-        RpcEnvelope, SpawnLlamaResp, StreamChunk, WORKER_ID_LLAMA_SERVER_BYTES,
-        WORKER_ID_LLM_LOCAL_BYTES,
+        ResourceGrantDto, ResourceRequestDto, RollbackRequest, RouteExplainRequest,
+        RouteExplainResponse, RpcEnvelope, SpawnLlamaResp, StreamChunk,
+        WORKER_ID_LLAMA_SERVER_BYTES, WORKER_ID_LLM_LOCAL_BYTES,
     };
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
@@ -1130,7 +1130,7 @@ mod serve_impl {
         client: SrxdWorkerClient,
         cas: WeightCasStore,
         pool: Arc<StickyCredentialPool>,
-        engine_mode: LlmEngineMode,
+        engine_mode: Mutex<LlmEngineMode>,
         standard_profile: StandardProfile,
         egress_ceiling: EgressTier,
         boot_nonce: [u8; 16],
@@ -1265,7 +1265,7 @@ mod serve_impl {
             client: client.clone(),
             cas: WeightCasStore::new(default_weights_dir(), quota_gib),
             pool,
-            engine_mode,
+            engine_mode: Mutex::new(engine_mode),
             standard_profile,
             egress_ceiling,
             boot_nonce: make_boot_nonce(),
@@ -1363,7 +1363,12 @@ mod serve_impl {
                     None => (None, None),
                 };
                 drop(res_guard);
-                let mode = match state.engine_mode {
+                let current_mode = state
+                    .engine_mode
+                    .lock()
+                    .map(|g| *g)
+                    .unwrap_or(LlmEngineMode::Interop);
+                let mode = match current_mode {
                     LlmEngineMode::Interop => "interop",
                     LlmEngineMode::LocalInfer => "local_infer",
                 };
@@ -1380,7 +1385,7 @@ mod serve_impl {
                 };
                 let resp = LlmStatusResponse {
                     mode: mode.to_owned(),
-                    local_infer: state.engine_mode == LlmEngineMode::LocalInfer,
+                    local_infer: current_mode == LlmEngineMode::LocalInfer,
                     active_engine,
                     resident_model_sha256: resident_sha,
                     pressure_level,
@@ -1606,6 +1611,67 @@ mod serve_impl {
                     kind,
                     req_id,
                     &serde_json::json!({ "cancelled": cancelled }),
+                )
+                .await;
+            }
+            CMD_LLM_ROLLBACK => {
+                let Ok(rb) = serde_json::from_slice::<RollbackRequest>(&frame.env.body_bytes)
+                else {
+                    send_err_reply(
+                        &state.client,
+                        kind,
+                        req_id,
+                        "bad_request",
+                        "invalid RollbackRequest",
+                    )
+                    .await;
+                    return;
+                };
+                if rb.target == LlmEngineMode::Interop {
+                    let mut res_guard = state.resident.lock().await;
+                    if let Some(res) = res_guard
+                        .as_ref()
+                        .filter(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES)
+                        .cloned()
+                    {
+                        *res_guard = None;
+                        if let Ok(mut d) = state.active_device.lock() {
+                            *d = None;
+                        }
+                        drop(res_guard);
+                        let _: Result<serde_json::Value, _> = state
+                            .client
+                            .call_json(
+                                CMD_SUP_STOP_WORKER,
+                                &serde_json::json!({ "worker_id": res.worker_id, "grace_ms": 2000u64 }),
+                            )
+                            .await;
+                        let _: Result<serde_json::Value, _> = state
+                            .client
+                            .call_json(
+                                CMD_LEASE_RELEASE,
+                                &serde_json::json!({ "grant_id": res.grant_id }),
+                            )
+                            .await;
+                        if let Ok(mut g) = state.active_grants.lock() {
+                            g.remove(&res.worker_id);
+                        }
+                    } else {
+                        drop(res_guard);
+                    }
+                }
+                if let Ok(mut m) = state.engine_mode.lock() {
+                    *m = rb.target;
+                }
+                let active_engine = match rb.target {
+                    LlmEngineMode::Interop => "interop",
+                    LlmEngineMode::LocalInfer => "local_infer",
+                };
+                send_json_reply(
+                    &state.client,
+                    kind,
+                    req_id,
+                    &serde_json::json!({ "active_engine": active_engine }),
                 )
                 .await;
             }
@@ -2014,6 +2080,11 @@ mod serve_impl {
             _ => GrammarConstraint::None,
         };
         let started = std::time::Instant::now();
+        let mut last_usage: Option<srx_llm::LlmUsage> = None;
+        let resolved_prefix_hash = req
+            .prefix_hash
+            .map(|b| BlobDigest(ContentDigest(b)))
+            .unwrap_or_else(|| BlobDigest(ContentDigest::compute(req.prompt.as_bytes())));
         match transport {
             SupervisedTransport::Http(transport_client) => {
                 let messages_json =
@@ -2021,7 +2092,7 @@ mod serve_impl {
                 let llm_req = LlmRequest {
                     session: SessionId(req.session),
                     idempotency_key: derive_idem_key(&state.boot_nonce, &req.session, req_id),
-                    prefix_hash: BlobDigest(ContentDigest::compute(req.prompt.as_bytes())),
+                    prefix_hash: resolved_prefix_hash,
                     model_id: req.model_id,
                     intent: req.intent,
                     cache_retention: req.cache_retention,
@@ -2066,6 +2137,9 @@ mod serve_impl {
                 while let Some(item) = rx.recv().await {
                     match item {
                         Ok(chunk) => {
+                            if let Some(ref u) = chunk.usage {
+                                last_usage = Some(u.clone());
+                            }
                             if chunk.done {
                                 if state
                                     .active_cancels
@@ -2255,6 +2329,9 @@ mod serve_impl {
                                         }
                                         break;
                                     };
+                                    if let Some(ref u) = chunk.usage {
+                                        last_usage = Some(u.clone());
+                                    }
                                     if chunk.done {
                                         if state
                                             .active_cancels
@@ -2319,6 +2396,17 @@ mod serve_impl {
         }
 
         if req.intent == ModelIntent::EditPredict {
+            let active_device = state.active_device.lock().ok().and_then(|g| g.clone());
+            let ext_jcs = match last_usage.as_ref() {
+                Some(u) => serde_json::json!({
+                    "active_device": active_device,
+                    "cache_creation_input_tokens": u.cache_creation_input_tokens,
+                    "cache_miss_reason": u.cache_miss_reason,
+                    "cached_input_tokens": u.cached_input_tokens,
+                })
+                .to_string(),
+                None => serde_json::json!({ "active_device": active_device }).to_string(),
+            };
             let mut flush_now = false;
             if let Ok(mut buf) = state.receipt_buf.lock() {
                 if buf.len() >= MAX_RECEIPT_BUF {
@@ -2327,14 +2415,14 @@ mod serve_impl {
                 buf.push(ComputeReceiptDto {
                     receipt_id: *uuid_v4_like_bytes(req_id, &req.session),
                     idempotency_key: derive_idem_key(&state.boot_nonce, &req.session, req_id).0,
-                    request_digest: ContentDigest::compute(req.prompt.as_bytes()).0,
+                    request_digest: resolved_prefix_hash.0.0,
                     change_id: [0u8; 16],
                     target_id: "edit_predict".to_owned(),
                     input_digest: [0u8; 32],
                     duration_ms: started.elapsed().as_millis() as u64,
                     llm_ms: started.elapsed().as_millis() as u64,
-                    cost_micro_usd: 0,
-                    ext_jcs: "{}".to_owned(),
+                    cost_micro_usd: last_usage.as_ref().map_or(0, |u| u.estimated_usd_micros),
+                    ext_jcs,
                     created_ns: now_ns(),
                 });
                 flush_now = buf.len() >= 50;
@@ -2402,7 +2490,12 @@ mod serve_impl {
         .map(|e| e.total_mib)
         .unwrap_or_else(|_| estimate_model_mib(sidecar.byte_size, 8_192));
         let now = now_ns();
-        let preferred_wid = match state.engine_mode {
+        let current_mode = state
+            .engine_mode
+            .lock()
+            .map(|g| *g)
+            .unwrap_or(LlmEngineMode::Interop);
+        let preferred_wid = match current_mode {
             LlmEngineMode::LocalInfer => WORKER_ID_LLM_LOCAL_BYTES,
             LlmEngineMode::Interop => WORKER_ID_LLAMA_SERVER_BYTES,
         };
