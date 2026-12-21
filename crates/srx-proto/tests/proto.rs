@@ -810,3 +810,83 @@ fn plan_proposal_batch_and_swarm_trace_tlv_roundtrip() {
         Err(ProtoError::Codec(_))
     ));
 }
+
+#[test]
+fn g17_5_pqc_envelope_tofu_pin_and_xof_commitment() {
+    assert_eq!(CapFlags::PQC_ENVELOPE_V2.bits(), 1u64 << 17);
+
+    let mut pin = PqcEnvelopeTofuPin::new_v1("peer-alpha");
+    assert_eq!(pin.peer_id(), "peer-alpha");
+    assert_eq!(pin.min_envelope_version(), 1);
+    assert_eq!(pin.verify_and_ratchet(1, 0), Ok(1));
+    assert_eq!(pin.min_envelope_version(), 1);
+
+    // v2 without PQC_ENVELOPE_V2 cap fails closed and does not ratchet.
+    assert!(matches!(
+        pin.verify_and_ratchet(2, 0),
+        Err(ProtoError::PeerAuthFailed { .. })
+    ));
+    assert_eq!(pin.min_envelope_version(), 1);
+
+    // v2 with PQC_ENVELOPE_V2 cap ratchets permanently to min v2.
+    assert_eq!(
+        pin.verify_and_ratchet(2, CapFlags::PQC_ENVELOPE_V2.bits()),
+        Ok(2)
+    );
+    assert_eq!(pin.min_envelope_version(), 2);
+
+    // Downgrade replay to v1 fails closed.
+    assert_eq!(
+        pin.verify_and_ratchet(1, CapFlags::PQC_ENVELOPE_V2.bits()),
+        Err(ProtoError::EnvelopeDowngradeRejected {
+            pinned_min: 2,
+            offered: 1,
+        })
+    );
+
+    // Postcard persistence preserves floor and rejects v1.
+    let encoded = match postcard::to_allocvec(&pin) {
+        Ok(b) => b,
+        Err(e) => panic!("pin encode failed: {e}"),
+    };
+    let mut restored: PqcEnvelopeTofuPin = match postcard::from_bytes(&encoded) {
+        Ok(v) => v,
+        Err(e) => panic!("pin decode failed: {e}"),
+    };
+    assert_eq!(restored.min_envelope_version(), 2);
+    assert_eq!(
+        restored.verify_and_ratchet(1, 0),
+        Err(ProtoError::EnvelopeDowngradeRejected {
+            pinned_min: 2,
+            offered: 1,
+        })
+    );
+
+    // Operator reset requires explicit confirmation.
+    assert_eq!(
+        restored.operator_reset_to_v1(false),
+        Err(ProtoError::EnvelopeDowngradeRejected {
+            pinned_min: 2,
+            offered: 1,
+        })
+    );
+    assert_eq!(restored.operator_reset_to_v1(true), Ok(()));
+    assert_eq!(restored.min_envelope_version(), 1);
+    assert_eq!(restored.verify_and_ratchet(1, 0), Ok(1));
+
+    // Invalid persisted floor fails closed.
+    assert!(matches!(
+        PqcEnvelopeTofuPin::from_persisted("peer-bad", 0),
+        Err(ProtoError::PeerAuthFailed { .. })
+    ));
+
+    // 48-byte Category 3+ BLAKE3 XOF commitments stay deterministic and domain-separated.
+    let a1 = pqc_commitment_blake3_xof("srx.pairing.ticket.v2", b"payload-1");
+    let a2 = pqc_commitment_blake3_xof("srx.pairing.ticket.v2", b"payload-1");
+    let b = pqc_commitment_blake3_xof("srx.manifest.release.v2", b"payload-1");
+    let c = pqc_commitment_blake3_xof("srx.pairing.ticket.v2", b"payload-2");
+    assert_eq!(a1.len(), 48);
+    assert_eq!(a1, a2);
+    assert_ne!(a1, b);
+    assert_ne!(a1, c);
+}

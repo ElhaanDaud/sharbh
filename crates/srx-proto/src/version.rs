@@ -168,6 +168,8 @@ pub enum ProtoError {
     NonCanonicalOid,
     #[error("sequence violation: expected {expected}, got {actual}")]
     SequenceViolation { expected: u64, actual: u64 },
+    #[error("PQC envelope downgrade rejected: pinned min v{pinned_min}, offered v{offered}")]
+    EnvelopeDowngradeRejected { pinned_min: u16, offered: u16 },
     #[error("io failure: {0}")]
     Io(String),
 }
@@ -193,6 +195,7 @@ bitflags! {
         const WEB_TRANSPORT_V1      = 1 << 14;
         const PLAN_V1               = 1 << 15;
         // Bit 16 (`SWARM_V1`) is reserved for v0.2.0 `/work`, `/loop`, and `--council` extensions.
+        const PQC_ENVELOPE_V2       = 1 << 17;
     }
 }
 

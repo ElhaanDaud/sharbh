@@ -1,6 +1,6 @@
 //! Peer identity, capability tokens, handshake messages, and RPC envelopes.
 
-use crate::{ProtoError, ProtoVersion, SocketPlane};
+use crate::{CapFlags, ProtoError, ProtoVersion, SocketPlane};
 use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
@@ -168,4 +168,92 @@ pub trait PeerAuthenticator: Send + Sync {
         evidence: &PeerEvidence,
         presented_token: &[u8; 32],
     ) -> Result<PeerContext, ProtoError>;
+}
+
+/// Persisted `V1 -> V2` Trust-On-First-Use PQC envelope pin (`ADR-0010` §5, `G17.5`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PqcEnvelopeTofuPin {
+    peer_id: String,
+    min_envelope_version: u16,
+}
+
+impl PqcEnvelopeTofuPin {
+    /// Creates a new peer pin initialized to envelope version `1`.
+    pub fn new_v1(peer_id: impl Into<String>) -> Self {
+        Self {
+            peer_id: peer_id.into(),
+            min_envelope_version: 1,
+        }
+    }
+
+    /// Reconstructs a persisted pin, rejecting invalid version floors below `1`.
+    pub fn from_persisted(
+        peer_id: impl Into<String>,
+        min_envelope_version: u16,
+    ) -> Result<Self, ProtoError> {
+        if min_envelope_version < 1 {
+            return Err(ProtoError::PeerAuthFailed {
+                reason: "min_envelope_version must be >= 1",
+            });
+        }
+        Ok(Self {
+            peer_id: peer_id.into(),
+            min_envelope_version,
+        })
+    }
+
+    /// Returns the pinned peer identifier.
+    pub fn peer_id(&self) -> &str {
+        &self.peer_id
+    }
+
+    /// Returns the persisted minimum accepted envelope version.
+    pub const fn min_envelope_version(&self) -> u16 {
+        self.min_envelope_version
+    }
+
+    /// Validates an offered envelope version and ratchets the floor to `2` once `PQC_ENVELOPE_V2` negotiates.
+    pub fn verify_and_ratchet(
+        &mut self,
+        offered_envelope_version: u16,
+        session_caps: u64,
+    ) -> Result<u16, ProtoError> {
+        if offered_envelope_version == 0 || offered_envelope_version < self.min_envelope_version {
+            return Err(ProtoError::EnvelopeDowngradeRejected {
+                pinned_min: self.min_envelope_version,
+                offered: offered_envelope_version,
+            });
+        }
+        if offered_envelope_version >= 2 {
+            if (session_caps & CapFlags::PQC_ENVELOPE_V2.bits()) == 0 {
+                return Err(ProtoError::PeerAuthFailed {
+                    reason: "v2 envelope requires PQC_ENVELOPE_V2 cap",
+                });
+            }
+            self.min_envelope_version = self.min_envelope_version.max(2);
+        }
+        Ok(self.min_envelope_version)
+    }
+
+    /// Resets the floor back to `1` only when an operator explicitly confirms downgrade recovery.
+    pub fn operator_reset_to_v1(&mut self, operator_confirmed: bool) -> Result<(), ProtoError> {
+        if !operator_confirmed {
+            return Err(ProtoError::EnvelopeDowngradeRejected {
+                pinned_min: self.min_envelope_version,
+                offered: 1,
+            });
+        }
+        self.min_envelope_version = 1;
+        Ok(())
+    }
+}
+
+/// Computes a 48-byte Category 3+ domain-separated `BLAKE3` XOF commitment (`ADR-0010` §5).
+pub fn pqc_commitment_blake3_xof(domain: &str, data: &[u8]) -> [u8; 48] {
+    let mut hasher = blake3::Hasher::new_derive_key(domain);
+    hasher.update(data);
+    let mut out = [0u8; 48];
+    hasher.finalize_xof().fill(&mut out);
+    out
 }
