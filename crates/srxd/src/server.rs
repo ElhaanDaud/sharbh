@@ -1,4 +1,5 @@
 //! Async 3-plane Unix domain socket IPC server (`client.sock`, `worker.sock`, `admin.sock`, `0o600`).
+#![cfg_attr(not(unix), allow(dead_code))]
 
 use crate::sup::{
     OutboundFrame, SupCmd, WORKER_ID_LLAMA_SERVER, WORKER_ID_LLM_LOCAL, WORKER_ID_LLM_SERVE,

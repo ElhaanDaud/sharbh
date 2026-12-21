@@ -21,6 +21,7 @@ pub const MAX_PTY_ARGS: usize = 256;
 pub const MAX_PTY_WRITE_BYTES: usize = 1024 * 1024;
 
 #[derive(Default)]
+#[cfg_attr(not(unix), allow(dead_code))]
 struct SessionBuffer {
     chunks: VecDeque<(u64, Vec<u8>)>,
     total_bytes: usize,
@@ -29,6 +30,7 @@ struct SessionBuffer {
     exit_code: Option<i32>,
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 impl SessionBuffer {
     fn push(&mut self, bytes: Vec<u8>) {
         if bytes.is_empty() {
