@@ -63,6 +63,39 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Release snapshot (`v16.0.3`, pushed `2026-12-17`):** `LazyVim/LazyVim` (`28,026` stars, `Apache-2.0`) maintains modular `Neovim` IDE defaults powered by `lazy.nvim`, `which-key.nvim`, `flash.nvim`, and `mason.nvim`.
+* **Spec evolution:** Major releases (such as `v16.x`) evolve plugin specs and curated `:LazyExtras` packs, requiring lockfile updates (`lazy-lock.json`) and override checks.
+* **Release-history note:** Detailed per-patch changelog diffs before `v16.0.3` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Command / File / Plugin | Scope | Behavior | Sharbh Mapping (`srx-ui` / `srx-tui`) |
+| --- | --- | --- | --- |
+| `<leader>` (`which-key.nvim`) | Spacebar menu | Floating mnemonic keybind HUD | Native leader overlay (`ADR-0001`) |
+| `s` / `S` (`flash.nvim`) | Motion jumps | 2-key search and AST jumps | Treesitter-aware jump labels |
+| `:LazyExtras` (`lazyvim.json`) | Modular packs | Toggleable language/UI slices (`x`) | Declarative compiled modules |
+| `lazy-lock.json` | Plugin lock | Pins 40–60 Git plugin commits | Exact lock for 8 Rust workers |
+| `:Mason` (`mason.nvim`) | Tool manager | Downloads LSP, DAP, linter bins | `srx sync` + SBOM / Sigstore |
+| `nvim --headless "+Lazy! sync" +qa` | CLI automation | Headless dotfiles / CI sync | Pure-Rust `srx sync` |
+
+* **Precedence note:** User Lua overrides layer over `LazyVim` base specs and toggled `:LazyExtras` modules stored in `lazyvim.json`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Bootstrap and sync:** A developer runs `nvim` or `nvim --headless "+Lazy! sync" +qa` to install 40–60 lazy-loaded plugins pinned in `lazy-lock.json`.
+2. **Enable Extras:** The user opens `:LazyExtras`, toggles language or DAP packs with `x`, and lets `:Mason` install external binaries.
+3. **Navigate by keyboard:** Pressing `<leader>` opens the `which-key.nvim` HUD; `s` and `S` trigger 2-keystroke `flash.nvim` search and Treesitter AST jumps.
+4. **Fuzzy jump and edit:** Built-in pickers locate files, symbols, and diagnostics inside one terminal-native modal workflow.
+5. **Upgrade maintenance:** Major `LazyVim` bumps require reviewing custom Lua overrides for renamed plugin specs.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `28,026` GitHub stars, release `v16.0.3`, pushed `2026-12-17`, SPDX license `Apache-2.0` (`LazyVim/LazyVim`).
@@ -78,6 +111,63 @@ flowchart LR
 * **Single-threaded LuaJIT runtime:** Inherits Neovim's single-threaded plugin loop and unsandboxed filesystem/network extension permissions.
 * **No agentic control plane:** Ships zero `Cedar` policies, Task DAGs, token compaction, or `srx-oracle` blind holdout verification.
 * **Config fragility on upgrades:** Deeply customized user Lua overrides break silently when upstream `LazyVim` major versions (`v16.x`) rename plugin specs.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Fast lazy-loaded UX, discoverable `which-key` leader HUD, 2-key `flash.nvim` AST jumps, modular `:LazyExtras`, and `Apache-2.0` license (`28,026` stars).
+* **Weaknesses:** 40–60 Git plugin version skew, unverified `:Mason` binary pulls, single-threaded LuaJIT runtime, and zero agentic control plane.
+* **Opportunities:** Its leader HUD and 2-key jump UX port cleanly into `srx-ui` and `srx-tui` backed by 8 compiled Rust workers (`ADR-0001`).
+* **Threats:** Upstream major releases break customized Lua specs, and unverified binary downloads expand supply-chain exposure.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | LazyVim (`v16.0.3`) | Sharbh `srx-tui` / `srx-ui` Target |
+| --- | --- | --- |
+| Extension unit | 40–60 external Git Lua repos | 8 compiled lazy Rust workers |
+| Binary manager | `:Mason` (no SBOM/Sigstore) | `srx sync` + SBOM + Sigstore |
+| Extension sandbox | Unsandboxed LuaJIT loop | `Cedar` + `WASI 0.3` boundary |
+| License | `Apache-2.0` | Clean-room `MIT` core |
+| Agent control | None built-in | Task DAGs + `srx-oracle` holdouts |
+| Surface reach | TUI + external GUI wrappers | CLI, TUI, Desktop, Web, Mobile, TV |
+
+* **Maintenance TCO:** Replacing 50 independent Lua plugin repos with version-locked Rust workers cuts upgrade breakage and dotfiles repair time.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Keyboard-first engineer:** Wants discoverable `<leader>` menus and 2-key AST jumps without writing hundreds of lines of Lua.
+* **SSH operator:** Wants full IDE ergonomics over terminal links with crisp startup latency.
+* **Platform security lead:** Wants SBOM-verified and Sigstore-checked tool binaries instead of ad-hoc `:Mason` downloads.
+* **Switching costs:** Medium for users with deep Lua customizations; Sharbh lowers migration friction by preserving mnemonic leader HUDs and modal jump ergonomics.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in LazyVim (`v16.0.3`) | Mitigation in Sharbh (`srx-ui` / `srx-tui`) |
+| --- | --- | --- |
+| **Spoofing** | Compromised `:Mason` mirror serves fake LSP | Verify Sigstore signatures + SBOM allowlist |
+| **Tampering** | Malicious Lua plugin alters config or repo | Sandboxed extensions + locked Rust workers |
+| **Repudiation** | Unaudited auto-updates inside `:Mason` | Record binary upgrades in `srx-audit.db` |
+| **Information Disclosure** | Unsandboxed LuaJIT reads host credentials | Kernel sandbox + `Cedar` policy gate |
+| **Denial of Service** | Heavy plugin stalls single-threaded Lua loop | Async Rust workers isolated from UI thread |
+| **Elevation of Privilege** | Plugin executes arbitrary shell commands | Default-deny capability boundary |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Major spec rename (`v16.x`) | Broken user Lua config | Medium | Startup Lua error | Ship typed, version-locked `.srx/` modules |
+| Unverified `:Mason` download | Supply-chain binary risk | High | Missing checksum/SBOM | Gate all tool pulls in `srx sync` |
+| Plugin lockfile skew | Merge conflicts in `lazy-lock.json` | Low | Git conflict / `:Lazy` error | Compile 8 cohesive lazy Rust workers |
+| Unsandboxed plugin crash | Editor session hangs | Medium | Blocked UI loop | Process-isolated worker supervision |
 
 ---
 
