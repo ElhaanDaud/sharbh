@@ -11,12 +11,11 @@ mod generated {
 }
 
 pub use generated::{
-    ANSI, AnsiColor, AnsiTokens, CHROME, ChromeColor, ChromeTokens, DIFF, DiffTokens,
-    FAMILY_COUNT, MOTION, MotionSpec, OutputCapability, ResolveInput, ResolvedTheme, Rgba8,
-    SAFETY_CAPSULE_COUNT, SAFETY_CAPSULES, SPECS, STATIC_TABLE_BYTES, SYNTAX, SafetyCapsuleSet,
-    SafetyCapsuleStyle, SafetyCapsuleVariant, SyntaxTokens, THEME_COUNT, THEMES,
-    TOKENS_SCHEMA_SHA256, ThemeFamily, ThemeId, ThemePolarity, ThemeResolver, ThemeSelection,
-    ThemeSource, ThemeSpec, spec_for,
+    ANSI, AnsiColor, AnsiTokens, CHROME, ChromeColor, ChromeTokens, DIFF, DiffTokens, FAMILY_COUNT,
+    MOTION, MotionSpec, OutputCapability, ResolveInput, ResolvedTheme, Rgba8, SAFETY_CAPSULE_COUNT,
+    SAFETY_CAPSULES, SPECS, STATIC_TABLE_BYTES, SYNTAX, SafetyCapsuleSet, SafetyCapsuleStyle,
+    SafetyCapsuleVariant, SyntaxTokens, THEME_COUNT, THEMES, TOKENS_SCHEMA_SHA256, ThemeFamily,
+    ThemeId, ThemePolarity, ThemeResolver, ThemeSelection, ThemeSource, ThemeSpec, spec_for,
 };
 
 /// Projects one canonical 10-variant `ColorToken` onto the active `ThemeSpec`.

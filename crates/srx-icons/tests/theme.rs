@@ -128,13 +128,48 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
 
     // Bare family & Trinity aliases auto-follow OS polarity.
     for (alias, expected_fam, expected_dark, expected_light) in [
-        ("patra", ThemeFamily::Patra, ThemeId::PatraDark, ThemeId::PatraLight),
-        ("shulni", ThemeFamily::Shulni, ThemeId::ShulniDark, ThemeId::ShulniLight),
-        ("shulini", ThemeFamily::Shulni, ThemeId::ShulniDark, ThemeId::ShulniLight),
-        ("sn", ThemeFamily::Shulni, ThemeId::ShulniDark, ThemeId::ShulniLight),
-        ("prangri", ThemeFamily::Prangri, ThemeId::PrangriDark, ThemeId::PrangriLight),
-        ("pratyangira", ThemeFamily::Prangri, ThemeId::PrangriDark, ThemeId::PrangriLight),
-        ("prx", ThemeFamily::Prangri, ThemeId::PrangriDark, ThemeId::PrangriLight),
+        (
+            "patra",
+            ThemeFamily::Patra,
+            ThemeId::PatraDark,
+            ThemeId::PatraLight,
+        ),
+        (
+            "shulni",
+            ThemeFamily::Shulni,
+            ThemeId::ShulniDark,
+            ThemeId::ShulniLight,
+        ),
+        (
+            "shulini",
+            ThemeFamily::Shulni,
+            ThemeId::ShulniDark,
+            ThemeId::ShulniLight,
+        ),
+        (
+            "sn",
+            ThemeFamily::Shulni,
+            ThemeId::ShulniDark,
+            ThemeId::ShulniLight,
+        ),
+        (
+            "prangri",
+            ThemeFamily::Prangri,
+            ThemeId::PrangriDark,
+            ThemeId::PrangriLight,
+        ),
+        (
+            "pratyangira",
+            ThemeFamily::Prangri,
+            ThemeId::PrangriDark,
+            ThemeId::PrangriLight,
+        ),
+        (
+            "prx",
+            ThemeFamily::Prangri,
+            ThemeId::PrangriDark,
+            ThemeId::PrangriLight,
+        ),
     ] {
         let d = ThemeResolver::resolve(ResolveInput {
             cli_theme: Some(alias),
@@ -218,7 +253,10 @@ fn ver_surf_65_three_axis_precedence_and_aliases() {
 #[test]
 fn syntax_roles_color_token_projection_and_terminal_capability_ladder() {
     let dark = spec_for(ThemeId::SharbhDark, false);
-    assert_eq!(dark.syntax().resolve_capture("keyword"), dark.syntax().keyword);
+    assert_eq!(
+        dark.syntax().resolve_capture("keyword"),
+        dark.syntax().keyword
+    );
     assert_eq!(
         dark.syntax().resolve_capture("keyword.return"),
         dark.syntax().keyword
