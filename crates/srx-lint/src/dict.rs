@@ -245,15 +245,22 @@ pub fn parse_glossary_toml(raw: &str) -> Result<SteGlossary, LintError> {
     Ok(glossary)
 }
 
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn validate_term_text(term: &str, label: &str) -> Result<(), LintError> {
     if term.trim().is_empty() || term.len() > MAX_TERM_BYTES {
         return Err(LintError::GlossaryParseError(format!(
             "{label} must be non-empty and within byte limit"
         )));
     }
-    if term.bytes().any(|b| b < 0x20 || b == 0x7f) {
+    if term.bytes().any(|b| b < 0x20 || b == 0x7f) || term.chars().any(is_bidi_control) {
         return Err(LintError::GlossaryParseError(format!(
-            "{label} must not contain control characters"
+            "{label} must not contain control or BiDi override characters"
         )));
     }
     if term.split_whitespace().count() > MAX_PHRASE_TOKENS {
@@ -309,7 +316,7 @@ pub fn load_external_dict(
     sha256.copy_from_slice(digest.as_slice());
 
     if let Some(expected) = policy.expected_sha256
-        && !ct_eq_32(&sha256, &expected)
+        && (ct_eq_32(&expected, &[0u8; 32]) || !ct_eq_32(&sha256, &expected))
     {
         return Err(LintError::DictDigestMismatch);
     }

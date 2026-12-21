@@ -70,6 +70,21 @@ pub struct OracleStore {
     conn: Mutex<Connection>,
 }
 
+/// Canonicalizes an existing parent directory (so OS symlinks like macOS `/var -> /private/var`
+/// work under `SQLITE_OPEN_NOFOLLOW`) while keeping the leaf filename untouched.
+fn resolve_nofollow_db_path(path: &Path) -> std::path::PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                path.to_path_buf()
+            }
+        }
+        _ => path.to_path_buf(),
+    }
+}
+
 impl OracleStore {
     /// Opens or initializes an on-disk `srx-oracle.db` (`0600` on Unix) and recovers stale rows.
     pub fn open(path: &Path, now_ns: i64) -> Result<Self, OracleError> {
@@ -79,7 +94,15 @@ impl OracleStore {
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
 
-        let conn = Connection::open(path).map_err(|e| OracleError::IsolationCheckFailed {
+        let resolved = resolve_nofollow_db_path(path);
+        let conn = Connection::open_with_flags(
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| OracleError::IsolationCheckFailed {
             reason: format!("open srx-oracle.db failed: {e}"),
         })?;
         #[cfg(unix)]
@@ -128,9 +151,12 @@ impl OracleStore {
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
 
+        let resolved = resolve_nofollow_db_path(path);
         let conn = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|e| OracleError::IsolationCheckFailed {
             reason: format!("open read-only srx-oracle.db failed: {e}"),

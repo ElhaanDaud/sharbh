@@ -637,3 +637,45 @@ fn wave2_security_dos_and_rule_regressions() -> Result<(), Box<dyn std::error::E
 
     Ok(())
 }
+
+#[test]
+fn hardening_rejects_zero_dict_sha256_and_bidi_glossary_terms()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_lint::{load_external_dict, parse_glossary_toml};
+    let dir = std::env::temp_dir().join(format!("srx-lint-hardening-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let dict_path = dir.join("dict.txt");
+    std::fs::write(&dict_path, "validterm\n")?;
+
+    // All-zero expected_sha256 fails closed.
+    let zero_policy = ExternalDictPolicy {
+        dict_path: Some(dict_path),
+        expected_sha256: Some([0u8; 32]),
+        source_origin: DictSourceOrigin::CliFlag,
+    };
+    assert!(matches!(
+        load_external_dict(&zero_policy),
+        Err(LintError::DictDigestMismatch)
+    ));
+
+    // BiDi override characters rejected in glossary TOML and line dictionaries.
+    let bidi_toml = "schema_version = 1\ntechnical_names = [\"bad\u{202E}term\"]\n";
+    assert!(matches!(
+        parse_glossary_toml(bidi_toml),
+        Err(LintError::GlossaryParseError(_))
+    ));
+    let bidi_dict = dir.join("bidi.txt");
+    std::fs::write(&bidi_dict, "good\u{2066}term\n")?;
+    let bidi_policy = ExternalDictPolicy {
+        dict_path: Some(bidi_dict),
+        expected_sha256: None,
+        source_origin: DictSourceOrigin::CliFlag,
+    };
+    assert!(matches!(
+        load_external_dict(&bidi_policy),
+        Err(LintError::GlossaryParseError(_))
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

@@ -9,6 +9,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use uuid::Uuid;
 
+fn ct_eq_48(a: &[u8; 48], b: &[u8; 48]) -> bool {
+    let mut diff = 0u8;
+    for i in 0..48 {
+        diff |= a[i] ^ b[i];
+    }
+    diff == 0
+}
+
 /// Local single-process holdout oracle barrier enforcing `specs/pty.md` §1.2 and §3.5–3.6.
 pub struct LocalOracleBarrier<P: HoldoutProbe> {
     target_root: PathBuf,
@@ -49,7 +57,7 @@ impl<P: HoldoutProbe> OracleBarrier for LocalOracleBarrier<P> {
 
         // 2. O_RDONLY | O_NOFOLLOW pre-run SHA-384 custody walk.
         let (pre_sha, _) = walk_tree_custody(&self.target_root)?;
-        if pre_sha != view.candidate_tree_sha384 {
+        if !ct_eq_48(&pre_sha.0, &view.candidate_tree_sha384.0) {
             return Err(OracleError::IsolationCheckFailed {
                 reason: "candidate_tree_sha384 does not match pre-run tree custody".to_owned(),
             });
@@ -99,7 +107,7 @@ impl<P: HoldoutProbe> OracleBarrier for LocalOracleBarrier<P> {
         outcome.envelope.post_tree_sha384 = post_sha;
         outcome.envelope.eval_utc = view.eval_utc.0;
 
-        if post_sha != pre_sha {
+        if !ct_eq_48(&post_sha.0, &pre_sha.0) {
             outcome.envelope.read_only_verified = false;
             outcome.envelope.status = VerificationStatus::Unknown {
                 reason: UnknownReason::TreeMutated,

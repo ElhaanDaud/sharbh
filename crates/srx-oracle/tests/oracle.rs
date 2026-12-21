@@ -608,3 +608,69 @@ fn cli_hash_budget_status_eval_ro_violation_and_exhaustion() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn hardening_blocks_symlink_root_bad_probe_args_and_symlink_db() {
+    use srx_oracle::{
+        BoundedCommandProbe, MAX_PROBE_ARG_BYTES, MAX_PROBE_ARGS, MAX_PROBE_PROGRAM_BYTES,
+    };
+    let dir = std::env::temp_dir().join(format!("srx-oracle-hardening-{}", Uuid::now_v7()));
+    let _ = std::fs::create_dir_all(&dir);
+    let real_ws = dir.join("real-ws");
+    let _ = std::fs::create_dir_all(&real_ws);
+
+    let view = AuthorView {
+        run_id: *Uuid::now_v7().as_bytes(),
+        task_id: "t-hard".to_owned(),
+        candidate_tree_sha384: Sha384Digest([0u8; 48]),
+        candidate_bundle_sha256: Sha256Digest([0u8; 32]),
+        requested_suite_id: "s-hard".to_owned(),
+        eval_utc: EvalUtc("2026-12-21T00:00:00Z".to_owned()),
+    };
+
+    // Control-char and oversized program rejected before spawn.
+    let bad_prog = BoundedCommandProbe::new("/usr/bin/true\n".to_owned(), Vec::new());
+    assert!(matches!(
+        bad_prog.run_probe(&real_ws, &view),
+        Err(OracleError::IsolationCheckFailed { .. })
+    ));
+    let long_prog = BoundedCommandProbe::new("a".repeat(MAX_PROBE_PROGRAM_BYTES + 1), Vec::new());
+    assert!(matches!(
+        long_prog.run_probe(&real_ws, &view),
+        Err(OracleError::IsolationCheckFailed { .. })
+    ));
+
+    // Excessive argument count and oversized argument rejected before spawn.
+    let many_args = vec!["x".to_owned(); MAX_PROBE_ARGS + 1];
+    assert!(matches!(
+        BoundedCommandProbe::new("/usr/bin/true".to_owned(), many_args).run_probe(&real_ws, &view),
+        Err(OracleError::IsolationCheckFailed { .. })
+    ));
+    let big_arg = vec!["y".repeat(MAX_PROBE_ARG_BYTES + 1)];
+    assert!(matches!(
+        BoundedCommandProbe::new("/usr/bin/true".to_owned(), big_arg).run_probe(&real_ws, &view),
+        Err(OracleError::IsolationCheckFailed { .. })
+    ));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let real_db = dir.join("real.db");
+        let _store =
+            OracleStore::open(&real_db, 100).unwrap_or_else(|e| panic!("real db open failed: {e}"));
+        let link_db = dir.join("link.db");
+        symlink(&real_db, &link_db).unwrap_or_else(|e| panic!("symlink db failed: {e}"));
+        assert!(OracleStore::open(&link_db, 100).is_err());
+        assert!(OracleStore::open_read_only(&link_db).is_err());
+
+        let link_ws = dir.join("link-ws");
+        symlink(&real_ws, &link_ws).unwrap_or_else(|e| panic!("symlink ws failed: {e}"));
+        assert!(matches!(
+            BoundedCommandProbe::new("/usr/bin/true".to_owned(), Vec::new())
+                .run_probe(&link_ws, &view),
+            Err(OracleError::CustodySymlinkRejected { .. })
+        ));
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

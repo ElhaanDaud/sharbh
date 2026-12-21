@@ -25,6 +25,12 @@ pub const DEFAULT_PROBE_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
 pub const MIN_PROBE_OUTPUT_BYTES: u64 = 1024;
 /// Maximum allowed per-stream output byte cap for a command probe.
 pub const MAX_PROBE_OUTPUT_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum byte length allowed for a probe executable path or name.
+pub const MAX_PROBE_PROGRAM_BYTES: usize = 1_024;
+/// Maximum argument count allowed for a probe invocation.
+pub const MAX_PROBE_ARGS: usize = 256;
+/// Maximum byte length allowed for one probe argument.
+pub const MAX_PROBE_ARG_BYTES: usize = 16 * 1024;
 
 const POLL_INTERVAL: Duration = Duration::from_millis(5);
 const STREAM_CHUNK_BYTES: usize = 16 * 1024;
@@ -97,7 +103,7 @@ fn drain_stream_hashed<R: Read>(
             Ok(n) => {
                 total = total.saturating_add(n as u64);
                 if total > max_bytes {
-                    exceeded.store(true, Ordering::Relaxed);
+                    exceeded.store(true, Ordering::Release);
                     return Ok((total, [0u8; 32]));
                 }
                 hasher.update(&buf[..n]);
@@ -145,14 +151,41 @@ impl HoldoutProbe for BoundedCommandProbe {
         target_root: &Path,
         view: &AuthorView,
     ) -> Result<ProbeRunOutcome, OracleError> {
-        if self.program.trim().is_empty() || self.program.contains('\0') {
+        if self.program.trim().is_empty()
+            || self.program.len() > MAX_PROBE_PROGRAM_BYTES
+            || self.program.chars().any(char::is_control)
+        {
             return Err(OracleError::IsolationCheckFailed {
-                reason: "probe program must be non-empty and contain no NUL bytes".to_owned(),
+                reason: format!(
+                    "probe program must be 1..={MAX_PROBE_PROGRAM_BYTES} bytes without control chars"
+                ),
             });
         }
-        if self.args.iter().any(|a| a.contains('\0')) {
+        if self.args.len() > MAX_PROBE_ARGS
+            || self
+                .args
+                .iter()
+                .any(|a| a.len() > MAX_PROBE_ARG_BYTES || a.contains('\0'))
+        {
             return Err(OracleError::IsolationCheckFailed {
-                reason: "probe arguments must not contain NUL bytes".to_owned(),
+                reason: format!(
+                    "probe args must be <= {MAX_PROBE_ARGS} entries of <= {MAX_PROBE_ARG_BYTES} bytes without NUL"
+                ),
+            });
+        }
+        let root_meta = std::fs::symlink_metadata(target_root).map_err(|e| {
+            OracleError::IsolationCheckFailed {
+                reason: format!("inspect probe target_root failed: {e}"),
+            }
+        })?;
+        if root_meta.file_type().is_symlink() {
+            return Err(OracleError::CustodySymlinkRejected {
+                rel_path: target_root.display().to_string(),
+            });
+        }
+        if !root_meta.file_type().is_dir() {
+            return Err(OracleError::IsolationCheckFailed {
+                reason: "probe target_root must be a regular directory".to_owned(),
             });
         }
 
@@ -199,7 +232,7 @@ impl HoldoutProbe for BoundedCommandProbe {
         let stderr_handle = thread::spawn(move || drain_stream_hashed(stderr, max_bytes, err_flag));
 
         let status = loop {
-            if stdout_exceeded.load(Ordering::Relaxed) || stderr_exceeded.load(Ordering::Relaxed) {
+            if stdout_exceeded.load(Ordering::Acquire) || stderr_exceeded.load(Ordering::Acquire) {
                 let _ = child.kill();
                 let _ = child.wait();
                 let _ = stdout_handle.join();

@@ -15,8 +15,9 @@ pub use custody::{
     walk_tree_custody,
 };
 pub use probe::{
-    BoundedCommandProbe, DEFAULT_PROBE_OUTPUT_BYTES, DEFAULT_PROBE_TIMEOUT_MS,
-    MAX_PROBE_OUTPUT_BYTES, MAX_PROBE_TIMEOUT_MS, MIN_PROBE_OUTPUT_BYTES, classify_exit_code,
+    BoundedCommandProbe, DEFAULT_PROBE_OUTPUT_BYTES, DEFAULT_PROBE_TIMEOUT_MS, MAX_PROBE_ARG_BYTES,
+    MAX_PROBE_ARGS, MAX_PROBE_OUTPUT_BYTES, MAX_PROBE_PROGRAM_BYTES, MAX_PROBE_TIMEOUT_MS,
+    MIN_PROBE_OUTPUT_BYTES, classify_exit_code,
 };
 pub use store::{MAX_RECEIPT_QUERY_LIMIT, ORACLE_V1_DDL, OracleStore};
 pub use types::{
