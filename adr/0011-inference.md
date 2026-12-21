@@ -35,7 +35,7 @@ Sharbh adopts a local-first hybrid inference architecture across two gated phase
 ### Trade-offs and Mitigations
 
 * Phase 1 relies on external `Interop` binaries (`llama-server`, `Ollama`, `mlx-lm`, `vllm`). Mitigate with lazy discovery, `WeightCasStore` SHA-256 verification, and `srx llm rollback --to-interop`.
-* Conservative Phase 1 sizing (`file_size_bytes * 1.25 + kv_estimate`) can overestimate or miss MoE scratchpads. Mitigate with a `2.5 GiB` spike reserve, `8K` initial cap, zero-dependency GGUF header fit prediction (`fit.rs`), bandwidth tok/s estimates, and calibrated `CMD_LEASE_REQUEST` sizing from `$XDG_CACHE_HOME/srx/llm-calibration.json`.
+* Conservative Phase 1 sizing (`file_size_bytes * 1.25 + kv_estimate`) can overestimate or miss MoE scratchpads. Mitigate with a `2.5 GiB` spike reserve, `8K` initial cap, zero-dependency GGUF header fit prediction (`fit.rs`), hardware and bandwidth auto-detection, an offline quant-ladder recommender (`srx llm recommend`), and calibrated `CMD_LEASE_REQUEST` sizing from `$XDG_CACHE_HOME/srx/llm-calibration.json`.
 * Pure-Rust GGUF backend crates add compile cost and dependency risk (`mistralrs-core 0.8.1` requires `hf-hub` and `reqwest`). Mitigate with the `LocalInferEngine` trait seam, `local-infer` isolation, separate `target/local-infer`, and mandatory 16 GiB parity gates.
 
 ## First-Party Library and Fork Path

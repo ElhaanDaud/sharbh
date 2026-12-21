@@ -419,6 +419,23 @@ enum LlmAction {
         #[arg(long)]
         json: bool,
     },
+    /// Rank permissive local models for detected host hardware (`srx-llm recommend`).
+    Recommend {
+        #[arg(long, default_value = "coding")]
+        use_case: String,
+        #[arg(long)]
+        ctx: Option<u32>,
+        #[arg(long)]
+        budget_mib: Option<u32>,
+        #[arg(long)]
+        bandwidth_gbs: Option<f64>,
+        #[arg(long)]
+        idle: bool,
+        #[arg(long, default_value_t = 5)]
+        limit: usize,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -3087,6 +3104,59 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             }
             if let Some(ref cal) = calibration_file {
                 cmd.arg("--calibration-file").arg(cal);
+            }
+            if json {
+                cmd.arg("--json");
+            }
+            match cmd.status() {
+                Ok(status) => match status.code() {
+                    Some(0) => ExitCode::SUCCESS,
+                    Some(code) => ExitCode::from(code.clamp(1, 255) as u8),
+                    None => ExitCode::from(1),
+                },
+                Err(e) => {
+                    eprintln!("ERROR: failed to launch '{}': {e}", bin.display());
+                    ExitCode::from(1)
+                }
+            }
+        }
+        LlmAction::Recommend {
+            use_case,
+            ctx,
+            budget_mib,
+            bandwidth_gbs,
+            idle,
+            limit,
+            json,
+        } => {
+            let bin = std::env::current_exe()
+                .ok()
+                .and_then(|exe| {
+                    exe.parent().map(|d| {
+                        d.join(if cfg!(windows) {
+                            "srx-llm.exe"
+                        } else {
+                            "srx-llm"
+                        })
+                    })
+                })
+                .filter(|p| p.is_file())
+                .unwrap_or_else(|| PathBuf::from("srx-llm"));
+            let mut cmd = std::process::Command::new(&bin);
+            cmd.arg("recommend")
+                .args(["--use-case", &use_case])
+                .args(["--limit", &limit.to_string()]);
+            if let Some(c) = ctx {
+                cmd.args(["--ctx", &c.to_string()]);
+            }
+            if let Some(b) = budget_mib {
+                cmd.args(["--budget-mib", &b.to_string()]);
+            }
+            if let Some(bw) = bandwidth_gbs {
+                cmd.args(["--bandwidth-gbs", &bw.to_string()]);
+            }
+            if idle {
+                cmd.arg("--idle");
             }
             if json {
                 cmd.arg("--json");

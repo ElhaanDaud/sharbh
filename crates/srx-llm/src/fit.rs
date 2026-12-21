@@ -8,9 +8,11 @@
 
 use crate::{LlmError, estimate_model_mib};
 use serde::{Deserialize, Serialize};
+use std::cmp::Reverse;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const GGUF_MAGIC: &[u8; 4] = b"GGUF";
@@ -102,6 +104,412 @@ pub struct CalibrationRecord {
 pub struct CalibrationStore {
     pub schema_version: u32,
     pub records: Vec<CalibrationRecord>,
+}
+
+/// Detected compute accelerator class for local inference sizing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AcceleratorKind {
+    AppleSilicon,
+    NvidiaCuda,
+    AmdRocm,
+    CpuOnly,
+}
+
+/// Detected host hardware capacity, bandwidth estimate, and ADR-0011 memory budgets.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HardwareProfile {
+    pub chip_name: String,
+    pub accelerator: AcceleratorKind,
+    pub unified_memory: bool,
+    pub total_ram_mib: u32,
+    pub vram_mib: Option<u32>,
+    pub cpu_cores: u32,
+    pub bandwidth_gb_s: f64,
+    pub active_build_budget_mib: u32,
+    pub idle_budget_mib: u32,
+}
+
+/// Target workload profile for offline model recommendation scoring.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UseCase {
+    Coding,
+    EditPredict,
+    General,
+    Reasoning,
+}
+
+impl UseCase {
+    /// Parses a CLI use-case name into a [`UseCase`].
+    pub fn parse(raw: &str) -> Result<Self, LlmError> {
+        match raw.to_ascii_lowercase().as_str() {
+            "coding" => Ok(Self::Coding),
+            "edit-predict" | "edit_predict" | "fim" => Ok(Self::EditPredict),
+            "general" => Ok(Self::General),
+            "reasoning" => Ok(Self::Reasoning),
+            other => Err(LlmError::TransportFailed {
+                detail: format!(
+                    "unknown use case '{other}' (expected coding, edit-predict, general, or reasoning)"
+                ),
+            }),
+        }
+    }
+
+    /// Returns the default context window in tokens for this workload.
+    pub const fn default_ctx(self) -> u32 {
+        match self {
+            Self::EditPredict => 2_048,
+            Self::Coding | Self::General | Self::Reasoning => 8_192,
+        }
+    }
+
+    /// Returns the kebab-case label for CLI and JSON output.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Coding => "coding",
+            Self::EditPredict => "edit-predict",
+            Self::General => "general",
+            Self::Reasoning => "reasoning",
+        }
+    }
+}
+
+/// Quantization tier walked from highest fidelity to smallest footprint.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum QuantLevel {
+    Q8_0,
+    Q6K,
+    Q5KM,
+    Q4KM,
+    Q3KM,
+    Q2K,
+}
+
+/// Ordered quantization selection ladder from highest quality to smallest size.
+pub const QUANT_LADDER: &[QuantLevel] = &[
+    QuantLevel::Q8_0,
+    QuantLevel::Q6K,
+    QuantLevel::Q5KM,
+    QuantLevel::Q4KM,
+    QuantLevel::Q3KM,
+    QuantLevel::Q2K,
+];
+
+impl QuantLevel {
+    /// Returns the standard GGUF quantization label.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Q8_0 => "Q8_0",
+            Self::Q6K => "Q6_K",
+            Self::Q5KM => "Q5_K_M",
+            Self::Q4KM => "Q4_K_M",
+            Self::Q3KM => "Q3_K_M",
+            Self::Q2K => "Q2_K",
+        }
+    }
+
+    /// Returns approximate weight bytes per parameter for this quantization tier.
+    pub const fn bytes_per_param(self) -> f64 {
+        match self {
+            Self::Q8_0 => 1.06,
+            Self::Q6K => 0.82,
+            Self::Q5KM => 0.71,
+            Self::Q4KM => 0.58,
+            Self::Q3KM => 0.48,
+            Self::Q2K => 0.37,
+        }
+    }
+
+    /// Returns quality score penalty points relative to `Q8_0`.
+    pub const fn quality_penalty(self) -> f64 {
+        match self {
+            Self::Q8_0 => 0.0,
+            Self::Q6K => 1.5,
+            Self::Q5KM => 3.0,
+            Self::Q4KM => 5.0,
+            Self::Q3KM => 12.0,
+            Self::Q2K => 24.0,
+        }
+    }
+}
+
+/// Static specification for one permissive open-weight local model.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LocalModelSpec {
+    pub id: &'static str,
+    pub family: &'static str,
+    pub license: &'static str,
+    pub total_params_b: f64,
+    pub active_params_b: f64,
+    pub is_moe: bool,
+    pub layers: u32,
+    pub kv_heads: u32,
+    pub head_dim: u32,
+    pub max_ctx: u32,
+    pub supports_fim: bool,
+    pub quality_coding: u8,
+    pub quality_general: u8,
+    pub quality_reasoning: u8,
+}
+
+/// Offline catalog of 14 permissive (`Apache-2.0` / `MIT`) local models for `llmfit` parity.
+pub const LOCAL_MODEL_CATALOG: &[LocalModelSpec] = &[
+    LocalModelSpec {
+        id: "qwen2.5-coder-1.5b-instruct",
+        family: "qwen2",
+        license: "Apache-2.0",
+        total_params_b: 1.54,
+        active_params_b: 1.54,
+        is_moe: false,
+        layers: 28,
+        kv_heads: 2,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: true,
+        quality_coding: 62,
+        quality_general: 55,
+        quality_reasoning: 48,
+    },
+    LocalModelSpec {
+        id: "qwen2.5-coder-3b-instruct",
+        family: "qwen2",
+        license: "Apache-2.0",
+        total_params_b: 3.09,
+        active_params_b: 3.09,
+        is_moe: false,
+        layers: 36,
+        kv_heads: 2,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: true,
+        quality_coding: 74,
+        quality_general: 64,
+        quality_reasoning: 58,
+    },
+    LocalModelSpec {
+        id: "qwen2.5-coder-7b-instruct",
+        family: "qwen2",
+        license: "Apache-2.0",
+        total_params_b: 7.62,
+        active_params_b: 7.62,
+        is_moe: false,
+        layers: 28,
+        kv_heads: 4,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: true,
+        quality_coding: 86,
+        quality_general: 74,
+        quality_reasoning: 70,
+    },
+    LocalModelSpec {
+        id: "qwen2.5-coder-14b-instruct",
+        family: "qwen2",
+        license: "Apache-2.0",
+        total_params_b: 14.77,
+        active_params_b: 14.77,
+        is_moe: false,
+        layers: 48,
+        kv_heads: 8,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: true,
+        quality_coding: 91,
+        quality_general: 81,
+        quality_reasoning: 78,
+    },
+    LocalModelSpec {
+        id: "qwen2.5-coder-32b-instruct",
+        family: "qwen2",
+        license: "Apache-2.0",
+        total_params_b: 32.76,
+        active_params_b: 32.76,
+        is_moe: false,
+        layers: 64,
+        kv_heads: 8,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: true,
+        quality_coding: 95,
+        quality_general: 86,
+        quality_reasoning: 84,
+    },
+    LocalModelSpec {
+        id: "qwen3-1.7b",
+        family: "qwen3",
+        license: "Apache-2.0",
+        total_params_b: 1.72,
+        active_params_b: 1.72,
+        is_moe: false,
+        layers: 28,
+        kv_heads: 8,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 60,
+        quality_general: 62,
+        quality_reasoning: 64,
+    },
+    LocalModelSpec {
+        id: "qwen3-4b",
+        family: "qwen3",
+        license: "Apache-2.0",
+        total_params_b: 4.02,
+        active_params_b: 4.02,
+        is_moe: false,
+        layers: 36,
+        kv_heads: 8,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 76,
+        quality_general: 75,
+        quality_reasoning: 78,
+    },
+    LocalModelSpec {
+        id: "qwen3-8b",
+        family: "qwen3",
+        license: "Apache-2.0",
+        total_params_b: 8.19,
+        active_params_b: 8.19,
+        is_moe: false,
+        layers: 36,
+        kv_heads: 8,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 84,
+        quality_general: 83,
+        quality_reasoning: 85,
+    },
+    LocalModelSpec {
+        id: "qwen3-14b",
+        family: "qwen3",
+        license: "Apache-2.0",
+        total_params_b: 14.77,
+        active_params_b: 14.77,
+        is_moe: false,
+        layers: 40,
+        kv_heads: 8,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 89,
+        quality_general: 88,
+        quality_reasoning: 90,
+    },
+    LocalModelSpec {
+        id: "qwen3-30b-a3b",
+        family: "qwen3-moe",
+        license: "Apache-2.0",
+        total_params_b: 30.5,
+        active_params_b: 3.3,
+        is_moe: true,
+        layers: 48,
+        kv_heads: 4,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 88,
+        quality_general: 87,
+        quality_reasoning: 89,
+    },
+    LocalModelSpec {
+        id: "qwen3-32b",
+        family: "qwen3",
+        license: "Apache-2.0",
+        total_params_b: 32.76,
+        active_params_b: 32.76,
+        is_moe: false,
+        layers: 64,
+        kv_heads: 8,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 93,
+        quality_general: 92,
+        quality_reasoning: 94,
+    },
+    LocalModelSpec {
+        id: "phi-4-mini-instruct",
+        family: "phi3",
+        license: "MIT",
+        total_params_b: 3.84,
+        active_params_b: 3.84,
+        is_moe: false,
+        layers: 32,
+        kv_heads: 8,
+        head_dim: 96,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 72,
+        quality_general: 73,
+        quality_reasoning: 74,
+    },
+    LocalModelSpec {
+        id: "deepseek-r1-distill-qwen-7b",
+        family: "qwen2",
+        license: "MIT",
+        total_params_b: 7.62,
+        active_params_b: 7.62,
+        is_moe: false,
+        layers: 28,
+        kv_heads: 4,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 78,
+        quality_general: 75,
+        quality_reasoning: 87,
+    },
+    LocalModelSpec {
+        id: "deepseek-r1-distill-qwen-14b",
+        family: "qwen2",
+        license: "MIT",
+        total_params_b: 14.77,
+        active_params_b: 14.77,
+        is_moe: false,
+        layers: 48,
+        kv_heads: 8,
+        head_dim: 128,
+        max_ctx: 32_768,
+        supports_fim: false,
+        quality_coding: 85,
+        quality_general: 82,
+        quality_reasoning: 93,
+    },
+];
+
+/// Four-axis score breakdown (`0..=100`) produced by [`recommend_models`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScoreBreakdown {
+    pub total: u8,
+    pub memory_fit: u8,
+    pub speed: u8,
+    pub quality: u8,
+    pub context: u8,
+}
+
+/// Ranked model recommendation with selected quantization, footprint, and score.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ModelRecommendation {
+    pub model_id: String,
+    pub family: String,
+    pub license: String,
+    pub is_moe: bool,
+    pub total_params_b: f64,
+    pub active_params_b: f64,
+    pub selected_quant: String,
+    pub ctx_tokens: u32,
+    pub weights_mib: u32,
+    pub kv_cache_mib: u32,
+    pub overhead_mib: u32,
+    pub total_mib: u32,
+    pub budget_mib: u32,
+    pub verdict: FitVerdict,
+    pub estimated_tok_per_s: f64,
+    pub score: ScoreBreakdown,
 }
 
 impl CalibrationStore {
@@ -426,6 +834,587 @@ pub fn estimate_tok_per_s(file_size_bytes: u64, bandwidth_gb_s: f64) -> Option<f
         return None;
     }
     Some((raw.min(MAX_EST_TOK_PER_S) * 100.0).round() / 100.0)
+}
+
+/// Computes `(active_build_budget_mib, idle_budget_mib)` aligned with ADR-0011.
+pub fn compute_hardware_budgets(
+    total_ram_mib: u32,
+    vram_mib: Option<u32>,
+    unified_memory: bool,
+) -> (u32, u32) {
+    if let Some(vram) = vram_mib
+        && !unified_memory
+        && vram > 0
+    {
+        let active = vram.saturating_mul(85).div_ceil(100).max(1_024);
+        let idle = vram.saturating_mul(90).div_ceil(100).max(1_024);
+        return (active, idle);
+    }
+    if total_ram_mib <= 16_384 {
+        return (4_608, 6_656);
+    }
+    let active = total_ram_mib
+        .saturating_sub(8_192)
+        .min(total_ram_mib.saturating_mul(70) / 100)
+        .max(4_608);
+    let idle = total_ram_mib
+        .saturating_sub(4_096)
+        .min(total_ram_mib.saturating_mul(80) / 100)
+        .max(6_656);
+    (active, idle)
+}
+
+/// Infers Apple Silicon unified-memory bandwidth in GB/s from `sysctl` brand and RAM size.
+pub fn infer_apple_silicon_bandwidth_gb_s(brand: &str, total_ram_mib: u32) -> f64 {
+    let b = brand.to_ascii_lowercase();
+    if b.contains("ultra") {
+        if b.contains("m5") {
+            1_092.0
+        } else if b.contains("m4") || b.contains("m3") {
+            819.0
+        } else {
+            800.0
+        }
+    } else if b.contains("max") {
+        if b.contains("m5") {
+            if total_ram_mib >= 49_152 {
+                614.0
+            } else {
+                460.0
+            }
+        } else if b.contains("m4") {
+            if total_ram_mib >= 49_152 {
+                546.0
+            } else {
+                410.0
+            }
+        } else if b.contains("m3") {
+            if total_ram_mib >= 49_152 {
+                400.0
+            } else {
+                300.0
+            }
+        } else {
+            400.0
+        }
+    } else if b.contains("pro") {
+        if b.contains("m5") {
+            307.0
+        } else if b.contains("m4") {
+            273.0
+        } else if b.contains("m3") {
+            150.0
+        } else {
+            200.0
+        }
+    } else if b.contains("m5") {
+        153.0
+    } else if b.contains("m4") {
+        120.0
+    } else if b.contains("m3") || b.contains("m2") {
+        100.0
+    } else if b.contains("m1") {
+        68.25
+    } else {
+        DEFAULT_BANDWIDTH_GB_S
+    }
+}
+
+/// Infers NVIDIA GPU memory bandwidth in GB/s from model name and VRAM size.
+pub fn infer_nvidia_bandwidth_gb_s(gpu_name: &str, vram_mib: u32) -> f64 {
+    let g = gpu_name.to_ascii_lowercase();
+    if g.contains("h200") {
+        4_800.0
+    } else if g.contains("h100") {
+        3_350.0
+    } else if g.contains("a100") {
+        if vram_mib >= 70_000 { 2_039.0 } else { 1_555.0 }
+    } else if g.contains("5090") {
+        1_792.0
+    } else if g.contains("5080") {
+        960.0
+    } else if g.contains("5070 ti") {
+        896.0
+    } else if g.contains("5070") {
+        672.0
+    } else if g.contains("4090") {
+        1_008.0
+    } else if g.contains("4080") {
+        717.0
+    } else if g.contains("4070") {
+        504.0
+    } else if g.contains("4060") {
+        272.0
+    } else if g.contains("3090") {
+        936.0
+    } else if g.contains("3080") {
+        760.0
+    } else if g.contains("3070") {
+        448.0
+    } else if g.contains("3060") {
+        360.0
+    } else if g.contains("l40") {
+        864.0
+    } else if g.contains("rtx 6000") || g.contains("a6000") {
+        if g.contains("ada") || g.contains("rtx 6000") {
+            960.0
+        } else {
+            768.0
+        }
+    } else if vram_mib >= 48_000 {
+        1_000.0
+    } else if vram_mib >= 24_000 {
+        900.0
+    } else if vram_mib >= 16_000 {
+        600.0
+    } else if vram_mib >= 12_000 {
+        400.0
+    } else {
+        250.0
+    }
+}
+
+/// Infers AMD GPU memory bandwidth in GB/s from model name and VRAM size.
+pub fn infer_amd_bandwidth_gb_s(gpu_name: &str, vram_mib: u32) -> f64 {
+    let g = gpu_name.to_ascii_lowercase();
+    if g.contains("mi300") {
+        5_300.0
+    } else if g.contains("7900 xtx") {
+        960.0
+    } else if g.contains("7900 xt") {
+        800.0
+    } else if g.contains("9070") {
+        640.0
+    } else if g.contains("7800") {
+        624.0
+    } else if g.contains("6900") || g.contains("6800") {
+        512.0
+    } else if vram_mib >= 24_000 {
+        800.0
+    } else if vram_mib >= 16_000 {
+        600.0
+    } else {
+        350.0
+    }
+}
+
+/// Parses `nvidia-smi --query-gpu=name,memory.total --format=csv,noheader,nounits` output.
+pub fn parse_nvidia_smi_csv(stdout: &str) -> Option<(String, u32)> {
+    let mut count: u32 = 0;
+    let mut total_vram: u32 = 0;
+    let mut first_name: Option<String> = None;
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed.splitn(2, ',');
+        let name = parts.next()?.trim();
+        let mem_raw = parts.next()?.trim();
+        let mem_mib = mem_raw.parse::<f64>().ok()?;
+        if !mem_mib.is_finite() || mem_mib <= 0.0 {
+            continue;
+        }
+        if first_name.is_none() {
+            first_name = Some(name.to_owned());
+        }
+        total_vram = total_vram.saturating_add(mem_mib.round() as u32);
+        count = count.saturating_add(1);
+    }
+    let name = first_name?;
+    let label = if count > 1 {
+        format!("{count}x {name}")
+    } else {
+        name
+    };
+    Some((label, total_vram))
+}
+
+/// Parses `MemTotal:` from Linux `/proc/meminfo` into MiB.
+pub fn parse_proc_meminfo_total_mib(meminfo: &str) -> Option<u32> {
+    for line in meminfo.lines() {
+        if let Some(rest) = line.strip_prefix("MemTotal:") {
+            let kib_str = rest.split_whitespace().next()?;
+            let kib = kib_str.parse::<u64>().ok()?;
+            return u32::try_from(kib / 1_024).ok();
+        }
+    }
+    None
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_rocm_smi_csv(stdout: &str) -> Option<(String, u32)> {
+    let mut total_bytes: u64 = 0;
+    let mut count: u32 = 0;
+    for line in stdout.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.to_ascii_lowercase().starts_with("device,") {
+            continue;
+        }
+        let cols: Vec<&str> = trimmed.split(',').map(str::trim).collect();
+        if cols.len() >= 2
+            && let Ok(bytes) = cols[1].parse::<u64>()
+            && bytes > 0
+        {
+            total_bytes = total_bytes.saturating_add(bytes);
+            count = count.saturating_add(1);
+        }
+    }
+    if count == 0 {
+        return None;
+    }
+    let mib = u32::try_from(total_bytes / 1_048_576).ok()?;
+    let label = if count > 1 {
+        format!("{count}x AMD ROCm GPU")
+    } else {
+        "AMD ROCm GPU".to_owned()
+    };
+    Some((label, mib))
+}
+
+fn run_cmd_stdout(bin: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(bin).args(args).output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8(out.stdout).ok()
+}
+
+/// Detects host CPU, unified/discrete memory, and inferred bandwidth without hard failures.
+pub fn detect_hardware() -> HardwareProfile {
+    let fallback_cores = std::thread::available_parallelism()
+        .map(|n| n.get() as u32)
+        .unwrap_or(1);
+
+    #[cfg(target_os = "macos")]
+    {
+        let args = ["-n", "machdep.cpu.brand_string", "hw.memsize", "hw.ncpu"];
+        if let Some(out) =
+            run_cmd_stdout("/usr/sbin/sysctl", &args).or_else(|| run_cmd_stdout("sysctl", &args))
+        {
+            let mut lines = out.lines().map(str::trim);
+            let brand = lines.next().unwrap_or("Apple Silicon").to_owned();
+            let mem_bytes = lines
+                .next()
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(16 * 1_073_741_824);
+            let cores = lines
+                .next()
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(fallback_cores);
+            let total_ram_mib = u32::try_from(mem_bytes / 1_048_576).unwrap_or(16_384);
+            let is_apple = brand.to_ascii_lowercase().contains("apple");
+            let (accelerator, unified_memory, bandwidth_gb_s) = if is_apple {
+                (
+                    AcceleratorKind::AppleSilicon,
+                    true,
+                    infer_apple_silicon_bandwidth_gb_s(&brand, total_ram_mib),
+                )
+            } else {
+                (AcceleratorKind::CpuOnly, false, 50.0)
+            };
+            let (active_build_budget_mib, idle_budget_mib) =
+                compute_hardware_budgets(total_ram_mib, None, unified_memory);
+            return HardwareProfile {
+                chip_name: brand,
+                accelerator,
+                unified_memory,
+                total_ram_mib,
+                vram_mib: if unified_memory {
+                    Some(total_ram_mib)
+                } else {
+                    None
+                },
+                cpu_cores: cores,
+                bandwidth_gb_s,
+                active_build_budget_mib,
+                idle_budget_mib,
+            };
+        }
+        let (active_build_budget_mib, idle_budget_mib) =
+            compute_hardware_budgets(16_384, None, true);
+        HardwareProfile {
+            chip_name: "macOS (sysctl unavailable)".to_owned(),
+            accelerator: AcceleratorKind::AppleSilicon,
+            unified_memory: true,
+            total_ram_mib: 16_384,
+            vram_mib: Some(16_384),
+            cpu_cores: fallback_cores,
+            bandwidth_gb_s: DEFAULT_BANDWIDTH_GB_S,
+            active_build_budget_mib,
+            idle_budget_mib,
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let total_ram_mib = std::fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|s| parse_proc_meminfo_total_mib(&s))
+            .unwrap_or(16_384);
+        if let Some(csv) = run_cmd_stdout(
+            "nvidia-smi",
+            &[
+                "--query-gpu=name,memory.total",
+                "--format=csv,noheader,nounits",
+            ],
+        ) && let Some((name, vram_mib)) = parse_nvidia_smi_csv(&csv)
+        {
+            let bw = infer_nvidia_bandwidth_gb_s(&name, vram_mib);
+            let (active_build_budget_mib, idle_budget_mib) =
+                compute_hardware_budgets(total_ram_mib, Some(vram_mib), false);
+            return HardwareProfile {
+                chip_name: name,
+                accelerator: AcceleratorKind::NvidiaCuda,
+                unified_memory: false,
+                total_ram_mib,
+                vram_mib: Some(vram_mib),
+                cpu_cores: fallback_cores,
+                bandwidth_gb_s: bw,
+                active_build_budget_mib,
+                idle_budget_mib,
+            };
+        }
+        if let Some(csv) = run_cmd_stdout("rocm-smi", &["--showmeminfo", "vram", "--csv"])
+            && let Some((name, vram_mib)) = parse_rocm_smi_csv(&csv)
+        {
+            let bw = infer_amd_bandwidth_gb_s(&name, vram_mib);
+            let (active_build_budget_mib, idle_budget_mib) =
+                compute_hardware_budgets(total_ram_mib, Some(vram_mib), false);
+            return HardwareProfile {
+                chip_name: name,
+                accelerator: AcceleratorKind::AmdRocm,
+                unified_memory: false,
+                total_ram_mib,
+                vram_mib: Some(vram_mib),
+                cpu_cores: fallback_cores,
+                bandwidth_gb_s: bw,
+                active_build_budget_mib,
+                idle_budget_mib,
+            };
+        }
+        let (active_build_budget_mib, idle_budget_mib) =
+            compute_hardware_budgets(total_ram_mib, None, false);
+        HardwareProfile {
+            chip_name: "Linux CPU".to_owned(),
+            accelerator: AcceleratorKind::CpuOnly,
+            unified_memory: false,
+            total_ram_mib,
+            vram_mib: None,
+            cpu_cores: fallback_cores,
+            bandwidth_gb_s: 50.0,
+            active_build_budget_mib,
+            idle_budget_mib,
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        if let Some(csv) = run_cmd_stdout(
+            "nvidia-smi",
+            &[
+                "--query-gpu=name,memory.total",
+                "--format=csv,noheader,nounits",
+            ],
+        ) && let Some((name, vram_mib)) = parse_nvidia_smi_csv(&csv)
+        {
+            let bw = infer_nvidia_bandwidth_gb_s(&name, vram_mib);
+            let (active_build_budget_mib, idle_budget_mib) =
+                compute_hardware_budgets(16_384, Some(vram_mib), false);
+            return HardwareProfile {
+                chip_name: name,
+                accelerator: AcceleratorKind::NvidiaCuda,
+                unified_memory: false,
+                total_ram_mib: 16_384,
+                vram_mib: Some(vram_mib),
+                cpu_cores: fallback_cores,
+                bandwidth_gb_s: bw,
+                active_build_budget_mib,
+                idle_budget_mib,
+            };
+        }
+        let (active_build_budget_mib, idle_budget_mib) =
+            compute_hardware_budgets(16_384, None, false);
+        HardwareProfile {
+            chip_name: "CPU".to_owned(),
+            accelerator: AcceleratorKind::CpuOnly,
+            unified_memory: false,
+            total_ram_mib: 16_384,
+            vram_mib: None,
+            cpu_cores: fallback_cores,
+            bandwidth_gb_s: 50.0,
+            active_build_budget_mib,
+            idle_budget_mib,
+        }
+    }
+}
+
+fn classify_recommend_verdict(total_mib: u32, budget_mib: u32) -> FitVerdict {
+    let total = u128::from(total_mib);
+    let budget = u128::from(budget_mib);
+    if total.saturating_mul(100) <= budget.saturating_mul(85) {
+        FitVerdict::FitsComfortably
+    } else if total <= budget {
+        FitVerdict::FitsTight
+    } else {
+        FitVerdict::TooLarge
+    }
+}
+
+fn spec_footprint_mib(
+    spec: &LocalModelSpec,
+    quant: QuantLevel,
+    ctx_tokens: u32,
+) -> (u32, u32, u32, u32) {
+    let weight_bytes = (spec.total_params_b * 1_000_000_000.0 * quant.bytes_per_param()).max(0.0);
+    let weights_mib = (weight_bytes / (ONE_MIB_U128 as f64)).ceil() as u32;
+    let kv_bytes = 2u128
+        .saturating_mul(u128::from(spec.layers))
+        .saturating_mul(u128::from(spec.kv_heads))
+        .saturating_mul(u128::from(spec.head_dim))
+        .saturating_mul(u128::from(ctx_tokens))
+        .saturating_mul(2);
+    let kv_mib = u32::try_from(kv_bytes.div_ceil(ONE_MIB_U128)).unwrap_or(u32::MAX);
+    let overhead_mib = if spec.is_moe {
+        MOE_OVERHEAD_MIB
+    } else {
+        DENSE_OVERHEAD_MIB
+    };
+    let total_mib = weights_mib
+        .saturating_add(kv_mib)
+        .saturating_add(overhead_mib);
+    (weights_mib, kv_mib, overhead_mib, total_mib)
+}
+
+fn clamp_score(v: f64) -> u8 {
+    v.round().clamp(0.0, 100.0) as u8
+}
+
+/// Scores and ranks [`LOCAL_MODEL_CATALOG`] entries for `hw`, `use_case`, and context size.
+pub fn recommend_models(
+    hw: &HardwareProfile,
+    use_case: UseCase,
+    ctx_tokens: u32,
+    budget_override_mib: Option<u32>,
+    idle: bool,
+    limit: usize,
+) -> Vec<ModelRecommendation> {
+    let budget_mib = budget_override_mib.unwrap_or(if idle {
+        hw.idle_budget_mib
+    } else {
+        hw.active_build_budget_mib
+    });
+    if budget_mib == 0 || limit == 0 {
+        return Vec::new();
+    }
+
+    let mut recs = Vec::new();
+    for spec in LOCAL_MODEL_CATALOG {
+        if use_case == UseCase::EditPredict && !spec.supports_fim {
+            continue;
+        }
+        let effective_ctx = ctx_tokens.max(512).min(spec.max_ctx);
+
+        let mut preferred_comfort = None;
+        let mut fallback_fit = None;
+        for &quant in QUANT_LADDER {
+            let (w, kv, oh, total) = spec_footprint_mib(spec, quant, effective_ctx);
+            let verdict = classify_recommend_verdict(total, budget_mib);
+            if preferred_comfort.is_none()
+                && matches!(
+                    quant,
+                    QuantLevel::Q8_0 | QuantLevel::Q6K | QuantLevel::Q5KM | QuantLevel::Q4KM
+                )
+                && verdict == FitVerdict::FitsComfortably
+            {
+                preferred_comfort = Some((quant, w, kv, oh, total, verdict));
+            }
+            if fallback_fit.is_none() && total <= budget_mib {
+                fallback_fit = Some((quant, w, kv, oh, total, verdict));
+            }
+        }
+        let Some((quant, weights_mib, kv_cache_mib, overhead_mib, total_mib, verdict)) =
+            preferred_comfort.or(fallback_fit)
+        else {
+            continue;
+        };
+
+        // MoE speed depends on active parameters per token, while memory uses total parameters.
+        let active_bytes =
+            (spec.active_params_b * 1_000_000_000.0 * quant.bytes_per_param()).max(1.0) as u64;
+        let estimated_tok_per_s =
+            estimate_tok_per_s(active_bytes, hw.bandwidth_gb_s).unwrap_or(0.0);
+
+        let util = (total_mib as f64) / (budget_mib as f64);
+        let memory_fit = clamp_score(if verdict == FitVerdict::FitsComfortably {
+            90.0 + (1.0 - (util - 0.65).abs()).clamp(0.0, 1.0) * 10.0
+        } else {
+            65.0 + (1.0 - util).clamp(0.0, 0.15) * 100.0
+        });
+
+        let speed_target = if use_case == UseCase::EditPredict {
+            60.0
+        } else {
+            45.0
+        };
+        let speed = clamp_score((estimated_tok_per_s / speed_target) * 100.0);
+
+        let base_quality = f64::from(match use_case {
+            UseCase::Coding | UseCase::EditPredict => spec.quality_coding,
+            UseCase::General => spec.quality_general,
+            UseCase::Reasoning => spec.quality_reasoning,
+        });
+        let quality = clamp_score(base_quality - quant.quality_penalty());
+
+        let context = clamp_score(((effective_ctx as f64) / (ctx_tokens.max(512) as f64)) * 100.0);
+
+        let (wq, ws, wm, wc) = match use_case {
+            UseCase::EditPredict => (0.25, 0.45, 0.20, 0.10),
+            UseCase::Coding => (0.40, 0.25, 0.20, 0.15),
+            UseCase::Reasoning => (0.45, 0.20, 0.15, 0.20),
+            UseCase::General => (0.35, 0.25, 0.25, 0.15),
+        };
+        let total_score = clamp_score(
+            f64::from(quality) * wq
+                + f64::from(speed) * ws
+                + f64::from(memory_fit) * wm
+                + f64::from(context) * wc,
+        );
+
+        recs.push(ModelRecommendation {
+            model_id: spec.id.to_owned(),
+            family: spec.family.to_owned(),
+            license: spec.license.to_owned(),
+            is_moe: spec.is_moe,
+            total_params_b: spec.total_params_b,
+            active_params_b: spec.active_params_b,
+            selected_quant: quant.label().to_owned(),
+            ctx_tokens: effective_ctx,
+            weights_mib,
+            kv_cache_mib,
+            overhead_mib,
+            total_mib,
+            budget_mib,
+            verdict,
+            estimated_tok_per_s,
+            score: ScoreBreakdown {
+                total: total_score,
+                memory_fit,
+                speed,
+                quality,
+                context,
+            },
+        });
+    }
+
+    recs.sort_by(|a, b| {
+        Reverse(a.score.total)
+            .cmp(&Reverse(b.score.total))
+            .then_with(|| Reverse(a.score.quality).cmp(&Reverse(b.score.quality)))
+            .then_with(|| a.model_id.cmp(&b.model_id))
+    });
+    recs.truncate(limit);
+    recs
 }
 
 /// Loads `cal_path`, upserts one observed measurement for `model_path`, and saves atomically.
@@ -968,9 +1957,11 @@ fn skip_value<R: Read + Seek>(r: &mut R, vtype: u32, depth: u8) -> Result<(), Ll
 #[cfg(test)]
 mod tests {
     use super::{
-        CalibrationRecord, CalibrationStore, FitVerdict, MAX_CALIBRATION_RECORDS,
-        estimate_tok_per_s, model_key, parse_gguf_header, predict_fit_calibrated,
-        predict_fit_from_summary, quant_label,
+        AcceleratorKind, CalibrationRecord, CalibrationStore, FitVerdict, HardwareProfile,
+        MAX_CALIBRATION_RECORDS, UseCase, compute_hardware_budgets, detect_hardware,
+        estimate_tok_per_s, infer_apple_silicon_bandwidth_gb_s, model_key, parse_gguf_header,
+        parse_nvidia_smi_csv, parse_proc_meminfo_total_mib, predict_fit_calibrated,
+        predict_fit_from_summary, quant_label, recommend_models,
     };
     use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -1319,5 +2310,132 @@ mod tests {
         let sha = "a".repeat(64);
         let cas_path = Path::new("/weights").join(&sha).join("model.gguf");
         assert_eq!(model_key(&cas_path, 123), format!("sha256:{sha}"));
+    }
+
+    #[test]
+    fn apple_silicon_bandwidth_and_budgets_match_adr_0011() {
+        assert_eq!(
+            infer_apple_silicon_bandwidth_gb_s("Apple M5 Max", 36 * 1_024),
+            460.0
+        );
+        assert_eq!(
+            infer_apple_silicon_bandwidth_gb_s("Apple M5 Max", 64 * 1_024),
+            614.0
+        );
+        assert_eq!(
+            infer_apple_silicon_bandwidth_gb_s("Apple M4 Pro", 24 * 1_024),
+            273.0
+        );
+        assert_eq!(
+            infer_apple_silicon_bandwidth_gb_s("Apple M1", 16 * 1_024),
+            68.25
+        );
+        assert_eq!(compute_hardware_budgets(16_384, None, true), (4_608, 6_656));
+        let (active_36, idle_36) = compute_hardware_budgets(36 * 1_024, None, true);
+        assert_eq!(active_36, 25_804);
+        assert_eq!(idle_36, 29_491);
+        let (gpu_act, gpu_idle) = compute_hardware_budgets(64 * 1_024, Some(24_576), false);
+        assert_eq!(gpu_act, 20_890);
+        assert_eq!(gpu_idle, 22_119);
+    }
+
+    #[test]
+    fn nvidia_smi_csv_and_proc_meminfo_parsers() {
+        let csv = "NVIDIA GeForce RTX 4090, 24564\nNVIDIA GeForce RTX 4090, 24564\n";
+        assert_eq!(
+            parse_nvidia_smi_csv(csv),
+            Some(("2x NVIDIA GeForce RTX 4090".to_owned(), 49_128))
+        );
+        let meminfo = "MemTotal:       32891344 kB\nMemFree:         1234567 kB\n";
+        assert_eq!(parse_proc_meminfo_total_mib(meminfo), Some(32_120));
+        assert_eq!(parse_nvidia_smi_csv(""), None);
+        assert_eq!(parse_proc_meminfo_total_mib("MemFree: 10 kB\n"), None);
+        let rocm = "device,VRAM Total Memory (B)\ncard0,25769803776\n";
+        assert_eq!(
+            super::parse_rocm_smi_csv(rocm),
+            Some(("AMD ROCm GPU".to_owned(), 24_576))
+        );
+    }
+
+    #[test]
+    fn recommend_16gb_active_build_selects_3b_4b_coding_models() {
+        let hw = HardwareProfile {
+            chip_name: "Apple M4".to_owned(),
+            accelerator: AcceleratorKind::AppleSilicon,
+            unified_memory: true,
+            total_ram_mib: 16_384,
+            vram_mib: Some(16_384),
+            cpu_cores: 10,
+            bandwidth_gb_s: 120.0,
+            active_build_budget_mib: 4_608,
+            idle_budget_mib: 6_656,
+        };
+        let recs = recommend_models(&hw, UseCase::Coding, 8_192, None, false, 5);
+        assert!(!recs.is_empty());
+        assert!(recs.iter().all(|r| r.total_mib <= 4_608));
+        assert!(
+            recs.iter()
+                .take(2)
+                .any(|r| r.model_id == "qwen2.5-coder-3b-instruct" || r.model_id == "qwen3-4b")
+        );
+    }
+
+    #[test]
+    fn recommend_moe_uses_active_params_for_speed_and_total_for_memory() {
+        let hw = HardwareProfile {
+            chip_name: "Apple M5 Max".to_owned(),
+            accelerator: AcceleratorKind::AppleSilicon,
+            unified_memory: true,
+            total_ram_mib: 36 * 1_024,
+            vram_mib: Some(36 * 1_024),
+            cpu_cores: 18,
+            bandwidth_gb_s: 460.0,
+            active_build_budget_mib: 25_804,
+            idle_budget_mib: 29_491,
+        };
+        let recs = recommend_models(&hw, UseCase::Coding, 8_192, None, false, 20);
+        let moe = recs
+            .iter()
+            .find(|r| r.model_id == "qwen3-30b-a3b")
+            .unwrap_or_else(|| panic!("expected qwen3-30b-a3b recommendation"));
+        let dense = recs
+            .iter()
+            .find(|r| r.model_id == "qwen3-32b")
+            .unwrap_or_else(|| panic!("expected qwen3-32b recommendation"));
+        assert!(moe.is_moe);
+        assert!(moe.weights_mib > 10_000);
+        assert!(moe.estimated_tok_per_s > dense.estimated_tok_per_s * 5.0);
+    }
+
+    #[test]
+    fn recommend_edit_predict_filters_to_fim_models() {
+        let hw = HardwareProfile {
+            chip_name: "Apple M4".to_owned(),
+            accelerator: AcceleratorKind::AppleSilicon,
+            unified_memory: true,
+            total_ram_mib: 16_384,
+            vram_mib: Some(16_384),
+            cpu_cores: 10,
+            bandwidth_gb_s: 120.0,
+            active_build_budget_mib: 4_608,
+            idle_budget_mib: 6_656,
+        };
+        let recs = recommend_models(&hw, UseCase::EditPredict, 2_048, None, false, 10);
+        assert!(!recs.is_empty());
+        assert!(
+            recs.iter()
+                .all(|r| r.model_id.starts_with("qwen2.5-coder-"))
+        );
+    }
+
+    #[test]
+    fn detect_hardware_returns_sane_profile_on_current_host() {
+        let hw = detect_hardware();
+        assert!(!hw.chip_name.is_empty());
+        assert!(hw.total_ram_mib >= 1_024);
+        assert!(hw.cpu_cores >= 1);
+        assert!(hw.bandwidth_gb_s > 0.0);
+        assert!(hw.active_build_budget_mib > 0);
+        assert!(hw.idle_budget_mib >= hw.active_build_budget_mib);
     }
 }

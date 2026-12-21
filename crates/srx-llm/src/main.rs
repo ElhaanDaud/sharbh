@@ -28,7 +28,12 @@ fn print_help() {
         "  srx-llm chat --host 127.0.0.1 --port <p> --model <m> --prompt <text> [--engine <llama-server|ollama|mlx-lm|lm-studio|vllm>] [--stream] [--json]"
     );
     println!("  srx-llm status [--worker-sock <path>] [--json]");
-    println!("  srx-llm fit <path> [--ctx <tokens>] [--budget-mib <mib>] [--json]");
+    println!(
+        "  srx-llm fit <path> [--ctx <tokens>] [--budget-mib <mib>] [--bandwidth-gbs <gbs>] [--device <dev>] [--calibration-file <path>] [--json]"
+    );
+    println!(
+        "  srx-llm recommend [--use-case <coding|edit-predict|general|reasoning>] [--ctx <tokens>] [--budget-mib <mib>] [--bandwidth-gbs <gbs>] [--idle] [--limit <n>] [--json]"
+    );
     println!(
         "  srx-llm serve --worker-sock <path> --weight-cache-quota-gib <n> --engine <interop|local-infer> --standard-profile <local-only|hybrid> --egress-tier <airgap-local|lan-vpn-mesh|internet-relay>"
     );
@@ -243,8 +248,8 @@ async fn run_status(args: &[String], as_json: bool) -> ExitCode {
 fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
     let mut path: Option<PathBuf> = None;
     let mut ctx_tokens: u32 = 8_192;
-    let mut budget_mib: u32 = 4_608;
-    let mut bandwidth_gbs: f64 = srx_llm::fit::DEFAULT_BANDWIDTH_GB_S;
+    let mut budget_mib_opt: Option<u32> = None;
+    let mut bandwidth_gbs_opt: Option<f64> = None;
     let mut device: Option<String> = None;
     let mut calibration_file: Option<PathBuf> = None;
     let mut record_mode = false;
@@ -275,18 +280,20 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                 let raw = args
                     .get(i + 1)
                     .ok_or_else(|| "missing value for --budget-mib".to_owned())?;
-                budget_mib = raw
-                    .parse::<u32>()
-                    .map_err(|_| format!("invalid --budget-mib '{raw}'"))?;
+                budget_mib_opt = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| format!("invalid --budget-mib '{raw}'"))?,
+                );
                 i += 2;
             }
             "--bandwidth-gbs" => {
                 let raw = args
                     .get(i + 1)
                     .ok_or_else(|| "missing value for --bandwidth-gbs".to_owned())?;
-                bandwidth_gbs = raw
-                    .parse::<f64>()
-                    .map_err(|_| format!("invalid --bandwidth-gbs '{raw}'"))?;
+                bandwidth_gbs_opt = Some(
+                    raw.parse::<f64>()
+                        .map_err(|_| format!("invalid --bandwidth-gbs '{raw}'"))?,
+                );
                 i += 2;
             }
             "--device" => {
@@ -339,13 +346,15 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                         .parse::<u32>()
                         .map_err(|_| format!("invalid --ctx '{v}'"))?;
                 } else if let Some(v) = other.strip_prefix("--budget-mib=") {
-                    budget_mib = v
-                        .parse::<u32>()
-                        .map_err(|_| format!("invalid --budget-mib '{v}'"))?;
+                    budget_mib_opt = Some(
+                        v.parse::<u32>()
+                            .map_err(|_| format!("invalid --budget-mib '{v}'"))?,
+                    );
                 } else if let Some(v) = other.strip_prefix("--bandwidth-gbs=") {
-                    bandwidth_gbs = v
-                        .parse::<f64>()
-                        .map_err(|_| format!("invalid --bandwidth-gbs '{v}'"))?;
+                    bandwidth_gbs_opt = Some(
+                        v.parse::<f64>()
+                            .map_err(|_| format!("invalid --bandwidth-gbs '{v}'"))?,
+                    );
                 } else if let Some(v) = other.strip_prefix("--device=") {
                     device = Some(v.to_ascii_lowercase());
                 } else if let Some(v) = other.strip_prefix("--calibration-file=") {
@@ -412,6 +421,17 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
         return Ok(());
     }
 
+    let (budget_mib, bandwidth_gbs) = match (budget_mib_opt, bandwidth_gbs_opt) {
+        (Some(b), Some(bw)) => (b, bw),
+        (b_opt, bw_opt) => {
+            let hw = srx_llm::fit::detect_hardware();
+            (
+                b_opt.unwrap_or(hw.active_build_budget_mib),
+                bw_opt.unwrap_or(hw.bandwidth_gb_s),
+            )
+        }
+    };
+
     let loaded_store = if let Some(ref cp) = calibration_file {
         Some(srx_llm::fit::CalibrationStore::load(cp).map_err(|e| e.to_string())?)
     } else {
@@ -456,6 +476,154 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
             line.push_str(&format!(" cal_device={cal_dev}"));
         }
         println!("{line}");
+    }
+    Ok(())
+}
+
+fn run_recommend(args: &[String], as_json: bool) -> Result<(), String> {
+    let mut use_case = srx_llm::fit::UseCase::Coding;
+    let mut ctx_override: Option<u32> = None;
+    let mut budget_override: Option<u32> = None;
+    let mut bandwidth_override: Option<f64> = None;
+    let mut idle = false;
+    let mut limit: usize = 5;
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "--json" => {
+                i += 1;
+            }
+            "--idle" => {
+                idle = true;
+                i += 1;
+            }
+            "--use-case" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --use-case".to_owned())?;
+                use_case = srx_llm::fit::UseCase::parse(raw).map_err(|e| e.to_string())?;
+                i += 2;
+            }
+            "--ctx" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --ctx".to_owned())?;
+                ctx_override = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| format!("invalid --ctx '{raw}'"))?,
+                );
+                i += 2;
+            }
+            "--budget-mib" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --budget-mib".to_owned())?;
+                budget_override = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| format!("invalid --budget-mib '{raw}'"))?,
+                );
+                i += 2;
+            }
+            "--bandwidth-gbs" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --bandwidth-gbs".to_owned())?;
+                bandwidth_override = Some(
+                    raw.parse::<f64>()
+                        .map_err(|_| format!("invalid --bandwidth-gbs '{raw}'"))?,
+                );
+                i += 2;
+            }
+            "--limit" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --limit".to_owned())?;
+                limit = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --limit '{raw}'"))?;
+                i += 2;
+            }
+            other => {
+                if let Some(v) = other.strip_prefix("--use-case=") {
+                    use_case = srx_llm::fit::UseCase::parse(v).map_err(|e| e.to_string())?;
+                } else if let Some(v) = other.strip_prefix("--ctx=") {
+                    ctx_override = Some(
+                        v.parse::<u32>()
+                            .map_err(|_| format!("invalid --ctx '{v}'"))?,
+                    );
+                } else if let Some(v) = other.strip_prefix("--budget-mib=") {
+                    budget_override = Some(
+                        v.parse::<u32>()
+                            .map_err(|_| format!("invalid --budget-mib '{v}'"))?,
+                    );
+                } else if let Some(v) = other.strip_prefix("--bandwidth-gbs=") {
+                    bandwidth_override = Some(
+                        v.parse::<f64>()
+                            .map_err(|_| format!("invalid --bandwidth-gbs '{v}'"))?,
+                    );
+                } else if let Some(v) = other.strip_prefix("--limit=") {
+                    limit = v
+                        .parse::<usize>()
+                        .map_err(|_| format!("invalid --limit '{v}'"))?;
+                } else {
+                    return Err(format!("unknown flag '{other}'"));
+                }
+                i += 1;
+            }
+        }
+    }
+
+    let mut hw = srx_llm::fit::detect_hardware();
+    if let Some(bw) = bandwidth_override {
+        hw.bandwidth_gb_s = bw;
+    }
+    let ctx_tokens = ctx_override.unwrap_or_else(|| use_case.default_ctx());
+    let budget_mib = budget_override.unwrap_or(if idle {
+        hw.idle_budget_mib
+    } else {
+        hw.active_build_budget_mib
+    });
+    let recs =
+        srx_llm::fit::recommend_models(&hw, use_case, ctx_tokens, budget_override, idle, limit);
+    if as_json {
+        let payload = serde_json::json!({
+            "hardware": hw,
+            "use_case": use_case.as_str(),
+            "budget_mib": budget_mib,
+            "ctx_tokens": ctx_tokens,
+            "recommendations": recs,
+        });
+        let s = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
+        println!("{s}");
+    } else {
+        println!(
+            "hardware={} accelerator={:?} ram_mib={} bw_gbs={:.1} budget_mib={} use_case={} ctx={}",
+            hw.chip_name,
+            hw.accelerator,
+            hw.total_ram_mib,
+            hw.bandwidth_gb_s,
+            budget_mib,
+            use_case.as_str(),
+            ctx_tokens
+        );
+        for (idx, r) in recs.iter().enumerate() {
+            println!(
+                "#{:<2} {:<30} {:<6} total={:>5}MiB/{:>5}MiB {:>6.1}tok/s score={:>3} (fit={} spd={} qlt={} ctx={}) {:?}",
+                idx + 1,
+                r.model_id,
+                r.selected_quant,
+                r.total_mib,
+                r.budget_mib,
+                r.estimated_tok_per_s,
+                r.score.total,
+                r.score.memory_fit,
+                r.score.speed,
+                r.score.quality,
+                r.score.context,
+                r.verdict,
+            );
+        }
     }
     Ok(())
 }
@@ -2629,6 +2797,13 @@ async fn main() -> ExitCode {
         },
         "status" => run_status(rest, as_json).await,
         "fit" => match run_fit(rest, as_json) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        "recommend" => match run_recommend(rest, as_json) {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("error: {err}");

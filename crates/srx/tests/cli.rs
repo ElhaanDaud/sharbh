@@ -1527,6 +1527,50 @@ fn llm_fit_help_advertises_calibration_flags() -> Result<(), Box<dyn std::error:
 }
 
 #[test]
+fn llm_recommend_help_and_json_output() -> Result<(), Box<dyn std::error::Error>> {
+    let help = srx_cmd().args(["llm", "recommend", "--help"]).output()?;
+    assert!(
+        help.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&help.stderr)
+    );
+    let txt = String::from_utf8_lossy(&help.stdout);
+    assert!(txt.contains("--use-case"), "{txt}");
+    assert!(txt.contains("--budget-mib"), "{txt}");
+    assert!(txt.contains("--bandwidth-gbs"), "{txt}");
+    assert!(txt.contains("--idle"), "{txt}");
+    assert!(txt.contains("--limit"), "{txt}");
+
+    let out = srx_cmd()
+        .args([
+            "llm",
+            "recommend",
+            "--budget-mib",
+            "4608",
+            "--bandwidth-gbs",
+            "100",
+            "--limit",
+            "3",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let payload: serde_json::Value = serde_json::from_slice(&out.stdout)?;
+    assert_eq!(payload["budget_mib"], 4608);
+    assert_eq!(payload["use_case"], "coding");
+    let recs = payload["recommendations"]
+        .as_array()
+        .ok_or("missing recommendations array")?;
+    assert!(!recs.is_empty());
+    assert!(recs.len() <= 3);
+    Ok(())
+}
+
+#[test]
 fn research_and_scout_front_doors_expose_help_and_require_repo_root()
 -> Result<(), Box<dyn std::error::Error>> {
     let top_help = srx_cmd().arg("--help").output()?;

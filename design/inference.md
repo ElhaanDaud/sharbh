@@ -228,7 +228,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
 | Routes and faults (`engine_kind`, `model_sha256`, `route_decision_reason`) | `audit_events` (`PolicyDecision` / `WorkerHealth`) | Airgap and crash audit trail |
 
 * **Local runaway guards:** Phase 1 keeps the frozen constraint on `breaker_events` (5 values) and maps local runaway loops (`$0` cost) to `AttemptCap`, `LoopThrashGuard`, and per-turn timeouts.
-* **Operator CLI:** `srx doctor --verify-local`, `srx model import <path>`, `srx route explain`, `srx llm fit <path>`, `srx llm status --json`, `srx llm reset-quarantine`, `srx llm rollback --to-interop`, `srx bench --verify-16gb`, and `cargo xtask bench parity`.
+* **Operator CLI:** `srx doctor --verify-local`, `srx model import <path>`, `srx route explain`, `srx llm fit <path>`, `srx llm recommend`, `srx llm status --json`, `srx llm reset-quarantine`, `srx llm rollback --to-interop`, `srx bench --verify-16gb`, and `cargo xtask bench parity`.
 
 ---
 

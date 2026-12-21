@@ -28,8 +28,12 @@ pub use catalog::{CatalogEntry, STATIC_PROVIDERS, StaticModelCatalog};
 #[cfg(unix)]
 pub use client::{SrxdWorkerClient, WorkerFrame, encode_req_id, extract_req_id};
 pub use fit::{
-    FitEstimate, FitVerdict, GgufHeaderSummary, parse_gguf_header, predict_fit,
-    predict_fit_from_summary,
+    AcceleratorKind, FitEstimate, FitVerdict, GgufHeaderSummary, HardwareProfile,
+    LOCAL_MODEL_CATALOG, LocalModelSpec, ModelRecommendation, QUANT_LADDER, QuantLevel,
+    ScoreBreakdown, UseCase, compute_hardware_budgets, detect_hardware, infer_amd_bandwidth_gb_s,
+    infer_apple_silicon_bandwidth_gb_s, infer_nvidia_bandwidth_gb_s, parse_gguf_header,
+    parse_nvidia_smi_csv, parse_proc_meminfo_total_mib, predict_fit, predict_fit_from_summary,
+    recommend_models,
 };
 pub use guard::{
     AirgapLlmGate, DEFAULT_SOFT_UNLOAD_MS, GrammarValidator, ModelResidencyRequest,
