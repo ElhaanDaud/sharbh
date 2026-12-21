@@ -116,6 +116,8 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `microsandbox/microsandbox` | [microsandbox](./microsandbox/README.md) | Renamed to `superradcompany/microsandbox` (verified 2026-12-21) |
 | `github/copilot-sdk` | [copilot-sdk](./copilot-sdk/README.md) | Redirected to `microsoft/copilot-sdk` (verified 2026-12-21) |
 | `1ay1/agentty` | [xibe](./xibe/README.md) | Renamed to `xibe-ai/xibe` (verified 2026-12-21) |
+| `ErikBjare/gptme` | [gptme](./gptme/README.md) | Transferred to `gptme/gptme` (verified 2026-12-21) |
+| `mozilla-ai/tinyagent` | [any-agent](./any-agent/README.md) | Graduated minimal successor package referenced in `any-agent` dossier |
 
 ---
 

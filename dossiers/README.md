@@ -200,6 +200,7 @@
 | OpenSquilla | [opensquilla](./opensquilla/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | AnythingLLM | [anything-llm](./anything-llm/README.md) | Open-source, **MIT** *(+ `TERMS_SELF_HOSTED.md`)* | **Supersede** |
 | Cherry Studio | [cherry-studio](./cherry-studio/README.md) | Open-source, **AGPL-3.0** | **Disqualified** |
+| Clawith | [clawith](./clawith/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -286,6 +287,9 @@
 | rpi (pi-rust) | [pi-rust](./pi-rust/README.md) | Open-source, **MIT** | **Supersede** |
 | xibe | [xibe](./xibe/README.md) | Open-source, **MIT** | **Supersede** |
 | LLM (Simon Willison) | [simonw-llm](./simonw-llm/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| GPT Pilot | [gpt-pilot](./gpt-pilot/README.md) | Source-available, **FSL-1.1-MIT** *(unmaintained)* | **Disqualified** |
+| ShellGPT | [shell-gpt](./shell-gpt/README.md) | Open-source, **MIT** | **Supersede** |
+| gptme | [gptme](./gptme/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 
@@ -434,6 +438,8 @@
 | MS Agent Framework / CrewAI / Mastra | [ms-crewai-mastra](./ms-crewai-mastra/README.md) | **MIT** *(commercial `ee/` tiers)* | **Disqualified** |
 | Web & Edge Agent SDKs Cluster (25 repos) | [web-agent-sdks](./web-agent-sdks/README.md) | Mixed open-source *(grouped cluster)* | **Supersede** |
 | Microsoft Copilot SDK | [copilot-sdk](./copilot-sdk/README.md) | Open-source, **MIT** | **Interop** |
+| smol developer | [smol-developer](./smol-developer/README.md) | Open-source, **MIT** | **Supersede** |
+| any-agent | [any-agent](./any-agent/README.md) | Open-source, **Apache-2.0** *(soft deprecated)* | **Supersede** |
 
 ### 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 
@@ -507,6 +513,7 @@
 | OrcaReplay | [orcareplay](./orcareplay/README.md) | Open-source, **Apache-2.0** code / `CC-BY-4.0` spec | **Supersede** |
 | abtop | [abtop](./abtop/README.md) | Open-source, **MIT** | **Supersede** |
 | TokenEconomizer | [tokeneconomizer](./tokeneconomizer/README.md) | Open-source, **MIT** | **Supersede** |
+| Composio | [composio](./composio/README.md) | Open-source, **MIT** *(hosted SaaS plane)* | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -555,6 +562,7 @@
 | DESIGN.md | [design-md](./design-md/README.md) | Open standard, **Apache-2.0** | **Foundation** |
 | Onlook | [onlook](./onlook/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Impeccable | [impeccable](./impeccable/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| screenshot-to-code | [screenshot-to-code](./screenshot-to-code/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
 

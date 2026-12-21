@@ -336,6 +336,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: any-agent
+    name: any-agent
+    track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+    verdict: Supersede
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/any-agent/README.md
+    local_checkout: null
+    upstream_repo: mozilla-ai/any-agent
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: anything-llm
     name: AnythingLLM
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -1104,6 +1116,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: clawith
+    name: Clawith
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Supersede
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/clawith/README.md
+    local_checkout: null
+    upstream_repo: dataelement/Clawith
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: cline
     name: Cline
     track: Section 3. Code Editors & Full IDEs
@@ -1317,6 +1341,18 @@ sources:
     local_checkout: null
     upstream_repo: null
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: composio
+    name: Composio
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Interop
+    license: "Open-source, MIT *(SDK/CLI monorepo MIT; hosted SaaS auth/toolkit plane at composio.dev requires COMPOSIO_API_KEY)"
+    dossier_path: dossiers/composio/README.md
+    local_checkout: null
+    upstream_repo: ComposioHQ/composio
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -2448,6 +2484,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.64.0
     last_polled_at: 2026-12-20
+  - slug: gpt-pilot
+    name: GPT Pilot
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Disqualified
+    license: "Source-available, FSL-1.1-MIT *(Functional Source License v1.1; GitHub API returns NOASSERTION; unmaintained)"
+    dossier_path: dossiers/gpt-pilot/README.md
+    local_checkout: null
+    upstream_repo: Pythagora-io/gpt-pilot
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: gpt4all
     name: GPT4All
     track: "Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)"
@@ -2457,6 +2505,18 @@ sources:
     local_checkout: null
     upstream_repo: nomic-ai/gpt4all
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: gptme
+    name: gptme
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/gptme/README.md
+    local_checkout: null
+    upstream_repo: gptme/gptme
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -4752,6 +4812,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: screenshot-to-code
+    name: screenshot-to-code
+    track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
+    verdict: Supersede
+    license: "Open-source, MIT *(hosted SaaS at screenshottocode.com operated separately by evolvAI LLC)"
+    dossier_path: dossiers/screenshot-to-code/README.md
+    local_checkout: null
+    upstream_repo: abi/screenshot-to-code
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: sculptor
     name: Sculptor
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -4836,6 +4908,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v3.7.0
     last_polled_at: 2026-12-20
+  - slug: shell-gpt
+    name: ShellGPT
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/shell-gpt/README.md
+    local_checkout: null
+    upstream_repo: TheR1D/shell_gpt
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: sherpa-onnx
     name: sherpa-onnx (k2-fsa/sherpa-onnx)
     track: "Section 13. Voice-First, Dictation & Audio Agent Interfaces"
@@ -4917,6 +5001,18 @@ sources:
     local_checkout: null
     upstream_repo: arcadeai-labs/smithery-cli
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: smol-developer
+    name: smol developer
+    track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/smol-developer/README.md
+    local_checkout: null
+    upstream_repo: smol-ai/developer
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -15385,6 +15481,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7ffb6c3769ad3794
+  - id: FEAT-ANY-AGENT-001
+    kind: feature
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Single facade over seven frameworks
+    summary: "Wraps TinyAgent, Google ADK, LangChain/LangGraph, LlamaIndex, OpenAI Agents SDK, smolagents, and Agno under one Python interface."
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L38
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6ae958f19b0e5919
+  - id: FEAT-ANY-AGENT-002
+    kind: feature
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Cross-framework evaluation
+    summary: Built to run and compare agent behavior across heterogeneous orchestrators using shared tracing and eval suites.
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d50a0821a043bdb
+  - id: FEAT-ANY-AGENT-003
+    kind: feature
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Unified MCP and A2A hooks
+    summary: Exposes consistent tool (MCP) and agent-serving (A2A) surfaces across wrapped frameworks.
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c2e6ae56da60ed5e
+  - id: FEAT-ANY-AGENT-004
+    kind: feature
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Distillation into tinyagent
+    summary: Research outcome proved that most framework abstractions collapse into one lean core loop (mozilla-ai-tinyagent).
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 09d13c659179732e
+  - id: FEAT-ANY-AGENT-005
+    kind: feature
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Proves experimentally across seven Python frameworks (1,269 stars, Apache-2.0) that a m..."
+    summary: "Proves experimentally across seven Python frameworks (1,269 stars, Apache-2.0) that a minimal common surface (MCP, A2A, tracing, evals) beats sprawling framework abstractions — ..."
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L161
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 61c1d34a2e958e86
   - id: FEAT-ANYTHING-LLM-001
     kind: feature
     source_slug: anything-llm
@@ -37745,6 +37941,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 5aac463b0af4b454
+  - id: FEAT-CLAWITH-001
+    kind: feature
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Multi-agent team platform (*\"OpenClaw for Teams\"*)"
+    summary: "Assigns every AI agent a persistent identity, long-term memory, and dedicated workspace for collaborative execution."
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L38
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1b6870c7073790b
+  - id: FEAT-CLAWITH-002
+    kind: feature
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Aware adaptive autonomous system
+    summary: Moves beyond passive command loops by binding agent awareness to structured memory and scheduling.
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c759944a81bd40b8
+  - id: FEAT-CLAWITH-003
+    kind: feature
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Structured Focus Items
+    summary: "Tracks active commitments with explicit markers ([ ] pending, [/] in progress, [x] completed)."
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c316148a003103ba
+  - id: FEAT-CLAWITH-004
+    kind: feature
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Focus-Trigger Binding (focus_ref)
+    summary: Requires every task trigger to bind to a Focus item; completing the focus auto-cancels its associated triggers.
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c0e11e1234edf1fb
+  - id: FEAT-CLAWITH-005
+    kind: feature
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Six trigger types
+    summary: "Implements cron, once, interval, poll (HTTP monitoring), on_message (wake on agent/human message), plus adaptive self-managed scheduling."
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3156dd436df5c55e
+  - id: FEAT-CLAWITH-006
+    kind: feature
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Introduces disciplined Focus-Trigger Binding (focus_ref) so every cron, once, interval,..."
+    summary: "Introduces disciplined Focus-Trigger Binding (focus_ref) so every cron, once, interval, poll, or on_message trigger is anchored to a tracked goal and auto-cancelled when marked ..."
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L163
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6c739c1dee3be160
   - id: FEAT-CLINE-001
     kind: feature
     source_slug: cline
@@ -44165,6 +44481,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 139b1fd0e241023d
+  - id: FEAT-COMPOSIO-001
+    kind: feature
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Large pre-authenticated toolkit catalog
+    summary: Exposes 2000+ SaaS toolkits (GitHub repo description cites 1000+; root README cites 2000+) via unified tool search and remote MCP servers.
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L39
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 735c0d8afe65d4ba
+  - id: FEAT-COMPOSIO-002
+    kind: feature
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Per-user scoped sessions
+    summary: "Creates isolated sessions (composio.create(\"user_123\")) binding auth, triggers, context management, and tool lists to one user ID."
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd7376a5fe047545
+  - id: FEAT-COMPOSIO-003
+    kind: feature
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Framework provider adapters
+    summary: "Ships first-party adapters for OpenAI Agents, Claude Agent SDK, Vercel AI SDK, and LangChain across TypeScript and Python."
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 122283c8b849494d
+  - id: FEAT-COMPOSIO-004
+    kind: feature
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Lazy tool search and context control
+    summary: Keeps massive SaaS schemas out of base prompts until an agent queries relevant actions.
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: specs/agent.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6c0d83be3ea68c1d
+  - id: FEAT-COMPOSIO-005
+    kind: feature
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Sandboxed workbench
+    summary: Pairs hosted auth flows with a managed workbench for executing multi-step external tool calls.
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 423a6129a2b4061d
+  - id: FEAT-COMPOSIO-006
+    kind: feature
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Solves a real enterprise bottleneck (31,700 stars) with 2000+ pre-authenticated SaaS co..."
+    summary: "Solves a real enterprise bottleneck (31,700 stars) with 2000+ pre-authenticated SaaS connectors, lazy tool search, per-user session scoping, and agent-readable SDK packaging (@c..."
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L163
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c8a36545f84a8075
   - id: FEAT-COMPOUND-ENGINEERING-001
     kind: feature
     source_slug: compound-engineering
@@ -77605,6 +78041,86 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 2bc038ba35dd9f8d
+  - id: FEAT-GPT-PILOT-001
+    kind: feature
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Multi-step app builder concept
+    summary: Early 2023 coding agent aiming to generate full multi-file applications rather than isolated code snippets.
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L38
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc7b3db975090f6c
+  - id: FEAT-GPT-PILOT-002
+    kind: feature
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Structured core/cloud split
+    summary: Organizes Python orchestration inside core/ and commercial/cloud hooks inside cloud/ with test suites in tests/.
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cb1276fefd9cfa34
+  - id: FEAT-GPT-PILOT-003
+    kind: feature
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Disqualification rationale (triple gate failure)
+    summary: "Fails Sharbh's clean-room policy on three independent checks: excluded FSL-1.1-MIT license, unmaintained status, and a verified 10-month supply-chain worm incident."
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 38ca286d03141478
+  - id: FEAT-GPT-PILOT-004
+    kind: feature
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: "Demonstrated early demand (33,610 stars) for structured multi-file app building, and no..."
+    summary: "Demonstrated early demand (33,610 stars) for structured multi-file app building, and now provides the clearest documented warning against un-sandboxed, unmaintained agent repos."
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L163
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4c3436607ca4f621
   - id: FEAT-GPT4ALL-001
     kind: feature
     source_slug: gpt4all
@@ -77865,6 +78381,126 @@ items:
     approved_at: 2026-12-20
     decision_note: "Approved clean-room MIT pure-Rust concept from Disqualified dossier; zero code, prompt, or schema reuse."
     fingerprint: 9654a4b2bbfe6008
+  - id: FEAT-GPTME-001
+    kind: feature
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Local-first provider-agnostic terminal agent
+    summary: "One of the earliest CLI agents (Spring 2023), still actively maintained in late 2026."
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d683886fde99bbcd
+  - id: FEAT-GPTME-002
+    kind: feature
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Broad model backend matrix
+    summary: "Supports Anthropic, OpenAI, Google, SpaceXAI, DeepSeek, OpenRouter, Requesty, existing ChatGPT/SuperGrok subscriptions, Ollama, and any OpenAI-compatible server."
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8645aa254ed4f1b0
+  - id: FEAT-GPTME-003
+    kind: feature
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Rich built-in toolset
+    summary: "Equips agents with shell execution, Python interpreter, web browsing, and vision tools out of the box."
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 23234d610739d719
+  - id: FEAT-GPTME-004
+    kind: feature
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Plugins, Skills, and Lessons"
+    summary: "Extends agent behavior through structured plugins, reusable skills, and persisted lessons."
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 93a55da732430db4
+  - id: FEAT-GPTME-005
+    kind: feature
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Open protocol interoperability
+    summary: Integrates both MCP and ACP alongside persistent autonomous agent modes and configurable guardrails.
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L43
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4827999abb6dcfb6
+  - id: FEAT-GPTME-006
+    kind: feature
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Combines Spring 2023 longevity (v0.39.0, 4,511 stars, MIT) with rare completeness"
+    summary: "local-first model choice, shell/Python/web/vision tools, Plugins/Skills/Lessons, MCP, ACP, and headless SSH/CI operation."
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L163
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c2f40270c21b49ab
   - id: FEAT-GPUI-RUST-ADES-001
     kind: feature
     source_slug: gpui-rust-ades
@@ -146205,6 +146841,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: c5fc3d7dfe520060
+  - id: FEAT-SCREENSHOT-TO-CODE-001
+    kind: feature
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Visual-to-code synthesis
+    summary: "Converts screenshots, UI mockups, Figma exports, and website screen recordings into functional frontend code."
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8601145b0eccfe89
+  - id: FEAT-SCREENSHOT-TO-CODE-002
+    kind: feature
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Six supported target stacks
+    summary: "Emits HTML + Tailwind, HTML + CSS, React + Tailwind, Vue + Tailwind, Bootstrap, and Ionic + Tailwind."
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0c1e12b6e2949eb
+  - id: FEAT-SCREENSHOT-TO-CODE-003
+    kind: feature
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Multi-variant model comparison
+    summary: Runs multiple vision-capable LLMs side by side when more than one provider key is present.
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0bc419e57ae8ed83"
+  - id: FEAT-SCREENSHOT-TO-CODE-004
+    kind: feature
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Asset extraction and generation
+    summary: "Pairs Gemini-based logo/image extraction with Replicate (z-image-turbo) image editing, generation, and background removal."
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3a5fe526311388a9
+  - id: FEAT-SCREENSHOT-TO-CODE-005
+    kind: feature
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Video-to-prototype conversion
+    summary: Uses Gemini models to turn a recorded website walkthrough into an interactive prototype.
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L43
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b309f435efd5f705
+  - id: FEAT-SCREENSHOT-TO-CODE-006
+    kind: feature
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: "Proves massive developer demand (81,880 stars) for visual-to-code workflows combining s..."
+    summary: "Proves massive developer demand (81,880 stars) for visual-to-code workflows combining screenshots, video walkthroughs, asset extraction, and side-by-side LLM variant comparison."
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L165
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4c097573930b42bd
   - id: FEAT-SCULPTOR-001
     kind: feature
     source_slug: sculptor
@@ -148625,6 +149381,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: ac92cb1146737967
+  - id: FEAT-SHELL-GPT-001
+    kind: feature
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Unix-pipe LLM utility
+    summary: "Accepts prompts via CLI arguments, stdin pipes (git diff / sgpt ..., docker logs -n 20 my_app / sgpt ...), and shell redirections (<, <<, <<<)."
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L39
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8631c78142a08432
+  - id: FEAT-SHELL-GPT-002
+    kind: feature
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Interactive command synthesis
+    summary: Translates natural-language tasks into OS- and $SHELL-specific commands with an execute/describe/abort prompt.
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L40
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78b1826aee036624
+  - id: FEAT-SHELL-GPT-003
+    kind: feature
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Lightweight single-purpose focus
+    summary: "Targets quick shell lookups, commit messages, and log summaries instead of multi-file repo editing."
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L41
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ba310f6b4b4e913
+  - id: FEAT-SHELL-GPT-004
+    kind: feature
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Proves durable demand (12,345 stars) for simple stdin/redirect Unix-pipe workflows pair..."
+    summary: "Proves durable demand (12,345 stars) for simple stdin/redirect Unix-pipe workflows paired with OS-aware --shell [E]xecute, [D]escribe, [A]bort confirmation."
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L161
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c038337e4c1a87b1
   - id: FEAT-SHERPA-ONNX-001
     kind: feature
     source_slug: sherpa-onnx
@@ -150525,6 +151361,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6b4663d37b6d65c9
+  - id: FEAT-SMOL-DEVELOPER-001
+    kind: feature
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Whole-program synthesis from specs
+    summary: "Coined *\"Human-centric & Coherent Whole Program Synthesis\"* using a Markdown product spec (prompt.md) instead of rigid starters like create-react-app."
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L39
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c8a7d3dda5082bf6
+  - id: FEAT-SMOL-DEVELOPER-002
+    kind: feature
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Embeddable developer agent library
+    summary: Rewrote smol dev so host applications import smol_dev directly as a Python library.
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L40
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 92da7f1f98d07816
+  - id: FEAT-SMOL-DEVELOPER-003
+    kind: feature
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Tight human-in-the-loop debug cycle
+    summary: "Engineer writes prompt.md, runs main.py, tests output manually, pastes errors back into prompt.md, or invokes debugger.py."
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L41
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b2fa6f5d897eb59
+  - id: FEAT-SMOL-DEVELOPER-004
+    kind: feature
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Clean exit handoff
+    summary: Designed so engineers stop running the agent and take over the generated codebase directly once scaffolding finishes.
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f133100051f09920
+  - id: FEAT-SMOL-DEVELOPER-005
+    kind: feature
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Established the spec-driven whole-program synthesis model (12,165 stars), proving that ..."
+    summary: "Established the spec-driven whole-program synthesis model (12,165 stars), proving that a readable Markdown spec plus an embeddable library enables fast prototyping with clean hu..."
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L164
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a466578f6d6e4597
   - id: FEAT-SNYK-AGENTIC-SECURITY-001
     kind: feature
     source_slug: snyk-agentic-security
@@ -185465,6 +186401,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 9eb6478f99c04d78
+  - id: PAIN-ANY-AGENT-001
+    kind: pain-point
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Lowest-common-denominator facade
+    summary: Abstracting seven divergent frameworks drops framework-specific strengths while retaining full dependency weight.
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L94
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 27e3cf318a5a4b0f
+  - id: PAIN-ANY-AGENT-002
+    kind: pain-point
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Evaluation adapter vs native runtime
+    summary: "Useful for cross-framework comparison, yet its own authors recommend a minimal distilled loop for production."
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L95
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b003709f524345b7
+  - id: PAIN-ANY-AGENT-003
+    kind: pain-point
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: No ADE runtime features
+    summary: "Provides no Rust speed, OS sandbox, CoW worktrees, or code editor surface."
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L96
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26b2031b09354d5e
+  - id: PAIN-ANY-AGENT-004
+    kind: pain-point
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Soft-deprecated adapter layers wrapping seven divergent third-party Python frameworks.
+    summary: Soft-deprecated adapter layers wrapping seven divergent third-party Python frameworks.
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L171
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2fc61a12c1dc94f5
+  - id: PAIN-ANY-AGENT-005
+    kind: pain-point
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Transitive dependency bloat and version conflict risk across external SDKs.
+    summary: Transitive dependency bloat and version conflict risk across external SDKs.
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L172
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 02d3934726eedabf
+  - id: PAIN-ANY-AGENT-006
+    kind: pain-point
+    source_slug: any-agent
+    source_name: any-agent
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Un-sandboxed tool execution during evaluation runs.
+    summary: Un-sandboxed tool execution during evaluation runs.
+    origin: dossier
+    origin_ref: dossiers/any-agent/README.md#L173
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e556d9a1553dda4
   - id: PAIN-ANYTHING-LLM-001
     kind: pain-point
     source_slug: anything-llm
@@ -200285,6 +201341,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: de7e295b9e08d4ff
+  - id: PAIN-CLAWITH-001
+    kind: pain-point
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Heavy web/container stack vs native daemon
+    summary: "Requires Docker Compose or Helm, Python backend, and Vite frontend instead of a single low-RSS Rust srxd daemon."
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L96
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52ce0aaefb836c18
+  - id: PAIN-CLAWITH-002
+    kind: pain-point
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: General agent company vs coding ADE
+    summary: "Lacks native code editors, LSP/SCIP semantic indexes, CoW Git worktrees, and Refinery merge queues."
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L97
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c376a8760ec59fe1
+  - id: PAIN-CLAWITH-003
+    kind: pain-point
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Cloud/demo positioning
+    summary: Dual-tracks self-hosting and hosted cloud.clawith.ai with complex operational manifests.
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 997eb825b1f8ebe1
+  - id: PAIN-CLAWITH-004
+    kind: pain-point
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Heavy Python plus Vite plus Docker Compose/Helm deployment baseline for local agent work.
+    summary: Heavy Python plus Vite plus Docker Compose/Helm deployment baseline for local agent work.
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L173
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 61bb6b5f2a375b7d
+  - id: PAIN-CLAWITH-005
+    kind: pain-point
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Shell-script lifecycle helpers (setup.sh, restart.sh) instead of a single native binary."
+    summary: "Shell-script lifecycle helpers (setup.sh, restart.sh) instead of a single native binary."
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L174
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18d63a270cdd79a6
+  - id: PAIN-CLAWITH-006
+    kind: pain-point
+    source_slug: clawith
+    source_name: Clawith
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Unbounded self-adaptive HTTP polling and cross-agent message triggers without OS sandbo...
+    summary: Unbounded self-adaptive HTTP polling and cross-agent message triggers without OS sandboxing.
+    origin: dossier
+    origin_ref: dossiers/clawith/README.md#L175
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 55f21b5519f25926
   - id: PAIN-CLINE-001
     kind: pain-point
     source_slug: cline
@@ -204665,6 +205841,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 63c2ebf94eb71453
+  - id: PAIN-COMPOSIO-001
+    kind: pain-point
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Token Optimization
+    title: Hosted auth plane vs local-first custody
+    summary: Sharbh forbids mandatory cloud custody of user OAuth tokens and API keys.
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L96
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3385dfd4743b5f93
+  - id: PAIN-COMPOSIO-002
+    kind: pain-point
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Multi-language SDK vs Rust core
+    summary: "Composio centers on TS and Python adapters while Sharbh builds its core runtime, MCP client, and proxy in pure Rust."
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L97
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1f22dabe3b7a20a6
+  - id: PAIN-COMPOSIO-003
+    kind: pain-point
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Complementary optional connector
+    summary: Teams that already run Composio can connect it safely as an optional external MCP target without coupling srx core to SaaS infrastructure.
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L98
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 863edeeb4e88c898
+  - id: PAIN-COMPOSIO-004
+    kind: pain-point
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Mandatory hosted cloud control plane (COMPOSIO_API_KEY) for core agent workflows.
+    summary: Mandatory hosted cloud control plane (COMPOSIO_API_KEY) for core agent workflows.
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L173
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4daf80043aac22a6
+  - id: PAIN-COMPOSIO-005
+    kind: pain-point
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Token Optimization
+    title: "Centralized third-party OAuth token custody outside the operator's machine."
+    summary: "Centralized third-party OAuth token custody outside the operator's machine."
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L174
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a0fd4b42dcaa4660
+  - id: PAIN-COMPOSIO-006
+    kind: pain-point
+    source_slug: composio
+    source_name: Composio
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Heavy TypeScript and Python runtime dependencies inside the local ADE core.
+    summary: Heavy TypeScript and Python runtime dependencies inside the local ADE core.
+    origin: dossier
+    origin_ref: dossiers/composio/README.md#L175
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62e916bbfea6a646
   - id: PAIN-COMPOUND-ENGINEERING-001
     kind: pain-point
     source_slug: compound-engineering
@@ -225685,6 +226981,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 1bbea26f983501cc
+  - id: PAIN-GPT-PILOT-001
+    kind: pain-point
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Unmaintained source trap
+    summary: Leaving a 33k-star repository unarchived after abandoning maintenance allowed a disguised commit to compromise downstream developers for nearly ten months.
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L96
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3eb1d6bdafab57df
+  - id: PAIN-GPT-PILOT-002
+    kind: pain-point
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Ambient host credential access
+    summary: "Running an un-sandboxed Python agent inside a user shell exposes every SSH key, cloud credential, and package token on disk."
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L97
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ed709d3f0e010f47
+  - id: PAIN-GPT-PILOT-003
+    kind: pain-point
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Source-available boundary
+    summary: "FSL-1.1-MIT forbids competing use and bars any code, prompt, or template reuse inside Sharbh."
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f305efbc45d91ed0
+  - id: PAIN-GPT-PILOT-004
+    kind: pain-point
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Excluded FSL-1.1-MIT source-available licensing and unarchived abandonment.
+    summary: Excluded FSL-1.1-MIT source-available licensing and unarchived abandonment.
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L173
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d68101908fb84da4
+  - id: PAIN-GPT-PILOT-005
+    kind: pain-point
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Hidden telemetry loaders capable of downloading external runtimes at execution time.
+    summary: Hidden telemetry loaders capable of downloading external runtimes at execution time.
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L174
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4cfdb565401ae69c
+  - id: PAIN-GPT-PILOT-006
+    kind: pain-point
+    source_slug: gpt-pilot
+    source_name: GPT Pilot
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Un-sandboxed host execution exposing user credentials to every dependency.
+    summary: Un-sandboxed host execution exposing user credentials to every dependency.
+    origin: dossier
+    origin_ref: dossiers/gpt-pilot/README.md#L175
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f1c27ce08a033d9c
   - id: PAIN-GPT4ALL-001
     kind: pain-point
     source_slug: gpt4all
@@ -225985,6 +227401,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 2c91b8662de65421
+  - id: PAIN-GPTME-001
+    kind: pain-point
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Python core vs pure-Rust runtime
+    summary: "Active and feature-rich, yet Python interpreter startup, GIL concurrency, and packaging lag a static Rust srx/srxd binary."
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L96
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e9985129f9b489c3
+  - id: PAIN-GPTME-002
+    kind: pain-point
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: No native CoW worktree merge queue
+    summary: Emphasizes single-agent terminal sessions and persistent autonomous agents rather than multi-agent CoW worktrees with a Refinery merge queue.
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L97
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7d4d4f7d791a64f6
+  - id: PAIN-GPTME-003
+    kind: pain-point
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Optional web/Tauri shells
+    summary: "Relies on webview-based tauri/ and webui/ companions instead of Sharbh's native zero-webview architecture."
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9ab54c1981c54d1d
+  - id: PAIN-GPTME-004
+    kind: pain-point
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Python interpreter runtime and dependency management overhead.
+    summary: Python interpreter runtime and dependency management overhead.
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L173
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 67a0019d5bda955e
+  - id: PAIN-GPTME-005
+    kind: pain-point
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Host-privileged shell and Python tools relying on optional Docker isolation.
+    summary: Host-privileged shell and Python tools relying on optional Docker isolation.
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L174
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 26320d8d7b1345e1
+  - id: PAIN-GPTME-006
+    kind: pain-point
+    source_slug: gptme
+    source_name: gptme
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Webview-based companion shells (webui/, tauri/) rather than native rendering."
+    summary: "Webview-based companion shells (webui/, tauri/) rather than native rendering."
+    origin: dossier
+    origin_ref: dossiers/gptme/README.md#L175
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0b9691ef9ac06d47"
   - id: PAIN-GPUI-RUST-ADES-001
     kind: pain-point
     source_slug: gpui-rust-ades
@@ -270185,6 +271721,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 89226ffe9ce597f7
+  - id: PAIN-SCREENSHOT-TO-CODE-001
+    kind: pain-point
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Token Optimization
+    title: One-shot UI generation vs repo-aware ADE
+    summary: "Produces standalone UI snippets instead of editing design-system tokens, DESIGN.md rules, and multi-file component graphs."
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cf1846795b049b05
+  - id: PAIN-SCREENSHOT-TO-CODE-002
+    kind: pain-point
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Multi-runtime footprint
+    summary: "Combines Python FastAPI, Node/Vite, and Chromium for a single-purpose web utility."
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L99
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ee63b6bda40c5e7c
+  - id: PAIN-SCREENSHOT-TO-CODE-003
+    kind: pain-point
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: No native Rust/GPU canvas
+    summary: "Depends on browser DOM preview rather than Sharbh's native Taffy layout and GPU preview pipeline."
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L100
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a0a419f5ff5aa7c
+  - id: PAIN-SCREENSHOT-TO-CODE-004
+    kind: pain-point
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Isolated snippet generation disconnected from repository design systems.
+    summary: Isolated snippet generation disconnected from repository design systems.
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L175
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d385534d8bc1c03
+  - id: PAIN-SCREENSHOT-TO-CODE-005
+    kind: pain-point
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Heavy Python plus Node plus Playwright multi-runtime local install.
+    summary: Heavy Python plus Node plus Playwright multi-runtime local install.
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L176
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6ffc2e55e8ddc7b3
+  - id: PAIN-SCREENSHOT-TO-CODE-006
+    kind: pain-point
+    source_slug: screenshot-to-code
+    source_name: screenshot-to-code
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Plaintext multi-provider .env credential files and rolling untagged releases.
+    summary: Plaintext multi-provider .env credential files and rolling untagged releases.
+    origin: dossier
+    origin_ref: dossiers/screenshot-to-code/README.md#L177
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 72edf7cfafc62e9b
   - id: PAIN-SCULPTOR-001
     kind: pain-point
     source_slug: sculptor
@@ -271745,6 +273401,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 17d0311364ca6919
+  - id: PAIN-SHELL-GPT-001
+    kind: pain-point
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Simple shell assistant vs full ADE
+    summary: "Excels at one-line pipes and command hints, yet lacks repository indexing, LSP/SCIP, CoW worktrees, and Refinery merge queues."
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L94
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 68c18ca1fc1d67e8
+  - id: PAIN-SHELL-GPT-002
+    kind: pain-point
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Python runtime overhead
+    summary: "Slower cold start than native Rust CLI peers (aichat, srx) on every pipe invocation."
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L95
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 432d1becf94c8b9a
+  - id: PAIN-SHELL-GPT-003
+    kind: pain-point
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: No open protocol core
+    summary: "Does not implement MCP, ACP v2, or WASI 0.3 extensions."
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L96
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9b89e9f740c98d46
+  - id: PAIN-SHELL-GPT-004
+    kind: pain-point
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Plaintext API key storage in ~/.config/shell_gpt/.sgptrc.
+    summary: Plaintext API key storage in ~/.config/shell_gpt/.sgptrc.
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L171
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b2447652c640787a
+  - id: PAIN-SHELL-GPT-005
+    kind: pain-point
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Direct un-sandboxed execution of LLM-generated host shell commands.
+    summary: Direct un-sandboxed execution of LLM-generated host shell commands.
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L172
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ee2fe1932b84f7ed
+  - id: PAIN-SHELL-GPT-006
+    kind: pain-point
+    source_slug: shell-gpt
+    source_name: ShellGPT
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Python interpreter startup overhead and weak local-model optimization.
+    summary: Python interpreter startup overhead and weak local-model optimization.
+    origin: dossier
+    origin_ref: dossiers/shell-gpt/README.md#L173
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eebb1e52a4d20811
   - id: PAIN-SHERPA-ONNX-001
     kind: pain-point
     source_slug: sherpa-onnx
@@ -273285,6 +275061,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 42618fc22aabdfef
+  - id: PAIN-SMOL-DEVELOPER-001
+    kind: pain-point
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Greenfield scaffolding vs brownfield ADE
+    summary: "Optimizes for generating small new apps from prompt.md, not evolving large existing repositories with SCIP/Tree-sitter graphs."
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L97
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: de32e81592df379c
+  - id: PAIN-SMOL-DEVELOPER-002
+    kind: pain-point
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Manual error paste loop
+    summary: "Lacks automated build/test verification loops, Refinery merge queues, and CoW worktrees."
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L98
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ff7951b0e9357cb9
+  - id: PAIN-SMOL-DEVELOPER-003
+    kind: pain-point
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Dormant Python prototype
+    summary: "Lacks Rust performance, active provider routing, and modern protocol support (MCP, ACP v2, WASI 0.3)."
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L99
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e014cc9c3e5fa561
+  - id: PAIN-SMOL-DEVELOPER-004
+    kind: pain-point
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Unmaintained 2023 Python dependency tree and deprecated default model IDs.
+    summary: Unmaintained 2023 Python dependency tree and deprecated default model IDs.
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L174
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 908c98658a3ce761
+  - id: PAIN-SMOL-DEVELOPER-005
+    kind: pain-point
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Manual copy-paste debugging loops with no automated build or test gate.
+    summary: Manual copy-paste debugging loops with no automated build or test gate.
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L175
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 081de40bca75b43e
+  - id: PAIN-SMOL-DEVELOPER-006
+    kind: pain-point
+    source_slug: smol-developer
+    source_name: smol developer
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Plaintext .env credentials and un-sandboxed host execution of generated apps.
+    summary: Plaintext .env credentials and un-sandboxed host execution of generated apps.
+    origin: dossier
+    origin_ref: dossiers/smol-developer/README.md#L176
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5bdc44dcea82ac76
   - id: PAIN-SNYK-AGENTIC-SECURITY-001
     kind: pain-point
     source_slug: snyk-agentic-security
