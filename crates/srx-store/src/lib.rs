@@ -8,7 +8,7 @@ mod ddl;
 mod kernel_db;
 mod outbox;
 
-pub use audit_db::AuditStore;
+pub use audit_db::{AuditStore, MAX_RECENT_AUDIT_EVENTS};
 pub use ddl::{
     AUDIT_V1_DDL, KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
     KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL,

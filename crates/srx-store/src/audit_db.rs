@@ -1,6 +1,6 @@
 //! Append-only hash-chained `srx-audit.db` store and monotonic circuit breaker ledger.
 
-use crate::ddl::{AUDIT_V1_DDL, apply_pragmas, open_db_nofollow};
+use crate::ddl::{AUDIT_V1_DDL, apply_pragmas, open_db_nofollow, open_db_read_only_nofollow};
 use crate::{ComputeReceiptRow, RouteDecisionEvent};
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
@@ -15,6 +15,9 @@ use std::path::Path;
 use std::sync::Mutex;
 use uuid::Uuid;
 
+/// Maximum rows returned by [`AuditStore::recent_events`].
+pub const MAX_RECENT_AUDIT_EVENTS: usize = 256;
+
 /// Single-writer SQLite adapter for append-only `srx-audit.db`.
 pub struct AuditStore {
     conn: Mutex<Connection>,
@@ -27,6 +30,121 @@ impl AuditStore {
         let conn = open_db_nofollow(path)
             .map_err(|e| KernelError::Storage(format!("open audit db failed: {e}")))?;
         Self::init(conn, false, breaker_cfg)
+    }
+
+    /// Opens an existing on-disk `srx-audit.db` strictly read-only without running DDL.
+    ///
+    /// Rejects missing files, symlinks, non-regular files, and uninitialized or future schemas.
+    pub fn open_read_only(path: &Path) -> Result<Self, KernelError> {
+        let meta = std::fs::symlink_metadata(path)
+            .map_err(|e| KernelError::Storage(format!("stat audit db failed: {e}")))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(KernelError::Storage(
+                "audit db path must be a regular non-symlink file".to_owned(),
+            ));
+        }
+        let conn = open_db_read_only_nofollow(path)
+            .map_err(|e| KernelError::Storage(format!("open audit db read-only failed: {e}")))?;
+        conn.pragma_update(None, "query_only", "ON")
+            .map_err(|e| KernelError::Storage(format!("set query_only pragma failed: {e}")))?;
+        conn.busy_timeout(std::time::Duration::from_millis(2000))
+            .map_err(|e| KernelError::Storage(format!("set busy_timeout failed: {e}")))?;
+        let current_ver: u32 = conn
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(|e| KernelError::Storage(format!("read audit user_version failed: {e}")))?;
+        if current_ver != 1 {
+            return Err(KernelError::Storage(format!(
+                "unsupported audit user_version {current_ver}; expected 1"
+            )));
+        }
+        Ok(Self {
+            conn: Mutex::new(conn),
+            breaker_cfg: BreakerConfig::default(),
+        })
+    }
+
+    /// Returns up to `limit` (clamped to `1..=MAX_RECENT_AUDIT_EVENTS`) recent events in ascending `seq` order.
+    pub fn recent_events(
+        &self,
+        limit: usize,
+        category: Option<AuditCategory>,
+    ) -> Result<Vec<AuditEvent>, KernelError> {
+        let effective_limit = limit.clamp(1, MAX_RECENT_AUDIT_EVENTS) as i64;
+        let conn = self.lock()?;
+        let mut out = Vec::new();
+        if let Some(cat) = category {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT seq, event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns
+                     FROM audit_events WHERE category = ?1 ORDER BY seq DESC LIMIT ?2",
+                )
+                .map_err(|e| KernelError::Storage(format!("prepare recent_events: {e}")))?;
+            let rows = stmt
+                .query_map(params![audit_category_name(cat), effective_limit], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, Vec<u8>>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, Vec<u8>>(5)?,
+                        r.get::<_, Vec<u8>>(6)?,
+                        r.get::<_, i64>(7)?,
+                    ))
+                })
+                .map_err(|e| KernelError::Storage(format!("query recent_events: {e}")))?;
+            for row in rows {
+                let (seq, eid, cat_s, actor, payload_jcs, prev_b, row_b, created_ns) =
+                    row.map_err(|e| KernelError::Storage(format!("read recent_event row: {e}")))?;
+                out.push(AuditEvent {
+                    seq: seq as u64,
+                    event_id: bytes_to_uuid(&eid)?,
+                    category: parse_audit_category(&cat_s)?,
+                    actor,
+                    payload_jcs,
+                    prev_row_hash: Sha256Digest(bytes_to_32(&prev_b)?),
+                    row_hash: Sha256Digest(bytes_to_32(&row_b)?),
+                    created_ns,
+                });
+            }
+        } else {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT seq, event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns
+                     FROM audit_events ORDER BY seq DESC LIMIT ?1",
+                )
+                .map_err(|e| KernelError::Storage(format!("prepare recent_events: {e}")))?;
+            let rows = stmt
+                .query_map(params![effective_limit], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, Vec<u8>>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, Vec<u8>>(5)?,
+                        r.get::<_, Vec<u8>>(6)?,
+                        r.get::<_, i64>(7)?,
+                    ))
+                })
+                .map_err(|e| KernelError::Storage(format!("query recent_events: {e}")))?;
+            for row in rows {
+                let (seq, eid, cat_s, actor, payload_jcs, prev_b, row_b, created_ns) =
+                    row.map_err(|e| KernelError::Storage(format!("read recent_event row: {e}")))?;
+                out.push(AuditEvent {
+                    seq: seq as u64,
+                    event_id: bytes_to_uuid(&eid)?,
+                    category: parse_audit_category(&cat_s)?,
+                    actor,
+                    payload_jcs,
+                    prev_row_hash: Sha256Digest(bytes_to_32(&prev_b)?),
+                    row_hash: Sha256Digest(bytes_to_32(&row_b)?),
+                    created_ns,
+                });
+            }
+        }
+        out.reverse();
+        Ok(out)
     }
 
     /// Opens an in-memory `srx-audit.db` instance for tests.
@@ -1190,6 +1308,23 @@ fn parse_breaker_status(s: &str) -> Result<BreakerStatus, KernelError> {
         other => Err(KernelError::Storage(format!(
             "unknown BreakerStatus `{other}`"
         ))),
+    }
+}
+
+fn audit_category_name(cat: AuditCategory) -> &'static str {
+    match cat {
+        AuditCategory::TaskLifecycle => "TaskLifecycle",
+        AuditCategory::LeaseEvent => "LeaseEvent",
+        AuditCategory::CheckpointEvent => "CheckpointEvent",
+        AuditCategory::BreakerEvent => "BreakerEvent",
+        AuditCategory::OracleReceipt => "OracleReceipt",
+        AuditCategory::PolicyDecision => "PolicyDecision",
+        AuditCategory::InboxEvent => "InboxEvent",
+        AuditCategory::WorkerHealth => "WorkerHealth",
+        AuditCategory::OperatorOverride => "OperatorOverride",
+        AuditCategory::ConfigDrift => "ConfigDrift",
+        AuditCategory::Attestation => "Attestation",
+        AuditCategory::Tombstone => "Tombstone",
     }
 }
 

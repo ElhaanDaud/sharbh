@@ -940,3 +940,75 @@ fn v_swm_03_spend_generation_cas_pins_and_audit_receipts() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn audit_store_read_only_open_recent_events_and_symlink_rejection() {
+    use srx_kernel::{AuditCategory, AuditLedger, AuditOutboxEntry, OutboxSeq};
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("sx-st-ro-{nanos}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let db_path = dir.join("srx-audit.db");
+
+    {
+        let writer = AuditStore::open(&db_path, BreakerConfig::default())
+            .unwrap_or_else(|e| panic!("open writer: {e}"));
+        let categories = [
+            AuditCategory::PolicyDecision,
+            AuditCategory::WorkerHealth,
+            AuditCategory::PolicyDecision,
+            AuditCategory::WorkerHealth,
+        ];
+        for (idx, cat) in categories.into_iter().enumerate() {
+            let entry = AuditOutboxEntry {
+                outbox_seq: OutboxSeq((idx + 1) as u64),
+                event_id: Uuid::now_v7(),
+                category: cat,
+                actor: format!("actor-{}", idx + 1),
+                payload_jcs: format!("{{\"n\":{}}}", idx + 1),
+                created_ns: (idx as i64) + 100,
+            };
+            let _ = writer
+                .append_idempotent(&entry)
+                .unwrap_or_else(|e| panic!("append {idx}: {e}"));
+        }
+    }
+
+    let ro = AuditStore::open_read_only(&db_path).unwrap_or_else(|e| panic!("open ro: {e}"));
+    assert_eq!(ro.table_count(), Ok(7));
+    assert_eq!(ro.trigger_count(), Ok(14));
+    assert_eq!(ro.verify_chain(1, None), Ok(4));
+
+    let last_two = ro
+        .recent_events(2, None)
+        .unwrap_or_else(|e| panic!("recent 2: {e}"));
+    let seqs: Vec<u64> = last_two.iter().map(|e| e.seq).collect();
+    assert_eq!(seqs, vec![3, 4]);
+
+    let policies = ro
+        .recent_events(10, Some(AuditCategory::PolicyDecision))
+        .unwrap_or_else(|e| panic!("recent policy: {e}"));
+    let p_seqs: Vec<u64> = policies.iter().map(|e| e.seq).collect();
+    assert_eq!(p_seqs, vec![1, 3]);
+
+    // Mutating operations must fail on read-only connection.
+    assert!(ro.execute_raw("DELETE FROM audit_events").is_err());
+
+    // Missing path must fail without creating a database file.
+    let missing = dir.join("does-not-exist.db");
+    assert!(AuditStore::open_read_only(&missing).is_err());
+    assert!(!missing.exists());
+
+    // Symlinked DB path must be rejected on Unix.
+    #[cfg(unix)]
+    {
+        let link = dir.join("audit-link.db");
+        std::os::unix::fs::symlink(&db_path, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(AuditStore::open_read_only(&link).is_err());
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

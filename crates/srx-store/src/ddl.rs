@@ -23,6 +23,25 @@ pub(crate) fn open_db_nofollow(path: &Path) -> Result<Connection, rusqlite::Erro
     Connection::open_with_flags(&resolved, flags)
 }
 
+/// Opens an existing SQLite database strictly read-only while rejecting symlinked leaf files.
+/// Canonicalizes the parent directory first so OS symlinks such as macOS `/var -> /private/var` succeed.
+pub(crate) fn open_db_read_only_nofollow(path: &Path) -> Result<Connection, rusqlite::Error> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY
+        | OpenFlags::SQLITE_OPEN_NOFOLLOW
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let resolved = match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                path.to_path_buf()
+            }
+        }
+        _ => path.to_path_buf(),
+    };
+    Connection::open_with_flags(&resolved, flags)
+}
+
 /// Active `srx-kernel.db` schema version for `v0.1.0`.
 pub const KERNEL_V1_USER_VERSION: u32 = 1;
 
