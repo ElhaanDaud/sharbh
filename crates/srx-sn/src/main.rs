@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 fn print_usage() {
-    eprintln!("Usage: srx-sn <fmt|check|emit-c11|cas-index|cas-patch> [args...]");
+    eprintln!("Usage: srx-sn <fmt|check|emit-c11|cas-index|cas-patch|map-trap> [args...]");
 }
 
 fn run() -> Result<(), (u8, String)> {
@@ -28,6 +28,7 @@ fn run() -> Result<(), (u8, String)> {
         "emit-c11" => cmd_emit_c11(rest),
         "cas-index" => cmd_cas_index(rest),
         "cas-patch" => cmd_cas_patch(rest),
+        "map-trap" => cmd_map_trap(rest),
         other => Err((3, format!("Unknown subcommand '{other}'."))),
     }
 }
@@ -238,6 +239,58 @@ fn cmd_cas_patch(args: &[String]) -> Result<(), (u8, String)> {
         cas::CasError::StaleHandle(m) | cas::CasError::SplitRequired(m) => (2, m),
         cas::CasError::Io(m) => (3, m),
     })
+}
+
+fn cmd_map_trap(args: &[String]) -> Result<(), (u8, String)> {
+    let mut map_path: Option<PathBuf> = None;
+    let mut symbol: Option<String> = None;
+    let mut line: Option<u32> = None;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--map" => {
+                i += 1;
+                map_path = args.get(i).map(PathBuf::from);
+            }
+            "--symbol" => {
+                i += 1;
+                symbol = args.get(i).cloned();
+            }
+            "--line" => {
+                i += 1;
+                let Some(val) = args.get(i) else {
+                    return Err((3, "map-trap --line requires a positive integer.".to_owned()));
+                };
+                line = Some(
+                    val.parse::<u32>()
+                        .map_err(|e| (3, format!("Bad --line value '{val}': {e}")))?,
+                );
+            }
+            other => {
+                return Err((3, format!("Unknown map-trap argument '{other}'.")));
+            }
+        }
+        i += 1;
+    }
+    let Some(map_path) = map_path else {
+        return Err((3, "map-trap requires --map <path.map.yaml>.".to_owned()));
+    };
+    let yaml = fs::read_to_string(&map_path)
+        .map_err(|e| (3, format!("Failed reading '{}': {e}", map_path.display())))?;
+    c11::scrub_source_map_for_diagnostics(&yaml).map_err(|e| (1, e))?;
+    let entry = match (symbol.as_deref(), line) {
+        (Some(sym), None) => c11::lookup_trap_by_c_symbol(&yaml, sym).map_err(|e| (1, e))?,
+        (None, Some(c_line)) => c11::lookup_trap_by_c_line(&yaml, c_line).map_err(|e| (1, e))?,
+        _ => {
+            return Err((
+                3,
+                "map-trap requires exactly one of --symbol <c_symbol> or --line <u32>.".to_owned(),
+            ));
+        }
+    };
+    let report = c11::format_trap_report(&entry).map_err(|e| (1, e))?;
+    println!("{report}");
+    Ok(())
 }
 
 fn main() -> ExitCode {

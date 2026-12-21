@@ -1,6 +1,6 @@
 //! Wave 0 conformance tests for `srx-sn` (`specs/sn.md` §8).
 
-use srx_sn::c11::{emit_c11, write_artifacts};
+use srx_sn::c11::{self, emit_c11, write_artifacts};
 use srx_sn::cas::{
     MAX_CACHE_BYTES, PatchOp, apply_batch_patch, build_sidecar, enforce_cache_cap,
     format_diagnostic_jsonl, write_sidecar,
@@ -1159,5 +1159,142 @@ int main(void) {
         return Err("expected SN_INV_01 error on !k".to_owned());
     };
     assert!(errs.iter().any(|d| d.code == "SN_INV_01"));
+    Ok(())
+}
+
+#[test]
+fn g7_source_map_resolves_c_trap_and_scrubs_secrets() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let src = "\
+pub fn div_or_trap(a: U64, b: U64) -> U64 ! {} {
+    a / b
+}
+
+pub fn ok_add(a: U64, b: U64) -> U64 ! {} {
+    a + b
+}
+";
+    let module = check_source("trap_mod.sn", src).map_err(|e| format!("check failed: {e:?}"))?;
+    let artifacts =
+        emit_c11(&module, "trap_mod").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
+
+    let entries = c11::parse_source_map_yaml(&artifacts.source_map_yaml)?;
+    assert_eq!(entries.len(), 2);
+    for entry in &entries {
+        assert!(entry.c_start_line >= 1);
+        assert!(entry.c_start_line <= entry.c_end_line);
+        assert!(!entry.body_hash.is_empty());
+    }
+
+    let by_sym = c11::lookup_trap_by_c_symbol(&artifacts.source_map_yaml, "sn_div_or_trap")?;
+    let by_prefixed = c11::lookup_trap_by_c_symbol(&artifacts.source_map_yaml, "_sn_div_or_trap")?;
+    let by_fn = c11::lookup_trap_by_c_symbol(&artifacts.source_map_yaml, "div_or_trap")?;
+    assert_eq!(by_sym, by_prefixed);
+    assert_eq!(by_sym, by_fn);
+    assert_eq!(by_sym.file, "trap_mod.sn");
+    assert_eq!(by_sym.fn_path, "div_or_trap");
+    assert_eq!(
+        c11::lookup_trap_by_c_line(&artifacts.source_map_yaml, by_sym.c_start_line)?,
+        by_sym
+    );
+    assert_eq!(
+        c11::lookup_trap_by_c_line(&artifacts.source_map_yaml, by_sym.c_end_line)?,
+        by_sym
+    );
+    assert!(c11::lookup_trap_by_c_line(&artifacts.source_map_yaml, u32::MAX).is_err());
+
+    let dir = temp_dir("g7-trap");
+    let out_dir = dir.join("out");
+    let abi_dir = dir.join("abi");
+    write_artifacts(&artifacts, &out_dir, &abi_dir, "trap_mod")?;
+    let map_path = out_dir.join("trap_mod.map.yaml");
+    let driver_path = out_dir.join("driver.c");
+    let bin_path = out_dir.join("trap_bin");
+    fs::write(
+        &driver_path,
+        "#include \"trap_mod.h\"\nint main(void) { return (int)sn_div_or_trap(10u, 0u); }\n",
+    )
+    .map_err(|e| format!("failed writing trap driver: {e}"))?;
+
+    let cc = host_cc();
+    let compile = Command::new(cc)
+        .args([
+            "-g",
+            "-std=c11",
+            "-pedantic-errors",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-ffp-contract=off",
+            "-I",
+        ])
+        .arg(&abi_dir)
+        .arg(out_dir.join("trap_mod.c"))
+        .arg(&driver_path)
+        .arg("-o")
+        .arg(&bin_path)
+        .output()
+        .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+    assert!(
+        compile.status.success(),
+        "{cc} failed compiling trap_bin: {}",
+        String::from_utf8_lossy(&compile.stderr)
+    );
+
+    let trap_run = Command::new(&bin_path)
+        .output()
+        .map_err(|e| format!("failed running trap_bin: {e}"))?;
+    assert!(
+        !trap_run.status.success(),
+        "expected divide-by-zero trap to abort"
+    );
+
+    let sn_bin = env!("CARGO_BIN_EXE_srx-sn");
+    let expected = c11::format_trap_report(&by_sym)?;
+    for flag in ["--symbol", "--line"] {
+        let arg_val = if flag == "--symbol" {
+            "sn_div_or_trap".to_owned()
+        } else {
+            by_sym.c_start_line.to_string()
+        };
+        let out = Command::new(sn_bin)
+            .args(["map-trap", "--map"])
+            .arg(&map_path)
+            .args([flag, &arg_val])
+            .output()
+            .map_err(|e| format!("failed running srx-sn map-trap: {e}"))?;
+        assert!(
+            out.status.success(),
+            "map-trap {flag} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected);
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+
+    for (rel, crate_name) in [
+        ("wave1/lint/rules.sn", "rules"),
+        ("wave1/proto/proto.sn", "proto"),
+        ("wave2/sbc/sbc.sn", "sbc"),
+        ("wave3/runtime/runtime.sn", "runtime"),
+    ] {
+        let wsrc = fs::read_to_string(manifest_dir.join(rel))
+            .map_err(|e| format!("failed reading {rel}: {e}"))?;
+        let wmod = check_source(rel, &wsrc).map_err(|e| format!("check {rel} failed: {e:?}"))?;
+        let wart = emit_c11(&wmod, crate_name).map_err(|e| format!("emit {rel} failed: {e:?}"))?;
+        c11::scrub_source_map_for_diagnostics(&wart.source_map_yaml)?;
+    }
+
+    for leaked in [
+        "file: \"SRX-PQC-SK1:canary\"",
+        "fn_path: \"SRX-PQC-WRAP1:canary\"",
+        "body_hash: \"ghp_123456\"",
+    ] {
+        assert!(
+            c11::scrub_source_map_for_diagnostics(leaked).is_err(),
+            "expected K-INV-12 scrub to reject '{leaked}'"
+        );
+    }
     Ok(())
 }

@@ -7,6 +7,43 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
+/// Generated source-map entry linking emitted ISO C11 spans back to `.sn` source (`G7`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SourceMapEntry {
+    pub file: String,
+    pub line: u32,
+    pub col: u32,
+    pub fn_path: String,
+    pub c_symbol: String,
+    pub c_start_line: u32,
+    pub c_end_line: u32,
+    pub body_hash: String,
+    pub frame_bytes: u32,
+}
+
+/// `K-INV-12` secret prefix table used to fail closed on diagnostic leaks (`G7`).
+const SECRET_DIAGNOSTIC_PREFIXES: &[&str] = &[
+    "SRX-PQC-SK1:",
+    "SRX-PQC-WRAP1:",
+    "AKIA",
+    "ASIA",
+    "ghp_",
+    "gho_",
+    "ghs_",
+    "ghu_",
+    "ghr_",
+    "github_pat_",
+    "sk-ant-",
+    "sk-proj-",
+    "xoxb-",
+    "xoxp-",
+    "xoxa-",
+    "xoxs-",
+    "sk_live_",
+    "rk_live_",
+    "-----BEGIN ",
+];
+
 /// Generated artifacts for one `.sn` module.
 #[derive(Clone, Debug)]
 pub struct C11Artifacts {
@@ -244,8 +281,12 @@ pub fn emit_c11(module: &ModuleIr, crate_name: &str) -> Result<C11Artifacts, Vec
         let _ = writeln!(c_src);
     }
 
+    let mut fn_spans: Vec<(&FnIr, String, u32, u32)> = Vec::with_capacity(module.functions.len());
     for f in &module.functions {
+        let c_start_line = u32::try_from(c_src.lines().count()).unwrap_or(0).saturating_add(1);
         emit_fn_impl(f, &mod_ctx, &mut c_src);
+        let c_end_line = u32::try_from(c_src.lines().count()).unwrap_or(c_start_line);
+        fn_spans.push((f, format!("sn_{}", f.name), c_start_line, c_end_line));
     }
 
     let mut map = String::new();
@@ -253,10 +294,13 @@ pub fn emit_c11(module: &ModuleIr, crate_name: &str) -> Result<C11Artifacts, Vec
     let _ = writeln!(map, "file: \"{}\"", module.module_path);
     let _ = writeln!(map, "source_hash: \"{}\"", module.source_hash);
     let _ = writeln!(map, "entries:");
-    for f in &module.functions {
+    for (f, c_symbol, c_start_line, c_end_line) in fn_spans {
         let _ = writeln!(map, "  - fn_path: \"{}\"", f.name);
+        let _ = writeln!(map, "    c_symbol: \"{c_symbol}\"");
         let _ = writeln!(map, "    line: {}", f.span.line);
         let _ = writeln!(map, "    col: {}", f.span.col);
+        let _ = writeln!(map, "    c_start_line: {c_start_line}");
+        let _ = writeln!(map, "    c_end_line: {c_end_line}");
         let _ = writeln!(map, "    body_hash: \"{}\"", f.body_hash);
         let _ = writeln!(map, "    frame_bytes: {}", f.frame_layout.frame_bytes);
     }
@@ -1070,6 +1114,130 @@ impl<'a, 'b> FnLowerCtx<'a, 'b> {
         }
         self.mod_ctx.variant_tags.get(pat).copied()
     }
+}
+
+/// Rejects diagnostic payloads containing any `K-INV-12` secret prefix (`G7`).
+pub fn scrub_source_map_for_diagnostics(text: &str) -> Result<(), String> {
+    for prefix in SECRET_DIAGNOSTIC_PREFIXES {
+        if text.contains(prefix) {
+            return Err(format!(
+                "K-INV-12 scrub rejected diagnostic containing secret prefix '{prefix}'."
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn unquote_yaml_val(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(inner) = trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        inner.to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// Parses an emitted `.map.yaml` source map into structured entries (`G7`).
+pub fn parse_source_map_yaml(yaml: &str) -> Result<Vec<SourceMapEntry>, String> {
+    let mut file = String::new();
+    let mut entries = Vec::new();
+    let mut current: Option<SourceMapEntry> = None;
+
+    for raw_line in yaml.lines() {
+        let trimmed = raw_line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("file:")
+            && current.is_none()
+        {
+            file = unquote_yaml_val(rest);
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("- fn_path:") {
+            if let Some(prev) = current.take() {
+                entries.push(prev);
+            }
+            current = Some(SourceMapEntry {
+                file: file.clone(),
+                line: 0,
+                col: 0,
+                fn_path: unquote_yaml_val(rest),
+                c_symbol: String::new(),
+                c_start_line: 0,
+                c_end_line: 0,
+                body_hash: String::new(),
+                frame_bytes: 0,
+            });
+            continue;
+        }
+        let Some(entry) = current.as_mut() else {
+            continue;
+        };
+        if let Some(rest) = trimmed.strip_prefix("c_symbol:") {
+            entry.c_symbol = unquote_yaml_val(rest);
+        } else if let Some(rest) = trimmed.strip_prefix("line:") {
+            entry.line = rest
+                .trim()
+                .parse::<u32>()
+                .map_err(|e| format!("Invalid source map line '{rest}': {e}"))?;
+        } else if let Some(rest) = trimmed.strip_prefix("col:") {
+            entry.col = rest
+                .trim()
+                .parse::<u32>()
+                .map_err(|e| format!("Invalid source map col '{rest}': {e}"))?;
+        } else if let Some(rest) = trimmed.strip_prefix("c_start_line:") {
+            entry.c_start_line = rest
+                .trim()
+                .parse::<u32>()
+                .map_err(|e| format!("Invalid source map c_start_line '{rest}': {e}"))?;
+        } else if let Some(rest) = trimmed.strip_prefix("c_end_line:") {
+            entry.c_end_line = rest
+                .trim()
+                .parse::<u32>()
+                .map_err(|e| format!("Invalid source map c_end_line '{rest}': {e}"))?;
+        } else if let Some(rest) = trimmed.strip_prefix("body_hash:") {
+            entry.body_hash = unquote_yaml_val(rest);
+        } else if let Some(rest) = trimmed.strip_prefix("frame_bytes:") {
+            entry.frame_bytes = rest
+                .trim()
+                .parse::<u32>()
+                .map_err(|e| format!("Invalid source map frame_bytes '{rest}': {e}"))?;
+        }
+    }
+    if let Some(last) = current.take() {
+        entries.push(last);
+    }
+    Ok(entries)
+}
+
+/// Resolves a C symbol (`sn_<name>`, `_sn_<name>`, or `<name>`) back to its `.sn` source entry.
+pub fn lookup_trap_by_c_symbol(yaml: &str, c_symbol: &str) -> Result<SourceMapEntry, String> {
+    let entries = parse_source_map_yaml(yaml)?;
+    let normalized = c_symbol.strip_prefix('_').unwrap_or(c_symbol);
+    entries
+        .into_iter()
+        .find(|entry| entry.c_symbol == normalized || entry.fn_path == normalized)
+        .ok_or_else(|| format!("Source map has no entry for symbol '{c_symbol}'."))
+}
+
+/// Resolves a 1-based line inside emitted `<crate>.c` back to its `.sn` source entry.
+pub fn lookup_trap_by_c_line(yaml: &str, c_line: u32) -> Result<SourceMapEntry, String> {
+    let entries = parse_source_map_yaml(yaml)?;
+    entries
+        .into_iter()
+        .find(|entry| entry.c_start_line <= c_line && c_line <= entry.c_end_line)
+        .ok_or_else(|| format!("Source map has no entry covering C line {c_line}."))
+}
+
+/// Formats a `K-INV-12`-checked trap report for `.srxcap` and `srx doctor` (`G7`).
+pub fn format_trap_report(entry: &SourceMapEntry) -> Result<String, String> {
+    let report = format!(
+        "file={} line={} col={} fn_path={} body_hash={}",
+        entry.file, entry.line, entry.col, entry.fn_path, entry.body_hash
+    );
+    scrub_source_map_for_diagnostics(&report)?;
+    Ok(report)
 }
 
 /// Writes ephemeral `.c`/`.map.yaml` to `out_dir` and tracked `<crate>.h` to `abi_dir`.
