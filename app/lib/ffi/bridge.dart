@@ -1,3 +1,5 @@
+export 'stub.dart' if (dart.library.ffi) 'mobile.dart';
+
 /// Status codes returned by the frozen 8-symbol `srx_mobile.h` C-ABI.
 const int srxMobileOk = 0;
 const int srxMobileErrInvalidHandle = -1;
@@ -16,5 +18,3 @@ enum LifecyclePhase {
   const LifecyclePhase(this.code);
   final int code;
 }
-
-export 'stub.dart' if (dart.library.ffi) 'mobile.dart';

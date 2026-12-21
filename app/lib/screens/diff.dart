@@ -144,7 +144,7 @@ class _DiffScreenState extends State<DiffScreen> {
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    initialValue: _selectedWorktreeId,
+                    value: _selectedWorktreeId,
                     decoration: const InputDecoration(
                       labelText: 'Worktree',
                       border: OutlineInputBorder(),

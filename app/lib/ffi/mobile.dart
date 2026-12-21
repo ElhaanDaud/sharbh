@@ -60,15 +60,15 @@ typedef _FreeBufDart = void Function(ffi.Pointer<ffi.Uint8> ptr, int len);
 
 /// Native `dart:ffi` binding for the frozen 8-symbol `srx_mobile.h` C-ABI.
 class SrxMobileBridge {
-  SrxMobileBridge._(this._lib)
-      : _abiVersion = _lib.lookupFunction<_AbiVersionNative, _AbiVersionDart>('srx_abi_version'),
-        _create = _lib.lookupFunction<_CreateNative, _CreateDart>('srx_mobile_create'),
-        _destroy = _lib.lookupFunction<_DestroyNative, _DestroyDart>('srx_mobile_destroy'),
-        _sendFrame = _lib.lookupFunction<_SendFrameNative, _SendFrameDart>('srx_mobile_send_frame'),
-        _pollEvent = _lib.lookupFunction<_PollEventNative, _PollEventDart>('srx_mobile_poll_event'),
-        _lifecycle = _lib.lookupFunction<_LifecycleNative, _LifecycleDart>('srx_mobile_lifecycle'),
-        _lastError = _lib.lookupFunction<_LastErrorNative, _LastErrorDart>('srx_mobile_last_error'),
-        _freeBuf = _lib.lookupFunction<_FreeBufNative, _FreeBufDart>('srx_mobile_free_buf') {
+  SrxMobileBridge._(ffi.DynamicLibrary lib)
+      : _abiVersion = lib.lookupFunction<_AbiVersionNative, _AbiVersionDart>('srx_abi_version'),
+        _create = lib.lookupFunction<_CreateNative, _CreateDart>('srx_mobile_create'),
+        _destroy = lib.lookupFunction<_DestroyNative, _DestroyDart>('srx_mobile_destroy'),
+        _sendFrame = lib.lookupFunction<_SendFrameNative, _SendFrameDart>('srx_mobile_send_frame'),
+        _pollEvent = lib.lookupFunction<_PollEventNative, _PollEventDart>('srx_mobile_poll_event'),
+        _lifecycle = lib.lookupFunction<_LifecycleNative, _LifecycleDart>('srx_mobile_lifecycle'),
+        _lastError = lib.lookupFunction<_LastErrorNative, _LastErrorDart>('srx_mobile_last_error'),
+        _freeBuf = lib.lookupFunction<_FreeBufNative, _FreeBufDart>('srx_mobile_free_buf') {
     _handle = _create();
   }
 
@@ -85,7 +85,6 @@ class SrxMobileBridge {
     return SrxMobileBridge._(lib);
   }
 
-  final ffi.DynamicLibrary _lib;
   final _AbiVersionDart _abiVersion;
   final _CreateDart _create;
   final _DestroyDart _destroy;

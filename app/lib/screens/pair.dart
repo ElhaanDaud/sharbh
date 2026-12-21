@@ -93,7 +93,7 @@ class _PairScreenState extends State<PairScreen> {
           ),
           const Divider(height: 24),
           DropdownButtonFormField<SrxThemeId>(
-            initialValue: widget.themeId,
+            value: widget.themeId,
             decoration: const InputDecoration(
               labelText: 'Theme',
               border: OutlineInputBorder(),

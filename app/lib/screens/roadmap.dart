@@ -141,7 +141,7 @@ class _RoadmapScreenState extends State<RoadmapScreen> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                initialValue: priority,
+                value: priority,
                 decoration: const InputDecoration(labelText: 'Priority'),
                 items: const ['p0', 'p1', 'p2', 'p3']
                     .map((p) => DropdownMenuItem(value: p, child: Text(p)))
