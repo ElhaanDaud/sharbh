@@ -53,7 +53,7 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 * Equip every pillar with innovative, distinct arsenals across all `8` hands (and `Sharbh`'s `6` raised front lion legs): `Khatvanga`, `Urumi`, `Katar`, `Pata`, `Tomara`, `Bhindipala`, `Musala`, `Pinaka`, `Trishula`, `Parashu`, `Vajra`, `Ankusha`, `Pasha`, `Chakram`, `Khadga`, `Damaru`, and blazing `Kapala`.
 * Pass continuous limb-attachment QA: trace every arm from shoulder through elbow to wrist/hand (`8` arms) and every lion leg from chest or haunch through knee to paw (`8` legs on `Sharbh`), with zero detached forearms, crossing wrists, or floating weapons.
 
-> **Polish pass note:** All `88` generated and discarded JPEG drafts reside under `brand/drafts/`. A follow-up image polish pass (helmet-crown `Kirita-Mukuta`, gold `Kamarbandh`, metal wrist bracelets `Kankana`, bicep `Rudraksha`, neck cobra on `Shulni`, `Mundamala`-only `Prangri`, `Rudraksha`-only `Shulni`, dual-garland `Sharbh`, smooth slender feminine waists without six-pack abs, innovative distinct weapons, limb-attachment fixes including `Shulni`'s 4th left bow arm, and compositing `trinity-banner.jpg` directly from the three finalized heroes) runs once image-generation quota resets.
+> **Finalized artwork note:** All three individual heroes (`Sharbh v11`, living-human `Prangri`, and `Shulni`) and `trinity-banner.jpg` are finalized. Pillar-specific visual assets and drafts now live inside `./prangri/brand/` (`SharbhDev/prangri`) and `./shulni/brand/` (`SharbhDev/shulni`). Sharbh and shared Trinity drafts remain under `brand/drafts/`.
 
 ### Hard Prohibitions
 
@@ -89,28 +89,19 @@ Color tokens work in both dark-mode and light-mode shells. Contrast ratios meet 
 
 ## 3. Brand Asset Suite and Sizing Contract
 
-Store all `24` official brand assets in `brand/assets/`. Store generated and discarded iteration drafts in `brand/drafts/`. Do not link external image hosts for core brand marks.
+Store all `15` official Sharbh and shared Trinity assets in `brand/assets/`. Store Sharbh and Trinity iteration drafts in `brand/drafts/`. Store social media platform assets for X, YouTube, Instagram, Threads, and LinkedIn in `brand/social/` (see [brand/social/README.md](./social/README.md)). Pillar-specific assets and drafts reside in `prangri/brand/` (`SharbhDev/prangri`) and `shulni/brand/` (`SharbhDev/shulni`). Do not link external image hosts for core brand marks.
 
 | Asset File | Format and Ratio | Role | Sizing and Clear-Space Rule |
 | :--- | :--- | :--- | :--- |
 | `./assets/hero.jpg` | JPEG, `16:9` | `Sharbh` hero banner (marbled dual-color `8×8` lion-centaur). | Full container width (`100%`). Dark frame only. |
-| `./assets/trinity-banner.jpg` | JPEG, `16:9` | Cosmic wing-manifestation Trinity banner (`Prangri · Sharbh · Shulni`). | Full container width (`100%`). Dark frame only. |
+| `./assets/trinity-banner.jpg` | JPEG, `16:9` | Cosmic wing-manifestation Trinity banner (`Shulni · Sharbh · Prangri`). | Full container width (`100%`). Dark frame only. |
 | `./assets/social-banner.jpg` | JPEG, `16:9` | Minimalist triad icon social and OpenGraph banner. | Social card width (`1200×630` safe crop). |
+| `./assets/social-preview.png` | PNG, `1280×640` | GitHub repository social preview card. | Upload in repository social settings. |
 | `./assets/containment.jpg` | JPEG, `16:9` | Control-plane and security documentation banner. | Full container width (`100%`). Depicts Sharabheshwara and Narasimha. |
 | `./assets/emblem.jpg` | JPEG, `1:1` | Detailed `Sharbh` crest artwork and social cards. | Render at `96–160 px` with `20%` obsidian margin. |
 | `./assets/icon.jpg` | JPEG, `1:1` | Sculpted macOS/Linux app icon and README primary mark. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
 | `./assets/mark.svg` | SVG, `256×256` | Minimalist `Sharbh` geometric vector mark (Trishula, crescent, swept wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
 | `./assets/mono.svg` | SVG, `256×256` | Monochrome `currentColor` `Sharbh` tray, menu-bar, and CLI badge mark. | Transparent background with `20%` clear-space padding. |
-| `./assets/prangri-hero.jpg` | JPEG, `16:9` | `Prangri` (`pg`) hero banner (cosmic-blue `8`-arm Aghora). | Full container width (`100%`). Dark frame only. |
-| `./assets/prangri-emblem.jpg` | JPEG, `1:1` | `Prangri` wingless heraldic crest emblem. | Render at `96–160 px` with dark matte margin. |
-| `./assets/prangri-icon.jpg` | JPEG, `1:1` | Sculpted `Prangri` (`pg`) sapphire app icon. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
-| `./assets/prangri-mark.svg` | SVG, `256×256` | `Prangri` geometric vector mark (left lion-aegis spine, right gold blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
-| `./assets/prangri-mono.svg` | SVG, `256×256` | Monochrome `currentColor` `Prangri` tray mark. | Transparent background with `20%` clear-space padding. |
-| `./assets/shulni-hero.jpg` | JPEG, `16:9` | `Shulni` (`.sn`) hero banner (golden-ivory `8`-arm `Ugra-Shulini`). | Full container width (`100%`). Dark frame only. |
-| `./assets/shulni-emblem.jpg` | JPEG, `1:1` | `Shulni` wingless heraldic crest emblem. | Render at `96–160 px` with `20%` ash-violet margin. |
-| `./assets/shulni-icon.jpg` | JPEG, `1:1` | Sculpted `Shulni` (`.sn`) ash-violet app icon. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
-| `./assets/shulni-mark.svg` | SVG, `256×256` | `Shulni` geometric vector mark (left vermilion blades, right Trishula spine). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
-| `./assets/shulni-mono.svg` | SVG, `256×256` | Monochrome `currentColor` `Shulni` tray mark. | Transparent background with `20%` clear-space padding. |
 | `./assets/terminal-dark.svg` | SVG, `880×410` | `README.md` dark-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: dark`. |
 | `./assets/terminal-light.svg` | SVG, `880×410` | `README.md` light-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: light`. |
 | `./assets/budgets-dark.svg` | SVG, `880×356` | `README.md` dark-theme resource and prompt budget bar chart. | Use inside `<picture>` with `prefers-color-scheme: dark`. |

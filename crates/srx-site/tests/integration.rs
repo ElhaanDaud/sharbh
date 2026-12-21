@@ -413,8 +413,8 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     }
     assert!(web_home.contains("social-banner.jpg"));
     assert!(web_home.contains("trinity-banner.jpg"));
-    assert!(web_home.contains("prangri-hero.jpg"));
-    assert!(web_home.contains("shulni-hero.jpg"));
+    assert!(web_home.contains("emblem.jpg"));
+    assert!(web_home.contains("containment.jpg"));
     assert!(web_home.contains("hero.jpg"));
     for needle in [
         "id=\"fam-sharbh\" checked",
@@ -429,10 +429,10 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     for asset in [
         "trinity-banner.jpg",
         "social-banner.jpg",
-        "prangri-emblem.jpg",
-        "shulni-emblem.jpg",
-        "prangri-mark.svg",
-        "shulni-mark.svg",
+        "social-preview.png",
+        "hero.jpg",
+        "emblem.jpg",
+        "mark.svg",
     ] {
         assert!(web_brand.contains(asset), "brand page missing '{asset}'");
     }
@@ -469,8 +469,8 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     assert!(gh_home.contains("heatmap-svg"));
     assert!(gh_home.contains("social-banner.jpg"));
     assert!(gh_home.contains("trinity-banner.jpg"));
-    assert!(gh_home.contains("prangri-hero.jpg"));
-    assert!(gh_home.contains("shulni-hero.jpg"));
+    assert!(gh_home.contains("containment.jpg"));
+    assert!(gh_home.contains("emblem.jpg"));
     assert!(gh_home.contains("hero.jpg"));
     for needle in [
         "id=\"fam-sharbh\" checked",
