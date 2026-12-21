@@ -4,13 +4,15 @@ use crate::app::TuiApp;
 use srx_kit::{SlashDispatchEnvelope, SwarmSlashCommand};
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_LIST, CMD_SESSION_LIST, CMD_WORKTREE_LIST, LiveSessionInfo, LocalRpcClient,
-    PendingApprovalRecord, SocketPlane, WorktreeRecord, rpc_kind,
+    CMD_APPROVAL_LIST, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_LIST,
+    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD, LiveSessionInfo,
+    LocalRpcClient, PendingApprovalRecord, SocketPlane, WorktreeRecord, rpc_kind,
 };
 use srx_proto::{
     LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse,
     PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest,
-    PlanProposeResponse, WorkDispatchRequest, WorkDispatchResponse,
+    PlanProposeResponse, RunCreateReq, RunRecord, RunUpdateReq, WorkDispatchRequest,
+    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeDiffReq, WorktreeDiffResp,
 };
 use std::path::{Path, PathBuf};
 
@@ -61,6 +63,15 @@ impl DaemonBridge {
         }
         if !lines.is_empty() {
             app.sessions = lines;
+        }
+        if let Ok(bytes) = client.call_raw(CMD_RUN_LIST, Vec::new())
+            && let Ok(runs) = serde_json::from_slice::<Vec<RunRecord>>(&bytes)
+            && !runs.is_empty()
+        {
+            app.dag_lines = runs
+                .into_iter()
+                .map(|r| format!("[{}] {} ({})", r.status, r.name, r.id))
+                .collect();
         }
         if let Ok(bytes) = client.call_raw(CMD_APPROVAL_LIST, Vec::new())
             && let Ok(approvals) = serde_json::from_slice::<Vec<PendingApprovalRecord>>(&bytes)
@@ -144,6 +155,98 @@ impl DaemonBridge {
     #[cfg(not(unix))]
     pub fn start_loop(&self, _req: &LoopStartRequest) -> Result<LoopStartResponse, String> {
         Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_RUN_CREATE` (`0x0030`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn create_run(&self, req: &RunCreateReq) -> Result<RunRecord, String> {
+        self.call_json(CMD_RUN_CREATE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn create_run(&self, _req: &RunCreateReq) -> Result<RunRecord, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_RUN_UPDATE` (`0x003C`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn update_run(&self, req: &RunUpdateReq) -> Result<RunRecord, String> {
+        self.call_json(CMD_RUN_UPDATE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn update_run(&self, _req: &RunUpdateReq) -> Result<RunRecord, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_WORKTREE_UPDATE_CARD` (`0x0023`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn update_worktree_card(
+        &self,
+        req: &WorktreeCardUpdateReq,
+    ) -> Result<WorktreeRecord, String> {
+        self.call_json(CMD_WORKTREE_UPDATE_CARD, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn update_worktree_card(
+        &self,
+        _req: &WorktreeCardUpdateReq,
+    ) -> Result<WorktreeRecord, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_WORKTREE_DIFF` (`0x0025`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn worktree_diff(&self, req: &WorktreeDiffReq) -> Result<WorktreeDiffResp, String> {
+        self.call_json(CMD_WORKTREE_DIFF, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn worktree_diff(&self, _req: &WorktreeDiffReq) -> Result<WorktreeDiffResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Loads bounded unified diff hunks for `worktree_id` into `app.diff_review.hunks`.
+    pub fn sync_worktree_diff(
+        &self,
+        app: &mut TuiApp,
+        worktree_id: &str,
+        cached: bool,
+    ) -> Result<usize, String> {
+        let resp = self.worktree_diff(&WorktreeDiffReq {
+            id: worktree_id.to_owned(),
+            cached,
+        })?;
+        let mut hunks = Vec::new();
+        let mut current: Vec<&str> = Vec::new();
+        for line in resp.diff_utf8.lines() {
+            if line.starts_with("@@ ") {
+                if !current.is_empty() && hunks.len() < 512 {
+                    hunks.push(current.join("\n"));
+                }
+                current.clear();
+                current.push(line);
+            } else if !current.is_empty()
+                && (line.starts_with('+')
+                    || line.starts_with('-')
+                    || line.starts_with(' ')
+                    || line.starts_with('\\'))
+            {
+                current.push(line);
+            } else if line.starts_with("diff --git ") {
+                if !current.is_empty() && hunks.len() < 512 {
+                    hunks.push(current.join("\n"));
+                }
+                current.clear();
+            }
+        }
+        if !current.is_empty() && hunks.len() < 512 {
+            hunks.push(current.join("\n"));
+        }
+        let count = hunks.len();
+        app.diff_review.hunks = hunks;
+        Ok(count)
     }
 
     /// Executes a parsed swarm slash envelope against `srxd` and updates `app`.

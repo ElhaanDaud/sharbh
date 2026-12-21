@@ -981,3 +981,231 @@ fn tui_daemon_bridge_propose_taint_gate_apply_and_map_over_uds() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn daemon_bridge_syncs_runs_updates_cards_and_loads_worktree_diff() {
+    use srx_proto::{
+        CMD_APPROVAL_LIST, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_LIST,
+        CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD, FrameFlags,
+        KIND_CLIENT_HELLO, KIND_SERVER_HELLO, ProtoVersion, RpcEnvelope, RunCreateReq, RunRecord,
+        RunUpdateReq, SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeCardUpdateReq,
+        WorktreeDiffResp, WorktreeRecord, read_wire_frame, write_wire_frame,
+    };
+    use srx_tui::DaemonBridge;
+    use std::sync::{Arc, Mutex};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct MockState {
+        wt: WorktreeRecord,
+        runs: Vec<RunRecord>,
+    }
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+        % 1_000_000_000;
+    let dir = std::env::temp_dir().join(format!("srx-td-{nanos}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let sock_path = dir.join("client.sock");
+    let listener =
+        std::os::unix::net::UnixListener::bind(&sock_path).unwrap_or_else(|e| panic!("bind: {e}"));
+    let state = Arc::new(Mutex::new(MockState {
+        wt: WorktreeRecord {
+            id: "wt-1".to_owned(),
+            slug: "alpha".to_owned(),
+            branch: "task/alpha".to_owned(),
+            path: "/tmp/alpha".to_owned(),
+            base_ref: "HEAD".to_owned(),
+            card_state: WorktreeCardState::Todo,
+            created_ns: 1,
+            updated_ns: 1,
+        },
+        runs: Vec::new(),
+    }));
+
+    std::thread::spawn(move || {
+        for conn in listener.incoming().flatten() {
+            let state = Arc::clone(&state);
+            std::thread::spawn(move || {
+                let mut stream = conn;
+                let mut recv_seq = StreamSeqTracker::new();
+                let Ok((_h, hello_env)) = read_wire_frame(&mut stream, true, &mut recv_seq) else {
+                    return;
+                };
+                if hello_env.kind != KIND_CLIENT_HELLO {
+                    return;
+                }
+                let mut sh_bytes = Vec::with_capacity(36);
+                sh_bytes.extend_from_slice(&[1u8, 0u8]);
+                sh_bytes.extend_from_slice(&[7u8; 32]);
+                sh_bytes.extend_from_slice(&[0u8, 0u8]);
+                let sh_env = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: KIND_SERVER_HELLO,
+                    body_bytes: sh_bytes,
+                    ext_bytes: Vec::new(),
+                };
+                if write_wire_frame(
+                    &mut stream,
+                    SocketPlane::Client,
+                    FrameFlags::empty(),
+                    0,
+                    &sh_env,
+                    true,
+                )
+                .is_err()
+                {
+                    return;
+                }
+                if read_wire_frame(&mut stream, true, &mut recv_seq).is_err() {
+                    return;
+                }
+                let mut send_seq = 1u64;
+                while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
+                    let body = match env.kind {
+                        CMD_WORKTREE_LIST => {
+                            let guard = state
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            serde_json::to_vec(&vec![guard.wt.clone()]).unwrap_or_default()
+                        }
+                        CMD_WORKTREE_UPDATE_CARD => {
+                            let req: WorktreeCardUpdateReq =
+                                serde_json::from_slice(&env.body_bytes).unwrap_or(
+                                    WorktreeCardUpdateReq {
+                                        id: "wt-1".to_owned(),
+                                        card_state: WorktreeCardState::InReview,
+                                    },
+                                );
+                            let mut guard = state
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            guard.wt.card_state = req.card_state;
+                            serde_json::to_vec(&guard.wt).unwrap_or_default()
+                        }
+                        CMD_WORKTREE_DIFF => serde_json::to_vec(&WorktreeDiffResp {
+                            worktree_id: "wt-1".to_owned(),
+                            diff_utf8: "diff --git a/lib.rs b/lib.rs\n--- a/lib.rs\n+++ b/lib.rs\n@@ -1 +1 @@\n-old\n+new\n".to_owned(),
+                            truncated: false,
+                        })
+                        .unwrap_or_default(),
+                        CMD_RUN_CREATE => {
+                            let req: RunCreateReq = serde_json::from_slice(&env.body_bytes)
+                                .unwrap_or(RunCreateReq {
+                                    name: "wave".to_owned(),
+                                    worktree_id: None,
+                                    max_depth: Some(4),
+                                });
+                            let mut guard = state
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            let rec = RunRecord {
+                                id: "run-1".to_owned(),
+                                name: req.name,
+                                worktree_id: req.worktree_id,
+                                max_depth: req.max_depth.unwrap_or(4),
+                                status: "active".to_owned(),
+                                created_ns: 1,
+                            };
+                            guard.runs.push(rec.clone());
+                            serde_json::to_vec(&rec).unwrap_or_default()
+                        }
+                        CMD_RUN_UPDATE => {
+                            let req: RunUpdateReq = serde_json::from_slice(&env.body_bytes)
+                                .unwrap_or(RunUpdateReq {
+                                    run_id: "run-1".to_owned(),
+                                    status: "stopped".to_owned(),
+                                });
+                            let mut guard = state
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            if let Some(run) = guard.runs.iter_mut().find(|r| r.id == req.run_id) {
+                                run.status = req.status;
+                                serde_json::to_vec(run).unwrap_or_default()
+                            } else {
+                                b"{}".to_vec()
+                            }
+                        }
+                        CMD_RUN_LIST => {
+                            let guard = state
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            serde_json::to_vec(&guard.runs).unwrap_or_default()
+                        }
+                        CMD_SESSION_LIST | CMD_APPROVAL_LIST => b"[]".to_vec(),
+                        _ => b"{}".to_vec(),
+                    };
+                    let resp = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: env.kind,
+                        body_bytes: body,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::RESPONSE,
+                        send_seq,
+                        &resp,
+                        false,
+                    )
+                    .is_err()
+                    {
+                        break;
+                    }
+                    send_seq = send_seq.saturating_add(1);
+                }
+            });
+        }
+    });
+
+    let mut bridge = DaemonBridge::new(dir.clone());
+    let mut app = TuiApp::new();
+    let run = bridge
+        .create_run(&RunCreateReq {
+            name: "tui-wave".to_owned(),
+            worktree_id: Some("wt-1".to_owned()),
+            max_depth: Some(4),
+        })
+        .unwrap_or_else(|e| panic!("create_run: {e}"));
+    assert_eq!(run.status, "active");
+
+    let stopped = bridge
+        .update_run(&RunUpdateReq {
+            run_id: run.id.clone(),
+            status: "stopped".to_owned(),
+        })
+        .unwrap_or_else(|e| panic!("update_run: {e}"));
+    assert_eq!(stopped.status, "stopped");
+
+    let moved = bridge
+        .update_worktree_card(&WorktreeCardUpdateReq {
+            id: "wt-1".to_owned(),
+            card_state: WorktreeCardState::InReview,
+        })
+        .unwrap_or_else(|e| panic!("update_worktree_card: {e}"));
+    assert_eq!(moved.card_state, WorktreeCardState::InReview);
+
+    assert!(bridge.sync_into(&mut app));
+    assert!(
+        app.sessions
+            .iter()
+            .any(|line| line.contains("wt:alpha [in-review]"))
+    );
+    assert!(
+        app.dag_lines
+            .iter()
+            .any(|line| line.contains("[stopped] tui-wave (run-1)"))
+    );
+
+    let count = bridge
+        .sync_worktree_diff(&mut app, "wt-1", false)
+        .unwrap_or_else(|e| panic!("sync_worktree_diff: {e}"));
+    assert_eq!(count, 1);
+    assert!(app.diff_review.hunks[0].contains("+new"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
