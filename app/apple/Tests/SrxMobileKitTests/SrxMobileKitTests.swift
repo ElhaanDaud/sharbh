@@ -92,6 +92,116 @@ final class SrxMobileKitTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
         }
+
+        do {
+            _ = try await client.updateWorktreeCard(id: "w1", cardState: "completed")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            try await client.removeWorktree(id: "w1", force: true)
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            _ = try await client.createRun(name: "blocked")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            _ = try await client.updateRun(runId: "r1", status: "stopped")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            _ = try await client.spawnSession()
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            try await client.writeSession(sessionId: "s1", dataUtf8: "ls\n")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            try await client.killSession(sessionId: "s1")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            _ = try await client.resolveGate(gateId: "g1", decision: "approve")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            _ = try await client.createPair(surface: "tv")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        do {
+            try await client.revokePair(deviceId: "p1")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+    }
+
+    func testNextWorktreeCardStateAndModelDecoding() throws {
+        XCTAssertEqual(SharbhStore.nextWorktreeCardState("todo"), "in-progress")
+        XCTAssertEqual(SharbhStore.nextWorktreeCardState("in-progress"), "in-review")
+        XCTAssertEqual(SharbhStore.nextWorktreeCardState("in-review"), "completed")
+        XCTAssertEqual(SharbhStore.nextWorktreeCardState("completed"), "todo")
+
+        let decoder = JSONDecoder()
+        let wt = try decoder.decode(
+            WorktreeRecord.self,
+            from: Data(#"{"id":"w1","slug":"feat","branch":"srx/feat","path":"/tmp/w1","base_ref":"main","card_state":"in-progress"}"#.utf8)
+        )
+        XCTAssertEqual(wt.cardState, "in-progress")
+
+        let run = try decoder.decode(
+            RunRecord.self,
+            from: Data(#"{"id":"r1","name":"demo","max_depth":3,"status":"active"}"#.utf8)
+        )
+        XCTAssertEqual(run.maxDepth, 3)
+
+        let ses = try decoder.decode(
+            LiveSessionInfo.self,
+            from: Data(#"{"session_id":"s1","program":"/bin/sh","cwd":"/tmp","pid":99,"cols":120,"rows":36,"alive":true,"exit_code":null}"#.utf8)
+        )
+        XCTAssertEqual(ses.sessionId, "s1")
+        XCTAssertTrue(ses.alive)
+
+        let gate = try decoder.decode(
+            GateRecord.self,
+            from: Data(#"{"id":"g1","run_id":"r1","question":"Ship?","options":["approve","reject"],"status":"open","decision":null}"#.utf8)
+        )
+        XCTAssertEqual(gate.options, ["approve", "reject"])
+
+        let pair = try decoder.decode(
+            PairedDeviceRecord.self,
+            from: Data(#"{"id":"p1","surface":"tv","ticket_code":"tok","revoked":false}"#.utf8)
+        )
+        XCTAssertEqual(pair.surface, "tv")
+        XCTAssertFalse(pair.revoked)
     }
 
     func testMcpStatusAndProbeDecoding() throws {

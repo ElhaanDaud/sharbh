@@ -7,6 +7,7 @@ struct BoardScreen: View {
     let onInspectDiff: (String) -> Void
 
     @State private var newSlug = ""
+    @State private var newRunName = ""
     @State private var mcpStatus: McpStatusResp?
     @State private var mcpGrants: [McpGrantDto] = []
     @State private var lastMcpCall: McpCallResp?
@@ -31,6 +32,23 @@ struct BoardScreen: View {
                                 Spacer()
                                 Button("Diff") { onInspectDiff(wt.id) }
                                     .buttonStyle(.bordered)
+                                if !store.client.tvKiosk {
+                                    Button("Next State") {
+                                        let next = SharbhStore.nextWorktreeCardState(wt.cardState)
+                                        Task {
+                                            _ = try? await store.client.updateWorktreeCard(id: wt.id, cardState: next)
+                                            await store.refresh()
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                    Button("Remove", role: .destructive) {
+                                        Task {
+                                            try? await store.client.removeWorktree(id: wt.id, force: true)
+                                            await store.refresh()
+                                        }
+                                    }
+                                    .buttonStyle(.bordered)
+                                }
                             }
                         }
                     }
@@ -52,11 +70,45 @@ struct BoardScreen: View {
                 }
                 Section("Runs (\(store.runs.count))") {
                     ForEach(store.runs) { run in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(run.name).font(.headline)
-                            Text("Status: \(run.status) · max depth \(run.maxDepth)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(run.name).font(.headline)
+                                Text("Status: \(run.status) · max depth \(run.maxDepth)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !store.client.tvKiosk && run.status == "active" {
+                                Button("Stop") {
+                                    Task {
+                                        _ = try? await store.client.updateRun(runId: run.id, status: "stopped")
+                                        await store.refresh()
+                                    }
+                                }
+                                .buttonStyle(.bordered)
+                                Button("Complete") {
+                                    Task {
+                                        _ = try? await store.client.updateRun(runId: run.id, status: "completed")
+                                        await store.refresh()
+                                    }
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
+                        }
+                    }
+                    if !store.client.tvKiosk {
+                        HStack {
+                            TextField("New run name", text: $newRunName)
+                            Button("Create") {
+                                let name = newRunName.trimmingCharacters(in: .whitespaces)
+                                guard !name.isEmpty else { return }
+                                Task {
+                                    _ = try? await store.client.createRun(name: name)
+                                    newRunName = ""
+                                    await store.refresh()
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
                         }
                     }
                 }
@@ -262,6 +314,23 @@ struct TerminalScreen: View {
                             }
                         }
                         .buttonStyle(.borderedProminent)
+                        Button("Kill", role: .destructive) {
+                            guard let id = selectedId else { return }
+                            Task {
+                                try? await store.client.killSession(sessionId: id)
+                                activeSocket?.close()
+                                activeSocket = nil
+                                selectedId = nil
+                                outputBuffer = ""
+                                await store.refresh()
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(selectedId == nil)
+                        Button("Clear") {
+                            outputBuffer = ""
+                        }
+                        .buttonStyle(.bordered)
                     }
                 }
                 .padding(.horizontal)
@@ -308,6 +377,9 @@ struct TerminalScreen: View {
                 Task {
                     for try await chunk in socket.outputStream() {
                         outputBuffer.append(chunk)
+                        if outputBuffer.count > 32_768 {
+                            outputBuffer = String(outputBuffer.suffix(32_768))
+                        }
                     }
                 }
             }
@@ -603,6 +675,8 @@ struct ApprovalsScreen: View {
     @ObservedObject var store: SharbhStore
     let palette: SrxThemeColors
 
+    @State private var gateError: String?
+
     var body: some View {
         NavigationStack {
             List {
@@ -634,12 +708,36 @@ struct ApprovalsScreen: View {
                     }
                 }
                 Section("Gates (\(store.gates.count))") {
+                    if let gateError {
+                        Text(gateError)
+                            .font(.caption)
+                            .foregroundStyle(Color(srxHex: palette.errorHex))
+                    }
                     ForEach(store.gates) { gate in
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 6) {
                             Text(gate.question).font(.headline)
-                            Text("Status: \(gate.status)")
+                            Text("Status: \(gate.status)\(gate.decision.map { " · \($0)" } ?? "")")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
+                            if !store.client.tvKiosk && gate.status == "open" {
+                                let opts = gate.options.isEmpty ? ["approve", "reject"] : Array(gate.options.prefix(3))
+                                HStack {
+                                    ForEach(opts, id: \.self) { opt in
+                                        Button(opt) {
+                                            Task {
+                                                do {
+                                                    _ = try await store.client.resolveGate(gateId: gate.id, decision: opt)
+                                                    gateError = nil
+                                                    await store.refresh()
+                                                } catch {
+                                                    gateError = error.localizedDescription
+                                                }
+                                            }
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -655,6 +753,8 @@ struct PairScreen: View {
 
     @State private var gatewayUrl = ""
     @State private var token = ""
+    @State private var freshTicket: String?
+    @State private var pairError: String?
 
     var body: some View {
         NavigationStack {
@@ -682,6 +782,34 @@ struct PairScreen: View {
                 }
 
                 Section("Paired Devices (\(store.pairs.count))") {
+                    if !store.client.tvKiosk {
+                        Button("Pair TV (Read-Only)") {
+                            Task {
+                                do {
+                                    let pair = try await store.client.createPair(surface: "tv", ttlSecs: 120)
+                                    freshTicket = pair.ticketCode
+                                    pairError = nil
+                                    await store.refresh()
+                                } catch {
+                                    pairError = error.localizedDescription
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    if let freshTicket {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("One-Time TV Ticket (not saved)")
+                                .font(.caption.bold())
+                            Text(freshTicket)
+                                .font(.system(.caption, design: .monospaced))
+                        }
+                    }
+                    if let pairError {
+                        Text(pairError)
+                            .font(.caption)
+                            .foregroundStyle(Color(srxHex: palette.errorHex))
+                    }
                     ForEach(store.pairs) { pair in
                         HStack {
                             VStack(alignment: .leading) {

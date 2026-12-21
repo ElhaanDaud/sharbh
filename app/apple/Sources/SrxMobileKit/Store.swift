@@ -60,6 +60,19 @@ public final class SharbhStore: ObservableObject {
         startSse()
     }
 
+    public static func nextWorktreeCardState(_ current: String) -> String {
+        switch current {
+        case "todo":
+            return "in-progress"
+        case "in-progress":
+            return "in-review"
+        case "in-review":
+            return "completed"
+        default:
+            return "todo"
+        }
+    }
+
     public func refresh() async {
         do {
             let health = try await client.health()
@@ -79,11 +92,14 @@ public final class SharbhStore: ObservableObject {
             sessions = sessionsRes
             approvals = approvalsRes
             pairs = pairsRes
-            if let firstRun = runsRes.first {
-                gates = try await client.listGates(runId: firstRun.id)
-            } else {
-                gates = []
+            var allGates: [GateRecord] = []
+            for run in runsRes {
+                if allGates.count >= 128 { break }
+                if let runGates = try? await client.listGates(runId: run.id) {
+                    allGates.append(contentsOf: runGates)
+                }
             }
+            gates = Array(allGates.prefix(128))
             if let planResp = try? await client.listPlanItems() {
                 planItems = planResp.items
             }
