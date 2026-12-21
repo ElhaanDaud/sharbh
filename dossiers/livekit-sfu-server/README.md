@@ -68,6 +68,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v1.14.1`, pushed `2026-12-20`):** Upstream maintains `22,767` GitHub stars under the permissive `Apache-2.0` license.
+* **`v1.14` security hardening:** Deprecated legacy `publish=<suffix>` `/rtc` bypasses, enforced `canUpdateOwnMetadata` for data blobs, and tightened single-room agent token scoping.
+* **Agent dispatch and stream caps:** Added `thread_session_channel` job tracking and hard worker limits (`agents.endpoints.max_streams`, default `256`, max `1024`).
+* **Data-track dynacast:** Extended dynamic subscription pausing and stats optimization from audio/video tracks to WebRTC data tracks.
+* **Media resilience improvements:** Improved header-extension zeroing before `FlexFEC` recovery and delayed spatial layer switches past RTP markers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `LIVEKIT_CONFIG` | Env var | Supplies inline YAML configuration for rooms, codecs, and limits. | Configured externally; Sharbh enables via default-off `collab-livekit`. |
+| `LIVEKIT_KEYS` | Env var | Defines `key: secret` pairs for signing short-lived room JWTs. | Mints short-TTL tokens mapped to `Srx::Peer` `Cedar` principals. |
+| UDP `50000-60000` / TCP `7881` | Networking | Media port range, RTC TCP fallback, and optional `TURN`/`TLS`. | Avoided for solo and 1:1 sessions via `iroh` and `webrtc-rs`. |
+| `agents.endpoints.max_streams` | Dispatch | Caps concurrent agent worker streams (default `256`, max `1024`). | Prevents unbounded media worker fan-out on external SFUs. |
+| `lk` CLI / Helm charts | Ops tooling | Creates JWTs, dispatches agents, and scales clusters with `Redis`. | Out-of-process team infra only; zero Go binary in `srxd`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Deploy team SFU:** Operations starts `livekit-server` with `LIVEKIT_CONFIG`, `LIVEKIT_KEYS`, `Redis` (if clustered), and open UDP/`TURN` ports.
+2. **Mint scoped JWT:** The host issues a short-lived room token carrying explicit publish/subscribe grants mapped to `Srx::Peer`.
+3. **Join multi-party room:** Desktop, web, and mobile peers connect through official WebRTC SDKs when multi-party audio/video or high-FPS screen share is enabled.
+4. **Keep default path lean:** Solo edits, diffs, transcripts, and 1:1 pairing stay offline or on `iroh` P2P + `Loro` CRDTs with `collab-livekit` disabled by default.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `22,767` GitHub stars, release `v1.14.1`, pushed `2026-12-20`, license `Apache-2.0`.
@@ -83,6 +114,61 @@ flowchart LR
 * **Token scoping risk:** Misconfigured long-lived JWTs or missing `v1.14` permission grants expose room metadata or unauthorized publishing paths.
 * **No E2EE-by-default for transcoding/egress:** Server-side recording or egress services inspect decrypted media unless end-to-end encryption keys are explicitly configured on clients.
 * **Unnecessary for text/CRDT:** Code diffs, cursors, and agent transcripts sync more cleanly over `iroh` + `Loro` CRDTs with zero central media server.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Battle-tested `Apache-2.0` WebRTC SFU (`22,767` stars at `v1.14.1`), simulcast/`FlexFEC`, hardened `v1.14` token checks, and broad cross-language SDKs.
+* **Weaknesses:** Heavy external Go daemon, open UDP/`TURN` firewall ops, `Redis` clustering requirement, and non-E2EE server-side egress unless configured manually.
+* **Opportunities:** Gives Sharbh a self-hostable multi-party media plane behind default-off `collab-livekit` without mandating SaaS media lock-in.
+* **Threats:** Long-lived or over-scoped JWTs expose room metadata, and corporate firewalls force costly `TURN`/TLS relay bandwidth.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Weak or leaked `LIVEKIT_KEYS` secrets let attackers mint room JWTs. | Mint short-TTL tokens mapped to `Srx::Peer` keys inside OS keyrings. |
+| Tampering | Legacy `/rtc` bypasses or broad grants alter room data blobs. | Require `v1.14+` hardened checks and `canUpdateOwnMetadata` enforcement. |
+| Repudiation | Multi-node SFU logs sit outside local workspace audit trails. | Record room session grants and participant IDs in `srx-audit.db`. |
+| Information Disclosure | Recording/egress sees decrypted media without client-side E2EE keys. | Keep code diffs/CRDTs on E2EE `iroh` P2P; opt into media E2EE for rooms. |
+| Denial of Service | Unbounded streams or UDP floods degrade multi-party room quality. | Apply `agents.endpoints.max_streams` caps (`256` default, `1024` max). |
+| Elevation of Privilege | Compromised media room session must not reach local tool execution. | Isolate media JWTs strictly from filesystem, PTY, and `Cedar` tool authority. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | LiveKit SFU (`v1.14.1`) | Managed Media SaaS | Sharbh (`iroh` + Optional `LiveKit`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` | Proprietary SaaS | Core `MIT` (`collab-livekit` opt-in) |
+| Server stack | Go SFU + `Redis` + `TURN` | Closed cloud SFU | Zero server for 1:1 / CRDT sync |
+| Idle footprint | Dedicated Go + `Redis` infra | Cloud-only | `<50 MB` idle `srxd` when disabled |
+| Air-gap / LAN mode | Requires local SFU + UDP ports | No offline mode | Direct LAN `iroh` P2P + offline CRDTs |
+| Multi-party media scale | Strong simulcast + `FlexFEC` | Strong managed scale | Delegates group A/V to `LiveKit` |
+| Operating cost / TCO | Self-host VM/TURN/`Redis` cost | Per-minute media pricing | Zero media cost for solo / 1:1 work |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Distributed team lead:** Needs reliable multi-party voice, video, and high-FPS screen share on self-hosted infrastructure without SaaS lock-in.
+* **Solo / 1:1 developer:** Needs cursor sync, diff review, and pairing without running Go SFU daemons or opening UDP port ranges.
+* **Security architect:** Needs short-lived room tokens completely isolated from ADE shell, Git, and filesystem execution rights.
+* **Switching friction and migration:** Enabling `collab-livekit` connects cleanly to existing LiveKit clusters without changing core CRDT or `iroh` workflows.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Corporate UDP block | Firewall drops `50000-60000` UDP media ports | Multi-party call fails to connect | High | Fall back to RTC TCP `7881` / `TURN`/`TLS` on external SFU. |
+| Over-privileged room token | Long-lived JWT omits publish/metadata limits | Unauthorized room publishing or spoofing | High | Mint short-TTL `v1.14` scoped JWTs tied to `Srx::Peer`. |
+| Unintended media decryption | Egress/recording runs without client E2EE | Sensitive screen-share exposure | High | Keep code/diffs on E2EE `iroh`; isolate media from secret panes. |
+| Unneeded daemon overhead | SFU deployed for solo or 1:1 coding tasks | Wasted RAM and firewall ops | Low | Default `collab-livekit` off; use `iroh` + `webrtc-rs` directly. |
 
 ---
 
@@ -117,4 +203,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 16A)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Post-Quantum Cryptography ADR](../../adr/0010-pqc.md)
+* [Collaboration Specification](../../specs/collab.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

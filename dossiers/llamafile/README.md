@@ -67,6 +67,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`0.10.7`, pushed `2026-12-17`):** Upstream maintains `26,939` GitHub stars under `Apache-2.0` wrapper (`MIT` deltas; API reports `NOASSERTION`).
+* **Aligned `v0.10.x` engine tracking:** Restructured builds to follow upstream `llama.cpp` closely so new model architectures and quantizations land faster.
+* **Single-file `APE` portability:** Uses `Cosmopolitan Libc` and `zipalign`-aligned embedded assets to run one executable across Linux, macOS, Windows, and BSDs.
+* **Sibling `whisperfile` packager:** Extended the identical `APE` bundling format to `whisper.cpp` for offline speech-to-text distribution.
+* **Embedded serving UX:** Bundles local OpenAI-compatible `/v1/chat/completions` serving and a built-in browser chat UI (`localhost:8080`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `--server` / `--cli` / `--prompt` | CLI flags | Selects HTTP server, interactive terminal chat, or one-shot prompt mode. | Optional packaging/export target only; never default `srx-llm` engine. |
+| `-m <model.gguf>` | Model loading | Loads external `GGUF` weights (mandatory above Windows 4 GB PE cap). | Sharbh loads standalone `GGUF` files directly in shared `srx-llm`. |
+| `$TMPDIR/.llamafile` / `$HOME/.llamafile` | macOS cache | Caches locally compiled `Metal` DSO built via Xcode Command Line Tools. | Avoided in `srx-llm` via shared prebuilt native inference workers. |
+| `sh -c './model.llamafile'` | Shell quirk | Works around older `zsh` execution quirks on unsigned `APE` files. | Eliminated when running standard native `srx-llm` binaries. |
+| Weight license manifest | Distribution | Separates wrapper (`Apache-2.0`/`MIT`) from bundled model terms. | Export manifests record base-model license, lineage, and `SHA-256`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Export fine-tuned `GGUF`:** After `Unsloth`, `Axolotl`, or `TRL` training, the engineer produces a quantized `GGUF` checkpoint file.
+2. **Package portable bundle:** Optionally pack weights into a `llamafile` (`APE`) archive for air-gapped demos or archival sharing across desktop OSes.
+3. **Launch local endpoint:** Recipients execute the single binary (`--server`) to serve OpenAI-compatible HTTP endpoints and browser chat on `localhost:8080`.
+4. **Keep runtime lean in Sharbh:** For daily ADE coding, `srx-llm` loads standalone `GGUF` files into one lease-managed runtime with zero duplicate engines or Xcode DSO compilation.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `26,939` GitHub stars, release `0.10.7`, pushed `2026-12-17`, GitHub API SPDX `NOASSERTION` (`Apache-2.0` wrapper / `MIT` deltas).
@@ -85,6 +116,61 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Iconic single-file cross-OS `APE` portability (`26,939` stars at `0.10.7`), aligned `v0.10.x` `llama.cpp` tracking, zero Python setup, and clean `whisperfile` reuse.
+* **Weaknesses:** Requires Xcode Command Line Tools for first-run macOS Metal DSO compilation, Windows 4 GB PE limit, duplicate engine binaries per model, and unsigned Gatekeeper prompts.
+* **Opportunities:** Gives Sharbh an optional archival/demo export format for sharing fine-tuned `GGUF` weights cleanly across air-gapped teams.
+* **Threats:** Unpatched `llama.cpp` CVEs linger inside old bundled Llamafiles, and conflated wrapper-versus-weight licenses confuse compliance audits.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Unsigned `APE` executables bypass normal OS publisher checks if Gatekeeper is waived. | Record `SHA-256` digests and verify model provenance inside `srx-llm`. |
+| Tampering | Mixed `zipalign` weights lack integrated signature verification in legacy bundles. | Pin external `GGUF` checkpoints by hash in Sharbh's local model store. |
+| Repudiation | Standalone files omit centralized records of model lineage and training runs. | Emit dual license and lineage manifests alongside optional exports. |
+| Information Disclosure | Default `localhost:8080` HTTP listener accepts unauthenticated local requests. | Use peer-authenticated `UDS` IPC inside `srxd` instead of open HTTP ports. |
+| Denial of Service | Standalone servers allocate VRAM blindly outside host memory arbitration. | Load daily weights through `srx-kernel` Resource Lease Broker. |
+| Elevation of Privilege | Unsandboxed downloaded `APE` binaries execute arbitrary code as host user. | Confine optional external inference processes inside `srx-sandbox`. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Llamafile (`0.10.7`) | Shared `llama-server` / `mistral.rs` | Sharbh (`srx-llm` + Export `Interop`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` / `MIT` (`NOASSERTION` API) | `MIT` / `Apache-2.0` | Core `MIT` + explicit weight manifests |
+| Upgrade model | Rebuild every bundled file | Upgrade one shared engine | One shared `srx-llm` engine |
+| Disk footprint | Duplicates engine per model | Shared binary + `GGUF` files | Shared binary + `GGUF` files |
+| macOS Metal setup | First-run Xcode DSO compile | Native prebuilt Metal | Native prebuilt worker |
+| Air-gap / offline mode | Excellent single-file handoff | Excellent with local `GGUF` | Offline daily + optional `APE` export |
+| Operating cost / TCO | High update churn across files | Low maintenance overhead | Low ops + unified VRAM lease broker |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **ML demo / eval engineer:** Needs one portable offline file to hand off a fine-tuned model across Linux, macOS, and Windows machines.
+* **Daily local-coding developer:** Needs fast GPU startup without compiling Metal DSOs or redownloading duplicate inference engines.
+* **Compliance officer:** Needs wrapper code licenses (`Apache-2.0`/`MIT`) separated clearly from embedded model-weight restrictions.
+* **Switching friction and migration:** External `-m model.gguf` checkpoints load straight into `srx-llm` with zero weight conversion cost.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Clean macOS startup failure | Xcode Command Line Tools missing on machine | Metal DSO compile fails at first run | High | Use prebuilt native workers inside `srx-llm` for daily inference. |
+| Windows bundle truncation | Bundled `GGUF` exceeds 4 GB PE format cap | Executable fails to package or run | Medium | Keep `GGUF` files external and load with `-m` or `srx-llm`. |
+| Stale embedded engine CVE | Old Llamafile retains vulnerable `llama.cpp` | Security exposure across archived files | High | Run daily workloads on one centrally updated `srx-llm` runtime. |
+| Weight license mismatch | Single file hides non-permissive model terms | Compliance block on redistribution | High | Record software and weight licenses separately in export manifests. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -98,7 +184,7 @@ flowchart LR
 * **Dual license provenance:** Export manifests record base-model weight license, training lineage, and `SHA-256` checksums separately from the software wrapper.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* No Xcode Command Line Tools requirement on first launch just to enable Apple Silicon Metal acceleration.
+* No Xcode Command Line Tools requirement on first launch to enable Apple Silicon Metal acceleration.
 * No inference engine binary duplicated inside every downloaded model file.
 * No conflated software vs model-weight licensing metadata.
 
@@ -116,4 +202,7 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 15)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Inference ADR](../../adr/0011-inference.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

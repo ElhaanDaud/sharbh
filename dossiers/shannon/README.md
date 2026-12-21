@@ -71,6 +71,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v3.7.0`, pushed `2026-12-18`):** Upstream maintains `54,929` GitHub stars under strong copyleft `AGPL-3.0` (commercial Pro/Enterprise tiers proprietary).
+* **Proof-gated reporting (`v3.7.0`):** Enforces the "no exploit, no report" rule so final reports include only validated PoC exploits.
+* **White-box plus active pipeline:** Mounts target repositories read-only inside Docker while Playwright and HTTP workers test live staging apps.
+* **Multi-agent swarm separation:** Splits recon, code path tracing, exploitation, and deduplication across specialized Pi-based agents (`shannon-run`).
+* **Structured deliverables:** Compiles `PDF`, `Markdown`, `JSON`, and `SARIF 2.1.0` reports (`shannon-report`) with GitHub Actions and GitLab CI/CD components.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `npx @keygraph/shannon@latest` | CLI runner | Launches Docker worker containers for interactive or CI scans. | Runs strictly as an isolated user-installed subprocess inside `srx-sandbox`. |
+| `--read-only` repo mount | Container | Prevents exploitation workers from altering local source files. | Preserves read-only mount inside Tier 1/2 `srx-sandbox` isolation. |
+| `config.yaml` / profile flags | Auth & scope | Declares staging URL allowlists, login flows, and `MFA`/`TOTP` secrets. | Scoped to explicit loopback staging egress allowlists only. |
+| `shannon-run` / `shannon-report` | Workspace | Checkpoints resumable scan state and emits final deliverables. | Sharbh ingests only the emitted `SARIF 2.1.0` report artifact. |
+| `BYOK` provider env | LLM routing | Targets `Anthropic`, `OpenAI`, `xAI`, `AWS Bedrock`, or local servers. | Credential-injecting host egress proxy guards provider keys. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Configure staging scope:** The operator writes rules-of-engagement allowlists, auth sequences, and optional `TOTP` profiles for an isolated staging app.
+2. **Execute active scan:** The developer runs `@keygraph/shannon` in Docker with a read-only source mount so recon and exploit agents verify candidate flaws.
+3. **Deduplicate and export:** Shannon reconciles parallel findings tagged with `CWE`/`OWASP` metadata and emits `PDF`, `Markdown`, `JSON`, and `SARIF 2.1.0`.
+4. **Consume safely in Sharbh:** Sharbh keeps zero `AGPL-3.0` code inside core, ingests only `SARIF 2.1.0`, and runs routine static checks natively in `srx-verify`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `54,929` GitHub stars, release `v3.7.0`, pushed `2026-12-18`, license `AGPL-3.0`.
@@ -86,6 +117,61 @@ flowchart LR
 * **Heavy runtime stack:** Requires Node.js, Docker, Playwright/Chromium, and external LLM API keys.
 * **False-negative blind spot:** The "no exploit, no report" rule eliminates false positives, but complex logic flaws or exploits blocked by timing/rate limits can be silently dropped.
 * **Commercial split:** Advanced team dashboards and enterprise workflows live behind proprietary Keygraph Pro/Enterprise tiers.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Massive adoption (`54,929` stars at `v3.7.0`), proof-by-exploitation noise suppression, authenticated Playwright `TOTP` testing, and `SARIF 2.1.0` output.
+* **Weaknesses:** Strong copyleft `AGPL-3.0` blocks core linkage, heavy Node/Docker/Playwright stack, destructive exploit risks on live systems, and logic-flaw blind spots.
+* **Opportunities:** Gives security teams an optional staging pentest target whose `SARIF 2.1.0` findings load cleanly into Sharbh triage panes.
+* **Threats:** Misconfigured target allowlists can damage production databases, and `AGPL-3.0` prompt or code copying contaminates `MIT` releases.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Stolen `MFA`/`TOTP` session profiles mimic authorized staging users. | Inject test secrets ephemerally inside isolated `srx-sandbox` runs. |
+| Tampering | Active payloads mutate database state or logs on reachable targets. | Restrict outbound egress strictly to allowlisted loopback staging hosts. |
+| Repudiation | External container logs can detach from commit or task provenance. | Store ingested `SARIF 2.1.0` hashes and run metadata in `srx-audit.db`. |
+| Information Disclosure | `BYOK` LLM calls transmit source routes and snippets to cloud APIs. | Enforce egress allowlists and explicit offline modes for sensitive repos. |
+| Denial of Service | Unthrottled exploit swarms exhaust target CPU, tokens, or Docker RAM. | Run under `srx-kernel` resource limits and bounded CI schedules. |
+| Elevation of Privilege | Compromised Playwright/Docker worker escapes into host directories. | Execute inside Tier 1/2 `srx-sandbox` with read-only repo mounts. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Shannon (`v3.7.0`) | Static SAST Scanners | Sharbh Native (`srx-verify` + `Interop`) |
+| --- | --- | --- | --- |
+| License | `AGPL-3.0` (Pro proprietary) | Mixed OSS / commercial | Core `MIT` (`Interop` subprocess only) |
+| Runtime stack | Node.js + Docker + Playwright | Fast AST / binary CLI | Pure-Rust `srx-verify` + optional `SARIF` |
+| False-positive rate | Low on exploitable web bugs | Higher noise without PoCs | Tier-0 AST checks + PoC-gated oracle |
+| Footprint / RAM | Heavy Docker + Chromium RAM | Low local footprint | `<50 MB` idle `srxd`; zero bundled Docker |
+| Air-gap / offline mode | Possible with local OpenAI endpoint | Fully offline | Fully offline native static verification |
+| Operating cost / TCO | High token + container CI cost | Low routine scan cost | Low daily cost; optional staging runs |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **AppSec engineer:** Needs proof-verified web exploit reports in `SARIF 2.1.0` without drowning in unverified static SAST alerts.
+* **CI/CD platform team:** Needs ephemeral staging pentests integrated safely into GitHub Actions or GitLab CI/CD without touching production.
+* **Open-source maintainer:** Needs routine security checks inside an `MIT` workspace without triggering `AGPL-3.0` compliance obligations.
+* **Switching friction and migration:** Consuming `SARIF 2.1.0` artifacts lets teams adopt Sharbh triage with zero migration away from existing Shannon CI jobs.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Production data corruption | Target allowlist points at live service | Outage or corrupted production records | Critical | Allowlist loopback staging endpoints only inside `srx-sandbox`. |
+| `AGPL-3.0` contamination | Copying upstream code, prompts, or images | License violation for `MIT` releases | Critical | Enforce strict subprocess-only `Interop`; ingest `SARIF 2.1.0` output only. |
+| Missed logic vulnerability | Exploit blocked by rate limit or timing | False negative skips real security flaw | High | Pair optional staging scans with native `srx-verify` AST and oracle checks. |
+| Runaway scan token spend | Multi-agent exploitation retries loop | Large unexpected LLM API invoice | Medium | Bound CI execution windows and provider budgets externally. |
 
 ---
 
@@ -120,4 +206,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 6, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [MicroVM ADR](../../adr/0008-microvm.md)
+* [Verify Specification](../../specs/verify.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

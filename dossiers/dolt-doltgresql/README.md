@@ -67,6 +67,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v2.8.6`, pushed `2026-12-19`):** Upstream maintains `25,166` GitHub stars across `Apache-2.0` Go storage engines (`dolt`, `doltgresql`, `dolt-mcp`).
+* **`prolly tree` structural sharing:** Stores relational rows and schemas in Merkle-like B-trees so local commits, diffs, and merges reuse unchanged pages.
+* **PostgreSQL-wire sibling (`DoltgreSQL 1.0`, August 2026):** Wrapped identical Git-style branching semantics in a clean-room Go PostgreSQL wire server.
+* **Official `dolt-mcp` server:** Added `MCP` agent tools (plus `--doltgres` toggle) for safe schema branching, row diffing, and migration rollbacks.
+* **Native C extension limit:** Because `DoltgreSQL` is a clean-room Go rewrite, it cannot load native PostgreSQL C `.so` extensions (`PostGIS`, `pgcrypto`, `pgvector`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `dolt sql-server` | Server CLI | Serves MySQL or PostgreSQL wire endpoints over localhost/UDS. | Spawned lazily out-of-process behind `DbBranchProvider` trait. |
+| `dolt-mcp --doltgres` | MCP server | Exposes branch, diff, commit, and merge tools to agents. | Mediated through `AgentPolicyGate` and `Cedar` branch policies. |
+| `/<branch>` / `~2` DSN | Connection | Pins SQL clients to isolated branches or commit ancestry heads. | Maps one database branch to each concurrent Sharbh worktree. |
+| `DOLT_ADD` / `DOLT_MERGE` | SQL procs | Runs version-control operations inside standard SQL transactions. | Base branch (`main`) writes blocked by `Cedar` rules. |
+| `dolt_log` / `dolt_conflicts` | System tables | Exposes commit history and row merge conflicts to SQL queries. | Read-only inspection surfaced in verification and review panes. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Initialize versioned DB:** The developer runs `dolt init` (or `doltgres`) and pushes/pulls remotes across local paths, S3, or DoltHub.
+2. **Branch per worktree:** Each parallel agent opens a branch-qualified DSN (`/<feature-branch>`) to test destructive schema migrations offline.
+3. **Diff and resolve via MCP:** `dolt-mcp` runs row/schema diffs, checks `dolt_conflicts`, and resets failed migrations cleanly without cloud VMs.
+4. **Bound safely in Sharbh:** Sharbh wraps `Dolt` behind `DbBranchProvider` with automatic lease GC, `Cedar` protection on `main`, and routing to real Postgres when C `.so` extensions are required.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `25,166` GitHub stars, release `v2.8.6`, pushed `2026-12-19`, license `Apache-2.0` (`dolthub/dolt`).
@@ -82,6 +113,61 @@ flowchart LR
 * **Idle daemon RAM overhead:** Keeping background Go DB servers resident across dozens of worktrees wastes RAM without lease-based GC.
 * **Branch merge conflicts:** Concurrent schema/data migrations still produce row/schema conflicts requiring explicit resolution policies before merge.
 * **Mutation safety boundary:** Unscoped `dolt-mcp` access lets agents mutate protected base branches (`main`) unless blocked by `Cedar` policies.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Only `Apache-2.0` relational database family offering offline Git-style schema-and-data branching (`25,166` stars at `v2.8.6`) plus official `dolt-mcp`.
+* **Weaknesses:** Out-of-process Go runtime overhead, idle server RAM cost without GC, and inability to load native PostgreSQL C `.so` extensions in `DoltgreSQL`.
+* **Opportunities:** Gives Sharbh zero-cloud DB-per-worktree branching behind `DbBranchProvider` for repos that match Go wire semantics.
+* **Threats:** Agents calling unscoped `dolt-mcp` can mutate protected base branches, and silent Go-vs-Postgres behavior gaps break migration tests.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Shared localhost SQL ports accept connections from unrelated workspace tasks. | Bind dynamic Unix sockets or scoped ports per worktree lease. |
+| Tampering | Unscoped `dolt-mcp` tool calls merge or overwrite `main` database branch. | Block base-branch mutation via `Cedar` policies in `AgentPolicyGate`. |
+| Repudiation | Direct SQL writes outside `DOLT_COMMIT` obscure which task altered rows. | Record branch heads and `dolt-mcp` invocations in `srx-audit.db`. |
+| Information Disclosure | Branch dumps pushed to external remotes risk leaking seeded PII fixtures. | Keep local branches offline unless explicit egress allowlist permits push. |
+| Denial of Service | Orphaned Go DB daemons per worktree exhaust laptop RAM quickly. | Reap idle `DbBranchProvider` processes via automatic lease-based GC. |
+| Elevation of Privilege | Untrusted migration scripts execute destructive DDL against shared DBs. | Isolate every agent on its own branch-qualified DSN inside sandbox. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Dolt / DoltgreSQL (`v2.8.6`) | Cloud Branching Postgres (`Neon`) | Sharbh (`DbBranchProvider` + `SQLite`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` (DoltHub commercial) | `Apache-2.0` / SaaS control plane | Core `MIT` (`Interop` Go binary) |
+| Offline / air-gap mode | Full local branching | Requires cloud control plane | Zero cloud; lazy local spawn |
+| C `.so` extensions | Not supported in `DoltgreSQL` | Full upstream Postgres extensions | Routes C-extension repos to Postgres |
+| Idle RSS / footprint | Separate Go server per active DB | Cloud-hosted compute | Zero idle tax when repo skips Dolt |
+| Agent MCP tooling | Official `dolt-mcp --doltgres` | External MCP wrappers | Policy-gated behind `Cedar` rules |
+| Operating cost / TCO | Zero cloud fee; local Go RAM | Cloud compute/storage pricing | Zero idle cost + automatic lease GC |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Backend migration engineer:** Needs offline schema-and-data branches aligned 1:1 with Git worktrees so failed migrations roll back cleanly.
+* **Parallel-agent team:** Needs concurrent agents testing destructive SQL changes without corrupting a shared local database instance.
+* **Postgres extension user:** Needs clear detection so `PostGIS`, `pgcrypto`, or `pgvector` repos route to real PostgreSQL instead of failing silently.
+* **Switching friction and migration:** Standard MySQL/Postgres wire clients connect via branch-qualified DSNs with minimal app-layer change.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Missing C extension failure | Repo loads `PostGIS`/`pgcrypto`/`pgvector` on `DoltgreSQL` | Broken migrations or runtime crashes | High | Detect extension deps and route repo to real PostgreSQL target. |
+| Orphaned DB server leak | Worktree closes without stopping Go `sql-server` | Exhausted RAM and occupied ports | Medium | Enforce lease-based GC and socket cleanup in `srx-kernel`. |
+| Base-branch corruption | Unscoped `dolt-mcp` writes straight to `main` | Lost clean database baseline | Critical | Enforce `Cedar` policy prohibiting direct base-branch writes. |
+| Silent merge conflict | Two parallel worktrees alter same table rows | Broken migration integration | High | Check `dolt_conflicts` deterministically before Refinery merge. |
 
 ---
 
@@ -117,4 +203,7 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 10)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

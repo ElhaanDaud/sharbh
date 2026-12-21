@@ -67,6 +67,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v1.78.0`, pushed `2026-12-18`):** Upstream maintains `21,847` GitHub stars under weak file-level copyleft `EPL-2.0` (Eclipse Foundation governance).
+* **Independent VS Code alternative:** Built its own TypeScript/`Monaco` plugin architecture compatible with VS Code extensions via vendor-neutral `Open VSX`.
+* **`Theia AI` and `Theia Coder`:** Added an extensible multi-vendor AI registry, default coding assistant, `MCP` hosting, and `AGENTS.md` instruction loading.
+* **Dual desktop and cloud parity:** Ships identical workspace layouts as Electron desktop apps and browser-hosted `Node.js` container IDEs with zero default telemetry.
+* **Copyleft and runtime boundary:** `EPL-2.0` source terms and Electron/`Monaco`/`Node.js` memory weight restrict integration strictly to open protocol `Interop`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `Theia AI` preferences | Workspace UI | Configures cloud APIs, `Ollama`, `MCP` servers, and approval rules. | Connects to Sharbh strictly over external `MCP` endpoints. |
+| `Open VSX` registry | Extensions | Defaults to `https://open-vsx.org` avoiding Microsoft Marketplace limits. | Protocol-compatible reference only; no embedded extension host. |
+| `AGENTS.md` rules | Project | Reads standardized repo instruction markdown for AI agents. | Shared cleanly with Sharbh canonical `.agents/` rules. |
+| `@theia/cli` / Docker | Packaging | Builds desktop Electron installers or browser cloud containers. | External enterprise portal target; zero JS/Electron inside `srxd`. |
+| `LSP` / `DAP` | Editor protocols | Connects language servers and debuggers over standard JSON-RPC. | Shared open protocols supported natively by `srx-editor`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Deploy Theia workspace:** An enterprise or developer installs Electron Theia IDE or deploys a browser-hosted Docker container backed by `Node.js`.
+2. **Attach extensions and AI:** Teams install extensions from `Open VSX`, configure `BYOK`/`Ollama` endpoints in `Theia AI`, and attach `MCP` servers.
+3. **Edit and invoke tools:** Developers write code inside `Monaco`, debug via `LSP`/`DAP`, and run `Theia Coder` with `AGENTS.md` context.
+4. **Interoperate cleanly with Sharbh:** Sharbh exposes `MCP` servers without embedding `EPL-2.0` code or `Electron`/`Monaco`, delivering native pure-Rust editing, `srx-sandbox`, and `srx-oracle` locally.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `21,847` GitHub stars, release `v1.78.0`, pushed `2026-12-18`, license `EPL-2.0`.
@@ -82,6 +113,61 @@ flowchart LR
 * **Browser-coupled security model:** Webview/Node.js extension hosts lack native Rust `Landlock`/`seccomp`/microVM sandboxing and `Cedar` capability mediation by default.
 * **Missing CoW worktrees and holdout verification:** Lacks integrated APFS/`FICLONE` worktree DAGs and isolated blind holdout verification (`srx-oracle`).
 * **Extension compatibility edge cases:** A subset of closed Microsoft extensions rely on proprietary VS Code APIs unavailable inside `Open VSX` / Theia.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Vendor-neutral Eclipse Foundation governance (`21,847` stars at `v1.78.0`), zero default telemetry, dual desktop/browser parity, `Open VSX`, and modular `Theia AI`.
+* **Weaknesses:** `EPL-2.0` weak copyleft blocks direct `MIT` inclusion, heavy Electron/`Monaco`/`Node.js` RAM footprint, weak native OS sandboxing, and minor VS Code API gaps.
+* **Opportunities:** Gives Sharbh a clean enterprise browser-IDE partner reachable strictly through `MCP`, `LSP`, `DAP`, and `AGENTS.md` standards.
+* **Threats:** Webview/Node.js extension hosts widen local attack surface, and closed Microsoft extensions fail outside proprietary VS Code hosts.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Untrusted `Open VSX` extensions impersonate official tooling. | Keep extension execution external; never embed JS extension hosts in `srxd`. |
+| Tampering | Unsandboxed `Node.js` backends let plugins mutate workspace files freely. | Gate external `MCP` requests from Theia through `Cedar` policies. |
+| Repudiation | Browser IDE chats may omit durable tamper-evident verification records. | Log every `MCP` tool call and receipt inside `srx-audit.db`. |
+| Information Disclosure | Cloud extension or LLM plugins read full open editor buffers. | Keep credentials behind host egress proxies; enforce local-first defaults. |
+| Denial of Service | Electron + `Monaco` + `Node.js` GC spikes consume large RAM pools. | Run native pure-Rust `srx-editor` (`ropey`) + `srx-ui` (`<50 MB` `srxd`). |
+| Elevation of Privilege | Webview/Node.js extension hosts lack `Landlock`/microVM defaults. | Confine Sharbh tool execution inside `srx-sandbox` and `Cedar` fail-closed. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Theia IDE (`v1.78.0`) | VS Code / Forks | Sharbh Native (`srx-editor` + `srx-ui`) |
+| --- | --- | --- | --- |
+| License | `EPL-2.0` (weak copyleft) | Mixed `MIT` / proprietary | Core `MIT` (zero `EPL-2.0` code) |
+| Runtime stack | Electron + `Monaco` + `Node.js` | Electron + `Monaco` + `Node.js` | Pure-Rust `ropey` + `srx-ui` |
+| Idle RSS / footprint | Heavy Chromium + Node (`Unmeasured`) | Heavy Chromium + Node | Target `<50 MB` idle `srxd` RSS |
+| Browser cloud IDE | First-class native target | Remote/web variants | `wasm32` web + native desktop/mobile |
+| Air-gap / offline mode | Full with `Ollama` + local `Open VSX` | Partial telemetry/marketplace friction | Full offline `Airgap-Local` default |
+| Operating cost / TCO | Zero license fee; high RAM/JS ops | Marketplace / seat terms | Low RAM + unified sandbox/oracle |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Enterprise platform team:** Needs a vendor-neutral browser cloud IDE under Eclipse governance with custom domain diagramming (`GLSP`).
+* **Privacy-conscious developer:** Needs zero default telemetry and `Open VSX` independence from single-vendor marketplaces.
+* **Performance-focused engineer:** Needs `<16 ms` typing frames and low idle RAM without Electron GC pauses or Node.js backends.
+* **Switching friction and migration:** Exposing Sharbh tools over `MCP` lets existing Theia portals integrate gradually without ripping out cloud deployments.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| `EPL-2.0` license mixing | Copying Theia source into `MIT` core | Disclosure obligations on Sharbh code | Critical | Enforce protocol-only `MCP`/`Open VSX` `Interop`; zero copied files. |
+| Missing proprietary API | Extension requires closed VS Code hook | Broken tool workflow inside Theia | Medium | Support open `LSP`/`DAP`/`MCP` contracts natively in Sharbh. |
+| High desktop RAM usage | Electron + `Monaco` + `Node.js` stack | Slow laptops under parallel agents | High | Ship native pure-Rust `srx-editor` and `<50 MB` idle `srxd`. |
+| Unsandboxed plugin risk | `Node.js` host lacks `Landlock`/microVM | Arbitrary host filesystem access | Critical | Run Sharbh worker tools exclusively inside `srx-sandbox`. |
 
 ---
 
@@ -116,4 +202,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 3)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [UI ADR](../../adr/0001-ui.md)
+* [Buffer ADR](../../adr/0004-buffer.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)
