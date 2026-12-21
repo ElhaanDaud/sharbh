@@ -4,8 +4,7 @@ use srx_relay::{
     BlindTlsRelayServer, BridgeSession, InMemoryRelayHub, MAX_PAIRING_TTL_NS, RelayConfig,
     RelayError, RelayPushTransport, SseFanoutHub, build_test_client_hello,
     build_test_pqc_client_hello, clear_event_signing_bytes, connect_via_http_proxy,
-    connect_via_socks5_domain,
-    pairing_ticket_signing_bytes, parse_client_hello_sni, seal_push_box,
+    connect_via_socks5_domain, pairing_ticket_signing_bytes, parse_client_hello_sni, seal_push_box,
 };
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};

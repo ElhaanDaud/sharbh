@@ -14,6 +14,22 @@ pub use srx_proto::{EncryptedPushBox, MAX_PUSH_BOX_BYTES, PushEventKind};
 
 /// Maximum pairing ticket lifetime in seconds (`INV-SURF-07`).
 pub const MAX_PAIRING_TTL_NS: i64 = 120 * 1_000_000_000;
+/// Maximum total unexpired push boxes stored in [`InMemoryRelayHub`].
+pub const MAX_HUB_BOXES: usize = 4_096;
+/// Maximum queued push boxes per target device.
+pub const MAX_DEVICE_QUEUE_LEN: usize = 256;
+/// Maximum tracked inline reply nonces inside [`InMemoryRelayHub`].
+pub const MAX_REPLY_NONCES: usize = 16_384;
+/// Maximum buffered inline replies inside [`InMemoryRelayHub`].
+pub const MAX_INLINE_REPLIES: usize = 4_096;
+/// Maximum concurrent SSE subscribers inside [`SseFanoutHub`].
+pub const MAX_SSE_SUBSCRIBERS: usize = 1_024;
+/// Maximum opaque ciphertext bytes per [`BlindMailboxEnvelope`] (`64 KiB`).
+pub const MAX_MAILBOX_CIPHERTEXT_BYTES: usize = 64 * 1024;
+/// Maximum queued envelopes per recipient inside [`BlindMailbox`].
+pub const MAX_MAILBOX_PER_RECIPIENT: usize = 128;
+/// Maximum distinct client keys tracked inside [`PairingRateLimiter`].
+pub const MAX_RATE_LIMIT_CLIENTS: usize = 4_096;
 
 /// Normative transport trait for authenticated E2E push boxes (`specs/collab.md` Section 6.2).
 #[async_trait]
@@ -221,6 +237,30 @@ impl SseFanoutHub {
         id
     }
 
+    /// Registers one SSE subscriber, pruning disconnected entries and enforcing [`MAX_SSE_SUBSCRIBERS`].
+    pub fn try_subscribe(&mut self) -> Result<u64, RelayError> {
+        if self.subscribers.len() >= MAX_SSE_SUBSCRIBERS {
+            self.subscribers.retain(|_, sub| !sub.disconnected);
+        }
+        if self.subscribers.len() >= MAX_SSE_SUBSCRIBERS {
+            return Err(RelayError::BackpressureExceeded);
+        }
+        Ok(self.subscribe())
+    }
+
+    /// Removes subscriber `id` from the fanout hub.
+    pub fn unsubscribe(&mut self, id: u64) -> bool {
+        self.subscribers.remove(&id).is_some()
+    }
+
+    /// Returns count of currently live (non-disconnected) SSE subscribers.
+    pub fn live_subscriber_count(&self) -> usize {
+        self.subscribers
+            .values()
+            .filter(|sub| !sub.disconnected)
+            .count()
+    }
+
     /// Encodes `payload` once into `Arc<Vec<u8>>` and pushes to all live subscribers.
     pub fn broadcast(&mut self, seq: u64, payload: &[u8]) -> Vec<u64> {
         let mut frame = Vec::with_capacity(payload.len() + 32);
@@ -353,6 +393,33 @@ impl InMemoryRelayHub {
             .unwrap_or_default()
     }
 
+    /// Purges expired push boxes from the hub and returns the number removed.
+    pub async fn purge_expired(&self) -> usize {
+        let now_ns = (self.now_ns_fn)();
+        let mut guard = self.state.lock().await;
+        Self::purge_expired_locked(&mut guard, now_ns)
+    }
+
+    fn purge_expired_locked(state: &mut RelayHubState, now_ns: i64) -> usize {
+        let expired: Vec<[u8; 16]> = state
+            .boxes
+            .iter()
+            .filter(|(_, b)| b.expires_ns <= now_ns)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in &expired {
+            state.boxes.remove(id);
+            state.box_risks.remove(id);
+        }
+        if !expired.is_empty() {
+            state.device_queues.retain(|_, queue| {
+                queue.retain(|b| b.expires_ns > now_ns);
+                !queue.is_empty()
+            });
+        }
+        expired.len()
+    }
+
     /// Returns `true` when `box_id` was dismissed by a signed `Clear` event.
     pub async fn is_cleared(&self, box_id: [u8; 16]) -> bool {
         let guard = self.state.lock().await;
@@ -385,10 +452,19 @@ impl RelayPushTransport for InMemoryRelayHub {
             return Err(RelayError::ChallengeFailed);
         }
         let mut guard = self.state.lock().await;
+        let _ = Self::purge_expired_locked(&mut guard, now_ns);
         if guard.cleared_boxes.contains(&push_box.box_id)
             || guard.boxes.contains_key(&push_box.box_id)
         {
             return Err(RelayError::NonceReplayed);
+        }
+        if guard.boxes.len() >= MAX_HUB_BOXES
+            || guard
+                .device_queues
+                .get(&device_id)
+                .is_some_and(|q| q.len() >= MAX_DEVICE_QUEUE_LEN)
+        {
+            return Err(RelayError::BackpressureExceeded);
         }
         guard.boxes.insert(push_box.box_id, push_box.clone());
         guard
@@ -419,6 +495,11 @@ impl RelayPushTransport for InMemoryRelayHub {
         };
         if is_approve && risk >= ActionRisk::LocalStateWrite {
             return Err(RelayError::InlineApprovalForbidden);
+        }
+        if guard.inline_replies.len() >= MAX_INLINE_REPLIES
+            || guard.seen_reply_nonces.len() >= MAX_REPLY_NONCES
+        {
+            return Err(RelayError::BackpressureExceeded);
         }
         if !guard.seen_reply_nonces.insert(nonce) {
             return Err(RelayError::NonceReplayed);
@@ -503,6 +584,149 @@ impl BridgeSession {
             return Err(RelayError::NonceReplayed);
         }
         Ok(())
+    }
+}
+
+/// Fixed-window per-client pairing rate limiter (`specs/surfaces.md` §1326).
+#[derive(Debug, Clone)]
+pub struct PairingRateLimiter {
+    max_attempts: u32,
+    window_ns: i64,
+    windows: BTreeMap<String, (i64, u32)>,
+}
+
+impl PairingRateLimiter {
+    /// Creates a rate limiter enforcing `max_attempts` per `window_ns` per client key.
+    pub fn new(max_attempts: u32, window_ns: i64) -> Result<Self, RelayError> {
+        if max_attempts == 0 || window_ns <= 0 {
+            return Err(RelayError::ConfigInvalid {
+                detail: "rate limiter requires max_attempts >= 1 and window_ns > 0".to_owned(),
+            });
+        }
+        Ok(Self {
+            max_attempts,
+            window_ns,
+            windows: BTreeMap::new(),
+        })
+    }
+
+    /// Checks and records one pairing attempt for `client_key` at `now_ns`.
+    pub fn check_and_record(&mut self, client_key: &str, now_ns: i64) -> Result<(), RelayError> {
+        if client_key.trim().is_empty() || client_key.chars().any(char::is_control) {
+            return Err(RelayError::ConfigInvalid {
+                detail: "rate limiter client_key must be non-empty and free of control characters"
+                    .to_owned(),
+            });
+        }
+        if let Some((start_ns, count)) = self.windows.get_mut(client_key) {
+            if now_ns.saturating_sub(*start_ns) >= self.window_ns {
+                *start_ns = now_ns;
+                *count = 1;
+                return Ok(());
+            }
+            if *count >= self.max_attempts {
+                return Err(RelayError::BackpressureExceeded);
+            }
+            *count = count.saturating_add(1);
+            return Ok(());
+        }
+        if self.windows.len() >= MAX_RATE_LIMIT_CLIENTS {
+            self.windows
+                .retain(|_, (start_ns, _)| now_ns.saturating_sub(*start_ns) < self.window_ns);
+        }
+        if self.windows.len() >= MAX_RATE_LIMIT_CLIENTS {
+            return Err(RelayError::BackpressureExceeded);
+        }
+        self.windows.insert(client_key.to_owned(), (now_ns, 1));
+        Ok(())
+    }
+}
+
+/// Opaque ciphertext envelope stored inside [`BlindMailbox`] (`specs/collab.md` invariant 9).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlindMailboxEnvelope {
+    pub envelope_id: [u8; 16],
+    pub recipient_node_id: [u8; 32],
+    pub sender_node_id: [u8; 32],
+    pub expires_ns: i64,
+    pub mls_ciphertext: Vec<u8>,
+}
+
+/// TTL-bounded opaque mailbox storing `mls_ciphertext` envelopes without plaintext inspection.
+#[derive(Debug, Default)]
+pub struct BlindMailbox {
+    queues: BTreeMap<[u8; 32], Vec<BlindMailboxEnvelope>>,
+    seen_ids: BTreeSet<[u8; 16]>,
+}
+
+impl BlindMailbox {
+    /// Creates an empty blind mailbox.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Deposits one opaque envelope after checking size, TTL, uniqueness, and recipient cap.
+    pub fn deposit(&mut self, env: BlindMailboxEnvelope, now_ns: i64) -> Result<(), RelayError> {
+        let _ = self.purge_expired(now_ns);
+        if env.mls_ciphertext.is_empty() {
+            return Err(RelayError::ConfigInvalid {
+                detail: "mailbox ciphertext must not be empty".to_owned(),
+            });
+        }
+        if env.mls_ciphertext.len() > MAX_MAILBOX_CIPHERTEXT_BYTES {
+            return Err(RelayError::PushBoxTooLarge {
+                bytes: env.mls_ciphertext.len(),
+            });
+        }
+        if env.expires_ns <= now_ns || self.seen_ids.contains(&env.envelope_id) {
+            return Err(RelayError::NonceReplayed);
+        }
+        if self
+            .queues
+            .get(&env.recipient_node_id)
+            .is_some_and(|q| q.len() >= MAX_MAILBOX_PER_RECIPIENT)
+        {
+            return Err(RelayError::BackpressureExceeded);
+        }
+        self.seen_ids.insert(env.envelope_id);
+        self.queues
+            .entry(env.recipient_node_id)
+            .or_default()
+            .push(env);
+        Ok(())
+    }
+
+    /// Drains all unexpired envelopes addressed to `recipient_node_id`.
+    pub fn fetch_and_drain(
+        &mut self,
+        recipient_node_id: [u8; 32],
+        now_ns: i64,
+    ) -> Vec<BlindMailboxEnvelope> {
+        let _ = self.purge_expired(now_ns);
+        self.queues
+            .remove(&recipient_node_id)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|env| env.expires_ns > now_ns)
+            .collect()
+    }
+
+    /// Purges expired envelopes across all recipients and returns the number removed.
+    pub fn purge_expired(&mut self, now_ns: i64) -> usize {
+        let mut removed = 0usize;
+        self.queues.retain(|_, queue| {
+            let before = queue.len();
+            queue.retain(|env| env.expires_ns > now_ns);
+            removed = removed.saturating_add(before.saturating_sub(queue.len()));
+            !queue.is_empty()
+        });
+        removed
+    }
+
+    /// Returns total pending opaque envelopes across all recipients.
+    pub fn pending_count(&self) -> usize {
+        self.queues.values().map(Vec::len).sum()
     }
 }
 

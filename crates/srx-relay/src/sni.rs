@@ -63,7 +63,10 @@ pub fn parse_client_hello_sni(buf: &[u8]) -> Result<String, RelayError> {
     }
 }
 
-fn try_parse_client_hello_sni(buf: &[u8], max_bytes: usize) -> Result<ClientHelloState, RelayError> {
+fn try_parse_client_hello_sni(
+    buf: &[u8],
+    max_bytes: usize,
+) -> Result<ClientHelloState, RelayError> {
     if buf.len() > max_bytes {
         return Err(RelayError::ConfigInvalid {
             detail: "ClientHello exceeds 4096-byte cap".to_owned(),
@@ -306,6 +309,9 @@ impl Drop for StreamSlotGuard {
     }
 }
 
+/// Maximum static SNI routes retained inside [`BlindTlsRelayServer`].
+pub const MAX_SNI_ROUTES: usize = 4_096;
+
 /// Blind-TLS SNI forwarder using a static route map (zero DNS dials, zero TLS termination).
 #[derive(Clone)]
 pub struct BlindTlsRelayServer {
@@ -328,9 +334,26 @@ impl BlindTlsRelayServer {
     /// Registers one static SNI-to-socket route (zero DNS resolution on accept).
     pub async fn register_route(&self, sni: &str, target: SocketAddr) -> Result<(), RelayError> {
         validate_sni_hostname(sni)?;
+        let key = sni.to_ascii_lowercase();
         let mut guard = self.routes.write().await;
-        guard.insert(sni.to_ascii_lowercase(), target);
+        if !guard.contains_key(&key) && guard.len() >= MAX_SNI_ROUTES {
+            return Err(RelayError::BackpressureExceeded);
+        }
+        guard.insert(key, target);
         Ok(())
+    }
+
+    /// Removes a previously registered SNI route.
+    pub async fn remove_route(&self, sni: &str) -> bool {
+        let key = sni.to_ascii_lowercase();
+        let mut guard = self.routes.write().await;
+        guard.remove(&key).is_some()
+    }
+
+    /// Returns the number of registered SNI routes.
+    pub async fn route_count(&self) -> usize {
+        let guard = self.routes.read().await;
+        guard.len()
     }
 
     /// Accepts and forwards one inbound blind-TLS connection.
