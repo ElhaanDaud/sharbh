@@ -13,7 +13,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 10 | **Tasks:** 24 (`21` done, `0` in progress, `0` in review, `0` blocked, `3` todo, `0` backlog, `0` cancelled)
+* **Epics:** 14 | **Tasks:** 34 (`21` done, `0` in progress, `0` in review, `0` blocked, `13` todo, `0` backlog, `0` cancelled)
 * **Next Ready Feature:** [`t-crate-srx-webview`](./tasks/t-crate-srx-webview.md) (`p1`, Implement out-of-process srx-webview browser, PDF view, vault, and @eN refs)
 <!-- srx:plan:end:summary -->
 
@@ -29,9 +29,13 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `done` | `p1` | `v0.1.0-rc.1` | `1/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
-| [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `todo` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
+| [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
 | [`e-v02-platform`](./epics/e-v02-platform.md) | `todo` | `p1` | `v0.2.0` | `3/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
+| [`e-v03-collab-web`](./epics/e-v03-collab-web.md) | `todo` | `p2` | `v0.3.0` | `0/3` | Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web) |
+| [`e-v04-debug-wasm`](./epics/e-v04-debug-wasm.md) | `todo` | `p2` | `v0.4.0` | `0/2` | DAP Debugger and WASI 0.3 WASM Plugin Host (srx-debug, srx-wasm, srx-wit) |
+| [`e-v04-remote-cluster`](./epics/e-v04-remote-cluster.md) | `todo` | `p2` | `v0.4.0` | `0/3` | Remote Hosts, Cluster Scheduler, Telemetry, and Schema v4 |
+| [`e-v04-voice-computer`](./epics/e-v04-voice-computer.md) | `todo` | `p2` | `v0.4.0` | `0/2` | Local Voice Dictation and Three-OS Computer Use (srx-voice, srx-computer) |
 <!-- srx:plan:end:epics -->
 
 ## Dependency Graph
@@ -45,6 +49,10 @@ flowchart TD
     n_t_cp0b_sandbox_pty["[DONE] Implement Checkpoint 0B sandbox, PTY, srxd daemon, and srx CLI"]
     n_t_crate_srx_agent["[DONE] Implement srx-agent loop, goal, btw, and compaction"]
     n_t_crate_srx_bots["[DONE] Implement srx-bots runtime, SOUL/MEMORY upkeep, HMAC webhooks, a"]
+    n_t_crate_srx_cluster_telemetry["[TODO] Implement srx-cluster K8sJobTarget and local-first srx-telemetry"]
+    n_t_crate_srx_collab["[TODO] Implement srx-collab loro CRDT workspaces, SSHSIG COBs, and P2P "]
+    n_t_crate_srx_computer["[TODO] Implement srx-computer three-OS accessibility and verified emula"]
+    n_t_crate_srx_debug["[TODO] Implement srx-debug DAP debugger, disassembly view, and probe st"]
     n_t_crate_srx_design["[TODO] Implement srx-design overlays, workspace source-map inspect, and"]
     n_t_crate_srx_dream["[DONE] Implement srx-dream offline self-refine worker with Bucket D adm"]
     n_t_crate_srx_editor["[DONE] Implement srx-editor rope buffer, diff, TokenStore, and search"]
@@ -52,10 +60,13 @@ flowchart TD
     n_t_crate_srx_llm["[DONE] Implement bounded srx-llm router and quota tracker"]
     n_t_crate_srx_mcp["[DONE] Implement srx-mcp manager and transactional SKILL.md installer"]
     n_t_crate_srx_mobile_relay["[DONE] Implement srx-relay and srx-mobile E2EE companion"]
+    n_t_crate_srx_remote["[TODO] Implement srx-remote SSH servers, WSL 2 vsock, cloud VMs, and fe"]
     n_t_crate_srx_tui["[DONE] Implement srx-tui workspace, srx mini, themes, and report compos"]
     n_t_crate_srx_ui["[DONE] Implement srx-ui gpui workbench, srx-kit, srx-icons, and srx-dri"]
     n_t_crate_srx_vcs["[DONE] Implement srx-vcs with gix reads, CoW worktrees, and ghost commi"]
     n_t_crate_srx_verify_index["[DONE] Implement srx-index, srx-verify, and srx-oracle GA lanes"]
+    n_t_crate_srx_voice["[TODO] Implement srx-voice local dictation and TTS over srx-onnx"]
+    n_t_crate_srx_wasm_wit["[TODO] Implement srx-wasm and srx-wit WASI 0.3 plugin host and Codemode"]
     n_t_crate_srx_webview["[TODO] Implement out-of-process srx-webview browser, PDF view, vault, a"]
     n_t_def_004_cvc5_proofs["[DONE] Close DEF-004 with optional cvc5 Cedar formal policy proofs"]
     n_t_def_005_gpu_a11y_gates["[DONE] Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency"]
@@ -63,6 +74,9 @@ flowchart TD
     n_t_v02_forges_trackers["[DONE] Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tr"]
     n_t_v02_index_vault_graph["[DONE] Expand srx-index SCIP semantic call graphs and ai-vault transcri"]
     n_t_v02_schema_v2_loop["[DONE] Migrate srx-kernel.db to user_version 2 with unified /loop and u"]
+    n_t_v03_schema_v3_sync["[TODO] Migrate srx-kernel.db to user_version 3 with sync_queue table"]
+    n_t_v03_web_tv_parity["[TODO] Complete srx-web wasm32 client and 10-foot TV focus parity"]
+    n_t_v04_schema_v4_mdm["[TODO] Migrate srx-kernel.db to user_version 4 with OrgMdm, tar archive"]
     n_t_cp0b_sandbox_pty --> n_t_cli_plan_sync
     n_t_cp0b_sandbox_pty --> n_t_cli_report_flow
     n_t_cp0a_foundation --> n_t_cp0b_sandbox_pty
@@ -70,6 +84,10 @@ flowchart TD
     n_t_crate_srx_mcp --> n_t_crate_srx_agent
     n_t_crate_srx_vcs --> n_t_crate_srx_agent
     n_t_v02_schema_v2_loop --> n_t_crate_srx_bots
+    n_t_crate_srx_remote --> n_t_crate_srx_cluster_telemetry
+    n_t_v03_schema_v3_sync --> n_t_crate_srx_collab
+    n_t_v04_schema_v4_mdm --> n_t_crate_srx_computer
+    n_t_v04_schema_v4_mdm --> n_t_crate_srx_debug
     n_t_crate_srx_webview --> n_t_crate_srx_design
     n_t_crate_srx_verify_index --> n_t_crate_srx_dream
     n_t_v02_schema_v2_loop --> n_t_crate_srx_dream
@@ -78,12 +96,15 @@ flowchart TD
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_llm
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_mcp
     n_t_crate_srx_ui --> n_t_crate_srx_mobile_relay
+    n_t_v04_schema_v4_mdm --> n_t_crate_srx_remote
     n_t_crate_srx_agent --> n_t_crate_srx_tui
     n_t_crate_srx_editor --> n_t_crate_srx_ui
     n_t_crate_srx_tui --> n_t_crate_srx_ui
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_vcs
     n_t_crate_srx_agent --> n_t_crate_srx_verify_index
     n_t_crate_srx_vcs --> n_t_crate_srx_verify_index
+    n_t_v04_schema_v4_mdm --> n_t_crate_srx_voice
+    n_t_v04_schema_v4_mdm --> n_t_crate_srx_wasm_wit
     n_t_v02_schema_v2_loop --> n_t_crate_srx_webview
     n_t_crate_srx_verify_index --> n_t_def_004_cvc5_proofs
     n_t_crate_srx_ui --> n_t_def_005_gpu_a11y_gates
@@ -91,6 +112,10 @@ flowchart TD
     n_t_v02_schema_v2_loop --> n_t_v02_forges_trackers
     n_t_v02_schema_v2_loop --> n_t_v02_index_vault_graph
     n_t_crate_srx_verify_index --> n_t_v02_schema_v2_loop
+    n_t_v02_schema_v2_loop --> n_t_v03_schema_v3_sync
+    n_t_v02_editor_plan_ui --> n_t_v03_web_tv_parity
+    n_t_v03_schema_v3_sync --> n_t_v03_web_tv_parity
+    n_t_v03_schema_v3_sync --> n_t_v04_schema_v4_mdm
 ```
 <!-- srx:plan:end:dag -->
 
@@ -122,5 +147,15 @@ flowchart TD
 | [`t-v02-forges-trackers`](./tasks/t-v02-forges-trackers.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tracker providers |
 | [`t-v02-index-vault-graph`](./tasks/t-v02-index-vault-graph.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Expand srx-index SCIP semantic call graphs and ai-vault transcript search |
 | [`t-v02-schema-v2-loop`](./tasks/t-v02-schema-v2-loop.md) | `done` | `p1` | `e-v02-platform` | `v0.2.0` | t-crate-srx-verify-index | Migrate srx-kernel.db to user_version 2 with unified /loop and usage parsers |
+| [`t-crate-srx-cluster-telemetry`](./tasks/t-crate-srx-cluster-telemetry.md) | `todo` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-crate-srx-remote | Implement srx-cluster K8sJobTarget and local-first srx-telemetry OTLP/SARIF |
+| [`t-crate-srx-collab`](./tasks/t-crate-srx-collab.md) | `todo` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync | Implement srx-collab loro CRDT workspaces, SSHSIG COBs, and P2P sync |
+| [`t-crate-srx-computer`](./tasks/t-crate-srx-computer.md) | `todo` | `p2` | `e-v04-voice-computer` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-computer three-OS accessibility and verified emulator interop |
+| [`t-crate-srx-debug`](./tasks/t-crate-srx-debug.md) | `todo` | `p2` | `e-v04-debug-wasm` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-debug DAP debugger, disassembly view, and probe store |
+| [`t-crate-srx-remote`](./tasks/t-crate-srx-remote.md) | `todo` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-remote SSH servers, WSL 2 vsock, cloud VMs, and federated dispatch |
+| [`t-crate-srx-voice`](./tasks/t-crate-srx-voice.md) | `todo` | `p2` | `e-v04-voice-computer` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-voice local dictation and TTS over srx-onnx |
+| [`t-crate-srx-wasm-wit`](./tasks/t-crate-srx-wasm-wit.md) | `todo` | `p2` | `e-v04-debug-wasm` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-wasm and srx-wit WASI 0.3 plugin host and Codemode chaining |
 | [`t-v02-editor-plan-ui`](./tasks/t-v02-editor-plan-ui.md) | `todo` (ready) | `p2` | `e-v02-platform` | `v0.2.0` | t-v02-index-vault-graph | Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Test Explorer |
+| [`t-v03-schema-v3-sync`](./tasks/t-v03-schema-v3-sync.md) | `todo` (ready) | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v02-schema-v2-loop | Migrate srx-kernel.db to user_version 3 with sync_queue table |
+| [`t-v03-web-tv-parity`](./tasks/t-v03-web-tv-parity.md) | `todo` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync, t-v02-editor-plan-ui | Complete srx-web wasm32 client and 10-foot TV focus parity |
+| [`t-v04-schema-v4-mdm`](./tasks/t-v04-schema-v4-mdm.md) | `todo` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-v03-schema-v3-sync | Migrate srx-kernel.db to user_version 4 with OrgMdm, tar archive, and updater |
 <!-- srx:plan:end:kanban -->

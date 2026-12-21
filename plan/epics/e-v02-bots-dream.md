@@ -5,7 +5,7 @@ id = "01a2982b-4b3b-78b9-aac2-f976b23d4c87"
 key = "e-v02-bots-dream"
 kind = "epic"
 title = "Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream)"
-status = "todo"
+status = "done"
 priority = "p1"
 
 [ext]
