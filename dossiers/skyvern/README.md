@@ -54,6 +54,40 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Release snapshot (`v1.0.59`, pushed `2026-12-20`):** `Skyvern-AI/skyvern` (`23,720` stars, `AGPL-3.0`) runs Python + `FastAPI` + `Playwright` + `PostgreSQL` vision-LLM browser workflows.
+* **Vision-first workflow architecture:** Splits navigation into `planner`, `actor`, and `validator` passes with bounding-box screenshots, `Pydantic`/JSON Schema extraction, and WebM replay artifacts.
+* **Copyleft boundary:** Strong network copyleft (`AGPL-3.0`) keeps Skyvern strictly excluded from Sharbh code, prompts, and templates.
+* **Release-history note:** Detailed per-tag changelog entries before `v1.0.59` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Component / Mode | Scope | Behavior | Sharbh Mapping (`srx-verify`) |
+| --- | --- | --- | --- |
+| `skyvern run server` | CLI launcher | Starts `FastAPI` + `Playwright` server | Lazy `srx-drive` / `srx-verify` |
+| `planner` / `actor` / `validator` | Agent loop | Vision LLM bounding-box passes | CDP/AX-tree first, vision fallback |
+| JSON Schema / `Pydantic` | Output spec | Validates extracted form/table data | Typed `srx-verify` result schema |
+| `PostgreSQL` + object store | State backend | Traces, screenshots, WebM replays | Embedded SQLite + local CAS |
+| Browser profiles | Session state | Holds cookies and portal auth | Clean sandboxed profile + HITL gate |
+| `AGPL-3.0` license | Compliance | Network copyleft restriction | Strictly excluded; clean-room `MIT` |
+
+* **Compliance note:** Sharbh refuses to automate CAPTCHA solving or anti-bot bypass mechanisms in any clean-room tool.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Launch self-hosted server:** An operator runs `skyvern run server` backed by `FastAPI`, `Playwright`, Chromium, and `PostgreSQL`.
+2. **Submit workflow goal:** A caller supplies a target URL, task goal, and output JSON Schema / `Pydantic` contract.
+3. **Navigate visually:** The `planner`, `actor`, and `validator` loop captures annotated screenshots and DOM views to execute clicks and inputs.
+4. **Extract structured output:** Scraped form or table records validate against the supplied schema before API return.
+5. **Inspect replays:** Engineers review step screenshots, DOM snapshots, and WebM replay videos to triage flaky portal runs.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `23,720` GitHub stars (`Skyvern-AI/skyvern`, release `v1.0.59`, pushed `2026-12-20`).
@@ -76,6 +110,63 @@ flowchart LR
 * **Incompatible license:** Quarantined strictly from Sharbh code, templates, and prompts.
 * **Vision-heavy cost/speed tax:** Slower and costlier than accessibility-tree-first CDP automation for ordinary developer QA tasks.
 * **No unified ADE integration:** Disconnected from local worktree diffs, `ChangeId` provenance, and `srx-verify` blind holdouts.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Layout-resilient visual grounding, schema-validated JSON extraction, full WebM replay traces, and `23,720` GitHub stars (`v1.0.59`).
+* **Weaknesses:** Strong `AGPL-3.0` network copyleft exclusion, heavy Python + Chromium + `PostgreSQL` stack, and high screenshot/vision token cost.
+* **Opportunities:** Motivates Sharbh's accessibility-tree-first CDP runner with local vision fallback only when DOM trees fail (`FF-QA-001`).
+* **Threats:** Malicious DOM text or hidden images can trigger indirect prompt injection against authenticated browser profiles.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Skyvern (`v1.0.59`) | Sharbh `srx-verify` Target |
+| --- | --- | --- |
+| Primary license | `AGPL-3.0` (excluded) | Clean-room `MIT` core |
+| Navigation mode | Vision-LLM screenshot first | CDP / accessibility tree first |
+| Runtime stack | Python + `FastAPI` + Chromium + DB | Native Rust + optional `MIT` `Interop` |
+| Token cost per click | High (repeated screenshots) | Low (structured AX/DOM refs) |
+| Offline / local footprint | Multi-GB stack + DB | Lazy profile on demand |
+| Bot/CAPTCHA policy | Commercial portal positioning | Hard stop for human completion |
+
+* **Compliance and token TCO:** Accessibility-first `MIT` automation avoids `AGPL-3.0` obligations while cutting per-step vision token spend.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **QA automation engineer:** Wants resilient browser verification that survives minor CSS selector renames with replay artifacts.
+* **Compliance officer:** Wants strict `MIT` licensing with zero `AGPL-3.0` code and mandatory human pauses for logins or CAPTCHAs.
+* **ADE builder:** Wants fast, low-token CDP checks tied to local worktree diffs and `srx-oracle` holdouts.
+* **Switching costs:** Low for greenfield ADE QA; teams drop `AGPL-3.0` Skyvern servers and use `playwright-mcp`, `chrome-devtools-mcp`, or `browser-use` optionally.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Skyvern (`v1.0.59`) | Mitigation in Sharbh (`srx-verify`) |
+| --- | --- | --- |
+| **Spoofing** | Fake web portal mimics authenticated target | Explicit origin allowlist + HITL login gate |
+| **Tampering** | Hidden DOM/image text hijacks vision agent | Tag all web content low `TrustRank` |
+| **Repudiation** | Unaudited automated form submissions | Log step traces and approvals in `srx-audit.db` |
+| **Information Disclosure** | Shared cookies leak across automated runs | Clean isolated ephemeral browser profiles |
+| **Denial of Service** | Vision loop spins on dynamic page reloads | Step budgets + persistent circuit breakers |
+| **Elevation of Privilege** | Portal automation executes unauthorized buy/send | Mandatory human confirmation on sensitive actions |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| `AGPL-3.0` code contamination | Core `MIT` license violation | High | CI license scanner | Strict clean-room quarantine; zero copy |
+| Indirect prompt injection | Data exfiltration or wrong submit | High | `TrustRank` / egress alert | Untrusted data boundary + HITL gates |
+| Vision token cost spike | Budget exhaustion on simple QA | Medium | Token meter threshold | CDP / AX-tree first; vision only on fallback |
+| CAPTCHA or login gate | Workflow blocks or violates policy | Medium | Challenge detection | Pause immediately for human completion |
 
 ---
 
@@ -103,6 +194,7 @@ flowchart LR
 ## Primary Sources
 
 * [Skyvern-AI/skyvern Repository (`AGPL-3.0`, Excluded)](https://github.com/Skyvern-AI/skyvern)
+* [Skyvern-AI/skyvern releases (`v1.0.59`)](https://github.com/Skyvern-AI/skyvern/releases)
 * [Skyvern Official Site](https://www.skyvern.com)
 * [Playwright MCP Dossier](../playwright-mcp/README.md)
 

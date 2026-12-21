@@ -67,6 +67,41 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Release snapshot (`cli/v2.2.1`, pushed `2025-10-03`):** `plandex-ai/plandex` (`15,938` stars, permissive `MIT` license) delivers a Go CLI, 60+ endpoint REST server, `Docker Compose` + `PostgreSQL`, and `Tree-sitter` project maps (30+ languages).
+* **Cloud wind-down (October 3, 2025):** Hosted Plandex Cloud wound down starting October 3, 2025; the `MIT` repository stays open for local/self-hosted BYOK usage with no subsequent pushes after `2025-10-03`.
+* **Multi-provider and sandbox focus:** Supports cumulative diff review staging, selective apply, plan branching, rewinding, and role-based JSON model packs.
+* **Release-history note:** Detailed per-tag changelog diffs before `cli/v2.2.1` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Command / Layer | Scope | Behavior | Sharbh Mapping (`srx-vcs` / `srx-agent`) |
+| --- | --- | --- | --- |
+| `plandex tell` / `repl` | CLI / REPL | Interactive multi-file task loop | `srx` CLI + `srx-tui` |
+| `plandex diff` / `apply` | Diff sandbox | Inspects & cherry-picks staged edits | `srx-vcs` CoW worktree + Refinery |
+| `plandex rewind` / `branch` | History | Rewinds or forks plan states | `ChangeId` + `HolisticCheckpoint` (`ADR-0002`) |
+| JSON model packs | Role routing | Assigns planner/coder/builder models | `srx-llm` role routing (`ADR-0006`) |
+| Autonomy modes | Execution | Step confirm vs. full-auto debug | `Cedar` + OS sandbox gates |
+| `Tree-sitter` maps | Indexing | 30+ language structural signatures | `srx-index` (`Tree-sitter` + `SCIP`) |
+| `Docker Compose` + `PostgreSQL` | State backend | Stores plans & staging buffers | Single-writer `srx-kernel.db` (`specs/kernel.md`) |
+
+* **Protocol gap:** Upstream lacks verified native `MCP` or `ACP` server parity.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Boot local stack:** A developer starts `Docker Compose` to run the Go REST server (60+ endpoints) and `PostgreSQL`.
+2. **Load project map:** `Tree-sitter` indexes classes, signatures, and imports across 30+ languages into targeted context slices.
+3. **Select model pack and autonomy:** Operators pick role-based JSON model packs (`Anthropic`, `OpenAI`, `DeepSeek`, `Ollama`, and peers) and confirmation vs. full-auto mode.
+4. **Stage multi-file edits:** `plandex tell` or `repl` writes proposed changes into the cumulative diff review sandbox without mutating the working tree.
+5. **Review, branch, or apply:** Developers run `diff`, cherry-pick files/hunks via `apply`, `branch` alternatives, or `rewind` failed states.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `15,938` GitHub stars, release `cli/v2.2.1`, pushed `2025-10-03`, license `MIT`.
@@ -85,6 +120,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Signature cumulative diff review sandbox, selective apply/rewind/branch, `Tree-sitter` maps (30+ languages), role-based model packs, and `MIT` license (`15,938` stars).
+* **Weaknesses:** Heavy `Docker Compose` + `PostgreSQL` + Go server requirement, stalled maintenance after `2025-10-03`, missing native `MCP`/`ACP`, and zero OS kernel sandbox.
+* **Opportunities:** Cumulative diff staging maps naturally onto Sharbh's CoW worktrees, `ChangeId` stacks, and single-writer SQLite WAL (`ADR-0002`, `specs/kernel.md`).
+* **Threats:** Aging unmaintained provider adapters and post-cloud abandonment increase drift and security risk for self-hosted teams.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Plandex (`cli/v2.2.1`) | Sharbh `srx-vcs` / `srx-kernel` Target |
+| --- | --- | --- |
+| Primary runtime | Go CLI + 60-endpoint server + `PostgreSQL` | Pure Rust `srxd` + SQLite WAL (`specs/kernel.md`) |
+| Local setup cost | Requires `Docker Compose` + Postgres | Single native binary (`<50 MB` target) |
+| Diff staging | Postgres staging sandbox | CoW `clonefile`/`FICLONE` worktrees |
+| Maintenance health | No pushes after `2025-10-03` | Active `MIT` development |
+| Protocols | No native `MCP` or `ACP` | Native `MCP` (`rmcp`) + `ACP` (`ADR-0006`) |
+| Execution sandbox | None (host shell debug loop) | OS sandbox + `Cedar` + `srx-oracle` |
+
+* **Operational TCO:** Dropping `Docker Compose` and `PostgreSQL` cuts laptop setup time, idle memory, and stale-adapter upkeep.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Refactoring engineer:** Wants multi-file LLM edits quarantined in a cumulative diff sandbox before touching working files.
+* **Cost-conscious team:** Wants role-based model packs mixing planning and local coding models (`Ollama`) to control spend.
+* **Platform engineer:** Wants maintained `MCP`/`ACP` support and single-binary local state instead of `Docker Compose` + `PostgreSQL`.
+* **Switching costs:** Low; migrating off Plandex's stalled `cli/v2.2.1` release requires no SaaS export because local repositories remain standard Git.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Plandex (`cli/v2.2.1`) | Mitigation in Sharbh (`srx-vcs`) |
+| --- | --- | --- |
+| **Spoofing** | Local REST server lacks capability-token auth | Partitioned UDS + OS peer creds + cap token |
+| **Tampering** | Full-auto debug edits working tree unchecked | CoW worktree staging + Refinery apply |
+| **Repudiation** | Staging buffers live outside Git/audit logs | `ChangeId` history + `srx-audit.db` (`specs/kernel.md`) |
+| **Information Disclosure** | Multi-provider BYOK keys exposed to host shell | Scoped `srx-llm` transport + secret redactor |
+| **Denial of Service** | Stuck auto-debug loop burns API budget | Persistent fault and spend circuit breakers |
+| **Elevation of Privilege** | Zero OS sandbox on automated shell commands | Seatbelt / Landlock / `Cedar` isolation |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Postgres / Docker unavailable | CLI cannot stage edits | Medium | Server connection error | Embedded SQLite WAL (`srx-kernel.db`) |
+| Unmaintained provider adapter | API call fails post-`2025-10-03` | Medium | HTTP schema error | Active `srx-llm` router (`ADR-0006`) |
+| Unsandboxed auto-debug shell | Unintended host file damage | High | Missing sandbox policy | Enforce kernel isolation + `Cedar` |
+| Disconnected staging buffer | Lost undo state on crash | Medium | DB/Git mismatch | Two-phase `HolisticCheckpoint` (`ADR-0002`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -93,9 +185,9 @@ flowchart LR
 * Permissive `MIT` license makes the workflow design cleanly inspectable.
 
 ### How Sharbh Outperforms or Uses It
-* **Native pure-Rust staging sandbox (`srx-vcs`):** Reimplements cumulative diff staging with APFS `clonefile` / Linux `FICLONE` CoW worktrees, shadow-Git pre-turn trees, `ChangeId`-keyed history, and two-phase `HolisticCheckpoint` manifests on single-writer `SQLite` WAL (`srx-kernel.db`)—zero `Go`, `Docker`, or `PostgreSQL`.
+* **Native pure-Rust staging sandbox (`srx-vcs`):** Reimplements cumulative diff staging with APFS `clonefile` / Linux `FICLONE` CoW worktrees, shadow-Git pre-turn trees, `ChangeId`-keyed history, and two-phase `HolisticCheckpoint` manifests on single-writer `SQLite` WAL (`srx-kernel.db`)—zero `Go`, `Docker`, or `PostgreSQL` ([ADR-0002](../../adr/0002-crdt.md), [specs/kernel.md](../../specs/kernel.md)).
 * **In-process diff and Refinery apply:** Surfaces staged worktree diffs directly inside Sharbh's `ropey` + `Tree-sitter` editor for selective hunk/file apply and sequential Refinery verify-before-merge gating.
-* **Complete isolation and protocol stack:** Pairs `srx-index` (`Tree-sitter` + `SCIP`/`PageRank`) and `srx-llm` routing with native `MCP` (`rmcp`), `ACP`, OS-level `srx-sandbox`, and `srx-oracle` blind holdouts.
+* **Complete isolation and protocol stack:** Pairs `srx-index` (`Tree-sitter` + `SCIP`/`PageRank`) and `srx-llm` routing with native `MCP` (`rmcp`), `ACP`, OS-level `srx-sandbox`, and `srx-oracle` blind holdouts ([ADR-0006](../../adr/0006-transport.md)).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * No `Docker Compose` or `PostgreSQL` requirement just to stage local edits.

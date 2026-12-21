@@ -37038,7 +37038,7 @@ items:
     title: "Recognizes that agent reliability should compound across a repository's lifetime instea..."
     summary: "Recognizes that agent reliability should compound across a repository's lifetime instead of resetting to zero on every task."
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L92
+    origin_ref: dossiers/compound-engineering/README.md#L186
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -37058,7 +37058,7 @@ items:
     title: Captures root causes right after review while defect context stays fresh.
     summary: Captures root causes right after review while defect context stays fresh.
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L93
+    origin_ref: dossiers/compound-engineering/README.md#L187
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -37078,7 +37078,7 @@ items:
     title: "Simple MIT slash-command workflow works across Claude Code, Cursor, and Codex."
     summary: "Simple MIT slash-command workflow works across Claude Code, Cursor, and Codex."
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L94
+    origin_ref: dossiers/compound-engineering/README.md#L188
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -49118,7 +49118,7 @@ items:
     title: "Unmatched workflow cohesion across mnemonic SPC menus, Magit hunk/line staging, Org-mod..."
     summary: "Unmatched workflow cohesion across mnemonic SPC menus, Magit hunk/line staging, Org-mode plain-text runbooks/backlinks, and doom doctor diagnostics."
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L93
+    origin_ref: dossiers/doom-emacs/README.md#L186
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: pending-approval
@@ -49138,7 +49138,7 @@ items:
     title: Clean declarative module management (doom sync / doom sync --env).
     summary: Clean declarative module management (doom sync / doom sync --env).
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L94
+    origin_ref: dossiers/doom-emacs/README.md#L187
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: pending-approval
@@ -80318,7 +80318,7 @@ items:
     title: "Proves lazy activation, which-key leader HUDs, flash.nvim 2-keystroke AST jumps, and mo..."
     summary: "Proves lazy activation, which-key leader HUDs, flash.nvim 2-keystroke AST jumps, and modular Extras make keyboard-first editors fast and intuitive."
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L87
+    origin_ref: dossiers/lazyvim/README.md#L177
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: pending-approval
@@ -80338,7 +80338,7 @@ items:
     title: Keeps initial developer configuration concise and cohesive under permissive Apache-2.0 ...
     summary: Keeps initial developer configuration concise and cohesive under permissive Apache-2.0 terms.
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L88
+    origin_ref: dossiers/lazyvim/README.md#L178
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -114478,7 +114478,7 @@ items:
     title: "Clean, proven out-of-band system control frame pattern separating urgent barge-in cance..."
     summary: "Clean, proven out-of-band system control frame pattern separating urgent barge-in cancellation from FIFO audio/token queues, paired with Silero VAD and Smart Turn."
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L89
+    origin_ref: dossiers/pipecat/README.md#L181
     sharbh_owner: srx-voice
     sharbh_spec: specs/agent.md
     status: approved
@@ -115218,7 +115218,7 @@ items:
     title: Cumulative diff review sandbox protects working trees during large multi-file refactors...
     summary: "Cumulative diff review sandbox protects working trees during large multi-file refactors with selective apply, plan branching, and rewinding."
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L91
+    origin_ref: dossiers/plandex/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -115238,7 +115238,7 @@ items:
     title: Tree-sitter structural maps and role-based model packs curb token waste across large co...
     summary: Tree-sitter structural maps and role-based model packs curb token waste across large codebases.
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L92
+    origin_ref: dossiers/plandex/README.md#L184
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -115258,7 +115258,7 @@ items:
     title: Permissive MIT license makes the workflow design cleanly inspectable.
     summary: Permissive MIT license makes the workflow design cleanly inspectable.
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L93
+    origin_ref: dossiers/plandex/README.md#L185
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: rejected
@@ -129498,7 +129498,7 @@ items:
     title: Resilient layout-independent web navigation pairing Playwright with visual grounding an...
     summary: Resilient layout-independent web navigation pairing Playwright with visual grounding and schema-validated extraction.
     origin: dossier
-    origin_ref: dossiers/skyvern/README.md#L86
+    origin_ref: dossiers/skyvern/README.md#L177
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -129518,7 +129518,7 @@ items:
     title: Full replay videos and step logs simplify debugging failed multi-step portal flows.
     summary: Full replay videos and step logs simplify debugging failed multi-step portal flows.
     origin: dossier
-    origin_ref: dossiers/skyvern/README.md#L87
+    origin_ref: dossiers/skyvern/README.md#L178
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -147678,7 +147678,7 @@ items:
     title: "Durable SQLite-backed typed block layout unifying PTYs, rich file previews, editors, br..."
     summary: "Durable SQLite-backed typed block layout unifying PTYs, rich file previews, editors, browsers, and AI panes inside one desktop workspace."
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L88
+    origin_ref: dossiers/waveterm/README.md#L183
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -147698,7 +147698,7 @@ items:
     title: "Clean wsh CLI bridging shell pipelines, file transfers, and shared session state withou..."
     summary: "Clean wsh CLI bridging shell pipelines, file transfers, and shared session state without mandatory vendor accounts."
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L89
+    origin_ref: dossiers/waveterm/README.md#L184
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -177738,7 +177738,7 @@ items:
     title: Unbounded instruction bloat
     summary: "Continually expanding AGENTS.md / CLAUDE.md raises token costs, dilutes critical invariants, and accelerates context rot."
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L81
+    origin_ref: dossiers/compound-engineering/README.md#L118
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -177858,7 +177858,7 @@ items:
     title: Memory poisoning hazard
     summary: "Unreviewed post-merge writes can turn temporary hacks, outdated workarounds, or untrusted PR comments into permanent repo rules."
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L82
+    origin_ref: dossiers/compound-engineering/README.md#L119
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -177878,7 +177878,7 @@ items:
     title: Prose instead of deterministic lints
     summary: "Writing \"do not hold FairMutex across .await\" in Markdown is far weaker than compiling an ast-grep-core Tier 0 rule or Clippy lint that fails deterministically in milliseconds."
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L83
+    origin_ref: dossiers/compound-engineering/README.md#L120
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -177898,7 +177898,7 @@ items:
     title: No staleness tracking
     summary: "Solution docs silently rot after refactors remove referenced files, flags, or APIs."
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L84
+    origin_ref: dossiers/compound-engineering/README.md#L121
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -177918,7 +177918,7 @@ items:
     title: Host-only execution
     summary: "Provides no standalone Rust CLI, CAS provenance, secret redaction, or TrustRank screening."
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L85
+    origin_ref: dossiers/compound-engineering/README.md#L122
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -177938,7 +177938,7 @@ items:
     title: No silent agent self-edits appending unreviewed rules into root AGENTS.md / CLAUDE.md.
     summary: No silent agent self-edits appending unreviewed rules into root AGENTS.md / CLAUDE.md.
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L103
+    origin_ref: dossiers/compound-engineering/README.md#L197
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -177958,7 +177958,7 @@ items:
     title: No prose reminders chosen when deterministic ast-grep-core rules or lints eliminate the...
     summary: No prose reminders chosen when deterministic ast-grep-core rules or lints eliminate the bug class permanently.
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L104
+    origin_ref: dossiers/compound-engineering/README.md#L198
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -177978,7 +177978,7 @@ items:
     title: No unbounded solution-doc growth lacking hit-tracking and drift pruning.
     summary: No unbounded solution-doc growth lacking hit-tracking and drift pruning.
     origin: dossier
-    origin_ref: dossiers/compound-engineering/README.md#L105
+    origin_ref: dossiers/compound-engineering/README.md#L199
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -186178,7 +186178,7 @@ items:
     title: GPL-3.0-or-later host runtime
     summary: "GNU Emacs copyleft bars linking, embedding, or bundling Emacs/Elisp inside Sharbh's MIT pure-Rust core."
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L82
+    origin_ref: dossiers/doom-emacs/README.md#L118
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: approved
@@ -186318,7 +186318,7 @@ items:
     title: Single-threaded Elisp GC freezes
     summary: "Huge files, chatty LSP servers, and massive Git diffs stall the single-threaded Emacs display loop."
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L83
+    origin_ref: dossiers/doom-emacs/README.md#L119
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: pending-approval
@@ -186338,7 +186338,7 @@ items:
     title: Heavy startup and native-comp maintenance
     summary: "Managing GNU Emacs builds, native-compilation caches, and large Lisp dependency trees adds recurring upkeep."
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L84
+    origin_ref: dossiers/doom-emacs/README.md#L120
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: pending-approval
@@ -186358,7 +186358,7 @@ items:
     title: Unsandboxed Elisp execution
     summary: Installed packages execute arbitrary Lisp code with full host filesystem and network authority.
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L85
+    origin_ref: dossiers/doom-emacs/README.md#L121
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: pending-approval
@@ -186378,7 +186378,7 @@ items:
     title: No agentic control plane
     summary: "Ships zero WASI 0.3 sandboxes, Cedar policies, blind holdouts, or P2P artifact swarming."
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L86
+    origin_ref: dossiers/doom-emacs/README.md#L122
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: pending-approval
@@ -186398,7 +186398,7 @@ items:
     title: No GPL-3.0-or-later Emacs runtime dependencies inside core crates.
     summary: No GPL-3.0-or-later Emacs runtime dependencies inside core crates.
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L103
+    origin_ref: dossiers/doom-emacs/README.md#L196
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: pending-approval
@@ -186418,7 +186418,7 @@ items:
     title: No single-threaded Lisp GC pauses blocking large diffs or edits.
     summary: No single-threaded Lisp GC pauses blocking large diffs or edits.
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L104
+    origin_ref: dossiers/doom-emacs/README.md#L197
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: pending-approval
@@ -186438,7 +186438,7 @@ items:
     title: No unsandboxed editor extensions carrying ambient host privileges.
     summary: No unsandboxed editor extensions carrying ambient host privileges.
     origin: dossier
-    origin_ref: dossiers/doom-emacs/README.md#L105
+    origin_ref: dossiers/doom-emacs/README.md#L198
     sharbh_owner: srx-vcs
     sharbh_spec: ""
     status: pending-approval
@@ -208478,7 +208478,7 @@ items:
     title: No agentic control plane
     summary: "Ships zero Cedar policies, Task DAGs, token compaction, or srx-oracle blind holdout verification."
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L79
+    origin_ref: dossiers/lazyvim/README.md#L112
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -208558,7 +208558,7 @@ items:
     title: Multi-repo plugin version skew
     summary: "Updating 40–60 independent Git plugins triggers breaking API shifts, config drift, and noisy lockfile merges."
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L76
+    origin_ref: dossiers/lazyvim/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -208578,7 +208578,7 @@ items:
     title: Unverified mason.nvim downloads
     summary: "Auto-installing external binaries skips SBOM validation, Sigstore verification, and license allowlist gates."
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L77
+    origin_ref: dossiers/lazyvim/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -208598,7 +208598,7 @@ items:
     title: Single-threaded LuaJIT runtime
     summary: "Inherits Neovim's single-threaded plugin loop and unsandboxed filesystem/network extension permissions."
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L78
+    origin_ref: dossiers/lazyvim/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -208618,7 +208618,7 @@ items:
     title: Config fragility on upgrades
     summary: Deeply customized user Lua overrides break silently when upstream LazyVim major versions (v16.x) rename plugin specs.
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L80
+    origin_ref: dossiers/lazyvim/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -208638,7 +208638,7 @@ items:
     title: No fragile 50-repo Lua plugin graphs prone to breaking version skew.
     summary: No fragile 50-repo Lua plugin graphs prone to breaking version skew.
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L97
+    origin_ref: dossiers/lazyvim/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -208658,7 +208658,7 @@ items:
     title: No unverified external binary auto-downloads bypassing sigstore and SBOM gates.
     summary: No unverified external binary auto-downloads bypassing sigstore and SBOM gates.
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L98
+    origin_ref: dossiers/lazyvim/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -208678,7 +208678,7 @@ items:
     title: No unsandboxed editor extensions carrying ambient host privileges.
     summary: No unsandboxed editor extensions carrying ambient host privileges.
     origin: dossier
-    origin_ref: dossiers/lazyvim/README.md#L99
+    origin_ref: dossiers/lazyvim/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -232058,7 +232058,7 @@ items:
     title: Python runtime & GIL overhead
     summary: "Adding Python async runtimes, uv/wheels, and native media extensions violates Sharbh's <50 MB idle Rust daemon budget and adds IPC latency per audio frame."
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L77
+    origin_ref: dossiers/pipecat/README.md#L112
     sharbh_owner: srx-voice
     sharbh_spec: ""
     status: approved
@@ -232238,7 +232238,7 @@ items:
     title: Cloud & WebRTC SFU gravity
     summary: Local desktop microphone/speaker I/O needs zero WebRTC SFU framing or external cloud call infrastructure.
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L78
+    origin_ref: dossiers/pipecat/README.md#L113
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -232258,7 +232258,7 @@ items:
     title: Trivial pure-Rust equivalent
     summary: "Bounded queues + priority cancellation map straight onto tokio::sync::mpsc, biased tokio::select!, and CancellationToken in a few hundred lines of Rust."
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L79
+    origin_ref: dossiers/pipecat/README.md#L114
     sharbh_owner: srx-voice
     sharbh_spec: specs/agent.md
     status: approved
@@ -232278,7 +232278,7 @@ items:
     title: Zero IDE security semantics
     summary: "Treats spoken turns as raw media events with no Cedar policy, voice control classes, or destructive-command confirmation gates."
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L80
+    origin_ref: dossiers/pipecat/README.md#L115
     sharbh_owner: srx-voice
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -232298,7 +232298,7 @@ items:
     title: External credential exposure
     summary: Connecting 150+ cloud voice APIs expands egress surfaces relative to local Parakeet / Kokoro-82M.
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L81
+    origin_ref: dossiers/pipecat/README.md#L116
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -232318,7 +232318,7 @@ items:
     title: Shipping a Python interpreter or WebRTC SFU stack solely to run local desktop voice pip...
     summary: Shipping a Python interpreter or WebRTC SFU stack solely to run local desktop voice pipelines.
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L99
+    origin_ref: dossiers/pipecat/README.md#L191
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -232338,7 +232338,7 @@ items:
     title: FIFO head-of-line blocking where stale TTS audio finishes playing after user barge-in.
     summary: FIFO head-of-line blocking where stale TTS audio finishes playing after user barge-in.
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L100
+    origin_ref: dossiers/pipecat/README.md#L192
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -232358,7 +232358,7 @@ items:
     title: Allowing unclassified spoken commands to cancel Refinery merges or trigger mutating tools.
     summary: Allowing unclassified spoken commands to cancel Refinery merges or trigger mutating tools.
     origin: dossier
-    origin_ref: dossiers/pipecat/README.md#L101
+    origin_ref: dossiers/pipecat/README.md#L193
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -232778,7 +232778,7 @@ items:
     title: Heavy local infrastructure
     summary: Demands Docker Compose and PostgreSQL just to maintain plan state and diff staging on one developer laptop.
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L80
+    origin_ref: dossiers/plandex/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -232798,7 +232798,7 @@ items:
     title: Stalled post-cloud maintenance
     summary: "No upstream pushes recorded after 2025-10-03, leaving provider adapters, security updates, and protocol standards aging."
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L81
+    origin_ref: dossiers/plandex/README.md#L116
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -232818,7 +232818,7 @@ items:
     title: Missing native MCP/ACP
     summary: Lacks first-class MCP tool server/client parity and ACP v2 IDE interoperability.
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L82
+    origin_ref: dossiers/plandex/README.md#L117
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -232838,7 +232838,7 @@ items:
     title: Zero OS kernel sandboxing
     summary: "Automated debugging executes shell commands without Landlock, seccomp, Seatbelt, or microVM containment."
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L83
+    origin_ref: dossiers/plandex/README.md#L118
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -232858,7 +232858,7 @@ items:
     title: Disconnected staging state
     summary: "Staging buffers sit inside PostgreSQL outside Git object storage, audit ledgers, and DB-branch checkpoint manifests."
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L84
+    origin_ref: dossiers/plandex/README.md#L119
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -232878,7 +232878,7 @@ items:
     title: No Docker Compose or PostgreSQL requirement just to stage local edits.
     summary: No Docker Compose or PostgreSQL requirement just to stage local edits.
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L101
+    origin_ref: dossiers/plandex/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -232898,7 +232898,7 @@ items:
     title: "No stalled post-cloud Go codebase lacking MCP, ACP, and kernel sandboxing."
     summary: "No stalled post-cloud Go codebase lacking MCP, ACP, and kernel sandboxing."
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L102
+    origin_ref: dossiers/plandex/README.md#L194
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -232918,7 +232918,7 @@ items:
     title: "No disconnected staging buffers outside SQLite session history, audit logs, and DB bran..."
     summary: "No disconnected staging buffers outside SQLite session history, audit logs, and DB branch checkpoints."
     origin: dossier
-    origin_ref: dossiers/plandex/README.md#L103
+    origin_ref: dossiers/plandex/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -242898,7 +242898,7 @@ items:
     title: Incompatible license
     summary: "Quarantined strictly from Sharbh code, templates, and prompts."
     origin: dossier
-    origin_ref: dossiers/skyvern/README.md#L76
+    origin_ref: dossiers/skyvern/README.md#L110
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -242918,7 +242918,7 @@ items:
     title: Vision-heavy cost/speed tax
     summary: Slower and costlier than accessibility-tree-first CDP automation for ordinary developer QA tasks.
     origin: dossier
-    origin_ref: dossiers/skyvern/README.md#L77
+    origin_ref: dossiers/skyvern/README.md#L111
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -242938,7 +242938,7 @@ items:
     title: No unified ADE integration
     summary: "Disconnected from local worktree diffs, ChangeId provenance, and srx-verify blind holdouts."
     origin: dossier
-    origin_ref: dossiers/skyvern/README.md#L78
+    origin_ref: dossiers/skyvern/README.md#L112
     sharbh_owner: srx-verify
     sharbh_spec: specs/collab.md
     status: approved
@@ -242958,7 +242958,7 @@ items:
     title: "Never link, vendor, or copy AGPL-3.0 source code or prompts from Skyvern."
     summary: "Never link, vendor, or copy AGPL-3.0 source code or prompts from Skyvern."
     origin: dossier
-    origin_ref: dossiers/skyvern/README.md#L97
+    origin_ref: dossiers/skyvern/README.md#L188
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -242978,7 +242978,7 @@ items:
     title: Never automate CAPTCHA solving or anti-bot bypass mechanisms.
     summary: Never automate CAPTCHA solving or anti-bot bypass mechanisms.
     origin: dossier
-    origin_ref: dossiers/skyvern/README.md#L98
+    origin_ref: dossiers/skyvern/README.md#L189
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -242998,7 +242998,7 @@ items:
     title: Never run vision-first full-screenshot loops where structured CDP/accessibility trees a...
     summary: Never run vision-first full-screenshot loops where structured CDP/accessibility trees already work.
     origin: dossier
-    origin_ref: dossiers/skyvern/README.md#L99
+    origin_ref: dossiers/skyvern/README.md#L190
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -257378,7 +257378,7 @@ items:
     title: Heavy Electron + Go RSS
     summary: "Adding preview, editor, and browser blocks compounds Chromium renderer RAM alongside Go wavesrv."
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L77
+    origin_ref: dossiers/waveterm/README.md#L113
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -257398,7 +257398,7 @@ items:
     title: PTY serialization pipeline
     summary: "High-volume stdout traverses PTY, Go daemon, WebSocket, React IPC, and Chromium DOM — causing lag compared with GPU grids."
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L78
+    origin_ref: dossiers/waveterm/README.md#L114
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -257418,7 +257418,7 @@ items:
     title: Loopback 127.0.0.1 exposure
     summary: Any same-user process able to read ~/.waveterm/waveterm.authkey can issue privileged wavesrv RPCs; Unix sockets with OS peer credentials tighten that boundary.
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L79
+    origin_ref: dossiers/waveterm/README.md#L115
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -257438,7 +257438,7 @@ items:
     title: Dual state desync
     summary: "Rapid pane mutations can drift between waveterm.db (Go) and React's frontend state tree."
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L80
+    origin_ref: dossiers/waveterm/README.md#L116
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -257458,7 +257458,7 @@ items:
     title: Locked-down SSH hosts
     summary: "Uploading waveshell binaries fails on read-only, policy-locked, or air-gapped remote hosts."
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L81
+    origin_ref: dossiers/waveterm/README.md#L117
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -257478,7 +257478,7 @@ items:
     title: No Electron/Chromium memory overhead or WebSocket PTY rendering lag.
     summary: No Electron/Chromium memory overhead or WebSocket PTY rendering lag.
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L98
+    origin_ref: dossiers/waveterm/README.md#L193
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -257498,7 +257498,7 @@ items:
     title: No 127.0.0.1 control-plane listener protected solely by a flat waveterm.authkey file.
     summary: No 127.0.0.1 control-plane listener protected solely by a flat waveterm.authkey file.
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L99
+    origin_ref: dossiers/waveterm/README.md#L194
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -257518,7 +257518,7 @@ items:
     title: No split Go SQLite vs React state trees drifting under rapid layout updates.
     summary: No split Go SQLite vs React state trees drifting under rapid layout updates.
     origin: dossier
-    origin_ref: dossiers/waveterm/README.md#L100
+    origin_ref: dossiers/waveterm/README.md#L195
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval

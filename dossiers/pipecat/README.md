@@ -64,6 +64,41 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Release snapshot (`v1.19.0`, pushed `2026-12-19`):** `pipecat-ai/pipecat` (`17,945` stars, `BSD-2-Clause`, maintained by Daily) ships a Python async multimodal frame pipeline (`Transport -> STT -> LLM -> TTS -> Transport`).
+* **Interruption and turn-taking:** Pairs `Silero VAD` with `Smart Turn` semantic/prosodic endpointing and priority out-of-band `InterruptionFrame` cancellation.
+* **Provider ecosystem:** Supports `150+` mostly cloud STT, LLM, and TTS adapters alongside `WebRTC`, Daily, LiveKit, and WebSocket transports plus web/mobile client SDKs.
+* **Release-history note:** Detailed per-tag changelog diffs before `v1.19.0` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Class / Env Var / Stage | Scope | Behavior | Sharbh Mapping (`srx-voice`) |
+| --- | --- | --- | --- |
+| `AudioRawFrame` / `TextFrame` | Data frames | Streams audio, text, and transcripts | Typed in-process Rust channel |
+| `InterruptionFrame` | Control frame | Out-of-band barge-in cancellation | Biased `tokio::select!` + `CancellationToken` |
+| `Silero VAD` | Speech detect | Utterance start/end pinpointing | Local `srx-voice` (`RTF < 0.01`) |
+| `Smart Turn` | Endpointing | Distinguishes pause vs. turn end | Local semantic turn detector |
+| `DAILY_API_KEY` | Transport env | Connects Daily WebRTC media rooms | Not needed for local desktop mic |
+| `LIVEKIT_URL` / `LIVEKIT_API_KEY` | Transport env | Connects LiveKit SFU media | Optional `collab-livekit` only |
+| `DEEPGRAM_API_KEY` / `OPENAI_API_KEY` / `CARTESIA_API_KEY` | Provider env | Cloud STT / LLM / TTS keys | Offline `Parakeet` / `Kokoro-82M` (`ADR-0011`) |
+
+* **Pipeline order:** `Transport Input -> VAD / Smart Turn -> STT -> LLM -> TTS -> Transport Output`, with control frames bypassing FIFO queues.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Wire processors:** A developer composes transport input, `Silero VAD` + `Smart Turn`, STT, LLM, TTS, and transport output processors in Python.
+2. **Set credentials:** Operators configure transport keys (`DAILY_API_KEY`, `LIVEKIT_URL`) and provider keys (`DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, `CARTESIA_API_KEY`).
+3. **Stream turns:** Client SDKs (`pipecat-client-web`, mobile SDKs) send raw audio frames concurrently with text and vision frames.
+4. **Handle barge-in:** When speech onset interrupts TTS playback, an `InterruptionFrame` bypasses FIFO queues to flush buffers and cancel LLM streaming.
+5. **Adapt to local ADE:** Sharbh drops Python and WebRTC SFU overhead, executing the same priority-cancel topology natively in Rust.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v1.19.0` carries `17,945` GitHub stars with active commits pushed `2026-12-19`.
@@ -82,6 +117,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Clean out-of-band `InterruptionFrame` pattern, `Silero VAD` + `Smart Turn` endpointing, `150+` adapters, and permissive `BSD-2-Clause` license (`17,945` stars).
+* **Weaknesses:** Python runtime and GIL overhead, cloud/WebRTC SFU gravity for local mic I/O, and zero IDE security or voice-command policy classes.
+* **Opportunities:** Priority cancellation maps straight onto `tokio::sync::mpsc`, biased `tokio::select!`, and `CancellationToken` inside `srx-voice` (`ADR-0006`, `ADR-0011`).
+* **Threats:** Connecting cloud voice providers leaks local code dictation off-device and enlarges credential sprawl.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Pipecat (`v1.19.0`) | Sharbh `srx-voice` Target |
+| --- | --- | --- |
+| Primary runtime | Python async + GIL + wheels | Pure Rust (`tokio::select!`) |
+| License | `BSD-2-Clause` | Clean-room `MIT` core |
+| Local audio path | WebRTC / Daily / LiveKit SFU | Direct OS audio in-process |
+| Default STT / TTS | `150+` mostly cloud APIs | Local `Parakeet` / `Kokoro-82M` (`ADR-0011`) |
+| Barge-in latency | Out-of-band control frame | Sub-ms `CancellationToken` flush |
+| Command safety | Raw media events | `Cedar` voice control classes |
+
+* **Operational TCO:** Local Rust audio pipelines eliminate cloud STT/TTS per-minute billing, WebRTC SFU hosting, and Python virtualenv maintenance.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Voice-ADE engineer:** Wants instant barge-in cancellation so stale TTS never talks over a new spoken correction.
+* **Privacy-focused developer:** Wants offline desktop dictation without sending code identifiers to external cloud APIs.
+* **Security team:** Wants destructive spoken actions gated behind explicit confirmation and `Cedar` policies.
+* **Switching costs:** Low for greenfield ADE voice pipelines because Sharbh preserves the typed-frame mental model natively in Rust with zero lock-in to Daily or LiveKit.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Pipecat (`v1.19.0`) | Mitigation in Sharbh (`srx-voice`) |
+| --- | --- | --- |
+| **Spoofing** | Spoofed audio triggers privileged command | Frame classification + confirmation gate |
+| **Tampering** | Misheard word launches destructive edit | `DestructiveAction` class requires HITL click |
+| **Repudiation** | Unlogged voice-triggered build/merge ops | Log spoken command intents in `srx-audit.db` |
+| **Information Disclosure** | Cloud STT/TTS receives spoken secrets | Default-offline local `srx-voice` (`ADR-0011`) |
+| **Denial of Service** | FIFO audio queue blocks barge-in flush | Out-of-band `CancellationToken` priority lane |
+| **Elevation of Privilege** | Unclassified voice turn runs shell tools | `Cedar` policy check before tool dispatch |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| FIFO queue delays barge-in | Stale TTS plays over user | Medium | Speech-onset timer | Biased `tokio::select!` priority channel |
+| Misrecognized destructive cmd | Accidental merge/delete | High | Voice class check | Require explicit UI confirmation |
+| Cloud API outage / latency | Dictation stalls mid-turn | Medium | HTTP timeout | Default to offline `Parakeet` / `Kokoro-82M` |
+| Python GIL / media wheel fail | Local audio jitter or crash | Medium | Audio buffer underrun | Pure-Rust in-process audio loop |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -90,8 +182,8 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **First-party pure-Rust `srx-voice` (`Supersede`):** Implements typed frame pipelines and out-of-band barge-in cancellation natively in `MIT` Rust using biased `tokio::select!`, priority channels, and `CancellationToken`—zero Python or WebRTC SFU tax.
-* **Sub-millisecond local interruption:** `Silero VAD` (`RTF < 0.01`) cancels `Kokoro-82M` synthesis, flushes OS audio buffers, and drops stale `srx-llm` streams in-process.
+* **First-party pure-Rust `srx-voice` (`Supersede`):** Implements typed frame pipelines and out-of-band barge-in cancellation natively in `MIT` Rust using biased `tokio::select!`, priority channels, and `CancellationToken`—zero Python or WebRTC SFU tax ([ADR-0006](../../adr/0006-transport.md)).
+* **Sub-millisecond local interruption:** `Silero VAD` (`RTF < 0.01`) cancels `Kokoro-82M` synthesis, flushes OS audio buffers, and drops stale `srx-llm` streams in-process ([ADR-0011](../../adr/0011-inference.md)).
 * **Policy-gated voice control classes:** Tags frames as `Dictation`, `Navigation`, `SafeCommand`, or `DestructiveAction`, enforcing `Cedar` policies and explicit confirmation before mutating builds or worktrees.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -69,6 +69,42 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Release snapshot (`v2.2.4`, pushed `2026-12-12`):** `doomemacs/core` (`22,871` stars, `MIT` config framework atop `GPL-3.0-or-later` GNU Emacs) renamed from `doomemacs/doomemacs` during modularization.
+* **Declarative CLI tooling:** Ships `bin/doom` supporting `install`, `sync`, `sync --env`, `env`, `upgrade`, `doctor`, and `build`.
+* **Pinning and startup speed:** `packages.el` supports `:pin "<sha>"` locks while `doom sync` rebuilds autoloads and native-compilation caches.
+* **Release-history note:** Detailed per-tag changelog entries before `v2.2.4` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Command / File / Module | Scope | Behavior | Sharbh Mapping (`srx-*`) |
+| --- | --- | --- | --- |
+| `SPC` leader + `Evil` | Keymap | Mnemonic prefix + Vim modal states | `srx-ui` / `srx-tui` (`ADR-0001`) |
+| `Magit` | Git UI | Hunk/line stage, rebase, amend, reflog | Pure-Rust `srx-vcs` diff view |
+| `Org-mode` / `Org-roam` | Docs / PKM | Outliners, runbooks, agenda, backlinks | `refs/sharbh/docs/*` + `loro` CRDT |
+| `Vertico` / `Consult` | Narrowing | Live buffer, symbol, grep filtering | Native fuzzy picker (`srx-ui`) |
+| `init.el` (`+lsp`, `+roam2`, `+pretty`) | Modules | Declarative feature toggles | Typed `.srx/` module flags |
+| `packages.el` (`:pin "<sha>"`) | Pinning | Freezes Lisp dependency commits | Exact Cargo / worker lock |
+| `bin/doom sync --env` | Env snapshot | Captures shell `PATH` for GUI launches | Native `srx sync` |
+| `bin/doom doctor` | Diagnostics | Audits `ripgrep`, `fd`, git, fonts | Pure-Rust `srx doctor` |
+
+* **License note:** `doomemacs/core` is `MIT`, while host **GNU Emacs** is `GPL-3.0-or-later`; Sharbh copies zero Emacs or Elisp code.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Declare and sync:** A developer edits `init.el` (`+lsp`, `+tree-sitter`, `+roam2`) and `packages.el`, then runs `bin/doom sync --env` to install packages and snapshot `PATH`.
+2. **Verify host health:** Running `bin/doom doctor` flags missing `ripgrep`, `fd`, git, fonts, or stale bytecode caches.
+3. **Navigate by mnemonic keys:** Pressing `SPC` opens predictable prefixes across files, buffers, projects, windows, search, and tasks using `Evil` motions and `Vertico`/`Consult`.
+4. **Stage Git hunks:** `Magit` delivers keyboard-first hunk/line staging, amend, interactive rebase, and reflog undo.
+5. **Maintain knowledge and upgrades:** Developers link notes in `Org-mode`/`Org-roam` and run `bin/doom upgrade` with `:pin` rollback safety.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `22,871` GitHub stars, release `v2.2.4`, pushed `2026-12-12`, SPDX license `MIT` (`doomemacs/core`, config framework over `GPL-3.0-or-later` GNU Emacs).
@@ -87,6 +123,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Cohesive `SPC` + `Evil` + `Magit` + `Org-mode` + `doom doctor` UX, declarative `init.el` flags, and `22,871` stars (`MIT` config framework).
+* **Weaknesses:** `GPL-3.0-or-later` GNU Emacs host copyleft, single-threaded Elisp GC pauses on huge diffs/files, unsandboxed Lisp extensions, and zero agentic control plane.
+* **Opportunities:** Clean-room Rust rebuilds capture its ergonomic cohesion inside `srx-ui`, `srx-tui`, `srx-editor`, and `srx-vcs` (`ADR-0001`, `ADR-0004`).
+* **Threats:** Complex native-comp builds and large Lisp dependency trees create recurring upgrade friction.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Doom Emacs (`v2.2.4`) | Sharbh `srx-editor` / `srx-vcs` Target |
+| --- | --- | --- |
+| Host runtime license | `GPL-3.0-or-later` (GNU Emacs) | Clean-room `MIT` pure Rust |
+| UI threading | Single-threaded Elisp + GC | Async Rust + `ropey` (`ADR-0004`) |
+| Git staging UX | `Magit` (TUI + GUI) | `srx-vcs` across CLI/GUI/Web/Tablet |
+| Docs / runbooks | `Org-mode` / `Org-roam` | `refs/sharbh/docs/*` + `loro` CRDT |
+| Extension trust | Unsandboxed Elisp | `WASI 0.3` + `Cedar` policy |
+| Agent control | None built-in | Task DAGs + `srx-oracle` holdouts |
+
+* **Compliance and maintenance TCO:** Removing `GPL-3.0-or-later` Emacs and native-comp upkeep yields a single permissive multi-surface binary.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Keyboard-first engineer:** Wants `SPC` mnemonic menus, `Evil` motions, and `Magit`-grade hunk/line staging without hand-rolling configs.
+* **Knowledge-focused team:** Wants plain-text Git-backed notes, backlinks, and executable runbooks alongside source code.
+* **Compliance engineer:** Wants `MIT` tooling free of `GPL-3.0` runtimes and unsandboxed Lisp extensions.
+* **Switching costs:** Medium for entrenched `Org-mode`/Elisp users; Sharbh eases migration via plain-text Markdown runbooks, `SPC` leader maps, and Vim-style modal bindings.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Doom Emacs (`v2.2.4`) | Mitigation in Sharbh (`srx-editor`) |
+| --- | --- | --- |
+| **Spoofing** | Unpinned package repo swapped upstream | Exact lockfiles + Sigstore verification |
+| **Tampering** | Unsandboxed Elisp alters dotfiles or code | `WASI 0.3` + `Cedar` capability boundary |
+| **Repudiation** | Unaudited executable `Org` code blocks | Log runbook block execution in `srx-audit.db` |
+| **Information Disclosure** | `doom sync --env` captures sensitive env vars | Explicit allowlisted env forwarding |
+| **Denial of Service** | Giant diff freezes single-threaded Elisp GC | Incremental `ropey` + async workers (`ADR-0004`) |
+| **Elevation of Privilege** | Installed Lisp package holds full host access | Default-deny sandbox isolation |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Large Git diff triggers GC stall | Frozen editor UI | High | Frame-time spike | Incremental pure-Rust `srx-vcs` renderer |
+| Unpinned package breaks boot | Unusable editor startup | Medium | `bin/doom doctor` / boot error | Exact version-locked compiled workers |
+| `GPL-3.0` code accidentally copied | License contamination | High | Clean-room / CI audit | Zero Emacs/Elisp source reuse |
+| Stale shell `PATH` in GUI app | LSP / tools not found | Low | `doctor` missing binary | Explicit env snapshot + `srx doctor` |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -94,7 +187,7 @@ flowchart LR
 * Clean declarative module management (`doom sync` / `doom sync --env`).
 
 ### How Sharbh Outperforms or Uses It
-* **Pure-Rust `MIT` clean-room rebuild:** Copies zero `GPL-3.0` Emacs or Elisp code; captures observable UX inside `srx-ui`, `srx-tui`, and `srx-vcs`.
+* **Pure-Rust `MIT` clean-room rebuild:** Copies zero `GPL-3.0` Emacs or Elisp code; captures observable UX inside `srx-ui`, `srx-tui`, and `srx-vcs` ([ADR-0001](../../adr/0001-ui.md), [ADR-0004](../../adr/0004-buffer.md)).
 * **`Magit`-class Git view (`srx-vcs`):** Ships keyboard-first hunk/line staging, interactive rebase, and `ChangeId` history across CLI, GUI, web, and tablet.
 * **`Org`-style Git docs and runbooks:** Stores plain-text Markdown, `loro` CRDT co-editing, backlinks, relational tables, and typed executable blocks in `refs/sharbh/docs/*`.
 * **Declarative `srx sync` and `srx doctor`:** Audits `.srx/` flags, local binaries, sandbox health, and SBOM compliance purely in Rust.
@@ -109,6 +202,7 @@ flowchart LR
 ## Primary Sources
 
 * [doomemacs/core GitHub repository](https://github.com/doomemacs/core)
+* [doomemacs/core releases (`v2.2.4`)](https://github.com/doomemacs/core/releases)
 * [Doom Emacs official documentation](https://docs.doomemacs.org/)
 
 ---
