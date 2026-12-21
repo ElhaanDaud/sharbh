@@ -23,8 +23,8 @@ Every surface client attaches to one immutable `srxd` daemon through the framed 
 
 | Crate | Kind | Primary Dependency (`License`) | Target Platforms | Base RSS / Size Budget | Core Responsibility |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `srx` | Binary | `clap` (`MIT OR Apache-2.0`) | macOS, Linux, Windows | `<20 MB` RSS | Scriptable CLI, JSON and `SARIF` output, config checks, live semantic bridge. |
-| `srx-tui` | Binary + lib | `ratatui 0.30.x` (`MIT`) | macOS, Linux, Windows (SSH / ConPTY) | `<30 MB` RSS | Terminal client, PTY attach, DAG view, structured-text `MCP Apps` fallback. |
+| `srx` | Binary | `clap` (`MIT OR Apache-2.0`), `srx-tui` | macOS, Linux, Windows | `<30 MB` RSS | Unified terminal binary: interactive `Ratatui` TUI on TTY; scriptable CLI, JSON, and `SARIF` on subcommands or pipes. |
+| `srx-tui` | Library | `ratatui 0.30.x` (`MIT`) | macOS, Linux, Windows (SSH / ConPTY) | `<30 MB` RSS | Interactive TUI library linked by `srx`: PTY attach, DAG view, and structured-text `MCP Apps` fallback. |
 | `srx-ui` | Binary + lib | `gpui` (`Apache-2.0`, patched `gpui_platform_apple`, built-in `AccessKit`) | macOS (Metal), Windows (DirectX / `WARP`), Linux (Vulkan / `lavapipe`) | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`; `+60 MiB` `4K`; `<= 320 MiB` active PSS) | `v0.1.0` 3-OS Desktop GA: morphing `ThreadFirst <-> IdeFull`, native `tui_fallback` `MCP Apps`, Markdown/Image/PDF-metadata previews, direct SHM GPU PTY. |
 | `srx-kit` | Library | `srx-proto`, `srx-icons`, `srx-editor` (`#![forbid(unsafe_code)]`, zero `gpui`) | Native, `wasm32` | `<2 MB` overhead | Headless view-models, `RenderGuard`/`KeybindingResolver`/`ContextKeyExpr` (RSCode patterns), `LayoutTree`, `breakpoints`, `tv`, `.srxcap`. |
 | `srx-drive` | Binary (dev/CI) | `srx-proto`, `srx-kit`, ported `rscode/pixeldiff` (`#![forbid(unsafe_code)]`) | CI / dev hosts | Not shipped | Ephemeral `0600` UDS / Named Pipe harness (`0x0E00..0x0EFF`), never TCP/WebSocket. |

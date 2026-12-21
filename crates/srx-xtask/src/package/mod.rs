@@ -35,7 +35,6 @@ pub const V01_CLI_BINS: &[&str] = &[
     "srx-agent",
     "srx-lint",
     "srx",
-    "srx-tui",
 ];
 
 pub const V01_DESKTOP_BINS: &[&str] = &[
@@ -45,7 +44,6 @@ pub const V01_DESKTOP_BINS: &[&str] = &[
     "srx-ui",
     "srx-pty",
     "srx",
-    "srx-tui",
     "srx-agent",
     "srx-llm",
     "srx-index",
@@ -55,20 +53,12 @@ pub const V01_DESKTOP_BINS: &[&str] = &[
     "srx-relay",
 ];
 
-pub const PASS3_CLI_CRATES: &[&str] = &[
-    "srx-pty",
-    "srx-llm",
-    "srx-agent",
-    "srx-lint",
-    "srx",
-    "srx-tui",
-];
+pub const PASS3_CLI_CRATES: &[&str] = &["srx-pty", "srx-llm", "srx-agent", "srx-lint", "srx"];
 
 pub const PASS3_DESKTOP_CRATES: &[&str] = &[
     "srx-ui",
     "srx-pty",
     "srx",
-    "srx-tui",
     "srx-agent",
     "srx-llm",
     "srx-index",

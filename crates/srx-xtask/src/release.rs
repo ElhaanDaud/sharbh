@@ -1350,9 +1350,9 @@ pub fn check_working_code_readiness(
     let mut smoke_tui = Command::new(&cargo);
     smoke_tui
         .env("PATH", &path_env)
-        .args(["run", "-p", "srx-tui", "--", "--smoke-render"])
+        .args(["run", "-p", "srx", "--", "--smoke-render"])
         .current_dir(repo_root);
-    package::run_cmd(smoke_tui, "srx-tui --smoke-render")?;
+    package::run_cmd(smoke_tui, "srx --smoke-render")?;
 
     let mut smoke_daemon = Command::new(&cargo);
     smoke_daemon

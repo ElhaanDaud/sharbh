@@ -53,7 +53,7 @@ flowchart LR
 | `cargo xtask package` | Per-target packager | `SHA256SUMS` (pure Rust) and optional `SSHSIG` | `cargo`, optional `ssh-keygen` |
 | `cargo xtask package --target cli` | CLI and TUI (`6` triples) | `.tar.gz`, `.tar.zst`, `.zip`, all manifests | `cargo`, `tar`, `zip`, optional `zstd` |
 | `cargo xtask package --target macos` | macOS (`arm64`, `x86_64`, universal) | `.pkg`, `.dmg`, `Sharbh.app` (when `srx-ui` exists) | `cargo`, `lipo`, `hdiutil`, `pkgbuild` |
-| `cargo xtask package --target macos-universal` | macOS universal merge | Lean 9-binary CLI archives, plus `Sharbh.app`, `.pkg`, `.dmg` when desktop crates exist | `lipo`, `tar`, `hdiutil`, `pkgbuild`, optional `sips`, `iconutil` |
+| `cargo xtask package --target macos-universal` | macOS universal merge | Lean 8-binary CLI archives, plus `Sharbh.app`, `.pkg`, `.dmg` when desktop crates exist | `lipo`, `tar`, `hdiutil`, `pkgbuild`, optional `sips`, `iconutil` |
 | `cargo xtask package --target linux` | Linux (`x86_64`, `aarch64`) | Pure-Rust `.deb` and `.rpm`, `.pkg.tar.zst`, `.tar.zst`, optional `.AppImage` | `cargo`, `gzip`, optional `zstd`, `rpmbuild`, `appimagetool` |
 | `cargo xtask package --target windows` | Windows (`x64`, `arm64`) | `.zip`, `.msi` ([sharbh.wxs](./sharbh.wxs)), `.msix`, `winget` v1.6.0 | `cargo` (or `cargo-xwin`), `zip`, optional WiX v4, `makeappx` |
 | `cargo xtask package --target web` | Web (`wasm32`) | `sharbh-web-v<VERSION>.tar.gz` (`<= 2.0 MiB` payload), `Containerfile` | `cargo`, `trunk` or `wasm-bindgen`, `wasm-opt` (`>= 119`), `gzip` |
@@ -164,7 +164,7 @@ git push origin v<VERSION>
 | **Homebrew** | `sharbh.rb`, `manifests/homebrew/sharbh.rb` | Covers macOS and Linux on ARM64 and x86_64. |
 | **Scoop** | `sharbh.json`, `manifests/scoop/sharbh.json` | Includes `64bit`, `arm64`, `checkver`, and `autoupdate`. |
 | **WinGet** | `dev.sharbh.srx.yaml`, `manifests/winget/dev.sharbh.srx.yaml` | Schema `v1.6.0`; emits `.msi` or portable `.zip` entries. |
-| **AUR** | `manifests/aur/PKGBUILD`, `manifests/aur/.SRCINFO` | Installs all 9 `sharbh-bin` binaries and licenses. |
+| **AUR** | `manifests/aur/PKGBUILD`, `manifests/aur/.SRCINFO` | Installs all 8 `sharbh-bin` binaries and licenses. |
 | **Chocolatey** | `manifests/chocolatey/sharbh.nuspec`, `tools/chocolateyinstall.ps1` | Staged under `dist/`, never under `scripts/`. |
 | **Nix** | `manifests/nix/sharbh.nix`, `manifests/nix/flake.nix` | Supports macOS and Linux on ARM64 and x86_64. |
 | **`cargo-binstall`** | `[package.metadata.binstall]` in `crates/srx/Cargo.toml` | Points directly at GitHub Release archives. |
@@ -178,7 +178,7 @@ git push origin v<VERSION>
 * **Three isolated Cargo passes:** Build `srxd`, `srx-sandbox --bins --features proxy,jail`, and pass-3 binaries separately to block feature unification.
 * **Pure-Rust `.deb`, `.rpm`, and Arch packages:** `package/deb.rs` writes `.deb` and `.pkg.tar.zst` archives. `package/rpm.rs` writes `.rpm` packages with gzip CPIO payloads when `rpmbuild` is absent.
 * **Usable-ADE and working-code gates:** `release readiness` checks usable-ADE crates and tasks for `0.1.0-alpha.N+`. `release prepare` and `release publish` also block stable `0.1.0+` until milestone tasks close and smoke tests pass.
-* **macOS universal bundles:** `merge_universal` emits lean 9-binary CLI archives and builds `Sharbh.app` (14 universal binaries) when desktop crates exist.
+* **macOS universal bundles:** `merge_universal` emits lean 8-binary CLI archives and builds `Sharbh.app` (13 universal binaries) when desktop crates exist.
 * **macOS signing:** Use inside-out `codesign` with `--timestamp`. Never pass `--deep`.
 * **Linux checks:** Verify `GLIBC <= 2.35` and confirm `ldd` lists zero `libwebkit*`, `libgtk*`, or `libssl*`.
 * **Windows packaging:** Pass numeric `MAJOR.MINOR.PATCH.REV` versions to WiX v4. Stage CLI-only `.wxs` manifests outside `scripts/`.

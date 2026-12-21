@@ -127,7 +127,7 @@ flowchart LR
 * `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, and `srx-lint` build and pass on macOS, Linux, and Windows.
 * `ByoExecutionTier` (`NativeCedar`, `ByoProxyInjected`, opt-in `ByoOAuthEscrow`) and `FencedSessionPivot` (`hooks > OSC 7501` 2-minute fallback) pass tests.
 * `srx-vcs` passes CoW worktree cloning (`clonefile`, `FICLONE`, Windows Dev Drive ReFS `FSCTL_DUPLICATE_EXTENTS_TO_FILE`, NTFS fallback) and `PlainFolder` config restriction.
-* `V-LLM-01..08` and `V-AGT-01..07`, `10`, `12` pass. `scripts/cli.sh` bundles all `9` `v0.1.0` CLI+TUI binaries.
+* `V-LLM-01..08` and `V-AGT-01..07`, `10`, `12` pass. `cargo xtask package --target cli` bundles all `8` `v0.1.0` CLI binaries (`srx` unifies CLI and TUI).
 * Sharbh builds and tests Checkpoints `0D` and `0E` inside Sharbh itself.
 
 ### Checkpoint `0D` (`v0.1.0-alpha.1` First Usable Desktop ADE — +4 = 23 Crates)
@@ -147,7 +147,7 @@ flowchart LR
 
 * Ships `srx-index`, `srx-index-sys`, `srx-onnx` (`ort = "=2.0.0-rc.15"`), `srx-verify` (`cedar-policy-symcc` + `cvc5`), and `srx-oracle`.
 * `srx-verify` runs warm `VerifyLane::Lane0` in `<200 ms` (`<40 MB` idle RSS). `srx-index` scores `55/55` target on `adebench`.
-* Desktop packagers (`macos.sh`, `linux.sh`, `windows.sh`, `windows.ps1`) bundle all `14` `v0.1.0` runtime binaries across `3` Cargo builds. This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, and `srx-oracle` while excluding `srx-drive`.
+* Desktop packagers (`cargo xtask package`) bundle all `13` `v0.1.0` runtime binaries across `3` Cargo builds (`15` in `v0.2.0`; `srx` unifies CLI and TUI while `srx-tui` stays a library crate). This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, and `srx-oracle` while excluding `srx-drive`.
 * `cargo llvm-cov --branch` reaches `>= 75%` on `srx-proto`, `srx-policy`, `srx-kernel`, and `srx-store`. `cargo deny check licenses bans sources` passes.
 * Verified `FF-132` to `FF-134` swarm work (`PlanProposalBatch` `0x0133`/`0x0137`, `inv-9b`, blind `/hyperplan`, offline `/map` `0x0800`, and live `srxd`/`srx`/`srx-tui`/`srx-ui` UDS IPC).
 * Verified `FF-135` and `FF-136` pure-Rust guards and live UDS IPC (`SWARM_V1`, `0x0138`/`0x0139`, `--council` firewall, `Observer`, presets); `user_version = 2` stays staged for `v0.2.0`.

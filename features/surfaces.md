@@ -35,7 +35,7 @@ flowchart TD
 
 | Surface | Binary / Target | Primary Runtime | Key Workflows | Budget and Constraint |
 | :--- | :--- | :--- | :--- | :--- |
-| **CLI and TUI** | `srx`, `srx-tui` | Pure Rust + `Ratatui` (`MIT`) | Scriptable CI JSON/SARIF, SSH sessions, Unix PTY/ConPTY attach, DAG view, issue triage, `/report` (`/bug`, `/feature`) with offline sanitized bundle export. | Under `30 MB` RSS; BMP Unicode, `--ascii-icons`; macOS, Windows, Linux. |
+| **CLI and TUI** | `srx` (links `srx-tui` lib) | Pure Rust + `Ratatui` (`MIT`) | One binary: interactive TTY launches full-screen TUI; subcommands and piped I/O output plain text, JSON, or SARIF. | Under `30 MB` RSS; BMP Unicode, `--ascii-icons`; macOS, Windows, Linux. |
 | **GUI Desktop** | `srx-ui` | `gpui` (`Apache-2.0`, [ADR-0001](../adr/0001-ui.md)) + `srx-kit` | Morphing `ThreadFirst <-> IdeFull`, editor, SHM GPU PTY, stacked diff review, `ChangeId` provenance, `/report` composer (`SPC h r`), native `tui_fallback` `MCP Apps`. | `<= 180 MiB` PSS (`<= 250 MiB` `VmRSS` @ `1440p`); Metal, DirectX, Vulkan; built-in `AccessKit` (`0 ms` typing / `10–15 Hz` streams). |
 | **Web Thin Client** | `srx-web` | Rust `wasm32` (DOM + Canvas2D PTY; optional `WebGPU` island) | Browser access to `srx web serve`, docs, boards, diffs, and terminal attach. | `<= 2 MB` gzip core (`<8 MB` CI cap); Worker WebCrypto P-256 PoP; zero storage secrets. |
 | **Mobile (Phone)** | `srx-mobile` | Unified `libsrx_mobile.{a,so}` (8-symbol `srx_mobile.h` C-ABI) | One-hand hardware P-256 `Cedar` approvals, `OSC 7501` status, diff glance, voice PTT. | Under `600 px`; `<= 12 MiB` zero-secret iOS NSE; `iroh 1.7` + QR pairing. |

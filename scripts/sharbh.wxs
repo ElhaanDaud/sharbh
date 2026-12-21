@@ -14,7 +14,7 @@
       </Directory>
     </StandardDirectory>
 
-    <!-- 14 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 16). -->
+    <!-- 13 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 15). -->
     <ComponentGroup Id="SharbhRuntimeFiles" Directory="INSTALLFOLDER">
       <Component Id="CompSrxd" Guid="*">
         <File Id="FileSrxd" Source="$(var.SourceDir)\srxd.exe" KeyPath="yes" />
@@ -33,9 +33,6 @@
       </Component>
       <Component Id="CompSrx" Guid="*">
         <File Id="FileSrx" Source="$(var.SourceDir)\srx.exe" KeyPath="yes" />
-      </Component>
-      <Component Id="CompSrxTui" Guid="*">
-        <File Id="FileSrxTui" Source="$(var.SourceDir)\srx-tui.exe" KeyPath="yes" />
       </Component>
       <Component Id="CompSrxAgent" Guid="*">
         <File Id="FileSrxAgent" Source="$(var.SourceDir)\srx-agent.exe" KeyPath="yes" />

@@ -139,7 +139,7 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
                 "      Pass 2: cargo build {profile_flag} --target {t} -p srx-sandbox --bins --features proxy,jail"
             );
             println!(
-                "      Pass 3: cargo build {profile_flag} --target {t} -p srx-pty -p srx-llm -p srx-agent -p srx-lint -p srx -p srx-tui"
+                "      Pass 3: cargo build {profile_flag} --target {t} -p srx-pty -p srx-llm -p srx-agent -p srx-lint -p srx"
             );
             let ext = if t.contains("windows") {
                 "zip"

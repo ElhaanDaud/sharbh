@@ -413,8 +413,6 @@ pub fn render_winget_manifest(version: &str, hashes: &BTreeMap<String, ArtifactE
     NestedInstallerFiles:
       - RelativeFilePath: srx.exe
         PortableCommandAlias: srx
-      - RelativeFilePath: srx-tui.exe
-        PortableCommandAlias: srx-tui
     InstallerUrl: {x64_url}
     InstallerSha256: {x64_sha}
   - Architecture: arm64
@@ -423,8 +421,6 @@ pub fn render_winget_manifest(version: &str, hashes: &BTreeMap<String, ArtifactE
     NestedInstallerFiles:
       - RelativeFilePath: srx.exe
         PortableCommandAlias: srx
-      - RelativeFilePath: srx-tui.exe
-        PortableCommandAlias: srx-tui
     InstallerUrl: {arm64_url}
     InstallerSha256: {arm64_sha}
 ",

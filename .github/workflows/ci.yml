@@ -60,11 +60,13 @@ jobs:
       - name: Build isolated srx-proxy and srx-jail binaries
         run: cargo build -p srx-sandbox --bins --features proxy,jail
 
-      - name: Build remaining v0.1.0 runtime binaries (Pass 3 of 14-binary bundle)
-        run: cargo build -p srx-ui -p srx-pty -p srx -p srx-tui -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay
+      - name: Build remaining v0.1.0 runtime binaries (Pass 3 of 13-binary bundle)
+        run: cargo build -p srx-ui -p srx-pty -p srx -p srx-agent -p srx-llm -p srx-index -p srx-verify -p srx-oracle -p srx-lint -p srx-relay
 
-      - name: Smoke-test srx-tui headless render
-        run: cargo run -p srx-tui -- --smoke-render
+      - name: Smoke-test unified srx headless TUI render
+        run: |
+          cargo run -p srx -- --smoke-render
+          cargo run -p srx -- --mini --smoke-render
 
       - name: Smoke-test srx-ui desktop, kiosk-tv, and srx-drive
         run: |
@@ -144,7 +146,7 @@ jobs:
                   exit 1
                 fi
               fi
-              if [ "$pkg" != "srx-tui" ]; then
+              if [ "$pkg" != "srx" ] && [ "$pkg" != "srx-tui" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(ratatui)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden crate ratatui detected in $pkg ($mode)"
                   exit 1

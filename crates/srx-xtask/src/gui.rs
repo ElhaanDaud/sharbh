@@ -543,42 +543,42 @@ pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     check_binary_linked_libs(repo_root, "target/debug/srx-ui")?;
 
     let tui_smoke = Command::new("cargo")
-        .args(["run", "-p", "srx-tui", "--", "--smoke-render"])
+        .args(["run", "-p", "srx", "--", "--smoke-render"])
         .current_dir(repo_root)
         .output()
-        .map_err(|e| format!("Failed spawning srx-tui tier0 smoke: {e}"))?;
+        .map_err(|e| format!("Failed spawning srx tier0 smoke: {e}"))?;
     if !tui_smoke.status.success() {
         return Err(format!(
-            "srx-tui tier0 smoke failed: {}",
+            "srx tier0 smoke failed: {}",
             String::from_utf8_lossy(&tui_smoke.stderr).trim()
         ));
     }
     let tui_smoke_stdout = String::from_utf8_lossy(&tui_smoke.stdout);
     if !tui_smoke_stdout.contains("srx-tui smoke render OK:") {
         return Err(format!(
-            "srx-tui tier0 smoke output missing 'srx-tui smoke render OK:':\n{tui_smoke_stdout}"
+            "srx tier0 smoke output missing 'srx-tui smoke render OK:':\n{tui_smoke_stdout}"
         ));
     }
 
     let tui_mini = Command::new("cargo")
-        .args(["run", "-p", "srx-tui", "--", "--mini", "--smoke-render"])
+        .args(["run", "-p", "srx", "--", "--mini", "--smoke-render"])
         .current_dir(repo_root)
         .output()
-        .map_err(|e| format!("Failed spawning srx-tui mini tier0 smoke: {e}"))?;
+        .map_err(|e| format!("Failed spawning srx mini tier0 smoke: {e}"))?;
     if !tui_mini.status.success() {
         return Err(format!(
-            "srx-tui mini tier0 smoke failed: {}",
+            "srx mini tier0 smoke failed: {}",
             String::from_utf8_lossy(&tui_mini.stderr).trim()
         ));
     }
     let tui_mini_stdout = String::from_utf8_lossy(&tui_mini.stdout);
     if !tui_mini_stdout.contains("srx-tui mini smoke render OK:") {
         return Err(format!(
-            "srx-tui mini tier0 smoke output missing 'srx-tui mini smoke render OK:':\n{tui_mini_stdout}"
+            "srx mini tier0 smoke output missing 'srx-tui mini smoke render OK:':\n{tui_mini_stdout}"
         ));
     }
 
-    check_binary_linked_libs(repo_root, "target/debug/srx-tui")?;
+    check_binary_linked_libs(repo_root, "target/debug/srx")?;
 
     crate::package::run(
         repo_root,
@@ -598,7 +598,7 @@ pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     )?;
 
     println!(
-        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-web storage hygiene, srx-ui state/srxcap round-trip, srx-ui/srx-tui dynamic-link audit, srx-tui smoke/mini render, web/tv dry-run)."
+        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-web storage hygiene, srx-ui state/srxcap round-trip, srx-ui/srx dynamic-link audit, srx smoke/mini render, web/tv dry-run)."
     );
     Ok(())
 }

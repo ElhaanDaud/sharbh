@@ -46,6 +46,7 @@ This project follows SemVer (`MAJOR.MINOR.BUGFIX`). It starts at `0.0.1` in `VER
 
 ### Changed
 
+* Unified `srx-tui` into the single `srx` binary. Bare `srx` opens the interactive `Ratatui` UI on a TTY, while subcommands and piped I/O stay scriptable with zero alternate-screen escape codes. Updated CI walls, `srx-xtask` (`8` CLI / `13` desktop binaries), WiX, and core docs while keeping `srx-tui` as a library crate.
 * Reset `VERSION`, root `Cargo.toml`, standalone crates (including `srx-pqc-sys` and `srx-sn`), lockfiles, `plan/README.md`, `brand/DESIGN.md`, and governed docs from premature `0.1.0-alpha.2` back to `0.0.1`. Codified pre-ADE (`0.0.x`) versus usable-ADE (`0.1.0`) SemVer policy across `.agents/rules/sharbh.md`, `.agents/doors/ship.md`, `design/roadmap.md`, and `plan/`.
 * Reconciled all seven cold-context EGM Goldfish audits across `specs/`, `adr/README.md`, and `adr/sandbox.md`. Removed `MPL-2.0` `UniFFI`, unified `VerificationEnvelope` and `Sha384Digest`, fixed `Cedar` schema holes, fixed `PR_SET_PDEATHSIG`, and aligned `PtcRuntime` in `srx-wasm`.
 * Changed default `EgressProxy` to `ProxyMode::ScopedReverseProxy` with explicit `ProxyMode::OptInLocalCaMitm` (`V-21`). Changed `Cedar` Invariants 3, 3b, and 3c to action-scoped `actionConsumesTaintedInput` gates.
