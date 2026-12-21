@@ -1115,6 +1115,7 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             ("shulni/crates/srx-sn/wave3/runtime/runtime.sn", "shulni"),
             ("shulni/crates/srx-sn/wave4/stage2/lexer.sn", "shulni"),
             ("shulni/crates/srx-sn/wave4/stage2/parser.sn", "shulni"),
+            ("shulni/crates/srx-sn/wave4/stage2/checker.sn", "shulni"),
         ];
         let mut corpus_paths = Vec::with_capacity(corpus.len());
         for (rel, sub) in corpus {
@@ -1221,8 +1222,89 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             "run Wave 4 Stage 2 parser UBSan self-check",
         )?;
 
+        let checker_sn = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/checker.sn",
+            "shulni",
+        )?;
+        let checker_tracked_h = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/abi/checker.h",
+            "shulni",
+        )?;
+        let checker_driver_c = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/checker_driver.c",
+            "shulni",
+        )?;
+        let checker_out_dir = tmp_root.join("checker_out");
+        let checker_abi_dir = tmp_root.join("checker_abi");
+
+        run_cmd(
+            Command::new(&sn_bin)
+                .args(["fmt", "--check"])
+                .arg(&checker_sn),
+            "srx-sn fmt --check wave4/stage2/checker.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin).arg("check").arg(&checker_sn),
+            "srx-sn check wave4/stage2/checker.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin)
+                .args(["emit-c11", "--out-dir"])
+                .arg(&checker_out_dir)
+                .args(["--abi-dir"])
+                .arg(&checker_abi_dir)
+                .arg(&checker_sn),
+            "srx-sn emit-c11 wave4/stage2/checker.sn",
+        )?;
+        let checker_gen_h = fs::read(checker_abi_dir.join("checker.h"))
+            .map_err(|e| format!("Failed reading generated checker.h: {e}"))?;
+        let checker_ref_h = fs::read(&checker_tracked_h).map_err(|e| {
+            format!(
+                "Failed reading tracked '{}': {e}",
+                checker_tracked_h.display()
+            )
+        })?;
+        if checker_gen_h != checker_ref_h {
+            return Err(
+                "ABI drift (G16): generated checker.h differs from tracked shulni/crates/srx-sn/wave4/stage2/abi/checker.h."
+                    .to_owned(),
+            );
+        }
+        let checker_bin = tmp_root.join(format!("stage2_checker{}", std::env::consts::EXE_SUFFIX));
+        run_cmd(
+            Command::new(&cc)
+                .args([
+                    "-O2",
+                    "-std=c11",
+                    "-pedantic-errors",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-ffp-contract=off",
+                    "-fsanitize=undefined",
+                    "-I",
+                ])
+                .arg(&checker_abi_dir)
+                .arg(checker_out_dir.join("checker.c"))
+                .arg(&checker_driver_c)
+                .args(["-o"])
+                .arg(&checker_bin),
+            &format!("{cc} compile Wave 4 Stage 2 checker"),
+        )?;
+        let mut checker_cmd = Command::new(&checker_bin);
+        for path in &corpus_paths {
+            checker_cmd.arg(path);
+        }
+        run_cmd(
+            &mut checker_cmd,
+            "run Wave 4 Stage 2 checker UBSan self-check",
+        )?;
+
         println!(
-            "OK: Wave 4 G8 Stage 2 bootstrap fixed-point and parser.sn UBSan self-check verified (files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
+            "OK: Wave 4 G8 Stage 2 lexer.sn fixed-point, parser.sn, and checker.sn UBSan self-checks verified (files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
             corpus.len()
         );
         Ok(())
