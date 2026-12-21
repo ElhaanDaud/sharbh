@@ -7611,6 +7611,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-cluster"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-policy",
+ "srx-proto",
+ "srx-telemetry",
+ "subtle",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "srx-collab"
 version = "0.0.1"
 dependencies = [
@@ -8038,6 +8052,18 @@ name = "srx-sys"
 version = "0.0.1"
 dependencies = [
  "rustix",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "srx-telemetry"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-policy",
+ "srx-proto",
  "thiserror 2.0.21",
 ]
 

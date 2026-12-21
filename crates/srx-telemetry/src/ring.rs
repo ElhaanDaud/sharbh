@@ -1,0 +1,314 @@
+//! Bounded `4096`-item non-blocking ring, rotating local JSONL writer, and 1-minute rollups
+//! (`specs/compute.md` §3.8, `CMP-19`, `FF-115`).
+
+use crate::error::TelemetryError;
+use crate::scrub::scrub_span_event;
+use serde::{Deserialize, Serialize};
+use srx_proto::{AdeSpanEvent, SpanBucket};
+use std::collections::{BTreeMap, VecDeque};
+use std::fs::{self, OpenOptions};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Hard non-blocking ring buffer capacity (`specs/compute.md` §3.8).
+pub const RING_CAPACITY: usize = 4_096;
+
+/// Default rotating JSONL file ceiling (`32 MiB`).
+pub const DEFAULT_MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+
+/// Default retained rotating JSONL file count (`8` files = `256 MiB` hard cap).
+pub const DEFAULT_MAX_FILES: usize = 8;
+
+/// Trait matching `specs/compute.md` §2.3 for rotating local JSONL / opt-in OTLP sinks.
+pub trait TelemetrySink: Send + Sync {
+    fn emit(&self, event: &AdeSpanEvent) -> Result<(), String>;
+    fn dropped_spans_total(&self) -> u64;
+}
+
+/// Rotating JSONL sink configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RotatingSinkConfig {
+    pub dir: PathBuf,
+    pub max_file_bytes: u64,
+    pub max_files: usize,
+    pub date_tag: String,
+}
+
+impl RotatingSinkConfig {
+    pub fn new(dir: PathBuf, date_tag: impl Into<String>) -> Self {
+        Self {
+            dir,
+            max_file_bytes: DEFAULT_MAX_FILE_BYTES,
+            max_files: DEFAULT_MAX_FILES,
+            date_tag: date_tag.into(),
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), TelemetryError> {
+        if self.max_file_bytes == 0 || self.max_files == 0 {
+            return Err(TelemetryError::InvalidConfig(
+                "max_file_bytes and max_files must be > 0".to_owned(),
+            ));
+        }
+        if self.date_tag.is_empty()
+            || !self
+                .date_tag
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        {
+            return Err(TelemetryError::InvalidConfig(
+                "date_tag must be non-empty ASCII [a-zA-Z0-9-]".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// Aggregated 1-minute micro-rollup across a single [`SpanBucket`].
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinuteRollup {
+    pub minute_unix_s: i64,
+    pub bucket: String,
+    pub span_count: u64,
+    pub error_count: u64,
+    pub total_duration_ms: u64,
+}
+
+/// Compact summary surfaced by `srx diag top`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiagTopReport {
+    pub buffered_spans: usize,
+    pub emitted_spans_total: u64,
+    pub dropped_spans_total: u64,
+    pub redactions_total: u64,
+    pub rollups: Vec<MinuteRollup>,
+}
+
+fn bucket_label(bucket: SpanBucket) -> &'static str {
+    match bucket {
+        SpanBucket::Llm => "llm",
+        SpanBucket::RemoteCompute => "remote_compute",
+        SpanBucket::Queue => "queue",
+        SpanBucket::HumanWait => "human_wait",
+        SpanBucket::LocalTool => "local_tool",
+    }
+}
+
+struct RingState {
+    queue: VecDeque<AdeSpanEvent>,
+    rollups: BTreeMap<(i64, &'static str), MinuteRollup>,
+    active_seq: u32,
+    active_bytes: u64,
+}
+
+/// Non-blocking local-first telemetry ring and rotating JSONL sink.
+pub struct LocalTelemetryStore {
+    capacity: usize,
+    state: Mutex<RingState>,
+    emitted_total: AtomicU64,
+    dropped_total: AtomicU64,
+    redactions_total: AtomicU64,
+}
+
+impl Default for LocalTelemetryStore {
+    fn default() -> Self {
+        Self::new(RING_CAPACITY)
+    }
+}
+
+impl LocalTelemetryStore {
+    /// Creates a bounded ring capped at `capacity` (`1..=RING_CAPACITY`).
+    pub fn new(capacity: usize) -> Self {
+        let cap = capacity.clamp(1, RING_CAPACITY);
+        Self {
+            capacity: cap,
+            state: Mutex::new(RingState {
+                queue: VecDeque::with_capacity(cap.min(256)),
+                rollups: BTreeMap::new(),
+                active_seq: 1,
+                active_bytes: 0,
+            }),
+            emitted_total: AtomicU64::new(0),
+            dropped_total: AtomicU64::new(0),
+            redactions_total: AtomicU64::new(0),
+        }
+    }
+
+    /// Returns total spans dropped due to ring saturation (`CMP-19`).
+    pub fn dropped_spans_total(&self) -> u64 {
+        self.dropped_total.load(Ordering::Acquire)
+    }
+
+    /// Returns total spans accepted into the ring.
+    pub fn emitted_spans_total(&self) -> u64 {
+        self.emitted_total.load(Ordering::Acquire)
+    }
+
+    /// Returns total secret/PII/spoof redactions applied.
+    pub fn redactions_total(&self) -> u64 {
+        self.redactions_total.load(Ordering::Acquire)
+    }
+
+    /// Returns a compact `srx diag top` diagnostic snapshot.
+    pub fn diag_top(&self) -> DiagTopReport {
+        let (buffered_spans, rollups) = match self.state.lock() {
+            Ok(guard) => (guard.queue.len(), guard.rollups.values().cloned().collect()),
+            Err(_) => (0, Vec::new()),
+        };
+        DiagTopReport {
+            buffered_spans,
+            emitted_spans_total: self.emitted_spans_total(),
+            dropped_spans_total: self.dropped_spans_total(),
+            redactions_total: self.redactions_total(),
+            rollups,
+        }
+    }
+
+    /// Flushes currently buffered spans into rotating JSONL files under `config.dir`.
+    /// Rejects symlinks and enforces `max_file_bytes` and `max_files` retention caps.
+    pub fn flush_to_jsonl(&self, config: &RotatingSinkConfig) -> Result<usize, TelemetryError> {
+        config.validate()?;
+        fs::create_dir_all(&config.dir)
+            .map_err(|e| TelemetryError::Storage(format!("create telemetry dir failed: {e}")))?;
+        let dir_meta = fs::symlink_metadata(&config.dir)
+            .map_err(|e| TelemetryError::Storage(format!("stat telemetry dir failed: {e}")))?;
+        if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+            return Err(TelemetryError::InvalidPath(
+                "telemetry directory must not be a symlink".to_owned(),
+            ));
+        }
+
+        let (batch, mut active_seq, mut active_bytes) = {
+            let mut guard = self
+                .state
+                .lock()
+                .map_err(|_| TelemetryError::Storage("telemetry ring lock poisoned".to_owned()))?;
+            let drained: Vec<AdeSpanEvent> = guard.queue.drain(..).collect();
+            (drained, guard.active_seq, guard.active_bytes)
+        };
+
+        let mut written = 0usize;
+        for event in &batch {
+            let mut line = serde_json::to_vec(event)
+                .map_err(|e| TelemetryError::Serialization(format!("encode span JSONL: {e}")))?;
+            line.push(b'\n');
+
+            if active_bytes > 0
+                && active_bytes.saturating_add(line.len() as u64) > config.max_file_bytes
+            {
+                active_seq = active_seq.saturating_add(1);
+                active_bytes = 0;
+            }
+
+            let file_path = config
+                .dir
+                .join(format!("spans-{}-{active_seq:04}.jsonl", config.date_tag));
+            if let Ok(meta) = fs::symlink_metadata(&file_path)
+                && meta.file_type().is_symlink()
+            {
+                return Err(TelemetryError::InvalidPath(format!(
+                    "refusing symlinked telemetry file: {}",
+                    file_path.display()
+                )));
+            }
+            let mut file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&file_path)
+                .map_err(|e| {
+                    TelemetryError::Storage(format!("open telemetry JSONL failed: {e}"))
+                })?;
+            file.write_all(&line).map_err(|e| {
+                TelemetryError::Storage(format!("write telemetry JSONL failed: {e}"))
+            })?;
+            active_bytes = active_bytes.saturating_add(line.len() as u64);
+            written += 1;
+        }
+
+        {
+            let mut guard = self
+                .state
+                .lock()
+                .map_err(|_| TelemetryError::Storage("telemetry ring lock poisoned".to_owned()))?;
+            guard.active_seq = active_seq;
+            guard.active_bytes = active_bytes;
+        }
+
+        prune_old_jsonl_files(&config.dir, config.max_files)?;
+        Ok(written)
+    }
+}
+
+fn prune_old_jsonl_files(dir: &Path, max_files: usize) -> Result<(), TelemetryError> {
+    let mut files: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(dir)
+        .map_err(|e| TelemetryError::Storage(format!("read telemetry dir failed: {e}")))?
+    {
+        let entry = entry
+            .map_err(|e| TelemetryError::Storage(format!("read telemetry entry failed: {e}")))?;
+        let name = entry.file_name();
+        let name_str = name.to_string_lossy();
+        if name_str.starts_with("spans-") && name_str.ends_with(".jsonl") {
+            files.push(entry.path());
+        }
+    }
+    files.sort();
+    while files.len() > max_files {
+        let oldest = files.remove(0);
+        if let Ok(meta) = fs::symlink_metadata(&oldest)
+            && !meta.file_type().is_symlink()
+        {
+            let _ = fs::remove_file(&oldest);
+        }
+    }
+    Ok(())
+}
+
+impl TelemetrySink for LocalTelemetryStore {
+    fn emit(&self, event: &AdeSpanEvent) -> Result<(), String> {
+        let (clean, hits) = scrub_span_event(event, false, false);
+        if hits > 0 {
+            self.redactions_total
+                .fetch_add(hits as u64, Ordering::Relaxed);
+        }
+
+        let mut guard = self
+            .state
+            .lock()
+            .map_err(|_| "telemetry ring lock poisoned".to_owned())?;
+        if guard.queue.len() >= self.capacity {
+            self.dropped_total.fetch_add(1, Ordering::Release);
+            return Ok(());
+        }
+
+        let minute_unix_s = clean.start_unix_ns.div_euclid(60_000_000_000) * 60;
+        let bucket_str = bucket_label(clean.bucket);
+        let dur_ms =
+            (clean.end_unix_ns.saturating_sub(clean.start_unix_ns)).max(0) as u64 / 1_000_000;
+        let entry = guard
+            .rollups
+            .entry((minute_unix_s, bucket_str))
+            .or_insert_with(|| MinuteRollup {
+                minute_unix_s,
+                bucket: bucket_str.to_owned(),
+                span_count: 0,
+                error_count: 0,
+                total_duration_ms: 0,
+            });
+        entry.span_count = entry.span_count.saturating_add(1);
+        if !clean.status_ok {
+            entry.error_count = entry.error_count.saturating_add(1);
+        }
+        entry.total_duration_ms = entry.total_duration_ms.saturating_add(dur_ms);
+
+        guard.queue.push_back(clean);
+        self.emitted_total.fetch_add(1, Ordering::Release);
+        Ok(())
+    }
+
+    fn dropped_spans_total(&self) -> u64 {
+        self.dropped_total.load(Ordering::Acquire)
+    }
+}

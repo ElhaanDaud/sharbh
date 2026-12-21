@@ -5,7 +5,7 @@ id = "01a299a0-0002-7000-8000-000000000401"
 key = "e-v04-remote-cluster"
 kind = "epic"
 title = "Remote Hosts, Cluster Scheduler, Telemetry, and Schema v4"
-status = "todo"
+status = "done"
 priority = "p2"
 
 [ext]

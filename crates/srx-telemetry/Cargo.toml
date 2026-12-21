@@ -1,0 +1,20 @@
+[package]
+name = "srx-telemetry"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Local-first Two-Class telemetry ring, rotating JSONL rollups, opt-in OTLP mapping, and SARIF 2.1.0 export."
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto = { workspace = true, features = ["std"] }
+srx-policy.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+thiserror = { workspace = true, features = ["std"] }

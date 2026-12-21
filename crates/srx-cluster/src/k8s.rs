@@ -1,0 +1,231 @@
+//! Hardened `K8sJobTarget` manifest generator and pre-dispatch guard (`FF-114`, `CMP-14`).
+
+use crate::cache::{CachePartitionKey, TenantId};
+use crate::fsm::ClusterOfflineFsm;
+use crate::spiffe::SpiffePinRegistry;
+use crate::types::HoldReason;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use srx_proto::{PlatformTag, TrustRank};
+
+/// Hard maximum `activeDeadlineSeconds` allowed on any cluster job (`1 h`).
+pub const MAX_JOB_DEADLINE_SECONDS: u32 = 3_600;
+
+/// Input specification validated by [`K8sJobTarget::prepare_dispatch`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct K8sJobSpec {
+    pub job_name: String,
+    pub namespace: String,
+    /// Must carry a pinned `@sha256:<64-hex>` digest (mutable tags rejected).
+    pub image: String,
+    pub runtime_class: String,
+    pub active_deadline_seconds: u32,
+    pub tenant: TenantId,
+    pub trust_rank: TrustRank,
+    pub cache_key: String,
+    pub platform: PlatformTag,
+    pub requires_macos_xcode: bool,
+    pub peer_spiffe_id: String,
+    pub peer_svid_digest: [u8; 32],
+    pub cpu_limit: String,
+    pub memory_limit: String,
+}
+
+/// Hardened Kubernetes Job + default-deny `NetworkPolicy` + `ResourceQuota` output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HardenedK8sManifest {
+    pub job_json: Value,
+    pub network_policy_json: Value,
+    pub resource_quota_json: Value,
+    pub cache_namespace: String,
+}
+
+fn validate_dns_label(label: &str, name: &str) -> Result<(), HoldReason> {
+    if label.is_empty()
+        || label.len() > 63
+        || label.starts_with('-')
+        || label.ends_with('-')
+        || !label
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err(HoldReason::InvalidJobSpec(format!(
+            "invalid DNS label for {name}: '{label}'"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_pinned_image(image: &str) -> Result<(), HoldReason> {
+    let Some((_, digest)) = image.split_once("@sha256:") else {
+        return Err(HoldReason::InvalidJobSpec(format!(
+            "image must be pinned with @sha256:<64-hex>: '{image}'"
+        )));
+    };
+    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(HoldReason::InvalidJobSpec(format!(
+            "invalid sha256 image digest in '{image}'"
+        )));
+    }
+    Ok(())
+}
+
+/// Hardened single-target Kubernetes scheduler (`specs/compute.md` §5.1).
+#[derive(Debug, Clone)]
+pub struct K8sJobTarget {
+    spiffe_pins: SpiffePinRegistry,
+}
+
+impl K8sJobTarget {
+    pub fn new(spiffe_pins: SpiffePinRegistry) -> Self {
+        Self { spiffe_pins }
+    }
+
+    /// Validates offline FSM, platform compatibility, exact SPIFFE identity, image pin,
+    /// and tenant cache partition before emitting a hardened Kubernetes Job manifest.
+    pub fn prepare_dispatch(
+        &self,
+        fsm: &mut ClusterOfflineFsm,
+        network_up: bool,
+        user_opt_in: bool,
+        spec: &K8sJobSpec,
+    ) -> Result<HardenedK8sManifest, (i32, HoldReason)> {
+        fsm.request_remote_burst(network_up, user_opt_in)?;
+
+        // Refuse macOS Xcode / Metal bursts on Linux pods (`CMP-14`).
+        if spec.requires_macos_xcode || spec.platform.os.eq_ignore_ascii_case("darwin") {
+            return Err((
+                75,
+                HoldReason::PlatformUnavailable(
+                    "macOS/Xcode workload cannot run on Linux K8s pod".to_owned(),
+                ),
+            ));
+        }
+
+        // Exact SPIFFE ID pinning MUST pass BEFORE any job manifest is dispatched.
+        let verified_spiffe = self
+            .spiffe_pins
+            .verify_exact(&spec.peer_spiffe_id, &spec.peer_svid_digest)
+            .map_err(|r| (75, r))?;
+
+        validate_dns_label(&spec.job_name, "job_name").map_err(|r| (75, r))?;
+        validate_dns_label(&spec.namespace, "namespace").map_err(|r| (75, r))?;
+        validate_pinned_image(&spec.image).map_err(|r| (75, r))?;
+        if spec.runtime_class.trim().is_empty() {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec("runtime_class must be non-empty".to_owned()),
+            ));
+        }
+        if spec.active_deadline_seconds == 0
+            || spec.active_deadline_seconds > MAX_JOB_DEADLINE_SECONDS
+        {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec(format!(
+                    "active_deadline_seconds must be within 1..={MAX_JOB_DEADLINE_SECONDS}"
+                )),
+            ));
+        }
+
+        let partition =
+            CachePartitionKey::new(spec.tenant.clone(), spec.trust_rank, &spec.cache_key)
+                .map_err(|r| (75, r))?;
+        let cache_namespace = partition.namespace_path();
+
+        let job_json = json!({
+            "apiVersion": "batch/v1",
+            "kind": "Job",
+            "metadata": {
+                "name": spec.job_name,
+                "namespace": spec.namespace,
+                "labels": {
+                    "sharbh.dev/tenant": spec.tenant.as_str(),
+                    "sharbh.dev/trust-rank": (spec.trust_rank as u8).to_string(),
+                    "pod-security.kubernetes.io/enforce": "restricted",
+                },
+                "annotations": {
+                    "sharbh.dev/spiffe-id": verified_spiffe.as_str(),
+                    "sharbh.dev/cache-namespace": cache_namespace,
+                }
+            },
+            "spec": {
+                "activeDeadlineSeconds": spec.active_deadline_seconds,
+                "backoffLimit": 0,
+                "template": {
+                    "metadata": {
+                        "labels": {
+                            "app": spec.job_name,
+                            "sharbh.dev/tenant": spec.tenant.as_str(),
+                        }
+                    },
+                    "spec": {
+                        "restartPolicy": "Never",
+                        "automountServiceAccountToken": false,
+                        "runtimeClassName": spec.runtime_class,
+                        "securityContext": {
+                            "runAsNonRoot": true,
+                            "seccompProfile": { "type": "RuntimeDefault" }
+                        },
+                        "containers": [{
+                            "name": "worker",
+                            "image": spec.image,
+                            "securityContext": {
+                                "allowPrivilegeEscalation": false,
+                                "readOnlyRootFilesystem": true,
+                                "capabilities": { "drop": ["ALL"] }
+                            },
+                            "resources": {
+                                "limits": {
+                                    "cpu": spec.cpu_limit,
+                                    "memory": spec.memory_limit,
+                                }
+                            },
+                            "env": [
+                                { "name": "SRX_CACHE_NAMESPACE", "value": cache_namespace }
+                            ]
+                        }]
+                    }
+                }
+            }
+        });
+
+        let network_policy_json = json!({
+            "apiVersion": "networking.k8s.io/v1",
+            "kind": "NetworkPolicy",
+            "metadata": {
+                "name": format!("{}-default-deny", spec.job_name),
+                "namespace": spec.namespace,
+            },
+            "spec": {
+                "podSelector": { "matchLabels": { "app": spec.job_name } },
+                "policyTypes": ["Ingress", "Egress"],
+                "ingress": [],
+                "egress": []
+            }
+        });
+
+        let resource_quota_json = json!({
+            "apiVersion": "v1",
+            "kind": "ResourceQuota",
+            "metadata": {
+                "name": format!("{}-quota", spec.tenant.as_str()),
+                "namespace": spec.namespace,
+            },
+            "spec": {
+                "hard": {
+                    "limits.cpu": spec.cpu_limit,
+                    "limits.memory": spec.memory_limit,
+                    "pods": "1"
+                }
+            }
+        });
+
+        Ok(HardenedK8sManifest {
+            job_json,
+            network_policy_json,
+            resource_quota_json,
+            cache_namespace,
+        })
+    }
+}
