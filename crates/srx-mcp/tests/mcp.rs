@@ -1,13 +1,13 @@
 use async_trait::async_trait;
 use srx_mcp::{
-    DbIntrospectError, McpAppManifest, McpError, McpMethod, McpRouter, McpScopePolicy,
-    McpServerSpec, McpTransport, ReadOnlyDbGuard, compute_schema_digest, validate_app_manifest,
-    validate_launcher,
+    DbIntrospectError, McpAppManifest, McpCallAuthRequest, McpError, McpMethod, McpRouter,
+    McpScopePolicy, McpServerSpec, McpTransport, ReadOnlyDbGuard, compute_schema_digest,
+    validate_app_manifest, validate_launcher,
 };
 use srx_policy::{
     PolicyContext, PolicyDecision, PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict,
 };
-use srx_proto::{ActionRisk, ConfigLayer, ContentDigest, SessionId, TrustRank};
+use srx_proto::{ActionRisk, ConfigLayer, ContentDigest, EgressTier, SessionId, TrustRank};
 use std::collections::BTreeSet;
 
 struct PermitAllPolicy;
@@ -322,8 +322,17 @@ async fn default_cedar_policy_and_hardened_guards() {
             .is_empty()
     );
 
+    // Default AirgapLocal forbids non-human CallMcp (inv-5a-airgap-forbid-egress).
+    assert!(matches!(
+        router.authorize_tool_call(&build, "alpha", "read_ok", ro_stub.schema_digest, false, 0),
+        Err(McpError::PolicyDenied { reason }) if reason.contains("inv-5a-airgap-forbid-egress")
+    ));
+
+    let mut ro_req = McpCallAuthRequest::new(&build, "alpha", "read_ok", ro_stub.schema_digest, 0);
+    ro_req.egress_tier = EgressTier::LanVpnMesh;
+    ro_req.pinned_allowlist_match = true;
     let permit = router
-        .authorize_tool_call(&build, "alpha", "read_ok", ro_stub.schema_digest, false, 0)
+        .authorize_tool_call_ex(&ro_req)
         .unwrap_or_else(|e| panic!("expected cedar permit: {e}"));
     assert!(matches!(
         router
@@ -336,8 +345,12 @@ async fn default_cedar_policy_and_hardened_guards() {
         mode: "plan".to_owned(),
         ..build
     };
+    let mut plan_req =
+        McpCallAuthRequest::new(&plan, "alpha", "write_it", rw_stub.schema_digest, 0);
+    plan_req.egress_tier = EgressTier::LanVpnMesh;
+    plan_req.pinned_allowlist_match = true;
     assert!(matches!(
-        router.authorize_tool_call(&plan, "alpha", "write_it", rw_stub.schema_digest, false, 0),
+        router.authorize_tool_call_ex(&plan_req),
         Err(McpError::PolicyDenied { .. })
     ));
 
