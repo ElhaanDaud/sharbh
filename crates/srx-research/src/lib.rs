@@ -9,7 +9,10 @@ pub mod sha256;
 pub mod stopping;
 pub mod yaml;
 
-pub use check::{Violation, audit_repo_citations, check_repo, read_version};
+pub use check::{
+    ResearchCheckOptions, Violation, audit_repo_citations, check_repo, check_repo_with_options,
+    read_version,
+};
 pub use fetch::{FetchOutcome, fetch_paper};
 pub use model::{
     CATALOG_REL_PATH, Catalog, ClaimCard, PaperRecord, RECEIPTS_REL_PATH, RejectedRecord,

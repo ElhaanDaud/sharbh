@@ -1,9 +1,10 @@
 use srx_research::json::JsonValue;
 use srx_research::{
-    BatchObservation, CATALOG_REL_PATH, Catalog, PaperRecord, RejectedRecord, StoppingRuleConfig,
-    SweptWindow, audit_repo_citations, check_ledger_due, check_repo, evaluate_stopping_rule,
-    fetch_paper, query_arxiv, query_openalex, read_version, resolve_arxiv_ids,
-    resolve_crossref_doi, resolve_rfc, today_utc, write_rendered_views,
+    BatchObservation, CATALOG_REL_PATH, Catalog, PaperRecord, RejectedRecord, ResearchCheckOptions,
+    StoppingRuleConfig, SweptWindow, audit_repo_citations, check_ledger_due, check_repo,
+    check_repo_with_options, evaluate_stopping_rule, fetch_paper, query_arxiv, query_openalex,
+    read_version, resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc, today_utc,
+    write_rendered_views,
 };
 use std::collections::BTreeMap;
 use std::env;
@@ -33,7 +34,9 @@ fn print_help() {
         "  srx-research stop-eval --batches <eval:admit,...> --axes <axis=count,...> [--min-queries <n>] [--max-queries <n>] [--window-k <n>] [--threshold <f>] [--deferred <reason>] [--exhausted]"
     );
     println!("  srx-research render [--repo <path>]");
-    println!("  srx-research check [--repo <path>]");
+    println!(
+        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--require-threat-axis] [--strict]"
+    );
     println!("  srx-research audit-citations [--repo <path>]");
     println!("  srx-research sync [--repo <path>]");
     println!("  srx-research stats [--repo <path>] [--json]");
@@ -537,18 +540,37 @@ fn cmd_render(args: &[String]) -> Result<(), String> {
 
 fn cmd_check(args: &[String]) -> Result<(), String> {
     let mut repo = default_repo()?;
+    let mut opts = ResearchCheckOptions::default();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--min-domain-papers" => {
+                let raw = next_val(args, &mut i, "--min-domain-papers")?;
+                opts.min_domain_papers = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-domain-papers: {raw}"))?,
+                );
+            }
+            "--require-threat-axis" => opts.require_threat_per_domain = true,
+            "--strict" => opts = ResearchCheckOptions::strict(),
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
     }
-    let (catalog, violations) = check_repo(&repo, true)?;
+    let (catalog, violations) = check_repo_with_options(&repo, true, opts)?;
     if violations.is_empty() {
+        let min_label = opts
+            .min_domain_papers
+            .map(|n| format!(" min_domain_papers={n}"))
+            .unwrap_or_default();
+        let threat_label = if opts.require_threat_per_domain {
+            " require_threat=true"
+        } else {
+            ""
+        };
         println!(
-            "OK: domains={} papers={} rejected={} swept={}",
+            "OK: domains={} papers={} rejected={} swept={}{min_label}{threat_label}",
             catalog.domains.len(),
             catalog.papers.len(),
             catalog.rejected.len(),

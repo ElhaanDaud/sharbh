@@ -1,4 +1,6 @@
-use srx_dossier::audit::{audit_repo, check_dossiers_with_options, summarize_audits};
+use srx_dossier::audit::{
+    CheckOptions, audit_repo, check_dossiers_with_check_options, summarize_audits,
+};
 use srx_dossier::discover::discover_repo;
 use srx_dossier::queue::{TierFilter, build_queue_with_filters, queue_to_json};
 use srx_dossier::refresh::{RefreshOptions, refresh_repo};
@@ -23,7 +25,7 @@ fn print_help() {
         "  srx-dossier scaffold <slug> --verdict <verdict> [--track <text>] [--github <owner/repo>] [--title <text>] [--offline] [--repo <path>]"
     );
     println!(
-        "  srx-dossier check [--repo <path>] [--min-tier1-score <score>] [--require-frameworks]"
+        "  srx-dossier check [--repo <path>] [--min-tier1-score <score>] [--require-frameworks] [--min-score <score>] [--require-build-grade] [--require-all-frameworks] [--strict]"
     );
     println!("  srx-dossier --help");
     println!("  srx-dossier --version");
@@ -386,35 +388,61 @@ fn cmd_scaffold(args: &[String]) -> Result<(), String> {
 
 fn cmd_check(args: &[String]) -> Result<(), String> {
     let mut repo = default_repo()?;
-    let mut min_tier1: Option<u32> = None;
-    let mut require_frameworks = false;
+    let mut opts = CheckOptions::default();
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
             "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
             "--min-tier1-score" => {
                 let raw = next_val(args, &mut i, "--min-tier1-score")?;
-                min_tier1 = Some(
+                opts.min_tier1_score = Some(
                     raw.parse::<u32>()
                         .map_err(|_| format!("invalid --min-tier1-score: {raw}"))?,
                 );
             }
-            "--require-frameworks" => require_frameworks = true,
+            "--require-frameworks" => opts.require_frameworks_tier1 = true,
+            "--min-score" => {
+                let raw = next_val(args, &mut i, "--min-score")?;
+                opts.min_all_score = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| format!("invalid --min-score: {raw}"))?,
+                );
+            }
+            "--require-build-grade" => opts.require_all_build_grade = true,
+            "--require-all-frameworks" => {
+                opts.require_all_strategic_grade = true;
+                opts.require_frameworks_tier1 = true;
+            }
+            "--strict" => {
+                let s = CheckOptions::strict();
+                opts.min_all_score = s.min_all_score;
+                opts.require_all_build_grade = s.require_all_build_grade;
+                opts.require_all_strategic_grade = s.require_all_strategic_grade;
+                opts.require_frameworks_tier1 = s.require_frameworks_tier1;
+            }
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
     }
-    let violations = check_dossiers_with_options(&repo, min_tier1, require_frameworks)?;
+    let violations = check_dossiers_with_check_options(&repo, opts)?;
     if violations.is_empty() {
-        let label = min_tier1
-            .map(|n| format!(" min_tier1={n}"))
-            .unwrap_or_default();
-        let fw_label = if require_frameworks {
-            " require_frameworks=true"
-        } else {
-            ""
-        };
-        println!("OK: dossier check passed{label}{fw_label}");
+        let mut labels = Vec::new();
+        if let Some(n) = opts.min_tier1_score {
+            labels.push(format!(" min_tier1={n}"));
+        }
+        if opts.require_frameworks_tier1 {
+            labels.push(" require_frameworks=true".to_owned());
+        }
+        if let Some(n) = opts.min_all_score {
+            labels.push(format!(" min_score={n}"));
+        }
+        if opts.require_all_build_grade {
+            labels.push(" build_grade=true".to_owned());
+        }
+        if opts.require_all_strategic_grade {
+            labels.push(" strategic_grade=true".to_owned());
+        }
+        println!("OK: dossier check passed{}", labels.join(""));
         Ok(())
     } else {
         for v in &violations {

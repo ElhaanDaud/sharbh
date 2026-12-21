@@ -3,12 +3,12 @@
 use crate::json::read_jsonl;
 use crate::model::{
     CATALOG_REL_PATH, CATALOG_SCHEMA, Catalog, PROTOCOL_REL_PATH, RECEIPT_SCHEMA,
-    RECEIPTS_REL_PATH, TrustTier,
+    RECEIPTS_REL_PATH, SharbhRelation, TrustTier,
 };
 use crate::policy::{find_shallow_prose_issue, find_ste_violation, validate_grade};
 use crate::query::strip_arxiv_version;
 use crate::render::render_all;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -42,9 +42,32 @@ const REQUIRED_RECEIPT_FIELDS: &[&str] = &[
     "exhaustion",
 ];
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ResearchCheckOptions {
+    pub min_domain_papers: Option<usize>,
+    pub require_threat_per_domain: bool,
+}
+
+impl ResearchCheckOptions {
+    pub fn strict() -> Self {
+        Self {
+            min_domain_papers: Some(12),
+            require_threat_per_domain: true,
+        }
+    }
+}
+
 pub fn check_repo(
     root: &Path,
     check_render_drift: bool,
+) -> Result<(Catalog, Vec<Violation>), String> {
+    check_repo_with_options(root, check_render_drift, ResearchCheckOptions::default())
+}
+
+pub fn check_repo_with_options(
+    root: &Path,
+    check_render_drift: bool,
+    opts: ResearchCheckOptions,
 ) -> Result<(Catalog, Vec<Violation>), String> {
     let version = read_version(root)?;
     let catalog = Catalog::load(&root.join(CATALOG_REL_PATH))?;
@@ -277,6 +300,46 @@ pub fn check_repo(
 
     // Check bare arXiv IDs in research/ Markdown files.
     check_bare_arxiv_in_research(root, &mut violations)?;
+
+    // Optional per-domain paper count and threat-axis regression gates.
+    if opts.min_domain_papers.is_some() || opts.require_threat_per_domain {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        let mut threat_counts: HashMap<&str, usize> = HashMap::new();
+        for p in &catalog.papers {
+            *counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            if p.relation == SharbhRelation::Threat {
+                *threat_counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            }
+        }
+        for d in &catalog.domains {
+            let count = counts.get(d.slug.as_str()).copied().unwrap_or(0);
+            if let Some(min_papers) = opts.min_domain_papers
+                && count < min_papers
+            {
+                violations.push(Violation {
+                    code: "DOMAIN_BELOW_MIN_PAPERS",
+                    file: CATALOG_REL_PATH.to_owned(),
+                    message: format!(
+                        "Domain `{}` has {count} paper(s), below required minimum {min_papers}.",
+                        d.slug
+                    ),
+                });
+            }
+            if opts.require_threat_per_domain && d.axes.iter().any(|a| a == "threat") {
+                let threats = threat_counts.get(d.slug.as_str()).copied().unwrap_or(0);
+                if threats == 0 {
+                    violations.push(Violation {
+                        code: "DOMAIN_MISSING_THREAT_AXIS",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` declares required axis `threat` but has 0 threat papers.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+        }
+    }
 
     Ok((catalog, violations))
 }

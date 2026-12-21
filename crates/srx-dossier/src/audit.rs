@@ -552,6 +552,35 @@ pub fn audit_dossier_text(
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CheckOptions {
+    pub min_tier1_score: Option<u32>,
+    pub require_frameworks_tier1: bool,
+    pub min_all_score: Option<u32>,
+    pub require_all_build_grade: bool,
+    pub require_all_strategic_grade: bool,
+}
+
+impl CheckOptions {
+    pub fn strict() -> Self {
+        Self {
+            min_tier1_score: None,
+            require_frameworks_tier1: true,
+            min_all_score: Some(90),
+            require_all_build_grade: true,
+            require_all_strategic_grade: true,
+        }
+    }
+
+    pub fn needs_audit(&self) -> bool {
+        self.min_tier1_score.is_some()
+            || self.require_frameworks_tier1
+            || self.min_all_score.is_some()
+            || self.require_all_build_grade
+            || self.require_all_strategic_grade
+    }
+}
+
 pub fn check_dossiers(
     root: &Path,
     min_tier1_score: Option<u32>,
@@ -563,6 +592,20 @@ pub fn check_dossiers_with_options(
     root: &Path,
     min_tier1_score: Option<u32>,
     require_frameworks_tier1: bool,
+) -> Result<Vec<CheckViolation>, String> {
+    check_dossiers_with_check_options(
+        root,
+        CheckOptions {
+            min_tier1_score,
+            require_frameworks_tier1,
+            ..CheckOptions::default()
+        },
+    )
+}
+
+pub fn check_dossiers_with_check_options(
+    root: &Path,
+    opts: CheckOptions,
 ) -> Result<Vec<CheckViolation>, String> {
     let submodules = parse_gitmodules(&root.join(".gitmodules"));
     let paths = collect_dossier_paths(&root.join("dossiers"))?;
@@ -633,10 +676,10 @@ pub fn check_dossiers_with_options(
             }
         }
 
-        // 4. Optional Tier-1 minimum score and strategic framework gates.
-        if min_tier1_score.is_some() || require_frameworks_tier1 {
+        // 4. Optional Tier-1 and all-dossier depth, build-grade, and framework gates.
+        if opts.needs_audit() {
             let audit = audit_dossier_text(&slug, &rel, &text, &submodules);
-            if let Some(min_score) = min_tier1_score
+            if let Some(min_score) = opts.min_tier1_score
                 && audit.is_tier1
                 && audit.score < min_score
             {
@@ -651,7 +694,57 @@ pub fn check_dossiers_with_options(
                     ),
                 });
             }
-            if require_frameworks_tier1 && audit.is_tier1 && !audit.is_strategic_grade() {
+            if opts.require_frameworks_tier1 && audit.is_tier1 && !audit.is_strategic_grade() {
+                let missing = audit.missing_framework_labels();
+                let detail = if missing.is_empty() {
+                    format!(
+                        "score={} build_grade={}",
+                        audit.score,
+                        audit.is_build_grade()
+                    )
+                } else {
+                    format!(
+                        "missing frameworks: {}; build_grade={}",
+                        missing.join(", "),
+                        audit.is_build_grade()
+                    )
+                };
+                violations.push(CheckViolation {
+                    file: rel.clone(),
+                    line: 1,
+                    code: "MISSING_FRAMEWORK",
+                    message: format!("Tier-1 dossier is not strategic-grade ({detail})."),
+                });
+            }
+            if let Some(min_score) = opts.min_all_score
+                && audit.score < min_score
+            {
+                violations.push(CheckViolation {
+                    file: rel.clone(),
+                    line: 1,
+                    code: "DOSSIER_DEPTH",
+                    message: format!(
+                        "Dossier score {} is below required minimum {min_score} ({}).",
+                        audit.score,
+                        audit.issues.join("; ")
+                    ),
+                });
+            }
+            if opts.require_all_build_grade && !audit.is_build_grade() {
+                violations.push(CheckViolation {
+                    file: rel.clone(),
+                    line: 1,
+                    code: "DOSSIER_BUILD_GRADE",
+                    message: format!(
+                        "Dossier is not build-grade (score={} release_notes={} settings_schema={} workflow_analysis={}).",
+                        audit.score,
+                        audit.has_release_notes,
+                        audit.has_settings_schema,
+                        audit.has_workflow_analysis
+                    ),
+                });
+            }
+            if opts.require_all_strategic_grade && !audit.is_strategic_grade() {
                 let missing = audit.missing_framework_labels();
                 let detail = if missing.is_empty() {
                     format!(
@@ -669,8 +762,8 @@ pub fn check_dossiers_with_options(
                 violations.push(CheckViolation {
                     file: rel,
                     line: 1,
-                    code: "MISSING_FRAMEWORK",
-                    message: format!("Tier-1 dossier is not strategic-grade ({detail})."),
+                    code: "DOSSIER_STRATEGIC_GRADE",
+                    message: format!("Dossier is not strategic-grade ({detail})."),
                 });
             }
         }

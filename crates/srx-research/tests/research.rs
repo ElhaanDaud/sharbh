@@ -7,8 +7,8 @@ use srx_research::policy::{
 };
 use srx_research::sha256::sha256_hex;
 use srx_research::{
-    BatchObservation, StoppingRuleConfig, audit_repo_citations, check_repo, evaluate_stopping_rule,
-    write_rendered_views,
+    BatchObservation, ResearchCheckOptions, StoppingRuleConfig, audit_repo_citations, check_repo,
+    check_repo_with_options, evaluate_stopping_rule, write_rendered_views,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -499,4 +499,58 @@ fn yaml_roundtrip_handles_research_catalog_fields() {
     let yaml = to_yaml_pretty(&orig);
     let round = parse_yaml(&yaml).unwrap_or_else(|e| panic!("yaml parse failed: {e}"));
     assert_eq!(round, orig);
+}
+
+#[test]
+fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
+    let dir = temp_repo("strict-domain-check");
+    seed_minimal_repo(&dir, valid_catalog_json());
+    let catalog = srx_research::Catalog::load(&dir.join(CATALOG_REL_PATH))
+        .unwrap_or_else(|e| panic!("load failed: {e}"));
+    write_rendered_views(&dir, &catalog, "0.0.1").unwrap_or_else(|e| panic!("render failed: {e}"));
+
+    let (_, violations) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_domain_papers: Some(2),
+            require_threat_per_domain: true,
+        },
+    )
+    .unwrap_or_else(|e| panic!("strict check failed: {e}"));
+    let codes: Vec<&str> = violations.iter().map(|v| v.code).collect();
+    assert!(
+        codes.contains(&"DOMAIN_BELOW_MIN_PAPERS"),
+        "codes={codes:?}"
+    );
+    assert!(
+        codes.contains(&"DOMAIN_MISSING_THREAT_AXIS"),
+        "codes={codes:?}"
+    );
+
+    let mut updated = catalog;
+    let mut threat_paper = updated.papers[0].clone();
+    threat_paper.canonical_id = "arxiv:2501.00099".to_owned();
+    threat_paper.pinned_id = "2501.00099v1".to_owned();
+    threat_paper.relation = srx_research::model::SharbhRelation::Threat;
+    updated
+        .admit_paper(&dir, threat_paper)
+        .unwrap_or_else(|e| panic!("admit failed: {e}"));
+    updated
+        .save(&dir.join(CATALOG_REL_PATH))
+        .unwrap_or_else(|e| panic!("save failed: {e}"));
+    write_rendered_views(&dir, &updated, "0.0.1").unwrap_or_else(|e| panic!("render2 failed: {e}"));
+
+    let (_, violations_ok) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_domain_papers: Some(2),
+            require_threat_per_domain: true,
+        },
+    )
+    .unwrap_or_else(|e| panic!("strict check2 failed: {e}"));
+    assert!(violations_ok.is_empty(), "unexpected: {violations_ok:?}");
+
+    let _ = fs::remove_dir_all(&dir);
 }

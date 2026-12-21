@@ -66,11 +66,11 @@ jobs:
           cargo test --manifest-path crates/srx-dossier/Cargo.toml
 
       - name: Check design dossiers
-        run: SRX_NO_PREBUILT=1 cargo xtask design check
+        run: SRX_NO_PREBUILT=1 cargo xtask design check --strict
 
       - name: Check research catalog and repo citation anchors
         run: |
-          SRX_NO_PREBUILT=1 cargo xtask research check
+          SRX_NO_PREBUILT=1 cargo xtask research check --strict
           SRX_NO_PREBUILT=1 cargo xtask research audit-citations
 
       - name: Check documentation sync and standards

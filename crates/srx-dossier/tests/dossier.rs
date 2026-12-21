@@ -1,4 +1,6 @@
-use srx_dossier::audit::{audit_dossier_text, check_dossiers};
+use srx_dossier::audit::{
+    CheckOptions, audit_dossier_text, check_dossiers, check_dossiers_with_check_options,
+};
 use srx_dossier::discover::parse_sources_md;
 use srx_dossier::model::{
     DepthGrade, RESEARCH_END, RESEARCH_START, ResearchFacts, extract_header_upstream_repo,
@@ -689,4 +691,164 @@ fn rejects_empty_framework_headings_without_substance() {
     assert!(!audit.has_fmea);
     assert_eq!(audit.breakdown.strategic_frameworks, 0);
     assert_eq!(audit.framework_count(), 0);
+}
+
+#[test]
+fn strict_check_enforces_build_and_strategic_grade_on_all_dossiers() {
+    let dir = temp_dir("strict-check");
+    let weak_dir = dir.join("dossiers/non-tier1-weak");
+    fs::create_dir_all(&weak_dir).ok();
+    let weak = r#"# WeakTool
+
+* **Category:** Section 12. CI/CD
+* **Access & License:** MIT
+* **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `example/weak` | SPDX `MIT` | release `v1.0.0` | stars `10` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
+
+## Core Concepts
+* Basic tool without product depth or strategic frameworks.
+"#;
+    fs::write(weak_dir.join("README.md"), weak).ok();
+
+    let default_v = check_dossiers(&dir, None).unwrap_or_else(|e| panic!("{e}"));
+    assert!(default_v.is_empty(), "unexpected default: {default_v:?}");
+
+    let strict_v = check_dossiers_with_check_options(&dir, CheckOptions::strict())
+        .unwrap_or_else(|e| panic!("{e}"));
+    let codes: Vec<&str> = strict_v.iter().map(|v| v.code).collect();
+    assert!(codes.contains(&"DOSSIER_DEPTH"), "codes={codes:?}");
+    assert!(codes.contains(&"DOSSIER_BUILD_GRADE"), "codes={codes:?}");
+    assert!(
+        codes.contains(&"DOSSIER_STRATEGIC_GRADE"),
+        "codes={codes:?}"
+    );
+
+    let full_dir = dir.join("dossiers/non-tier1-full");
+    fs::create_dir_all(&full_dir).ok();
+    let mut full = String::from(
+        r#"# FullTool
+
+* **Category:** Section 12. CI/CD
+* **Source / Distribution:** [example/fulltool](https://github.com/example/fulltool)
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** Rust
+* **Sharbh Verdict:** **Interop**
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `example/fulltool` | SPDX `MIT` | release `v2.0.0` | stars `500` | verified `2026-12-20` (`github-api`)
+<!-- srx:research:end -->
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `fulltool run`. |
+| **TUI** | None | CLI output. |
+| **Desktop GUI** | None | None. |
+| **IDE** | None | None. |
+| **Web** | None | None. |
+| **Mobile** | None | None. |
+| **Tablet** | None | None. |
+| **TV** | None | None. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+* `FULLTOOL_LOG=debug` enables traces.
+
+## Core Concepts and Technical Mechanisms
+* Runs `runner`, `planner`, `verifier`, `store`, `cache`, `broker`, `router`, `logger`, `watcher`, and `cli`.
+* Reads `fulltool.toml` with `mode = "strict"`, `timeout = 30`, `cache = true`, `sandbox = "ro"`, `threads = 4`, `json = true`, `offline = true`, `sig = "ed25519"`.
+* Emits `json`, `sarif`, and `otlp` artifacts.
+* Supports `run`, `check`, `verify`, `plan`, `status`, and `doctor` subcommands.
+* Isolates external workers behind `Cedar` rules.
+* Verifies SHA-256 digests before caching results.
+* Tracks exit codes and stderr tails per step.
+* Uses deterministic seeds for repeated runs.
+* Keeps zero secrets inside child worker env vars.
+* Writes structured audit receipts to disk.
+
+```mermaid
+flowchart LR
+    Cli["fulltool CLI"] --> Gate["Cedar Gate"]
+    Gate --> Worker["Isolated Worker"]
+```
+
+## Release Notes and Feature Evolution
+* `v2.0.0` (2026-12-01): Added strict read-only mode.
+
+## Application Settings, Keybindings, and Configuration Schema
+* `fulltool.toml` configures sandbox and timeout defaults.
+
+## Developer Workflow Analysis
+* Configure -> run -> inspect -> archive.
+
+## Empirical Metrics and Benchmarks
+* Cold start: `18 ms`.
+* Idle RSS: `12 MiB`.
+
+## Security Posture, CVEs, and User Pain Points
+* CVEs: None disclosed as of `2026-12-20`.
+* Pain points: External install requirement (#12).
+
+## Architectural Trade-offs and Limitations
+* Out-of-process CLI only.
+
+## SWOT Analysis
+* **Strengths:** Fast Rust core.
+* **Weaknesses:** Narrow scope.
+* **Opportunities:** CI integration.
+* **Threats:** Upstream drift.
+
+## Competitive Positioning and TCO
+| Dimension | FullTool | Rival | Sharbh |
+| :--- | :--- | :--- | :--- |
+| **Cost / Pricing** | Free | Paid | `MIT` |
+| **RAM / Footprint** | `12 MiB` | `150 MiB` | `<50 MB` |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+* **Persona (Engineer):** Fast deterministic CLI checks.
+* **Switching friction:** Low via open config.
+* **Lock-in risk:** Minimal.
+
+## STRIDE Threat Model
+| Category | Vector | Control | Residual |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Fake peer | Auth | Low |
+| **Tampering** | Config edit | Hash check | Low |
+| **Repudiation** | Silent run | Receipts | Low |
+| **Information Disclosure** | Env leak | Proxy | Low |
+| **Denial of Service** | Flood | Timeout | Low |
+| **Elevation of Privilege** | Escape | Sandbox | Low |
+
+## Failure-Mode and Effects Analysis (FMEA)
+| Failure Mode | Severity | Likelihood | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- |
+| **Crash** | High | Low | Exit code | Retry |
+| **Drift** | Medium | Low | Hash | Sync |
+
+## How Sharbh Surpasses or Uses This
+### What Makes FullTool Effective Today
+* Small pure-Rust CLI.
+### How Sharbh Outperforms or Uses It
+* Invokes it via `srx-verify` under `ADR-0007` and `FF-004`. Core Sharbh license stays `MIT`.
+### Structural Weaknesses Sharbh Refuses to Inherit
+* No ambient credentials inside worker shells.
+
+## Primary Sources
+* [Repo](https://github.com/example/fulltool)
+* [Docs](https://example.dev/docs)
+* [Releases](https://github.com/example/fulltool/releases)
+"#,
+    );
+    for i in 0..12 {
+        full.push_str(&format!("\n* Extra verified note `{i}`."));
+    }
+    let _ = fs::remove_dir_all(&weak_dir);
+    fs::write(full_dir.join("README.md"), full).ok();
+
+    let strict_ok = check_dossiers_with_check_options(&dir, CheckOptions::strict())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(strict_ok.is_empty(), "unexpected strict: {strict_ok:?}");
+
+    let _ = fs::remove_dir_all(&dir);
 }
