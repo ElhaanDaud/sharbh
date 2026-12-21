@@ -16,10 +16,10 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Partial | Controlled via `kubectl` CRDs and `srx-cluster` burst adapters. |
+| **CLI** | Partial | Controlled through `kubectl` CRDs and `srx-cluster` burst adapters. |
 | **TUI** | None | Infrastructure controller only. |
 | **Desktop GUI** | None | Not a workstation application. |
-| **IDE** | None | Invoked transparently behind remote `SandboxProvider` endpoints. |
+| **IDE** | None | Called transparently behind remote `SandboxProvider` endpoints. |
 | **Web** | None | Exposed through cluster operator dashboards only. |
 | **Mobile** | None | Not applicable. |
 | **Tablet** | None | Not applicable. |
@@ -27,19 +27,27 @@
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **CRD primitives (Kubernetes SIG Apps):** Exposes `Sandbox`, `SandboxTemplate`, and `SandboxWarmPool` resources to manage long-running isolated single-pod AI agent workloads cleanly.
-* **Suspend-to-storage resume target:** Snapshots idle agent memory and filesystem state to persistent storage to pack high ratios of dormant agents per cluster node, resuming in **`<500 ms`** on webhooks, review comments, or cron wakes.
-* **`RuntimeClass` kernel isolation:** Selects `gVisor` (syscall interception user-space kernel) or `Kata Containers` (hardware-virtualized microVMs) rather than plain shared-kernel Linux containers.
-* **`SandboxProvider` capability bit:** Maps cleanly to Sharbh's `supports_suspend_resume = true` trait contract on cluster nodes.
+* **CRD primitives (Kubernetes SIG Apps):** Exposes `Sandbox`, `SandboxTemplate`, and `SandboxWarmPool` resources to manage long-lived isolated single-pod AI agent workloads.
+* **Suspend-to-storage resume target:** Snapshots idle agent memory and filesystem state to persistent storage to pack dormant agents per cluster node, with a `<500 ms` wake target on webhooks, review comments, or cron events.
+* **`RuntimeClass` kernel isolation:** Selects `gVisor` (syscall interception user-space kernel) or `Kata Containers` (hardware-virtualized microVMs) rather than shared-kernel Linux containers.
+* **`SandboxProvider` capability bit:** Maps directly onto Sharbh's `supports_suspend_resume = true` trait contract on cluster nodes.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **High-density agent packing:** Solves cluster economics for fleets of mostly-idle coding and PR-review agents through memory snapshot/restore instead of paying RAM for dormant pods.
-* **Stronger tenant boundary:** Replaces shared-kernel Linux containers with `gVisor` or `Kata` microVMs to confine untrusted agent shell executions.
-* **Warm-pool pre-allocation (`SandboxWarmPool`):** Keeps pre-initialized environments ready so burst tasks start rapidly without cold image pulls.
-* **Open CNCF `Apache-2.0` governance:** Avoids proprietary cloud sandbox SaaS lock-in for teams operating self-hosted Kubernetes clusters.
+`Agent Substrate` combines `kubernetes-sigs/agent-sandbox` CRDs with `gVisor` or `Kata Containers` `RuntimeClass` backends to pack dormant AI agents densely on self-hosted Kubernetes clusters.
+
+* **High-density agent packing:** Cuts cluster cost for mostly-idle coding and PR-review fleets through memory snapshot and restore instead of RAM reservation for dormant pods.
+* **`Sandbox` CRD lifecycle:** Models each isolated agent workspace as one declarative Kubernetes `Sandbox` object with stable identity and persistent volume claims.
+* **`SandboxTemplate` reuse:** Defines reproducible container images, `RuntimeClass` selectors, and resource quotas across fleet jobs.
+* **Warm-pool pre-allocation (`SandboxWarmPool`):** Keeps pre-initialized environments ready so burst tasks start without cold image pulls.
+* **`gVisor` user-space kernel:** Intercepts guest Linux syscalls in user space to reduce direct host-kernel attack surface.
+* **`Kata Containers` microVMs:** Adds hardware virtualization boundaries (`KVM`) for workloads requiring full kernel isolation.
+* **Suspend-to-storage checkpoints:** Writes idle memory and disk deltas to persistent storage with a `<500 ms` target wake time on webhooks or timers.
+* **Capability-bit contract:** Aligns with Sharbh's `SandboxProvider` trait field `supports_suspend_resume = true` for remote burst selection.
+* **Open CNCF `Apache-2.0` governance:** Avoids proprietary cloud sandbox SaaS lock-in for teams on self-hosted Kubernetes clusters.
+* **External burst boundary:** Keeps Go controllers and cluster storage outside `srxd` and solo laptop installers.
 
 ```mermaid
 flowchart LR
@@ -52,28 +60,116 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Kubernetes SIG Apps consolidation:** Standardized `Sandbox`, `SandboxTemplate`, and `SandboxWarmPool` CRDs inside `kubernetes-sigs/agent-sandbox` (`Apache-2.0`).
+* **`RuntimeClass` dual-backend posture:** Supports both `gVisor` syscall interception and `Kata Containers` microVMs for tenant isolation.
+* **Sharbh intake status (verified `2026-12-20`):** Permanent optional Kubernetes burst **`Interop`** target mapped to `srx-cluster`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Field | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `Sandbox` CRD | Cluster | Single-pod isolated agent lifecycle | External `srx-cluster` target |
+| `SandboxTemplate` | Cluster | Base image, limits, `RuntimeClass` | Approved fleet template |
+| `SandboxWarmPool` | Cluster | Pre-warmed idle pod reserve | Burst cold-start buffer |
+| `RuntimeClass` | Node | Selects `gVisor` or `Kata` backend | Required over plain runc |
+| `supports_suspend_resume` | Trait bit | Advertises checkpoint wake support | `SandboxProvider` contract |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Provision cluster templates:** Platform team registers `SandboxTemplate` and `SandboxWarmPool` CRDs with `gVisor` or `Kata`.
+2. **Dispatch burst job:** `srx-cluster` claims a warm pod through `SandboxProvider` when local laptop capacity runs short.
+3. **Proxy credentials out-of-guest:** Host egress proxy injects short-lived tokens so zero secrets enter guest RAM.
+4. **Suspend idle pods:** Cluster snapshots dormant workspaces to persistent storage and frees node RAM.
+5. **Wake and relay provenance:** Webhooks wake the pod, and `srx-cluster` returns `ChangeId` and `VerificationEnvelope` records locally.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Resume latency target:** Designed for **`<500 ms`** suspend-to-storage resume on warm cluster nodes (`Unmeasured` independently inside Sharbh CI).
-* **Node density ratio:** Exact dormant-to-active agent packing ratios vary by snapshot storage IOPS and agent heap size (`Unmeasured`).
-* **Local workstation fit:** Inapplicable to solo laptops due to Kubernetes control-plane and persistent snapshot-store requirements.
+* **Resume latency target:** Designed for `<500 ms` suspend-to-storage resume on warm cluster nodes (`Unmeasured` independently inside Sharbh CI).
+* **Node density ratio:** Exact dormant-to-active agent packing ratios vary by snapshot storage IOPS and guest heap size (`Unmeasured`).
+* **Local workstation fit:** Unsuitable for solo laptops due to Kubernetes control-plane and persistent snapshot-store requirements.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Snapshot secret hygiene:** Suspending sandbox memory to storage risks persisting transient credentials or tainted files inside disk snapshots if long-lived secrets ever enter the guest environment.
-* **Cluster ops overhead:** Requires Kubernetes scheduling, snapshot storage backends, and `gVisor`/microVM host support (`KVM` or nested virtualization).
-* **Kernel/runtime CVE tracking:** Operators must patch `gVisor`, `Kata`, and host kernels continuously; `RuntimeClass` isolation narrows but does not eliminate all guest-escape risks.
-* **Not solo-friendly:** Overkill for single-developer Mac/Linux laptops.
+* **Snapshot secret hygiene:** Suspending sandbox memory to storage risks capture of credentials or tainted files if raw secrets ever enter guest RAM.
+* **Cluster ops overhead:** Needs Kubernetes scheduling, snapshot storage backends, and `gVisor`/microVM host support (`KVM` or nested virtualization).
+* **Kernel/runtime CVE tracking:** Operators must patch `gVisor`, `Kata`, and host kernels regularly; `RuntimeClass` narrows but does not erase guest-escape risk.
+* **Not solo-friendly:** Excess complexity for single-developer Mac or Linux laptops.
+* **CVEs and advisories:** Composite entry; no single composite NVD CVE version applies as of `2026-12-20`. Track `gVisor`, `Kata`, and Kubernetes advisories individually.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **External cluster target only:** Never embedded inside `srxd` or desktop installers.
-* **Persistent storage dependency:** Suspend/resume performance hinges on fast network/NVMe snapshot storage throughput.
-* **No unified ADE provenance:** Needs `srx-cluster` to relay `ChangeId`, `VerificationEnvelope`, and audit metadata back to the local kernel.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Open CNCF `Apache-2.0` CRDs; `<500 ms` suspend-resume target; strong `gVisor`/`Kata` isolation; no SaaS sandbox lock-in. |
+| **Weaknesses** | Go Kubernetes control plane; persistent snapshot storage dependency; heavy ops footprint; unsuitable for solo laptops. |
+| **Opportunities** | Remote burst `SandboxProvider` for large dormant PR-review and CI agent fleets (`FF-CLU-001`). |
+| **Threats** | Secrets leaked into disk snapshots and unpatched `gVisor`/`Kata` host-escape vulnerabilities. |
+
+### Strategic Takeaways
+
+* **SO:** Expose `Agent Substrate` behind `srx-cluster` `SandboxProvider` (`supports_suspend_resume = true`) for remote burst fleets (`FF-CLU-001`).
+* **WO:** Keep solo laptops on local Tier 1 microVMs (`apple/containerization`, Linux KVM) or Tier 2 `Landlock`/`Seatbelt` (`ADR-0001`, `ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **ST:** Keep all API keys and Git tokens outside guest pods inside host credential-injecting egress proxies (`ADR-0005`, `ADR-0007`).
+* **WT:** Never bundle Go Kubernetes controllers or snapshot-store requirements into Sharbh's core `MIT` runtime.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Agent Substrate` (`Apache-2.0` `Interop`) | Proprietary Cloud Sandboxes | `Sharbh` Local Tiers (`MIT` Core) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (infra cost only) | Usage-billed SaaS | `MIT` core (`$0`) | Zero vendor lock |
+| **Idle Footprint** | High density via suspend snapshots | Vendor-managed | Laptop-only, zero K8s | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Self-hosted cluster possible | Requires cloud internet | Full `AirgapLocal` default | Local-first |
+| **Isolation Model** | `gVisor` / `Kata` `RuntimeClass` | Vendor microVMs | Tier 1 microVM / Tier 2 OS | Defense in depth |
+| **Sharbh Status** | Optional K8s `Interop` | Excluded from core | Built-in local tiers | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Platform Engineer** | Pack hundreds of idle PR agents cheaply. | Paying RAM for dormant pods. | Low; standard K8s CRDs. | `srx-cluster` burst adapter. |
+| **Security Engineer** | Isolate untrusted shell runs safely. | Shared-kernel runc risk + snapshot leaks. | Low; zero-secret guest rule. | Host egress proxy + `RuntimeClass`. |
+| **Solo Developer** | Run fast isolated tasks on a laptop. | K8s control plane is overkill. | Zero; local sandbox default. | Zero-K8s Tier 1/2 tiers. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue pod claims burst identity. | K8s RBAC + workload identity. | Verify `srx-cluster` mutual TLS. |
+| **Tampering** | Altered snapshot restores poisoned state. | Persistent storage integrity controls. | Hash/sign checkpoints before resume. |
+| **Repudiation** | Disputed remote agent commit. | K8s audit logs. | Relay `ChangeId` + `VerificationEnvelope`. |
+| **Information Disclosure** | Snapshot disk captures live API tokens. | Guest isolation boundaries. | Enforce zero-secret guest + egress proxy. |
+| **Denial of Service** | Wake storm exhausts cluster IOPS. | `SandboxWarmPool` caps. | Rate-limit burst wakes in `srx-cluster`. |
+| **Elevation of Privilege** | Guest escapes `gVisor` or `Kata`. | User-space kernel / microVM. | Track upstream CVE patches continuously. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Raw secret captured in disk snapshot** | Critical | Medium | Credential leak on storage | Secret scan / proxy audit | Rotate keys; keep secrets in host proxy. |
+| **Snapshot storage latency spike** | High | Medium | Slow wake past `<500 ms` | Wake timer alert | Scale NVMe storage or cold-start pool. |
+| **Unpatched `gVisor` / `Kata` host CVE** | Critical | Low | Cluster node compromise | Runtime version probe | Drain node and patch `RuntimeClass`. |
+| **Lost `VerificationEnvelope` on burst** | Medium | Medium | Broken local provenance | Envelope receipt check | Retry relay or mark run unverified. |
+| **Nested virtualization missing** | Medium | High | `Kata` pod start failure | Node capability label | Route to `gVisor` or bare-metal node. |
 
 ---
 
