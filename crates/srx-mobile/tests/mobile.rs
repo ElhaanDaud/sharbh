@@ -1009,5 +1009,31 @@ fn mobile_echo_draft_encryption_context_receipt_and_ffi_trailing()
         dec.decrypt_x25519(&check_box, &dev_x, &dev_pk, [1u8; 16], short_exp + 10),
         Err(MobileError::NonceReplayed)
     );
+
+    // QueueOfflineDraft rejected while session is in SuspendNow phase.
+    let susp_handle = srx_mobile_create();
+    assert_eq!(srx_mobile_lifecycle(susp_handle, 2), SRX_MOBILE_OK);
+    let draft_req = postcard::to_allocvec(&MobileRequest::QueueOfflineDraft {
+        idempotency_key: IdempotencyKey([55u8; 16]),
+        body: "draft while suspended".to_owned(),
+        requires_approval: false,
+    })?;
+    let mut s_out_ptr: *mut u8 = ptr::null_mut();
+    let mut s_out_len: usize = 0;
+    // SAFETY: Valid input slice and distinct stack output pointers.
+    #[allow(unsafe_code)]
+    let susp_rc = unsafe {
+        srx_mobile_send_frame(
+            susp_handle,
+            draft_req.as_ptr(),
+            draft_req.len(),
+            &mut s_out_ptr,
+            &mut s_out_len,
+        )
+    };
+    assert_eq!(susp_rc, srx_mobile::SRX_MOBILE_ERR_INTERNAL);
+    assert!(s_out_ptr.is_null());
+    assert_eq!(s_out_len, 0);
+    assert_eq!(srx_mobile_destroy(susp_handle), SRX_MOBILE_OK);
     Ok(())
 }

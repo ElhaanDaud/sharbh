@@ -24,6 +24,19 @@ const MAX_CARD_OPTION_BYTES: usize = 256;
 const MAX_CARD_RISK_BADGE_BYTES: usize = 64;
 const MAX_PAIRING_HINT_BYTES: usize = 512;
 
+pub(crate) fn is_bidi_or_invisible_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+    )
+}
+
 fn hash_len_prefixed(hasher: &mut Sha256, value: &str) {
     let bytes = value.as_bytes();
     hasher.update((bytes.len() as u32).to_le_bytes());
@@ -105,10 +118,13 @@ impl PairingGuard {
     fn validate_hint(&self, hint: &str, ticket: &PairingTicket) -> Result<(), MobileError> {
         if hint.len() > MAX_PAIRING_HINT_BYTES
             || hint.trim().is_empty()
-            || hint.chars().any(char::is_control)
+            || hint
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace() || is_bidi_or_invisible_control(c))
             || hint.contains('?')
             || hint.contains('#')
             || hint.contains('@')
+            || hint.contains('\\')
         {
             return Err(MobileError::SecretBlocked);
         }
@@ -119,7 +135,7 @@ impl PairingGuard {
             return Err(MobileError::SecretBlocked);
         }
         let lower = hint.to_ascii_lowercase();
-        for enc in ["%3f", "%23", "%40", "%0d", "%0a"] {
+        for enc in ["%00", "%25", "%5c", "%3f", "%23", "%40", "%0d", "%0a"] {
             if lower.contains(enc) {
                 return Err(MobileError::SecretBlocked);
             }
@@ -166,6 +182,9 @@ impl PairingGuard {
         expires_ns: i64,
         now_ns: i64,
     ) -> Result<(), MobileError> {
+        if expires_ns <= now_ns || expires_ns.saturating_sub(now_ns) > MAX_APPROVAL_TTL_NS {
+            return Err(MobileError::PairingExpired);
+        }
         self.used_receipts.retain(|_, exp| *exp > now_ns);
         let key = (receipt_id, challenge_nonce);
         if self.used_receipts.contains_key(&key) {
@@ -238,12 +257,30 @@ pub struct ApprovalVerifier;
 impl ApprovalVerifier {
     /// Checks non-empty scope, prompt options, and field length limits (`U-11`, `VER-SURF-24`).
     pub fn validate_card(card: &MobileApprovalCard) -> Result<(), MobileError> {
-        if card.scope_summary.trim().is_empty()
+        if card.request_id == [0u8; 16]
+            || card.scope_summary.trim().is_empty()
             || card.prompt_options.is_empty()
             || card.prompt_options.iter().any(|opt| opt.trim().is_empty())
             || card.risk_badge.trim().is_empty()
         {
             return Err(MobileError::BlastRadiusMissing);
+        }
+        if card
+            .scope_summary
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+            || card
+                .risk_badge
+                .chars()
+                .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+            || card.prompt_options.iter().any(|opt| {
+                opt.chars()
+                    .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+            })
+        {
+            return Err(MobileError::Codec(
+                "approval card contains forbidden control or bidi characters".to_owned(),
+            ));
         }
         if card.scope_summary.len() > MAX_CARD_SCOPE_BYTES
             || card.prompt_options.len() > MAX_CARD_PROMPT_OPTIONS
@@ -281,7 +318,12 @@ impl ApprovalVerifier {
             if pairing.is_revoked(&proof.device_id) {
                 return Err(MobileError::DeviceRevoked);
             }
-            if proof.expires_ns <= now_ns {
+            if proof.device_id == [0u8; 16] {
+                return Err(MobileError::InvalidSignature);
+            }
+            if proof.expires_ns <= now_ns
+                || proof.expires_ns.saturating_sub(now_ns) > MAX_APPROVAL_TTL_NS
+            {
                 return Err(MobileError::PairingExpired);
             }
             let invalid_sig = match &proof.signature {
@@ -305,7 +347,15 @@ impl ApprovalVerifier {
         if pairing.is_revoked(&receipt.device_id) {
             return Err(MobileError::DeviceRevoked);
         }
-        if receipt.expires_ns <= now_ns {
+        if receipt.receipt_id == [0u8; 16]
+            || receipt.device_id == [0u8; 16]
+            || receipt.challenge_nonce == [0u8; 32]
+        {
+            return Err(MobileError::InvalidSignature);
+        }
+        if receipt.expires_ns <= now_ns
+            || receipt.expires_ns.saturating_sub(now_ns) > MAX_APPROVAL_TTL_NS
+        {
             return Err(MobileError::PairingExpired);
         }
         if device_pubkey.is_empty() {
@@ -342,7 +392,12 @@ impl ApprovalVerifier {
         if pairing.is_revoked(&assertion.device_id) {
             return Err(MobileError::DeviceRevoked);
         }
-        if assertion.expires_ns <= now_ns {
+        if assertion.device_id == [0u8; 16] || expected_action_digest == [0u8; 32] {
+            return Err(MobileError::InvalidSignature);
+        }
+        if assertion.expires_ns <= now_ns
+            || assertion.expires_ns.saturating_sub(now_ns) > MAX_APPROVAL_TTL_NS
+        {
             return Err(MobileError::PairingExpired);
         }
         if assertion.action_digest != expected_action_digest || device_pubkey.is_empty() {

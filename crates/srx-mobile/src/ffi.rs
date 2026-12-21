@@ -1,9 +1,10 @@
 //! Frozen 8-symbol pure `extern "C"` C-ABI for `libsrx_mobile.{a,so}` (`VER-SURF-45, 46`).
 
 use crate::{
-    ApprovalVerifier, LifecyclePhase, MobileEvent, MobileRequest, MobileResponse,
+    ApprovalVerifier, LifecyclePhase, MobileError, MobileEvent, MobileRequest, MobileResponse,
     OfflineDraftQueue, ProtoVersion, SRX_MOBILE_ABI_VERSION,
 };
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use std::collections::{BTreeMap, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
@@ -22,6 +23,24 @@ pub const MAX_FFI_FRAME_BYTES: usize = 1_048_576;
 /// Maximum concurrent live C-ABI sessions.
 pub const MAX_MOBILE_SESSIONS: usize = 256;
 const MAX_PENDING_EVENTS: usize = 1_024;
+const MAX_LAST_ERROR_BYTES: usize = 512;
+
+fn sanitize_last_error(raw: String) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !crate::security::is_bidi_or_invisible_control(*c))
+        .collect();
+    let redacted = LinearSecretMatcher::new().redact(&cleaned).0;
+    if redacted.len() <= MAX_LAST_ERROR_BYTES {
+        redacted
+    } else {
+        let mut end = MAX_LAST_ERROR_BYTES;
+        while end > 0 && !redacted.is_char_boundary(end) {
+            end -= 1;
+        }
+        redacted[..end].to_owned()
+    }
+}
 
 fn push_event_bounded(events: &mut VecDeque<MobileEvent>, ev: MobileEvent) {
     if events.len() >= MAX_PENDING_EVENTS {
@@ -59,7 +78,7 @@ impl MobileSession {
         if let Some(ref mut err) = self.last_error {
             err.zeroize();
         }
-        self.last_error = next;
+        self.last_error = next.map(sanitize_last_error);
     }
 }
 
@@ -124,7 +143,12 @@ pub extern "C" fn srx_mobile_create() -> u64 {
         if map.len() >= MAX_MOBILE_SESSIONS {
             return 0;
         }
-        let handle = next_handle();
+        let handle = loop {
+            let candidate = next_handle();
+            if !map.contains_key(&candidate) {
+                break candidate;
+            }
+        };
         map.insert(handle, MobileSession::new());
         handle
     }))
@@ -166,10 +190,13 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
     out_len: *mut usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if out_ptr.is_null() || out_len.is_null() {
+        if out_ptr.is_null()
+            || out_len.is_null()
+            || ptr::eq(out_ptr.cast::<()>(), out_len.cast::<()>())
+        {
             return SRX_MOBILE_ERR_INVALID_ARG;
         }
-        // SAFETY: Checked non-null output pointers above.
+        // SAFETY: Checked non-null and non-aliasing output pointers above.
         unsafe {
             *out_ptr = ptr::null_mut();
             *out_len = 0;
@@ -230,10 +257,18 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
                 idempotency_key,
                 body,
                 requires_approval,
-            } => session
-                .drafts
-                .enqueue(idempotency_key, body, requires_approval)
-                .map(|count| MobileResponse::DraftQueued { count }),
+            } => {
+                if session.lifecycle == LifecyclePhase::SuspendNow {
+                    Err(MobileError::Codec(
+                        "cannot queue draft while suspended".to_owned(),
+                    ))
+                } else {
+                    session
+                        .drafts
+                        .enqueue(idempotency_key, body, requires_approval)
+                        .map(|count| MobileResponse::DraftQueued { count })
+                }
+            }
             MobileRequest::SurfaceInfo { surface } => Ok(MobileResponse::SurfaceAck { surface }),
         };
 
@@ -271,10 +306,13 @@ pub unsafe extern "C" fn srx_mobile_poll_event(
     out_len: *mut usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if out_ptr.is_null() || out_len.is_null() {
+        if out_ptr.is_null()
+            || out_len.is_null()
+            || ptr::eq(out_ptr.cast::<()>(), out_len.cast::<()>())
+        {
             return SRX_MOBILE_ERR_INVALID_ARG;
         }
-        // SAFETY: Checked non-null output pointers above.
+        // SAFETY: Checked non-null and non-aliasing output pointers above.
         unsafe {
             *out_ptr = ptr::null_mut();
             *out_len = 0;
@@ -358,10 +396,13 @@ pub unsafe extern "C" fn srx_mobile_last_error(
     out_len: *mut usize,
 ) -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
-        if out_ptr.is_null() || out_len.is_null() {
+        if out_ptr.is_null()
+            || out_len.is_null()
+            || ptr::eq(out_ptr.cast::<()>(), out_len.cast::<()>())
+        {
             return SRX_MOBILE_ERR_INVALID_ARG;
         }
-        // SAFETY: Checked non-null output pointers above.
+        // SAFETY: Checked non-null and non-aliasing output pointers above.
         unsafe {
             *out_ptr = ptr::null_mut();
             *out_len = 0;

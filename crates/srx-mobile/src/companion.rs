@@ -9,12 +9,14 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
+use sha2::{Digest, Sha256};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{
     IdempotencyKey, MAX_PUSH_BOX_TTL_NS, PUSH_V2_AEAD_INFO, PUSH_V2_SALT_DOMAIN,
     clear_event_signing_bytes_v2, push_box_aad, push_box_signing_bytes,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use subtle::ConstantTimeEq;
 use zeroize::{Zeroize, Zeroizing};
 
 /// Hard upper bound for queued offline drafts per session.
@@ -23,6 +25,8 @@ pub const MAX_OFFLINE_DRAFTS: usize = 1_024;
 pub const MAX_DRAFT_BODY_BYTES: usize = 64 * 1024;
 /// Maximum total draft bytes stored in [`OfflineDraftQueue`] (`4 MiB`).
 pub const MAX_TOTAL_DRAFT_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum encrypted `SRXD` draft store blob accepted by [`OfflineDraftQueue::open_encrypted_drafts`].
+pub const MAX_ENCRYPTED_DRAFT_STORE_BYTES: usize = MAX_TOTAL_DRAFT_BYTES + 256 * 1024;
 /// Maximum tracked idempotency keys inside [`OfflineDraftQueue`].
 pub const MAX_DRAFT_KEYS: usize = 4_096;
 /// Maximum push-box IDs stored for replay checks in [`PushBoxDecryptor`].
@@ -35,6 +39,8 @@ pub const MAX_PREDICTIVE_SPECULATIVE_BYTES: usize = 4 * 1024;
 pub const MAX_STYLUS_STROKES: usize = 4_096;
 /// Maximum sample points accepted in one [`StylusStroke`].
 pub const MAX_STYLUS_POINTS_PER_STROKE: usize = 4_096;
+/// Maximum byte length accepted for a [`StylusStroke::doc_ref`].
+pub const MAX_STYLUS_DOC_REF_BYTES: usize = 256;
 
 const DRAFT_STORE_MAGIC: &[u8; 4] = b"SRXD";
 const DRAFT_STORE_VERSION: u8 = 1;
@@ -136,7 +142,12 @@ impl PushBoxDecryptor {
         push_box: &EncryptedPushBox,
         aead_key: &[u8; 32],
     ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
-        if push_box.version != 1 || push_box.sender_ephemeral_x25519 != [0u8; 32] {
+        if push_box.version != 1
+            || push_box.sender_ephemeral_x25519 != [0u8; 32]
+            || aead_key == &[0u8; 32]
+            || push_box.box_id == [0u8; 16]
+            || push_box.nonce == [0u8; 12]
+        {
             return Err(MobileError::InvalidSignature);
         }
         if self.dismissed_boxes.contains_key(&push_box.box_id) {
@@ -191,7 +202,11 @@ impl PushBoxDecryptor {
         expected_device_id: [u8; 16],
         now_ns: i64,
     ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
-        if push_box.version != 2 || push_box.sender_ephemeral_x25519 == [0u8; 32] {
+        if push_box.version != 2
+            || push_box.sender_ephemeral_x25519 == [0u8; 32]
+            || push_box.box_id == [0u8; 16]
+            || push_box.nonce == [0u8; 12]
+        {
             return Err(MobileError::InvalidSignature);
         }
         let encoded =
@@ -229,7 +244,9 @@ impl PushBoxDecryptor {
             .map_err(|_| MobileError::InvalidSignature)?;
 
         let shared_secret = device_key.agree_x25519(&push_box.sender_ephemeral_x25519)?;
-        let mut salt_input = Vec::with_capacity(PUSH_V2_SALT_DOMAIN.len() + 32 + 16 + 32 + 16 + 12);
+        let mut salt_input = Zeroizing::new(Vec::with_capacity(
+            PUSH_V2_SALT_DOMAIN.len() + 32 + 16 + 32 + 16 + 12,
+        ));
         salt_input.extend_from_slice(PUSH_V2_SALT_DOMAIN);
         salt_input.extend_from_slice(&push_box.sender_node_id);
         salt_input.extend_from_slice(&push_box.device_id);
@@ -237,7 +254,7 @@ impl PushBoxDecryptor {
         salt_input.extend_from_slice(&push_box.box_id);
         salt_input.extend_from_slice(&push_box.nonce);
 
-        let salt = Salt::new(HKDF_SHA256, &salt_input);
+        let salt = Salt::new(HKDF_SHA256, salt_input.as_slice());
         let prk = salt.extract(shared_secret.as_ref());
         let mut aead_key = Zeroizing::new([0u8; 32]);
         let okm = prk
@@ -396,6 +413,7 @@ impl PredictiveTerminalState {
 
 /// One queued offline outbound draft.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct OfflineDraft {
     pub idempotency_key: IdempotencyKey,
     pub body: String,
@@ -467,12 +485,24 @@ fn strip_obfuscation(input: &str) -> String {
     out
 }
 
+fn draft_payload_digest(body: &str, requires_approval: bool) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"srx.draft-key.v1");
+    hasher.update([u8::from(requires_approval)]);
+    hasher.update((body.len() as u64).to_le_bytes());
+    hasher.update(body.as_bytes());
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
 /// Idempotent FIFO queue for offline drafts with secret checks (`VER-SURF-56`).
 #[derive(Debug, Default)]
 pub struct OfflineDraftQueue {
     queue: VecDeque<OfflineDraft>,
     total_bytes: usize,
-    seen_keys: BTreeSet<[u8; 16]>,
+    seen_keys: BTreeMap<[u8; 16], [u8; 32]>,
     replayed_keys: BTreeSet<[u8; 16]>,
     secrets: LinearSecretMatcher,
 }
@@ -516,9 +546,13 @@ impl OfflineDraftQueue {
             body.zeroize();
             return Err(MobileError::SecretBlocked);
         }
-        if self.seen_keys.contains(&idempotency_key.0) {
+        let digest = draft_payload_digest(&body, requires_approval);
+        if let Some(prev) = self.seen_keys.get(&idempotency_key.0) {
             body.zeroize();
-            return Ok(self.queue.len());
+            if bool::from(prev.ct_eq(&digest)) {
+                return Ok(self.queue.len());
+            }
+            return Err(MobileError::NonceReplayed);
         }
         if self.queue.len() >= MAX_OFFLINE_DRAFTS || self.seen_keys.len() >= MAX_DRAFT_KEYS {
             body.zeroize();
@@ -530,7 +564,7 @@ impl OfflineDraftQueue {
                 "offline draft byte cap reached".to_owned(),
             ));
         }
-        self.seen_keys.insert(idempotency_key.0);
+        self.seen_keys.insert(idempotency_key.0, digest);
         self.total_bytes = self.total_bytes.saturating_add(body.len());
         self.queue.push_back(OfflineDraft {
             idempotency_key,
@@ -557,6 +591,9 @@ impl OfflineDraftQueue {
 
     /// Encrypts queued drafts with HKDF-SHA256 and ChaCha20-Poly1305 (`SRXD` format).
     pub fn seal_encrypted_drafts(&self, key_material: &[u8; 32]) -> Result<Vec<u8>, MobileError> {
+        if key_material == &[0u8; 32] {
+            return Err(MobileError::InvalidSignature);
+        }
         let rng = SystemRandom::new();
         let mut salt_bytes = [0u8; 16];
         let mut nonce_bytes = [0u8; 12];
@@ -606,6 +643,14 @@ impl OfflineDraftQueue {
         blob: &[u8],
         key_material: &[u8; 32],
     ) -> Result<usize, MobileError> {
+        if key_material == &[0u8; 32] {
+            return Err(MobileError::InvalidSignature);
+        }
+        if blob.len() > MAX_ENCRYPTED_DRAFT_STORE_BYTES {
+            return Err(MobileError::Codec(
+                "draft store exceeds size cap".to_owned(),
+            ));
+        }
         if blob.len() < DRAFT_STORE_HEADER_LEN + 16 {
             return Err(MobileError::Codec("draft store too short".to_owned()));
         }
@@ -668,7 +713,11 @@ impl OfflineDraftQueue {
             if has_secret {
                 return Err(MobileError::SecretBlocked);
             }
-            if pending_keys.contains(&draft.idempotency_key.0) {
+            let digest = draft_payload_digest(&draft.body, draft.requires_approval);
+            if let Some(prev) = pending_keys.get(&draft.idempotency_key.0) {
+                if !bool::from(prev.ct_eq(&digest)) {
+                    return Err(MobileError::NonceReplayed);
+                }
                 continue;
             }
             if pending_queue_len >= MAX_OFFLINE_DRAFTS || pending_keys.len() >= MAX_DRAFT_KEYS {
@@ -679,7 +728,7 @@ impl OfflineDraftQueue {
                     "offline draft byte cap reached".to_owned(),
                 ));
             }
-            pending_keys.insert(draft.idempotency_key.0);
+            pending_keys.insert(draft.idempotency_key.0, digest);
             pending_queue_len = pending_queue_len.saturating_add(1);
             pending_total_bytes = pending_total_bytes.saturating_add(draft.body.len());
         }
@@ -716,6 +765,9 @@ impl StylusQueue {
 
     /// Buffers one stroke if `stroke_id` is new and the queue stays within [`MAX_STYLUS_STROKES`].
     pub fn push(&mut self, stroke: StylusStroke) -> bool {
+        if stroke.points.is_empty() || stroke.points.len() > MAX_STYLUS_POINTS_PER_STROKE {
+            return false;
+        }
         if self.strokes.len() >= MAX_STYLUS_STROKES {
             return false;
         }
@@ -733,14 +785,22 @@ impl StylusQueue {
 
     /// Checks stroke metadata, point bounds, finite coordinates, and queue capacity before push.
     pub fn push_validated(&mut self, stroke: StylusStroke) -> Result<bool, MobileError> {
-        if stroke.doc_ref.trim().is_empty() || stroke.doc_ref.chars().any(char::is_control) {
+        if stroke.doc_ref.trim().is_empty()
+            || stroke.doc_ref.len() > MAX_STYLUS_DOC_REF_BYTES
+            || stroke.doc_ref.contains("..")
+            || stroke.doc_ref.contains('\\')
+            || stroke
+                .doc_ref
+                .chars()
+                .any(|c| c.is_control() || crate::security::is_bidi_or_invisible_control(c))
+        {
             return Err(MobileError::Codec(
-                "stylus doc_ref is empty or contains control bytes".to_owned(),
+                "stylus doc_ref is empty, oversized, or unsafe".to_owned(),
             ));
         }
-        if stroke.points.len() > MAX_STYLUS_POINTS_PER_STROKE {
+        if stroke.points.is_empty() || stroke.points.len() > MAX_STYLUS_POINTS_PER_STROKE {
             return Err(MobileError::Codec(format!(
-                "stylus stroke point count {} exceeds {MAX_STYLUS_POINTS_PER_STROKE}",
+                "stylus stroke point count {} out of bounds (1..={MAX_STYLUS_POINTS_PER_STROKE})",
                 stroke.points.len()
             )));
         }
@@ -748,11 +808,13 @@ impl StylusQueue {
             if !pt.x_px.is_finite()
                 || !pt.y_px.is_finite()
                 || !pt.pressure.is_finite()
+                || !(0.0..=1.0).contains(&pt.pressure)
                 || !pt.tilt_x_deg.is_finite()
                 || !pt.tilt_y_deg.is_finite()
+                || pt.timestamp_ns < 0
             {
                 return Err(MobileError::Codec(
-                    "stylus point contains non-finite coordinate".to_owned(),
+                    "stylus point contains invalid coordinate, pressure, or timestamp".to_owned(),
                 ));
             }
         }
@@ -779,9 +841,9 @@ pub struct TvFocusController {
 }
 
 impl TvFocusController {
-    /// Creates a TV controller with at least a `5%` overscan margin (`INV-SURF-11`).
+    /// Creates a TV controller with an overscan margin clamped to `5..=25%` (`INV-SURF-11`).
     pub fn new(mut safe_area: TvSafeArea, cols: u8, rows: u8) -> Self {
-        safe_area.overscan_margin_pct = safe_area.overscan_margin_pct.max(5);
+        safe_area.overscan_margin_pct = safe_area.overscan_margin_pct.clamp(5, 25);
         Self {
             safe_area,
             cols: cols.max(1),

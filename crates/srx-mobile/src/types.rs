@@ -15,6 +15,7 @@ pub const SRX_MOBILE_ABI_VERSION: u32 = 1;
 
 /// Interactive prompt and blast-radius card required before mobile approval (`U-11`, `VER-SURF-24`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MobileApprovalCard {
     pub request_id: [u8; 16],
     pub scope_summary: String,
@@ -27,6 +28,7 @@ pub struct MobileApprovalCard {
 
 /// Hardware-backed biometric approval assertion (`VER-SURF-13`, `VER-SURF-24`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct BiometricAssertion {
     pub device_id: [u8; 16],
     pub action_digest: [u8; 32],
@@ -36,6 +38,7 @@ pub struct BiometricAssertion {
 
 /// Tablet stylus sample point (`VER-SURF-14`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StylusPoint {
     pub x_px: f32,
     pub y_px: f32,
@@ -47,6 +50,7 @@ pub struct StylusPoint {
 
 /// Tablet stylus stroke buffered offline (`VER-SURF-14`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct StylusStroke {
     pub stroke_id: u64,
     pub doc_ref: String,
@@ -62,6 +66,7 @@ pub enum TvResolution {
 
 /// Overscan safe area for TV displays (minimum `5%` margin, `INV-SURF-11`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct TvSafeArea {
     pub resolution: TvResolution,
     pub overscan_margin_pct: u8,
@@ -133,6 +138,7 @@ pub enum MobileError {
 
 /// Coarse request envelope decoded by `srx_mobile_send_frame`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum MobileRequest {
     Ping,
     NegotiateVersion {
@@ -154,6 +160,7 @@ pub enum MobileRequest {
 
 /// Coarse response envelope returned by `srx_mobile_send_frame`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum MobileResponse {
     Pong { abi_version: u32 },
     VersionNegotiated { version: ProtoVersion },
@@ -164,6 +171,7 @@ pub enum MobileResponse {
 
 /// Event emitted to host UIs via `srx_mobile_poll_event`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum MobileEvent {
     LifecycleChanged { phase: LifecyclePhase },
     ApprovalReady { request_id: [u8; 16] },

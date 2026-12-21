@@ -301,3 +301,283 @@ fn stylus_validation_rejects_nan_and_oversized_and_predictive_terminal_bounds()
     assert!(term.speculative.is_empty());
     Ok(())
 }
+
+#[test]
+fn pairing_ttl_zero_ids_hints_and_card_controls_rejected() -> Result<(), Box<dyn std::error::Error>>
+{
+    use srx_mobile::{MAX_APPROVAL_TTL_NS, PairingTicket, PeerRole, pairing_ticket_signing_bytes};
+
+    let mut guard = PairingGuard::new();
+    let now_ns = 1_000_000i64;
+    let host = SigningKey::from_bytes(&[71u8; 32]);
+
+    // Pairing hints reject whitespace, backslash, BiDi, and %00/%25/%5c.
+    for bad_hint in [
+        "wss://relay host/a",
+        "wss://relay\\a",
+        "wss://relay\u{200B}host/a",
+        "wss://relay/a%00b",
+        "wss://relay/a%25b",
+        "wss://relay/a%5cb",
+    ] {
+        let mut ticket = PairingTicket {
+            ticket_id: [1u8; 16],
+            host_node_id: host.verifying_key().to_bytes(),
+            intended_surface: SurfaceKind::Mobile,
+            max_role: PeerRole::Operator,
+            lan_hint: Some(bad_hint.to_owned()),
+            relay_hint: None,
+            nonce: [7u8; 32],
+            expires_ns: now_ns + 10_000,
+            host_sig: [0u8; 64],
+        };
+        ticket.host_sig = host.sign(&pairing_ticket_signing_bytes(&ticket)).to_bytes();
+        assert_eq!(
+            guard.accept_ticket(&ticket, now_ns),
+            Err(MobileError::SecretBlocked),
+            "expected SecretBlocked for {bad_hint}"
+        );
+    }
+
+    // check_and_mark_receipt_until enforces MAX_APPROVAL_TTL_NS.
+    assert_eq!(
+        guard.check_and_mark_receipt_until(
+            [1u8; 16],
+            [2u8; 32],
+            now_ns + MAX_APPROVAL_TTL_NS + 1,
+            now_ns,
+        ),
+        Err(MobileError::PairingExpired)
+    );
+    assert_eq!(
+        guard.check_and_mark_receipt_until([1u8; 16], [2u8; 32], now_ns, now_ns),
+        Err(MobileError::PairingExpired)
+    );
+
+    // validate_card rejects zero request_id and control/BiDi chars.
+    let zero_id_card = MobileApprovalCard {
+        request_id: [0u8; 16],
+        scope_summary: "Push".to_owned(),
+        impacted_files: 1,
+        impacted_symbols: 1,
+        prompt_options: vec!["Approve".to_owned()],
+        risk_badge: "High".to_owned(),
+        reversible: false,
+    };
+    assert_eq!(
+        ApprovalVerifier::validate_card(&zero_id_card),
+        Err(MobileError::BlastRadiusMissing)
+    );
+    let bidi_card = MobileApprovalCard {
+        request_id: [1u8; 16],
+        scope_summary: "Push\u{202E}main".to_owned(),
+        ..zero_id_card
+    };
+    assert!(ApprovalVerifier::validate_card(&bidi_card).is_err());
+
+    // verify_receipt rejects zero IDs/challenge and excessive TTL.
+    let sk = SigningKey::from_bytes(&[73u8; 32]);
+    let pk = sk.verifying_key().to_bytes();
+    let mut receipt = ApprovalReceipt {
+        receipt_id: [0u8; 16],
+        host_node_id: [2u8; 32],
+        device_id: [3u8; 16],
+        session_id: SessionId([4u8; 16]),
+        request_id: [5u8; 16],
+        challenge_nonce: [6u8; 32],
+        card_display_digest: Sha256Digest([7u8; 32]),
+        action_digest: ContentDigest([8u8; 32]),
+        decision: ApprovalDecision::ApproveOnce,
+        expires_ns: now_ns + 5_000,
+        signature: HardwareSig::Ed25519([0u8; 64]),
+    };
+    receipt.signature =
+        HardwareSig::Ed25519(sk.sign(&approval_receipt_digest(&receipt)).to_bytes());
+    assert_eq!(
+        ApprovalVerifier::verify_receipt(&guard, &receipt, &pk, now_ns),
+        Err(MobileError::InvalidSignature)
+    );
+    receipt.receipt_id = [1u8; 16];
+    receipt.expires_ns = now_ns + MAX_APPROVAL_TTL_NS + 1;
+    receipt.signature =
+        HardwareSig::Ed25519(sk.sign(&approval_receipt_digest(&receipt)).to_bytes());
+    assert_eq!(
+        ApprovalVerifier::verify_receipt(&guard, &receipt, &pk, now_ns),
+        Err(MobileError::PairingExpired)
+    );
+
+    // verify_biometric_assertion rejects zero device_id, zero digest, and excessive TTL.
+    let mut assertion = BiometricAssertion {
+        device_id: [0u8; 16],
+        action_digest: [9u8; 32],
+        expires_ns: now_ns + 5_000,
+        signature: HardwareSig::Ed25519([1u8; 64]),
+    };
+    assert_eq!(
+        ApprovalVerifier::verify_biometric_assertion(&guard, &assertion, [9u8; 32], &pk, now_ns),
+        Err(MobileError::InvalidSignature)
+    );
+    assertion.device_id = [3u8; 16];
+    assert_eq!(
+        ApprovalVerifier::verify_biometric_assertion(&guard, &assertion, [0u8; 32], &pk, now_ns),
+        Err(MobileError::InvalidSignature)
+    );
+    assertion.expires_ns = now_ns + MAX_APPROVAL_TTL_NS + 1;
+    assert_eq!(
+        ApprovalVerifier::verify_biometric_assertion(&guard, &assertion, [9u8; 32], &pk, now_ns),
+        Err(MobileError::PairingExpired)
+    );
+    Ok(())
+}
+
+#[test]
+fn draft_store_push_box_stylus_tv_and_strict_serde_hardening()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_mobile::{
+        MAX_ENCRYPTED_DRAFT_STORE_BYTES, MAX_STYLUS_DOC_REF_BYTES, OfflineDraftQueue,
+        StaticX25519Key, TvFocusController, TvResolution, TvSafeArea,
+    };
+    use srx_proto::IdempotencyKey;
+
+    // Draft store rejects zero key and oversize blob, and detects conflicting idempotency key reuse.
+    let mut drafts = OfflineDraftQueue::new();
+    assert_eq!(
+        drafts.seal_encrypted_drafts(&[0u8; 32]),
+        Err(MobileError::InvalidSignature)
+    );
+    assert_eq!(
+        drafts.open_encrypted_drafts(&[0u8; 64], &[0u8; 32]),
+        Err(MobileError::InvalidSignature)
+    );
+    assert!(
+        drafts
+            .open_encrypted_drafts(&vec![0u8; MAX_ENCRYPTED_DRAFT_STORE_BYTES + 1], &[1u8; 32])
+            .is_err()
+    );
+    let key = IdempotencyKey([5u8; 16]);
+    assert_eq!(drafts.enqueue(key, "alpha", false)?, 1);
+    assert_eq!(drafts.enqueue(key, "alpha", false)?, 1);
+    assert_eq!(
+        drafts.enqueue(key, "beta", false),
+        Err(MobileError::NonceReplayed)
+    );
+
+    // PushBoxDecryptor rejects zero AEAD key, zero box_id, and zero nonce.
+    let sender = SigningKey::from_bytes(&[81u8; 32]);
+    let sender_pk = sender.verifying_key().to_bytes();
+    let mut dec = PushBoxDecryptor::new();
+    let pb = seal_test_push_box(
+        [1u8; 16],
+        [2u8; 16],
+        &sender,
+        &[3u8; 32],
+        [4u8; 12],
+        5_000,
+        PushEventKind::Turn,
+        b"hi",
+    )?;
+    assert_eq!(
+        dec.decrypt(&pb, &[0u8; 32]),
+        Err(MobileError::InvalidSignature)
+    );
+    let mut zero_box = pb.clone();
+    zero_box.box_id = [0u8; 16];
+    assert_eq!(
+        dec.decrypt(&zero_box, &[3u8; 32]),
+        Err(MobileError::InvalidSignature)
+    );
+    let mut zero_nonce = pb;
+    zero_nonce.nonce = [0u8; 12];
+    assert_eq!(
+        dec.decrypt(&zero_nonce, &[3u8; 32]),
+        Err(MobileError::InvalidSignature)
+    );
+    let dev_x = StaticX25519Key::from_secret_bytes([9u8; 32]);
+    let v2_zero_id = EncryptedPushBox {
+        version: 2,
+        box_id: [0u8; 16],
+        device_id: [2u8; 16],
+        sender_node_id: sender_pk,
+        sender_ephemeral_x25519: [7u8; 32],
+        nonce: [4u8; 12],
+        expires_ns: 5_000,
+        ciphertext: Vec::new(),
+        ed25519_sig: [0u8; 64],
+    };
+    assert_eq!(
+        dec.decrypt_x25519(&v2_zero_id, &dev_x, &sender_pk, [2u8; 16], 1_000),
+        Err(MobileError::InvalidSignature)
+    );
+
+    // StylusQueue validates doc_ref bounds, traversal, BiDi, non-empty points, pressure, and timestamp.
+    let mut sq = StylusQueue::new();
+    let ok_pt = StylusPoint {
+        x_px: 1.0,
+        y_px: 2.0,
+        pressure: 0.5,
+        tilt_x_deg: 0.0,
+        tilt_y_deg: 0.0,
+        timestamp_ns: 1,
+    };
+    assert!(!sq.push(StylusStroke {
+        stroke_id: 1,
+        doc_ref: "doc".to_owned(),
+        points: Vec::new(),
+    }));
+    for bad in [
+        StylusStroke {
+            stroke_id: 2,
+            doc_ref: "d".repeat(MAX_STYLUS_DOC_REF_BYTES + 1),
+            points: vec![ok_pt.clone()],
+        },
+        StylusStroke {
+            stroke_id: 3,
+            doc_ref: "../secret".to_owned(),
+            points: vec![ok_pt.clone()],
+        },
+        StylusStroke {
+            stroke_id: 4,
+            doc_ref: "doc\u{200B}1".to_owned(),
+            points: vec![ok_pt.clone()],
+        },
+        StylusStroke {
+            stroke_id: 5,
+            doc_ref: "doc".to_owned(),
+            points: Vec::new(),
+        },
+        StylusStroke {
+            stroke_id: 6,
+            doc_ref: "doc".to_owned(),
+            points: vec![StylusPoint {
+                pressure: 1.5,
+                ..ok_pt.clone()
+            }],
+        },
+        StylusStroke {
+            stroke_id: 7,
+            doc_ref: "doc".to_owned(),
+            points: vec![StylusPoint {
+                timestamp_ns: -1,
+                ..ok_pt
+            }],
+        },
+    ] {
+        assert!(sq.push_validated(bad).is_err());
+    }
+
+    // TvFocusController clamps overscan to 5..=25%.
+    let tv_high = TvFocusController::new(
+        TvSafeArea {
+            resolution: TvResolution::P1080,
+            overscan_margin_pct: 99,
+        },
+        2,
+        2,
+    );
+    assert_eq!(tv_high.safe_area.overscan_margin_pct, 25);
+
+    // Strict serde rejects unknown JSON fields.
+    let bad_card = br#"{"request_id":[1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"scope_summary":"s","impacted_files":1,"impacted_symbols":1,"prompt_options":["ok"],"risk_badge":"Low","reversible":true,"extra":42}"#;
+    assert!(serde_json::from_slice::<MobileApprovalCard>(bad_card).is_err());
+    Ok(())
+}
