@@ -206,6 +206,8 @@
 | LibreChat | [librechat](./librechat/README.md) | Open-source, **MIT** | **Supersede** |
 | n8n | [n8n](./n8n/README.md) | Fair-code, **Sustainable Use License** + `EE` *(non-`master` unlicensed)* | **Disqualified** |
 | LobeHub | [lobehub](./lobehub/README.md) | Custom source-available, **LobeHub Community License** *(all rights reserved)* | **Disqualified** |
+| AutoGPT | [autogpt](./autogpt/README.md) | Split: **`autogpt_platform/` Polyform Shield License** + outside `MIT` | **Disqualified** |
+| Langflow | [langflow](./langflow/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -329,6 +331,7 @@
 | Scion | [scion](./scion/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Centaur | [centaur](./centaur/README.md) | Open-source, **Apache-2.0 OR MIT** | **Supersede** |
 | Lima | [lima](./lima/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Colima | [colima](./colima/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 6. Security, Vulnerability & Code-Review Agentic Harnesses
 
@@ -492,6 +495,9 @@
 | Firecrawl | [firecrawl](./firecrawl/README.md) | Open-source copyleft, **AGPL-3.0** | **Disqualified** |
 | Agent S | [agent-s](./agent-s/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | EvalPlus | [evalplus](./evalplus/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| RAGFlow | [ragflow](./ragflow/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Docling | [docling](./docling/README.md) | Open-source, **MIT** | **Supersede** |
+| LM Evaluation Harness | [lm-eval-harness](./lm-eval-harness/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -561,6 +567,7 @@
 | Prisma | [prisma](./prisma/README.md) | Core ORM **Apache-2.0** *(`prisma/mcp` archived; `mcp.prisma.io` **Proprietary**)* | **Interop** |
 | Drizzle | [drizzle](./drizzle/README.md) | Core ORM **Apache-2.0** *(Drizzle Studio **Proprietary**)* | **Interop** |
 | Vanna | [vanna](./vanna/README.md) | **MIT** *(archived read-only Mar 29, 2026)* | **Disqualified** |
+| Qdrant | [qdrant](./qdrant/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -671,6 +678,7 @@
 | xgrammar | [xgrammar](./xgrammar/README.md) | **Apache-2.0** | **Interop** |
 | GPT4All | [gpt4all](./gpt4all/README.md) | **MIT** *(slowed since Feb 2025)* | **Disqualified** |
 | outlines | [outlines](./outlines/README.md) | **Apache-2.0** | **Disqualified** |
+| LlamaFactory | [llama-factory](./llama-factory/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols
 

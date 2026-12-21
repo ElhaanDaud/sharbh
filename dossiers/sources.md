@@ -130,6 +130,11 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `jerryjliu/llama_index` | [llama-index](./llama-index/README.md) | Transferred to `run-llama/llama_index` (verified 2026-12-21) |
 | `microsoft/guidance` | [guidance](./guidance/README.md) | Transferred to `guidance-ai/guidance` (verified 2026-12-21) |
 | `get-convex/chef` | [convex-chef](./convex-chef/README.md) | Transferred to `convex/chef` (verified 2026-12-21) |
+| `Torantulino/Auto-GPT` | [autogpt](./autogpt/README.md) | Transferred and renamed to `Significant-Gravitas/AutoGPT` (verified 2026-12-21) |
+| `Significant-Gravitas/Auto-GPT` | [autogpt](./autogpt/README.md) | Renamed to `Significant-Gravitas/AutoGPT` (verified 2026-12-21) |
+| `logspace-ai/langflow` | [langflow](./langflow/README.md) | Transferred to `langflow-ai/langflow` (verified 2026-12-21) |
+| `hiyouga/LLaMA-Factory` | [llama-factory](./llama-factory/README.md) | Renamed to `hiyouga/LlamaFactory` (verified 2026-12-21) |
+| `DS4SD/docling` | [docling](./docling/README.md) | Transferred to `docling-project/docling` (verified 2026-12-21) |
 
 ---
 

@@ -564,6 +564,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: autogpt
+    name: AutoGPT
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Disqualified
+    license: "Split: autogpt_platform/ Polyform Shield License + outside MIT *(GitHub SPDX NOASSERTION)"
+    dossier_path: dossiers/autogpt/README.md
+    local_checkout: null
+    upstream_repo: Significant-Gravitas/AutoGPT
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: aws-cao
     name: CLI Agent Orchestrator (CAO)
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -1356,6 +1368,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.6.17
     last_polled_at: 2026-12-20
+  - slug: colima
+    name: Colima
+    track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/colima/README.md
+    local_checkout: null
+    upstream_repo: abiosoft/colima
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: command-code
     name: Command Code (cmd / taste-1)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -1884,6 +1908,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v5.11.1
     last_polled_at: 2026-12-20
+  - slug: docling
+    name: Docling
+    track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/docling/README.md
+    local_checkout: null
+    upstream_repo: docling-project/docling
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: dolt-doltgresql
     name: Dolt / DoltgreSQL + dolt-mcp
     track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
@@ -3216,6 +3252,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: langflow
+    name: Langflow
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/langflow/README.md
+    local_checkout: null
+    upstream_repo: langflow-ai/langflow
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: langfuse
     name: Langfuse
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
@@ -3396,6 +3444,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: llama-factory
+    name: LlamaFactory
+    track: "Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/llama-factory/README.md
+    local_checkout: null
+    upstream_repo: hiyouga/LlamaFactory
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: llama-index
     name: LlamaIndex
     track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
@@ -3465,6 +3525,18 @@ sources:
     local_checkout: null
     upstream_repo: vybestack/llxprt-code
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: lm-eval-harness
+    name: LM Evaluation Harness
+    track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/lm-eval-harness/README.md
+    local_checkout: null
+    upstream_repo: EleutherAI/lm-evaluation-harness
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -4872,6 +4944,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: qdrant
+    name: Qdrant
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/qdrant/README.md
+    local_checkout: null
+    upstream_repo: qdrant/qdrant
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: qwen-code
     name: Qwen Code (QwenLM/qwen-code)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -4917,6 +5001,18 @@ sources:
     local_checkout: null
     upstream_repo: vibrantlabsai/ragas
     poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: ragflow
+    name: RAGFlow
+    track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
+    verdict: Supersede
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/ragflow/README.md
+    local_checkout: null
+    upstream_repo: infiniflow/ragflow
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -22005,6 +22101,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 78a8767965b3b77f
+  - id: FEAT-AUTOGPT-001
+    kind: feature
+    source_slug: autogpt
+    source_name: AutoGPT
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Coordinator-to-specialist delegation
+    summary: "User briefs a coordinator persona (\"Otto\") in plain English; the coordinator routes subtasks to specialist agent roles configured with custom instructions, context, skills, and ..."
+    origin: dossier
+    origin_ref: dossiers/autogpt/README.md#L39
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 57069953403ad3f1
+  - id: FEAT-AUTOGPT-002
+    kind: feature
+    source_slug: autogpt
+    source_name: AutoGPT
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Workflow automation platform
+    summary: "Evolves beyond the viral 2023 autonomous CLI loop into a Dockerized, multi-service automation platform competing directly with n8n."
+    origin: dossier
+    origin_ref: dossiers/autogpt/README.md#L40
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 426f0ff317f06978
+  - id: FEAT-AUTOGPT-003
+    kind: feature
+    source_slug: autogpt
+    source_name: AutoGPT
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Polyform-shielded core platform
+    summary: "Keeps modern orchestration, billing, UI, and platform execution inside autogpt_platform/ under a non-compete source-available license."
+    origin: dossier
+    origin_ref: dossiers/autogpt/README.md#L41
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c939c310ac412783
+  - id: FEAT-AUTOGPT-004
+    kind: feature
+    source_slug: autogpt
+    source_name: AutoGPT
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh disqualifies it
+    summary: "Sharbh prohibits code, prompt, template, schema, or runtime linkage from non-OSI source-available licenses such as the Polyform Shield License; Sharbh builds clean-room MIT pure..."
+    origin: dossier
+    origin_ref: dossiers/autogpt/README.md#L42
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1a74ac2a2f9af4a7
+  - id: FEAT-AUTOGPT-005
+    kind: feature
+    source_slug: autogpt
+    source_name: AutoGPT
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: "Holds unmatched open-source recognition (188,667 stars, 45,772 forks) and evolved into ..."
+    summary: "Holds unmatched open-source recognition (188,667 stars, 45,772 forks) and evolved into an active coordinator-plus-specialist AI workflow platform (autogpt-platform-beta-v0.12.6)..."
+    origin: dossier
+    origin_ref: dossiers/autogpt/README.md#L154
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e40d9cfa6c420041
   - id: FEAT-AWS-CAO-001
     kind: feature
     source_slug: aws-cao
@@ -44805,6 +45001,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4a52130ef42880cb
+  - id: FEAT-COLIMA-001
+    kind: feature
+    source_slug: colima
+    source_name: Colima
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Zero-GUI Docker Desktop replacement
+    summary: "Gives macOS and Linux developers standard docker, nerdctl, kubectl, and incus endpoints with minimal setup (colima start)."
+    origin: dossier
+    origin_ref: dossiers/colima/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0836a11e4beba603
+  - id: FEAT-COLIMA-002
+    kind: feature
+    source_slug: colima
+    source_name: Colima
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Unified image-registry sharing
+    summary: "Images built or pulled with Docker are automatically visible to Kubernetes; with containerd, images in the k8s.io namespace are shared directly."
+    origin: dossier
+    origin_ref: dossiers/colima/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1c2647eda79204da
+  - id: FEAT-COLIMA-003
+    kind: feature
+    source_slug: colima
+    source_name: Colima
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Profiled multi-instance VMs
+    summary: "Allows separate isolated VM instances with configurable CPU, memory, runtime, and mounts via YAML (colima start --edit)."
+    origin: dossier
+    origin_ref: dossiers/colima/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d59974b0460511f
+  - id: FEAT-COLIMA-004
+    kind: feature
+    source_slug: colima
+    source_name: Colima
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh defaults to native pure-Rust srx-sandbox (Landlock, Seatbelt, AppContainer) and fast Tier1MicroVm providers without requiring a permanent Linux container VM; operators wi..."
+    origin: dossier
+    origin_ref: dossiers/colima/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1a6f0bc54acea37e
+  - id: FEAT-COLIMA-005
+    kind: feature
+    source_slug: colima
+    source_name: Colima
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Delivers the cleanest MIT-licensed headless container UX on macOS and Linux (32,123 sta..."
+    summary: "Delivers the cleanest MIT-licensed headless container UX on macOS and Linux (32,123 stars, v0.10.3), unifying Docker, containerd/nerdctl, Kubernetes, and Incus over Lima with ze..."
+    origin: dossier
+    origin_ref: dossiers/colima/README.md#L153
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: be29de6df7bafd48
   - id: FEAT-COMMAND-CODE-001
     kind: feature
     source_slug: command-code
@@ -59925,6 +60221,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4b2167c9b7c9584a
+  - id: FEAT-DOCLING-001
+    kind: feature
+    source_slug: docling
+    source_name: Docling
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Multi-format document ingestion
+    summary: "Converts office suites, emails, audio, web pages, and complex PDFs into clean AI-ready structured text without ad-hoc per-format glue scripts."
+    origin: dossier
+    origin_ref: dossiers/docling/README.md#L39
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb1d0edf7b67f960
+  - id: FEAT-DOCLING-002
+    kind: feature
+    source_slug: docling
+    source_name: Docling
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Unified document AST (DoclingDocument)
+    summary: "Separates parsing backends from export targets (Markdown, HTML, WebVTT, DocLang), enabling deterministic downstream chunking."
+    origin: dossier
+    origin_ref: dossiers/docling/README.md#L40
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 99fc94b104e699e9
+  - id: FEAT-DOCLING-003
+    kind: feature
+    source_slug: docling
+    source_name: Docling
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Ecosystem neutrality
+    summary: "Uses permissive MIT licensing and OpenSSF hygiene while integrating cleanly with uv, Ruff, Pydantic v2, and prek."
+    origin: dossier
+    origin_ref: dossiers/docling/README.md#L41
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 598ed2bd1a584cdc
+  - id: FEAT-DOCLING-004
+    kind: feature
+    source_slug: docling
+    source_name: Docling
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Why Sharbh supersedes it
+    summary: "Sharbh keeps local code and doc ingestion fast and pure-Rust inside srx-index with zero Python/ML model runtime dependency, reserving heavyweight ML OCR strictly for optional ou..."
+    origin: dossier
+    origin_ref: dossiers/docling/README.md#L42
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b01f0842f0926053
+  - id: FEAT-DOCLING-005
+    kind: feature
+    source_slug: docling
+    source_name: Docling
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Combines MIT licensing, LF AI & Data governance, and OpenSSF hygiene (72,248 stars, v2...."
+    summary: "Combines MIT licensing, LF AI & Data governance, and OpenSSF hygiene (72,248 stars, v2.159.1) with broad multi-format parsing, the unified DoclingDocument AST, and research rigo..."
+    origin: dossier
+    origin_ref: dossiers/docling/README.md#L153
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fbc990813f245351
   - id: FEAT-DOLT-DOLTGRESQL-001
     kind: feature
     source_slug: dolt-doltgresql
@@ -97825,6 +98221,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fef70c9be1119774
+  - id: FEAT-LANGFLOW-001
+    kind: feature
+    source_slug: langflow
+    source_name: Langflow
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Visual graph authoring
+    summary: "Uses React Flow to let developers wire LLMs, prompt templates, vector stores, tools, and multi-agent chains visually, backed by editable Python components."
+    origin: dossier
+    origin_ref: dossiers/langflow/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb8dc1150bbd6618
+  - id: FEAT-LANGFLOW-002
+    kind: feature
+    source_slug: langflow
+    source_name: Langflow
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Dual server mode
+    summary: Serves both an interactive playground UI and production REST API / MCP server endpoints from the same Python runtime.
+    origin: dossier
+    origin_ref: dossiers/langflow/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e967195eb3da0c1
+  - id: FEAT-LANGFLOW-003
+    kind: feature
+    source_slug: langflow
+    source_name: Langflow
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Self-contained desktop wrapper
+    summary: Ships Langflow Desktop for macOS and Windows so users avoid managing Python 3.11–3.14 virtual environments manually.
+    origin: dossier
+    origin_ref: dossiers/langflow/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 763ef3e361c8d739
+  - id: FEAT-LANGFLOW-004
+    kind: feature
+    source_slug: langflow
+    source_name: Langflow
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Why Sharbh supersedes it
+    summary: "Pure-Rust srx-orch replaces heavy Python/web visual-node stacks with declarative Git-versioned DAGs, native first-party MCP servers, and fast low-RSS desktop/TUI surfaces."
+    origin: dossier
+    origin_ref: dossiers/langflow/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ae3ee0813893af9b
+  - id: FEAT-LANGFLOW-005
+    kind: feature
+    source_slug: langflow
+    source_name: Langflow
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Leads open-source visual AI flow building (157,412 stars, MIT, v1.14.1) with an approac..."
+    summary: "Leads open-source visual AI flow building (157,412 stars, MIT, v1.14.1) with an approachable React Flow canvas, step-by-step playground, Langflow Desktop packaging, and built-in..."
+    origin: dossier
+    origin_ref: dossiers/langflow/README.md#L154
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 511ec9723639d5de
   - id: FEAT-LANGFUSE-001
     kind: feature
     source_slug: langfuse
@@ -102545,6 +103041,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fb632a8dd295653c
+  - id: FEAT-LLAMA-FACTORY-001
+    kind: feature
+    source_slug: llama-factory
+    source_name: LlamaFactory
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unified tuning abstractions
+    summary: "Standardizes supervised fine-tuning, LoRA, QLoRA, PEFT, RLHF, quantization, and MoE training recipes behind one YAML/CLI and web UI (LLaMA-Board)."
+    origin: dossier
+    origin_ref: dossiers/llama-factory/README.md#L39
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f380b62767a43343
+  - id: FEAT-LLAMA-FACTORY-002
+    kind: feature
+    source_slug: llama-factory
+    source_name: LlamaFactory
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multi-backend GPU orchestration
+    summary: "Bridges Transformers v5, Docker GPU images, and cloud clusters (SageMaker, Aliyun, Colab, ModelScope)."
+    origin: dossier
+    origin_ref: dossiers/llama-factory/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2685243524d5d535
+  - id: FEAT-LLAMA-FACTORY-003
+    kind: feature
+    source_slug: llama-factory
+    source_name: LlamaFactory
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Export path to local inference
+    summary: "Fine-tuned adapters and merged checkpoints convert cleanly to formats consumable by local inference runtimes (vLLM, llama.cpp, srx-llm)."
+    origin: dossier
+    origin_ref: dossiers/llama-factory/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb1a29eb8808b893
+  - id: FEAT-LLAMA-FACTORY-004
+    kind: feature
+    source_slug: llama-factory
+    source_name: LlamaFactory
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Why Sharbh uses it as Interop
+    summary: Training requires heavy Python/PyTorch/CUDA stacks that have no place inside a lightweight Rust ADE; Sharbh calls LlamaFactory optionally out-of-process and loads exported quant...
+    origin: dossier
+    origin_ref: dossiers/llama-factory/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dffb0a0930bf1d29
+  - id: FEAT-LLAMA-FACTORY-005
+    kind: feature
+    source_slug: llama-factory
+    source_name: LlamaFactory
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: "Stands as one of the most adopted Apache-2.0 fine-tuning frameworks (76,657 stars, v0.9..."
+    summary: "Stands as one of the most adopted Apache-2.0 fine-tuning frameworks (76,657 stars, v0.9.5) with unified LoRA/QLoRA/RLHF support across 100+ LLMs/VLMs (Qwen3.5/3.6, Gemma 4), LLa..."
+    origin: dossier
+    origin_ref: dossiers/llama-factory/README.md#L153
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2c4882208a48ec9b
   - id: FEAT-LLAMA-INDEX-001
     kind: feature
     source_slug: llama-index
@@ -104445,6 +105041,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8a86f7df1793f6c8
+  - id: FEAT-LM-EVAL-HARNESS-001
+    kind: feature
+    source_slug: lm-eval-harness
+    source_name: LM Evaluation Harness
+    verdict: Interop
+    domain: Verification and Oracle
+    title: YAML-driven reproducible benchmarking
+    summary: "Defines prompts, Jinja2 templates, few-shot settings, answer extraction, filters, and metrics in declarative task YAMLs powering the Open LLM Leaderboard."
+    origin: dossier
+    origin_ref: dossiers/lm-eval-harness/README.md#L39
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c890315b0109016a
+  - id: FEAT-LM-EVAL-HARNESS-002
+    kind: feature
+    source_slug: lm-eval-harness
+    source_name: LM Evaluation Harness
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Backend-agnostic harness
+    summary: "Evaluates Hugging Face, vLLM, SGLang, MPS, and arbitrary OpenAI-compliant local-completions HTTP servers."
+    origin: dossier
+    origin_ref: dossiers/lm-eval-harness/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f7588e3c8acaa120
+  - id: FEAT-LM-EVAL-HARNESS-003
+    kind: feature
+    source_slug: lm-eval-harness
+    source_name: LM Evaluation Harness
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Composable plugin architecture
+    summary: Keeps core evaluation logic clean while allowing third-party backends and metrics via lm_eval.* entry points.
+    origin: dossier
+    origin_ref: dossiers/lm-eval-harness/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 828c8b2e06109ca3
+  - id: FEAT-LM-EVAL-HARNESS-004
+    kind: feature
+    source_slug: lm-eval-harness
+    source_name: LM Evaluation Harness
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh's srx-eval invokes lm_eval optionally out-of-process against srx-llm's local OpenAI-compatible endpoint to grade quantized local models without pulling Python or torch in..."
+    origin: dossier
+    origin_ref: dossiers/lm-eval-harness/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 204bf4418b4ce19a
+  - id: FEAT-LM-EVAL-HARNESS-005
+    kind: feature
+    source_slug: lm-eval-harness
+    source_name: LM Evaluation Harness
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Powers industry-wide reproducible LLM benchmarking (14,721 stars, MIT, v0.4.13) with a ..."
+    summary: "Powers industry-wide reproducible LLM benchmarking (14,721 stars, MIT, v0.4.13) with a lighter torch-free base install, lm_eval.* entry-point plugins, YAML --config (run/ls/vali..."
+    origin: dossier
+    origin_ref: dossiers/lm-eval-harness/README.md#L153
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18570100160ae990
   - id: FEAT-LM-STUDIO-001
     kind: feature
     source_slug: lm-studio
@@ -143505,6 +144201,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8d1f92a8f93fcf82
+  - id: FEAT-QDRANT-001
+    kind: feature
+    source_slug: qdrant
+    source_name: Qdrant
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Payload-filtered vector search
+    summary: "Stores vectors alongside rich JSON payloads and HNSW indices, optimizing filtered similarity search, faceted queries, and tenant isolation."
+    origin: dossier
+    origin_ref: dossiers/qdrant/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c340d5edf6e3f52f
+  - id: FEAT-QDRANT-002
+    kind: feature
+    source_slug: qdrant
+    source_name: Qdrant
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Hybrid search and quantization
+    summary: "Supports dense/sparse hybrid search, vector quantization, and horizontal sharding written in memory-safe Rust."
+    origin: dossier
+    origin_ref: dossiers/qdrant/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 41f47196c995157f
+  - id: FEAT-QDRANT-003
+    kind: feature
+    source_slug: qdrant
+    source_name: Qdrant
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Client-server database model
+    summary: Designed as a dedicated network service (Docker/K8s/Cloud) rather than an embedded zero-daemon library inside a CLI IDE.
+    origin: dossier
+    origin_ref: dossiers/qdrant/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69a6f44c5f3bc1cd
+  - id: FEAT-QDRANT-004
+    kind: feature
+    source_slug: qdrant
+    source_name: Qdrant
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps workspace memory lightweight and embedded in local SQLite (srx-memory), while letting enterprise teams connect to an existing Qdrant cluster over OpenAPI/gRPC as an..."
+    origin: dossier
+    origin_ref: dossiers/qdrant/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: daa6b03bd245b5cb
+  - id: FEAT-QDRANT-005
+    kind: feature
+    source_slug: qdrant
+    source_name: Qdrant
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Sets the benchmark for Apache-2.0 pure-Rust vector search (36,127 stars, v1.21.0) with ..."
+    summary: "Sets the benchmark for Apache-2.0 pure-Rust vector search (36,127 stars, v1.21.0) with OpenAPI 3.0/gRPC APIs, payload-filtered HNSW, quantization, sharding, hybrid search, and o..."
+    origin: dossier
+    origin_ref: dossiers/qdrant/README.md#L153
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c8d47abf21ecdd8c
   - id: FEAT-QWEN-CODE-001
     kind: feature
     source_slug: qwen-code
@@ -144685,6 +145481,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 37c9063957f54d66
+  - id: FEAT-RAGFLOW-001
+    kind: feature
+    source_slug: ragflow
+    source_name: RAGFlow
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Context-infrastructure database
+    summary: "Combines document parsing, knowledge compilation, hybrid retrieval, and agentic search into one backend engine designed for AI agents."
+    origin: dossier
+    origin_ref: dossiers/ragflow/README.md#L39
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f479139116a493b8
+  - id: FEAT-RAGFLOW-002
+    kind: feature
+    source_slug: ragflow
+    source_name: RAGFlow
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Multi-container serving topology
+    summary: "Separates runtime server binaries (cmd/), embedding inference (Dockerfile_tei), web UI (web/), and Dockerized storage dependencies."
+    origin: dossier
+    origin_ref: dossiers/ragflow/README.md#L40
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 15f2618c76b00676
+  - id: FEAT-RAGFLOW-003
+    kind: feature
+    source_slug: ragflow
+    source_name: RAGFlow
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Open-core commercial path
+    summary: Pairs Apache-2.0 community releases with hosted cloud.ragflow.io and enterprise build packaging (build_ee.sh).
+    origin: dossier
+    origin_ref: dossiers/ragflow/README.md#L41
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5a18106047acda31
+  - id: FEAT-RAGFLOW-004
+    kind: feature
+    source_slug: ragflow
+    source_name: RAGFlow
+    verdict: Supersede
+    domain: Token Optimization
+    title: Why Sharbh supersedes it
+    summary: "Pure-Rust srx-index and srx-memory embed local hybrid search (SQLite FTS5 + vectors + AST indexing) inside Sharbh's single binary with zero Docker stack, Go server, or enterpris..."
+    origin: dossier
+    origin_ref: dossiers/ragflow/README.md#L42
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 504bf994777a36b3
+  - id: FEAT-RAGFLOW-005
+    kind: feature
+    source_slug: ragflow
+    source_name: RAGFlow
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Evolved into a leading Apache-2.0 agent-native context database (95,764 stars, v1.1.0) ..."
+    summary: "Evolved into a leading Apache-2.0 agent-native context database (95,764 stars, v1.1.0) combining deep document parsing, knowledge compilation, retrieval harnesses, and Go server..."
+    origin: dossier
+    origin_ref: dossiers/ragflow/README.md#L154
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e98d502961e33feb
   - id: FEAT-RAIJIN-001
     kind: feature
     source_slug: raijin
@@ -196145,6 +197041,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a95dc427efca3ee1
+  - id: PAIN-AUTOGPT-001
+    kind: pain-point
+    source_slug: autogpt
+    source_name: AutoGPT
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Non-OSI Polyform Shield License restrictions inside autogpt_platform/.
+    summary: Non-OSI Polyform Shield License restrictions inside autogpt_platform/.
+    origin: dossier
+    origin_ref: dossiers/autogpt/README.md#L164
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5f7fb9bf44dff3ea
+  - id: PAIN-AUTOGPT-002
+    kind: pain-point
+    source_slug: autogpt
+    source_name: AutoGPT
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Heavy multi-container Python/Docker runtime stack for local orchestration.
+    summary: Heavy multi-container Python/Docker runtime stack for local orchestration.
+    origin: dossier
+    origin_ref: dossiers/autogpt/README.md#L165
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c723a85a50e9b16c
+  - id: PAIN-AUTOGPT-003
+    kind: pain-point
+    source_slug: autogpt
+    source_name: AutoGPT
+    verdict: Disqualified
+    domain: Token Optimization
+    title: Broad ambient app-token sharing across autonomous specialist roles.
+    summary: Broad ambient app-token sharing across autonomous specialist roles.
+    origin: dossier
+    origin_ref: dossiers/autogpt/README.md#L166
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e26ca897311d8f1
   - id: PAIN-AWS-CAO-001
     kind: pain-point
     source_slug: aws-cao
@@ -211605,6 +212561,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 3293617dbc02ec1f
+  - id: PAIN-COLIMA-001
+    kind: pain-point
+    source_slug: colima
+    source_name: Colima
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Permanent multi-gigabyte Linux VM overhead for routine local code editing.
+    summary: Permanent multi-gigabyte Linux VM overhead for routine local code editing.
+    origin: dossier
+    origin_ref: dossiers/colima/README.md#L163
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2c680fcbc03bfdba
+  - id: PAIN-COLIMA-002
+    kind: pain-point
+    source_slug: colima
+    source_name: Colima
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Requiring separate external docker/kubectl/incus CLIs just to run sandboxed steps.
+    summary: Requiring separate external docker/kubectl/incus CLIs just to run sandboxed steps.
+    origin: dossier
+    origin_ref: dossiers/colima/README.md#L164
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 58acba9e7546d41f
+  - id: PAIN-COLIMA-003
+    kind: pain-point
+    source_slug: colima
+    source_name: Colima
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Overbroad default volume-mount or socket sharing with untrusted agents.
+    summary: Overbroad default volume-mount or socket sharing with untrusted agents.
+    origin: dossier
+    origin_ref: dossiers/colima/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a5f3fe61a34151ab
   - id: PAIN-COMMAND-CODE-001
     kind: pain-point
     source_slug: command-code
@@ -221045,6 +222061,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fc3aed8fea7d9c0b
+  - id: PAIN-DOCLING-001
+    kind: pain-point
+    source_slug: docling
+    source_name: Docling
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Python and heavyweight ML weight dependencies inside the core ADE installation.
+    summary: Python and heavyweight ML weight dependencies inside the core ADE installation.
+    origin: dossier
+    origin_ref: dossiers/docling/README.md#L163
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a76a74cd85b0cd2
+  - id: PAIN-DOCLING-002
+    kind: pain-point
+    source_slug: docling
+    source_name: Docling
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Running complex binary-format C-extension parsers unsandboxed inside the host daemon.
+    summary: Running complex binary-format C-extension parsers unsandboxed inside the host daemon.
+    origin: dossier
+    origin_ref: dossiers/docling/README.md#L164
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cf358e82746c13ed
+  - id: PAIN-DOCLING-003
+    kind: pain-point
+    source_slug: docling
+    source_name: Docling
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Rapid breaking dependency churn across dozens of optional format extras.
+    summary: Rapid breaking dependency churn across dozens of optional format extras.
+    origin: dossier
+    origin_ref: dossiers/docling/README.md#L165
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9356db70e6dda10b
   - id: PAIN-DOLT-DOLTGRESQL-001
     kind: pain-point
     source_slug: dolt-doltgresql
@@ -245005,6 +246081,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 032e68530eb3785e
+  - id: PAIN-LANGFLOW-001
+    kind: pain-point
+    source_slug: langflow
+    source_name: Langflow
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Heavy Python-plus-web desktop bundle carrying full virtual environments.
+    summary: Heavy Python-plus-web desktop bundle carrying full virtual environments.
+    origin: dossier
+    origin_ref: dossiers/langflow/README.md#L164
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d7e969ae8e3312f4
+  - id: PAIN-LANGFLOW-002
+    kind: pain-point
+    source_slug: langflow
+    source_name: Langflow
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Server-side arbitrary Python component execution as an attack surface.
+    summary: Server-side arbitrary Python component execution as an attack surface.
+    origin: dossier
+    origin_ref: dossiers/langflow/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7546b23414fd05dd
+  - id: PAIN-LANGFLOW-003
+    kind: pain-point
+    source_slug: langflow
+    source_name: Langflow
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Opaque visual JSON graph exports that resist clean Git code review.
+    summary: Opaque visual JSON graph exports that resist clean Git code review.
+    origin: dossier
+    origin_ref: dossiers/langflow/README.md#L166
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 88303bfaf3e56607
   - id: PAIN-LANGFUSE-001
     kind: pain-point
     source_slug: langfuse
@@ -248225,6 +249361,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 67b4000c42fb50ad
+  - id: PAIN-LLAMA-FACTORY-001
+    kind: pain-point
+    source_slug: llama-factory
+    source_name: LlamaFactory
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multi-gigabyte PyTorch/CUDA runtime dependencies inside the core ADE.
+    summary: Multi-gigabyte PyTorch/CUDA runtime dependencies inside the core ADE.
+    origin: dossier
+    origin_ref: dossiers/llama-factory/README.md#L163
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 528c57a81d94be5c
+  - id: PAIN-LLAMA-FACTORY-002
+    kind: pain-point
+    source_slug: llama-factory
+    source_name: LlamaFactory
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unsafe pickle model-deserialization paths.
+    summary: Unsafe pickle model-deserialization paths.
+    origin: dossier
+    origin_ref: dossiers/llama-factory/README.md#L164
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 435746f7825a47e4
+  - id: PAIN-LLAMA-FACTORY-003
+    kind: pain-point
+    source_slug: llama-factory
+    source_name: LlamaFactory
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unauthenticated browser-served training UIs exposed on shared networks.
+    summary: Unauthenticated browser-served training UIs exposed on shared networks.
+    origin: dossier
+    origin_ref: dossiers/llama-factory/README.md#L165
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52deef88116067dd
   - id: PAIN-LLAMA-INDEX-001
     kind: pain-point
     source_slug: llama-index
@@ -249585,6 +250781,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: ffec09ae76133284
+  - id: PAIN-LM-EVAL-HARNESS-001
+    kind: pain-point
+    source_slug: lm-eval-harness
+    source_name: LM Evaluation Harness
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Bundling Python or torch/transformers inside the core ADE runtime.
+    summary: Bundling Python or torch/transformers inside the core ADE runtime.
+    origin: dossier
+    origin_ref: dossiers/lm-eval-harness/README.md#L163
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b8dd31d174a561b
+  - id: PAIN-LM-EVAL-HARNESS-002
+    kind: pain-point
+    source_slug: lm-eval-harness
+    source_name: LM Evaluation Harness
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Treating static few-shot NLP tasks as sufficient proof of agentic coding quality.
+    summary: Treating static few-shot NLP tasks as sufficient proof of agentic coding quality.
+    origin: dossier
+    origin_ref: dossiers/lm-eval-harness/README.md#L164
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 14625f2ea91853d0
+  - id: PAIN-LM-EVAL-HARNESS-003
+    kind: pain-point
+    source_slug: lm-eval-harness
+    source_name: LM Evaluation Harness
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Executing unvetted --plugins code on a bare developer machine.
+    summary: Executing unvetted --plugins code on a bare developer machine.
+    origin: dossier
+    origin_ref: dossiers/lm-eval-harness/README.md#L165
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b42b3d62dd2076ae
   - id: PAIN-LM-STUDIO-001
     kind: pain-point
     source_slug: lm-studio
@@ -275105,6 +276361,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 19f03f00b5002100
+  - id: PAIN-QDRANT-001
+    kind: pain-point
+    source_slug: qdrant
+    source_name: Qdrant
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Mandatory separate database daemon for single-developer local workspaces.
+    summary: Mandatory separate database daemon for single-developer local workspaces.
+    origin: dossier
+    origin_ref: dossiers/qdrant/README.md#L163
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 32ec755b0d65bc09
+  - id: PAIN-QDRANT-002
+    kind: pain-point
+    source_slug: qdrant
+    source_name: Qdrant
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Unauthenticated quickstart defaults when exposed beyond localhost.
+    summary: Unauthenticated quickstart defaults when exposed beyond localhost.
+    origin: dossier
+    origin_ref: dossiers/qdrant/README.md#L164
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 766b715fdea8cd6d
+  - id: PAIN-QDRANT-003
+    kind: pain-point
+    source_slug: qdrant
+    source_name: Qdrant
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Embedding-model drift without digest tracking inside stored metadata.
+    summary: Embedding-model drift without digest tracking inside stored metadata.
+    origin: dossier
+    origin_ref: dossiers/qdrant/README.md#L165
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ece0443c88fdd032
   - id: PAIN-QWEN-CODE-001
     kind: pain-point
     source_slug: qwen-code
@@ -275925,6 +277241,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e81417b105a50471
+  - id: PAIN-RAGFLOW-001
+    kind: pain-point
+    source_slug: ragflow
+    source_name: RAGFlow
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Multi-container Docker and Dockerfile_tei memory overhead on local workstations.
+    summary: Multi-container Docker and Dockerfile_tei memory overhead on local workstations.
+    origin: dossier
+    origin_ref: dossiers/ragflow/README.md#L164
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d1050a1fd127116
+  - id: PAIN-RAGFLOW-002
+    kind: pain-point
+    source_slug: ragflow
+    source_name: RAGFlow
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Container vulnerability sprawl tracked via .trivyignore.
+    summary: Container vulnerability sprawl tracked via .trivyignore.
+    origin: dossier
+    origin_ref: dossiers/ragflow/README.md#L165
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7e30e3f30cd2fb4a
+  - id: PAIN-RAGFLOW-003
+    kind: pain-point
+    source_slug: ragflow
+    source_name: RAGFlow
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Open-core separation between community Apache-2.0 builds and enterprise packaging.
+    summary: Open-core separation between community Apache-2.0 builds and enterprise packaging.
+    origin: dossier
+    origin_ref: dossiers/ragflow/README.md#L166
+    sharbh_owner: srx-index
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: db1a8f22d4d7d644
   - id: PAIN-RAIJIN-001
     kind: pain-point
     source_slug: raijin

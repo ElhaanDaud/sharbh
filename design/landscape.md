@@ -152,6 +152,8 @@
 | **LibreChat** (`librechat`) | Open-source, **MIT** | TypeScript / Node / Bun + Docker | Self-hosted `MIT` AI platform with passkeys, `MCP Apps`, deferred Tool Search, Background Responses, Subagents, and BYOM (`48,435` stars). | **Supersede** | Move deferred tools and resumable Subagents into zero-Docker pure-Rust `srxd` + CoW worktrees (see [librechat](../dossiers/librechat/README.md)). |
 | **n8n** (`n8n`) | Fair-code, **Sustainable Use License** + `EE` | TypeScript / Node.js / Docker | Visual workflow + code-node automation with `1500+` integrations, `MCP`, and approvals (`214,854` stars). | **Disqualified** | Exclude `SUL` / `EE` strictly; ship built-in `Cedar` and `srx-audit.db` under `MIT` (see [n8n](../dossiers/n8n/README.md)). |
 | **LobeHub** (`lobehub`) | Custom source-available, **LobeHub Community License** *(all rights reserved)* | TypeScript / Bun / Docker | Proactive team-chat super-agents, Marketplace, Skills, `MCP`, and LobeBase routing (`86,811` stars). | **Disqualified** | Exclude custom license strictly; deliver sandboxed team agents under `MIT` in `srxd` (see [lobehub](../dossiers/lobehub/README.md)). |
+| **AutoGPT** (`autogpt`) | Split: **`autogpt_platform/` Polyform Shield License** + outside `MIT` | Python + Docker | AI Experts coordinator/specialist platform (`Otto`, `local_executor`, `autogpt-platform-beta-v0.12.6`, `188,668` stars). | **Disqualified** | Exclude **Polyform Shield License** strictly; build clean-room `MIT` DAG orchestration in `srx-orch` (see [autogpt](../dossiers/autogpt/README.md)). |
+| **Langflow** (`langflow`) | Open-source, **MIT** | Python `3.11–3.14` + React Flow + Desktop | Visual agent/flow builder with Langflow Desktop, playground, MCP server export, and auth-by-default (`157,412` stars). | **Supersede** | Replace Python/desktop canvas with Git-native declarative DAGs and pure-Rust `srx-mcp` (see [langflow](../dossiers/langflow/README.md)). |
 
 ---
 
@@ -281,6 +283,7 @@
 | **Scion** (`scion`) | Open-source, **Apache-2.0** | Go | Parallel isolated container testbed with normalized telemetry (`2,237` stars). | **Interop** | Optional remote benchmark target via `srx-remote`; native `OTLP` telemetry (see [scion](../dossiers/scion/README.md)). |
 | **Centaur** (`centaur`) | Open-source, **Apache-2.0 OR MIT** | Rust | Multiplayer Rust agent runtime with Slack threads and K8s sandboxes (`1,498` stars). | **Supersede** | Local-first zero-Docker default plus optional `srx-cluster` and `srx-collab` (see [centaur](../dossiers/centaur/README.md)). |
 | **Lima** (`lima`) | Open-source, **Apache-2.0** | Go CLI + Apple `vz` / QEMU | Linux VMs with file sharing, port forwarding, `containerd`/`nerdctl`/`k8s` templates, and CycloneDX SBOMs (`22,695` stars). | **Interop** | Default to native Rust `srx-sandbox`; allow optional external `SandboxProvider` target for existing Lima VMs (see [lima](../dossiers/lima/README.md)). |
+| **Colima** (`colima`) | Open-source, **MIT** | Go CLI over `Lima` | Headless macOS/Linux runtime manager for Docker, `containerd`, `k8s`, and `Incus` with GPU containers (`32,123` stars). | **Interop** | Default to native Rust `srx-sandbox`; allow optional external `SandboxProvider` target for existing `colima` profiles (see [colima](../dossiers/colima/README.md)). |
 
 ---
 
@@ -452,6 +455,9 @@
 | **Firecrawl** (`firecrawl`) | Open-source copyleft, **AGPL-3.0** | TypeScript `apps/api` + CLI + Docker | Web-to-Markdown/JSON extraction, Firecrawl Local `MCP`, and Alexandria cloud data (`222,646` stars). | **Disqualified** | Exclude `AGPL-3.0` strictly; build SSRF-safe `MIT` HTML-to-Markdown extraction in Rust (see [firecrawl](../dossiers/firecrawl/README.md)). |
 | **Agent S** (`agent-s`) | Open-source, **Apache-2.0** | Swift desktop app + Python `gui-agents` | Computer-use agent with *Sandbox on This Mac* + Ollama mode and `72.60%` OSWorld claim (`13,270` stars). | **Supersede** | Build cross-OS pure-Rust `srx-computer` using `AccessKit` diffs and `Cedar` gates (see [agent-s](../dossiers/agent-s/README.md)). |
 | **EvalPlus** (`evalplus`) | Open-source, **Apache-2.0** | Python + Docker (`ganler/evalplus`) | Expanded `HumanEval+`/`MBPP+` correctness and `EvalPerf` efficiency code-synthesis benchmarks (`1,853` stars). | **Interop** | Optional out-of-process `srx-eval` benchmark target inside isolated container (see [evalplus](../dossiers/evalplus/README.md)). |
+| **RAGFlow** (`ragflow`) | Open-source, **Apache-2.0** | Go + Docker + `Dockerfile_tei` | Agent-native context database and retrieval harness with `build_ee.sh` enterprise split (`95,764` stars). | **Supersede** | Embed pure-Rust `srx-index` and `srx-memory` locally with zero Docker stack or enterprise split (see [ragflow](../dossiers/ragflow/README.md)). |
+| **Docling** (`docling`) | Open-source, **MIT** | Python (LF AI & Data) | Multi-format document parser (PDF layout, tables, Office, iWork, audio, LaTeX) into `DoclingDocument` AST (`72,249` stars). | **Supersede** | Build memory-safe pure-Rust parsing in `srx-index` with sandboxed binary workers (see [docling](../dossiers/docling/README.md)). |
+| **LM Evaluation Harness** (`lm-eval-harness`) | Open-source, **MIT** | Python (`torch`-free base + plugins) | Reference few-shot LLM benchmark runner with YAML `--config`, `lm_eval.*` plugins, and `think_end_token` (`14,721` stars). | **Interop** | Optional out-of-process `srx-eval` call against `srx-llm`'s `local-completions` endpoint (see [lm-eval-harness](../dossiers/lm-eval-harness/README.md)). |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -525,6 +531,7 @@
 | **Prisma** | Core ORM **Apache-2.0** *(`prisma/mcp` archived; `mcp.prisma.io` **Proprietary**)* | TS / Node.js | Deterministic migrations (Prisma 7 Rust-free client). | **Interop** | CLI interop only; `mcp.prisma.io` disqualified. |
 | **Drizzle** | Core ORM **Apache-2.0** *(Drizzle Studio **Proprietary**)* | TS / Node.js | `drizzle-kit` TS-to-SQL deterministic migrations. | **Interop** | CLI interop only; closed Drizzle Studio disqualified. |
 | **Vanna** (`vanna-ai/vanna`) | **MIT** *(archived read-only Mar 29, 2026)* | Python | RAG Text-to-SQL (moved to commercial Vanna Cloud). | **Disqualified** | Archived/unmaintained repository. |
+| **Qdrant** (`qdrant`) | Open-source, **Apache-2.0** | Rust server (OpenAPI 3.0 + gRPC) | High-scale vector database with HNSW, payload filtering, quantization, sharding, and `qdrant/skills` (`36,128` stars). | **Interop** | Default to embedded SQLite in `srx-memory`; optional TLS/OpenAPI `Interop` to existing Qdrant clusters (see [qdrant](../dossiers/qdrant/README.md)). |
 
 ---
 
@@ -645,6 +652,7 @@
 | **`xgrammar`** (`mlc-ai/xgrammar`) | **Apache-2.0** | C++ (Py/JS/Swift FFI) | Cached pushdown CFG/JSON masking inside vLLM/SGLang. | **Interop** | Consumed indirectly when targeting vLLM/SGLang servers. |
 | **GPT4All** | **MIT** *(slowed since Feb 2025)* | C++/Qt | LocalDocs desktop app. | **Disqualified** | Slowed Qt desktop app superseded by `llama.cpp`/`mistral.rs` + `fastembed-rs`. |
 | **`outlines` (`outlines-core`)** | **Apache-2.0** | Python + Rust | Upfront FSM compilation before first token. | **Disqualified** | Superseded by lazy-compiling pure-Rust `llguidance`. |
+| **LlamaFactory** (`llama-factory`) | Open-source, **Apache-2.0** | Python + `Transformers v5` + Docker | Unified `LoRA`/`QLoRA`/`RLHF` fine-tuning suite for 100+ LLMs/VLMs (`Qwen3.5/3.6`, `Gemma 4`, `76,657` stars). | **Interop** | Optional out-of-process fine-tuning pipeline feeding verified GGUF/safetensors into `srx-llm` (see [llama-factory](../dossiers/llama-factory/README.md)). |
 
 ---
 
