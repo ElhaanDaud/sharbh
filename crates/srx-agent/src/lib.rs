@@ -6,12 +6,15 @@
 pub mod cas;
 pub mod contract;
 pub mod edit;
+pub mod forges;
 pub mod goal;
 #[cfg(unix)]
 pub mod ipc;
 pub mod loop_exec;
 pub mod prompt;
+pub mod providers;
 pub mod runtime;
+pub mod trackers;
 pub mod types;
 pub mod usage;
 
@@ -22,6 +25,12 @@ pub use contract::{ContractError, SrxContract, TOOL_ENVELOPE_DELIM, split_tool_e
 pub use edit::{
     EditFallbackMode, FreshAnchor, HashAnchorOutcome, HashAnchoredEdit, apply_hash_anchored_edit,
     compute_line_anchor, fresh_anchors,
+};
+pub use forges::{
+    AzureDevOpsForgeClient, BitbucketForgeClient, ForgeHttpMethod, ForgeHttpRequest,
+    ForgeHttpResponse, ForgeHttpTransport, GitLabForgeClient, GiteaForgeClient, MutationContext,
+    StackBranch, StackMergePlan, build_github_project_v2_status_mutation, execute_pinned_request,
+    plan_stack_merge_through, validate_outbound_forge_request, verify_mutation_approval,
 };
 pub use goal::{
     AgentSessionSnapshot, BtwOutcome, CompactionReport, GoalHaltReason, GoalRunOutcome,
@@ -41,6 +50,11 @@ pub use prompt::{
     PromptAssembler, RuleLoader, ScopedRule, SkillStub, TaintLane, TaintTracker, approx_tokens,
     cached_secret_matcher,
 };
+pub use providers::{
+    AccountSlot, CliReleaseCandidate, CliUpdatePolicy, CliUpdateVerdict,
+    DEFAULT_MIN_RELEASE_AGE_SECS, MultiAccountRegistry, evaluate_cli_update,
+    parse_provider_quota_headers,
+};
 #[cfg(unix)]
 pub use runtime::dispatch_intent;
 pub use runtime::{
@@ -55,17 +69,23 @@ pub use runtime::{
     V02_LOOP_MAX_GENERATIONS, execute_hyperplan_worker, execute_loop_tick_worker,
     execute_work_wave_worker,
 };
+pub use trackers::{
+    JiraIssue, LinearIssue, adf_to_markdown, build_jira_update_payload,
+    build_linear_update_mutation, import_tracker_issue_to_plan_markdown, markdown_to_adf,
+    parse_jira_issue_json, parse_linear_issues_graphql,
+};
 pub use types::{
-    AccountHandle, AccountProfileStore, AccountProvider, AcpClient, AcpEvent, AgentError,
-    BlobDigest, BrowserSnapshotRef, ByoExecutionTier, CacheMissReason, CacheRetention, CancelToken,
-    CasStore, CommandRunner, CreatedIssue, DefaultPreCompressHook, FencedSessionPivot, ForgeKind,
-    ForgeProvider, GrammarConstraint, InboxMode, IssueSummary, IssueTrackerProvider, LlmError,
-    LlmRequest, LlmTransport, LlmUsage, LoopbackProxyTransport, MapCompleteness, MapNodeSummary,
-    MapProvider, MapQueryRequest, MapQueryResponse, McpBridge, McpScopePolicy, ModelIntent,
-    OSC7501_FALLBACK_WINDOW_MS, OnnxProvider, PivotSource, PreCompressHook, PreCompressSnapshot,
-    PromptBudget, PullRequestSummary, QuotaTracker, QuotaWindow, RedactedSessionId, RepoInspector,
-    RuleApplyMode, StreamChunk, SwarmRoleDescriptor, SwarmRoleId, SwarmRoleRegistry,
-    ToolExecRecord, ToolExecState, ToolProvider, ToolResult, ToolStub, WireProtocol,
+    ALL_ACCOUNT_PROVIDERS, AccountHandle, AccountProfileStore, AccountProvider, AcpClient,
+    AcpEvent, AgentError, BlobDigest, BrowserSnapshotRef, ByoExecutionTier, CacheMissReason,
+    CacheRetention, CancelToken, CasStore, CommandRunner, CreatedIssue, DefaultPreCompressHook,
+    FencedSessionPivot, ForgeKind, ForgeProvider, GrammarConstraint, InboxMode, IssueSummary,
+    IssueTrackerProvider, LlmError, LlmRequest, LlmTransport, LlmUsage, LoopbackProxyTransport,
+    MapCompleteness, MapNodeSummary, MapProvider, MapQueryRequest, MapQueryResponse, McpBridge,
+    McpScopePolicy, ModelIntent, OSC7501_FALLBACK_WINDOW_MS, OnnxProvider, PivotSource,
+    PreCompressHook, PreCompressSnapshot, PromptBudget, PullRequestSummary, QuotaTracker,
+    QuotaWindow, RedactedSessionId, RepoInspector, RuleApplyMode, StreamChunk, SwarmRoleDescriptor,
+    SwarmRoleId, SwarmRoleRegistry, ToolExecRecord, ToolExecState, ToolProvider, ToolResult,
+    ToolStub, WireProtocol,
 };
 pub use usage::{
     MAX_USAGE_LINE_BYTES, MAX_USAGE_LINES, MAX_USAGE_LOG_BYTES, MAX_USAGE_SUMMARY_BYTES,

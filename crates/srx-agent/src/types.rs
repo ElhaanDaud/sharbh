@@ -551,7 +551,7 @@ pub enum AcpEvent {
     },
 }
 
-/// Supported account providers that switch opaque handles.
+/// Supported account providers that switch opaque handles (`FF-030`, `FF-031`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AccountProvider {
     Claude,
@@ -561,6 +561,50 @@ pub enum AccountProvider {
     Devin,
     CursorApiKey,
     GrokApiKey,
+    OpenAiApiKey,
+    AnthropicApiKey,
+    GeminiApiKey,
+    DeepSeekApiKey,
+    MistralApiKey,
+    OpenRouterApiKey,
+}
+
+/// Complete list of all `13` supported account and quota providers (`FF-031`).
+pub const ALL_ACCOUNT_PROVIDERS: [AccountProvider; 13] = [
+    AccountProvider::Claude,
+    AccountProvider::Codex,
+    AccountProvider::OpenCode,
+    AccountProvider::Agy,
+    AccountProvider::Devin,
+    AccountProvider::CursorApiKey,
+    AccountProvider::GrokApiKey,
+    AccountProvider::OpenAiApiKey,
+    AccountProvider::AnthropicApiKey,
+    AccountProvider::GeminiApiKey,
+    AccountProvider::DeepSeekApiKey,
+    AccountProvider::MistralApiKey,
+    AccountProvider::OpenRouterApiKey,
+];
+
+impl AccountProvider {
+    /// Returns the stable lowercase provider identifier.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::OpenCode => "opencode",
+            Self::Agy => "agy",
+            Self::Devin => "devin",
+            Self::CursorApiKey => "cursor-api-key",
+            Self::GrokApiKey => "grok-api-key",
+            Self::OpenAiApiKey => "openai-api-key",
+            Self::AnthropicApiKey => "anthropic-api-key",
+            Self::GeminiApiKey => "gemini-api-key",
+            Self::DeepSeekApiKey => "deepseek-api-key",
+            Self::MistralApiKey => "mistral-api-key",
+            Self::OpenRouterApiKey => "openrouter-api-key",
+        }
+    }
 }
 
 /// Snapshot that tracks rate limits and quotas from response headers.

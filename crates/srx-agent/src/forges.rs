@@ -1,0 +1,654 @@
+//! Multi-forge clients, origin-pinned redirects, `ApprovalReceipt` mutation gates,
+//! and GitHub Projects v2 + Stacks merge-through (`FF-081`, `FF-083`..`FF-086`).
+
+use crate::prompt::cached_secret_matcher;
+use crate::runtime::ForgeOriginPolicy;
+use crate::types::{AgentError, CreatedIssue, ForgeKind, IssueSummary, PullRequestSummary};
+use serde::{Deserialize, Serialize};
+use srx_policy::{ScrubStatus, SecretMatcher};
+use srx_proto::{ApprovalDecision, ApprovalReceipt, EgressTier, HardwareSig};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// HTTP method used by [`ForgeHttpRequest`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ForgeHttpMethod {
+    Get,
+    Post,
+    Put,
+    Patch,
+}
+
+/// Outbound forge HTTP request carrying only an opaque broker credential reference.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForgeHttpRequest {
+    pub method: ForgeHttpMethod,
+    pub url: String,
+    pub headers: BTreeMap<String, String>,
+    pub body: Option<String>,
+    pub broker_credential_ref: Option<String>,
+}
+
+/// Approval and egress context shared by forge mutation operations.
+#[derive(Clone, Copy, Debug)]
+pub struct MutationContext<'a> {
+    pub approval: Option<&'a ApprovalReceipt>,
+    pub now_ns: i64,
+    pub egress: EgressTier,
+}
+
+/// Response returned by a [`ForgeHttpTransport`] implementation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForgeHttpResponse {
+    pub status: u16,
+    pub headers: BTreeMap<String, String>,
+    pub body: String,
+}
+
+/// Renderer- and client-agnostic HTTP seam for forge and tracker providers.
+pub trait ForgeHttpTransport: Send + Sync {
+    fn send(&self, req: &ForgeHttpRequest) -> Result<ForgeHttpResponse, AgentError>;
+}
+
+const RAW_AUTH_HEADERS: &[&str] = &[
+    "authorization",
+    "private-token",
+    "proxy-authorization",
+    "x-api-key",
+];
+
+fn is_valid_broker_ref(raw: &str) -> bool {
+    (raw.starts_with("aws://") || raw.starts_with("op://") || raw.starts_with("keychain://"))
+        && !raw.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// Verifies outbound forge requests obey egress mode, carry zero raw auth headers, and leak zero secrets.
+pub fn validate_outbound_forge_request(
+    req: &ForgeHttpRequest,
+    egress: EgressTier,
+) -> Result<(), AgentError> {
+    if egress == EgressTier::AirgapLocal {
+        return Err(AgentError::PolicyDenied {
+            reason: "forge HTTP request blocked under AirgapLocal".to_owned(),
+        });
+    }
+    if let Some(ref cred_ref) = req.broker_credential_ref
+        && !is_valid_broker_ref(cred_ref)
+    {
+        return Err(AgentError::SecretBlocked);
+    }
+    let matcher = cached_secret_matcher();
+    for (k, v) in &req.headers {
+        let lower_k = k.trim().to_ascii_lowercase();
+        if RAW_AUTH_HEADERS.contains(&lower_k.as_str()) {
+            return Err(AgentError::SecretBlocked);
+        }
+        if matches!(matcher.scan(k.as_bytes()), ScrubStatus::SecretFound { .. })
+            || matches!(matcher.scan(v.as_bytes()), ScrubStatus::SecretFound { .. })
+        {
+            return Err(AgentError::SecretBlocked);
+        }
+    }
+    if let Some(body) = &req.body
+        && matches!(
+            matcher.scan(body.as_bytes()),
+            ScrubStatus::SecretFound { .. }
+        )
+    {
+        return Err(AgentError::SecretBlocked);
+    }
+    Ok(())
+}
+
+/// Enforces a valid, unexpired, non-zero signed human [`ApprovalReceipt`] before mutations.
+pub fn verify_mutation_approval(
+    approval: Option<&ApprovalReceipt>,
+    now_ns: i64,
+) -> Result<(), AgentError> {
+    let Some(receipt) = approval else {
+        return Err(AgentError::PolicyDenied {
+            reason: "missing ApprovalReceipt for forge or tracker mutation".to_owned(),
+        });
+    };
+    let decision_ok = matches!(
+        receipt.decision,
+        ApprovalDecision::ApproveOnce | ApprovalDecision::AllowForSession { .. }
+    );
+    if !decision_ok {
+        return Err(AgentError::PolicyDenied {
+            reason: "ApprovalReceipt decision does not authorize mutation".to_owned(),
+        });
+    }
+    if receipt.expires_ns <= now_ns {
+        return Err(AgentError::PolicyDenied {
+            reason: "ApprovalReceipt has expired".to_owned(),
+        });
+    }
+    let sig_ok = match &receipt.signature {
+        HardwareSig::Ed25519(bytes) => bytes.iter().any(|&b| b != 0),
+        HardwareSig::EcdsaP256Der(bytes) => !bytes.is_empty() && bytes.iter().any(|&b| b != 0),
+    };
+    if !sig_ok {
+        return Err(AgentError::PolicyDenied {
+            reason: "ApprovalReceipt carries an empty or zero signature".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+/// Executes an origin-pinned request and rejects any `3xx` redirect leaving `policy.pinned_origin`.
+pub fn execute_pinned_request(
+    transport: &dyn ForgeHttpTransport,
+    policy: &ForgeOriginPolicy,
+    req: &ForgeHttpRequest,
+    egress: EgressTier,
+) -> Result<ForgeHttpResponse, AgentError> {
+    validate_outbound_forge_request(req, egress)?;
+    policy.check_redirect(&req.url)?;
+    let resp = transport.send(req)?;
+    if (300..400).contains(&resp.status) {
+        let loc = resp
+            .headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("location"))
+            .map(|(_, v)| v.as_str())
+            .unwrap_or("");
+        policy.check_redirect(loc)?;
+    }
+    Ok(resp)
+}
+
+fn require_https_origin(host_url: &str) -> Result<String, AgentError> {
+    let trimmed = host_url.trim().trim_end_matches('/');
+    if !trimmed.starts_with("https://")
+        || trimmed
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '@')
+    {
+        return Err(AgentError::OriginMismatch {
+            target: host_url.to_owned(),
+        });
+    }
+    Ok(trimmed.to_owned())
+}
+
+fn parse_pr_list(
+    body: &str,
+    title_key: &str,
+    num_key: &str,
+) -> Result<Vec<PullRequestSummary>, AgentError> {
+    let val: serde_json::Value =
+        serde_json::from_str(body).map_err(|e| AgentError::TransportFailed {
+            detail: format!("invalid PR JSON: {e}"),
+        })?;
+    let items = if let Some(arr) = val.as_array() {
+        arr.as_slice()
+    } else if let Some(arr) = val.get("value").and_then(serde_json::Value::as_array) {
+        arr.as_slice()
+    } else if let Some(arr) = val.get("values").and_then(serde_json::Value::as_array) {
+        arr.as_slice()
+    } else {
+        return Err(AgentError::TransportFailed {
+            detail: "PR payload missing array".to_owned(),
+        });
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        let number = item
+            .get(num_key)
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0);
+        let title = item
+            .get(title_key)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let head_ref = item
+            .get("source_branch")
+            .or_else(|| item.get("sourceRefName"))
+            .or_else(|| item.get("head").and_then(|h| h.get("ref")))
+            .or_else(|| {
+                item.get("source")
+                    .and_then(|s| s.get("branch"))
+                    .and_then(|b| b.get("name"))
+            })
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let base_ref = item
+            .get("target_branch")
+            .or_else(|| item.get("targetRefName"))
+            .or_else(|| item.get("base").and_then(|b| b.get("ref")))
+            .or_else(|| {
+                item.get("destination")
+                    .and_then(|d| d.get("branch"))
+                    .and_then(|b| b.get("name"))
+            })
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned();
+        let state = item
+            .get("state")
+            .or_else(|| item.get("status"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("open")
+            .to_owned();
+        out.push(PullRequestSummary {
+            number,
+            title,
+            head_ref,
+            base_ref,
+            state,
+        });
+    }
+    Ok(out)
+}
+
+fn parse_issue_list(
+    body: &str,
+    num_key: &str,
+    url_key: &str,
+) -> Result<Vec<IssueSummary>, AgentError> {
+    let val: serde_json::Value =
+        serde_json::from_str(body).map_err(|e| AgentError::TransportFailed {
+            detail: format!("invalid issue JSON: {e}"),
+        })?;
+    let items = if let Some(arr) = val.as_array() {
+        arr.as_slice()
+    } else if let Some(arr) = val.get("values").and_then(serde_json::Value::as_array) {
+        arr.as_slice()
+    } else if let Some(arr) = val.get("value").and_then(serde_json::Value::as_array) {
+        arr.as_slice()
+    } else {
+        return Err(AgentError::TransportFailed {
+            detail: "issue payload missing array".to_owned(),
+        });
+    };
+    Ok(items
+        .iter()
+        .map(|item| IssueSummary {
+            number: item
+                .get(num_key)
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0),
+            title: item
+                .get("title")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+            state: item
+                .get("state")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("open")
+                .to_owned(),
+            url: item
+                .get(url_key)
+                .or_else(|| item.get("url"))
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("")
+                .to_owned(),
+        })
+        .collect())
+}
+
+fn parse_created_issue(
+    body: &str,
+    num_key: &str,
+    url_key: &str,
+) -> Result<CreatedIssue, AgentError> {
+    let val: serde_json::Value =
+        serde_json::from_str(body).map_err(|e| AgentError::TransportFailed {
+            detail: format!("invalid created-issue JSON: {e}"),
+        })?;
+    Ok(CreatedIssue {
+        number: val
+            .get(num_key)
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0),
+        url: val
+            .get(url_key)
+            .or_else(|| val.get("url"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .to_owned(),
+    })
+}
+
+/// Origin-pinned GitLab forge client (`FF-083`).
+pub struct GitLabForgeClient {
+    pub policy: ForgeOriginPolicy,
+    pub broker_ref: String,
+}
+
+impl GitLabForgeClient {
+    /// Creates a client pinned strictly to `gitlab_host` (`GITLAB_HOST`).
+    pub fn new(gitlab_host: &str, broker_ref: impl Into<String>) -> Result<Self, AgentError> {
+        let pinned_origin = require_https_origin(gitlab_host)?;
+        Ok(Self {
+            policy: ForgeOriginPolicy {
+                kind: ForgeKind::GitLab,
+                pinned_origin,
+                api_version: "v4".to_owned(),
+            },
+            broker_ref: broker_ref.into(),
+        })
+    }
+
+    pub fn list_merge_requests(
+        &self,
+        transport: &dyn ForgeHttpTransport,
+        project_path_encoded: &str,
+        egress: EgressTier,
+    ) -> Result<Vec<PullRequestSummary>, AgentError> {
+        let req = ForgeHttpRequest {
+            method: ForgeHttpMethod::Get,
+            url: format!(
+                "{}/api/v4/projects/{project_path_encoded}/merge_requests",
+                self.policy.pinned_origin
+            ),
+            headers: BTreeMap::new(),
+            body: None,
+            broker_credential_ref: Some(self.broker_ref.clone()),
+        };
+        let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+        parse_pr_list(&resp.body, "title", "iid")
+    }
+
+    pub fn list_issues(
+        &self,
+        transport: &dyn ForgeHttpTransport,
+        project_path_encoded: &str,
+        egress: EgressTier,
+    ) -> Result<Vec<IssueSummary>, AgentError> {
+        let req = ForgeHttpRequest {
+            method: ForgeHttpMethod::Get,
+            url: format!(
+                "{}/api/v4/projects/{project_path_encoded}/issues",
+                self.policy.pinned_origin
+            ),
+            headers: BTreeMap::new(),
+            body: None,
+            broker_credential_ref: Some(self.broker_ref.clone()),
+        };
+        let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+        parse_issue_list(&resp.body, "iid", "web_url")
+    }
+
+    pub fn create_issue(
+        &self,
+        transport: &dyn ForgeHttpTransport,
+        project_path_encoded: &str,
+        title: &str,
+        description: &str,
+        ctx: MutationContext<'_>,
+    ) -> Result<CreatedIssue, AgentError> {
+        verify_mutation_approval(ctx.approval, ctx.now_ns)?;
+        let body = serde_json::json!({ "title": title, "description": description }).to_string();
+        let req = ForgeHttpRequest {
+            method: ForgeHttpMethod::Post,
+            url: format!(
+                "{}/api/v4/projects/{project_path_encoded}/issues",
+                self.policy.pinned_origin
+            ),
+            headers: BTreeMap::new(),
+            body: Some(body),
+            broker_credential_ref: Some(self.broker_ref.clone()),
+        };
+        let resp = execute_pinned_request(transport, &self.policy, &req, ctx.egress)?;
+        parse_created_issue(&resp.body, "iid", "web_url")
+    }
+}
+
+/// Bitbucket Cloud forge client pinned to `https://api.bitbucket.org` (`FF-084`).
+pub struct BitbucketForgeClient {
+    pub policy: ForgeOriginPolicy,
+    pub broker_ref: String,
+}
+
+impl BitbucketForgeClient {
+    pub fn new(broker_ref: impl Into<String>) -> Self {
+        Self {
+            policy: ForgeOriginPolicy {
+                kind: ForgeKind::BitbucketCloud,
+                pinned_origin: "https://api.bitbucket.org".to_owned(),
+                api_version: "2.0".to_owned(),
+            },
+            broker_ref: broker_ref.into(),
+        }
+    }
+
+    pub fn list_pull_requests(
+        &self,
+        transport: &dyn ForgeHttpTransport,
+        workspace: &str,
+        repo_slug: &str,
+        egress: EgressTier,
+    ) -> Result<Vec<PullRequestSummary>, AgentError> {
+        let req = ForgeHttpRequest {
+            method: ForgeHttpMethod::Get,
+            url: format!(
+                "{}/2.0/repositories/{workspace}/{repo_slug}/pullrequests",
+                self.policy.pinned_origin
+            ),
+            headers: BTreeMap::new(),
+            body: None,
+            broker_credential_ref: Some(self.broker_ref.clone()),
+        };
+        let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+        parse_pr_list(&resp.body, "title", "id")
+    }
+
+    pub fn create_issue(
+        &self,
+        transport: &dyn ForgeHttpTransport,
+        workspace: &str,
+        repo_slug: &str,
+        title: &str,
+        content: &str,
+        ctx: MutationContext<'_>,
+    ) -> Result<CreatedIssue, AgentError> {
+        verify_mutation_approval(ctx.approval, ctx.now_ns)?;
+        let body = serde_json::json!({
+            "title": title,
+            "content": { "raw": content }
+        })
+        .to_string();
+        let req = ForgeHttpRequest {
+            method: ForgeHttpMethod::Post,
+            url: format!(
+                "{}/2.0/repositories/{workspace}/{repo_slug}/issues",
+                self.policy.pinned_origin
+            ),
+            headers: BTreeMap::new(),
+            body: Some(body),
+            broker_credential_ref: Some(self.broker_ref.clone()),
+        };
+        let resp = execute_pinned_request(transport, &self.policy, &req, ctx.egress)?;
+        parse_created_issue(&resp.body, "id", "url")
+    }
+}
+
+/// Azure DevOps forge client with automatic `api-version` fallback `7.1 -> 6.1 -> 5.1` (`FF-085`).
+pub struct AzureDevOpsForgeClient {
+    pub policy: ForgeOriginPolicy,
+    pub broker_ref: String,
+}
+
+impl AzureDevOpsForgeClient {
+    pub fn new(org_host: &str, broker_ref: impl Into<String>) -> Result<Self, AgentError> {
+        let pinned_origin = require_https_origin(org_host)?;
+        Ok(Self {
+            policy: ForgeOriginPolicy {
+                kind: ForgeKind::AzureDevOps,
+                pinned_origin,
+                api_version: "7.1".to_owned(),
+            },
+            broker_ref: broker_ref.into(),
+        })
+    }
+
+    /// Lists pull requests, stepping `api-version` down `7.1 -> 6.1 -> 5.1` on `400`/`404`/`410`.
+    pub fn list_pull_requests(
+        &self,
+        transport: &dyn ForgeHttpTransport,
+        project: &str,
+        repo_id: &str,
+        egress: EgressTier,
+    ) -> Result<(String, Vec<PullRequestSummary>), AgentError> {
+        let mut version = self.policy.api_version.clone();
+        loop {
+            let req = ForgeHttpRequest {
+                method: ForgeHttpMethod::Get,
+                url: format!(
+                    "{}/{project}/_apis/git/repositories/{repo_id}/pullrequests?api-version={version}",
+                    self.policy.pinned_origin
+                ),
+                headers: BTreeMap::new(),
+                body: None,
+                broker_credential_ref: Some(self.broker_ref.clone()),
+            };
+            let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+            if matches!(resp.status, 400 | 404 | 410)
+                && let Some(next) = ForgeOriginPolicy::azure_fallback_version(&version)
+            {
+                version = next.to_owned();
+                continue;
+            }
+            if !(200..300).contains(&resp.status) {
+                return Err(AgentError::TransportFailed {
+                    detail: format!("Azure DevOps returned HTTP {}", resp.status),
+                });
+            }
+            return Ok((
+                version,
+                parse_pr_list(&resp.body, "title", "pullRequestId")?,
+            ));
+        }
+    }
+}
+
+/// Origin-pinned Gitea forge client (`FF-086`).
+pub struct GiteaForgeClient {
+    pub policy: ForgeOriginPolicy,
+    pub broker_ref: String,
+}
+
+impl GiteaForgeClient {
+    pub fn new(gitea_host: &str, broker_ref: impl Into<String>) -> Result<Self, AgentError> {
+        let pinned_origin = require_https_origin(gitea_host)?;
+        Ok(Self {
+            policy: ForgeOriginPolicy {
+                kind: ForgeKind::Gitea,
+                pinned_origin,
+                api_version: "v1".to_owned(),
+            },
+            broker_ref: broker_ref.into(),
+        })
+    }
+
+    pub fn list_pull_requests(
+        &self,
+        transport: &dyn ForgeHttpTransport,
+        owner: &str,
+        repo: &str,
+        egress: EgressTier,
+    ) -> Result<Vec<PullRequestSummary>, AgentError> {
+        let req = ForgeHttpRequest {
+            method: ForgeHttpMethod::Get,
+            url: format!(
+                "{}/api/v1/repos/{owner}/{repo}/pulls",
+                self.policy.pinned_origin
+            ),
+            headers: BTreeMap::new(),
+            body: None,
+            broker_credential_ref: Some(self.broker_ref.clone()),
+        };
+        let resp = execute_pinned_request(transport, &self.policy, &req, egress)?;
+        parse_pr_list(&resp.body, "title", "number")
+    }
+}
+
+/// One branch entry in a stacked PR chain (`FF-081`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StackBranch {
+    pub name: String,
+    pub parent: String,
+    pub pr_number: u64,
+}
+
+/// Ordered merge-through plan generated for a valid acyclic stack (`FF-081`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StackMergePlan {
+    pub ordered_branches: Vec<String>,
+    pub requires_force_push_restack: bool,
+}
+
+/// Validates an acyclic PR stack and emits bottom-up merge-through order (requires `ApprovalReceipt`).
+pub fn plan_stack_merge_through(
+    branches: &[StackBranch],
+    target_branch: &str,
+    trunk: &str,
+    approval: Option<&ApprovalReceipt>,
+    now_ns: i64,
+) -> Result<StackMergePlan, AgentError> {
+    verify_mutation_approval(approval, now_ns)?;
+    let by_name: BTreeMap<&str, &StackBranch> =
+        branches.iter().map(|b| (b.name.as_str(), b)).collect();
+    if !by_name.contains_key(target_branch) {
+        return Err(AgentError::PolicyDenied {
+            reason: format!("stack target branch not found: {target_branch}"),
+        });
+    }
+    let mut visited = BTreeSet::new();
+    let mut chain = Vec::new();
+    let mut cursor = target_branch;
+    while cursor != trunk {
+        if !visited.insert(cursor.to_owned()) {
+            return Err(AgentError::PolicyDenied {
+                reason: format!("cycle detected in PR stack at branch {cursor}"),
+            });
+        }
+        let branch = by_name
+            .get(cursor)
+            .ok_or_else(|| AgentError::PolicyDenied {
+                reason: format!("broken stack parent link at branch {cursor}"),
+            })?;
+        chain.push(branch.name.clone());
+        cursor = branch.parent.as_str();
+    }
+    chain.reverse();
+    let requires_force_push_restack = chain.len() > 1;
+    Ok(StackMergePlan {
+        ordered_branches: chain,
+        requires_force_push_restack,
+    })
+}
+
+/// Builds an approval-gated GitHub Projects v2 GraphQL mutation payload (`FF-081`).
+pub fn build_github_project_v2_status_mutation(
+    project_id: &str,
+    item_id: &str,
+    field_id: &str,
+    single_select_option_id: &str,
+    approval: Option<&ApprovalReceipt>,
+    now_ns: i64,
+) -> Result<String, AgentError> {
+    verify_mutation_approval(approval, now_ns)?;
+    let payload = serde_json::json!({
+        "query": "mutation($projectId:ID!,$itemId:ID!,$fieldId:ID!,$optionId:String!){updateProjectV2ItemFieldValue(input:{projectId:$projectId,itemId:$itemId,fieldId:$fieldId,value:{singleSelectOptionId:$optionId}}){projectV2Item{id}}}",
+        "variables": {
+            "projectId": project_id,
+            "itemId": item_id,
+            "fieldId": field_id,
+            "optionId": single_select_option_id,
+        }
+    });
+    let text = payload.to_string();
+    let matcher = cached_secret_matcher();
+    if matches!(
+        matcher.scan(text.as_bytes()),
+        ScrubStatus::SecretFound { .. }
+    ) {
+        return Err(AgentError::SecretBlocked);
+    }
+    Ok(text)
+}
