@@ -106,6 +106,9 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `anthropics/claude-code` | [claude-code](./claude-code/README.md) | Official Claude Code repo (dossier header tracks Apache-2.0 ACP wrapper) |
 | `GCWing/BitFun` | [openbitfun](./openbitfun/README.md) | Renamed to `openBitFun/OpenBitFun` (verified 2026-12-21) |
 | `anomalyco/opencode-sdk-js`, `anomalyco/opencode-sdk-go`, `anomalyco/opencode-sdk-python` | [opencode](./opencode/README.md) | Official OpenCode language SDK repositories |
+| `open-gitagent/gitclaw` | [gitagent](./gitagent/README.md) | Renamed to `open-gitagent/gitagent` (verified 2026-12-21) |
+| `opensquilla/opensquilla` | [opensquilla](./opensquilla/README.md) | Renamed to `TokenRhythm/opensquilla` (verified 2026-12-21) |
+| `paoloanzn/free-code` | [free-code](./free-code/README.md) | Renamed to `freecodexyz/free-code` (verified 2026-12-21) |
 
 ---
 
@@ -150,6 +153,9 @@ Excluded noise repositories receive zero dossier prose and do not alter catalog 
 | `LukeRenton/explore-claude-code` | `GUIDE` | Reference notes repository, not an ADE runtime |
 | `shareAI-lab/learn-claude-code` | `COURSE` | Educational walkthrough repository, not an ADE runtime |
 | `danielrosehill/Claude-Code-Repos-Index` | `LIST` | Curated repository index |
+| `shareAI-lab/claw0` | `COURSE` | Educational scratch-build course repository, not an ADE runtime |
+| `costiash/claude-code-docs` | `GUIDE` | Documentation mirror repository, not an ADE runtime |
+| `VILA-Lab/Dive-into-Claude-Code` | `GUIDE` | Educational walkthrough guide repository, not an ADE runtime |
 
 ---
 

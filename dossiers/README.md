@@ -196,6 +196,8 @@
 | OpenBitFun | [openbitfun](./openbitfun/README.md) | Open-source, **MIT** | **Supersede** |
 | 5ire | [5ire](./5ire/README.md) | Source-available, **Modified Apache-2.0** | **Disqualified** |
 | CodeMachine CLI | [codemachine](./codemachine/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| gitagent | [gitagent](./gitagent/README.md) | Open-source, **MIT** | **Supersede** |
+| OpenSquilla | [opensquilla](./opensquilla/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -272,6 +274,11 @@
 | AutoCodeRover | [auto-code-rover](./auto-code-rover/README.md) | Source-available, **SONAR Source-Available v1.0** | **Disqualified** |
 | Kode CLI | [kode-cli](./kode-cli/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Nanocoder | [nanocoder](./nanocoder/README.md) | Open-source, **MIT** *(GitHub SPDX `NOASSERTION`)* | **Supersede** |
+| Tau (Hugging Face) | [tau](./tau/README.md) | Open-source, **MIT** | **Supersede** |
+| Pydantic Deep Agents | [pydantic-deepagents](./pydantic-deepagents/README.md) | Open-source, **MIT** | **Supersede** |
+| Neovate Code | [neovate-code](./neovate-code/README.md) | Open-source, **MIT** | **Supersede** |
+| free-code | [free-code](./free-code/README.md) | All-rights-reserved, **No License (`NONE`)** | **Disqualified** |
+| Devon | [devon](./devon/README.md) | Open-source, **AGPL-3.0** | **Disqualified** |
 
 ### 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 
@@ -350,6 +357,7 @@
 | Copyleft Audit & Design Cluster (14 repos) | [copyleft-audit-tools](./copyleft-audit-tools/README.md) | **AGPL-3.0 / Custom / CC-BY-4.0 / CC-BY-SA / Archived** | **Disqualified** |
 | CyberGym | [cybergym](./cybergym/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | ARTEMIS (Stanford Trinity) | [artemis](./artemis/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| CVE-Bench | [cve-bench](./cve-bench/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses
 
