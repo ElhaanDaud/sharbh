@@ -10,13 +10,13 @@ pub mod routes;
 pub mod theme;
 pub mod verify;
 
-use crate::cli::{BuildOptions, CheckOptions};
+use crate::cli::{BuildOptions, CheckOptions, SiteTarget};
 use crate::error::SiteError;
 use crate::ingest::{SUBTRACK_DEFS, ingest_repo};
 use crate::learn::validate_tracks_and_scenarios;
 use crate::manifest::{BuildManifest, resolve_git_sha};
 use crate::routes::{UrlResolver, emit_site};
-use crate::theme::write_theme_and_assets;
+use crate::theme::{prune_unreferenced_brand_assets, write_theme_and_assets};
 use crate::verify::verify_site;
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -47,6 +47,9 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         &git_sha,
         &opts.out,
     )?;
+    if opts.target == SiteTarget::GhPages {
+        prune_unreferenced_brand_assets(&opts.out)?;
+    }
     let stats = verify_site(&opts.repo, &opts.out, opts.target, &resolver.base_path)?;
 
     let scenario_round_count: usize = data.scenarios.iter().map(|s| s.rounds.len()).sum();

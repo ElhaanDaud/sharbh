@@ -1,5 +1,6 @@
 use crate::error::SiteError;
 use srx_docgen::tokens::{BrandTokens, ThemeResolved};
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
@@ -31,6 +32,77 @@ pub fn write_theme_and_assets(
                 let name = entry.file_name();
                 fs::copy(&path, brand_dst.join(name))?;
             }
+        }
+    }
+    Ok(())
+}
+
+/// Removes files in `out_dir/assets/brand` not referenced by any HTML or `assets/site.css`.
+pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> {
+    let brand_dir = out_dir.join("assets/brand");
+    if !brand_dir.is_dir() {
+        return Ok(());
+    }
+    let mut candidates = Vec::new();
+    for entry in fs::read_dir(&brand_dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_file()
+            && let Some(name) = entry.file_name().to_str()
+        {
+            candidates.push((name.to_owned(), path));
+        }
+    }
+    if candidates.is_empty() {
+        return Ok(());
+    }
+
+    let mut scan_files = Vec::new();
+    collect_html_files(out_dir, &mut scan_files)?;
+    let css_path = out_dir.join("assets/site.css");
+    if css_path.is_file() {
+        scan_files.push(css_path);
+    }
+
+    let mut referenced = HashSet::new();
+    let mut remaining: Vec<(&str, String)> = candidates
+        .iter()
+        .map(|(name, _)| (name.as_str(), format!("assets/brand/{name}")))
+        .collect();
+
+    for path in scan_files {
+        if remaining.is_empty() {
+            break;
+        }
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        remaining.retain(|(name, needle)| {
+            if content.contains(needle.as_str()) {
+                referenced.insert((*name).to_owned());
+                false
+            } else {
+                true
+            }
+        });
+    }
+
+    for (name, path) in candidates {
+        if !referenced.contains(&name) {
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(())
+}
+
+fn collect_html_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), SiteError> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.is_dir() {
+            collect_html_files(&path, out)?;
+        } else if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("html") {
+            out.push(path);
         }
     }
     Ok(())
