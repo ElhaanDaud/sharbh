@@ -24,7 +24,7 @@ Selective upstream attribution (clean-room / permissive ports):
   Inc.): clean-room architecture study of CoW worktrees, PTY handover,
   orchestration lifecycle, OSC 7501 status, and mobile pairing protocols.
 - Transitive Unicode-3.0 data-table crates (cedar-policy, idna, ratatui,
-  harper-core, unicode-ident, icu_collections, icu_locale_core,
+  harper-core, unicode-ident, unicode-normalization, icu_collections, icu_locale_core,
   icu_locale_fallback, icu_locale_fallback_data, icu_normalizer,
   icu_normalizer_data, icu_properties, icu_properties_data, icu_provider,
   icu_segmenter, icu_segmenter_data, litemap, potential_utf, tinystr,
