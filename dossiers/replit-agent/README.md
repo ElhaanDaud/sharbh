@@ -40,6 +40,16 @@
 * **Declarative Nix reproducibility (`replit.nix`):** Pins compilers, system libraries, and runtimes cleanly inside Agent Habitat containers.
 * **Agent-and-workflow generation:** Spawns specialized sub-agents and natural-language automations wired to external tools (Slack, Stripe, Postgres) directly from prompts.
 * **Isolated dev/prod DB split:** Blocks destructive schema experiments from corrupting live production databases.
+* **Extended autonomy (`200` min):** Runs task lists, builds, and self-correction loops continuously for up to `200` minutes with minimal supervision.
+* **Automated headless browser QA:** Clicks UI elements, fills forms, tests APIs, and fixes runtime or visual bugs directly inside the Agent 3 loop.
+* **Atomic holistic checkpoints:** Snapshots project files, installed packages, LLM chat history, agent memory, and dev database state together as one rollback unit.
+* **Four-stage scoped deployments:** Issues short-lived task-scoped tokens/proxies across provisioning, building, bundling, and promotion stages.
+* **Hybrid desktop container option:** Wraps Replit Desktop projects inside local Microsoft Execution Containers alongside cloud Agent Habitat (`replit.nix`).
+* **Multi-surface execution parity:** Synchronizes `Agent 3` chat, multi-file tabs, live previews, DB browser, and deploy status across `Web`, `Desktop`, `iOS`, and `Android`.
+* **Two-phase rollback target (`HolisticCheckpoint`):** Sharbh models atomic snapshots via `{checkpoint_id, change_id, repo_algo, worktree_oid, session_log_offset, sqlite_snapshot_id, db_branch_ref, phase}` (`Preparing | Committed | RollingBack | Degraded`).
+* **Non-rewindable safety ledgers:** Keeps `srx-audit.db`, the `5` circuit-breaker counters, `srx-oracle` probe budgets, and `sigstore` attestations strictly append-only across workspace restores (`ADR-0004`, `ADR-0007`).
+* **External database branching (`DbBranchProvider`):** Integrates `Dolt`/`DoltgreSQL`, `Neon`, and `Supabase` dev branches cleanly while guarding `prod` databases from destructive schema edits.
+* **Side-effect warning boundary:** Flags non-reversible external calls (emails, `Stripe`, `git push`) explicitly before any checkpoint rollback executes inside `srx-kernel`.
 
 ```mermaid
 flowchart LR
@@ -102,6 +112,71 @@ flowchart LR
 * **Closed SaaS harness:** Cannot audit, fork, or self-host Replit Agent 3 inside `MIT` deployments.
 * **Cloud compute dependency:** Even Replit Desktop ties orchestration and hosted DBs back to proprietary Replit services.
 * **High latency for local systems repos:** Poor fit for offline Rust, C++, embedded, or native mobile compiler loops.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Atomic holistic checkpoints sync files, packages, chat, memory, and dev DB state (isolated from prod). | Closed proprietary SaaS platform blocks auditing, forks, and self-hosted `MIT` deployments. |
+| Built-in headless browser self-testing closes visual/UI bug loops without manual copy-paste. | `200`-minute loops burn usage credits rapidly without hard user-configured circuit breakers. |
+| Declarative `replit.nix` pins compilers, libraries, and runtimes cleanly inside Agent Habitat. | Managed containers, Nix overlays, and hosted Postgres create deep Replit commercial lock-in. |
+| Spans Web, Desktop (Microsoft Execution Containers), and native iOS/Android mobile apps. | Poor fit for offline Rust, C++, embedded, or native mobile compiler loops (`0%` cloud offline). |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Build two-phase `HolisticCheckpoint` WAL manifests in `srx-kernel` over SQLite + `DbBranchProvider`. | Naive rollback of audit logs, spend counters, or probe counts destroys forensic evidence. |
+| Keep `srx-audit.db`, 5 circuit breakers, `srx-oracle` budgets, and `sigstore` strictly non-rewindable. | Rolling back workspace state cannot undo external emails, Stripe charges, or `git push`. |
+| Replace hosted Agent Habitat with local `SandboxProvider`, egress proxies, and MCP/Playwright QA. | Continuous visual browser testing multiplies token/compute bills (`Undisclosed` avg cost). |
+| Badge non-reversible external side effects explicitly before any user-triggered rollback runs. | Cloud outages halt hosted IDE, DB browser, and deployment pipelines completely. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt holistic state checkpoints and browser self-testing inside `MIT` `srx-kernel` + `DbBranchProvider` (`Dolt`, `Neon`, `Supabase`) + Playwright MCP.
+* **WO (Weaknesses + Opportunities):** Eliminate SaaS lock-in and runaway `200`-min spend via local `SandboxProvider`, local `srx-llm`, and 5 hard SQLite circuit breakers.
+* **ST (Strengths + Threats):** Never rewind append-only `srx-audit.db`, spend counters, probe budgets, or `sigstore` attestations — emit superseding tombstones instead.
+* **WT (Weaknesses + Threats):** Badge non-reversible external side effects before restore and never couple checkpoints to proprietary hosted containers.
+
+## Competitive Positioning and TCO
+
+| Dimension | Replit Agent (`Agent 3`) | Direct Rivals (`devin` / `v0-bolt-lovable`) | Sharbh (`srx-kernel` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Proprietary cloud SaaS usage billing (`Undisclosed` avg cost/app). | `devin`: `$0`–`$200`/mo + ACU. `v0`/`lovable`: SaaS tiers. | `MIT` pure-Rust core; \$0 SaaS fee with local `srx-llm` or BYOK. |
+| **Idle Footprint** | Cloud Agent Habitat (`replit.nix`); success rate `Unmeasured` in Sharbh. | Cloud-hosted container/microVM stacks. | `<50 MB` idle `srxd` + local CoW worktrees and Tier 2 sandboxes. |
+| **Offline / Air-Gap** | `0%` offline parity on cloud Agent Habitat and hosted DBs. | Cloud-bound primary runtimes. | 100% air-gapped local editing, builds, checkpoints, and QA. |
+| **Extensibility** | `replit.nix`, Slack/Stripe/Postgres automations, 4-stage deploy tokens. | `devin`: `ACP` + `DeepWiki`. | `DbBranchProvider`, `SandboxProvider`, `MCP`, `WASI 0.3`, `Cedar`. |
+| **Governance / License** | Proprietary closed SaaS (`replit.com`). | Proprietary commercial platforms. | `MIT` core repo with zero vendor DB/container lock-in. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rapid App Prototyper** | Turn one prompt into a tested web app with dev DB rollback and simple deploys. | `200`-min loops burn unpredictable credits and lock apps into hosted Postgres. | Medium: `replit.nix` migrates, but hosted DBs and SaaS deploy glue lock in. | Local-first `HolisticCheckpoint` + `DbBranchProvider` + Playwright MCP. |
+| **Full-Stack Systems Dev** | Iterate on Rust/C++/embedded repos with atomic file/chat/DB checkpoints. | Poor cloud latency and zero offline parity for heavy native compilers. | Low: local Git repos and open DB branches stay portable. | Native `<50 MB` `srxd` + instant CoW worktrees + `srx-oracle`. |
+| **Security & Audit Lead** | Recover cleanly from bad agent runs without erasing audit logs or spend counters. | Naive rollback risks resetting forensic logs, safety counters, or probe limits. | Low: non-rewindable WAL rules apply cleanly to any repo. | Two-phase `HolisticCheckpoint` + immutable `srx-audit.db` tombstones. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Replit Agent | Current Mitigation (`Agent 3`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Over-scoped deploy token reused across unrelated build/promote stages. | 4-stage deployment issues short-lived task-scoped tokens. | Scoped `Cedar` deploy receipts pinned per lease and stage boundary. |
+| **Tampering** | Failed rollback mixes old files with newer chat memory or live DB schema. | Atomic holistic checkpoints isolated from production DB. | Two-phase WAL (`Preparing | Committed | RollingBack | Degraded`) manifest. |
+| **Repudiation** | Workspace rollback erases security logs, spend counters, or probe counts. | Closed platform internals (`Undisclosed` ledger separation). | Never rewind `srx-audit.db`, 5 breakers, `srx-oracle`, or `sigstore` logs. |
+| **Information Disclosure** | Agent automation leaks secrets to external Slack/Stripe/Postgres hooks. | Short-lived proxies and isolated dev/prod DB split. | Host `ByoProxyInjected` egress redacts secrets; explicit `Cedar` grants. |
+| **Denial of Service** | `200`-minute visual browser loop exhausts credits and container compute. | Cloud billing ceilings and managed container limits. | Five hard `srx-flow` circuit breakers halt time, retries, tokens, and spend. |
+| **Elevation of Privilege** | Prompt-injected web page during browser self-test triggers prod/Stripe action. | Dev/prod DB split and scoped stage tokens. | Tag browser content `TrustRank::ToolOutput` and badge irreversible actions. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Rollback resets audit log or spend breaker** | Critical | Medium | Lost forensics and bypassed runaway-cost protection. | Ledger separation invariant check failure. | Keep `srx-audit.db` and breaker counters strictly append-only. |
+| **Restore leaves external side effect live** | High | High | Duplicate emails, Stripe charges, or pushed Git commits. | Pre-restore side-effect badge listing external calls. | Warn explicitly before restore; require manual compensation steps. |
+| **`200`-min loop burns massive usage bill** | High | High | Unplanned SaaS invoice spike on stuck UI bug. | Usage counter alert mid-run. | Enforce hard local dollar/retry circuit breakers in `srx-flow`. |
+| **Cloud outage halts IDE and hosted DB** | Medium | Medium | Complete stall across dev, QA, and deploy pipelines. | Browser/API timeout error. | Run local `SandboxProvider`, SQLite/`Dolt`, and Playwright offline. |
+| **Partial checkpoint corrupts workspace state** | High | Low | Split-brain mismatch between files and DB branch. | WAL `phase != Committed` recovery check on boot. | Roll forward/back cleanly via two-phase `HolisticCheckpoint` manifest. |
+| **Browser self-test hits prompt injection** | High | Medium | Agent clicks unsafe link or alters test fixtures. | `TrustRank::ToolOutput` policy denial alert. | Confine browser QA to ephemeral sandboxed profile with zero prod creds. |
 
 ---
 

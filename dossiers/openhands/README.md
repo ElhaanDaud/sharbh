@@ -38,6 +38,14 @@
 * **Opt-in V1 sandboxing:** Moved away from mandatory V0 Docker sidecars to local execution by default with ephemeral Docker/K8s pods on request.
 * **Stateless composable SDK:** Splits `openhands.sdk` (immutable Pydantic models), `openhands.tools`, `openhands.workspace`, and `openhands.agent_server` REST/WebSocket API.
 * **Dual UI/SDK surface:** Powers both `Agent Canvas` Web GUI and headless Python pipelines with MCP compatibility.
+* **Persistent CLI state (`~/.openhands/`):** Stores backend settings in `config.toml` (`[core]`, `[sandbox]`, `[llm]`) plus CLI preferences in `agent_settings.json`, `cli_config.json`, and `mcp.json`.
+* **Container binding controls:** Configures `ghcr.io/openhands/agent-server` mounts and ports via `SANDBOX_HOST_PORT` and `SANDBOX_VOLUMES`.
+* **Sandbox management CLI (`sbx`):** Inspects and overrides daemon sandbox settings cleanly through `sbx settings ls` and `sbx settings set`.
+* **IDE adapter bridge (`openhands acp`):** Connects external editors (VS Code, JetBrains, Zed) directly to the V1 agent runtime over open `ACP`.
+* **Dual-license enterprise boundary:** Keeps core `software-agent-sdk` and `agent_server` under `MIT` while gating RBAC, SSO/SAML, billing, and Slack/Jira/GitHub apps behind PolyForm Free Trial.
+* **Optional infrastructure sprawl:** Adds optional `LiteLLM` proxy, PostgreSQL, Redis, S3/MinIO, and Docker/K8s services beyond lean laptop ADE targets.
+* **Declarative backend sections:** Reads `config.toml` and `config.template.toml` split into `[core]`, `[sandbox]`, and `[llm]` tables alongside `~/.openhands/agent_settings.json`.
+* **Stateless REST/WebSocket control:** Decouples `Agent Canvas` (`React`/`TypeScript`) from `openhands.agent_server` so remote jobs stream over standard HTTP/WS or `openhands acp`.
 
 ```mermaid
 flowchart LR
@@ -96,6 +104,71 @@ flowchart LR
 * **Heavy deployment footprint:** Python + optional LiteLLM/PostgreSQL/Redis/S3/Docker/K8s stack far exceeds a local-first desktop/CLI ADE's idle RSS and offline goals.
 * **Non-permissive enterprise boundary:** RBAC, SSO/SAML, and connector governance require PolyForm Free Trial / commercial licensing incompatible with Sharbh's `MIT` core.
 * **Not designed for local Git-worktree fleet multiplexing:** Targets containerized remote tasks rather than low-overhead local CoW worktrees and native PTY multiplexing.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Massive open-source adoption (`95,919` stars, `v1.57.0`) with `MIT` core V1 Python SDK and `agent_server`. | Heavy optional stack (Python + `LiteLLM` + Postgres + Redis + S3 + Docker/K8s) bloats laptop RSS. |
+| Clean four-package refactor (`sdk`, `tools`, `workspace`, `agent_server` REST/WS) plus `openhands acp`. | Enterprise RBAC, SSO/SAML, and connector governance require PolyForm Free Trial / commercial licensing. |
+| `Agent Canvas` Web GUI, CLI (`openhands`), `sbx` settings CLI, and MCP compatibility. | V1 defaults to local host execution unless Docker/K8s sandboxes are enabled explicitly. |
+| Connects cleanly to VS Code, JetBrains, and Zed over open `ACP` without mandatory IDE lock-in. | Optional `LiteLLM` proxy dependency expands Python transitive supply-chain exposure. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Connect optionally out-of-process to `MIT` `openhands.agent_server` over REST/WS or `MCP` behind `AgentPolicyGate`. | PolyForm commercial licensing blocks core governance reuse inside permissive `MIT` ADEs. |
+| Keep primary orchestration pure Rust inside `<50 MB` `srxd`, CoW worktrees, and optional `srx-cluster`. | Unsandboxed V1 default host runs surprise users expecting V0 Docker isolation automatically. |
+| Reuse stateless REST/WS task-server ideas without importing Python, Postgres, Redis, or `LiteLLM`. | Heavy container-task design misses local `<16 ms` editing, CoW worktrees, and native PTY mux. |
+| Offer `Local-Full` offline workflows beating multi-service Docker/K8s setup friction. | `LiteLLM` supply-chain advisories tarnish downstream Python-wrapped deployments. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Attach `MIT` `openhands.agent_server` strictly as optional remote `Interop` behind `AgentPolicyGate` and the host egress proxy.
+* **WO (Weaknesses + Opportunities):** Keep zero Python, PolyForm, Postgres/Redis, or `LiteLLM` inside Sharbh core; run `srxd` (`<50 MB`) and `srx-vcs` CoW worktrees natively.
+* **ST (Strengths + Threats):** Keep open `ACP` and `MCP` compatibility while enforcing fail-closed `Tier2OsSandbox` / `Tier1MicroVm` by default locally.
+* **WT (Weaknesses + Threats):** Never ship `LiteLLM` supply-chain exposure or gate core security/policy controls behind PolyForm commercial licenses.
+
+## Competitive Positioning and TCO
+
+| Dimension | OpenHands (`v1.57.0`) | Direct Rivals (`devin` / `gas-town-beads`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` core SDK/UI; PolyForm Free Trial / commercial for RBAC/SSO/apps. | `devin`: `$0`–`$200`/mo + ACU. `gas-town`: `MIT` Go + Dolt. | `MIT` pure-Rust core; zero PolyForm gate or SaaS billing. |
+| **Idle Footprint** | Python + optional Postgres/Redis/S3/Docker RSS `Unmeasured` in Sharbh. | `devin`: cloud VMs. `gas-town`: Go + Dolt + `tmux`. | `<50 MB` idle `srxd` + local CoW worktrees (zero Python). |
+| **Offline / Air-Gap** | Local CLI runs offline; full enterprise stack needs multi-service ops. | `devin`: `0%` cloud offline. `gas-town`: local Dolt. | `Local-Full` air-gapped runtime with `srx-llm` and `srx-index`. |
+| **Extensibility** | V1 Python SDK, `openhands acp`, `MCP`, `sbx` CLI, `SANDBOX_VOLUMES`. | `devin`: `DeepWiki` MCP. `gas-town`: Gas City packs. | `MCP`, `ACP` v2, Task DAG IR, `srx-cluster`, and `WASI 0.3`. |
+| **Governance / License** | `MIT` core (`95,919` stars) + PolyForm commercial `enterprise`. | `devin`: proprietary. `gas-town`: `MIT` + Apache-2.0. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Remote Container Operator** | Run isolated headless coding tasks inside ephemeral Docker or K8s pods. | Must manage Python, optional `LiteLLM`, Postgres, Redis, and S3 stacks. | Low: `openhands.agent_server` connects cleanly via REST/WS/`MCP`. | Optional `Interop` bridge + native `srx-cluster` (`kagent`/`Argo`/`Tekton`). |
+| **Local Worktree Developer** | Execute fast parallel edits offline on a laptop with zero Docker bloat. | V1 defaults to unsandboxed host execution; container setup stays heavy. | Low: `mcp.json` and `config.toml` concepts map straight to `.srx/`. | Instant CoW worktrees + `<50 MB` `srxd` + `Tier2OsSandbox` default. |
+| **Enterprise Governance Lead** | Enforce RBAC, audit logs, and policy walls without PolyForm licensing. | RBAC, SSO/SAML, and connector governance require commercial PolyForm. | Medium: commercial enterprise contracts and SSO integrations. | `MIT` `Cedar` `AgentPolicyGate` + hash-chained `srx-audit` WAL. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in OpenHands | Current Mitigation (`v1.57.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue client connects to exposed `SANDBOX_HOST_PORT` or `agent_server` WS. | Opt-in Docker/K8s isolation; PolyForm gates SSO/RBAC. | Permissioned `UDS` `srx-proto` IPC + Ed25519 peer auth on remotes. |
+| **Tampering** | Compromised Python transitive dep (for example `LiteLLM`) alters tool calls. | Standard Python packaging inside optional containers. | Zero Python/`LiteLLM` in core; strict `cargo-deny` Rust allowlist. |
+| **Repudiation** | Unattended remote tasks mutate code without tamper-evident provenance. | REST/WS task logs; enterprise governance in PolyForm tier. | Hash-chained `srx-audit` WAL under `MIT` binding leases and diffs. |
+| **Information Disclosure** | Broad `SANDBOX_VOLUMES` mount exposes host secrets inside container. | User-configured volume mounts and `sbx` settings CLI. | Strict per-lease mounts + zero ambient secrets + egress proxy. |
+| **Denial of Service** | Multi-service stack (Postgres/Redis/S3/Docker) saturates laptop RAM/CPU. | Opt-in V1 local mode skips mandatory V0 Docker sidecar. | `<50 MB` `srxd` + `Resource Lease Broker` + 5 circuit breakers. |
+| **Elevation of Privilege** | V1 default host run executes arbitrary commands with full user UID. | Requires opting into Docker/K8s pods explicitly. | Fail-closed `Tier2OsSandbox` (`Landlock`/`Seatbelt`) active by default. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **V1 default runs unsandboxed on host** | Critical | High | Prompt-injected command edits host dotfiles/secrets. | Missing Docker/K8s flag warning at launch. | Enforce `Tier2OsSandbox` by default with zero opt-in lag. |
+| **`LiteLLM` transitive supply-chain flaw** | Critical | Medium | Compromised Python proxy steals API keys/prompts. | Dependency advisory scan (`pip`/OSV). | Exclude `LiteLLM` completely; use pure-Rust `srx-llm`. |
+| **PolyForm clause blocks enterprise fork** | High | Medium | Legal rejects internal governance customization. | License audit on `enterprise/` directory. | Keep `Cedar` policy/audit controls strictly inside `MIT` core. |
+| **Heavy multi-service stack swamps laptop** | Medium | High | Swapping and battery drain from Docker/DB/Redis. | OS memory pressure across container stack. | Run `srxd` + SQLite WAL locally; burst remotely via `srx-cluster`. |
+| **Broad `SANDBOX_VOLUMES` leaks host files** | High | Medium | Container reads unrelated repos or `~/.ssh`. | Static mount-list check before container start. | Restrict mounts strictly to disposable task CoW worktree. |
+| **External `agent_server` version drift** | Low | Medium | REST/WS schema mismatch breaks `Interop` calls. | Handshake/schema version error on connect. | Isolate behind `srx-agent` adapter trait with version check. |
 
 ---
 

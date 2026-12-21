@@ -29938,7 +29938,7 @@ items:
     title: "Provides a defense-in-depth confinement pattern combining lightweight hypervisors, gues..."
     summary: "Provides a defense-in-depth confinement pattern combining lightweight hypervisors, guest namespaces, folder-scoped mounts, and egress domain allowlists."
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L114
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L184
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -29958,7 +29958,7 @@ items:
     title: "Combines conversational steering, artifact inspection, and scheduled task workflows ins..."
     summary: "Combines conversational steering, artifact inspection, and scheduled task workflows inside one cohesive UI."
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L115
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L185
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -29969,6 +29969,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: d7f89e0691888898
+  - id: FEAT-CLAUDE-DESKTOP-COWORK-011
+    kind: feature
+    source_slug: claude-desktop-cowork
+    source_name: Claude Desktop / Dispatch / Cowork (Anthropic)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Dispatch shutdown schedule
+    summary: "Phased retirement ran December 7–11, 2026 across all accounts, leaving zero auto-migration for Dispatch memory, chats, or local schedules."
+    origin: dossier
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L43
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ca13d9831e285da1
+  - id: FEAT-CLAUDE-DESKTOP-COWORK-012
+    kind: feature
+    source_slug: claude-desktop-cowork
+    source_name: Claude Desktop / Dispatch / Cowork (Anthropic)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Manual 30-day export path
+    summary: "Provided Copy to project (Pro/Max/Ultra) or Download files (.zip, excluded for HIPAA accounts) under Settings > Desktop app."
+    origin: dossier
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L44
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9415dcf049f0d79e
+  - id: FEAT-CLAUDE-DESKTOP-COWORK-013
+    kind: feature
+    source_slug: claude-desktop-cowork
+    source_name: Claude Desktop / Dispatch / Cowork (Anthropic)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Platform hypervisor backends
+    summary: "Uses macOS @ant/claude-swift (Virtualization.framework + VirtioFS), Windows Hyper-V / Virtual Machine Platform, and Linux cowork-vm-service."
+    origin: dossier
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L45
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3fa527ba69f8691d
+  - id: FEAT-CLAUDE-DESKTOP-COWORK-014
+    kind: feature
+    source_slug: claude-desktop-cowork
+    source_name: Claude Desktop / Dispatch / Cowork (Anthropic)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Pipe-based host-VM bridge
+    summary: "Connects Electron host to the Linux guest VM (~2 GB rootfs, 4–8 GB RAM) over stdin/stdout pipes with egress domain allowlists."
+    origin: dossier
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L46
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 67c6e7357bd1e30d
+  - id: FEAT-CLAUDE-DESKTOP-COWORK-015
+    kind: feature
+    source_slug: claude-desktop-cowork
+    source_name: Claude Desktop / Dispatch / Cowork (Anthropic)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Single-vendor ecosystem coupling
+    summary: "Binds autonomous desktop sessions, scheduled tasks, and mobile steering strictly to Claude models and Anthropic subscriptions."
+    origin: dossier
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L47
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 229cbbe28346d809
   - id: FEAT-CLAUDE-FLOW-001
     kind: feature
     source_slug: claude-flow
@@ -46618,7 +46718,7 @@ items:
     title: Dedicated microVM isolation per session prevents cross-task filesystem contamination.
     summary: Dedicated microVM isolation per session prevents cross-task filesystem contamination.
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L113
+    origin_ref: dossiers/devin/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -46638,7 +46738,7 @@ items:
     title: Block-level snapshot diffs accelerate pause/resume and post-hoc review of disk mutations.
     summary: Block-level snapshot diffs accelerate pause/resume and post-hoc review of disk mutations.
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L114
+    origin_ref: dossiers/devin/README.md#L184
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -46658,7 +46758,7 @@ items:
     title: Manager-worker delegation and bidirectional /handoff scale parallel worktree execution ...
     summary: Manager-worker delegation and bidirectional /handoff scale parallel worktree execution cleanly.
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L115
+    origin_ref: dossiers/devin/README.md#L185
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -46669,6 +46769,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 9301c6b0c7179a7a
+  - id: FEAT-DEVIN-016
+    kind: feature
+    source_slug: devin
+    source_name: Devin (Cognition)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Bidirectional /handoff pivot
+    summary: Moves live sessions cleanly between local machines (Devin Local over open ACP) and remote cloud otterlink microVMs.
+    origin: dossier
+    origin_ref: dossiers/devin/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64aa980bc99546b8
+  - id: FEAT-DEVIN-017
+    kind: feature
+    source_slug: devin
+    source_name: Devin (Cognition)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Integrated Devin Desktop (Windsurf)
+    summary: "Pairs the rebranded acquired editor with Codemaps, DeepWiki, and CLI slash commands (/plan, /model, /handoff)."
+    origin: dossier
+    origin_ref: dossiers/devin/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 48d65a1440055acc
+  - id: FEAT-DEVIN-018
+    kind: feature
+    source_slug: devin
+    source_name: Devin (Cognition)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: SWE-2 and Fusion routing
+    summary: Applies newer routing tiers aimed at lowering per-task ACU burn compared with early Devin releases.
+    origin: dossier
+    origin_ref: dossiers/devin/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1715089fbf0a84b
+  - id: FEAT-DEVIN-019
+    kind: feature
+    source_slug: devin
+    source_name: Devin (Cognition)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: ACU usage dashboards
+    summary: "Tracks task consumption across Free ($0), Pro ($20/mo), Max ($200/mo), Teams ($80/mo min + $40/seat), and Enterprise ACU contracts."
+    origin: dossier
+    origin_ref: dossiers/devin/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d77708740d56dfde
+  - id: FEAT-DEVIN-020
+    kind: feature
+    source_slug: devin
+    source_name: Devin (Cognition)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Unlicensed companion boundary (blockdiff)
+    summary: "CognitionAI/blockdiff publishes block-level diff tooling without an explicit OSI license, excluding it strictly from Sharbh's MIT core."
+    origin: dossier
+    origin_ref: dossiers/devin/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f631e112ceaf9b05
   - id: FEAT-DEVPOD-001
     kind: feature
     source_slug: devpod
@@ -60438,7 +60638,7 @@ items:
     title: Familiar terminal workflow for developers already paying for GitHub Copilot seats and w...
     summary: Familiar terminal workflow for developers already paying for GitHub Copilot seats and working inside GitHub-hosted repositories.
     origin: dossier
-    origin_ref: dossiers/github-copilot-cli/README.md#L104
+    origin_ref: dossiers/github-copilot-cli/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -60509,6 +60709,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: bb0cfa40b679939d
+  - id: FEAT-GITHUB-COPILOT-CLI-006
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Custom config root (COPILOT_HOME)
+    summary: "Relocates ~/.copilot/config.json and ~/.copilot/mcp-config.json (%USERPROFILE%\\.copilot\\ on Windows) cleanly for isolated profiles."
+    origin: dossier
+    origin_ref: dossiers/github-copilot-cli/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a719300bc06fb742
+  - id: FEAT-GITHUB-COPILOT-CLI-007
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: GitHub Enterprise targeting (--host)
+    summary: Connects CLI runs to custom GitHub Enterprise instances with --global and --local config scopes.
+    origin: dossier
+    origin_ref: dossiers/github-copilot-cli/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c3c2a86b3a6501cf
+  - id: FEAT-GITHUB-COPILOT-CLI-008
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Scriptable JSON output (--json)
+    summary: "Emits machine-readable responses and listings for CI pipelines, shell hooks, and external orchestrators."
+    origin: dossier
+    origin_ref: dossiers/github-copilot-cli/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da51f4683f7dec24
+  - id: FEAT-GITHUB-COPILOT-CLI-009
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: CLI MCP helper (copilot mcp add)
+    summary: Registers stdio and HTTP tool servers without fragile manual JSON edits.
+    origin: dossier
+    origin_ref: dossiers/github-copilot-cli/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1aae29d39e700797
+  - id: FEAT-GITHUB-COPILOT-CLI-010
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Multi-surface separation
+    summary: "Keeps Copilot CLI distinct from VS Code/JetBrains extensions, web Copilot Agent HQ, and GitHub Mobile cloud review."
+    origin: dossier
+    origin_ref: dossiers/github-copilot-cli/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3049cb8b86bc3eec
+  - id: FEAT-GITHUB-COPILOT-CLI-011
+    kind: feature
+    source_slug: github-copilot-cli
+    source_name: GitHub Copilot CLI (github/copilot-cli)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Proprietary cloud boundary
+    summary: Ties execution strictly to paid GitHub Copilot authentication and cloud endpoints with zero offline local-model mode.
+    origin: dossier
+    origin_ref: dossiers/github-copilot-cli/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f25486696c5b1734
   - id: FEAT-GITHUB-COPILOT-CODING-AGENT-001
     kind: feature
     source_slug: github-copilot-coding-agent
@@ -77618,7 +77938,7 @@ items:
     title: Cleanly isolates untrusted extensions inside sandboxed WASI WebAssembly instances rathe...
     summary: Cleanly isolates untrusted extensions inside sandboxed WASI WebAssembly instances rather than unrestricted Node.js scripts.
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L179
+    origin_ref: dossiers/lapce-floem/README.md#L181
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -77638,7 +77958,7 @@ items:
     title: Uses a single local/remote proxy executable pattern (lapce-proxy) to decouple heavy I/O...
     summary: Uses a single local/remote proxy executable pattern (lapce-proxy) to decouple heavy I/O and LSP processes from the UI render loop.
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L180
+    origin_ref: dossiers/lapce-floem/README.md#L182
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -77698,7 +78018,7 @@ items:
     title: Shows a permissive MIT Rust reactive UI toolkit (floem) using Taffy layout and wgpu.
     summary: Shows a permissive MIT Rust reactive UI toolkit (floem) using Taffy layout and wgpu.
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L178
+    origin_ref: dossiers/lapce-floem/README.md#L180
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: pending-approval
@@ -77809,6 +78129,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: ffba5d4c9f761056
+  - id: FEAT-LAPCE-FLOEM-015
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: Typed wgpu rendering pipeline
+    summary: Uses Taffy flexbox/grid layout paired with wgpu GPU surfaces so windows avoid DOM layout thrashing and Electron RAM bloat.
+    origin: dossier
+    origin_ref: dossiers/lapce-floem/README.md#L49
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d6d9987bbd43fe1d
+  - id: FEAT-LAPCE-FLOEM-016
+    kind: feature
+    source_slug: lapce-floem
+    source_name: Lapce & Floem
+    verdict: Supersede
+    domain: Editor and UI
+    title: Single-source license split
+    summary: Keeps lapce/lapce (Apache-2.0) distinct from lapce/floem (MIT) so downstream Rust apps adopt reactive UI primitives without full editor baggage.
+    origin: dossier
+    origin_ref: dossiers/lapce-floem/README.md#L50
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc416f796fecc496
   - id: FEAT-LAZYVIM-001
     kind: feature
     source_slug: lazyvim
@@ -96618,7 +96978,7 @@ items:
     title: Clean decoupling between parallel worktree UI clients and a fast native Rust execution ...
     summary: Clean decoupling between parallel worktree UI clients and a fast native Rust execution server (codex-app-server).
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L113
+    origin_ref: dossiers/openai-codex-app/README.md#L183
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -96638,7 +96998,7 @@ items:
     title: "Native Git worktree isolation paired with visual diff review, Handoff merging, and full..."
     summary: "Native Git worktree isolation paired with visual diff review, Handoff merging, and full-duplex voice steering."
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L114
+    origin_ref: dossiers/openai-codex-app/README.md#L184
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -96649,6 +97009,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 426db7d314616960
+  - id: FEAT-OPENAI-CODEX-APP-014
+    kind: feature
+    source_slug: openai-codex-app
+    source_name: OpenAI Codex App
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Local WebSocket RPC (codex app-server)
+    summary: "Listens at ws://127.0.0.1:4500 so the Electron GUI, VS Code extension, and Rust TUI share one Apache-2.0 backend."
+    origin: dossier
+    origin_ref: dossiers/openai-codex-app/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 987b427a4ad13d95
+  - id: FEAT-OPENAI-CODEX-APP-015
+    kind: feature
+    source_slug: openai-codex-app
+    source_name: OpenAI Codex App
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Shared config inheritance
+    summary: "Reads ~/.codex/config.toml and trusted .codex/config.toml (sandbox_mode, approval_policy, [sandbox_workspace_write])."
+    origin: dossier
+    origin_ref: dossiers/openai-codex-app/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e3671f99a15a638
+  - id: FEAT-OPENAI-CODEX-APP-016
+    kind: feature
+    source_slug: openai-codex-app
+    source_name: OpenAI Codex App
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Selective worktree copying (.worktreeinclude)
+    summary: Copies listed gitignored local files automatically into each newly spawned linked Git worktree.
+    origin: dossier
+    origin_ref: dossiers/openai-codex-app/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4f53fa960d0c7dc
+  - id: FEAT-OPENAI-CODEX-APP-017
+    kind: feature
+    source_slug: openai-codex-app
+    source_name: OpenAI Codex App
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: OS packaging asymmetry
+    summary: "Ships first-class macOS builds, relies on PowerShell/WSL2 on Windows, and offers preview-tier .deb/.rpm Linux packages."
+    origin: dossier
+    origin_ref: dossiers/openai-codex-app/README.md#L47
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18e003190045dd9b
+  - id: FEAT-OPENAI-CODEX-APP-018
+    kind: feature
+    source_slug: openai-codex-app
+    source_name: OpenAI Codex App
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Open-vs-closed split
+    summary: Pairs the auditable Apache-2.0 codex-rs engine with a proprietary Electron desktop shell and ChatGPT cloud quotas.
+    origin: dossier
+    origin_ref: dossiers/openai-codex-app/README.md#L48
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ea86752def4b496
   - id: FEAT-OPENAUTH-001
     kind: feature
     source_slug: openauth
@@ -101318,7 +101778,7 @@ items:
     title: "Clean V1 separation between immutable SDK state, workspace providers, and a stateless R..."
     summary: "Clean V1 separation between immutable SDK state, workspace providers, and a stateless REST/WebSocket agent_server supporting opt-in Docker/K8s container sandboxes."
     origin: dossier
-    origin_ref: dossiers/openhands/README.md#L105
+    origin_ref: dossiers/openhands/README.md#L176
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: deferred
@@ -101338,7 +101798,7 @@ items:
     title: Broad ecosystem adoption and MCP compatibility for remote containerized agent runs.
     summary: Broad ecosystem adoption and MCP compatibility for remote containerized agent runs.
     origin: dossier
-    origin_ref: dossiers/openhands/README.md#L106
+    origin_ref: dossiers/openhands/README.md#L177
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: deferred
@@ -101369,6 +101829,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: bd64969ae7da68d0
+  - id: FEAT-OPENHANDS-009
+    kind: feature
+    source_slug: openhands
+    source_name: OpenHands (formerly OpenDevin)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Persistent CLI state (~/.openhands/)
+    summary: "Stores backend settings in config.toml ([core], [sandbox], [llm]) plus CLI preferences in agent_settings.json, cli_config.json, and mcp.json."
+    origin: dossier
+    origin_ref: dossiers/openhands/README.md#L41
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 798a65c9e92234f5
+  - id: FEAT-OPENHANDS-010
+    kind: feature
+    source_slug: openhands
+    source_name: OpenHands (formerly OpenDevin)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Container binding controls
+    summary: Configures ghcr.io/openhands/agent-server mounts and ports via SANDBOX_HOST_PORT and SANDBOX_VOLUMES.
+    origin: dossier
+    origin_ref: dossiers/openhands/README.md#L42
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28472fa64b81e661
+  - id: FEAT-OPENHANDS-011
+    kind: feature
+    source_slug: openhands
+    source_name: OpenHands (formerly OpenDevin)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Sandbox management CLI (sbx)
+    summary: Inspects and overrides daemon sandbox settings cleanly through sbx settings ls and sbx settings set.
+    origin: dossier
+    origin_ref: dossiers/openhands/README.md#L43
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 500921b9cbe4e8a6
+  - id: FEAT-OPENHANDS-012
+    kind: feature
+    source_slug: openhands
+    source_name: OpenHands (formerly OpenDevin)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: IDE adapter bridge (openhands acp)
+    summary: "Connects external editors (VS Code, JetBrains, Zed) directly to the V1 agent runtime over open ACP."
+    origin: dossier
+    origin_ref: dossiers/openhands/README.md#L44
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4fa13ae78dc6833b
+  - id: FEAT-OPENHANDS-013
+    kind: feature
+    source_slug: openhands
+    source_name: OpenHands (formerly OpenDevin)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Dual-license enterprise boundary
+    summary: "Keeps core software-agent-sdk and agent_server under MIT while gating RBAC, SSO/SAML, billing, and Slack/Jira/GitHub apps behind PolyForm Free Trial."
+    origin: dossier
+    origin_ref: dossiers/openhands/README.md#L45
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c5b8fb090200801f
+  - id: FEAT-OPENHANDS-014
+    kind: feature
+    source_slug: openhands
+    source_name: OpenHands (formerly OpenDevin)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Optional infrastructure sprawl
+    summary: "Adds optional LiteLLM proxy, PostgreSQL, Redis, S3/MinIO, and Docker/K8s services beyond lean laptop ADE targets."
+    origin: dossier
+    origin_ref: dossiers/openhands/README.md#L46
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8598f8111aa34079
   - id: FEAT-OPENHUMAN-001
     kind: feature
     source_slug: openhuman
@@ -116598,7 +117178,7 @@ items:
     title: "Synchronized snapshots across files, conversation history, memory, and dev databases el..."
     summary: "Synchronized snapshots across files, conversation history, memory, and dev databases eliminate split-brain debugging after failed agent edits."
     origin: dossier
-    origin_ref: dossiers/replit-agent/README.md#L112
+    origin_ref: dossiers/replit-agent/README.md#L182
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -116618,7 +117198,7 @@ items:
     title: Built-in browser self-testing closes the UI bug-fix loop cleanly without manual copy-pa...
     summary: Built-in browser self-testing closes the UI bug-fix loop cleanly without manual copy-paste.
     origin: dossier
-    origin_ref: dossiers/replit-agent/README.md#L113
+    origin_ref: dossiers/replit-agent/README.md#L183
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -116629,6 +117209,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: dbc1fa12ff3d3b07
+  - id: FEAT-REPLIT-AGENT-016
+    kind: feature
+    source_slug: replit-agent
+    source_name: Replit Agent (Agent 3 / Agent Habitat)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Extended autonomy (200 min)
+    summary: "Runs task lists, builds, and self-correction loops continuously for up to 200 minutes with minimal supervision."
+    origin: dossier
+    origin_ref: dossiers/replit-agent/README.md#L43
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 15f9f25d60ca48e8
+  - id: FEAT-REPLIT-AGENT-017
+    kind: feature
+    source_slug: replit-agent
+    source_name: Replit Agent (Agent 3 / Agent Habitat)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Automated headless browser QA
+    summary: "Clicks UI elements, fills forms, tests APIs, and fixes runtime or visual bugs directly inside the Agent 3 loop."
+    origin: dossier
+    origin_ref: dossiers/replit-agent/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b683079f59f052ea
+  - id: FEAT-REPLIT-AGENT-018
+    kind: feature
+    source_slug: replit-agent
+    source_name: Replit Agent (Agent 3 / Agent Habitat)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Atomic holistic checkpoints
+    summary: "Snapshots project files, installed packages, LLM chat history, agent memory, and dev database state together as one rollback unit."
+    origin: dossier
+    origin_ref: dossiers/replit-agent/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c6e4a04ee3fc97a2
+  - id: FEAT-REPLIT-AGENT-019
+    kind: feature
+    source_slug: replit-agent
+    source_name: Replit Agent (Agent 3 / Agent Habitat)
+    verdict: Supersede
+    domain: Token Optimization
+    title: Four-stage scoped deployments
+    summary: "Issues short-lived task-scoped tokens/proxies across provisioning, building, bundling, and promotion stages."
+    origin: dossier
+    origin_ref: dossiers/replit-agent/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d1b37aa2f19cc241
+  - id: FEAT-REPLIT-AGENT-020
+    kind: feature
+    source_slug: replit-agent
+    source_name: Replit Agent (Agent 3 / Agent Habitat)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Hybrid desktop container option
+    summary: Wraps Replit Desktop projects inside local Microsoft Execution Containers alongside cloud Agent Habitat (replit.nix).
+    origin: dossier
+    origin_ref: dossiers/replit-agent/README.md#L47
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 117274818da7c6f5
   - id: FEAT-REPOMIX-001
     kind: feature
     source_slug: repomix
@@ -167538,7 +168218,7 @@ items:
     title: Coarse VM granularity
     summary: Always-on VM isolation consumes gigabytes of RAM even for trivial read-only edits where Tier 2 OS namespaces suffice.
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L103
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L108
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -167558,7 +168238,7 @@ items:
     title: No open orchestration IR
     summary: "Lacks reusable multi-agent Task DAG specifications, ChangeId provenance logs, or sequential Refinery merge queues."
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L104
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L109
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -167578,7 +168258,7 @@ items:
     title: Zero offline local inference
     summary: Cannot swap seamlessly to local quantized weights or alternate BYOK providers when disconnected.
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L105
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L110
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -167598,7 +168278,7 @@ items:
     title: Opaque desktop runtime
     summary: "Proprietary Swift addons, Electron packaging, and cloud session routers block independent security verification."
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L106
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L111
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -167618,7 +168298,7 @@ items:
     title: Never mandate an always-on 4–8 GB Linux VM plus Electron Chromium shell for baseline de...
     summary: Never mandate an always-on 4–8 GB Linux VM plus Electron Chromium shell for baseline developer workflows.
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L126
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L196
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -167638,7 +168318,7 @@ items:
     title: Never retire local user-owned relay pairing in favor of forced cloud-hosted sessions.
     summary: Never retire local user-owned relay pairing in favor of forced cloud-hosted sessions.
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L127
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L197
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -167658,7 +168338,7 @@ items:
     title: "Never lock automation, artifacts, or scheduled tasks to one closed model vendor."
     summary: "Never lock automation, artifacts, or scheduled tasks to one closed model vendor."
     origin: dossier
-    origin_ref: dossiers/claude-desktop-cowork/README.md#L128
+    origin_ref: dossiers/claude-desktop-cowork/README.md#L198
     sharbh_owner: srx-collab
     sharbh_spec: specs/kernel.md
     status: approved
@@ -179738,7 +180418,7 @@ items:
     title: Zero local-first otterlink parity
     summary: "Developers cannot self-host Devin's hypervisor or microVM orchestrator offline inside Airgap-Local networks."
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L103
+    origin_ref: dossiers/devin/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -179758,7 +180438,7 @@ items:
     title: Cloud-coupled wiki indexing
     summary: DeepWiki targets public GitHub repos freely while private repo indexing locks into paid Devin plans.
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L104
+    origin_ref: dossiers/devin/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -179778,7 +180458,7 @@ items:
     title: Proprietary desktop shell
     summary: Windsurf/Devin Desktop bundles closed commercial extensions rather than pure-Rust MIT components.
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L105
+    origin_ref: dossiers/devin/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -179798,7 +180478,7 @@ items:
     title: Never tie autonomous microVM orchestration or snapshot diffing to proprietary ACU cloud...
     summary: Never tie autonomous microVM orchestration or snapshot diffing to proprietary ACU cloud billing.
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L125
+    origin_ref: dossiers/devin/README.md#L195
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -179818,7 +180498,7 @@ items:
     title: Never reuse or copy code from unlicensed repositories (CognitionAI/blockdiff).
     summary: Never reuse or copy code from unlicensed repositories (CognitionAI/blockdiff).
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L126
+    origin_ref: dossiers/devin/README.md#L196
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -179838,7 +180518,7 @@ items:
     title: Never ship an IDE/ADE requiring vendor cloud servers for basic repository mapping.
     summary: Never ship an IDE/ADE requiring vendor cloud servers for basic repository mapping.
     origin: dossier
-    origin_ref: dossiers/devin/README.md#L127
+    origin_ref: dossiers/devin/README.md#L197
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -189878,7 +190558,7 @@ items:
     title: External runtime dependency
     summary: "Runs as a closed binary/Node.js tool outside Sharbh's immutable Cedar policy and srx-oracle holdout boundaries."
     origin: dossier
-    origin_ref: dossiers/github-copilot-cli/README.md#L97
+    origin_ref: dossiers/github-copilot-cli/README.md#L103
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -189898,7 +190578,7 @@ items:
     title: Closed-source vendor binary requiring cloud seat billing for core local terminal coding...
     summary: Closed-source vendor binary requiring cloud seat billing for core local terminal coding tasks.
     origin: dossier
-    origin_ref: dossiers/github-copilot-cli/README.md#L111
+    origin_ref: dossiers/github-copilot-cli/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -189918,7 +190598,7 @@ items:
     title: Closed-source and GitHub subscription lock-in
     summary: Requires paid Copilot authentication and GitHub-hosted cloud endpoints; zero reusable crates or offline local-model execution.
     origin: dossier
-    origin_ref: dossiers/github-copilot-cli/README.md#L96
+    origin_ref: dossiers/github-copilot-cli/README.md#L102
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -202558,7 +203238,7 @@ items:
     title: Maintenance-mode upstream
     summary: "lapce/lapce shifted primarily to bug fixes and dependency updates through 2025–2026, making direct adoption of the full editor a maintenance risk."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L103
+    origin_ref: dossiers/lapce-floem/README.md#L105
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202578,7 +203258,7 @@ items:
     title: Small plugin catalog
     summary: "The WASI extension ecosystem remains far smaller than Open VSX or VS Code's marketplace."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L104
+    origin_ref: dossiers/lapce-floem/README.md#L106
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202598,7 +203278,7 @@ items:
     title: Proxy-versus-buffer latency risk
     summary: "Moving too much editor-local parsing across an async proxy boundary can reintroduce the coordinate lag documented in xi-editor unless the buffer, cursor, and viewport remain syn..."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L105
+    origin_ref: dossiers/lapce-floem/README.md#L107
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202618,7 +203298,7 @@ items:
     title: No agentic control plane
     summary: "Lacks multi-agent worktree orchestration, Cedar policy authorization, OS sandboxing for shell tools, blind holdout evaluation, or Git 3.0 ChangeId provenance."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L106
+    origin_ref: dossiers/lapce-floem/README.md#L108
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202638,7 +203318,7 @@ items:
     title: Building a product core on a maintenance-mode upstream editor (lapce/lapce).
     summary: Building a product core on a maintenance-mode upstream editor (lapce/lapce).
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L188
+    origin_ref: dossiers/lapce-floem/README.md#L190
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202658,7 +203338,7 @@ items:
     title: "Allowing proxy IPC latency or eventual-consistency caches to drift keystrokes, selectio..."
     summary: "Allowing proxy IPC latency or eventual-consistency caches to drift keystrokes, selections, or scrollbars on local files."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L189
+    origin_ref: dossiers/lapce-floem/README.md#L191
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -202678,7 +203358,7 @@ items:
     title: "Running un-metered or unsigned plugins without fuel bounds, sigstore attestation, or Ce..."
     summary: "Running un-metered or unsigned plugins without fuel bounds, sigstore attestation, or Cedar policy gates."
     origin: dossier
-    origin_ref: dossiers/lapce-floem/README.md#L190
+    origin_ref: dossiers/lapce-floem/README.md#L192
     sharbh_owner: srx-editor
     sharbh_spec: ""
     status: approved
@@ -216538,7 +217218,7 @@ items:
     title: Electron runtime tax
     summary: Shipping Chromium and Node duplicates browser engines and inflates idle memory relative to pure Rust.
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L102
+    origin_ref: dossiers/openai-codex-app/README.md#L107
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -216558,7 +217238,7 @@ items:
     title: Diff-only editing ergonomics
     summary: Optimized for supervising bulk diffs rather than sub-16 ms in-process manual editing inside the same surface.
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L103
+    origin_ref: dossiers/openai-codex-app/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -216578,7 +217258,7 @@ items:
     title: Single-vendor cloud dependency
     summary: "No pluggable open cluster burst target (kagent, Argo, Tekton, SSH) replaces Codex Cloud natively."
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L104
+    origin_ref: dossiers/openai-codex-app/README.md#L109
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -216598,7 +217278,7 @@ items:
     title: Missing sequential merge queue
     summary: Handoff merges threads per task rather than driving automated sequential Refinery integration with blind holdout oracles.
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L105
+    origin_ref: dossiers/openai-codex-app/README.md#L110
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -216618,7 +217298,7 @@ items:
     title: Never wrap a proprietary Electron shell or single-vendor subscription gate around open ...
     summary: Never wrap a proprietary Electron shell or single-vendor subscription gate around open Rust execution kernels.
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L125
+    origin_ref: dossiers/openai-codex-app/README.md#L195
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -216638,7 +217318,7 @@ items:
     title: Never rely on cloud-only voice or proprietary cloud offload when local-first alternativ...
     summary: Never rely on cloud-only voice or proprietary cloud offload when local-first alternatives work offline.
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L126
+    origin_ref: dossiers/openai-codex-app/README.md#L196
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -216658,7 +217338,7 @@ items:
     title: Never ship asymmetric OS sandboxing without explicit srx doctor capability badging and ...
     summary: Never ship asymmetric OS sandboxing without explicit srx doctor capability badging and fail-closed Cedar policy enforcement.
     origin: dossier
-    origin_ref: dossiers/openai-codex-app/README.md#L127
+    origin_ref: dossiers/openai-codex-app/README.md#L197
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -219338,7 +220018,7 @@ items:
     title: Heavy deployment footprint
     summary: "Python + optional LiteLLM/PostgreSQL/Redis/S3/Docker/K8s stack far exceeds a local-first desktop/CLI ADE's idle RSS and offline goals."
     origin: dossier
-    origin_ref: dossiers/openhands/README.md#L96
+    origin_ref: dossiers/openhands/README.md#L102
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -219358,7 +220038,7 @@ items:
     title: Non-permissive enterprise boundary
     summary: "RBAC, SSO/SAML, and connector governance require PolyForm Free Trial / commercial licensing incompatible with Sharbh's MIT core."
     origin: dossier
-    origin_ref: dossiers/openhands/README.md#L97
+    origin_ref: dossiers/openhands/README.md#L103
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -219378,7 +220058,7 @@ items:
     title: Not designed for local Git-worktree fleet multiplexing
     summary: Targets containerized remote tasks rather than low-overhead local CoW worktrees and native PTY multiplexing.
     origin: dossier
-    origin_ref: dossiers/openhands/README.md#L98
+    origin_ref: dossiers/openhands/README.md#L104
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -219398,7 +220078,7 @@ items:
     title: Python + Postgres/Redis/S3/LiteLLM runtime weight on a developer laptop (including Lite...
     summary: Python + Postgres/Redis/S3/LiteLLM runtime weight on a developer laptop (including LiteLLM supply-chain exposure).
     origin: dossier
-    origin_ref: dossiers/openhands/README.md#L113
+    origin_ref: dossiers/openhands/README.md#L184
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -219418,7 +220098,7 @@ items:
     title: PolyForm Free Trial restrictions gating governance/policy controls behind commercial li...
     summary: PolyForm Free Trial restrictions gating governance/policy controls behind commercial licensing.
     origin: dossier
-    origin_ref: dossiers/openhands/README.md#L114
+    origin_ref: dossiers/openhands/README.md#L185
     sharbh_owner: srx-cluster
     sharbh_spec: ""
     status: approved
@@ -230578,7 +231258,7 @@ items:
     title: Closed SaaS harness
     summary: "Cannot audit, fork, or self-host Replit Agent 3 inside MIT deployments."
     origin: dossier
-    origin_ref: dossiers/replit-agent/README.md#L102
+    origin_ref: dossiers/replit-agent/README.md#L107
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -230598,7 +231278,7 @@ items:
     title: Cloud compute dependency
     summary: Even Replit Desktop ties orchestration and hosted DBs back to proprietary Replit services.
     origin: dossier
-    origin_ref: dossiers/replit-agent/README.md#L103
+    origin_ref: dossiers/replit-agent/README.md#L108
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -230618,7 +231298,7 @@ items:
     title: High latency for local systems repos
     summary: "Poor fit for offline Rust, C++, embedded, or native mobile compiler loops."
     origin: dossier
-    origin_ref: dossiers/replit-agent/README.md#L104
+    origin_ref: dossiers/replit-agent/README.md#L109
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -230638,7 +231318,7 @@ items:
     title: Never couple holistic checkpoints or dev DB branching to proprietary hosted SaaS contai...
     summary: Never couple holistic checkpoints or dev DB branching to proprietary hosted SaaS containers.
     origin: dossier
-    origin_ref: dossiers/replit-agent/README.md#L123
+    origin_ref: dossiers/replit-agent/README.md#L193
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -230658,7 +231338,7 @@ items:
     title: "Never rewind audit logs, safety counters, or oracle probe budgets during workspace roll..."
     summary: "Never rewind audit logs, safety counters, or oracle probe budgets during workspace rollback."
     origin: dossier
-    origin_ref: dossiers/replit-agent/README.md#L124
+    origin_ref: dossiers/replit-agent/README.md#L194
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -230678,7 +231358,7 @@ items:
     title: Never silently erase non-reversible external side effects without explicit pre-restore ...
     summary: Never silently erase non-reversible external side effects without explicit pre-restore warnings.
     origin: dossier
-    origin_ref: dossiers/replit-agent/README.md#L125
+    origin_ref: dossiers/replit-agent/README.md#L195
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved

@@ -41,6 +41,11 @@
 * **Visual diff review and Handoff:** Presents structured diff trees, test output, and inline comments per thread, with explicit Handoff merging changes back into the primary checkout.
 * **Full-duplex voice steering:** Layers real-time audio interaction (`GPT-Live`) over active threads so developers supervise background worktrees without switching windows.
 * **Codex Cloud offload:** Transfers long-running jobs to OpenAI-hosted cloud sandboxes whenever local machines sleep or disconnect.
+* **Local WebSocket RPC (`codex app-server`):** Listens at `ws://127.0.0.1:4500` so the Electron GUI, VS Code extension, and Rust TUI share one `Apache-2.0` backend.
+* **Shared config inheritance:** Reads `~/.codex/config.toml` and trusted `.codex/config.toml` (`sandbox_mode`, `approval_policy`, `[sandbox_workspace_write]`).
+* **Selective worktree copying (`.worktreeinclude`):** Copies listed gitignored local files automatically into each newly spawned linked Git worktree.
+* **OS packaging asymmetry:** Ships first-class macOS builds, relies on PowerShell/WSL2 on Windows, and offers preview-tier `.deb`/`.rpm` Linux packages.
+* **Open-vs-closed split:** Pairs the auditable `Apache-2.0` `codex-rs` engine with a proprietary Electron desktop shell and ChatGPT cloud quotas.
 
 ```mermaid
 flowchart LR
@@ -103,6 +108,71 @@ flowchart LR
 * **Diff-only editing ergonomics:** Optimized for supervising bulk diffs rather than sub-16 ms in-process manual editing inside the same surface.
 * **Single-vendor cloud dependency:** No pluggable open cluster burst target (`kagent`, `Argo`, `Tekton`, SSH) replaces Codex Cloud natively.
 * **Missing sequential merge queue:** Handoff merges threads per task rather than driving automated sequential Refinery integration with blind holdout oracles.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Clean split separating proprietary Electron UI from open `Apache-2.0` Rust `codex-app-server`. | Closed Electron shell, telemetry, and Codex Cloud orchestration inflate RAM and block full audits. |
+| Linked Git worktrees + `.worktreeinclude` + visual diff trees + explicit `Handoff` merge flow. | Concurrent compilers, indexers, and Electron renderers saturate `16 GB` laptops without a lease broker. |
+| Full-duplex `GPT-Live` voice steering (`F8`) and Codex Cloud laptop-sleep offload. | Audio routes to OpenAI cloud servers rather than local on-device VAD/STT/TTS pipelines. |
+| Shared `~/.codex/config.toml` syncs CLI, TUI, VS Code extension, and desktop threads cleanly. | OS packaging lags on Linux (`.deb`/`.rpm` preview) and Windows (PowerShell/WSL2 edge cases). |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Build a pure-Rust worktree command center (`srx-ui` + `srxd`) with zero Electron or Chromium overhead. | Heavy parallel threads exhaust ChatGPT tier quotas and require cloud connectivity for sleep offload. |
+| Replace cloud-only `GPT-Live` voice with local `silero-vad` + `sherpa-onnx` + `kokoro-82m-tts`. | Diff-only desktop UX forces context switching for `<16 ms` in-process manual edits. |
+| Add `Resource Lease Broker`, Task DAG IR leases, sequential `Refinery`, and blind `srx-oracle` gates. | Single-vendor cloud offload lacks pluggable open cluster burst targets (`kagent`, `Argo`, `Tekton`, SSH). |
+| Attach `codex` CLI (`codex-acp`) optionally as an `Interop` worker without installing the closed app. | Asymmetric OS sandbox maturity weakens guarantees across Windows and preview Linux builds. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Recreate the clean Rust-backend + worktree-thread UX natively inside `MIT` `srxd` + `srx-ui` (`<50 MB` idle RSS, `<16 ms` editor).
+* **WO (Weaknesses + Opportunities):** Replace Electron, cloud voice, and quota-bound offload with local `srx-voice`, `Resource Lease Broker`, and open cluster burst targets.
+* **ST (Strengths + Threats):** Support optional BYO `codex-acp` interop behind `srx-sandbox` and `Cedar` while keeping native `srx-agent` primary.
+* **WT (Weaknesses + Threats):** Never wrap proprietary Electron shells around open Rust kernels or ship asymmetric sandboxes without `srx doctor` capability badging.
+
+## Competitive Positioning and TCO
+
+| Dimension | OpenAI Codex App | Direct Rivals (`claude-desktop-cowork` / `conductor`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Proprietary app + ChatGPT Plus/Pro/Business/Ent tiers; `codex-rs` `Apache-2.0`. | `claude-desktop`: Pro/Max/Ent. `conductor`: EOL early 2027. | `MIT` pure-Rust core; zero desktop license with local `srx-llm` or BYO. |
+| **Idle Footprint** | Electron + Chromium + indexers RSS `Unmeasured` in Sharbh CI. | `claude-desktop`: Electron + `4–8 GB` VM. | `<50 MB` idle `srxd` + `<16 ms` in-process editor (zero Electron). |
+| **Offline / Air-Gap** | Local `codex-rs` works with custom endpoints; sleep offload/voice need cloud. | Cloud-bound primary loops and voice. | 100% air-gapped editing, `srx-voice`, CoW worktrees, and `srx-llm`. |
+| **Extensibility** | `codex-app-server` WS RPC, `.worktreeinclude`, `MCP`, VS Code/TUI. | `VirtioFS` + `MCP` / `conductor.json`. | `srx-proto`, `MCP`, `ACP` v2, Task DAG IR, and `WASI 0.3`. |
+| **Governance / License** | App proprietary; underlying `openai/codex` `Apache-2.0`. | Both proprietary closed desktop products. | `MIT` core repo with zero single-vendor cloud gate. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Parallel Worktree Dev** | Run concurrent agent threads in linked worktrees, review diffs, and `Handoff` cleanly. | Electron + parallel compilers spike RAM on `16 GB` laptops; no sequential merge queue. | Low: `~/.codex/config.toml` and Git worktrees port directly. | `Resource Lease Broker` + CoW worktrees + `Refinery` + `srx-oracle`. |
+| **Hands-Free Operator** | Redirect background coding threads via real-time voice without leaving active panes. | `GPT-Live` (`F8`) routes private voice audio to OpenAI cloud servers. | Low: push-to-talk habits transfer cleanly to local voice UI. | On-device `srx-voice` (`silero-vad`, `sherpa-onnx`, `kokoro-82m-tts`). |
+| **Linux / Enterprise Admin** | Deploy uniform sandboxed orchestration across macOS, Linux, and Windows with open bursts. | Linux builds stay preview-tier; Codex Cloud cannot burst to self-hosted K8s. | Low: attach `codex-acp` optionally behind uniform `srx-sandbox`. | Full 3-OS parity + `srx doctor` badges + `kagent`/`Argo`/`Tekton` bursts. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Codex App | Current Mitigation | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue local client connects to `ws://127.0.0.1:4500` app-server listener. | Loopback binding inside `codex app-server`. | Permissioned `0600` `UDS` / Named Pipe (`srx-proto`) with zero localhost HTTP/WS. |
+| **Tampering** | Untrusted `.worktreeinclude` copies sensitive or altered files into worktrees. | Explicit file list rule inside repository root. | Fail-closed repo trust gate + quarantine `.env` secrets outside worktrees. |
+| **Repudiation** | Parallel `Handoff` merges apply edits with opaque proprietary UI telemetry. | Open `codex-rs` logs + closed Electron UI shell. | Hash-chained `srx-audit` WAL binding lease IDs, diffs, and oracle receipts. |
+| **Information Disclosure** | `GPT-Live` voice audio or Codex Cloud offload uploads private code/speech. | Cloud privacy terms; no local-first voice fallback. | Default `AirgapLocal` `srx-voice` + secret-redacting host egress proxy. |
+| **Denial of Service** | Unbounded parallel builds + Electron renderers exhaust `16 GB` laptop RAM. | Manual user thread management across windows. | `Resource Lease Broker` (`Interactive > Foreground > Batch`) + 5 breakers. |
+| **Elevation of Privilege** | Windows/Linux sandbox edge case grants broader host access than configured. | Native host sandbox via `sandbox_mode` / `[sandbox_workspace_write]`. | Explicit `srx doctor` capability badging + fail-closed `Cedar` policy wall. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Parallel compilers freeze `16 GB` laptop** | Medium | High | OS swap storm stalling UI and active agent turns. | Host memory pressure across Electron + build PIDs. | Gate concurrency with `Resource Lease Broker` CPU/RAM quotas. |
+| **Unprotected local WS port hijacked** | High | Low | Local browser/process drives `codex-app-server` tasks. | Open loopback TCP port scan (`4500`). | Replace localhost WS listener with permissioned `UDS` (`srx-proto`). |
+| **ChatGPT quota wall hits mid-parallel run** | Medium | High | Multiple worktree threads stall awaiting reset. | Rate-limit error across active threads. | Fall back to local `srx-llm` or alternate BYOK providers cleanly. |
+| **Private voice audio leaks to cloud STT** | Medium | Medium | Sensitive code/design discussion leaves local device. | Outbound audio telemetry check. | Run on-device `srx-voice` (`silero-vad` + `sherpa-onnx`) by default. |
+| **Handoff merge breaks `main` on concurrent PR** | High | Medium | Unverified cross-thread conflict lands on target branch. | Failed post-merge tests on primary checkout. | Queue every finished branch through `Refinery` + blind `srx-oracle`. |
+| **Linux/Windows sandbox parity gap** | High | Medium | Inconsistent isolation guarantees across mixed OS teams. | `srx doctor` platform sandbox capability audit. | Enforce fail-closed `Tier2OsSandbox` / `Tier1MicroVm` with clear badges. |
 
 ---
 

@@ -39,6 +39,15 @@
 * **Worktree-aware terminal agent:** Runs interactive or scripted tasks inside local Git repositories integrated with GitHub Copilot seats and PR workflows.
 * **Folder trust gate:** Stores explicitly approved directories inside `trustedFolders` in `~/.copilot/config.json` before loading project-level configs.
 * **Portable MCP wiring:** Reads user `~/.copilot/mcp-config.json` and portable workspace `.mcp.json` using `"mcpServers"` definitions.
+* **Custom config root (`COPILOT_HOME`):** Relocates `~/.copilot/config.json` and `~/.copilot/mcp-config.json` (`%USERPROFILE%\.copilot\` on Windows) cleanly for isolated profiles.
+* **GitHub Enterprise targeting (`--host`):** Connects CLI runs to custom GitHub Enterprise instances with `--global` and `--local` config scopes.
+* **Scriptable JSON output (`--json`):** Emits machine-readable responses and listings for CI pipelines, shell hooks, and external orchestrators.
+* **CLI MCP helper (`copilot mcp add`):** Registers `stdio` and HTTP tool servers without fragile manual JSON edits.
+* **Multi-surface separation:** Keeps Copilot CLI distinct from VS Code/JetBrains extensions, web Copilot Agent HQ, and GitHub Mobile cloud review.
+* **Proprietary cloud boundary:** Ties execution strictly to paid GitHub Copilot authentication and cloud endpoints with zero offline local-model mode.
+* **Config schema separation:** Splits folder trust rules (`~/.copilot/config.json` `trustedFolders`) from MCP registries (`~/.copilot/mcp-config.json` and `.mcp.json` `"mcpServers"`).
+* **Cross-platform user root:** Maps default user state to `~/.copilot/` on POSIX and `%USERPROFILE%\.copilot\` on Windows, relocatable via `COPILOT_HOME`.
+* **Enterprise endpoint scoping:** Combines `--host`, `--global`, and `--local` flags cleanly for custom GitHub Enterprise deployments and profile overrides.
 
 ```mermaid
 flowchart LR
@@ -95,6 +104,71 @@ flowchart LR
 
 * **Closed-source and GitHub subscription lock-in:** Requires paid Copilot authentication and GitHub-hosted cloud endpoints; zero reusable crates or offline local-model execution.
 * **External runtime dependency:** Runs as a closed binary/Node.js tool outside Sharbh's immutable `Cedar` policy and `srx-oracle` holdout boundaries.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Native Git-worktree terminal workflow integrated with paid GitHub Copilot seats and PR flows. | Proprietary closed-source Node.js/standalone binary blocks audits and reusable Rust crates. |
+| Explicit `trustedFolders` directory gate in `~/.copilot/config.json` before project config load. | Requires paid Copilot auth and GitHub cloud endpoints with zero offline local-model mode. |
+| Supports `--json` automation, `--host` Enterprise targeting, `COPILOT_HOME`, and `copilot mcp add`. | Lacks kernel-enforced `Landlock`/`Seatbelt`/microVM confinement and `Cedar` policy gates. |
+| Clean `.mcp.json` portability and `11,598` stars (`v1.0.129`, pushed `2026-12-18`). | Separate siloed products across CLI, IDE extensions, Web Agent HQ, and Mobile review. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Attach `copilot-cli` strictly as an optional BYO-subscription `Interop` worker behind `srx-sandbox`. | Seat-billing lock-in and cloud-only endpoints deter air-gapped and cost-sensitive teams. |
+| Mirror `trustedFolders` intent with cryptographically signed repo trust receipts inside `srx-kernel`. | Interactive terminal approvals alone invite prompt-fatigue mistakes on risky shell commands. |
+| Replace fragmented CLI/IDE/Web/Mobile silos with unified six-surface `srx` sharing one daemon. | Open-source pure-Rust CLIs (`codex-cli`, `opencode`, `goose`, `srx-agent`) move faster openly. |
+| Add CoW worktrees, Task DAG IR, local `srx-llm` routing, and sequential `Refinery` merge queues. | Closed packaging limits independent CVE disclosure verification (`NOASSERTION` SPDX). |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Expose `github/copilot-cli` optionally via `Interop` behind `srx-sandbox` and `AgentPolicyGate` for teams already paying Copilot seats.
+* **WO (Weaknesses + Opportunities):** Keep `srx-agent` primary in pure Rust with offline `srx-llm` routing, CoW worktrees, `Cedar`, and `srx-oracle` blind holdouts.
+* **ST (Strengths + Threats):** Adopt explicit folder-trust UX (`trustedFolders` -> signed trust receipts) and `--json` scripting contracts inside `srx`.
+* **WT (Weaknesses + Threats):** Never make a closed cloud-gated vendor CLI the primary local terminal coding runtime.
+
+## Competitive Positioning and TCO
+
+| Dimension | GitHub Copilot CLI (`v1.0.129`) | Direct Rivals (`codex-cli` / `gemini-cli`) | Sharbh (`srx-agent` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Proprietary binary requiring paid GitHub Copilot seat subscriptions. | `codex-cli`/`gemini-cli`: `Apache-2.0` + vendor API billing. | `MIT` pure-Rust core; \$0 license with local `srx-llm` or BYO keys. |
+| **Idle Footprint** | Proprietary Node.js/binary RSS `Unmeasured` inside Sharbh CI. | `codex-cli`: Rust core. `gemini-cli`: Node 22 runtime. | `<40 MB` `srx-agent` / `<50 MB` idle `srxd` pure-Rust stack. |
+| **Offline / Air-Gap** | None; requires GitHub cloud or Enterprise endpoint connectivity. | Cloud-bound primary loops. | 100% air-gapped local inference, CoW worktrees, and diffs. |
+| **Extensibility** | `~/.copilot/mcp-config.json`, `.mcp.json`, `copilot mcp add`, `--json`, `--host`. | `MCP`, `ACP`, hooks, and instruction Markdown files. | `MCP`, `ACP` v2, `.agents/`, `SKILL.md`, and `WASI 0.3`. |
+| **Governance / License** | Proprietary (`github/copilot-cli`, `11,598` stars, SPDX `NOASSERTION`). | Both `Apache-2.0` open-source CLIs. | `MIT` core repo with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Copilot Seat Holder** | Run quick terminal edits inside local Git worktrees using existing GitHub billing. | Zero offline local-model mode and fragmented silos across CLI/IDE/Web. | Low: `.mcp.json` configs and Git worktrees port directly. | Optional `Interop` wrapper inside `srx-sandbox` alongside native `srx`. |
+| **GitHub Enterprise Admin** | Target internal `--host` endpoints with explicit `trustedFolders` and `--json` CI hooks. | Closed binary prevents security auditing and lacks OS sandbox enforcement. | Low: JSON scripting flags map cleanly to `srx --json` contracts. | Auditable `MIT` Rust + signed trust receipts + `Tier2OsSandbox`. |
+| **Air-Gapped Developer** | Perform terminal coding tasks without cloud seats or outbound network access. | Copilot CLI stops completely without GitHub cloud connectivity. | Low: no proprietary repo state beyond `.mcp.json`. | 100% offline `srx-agent` + `srx-llm` + sequential `Refinery`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Copilot CLI | Current Mitigation (`v1.0.129`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious repo spoofs `--host` or registers rogue server via `.mcp.json`. | Explicit `trustedFolders` list inside `~/.copilot/config.json`. | Signed repo trust receipts + pinned `srx-mcp` server paths. |
+| **Tampering** | Prompt injection alters shell command passed through terminal approval. | Interactive terminal diff/approval prompts only. | `Cedar` deny-wins policies + `TrustRank::ToolOutput` taint checks. |
+| **Repudiation** | Scripted `--json` runs execute edits across worktrees with opaque cloud logs. | Local Git history and closed service telemetry. | Hash-chained `srx-audit` WAL binding lease IDs, diffs, and receipts. |
+| **Information Disclosure** | Ambient host env vars or secrets leak into child MCP/shell processes. | No built-in credential-injecting egress proxy documented. | Strip host secrets; inject scoped tokens strictly at host proxy. |
+| **Denial of Service** | Cloud rate limits or runaway scripted loops stall CI automation. | Manual interrupt and subscription quota caps. | Five hard `srx-flow` circuit breakers + local `srx-llm` fallback. |
+| **Elevation of Privilege** | Approved child command executes unsandboxed with full host user UID. | Dialog approval only; zero `Landlock`/`Seatbelt`/microVM wall. | Mandatory `Tier2OsSandbox` or `Tier1MicroVm` around child runs. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Prompt fatigue approves unsafe shell command** | Critical | High | Host files or secrets mutated under user UID. | Unexpected file write outside repo or egress alert. | Confine execution inside disposable CoW worktrees + `srx-sandbox`. |
+| **GitHub cloud outage halts local CLI work** | Medium | Medium | Complete loss of terminal agent assistance. | Cloud API timeout / HTTP `5xx` error. | Switch seamlessly to offline local `srx-llm` (`mistral.rs`/`llama-server`). |
+| **Untrusted `.mcp.json` runs hostile `stdio` tool** | Critical | Medium | Arbitrary host execution in cloned workspace. | `trustedFolders` / signed trust receipt denial. | Fail closed until approved; spawn inside `srx-sandbox`. |
+| **Closed binary blocks independent CVE audit** | High | Medium | Undisclosed bugs remain invisible to security teams. | Missing open source code / `NOASSERTION` SPDX. | Keep primary runtime on auditable `MIT` pure-Rust `srx-agent`. |
+| **Unbounded `--json` CI script stalls pipeline** | Medium | Medium | Hung CI job consuming runner minutes. | Pipeline timeout or missing exit status. | Enforce hard `srx-flow` wall-clock and retry circuit breakers. |
+| **Node.js wrapper bloats concurrent fleet RAM** | Low | Medium | Higher idle RSS when running many worktree panes. | OS memory pressure across concurrent CLI PIDs. | Run lightweight pure-Rust `srx-agent` workers (`<40 MB` target). |
 
 ---
 

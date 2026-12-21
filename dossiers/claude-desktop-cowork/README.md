@@ -40,6 +40,11 @@
 * **Folder-scoped `VirtioFS` mounts:** Exposes only user-approved host directories to autonomous sessions instead of full home-directory access.
 * **Artifact and scheduled task workspace:** Pairs conversational chat with structured side-pane artifacts and recurring local/cloud task schedules.
 * **Cloud Cowork pivot (December 2026):** Replaced peer-paired local desktop relaying (Dispatch) with cloud-hosted sessions synchronized across desktop, web, and mobile clients.
+* **Dispatch shutdown schedule:** Phased retirement ran December 7–11, 2026 across all accounts, leaving zero auto-migration for Dispatch memory, chats, or local schedules.
+* **Manual 30-day export path:** Provided **Copy to project** (Pro/Max/Ultra) or **Download files** (`.zip`, excluded for HIPAA accounts) under **Settings > Desktop app**.
+* **Platform hypervisor backends:** Uses macOS `@ant/claude-swift` (`Virtualization.framework` + `VirtioFS`), Windows Hyper-V / Virtual Machine Platform, and Linux `cowork-vm-service`.
+* **Pipe-based host-VM bridge:** Connects Electron host to the Linux guest VM (`~2 GB` rootfs, `4–8 GB` RAM) over `stdin`/`stdout` pipes with egress domain allowlists.
+* **Single-vendor ecosystem coupling:** Binds autonomous desktop sessions, scheduled tasks, and mobile steering strictly to Claude models and Anthropic subscriptions.
 
 ```mermaid
 flowchart LR
@@ -104,6 +109,71 @@ flowchart LR
 * **No open orchestration IR:** Lacks reusable multi-agent Task DAG specifications, `ChangeId` provenance logs, or sequential Refinery merge queues.
 * **Zero offline local inference:** Cannot swap seamlessly to local quantized weights or alternate BYOK providers when disconnected.
 * **Opaque desktop runtime:** Proprietary Swift addons, Electron packaging, and cloud session routers block independent security verification.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Strong defense-in-depth pattern: lightweight Linux VM + guest `bubblewrap` + `seccomp` + egress allowlists. | Always-on `4–8 GB` RAM Linux VM plus Electron Chromium heavily pressures `16 GB` laptops. |
+| Folder-scoped `VirtioFS` mounts restrict guest access strictly to user-approved directories. | Retired local Dispatch relay (`Dec 7–11, 2026`) without auto-migrating memory, chats, or schedules. |
+| Cohesive chat, structured side-pane artifacts, and recurring scheduled task UX across surfaces. | Zero offline local-inference support; locked to Claude models and Anthropic cloud accounts. |
+| Mobile/web monitoring covers cloud-backed Cowork sessions and Projects seamlessly. | Proprietary Swift addons, Electron shell, and cloud routers block independent security audits. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Replace forced cloud Cowork relays with zero-SaaS `iroh` QUIC P2P + `MLS` RFC 9420 mobile pairing. | Sudden vendor retirements (like Dispatch) strand users relying on closed local/cloud bridges. |
+| Default to fast Tier 2 OS sandboxes (`Landlock`/`Seatbelt`) and escalate to Tier 1 microVMs on demand. | Coarse always-on VMs waste gigabytes of RAM even on trivial read-only editing tasks. |
+| Keep artifact panes and cron DAG triggers inside `<50 MB` idle `srxd` + native `gpui` `srx-ui`. | Linux `cowork-vm-service` parity lags macOS `Virtualization.framework` GA maturity. |
+| Enforce deterministic `TrustRank x ActionRisk` rules instead of opaque runtime injection monitors. | Cloud-only mobile steering routes private session context through vendor infrastructure. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Replicate folder-scoped mounts, egress allowlists, and artifact panes inside `MIT` pure-Rust `srx-sandbox` + `srx-ui` (`<50 MB` idle `srxd`).
+* **WO (Weaknesses + Opportunities):** Replace the always-on `4–8 GB` VM and retired Dispatch relay with tiered `SandboxProvider` and self-hosted `iroh` + `MLS` mobile pairing.
+* **ST (Strengths + Threats):** Keep model-neutral local inference (`srx-llm`) plus optional `claude-agent-acp` interop so vendor retirements never halt workflows.
+* **WT (Weaknesses + Threats):** Never force cloud-hosted sessions or ship coarse gigabyte-scale VM overhead for baseline local developer tasks.
+
+## Competitive Positioning and TCO
+
+| Dimension | Claude Desktop / Cowork | Direct Rivals (`openai-codex-app` / `devin`) | Sharbh (`srx` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Proprietary; bundled with Claude Pro / Max / Ultra / Enterprise plans. | `codex-app`: ChatGPT tiers. `devin`: `$0`–`$200`/mo + ACU. | `MIT` pure-Rust core; zero desktop fee with local `srx-llm` or BYOK. |
+| **Idle Footprint** | Electron + `~2 GB` rootfs / `4–8 GB` RAM VM (exact peak `Undisclosed`). | `codex-app`: Electron (`Unmeasured`). `devin`: cloud microVMs. | `<50 MB` idle `srxd` + lazy Tier 2 OS / Tier 1 microVM on demand. |
+| **Offline / Air-Gap** | Zero offline local inference; post-Dispatch steering requires cloud. | Both rely primarily on vendor cloud APIs. | 100% air-gapped local + zero-SaaS `iroh` P2P mobile steering. |
+| **Extensibility** | Embedded Claude Code CLI, `MCP` connectors, scheduled tasks, artifacts. | `codex-app`: `codex-app-server` WS. `devin`: `ACP` + `DeepWiki`. | `MCP`, `ACP` v2, Task DAG IR crons, `WASI 0.3`, and `Cedar`. |
+| **Governance / License** | Proprietary closed-source desktop app (HIPAA zip export excluded). | Both proprietary closed platforms. | `MIT` core repo with user-owned local exports and zero lock-in. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Displaced Dispatch User** | Steer local desktop agent tasks from mobile without vendor-cloud mandates. | Dispatch retired `Dec 2026` with only a 30-day manual export window. | Low: local `.zip` exports and `MCP` configs transfer cleanly. | Zero-SaaS `iroh` QUIC + `MLS` mobile pairing inside `srx-mobile`. |
+| **Laptop Power User** | Run sandboxed agent sessions alongside local compilers, Docker, and local LLMs. | Always-on `4–8 GB` Linux VM + Electron starves `16 GB` laptops. | Low: standard folder-mount lists map straight to `srx-sandbox`. | Tier 2 OS default (`Landlock`/`Seatbelt`), Tier 1 microVM on demand. |
+| **Security / HIPAA Compliance** | Audit isolation boundaries, injection rules, and data export controls completely. | Opaque Swift addons, closed injection recall (`Undisclosed`), HIPAA zip limit. | Medium: enterprise plan contracts and org connectors. | Auditable `MIT` Rust + `TrustRank x ActionRisk` + signed receipts. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Claude Desktop | Current Mitigation (Post-Dispatch) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue `MCP` connector or spoofed host-VM pipe injects commands. | `stdin`/`stdout` pipe IPC inside Electron -> Linux VM. | Framed `srx-proto` over permissioned `UDS`/`vsock` + pinned `srx-mcp`. |
+| **Tampering** | Indirect prompt injection alters files inside mounted `VirtioFS` folder. | Guest `bubblewrap`, `seccomp`, and runtime injection monitor. | Deterministic `TrustRank x ActionRisk` non-amplification in `Cedar`. |
+| **Repudiation** | Retired Dispatch tasks lose local history or scheduled execution proof. | 30-day manual export (`Copy to project` / `.zip`). | Permanent local hash-chained `srx-audit.db` WAL under user control. |
+| **Information Disclosure** | Post-Dispatch cloud Cowork syncs private session context to vendor servers. | Egress domain allowlists inside guest VM; cloud session sync. | Default `AirgapLocal` + `iroh`/`MLS` blind mailboxes (zero vendor read). |
+| **Denial of Service** | Always-on `4–8 GB` guest VM + Electron exhausts laptop RAM quickly. | Fixed VM resource sizing (`~2 GB` rootfs, `4–8 GB` RAM). | `Resource Lease Broker` allocates Tier 1 microVMs lazily within budget. |
+| **Elevation of Privilege** | Compromised `MCP` connector escapes guest VM or abuses broad home mount. | Folder-scoped `VirtioFS` mounts + `bubblewrap` + `seccomp`. | Strict per-lease mounts + zero ambient secrets + signed declassification. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Vendor retires local relay feature (realized)** | High | High | Mobile workflows, local schedules, and chats break abruptly. | Shutdown notice (`Dec 7–11, 2026`) and 30-day export clock. | Use open `MIT` `iroh` + `MLS` pairing immune to SaaS retirement. |
+| **Always-on `4–8 GB` VM starves `16 GB` laptop** | Medium | High | Swapping stalls compilers, Docker, and desktop UI. | High memory pressure from VM + Electron PIDs. | Default to lightweight Tier 2 OS sandbox; boot microVMs lazily. |
+| **Prompt injection slips past opaque monitor** | High | Medium | Unintended file mutation or egress inside mounted folder. | `Undisclosed` recall; discovered via diff or egress log. | Enforce deterministic `Cedar` `TrustRank x ActionRisk` invariant. |
+| **Linux VM backend lags macOS GA parity** | Medium | Medium | Inconsistent isolation across Linux vs. macOS teammates. | `cowork-vm-service` startup or mount error. | Ship unified 3-OS `SandboxProvider` with `srx doctor` badges. |
+| **Missed 30-day window loses Dispatch history** | Medium | Medium | Unexported chats and local schedules permanently deleted. | Account expiration alert post-retirement. | Keep all session/audit data locally in open SQLite + Markdown. |
+| **Cloud outage halts post-Dispatch Cowork** | Medium | Medium | Mobile/web clients cannot reach active sessions. | Cloud sync error in desktop/mobile UI. | Route directly over LAN/`iroh` P2P with zero cloud dependency. |
 
 ---
 
