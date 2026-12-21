@@ -14,7 +14,7 @@ use candle_core::quantized::tokenizer::TokenizerFromGguf;
 use candle_core::{DType, Device, Tensor};
 use candle_transformers::models::{quantized_llama, quantized_qwen2, quantized_qwen3};
 use llguidance::api::TopLevelGrammar;
-use llguidance::toktrie::{ApproximateTokEnv, TokEnv, TokRxInfo, TokTrie};
+use llguidance::toktrie::{ApproximateTokEnv, SimpleVob, TokEnv, TokRxInfo, TokTrie};
 use llguidance::{Constraint, ParserFactory, token_bytes_from_tokenizer_json};
 use std::fs::File;
 use std::io::{Seek, SeekFrom};
@@ -27,6 +27,7 @@ const MAX_RAW_PROMPT_BYTES: usize = 512 * 1024;
 const EDIT_PREDICT_MAX_PROMPT_TOKENS: usize = 2_048;
 const DEFAULT_MAX_PROMPT_TOKENS: usize = 8_192;
 const MAX_DECODE_TOKENS: u32 = 4_096;
+const MAX_GRAMMAR_CACHE: usize = 32;
 const INSTRUCT_EOT_TOKENS: &[&str] = &[
     "<|eot_id|>",
     "<|im_end|>",
@@ -107,6 +108,7 @@ pub struct LoadedGgufModel {
     model: QuantizedModel,
     tokenizer: Tokenizer,
     parser_factory: ParserFactory,
+    grammar_cache: Vec<(GrammarConstraint, Constraint)>,
     eos_token: u32,
     stop_tokens: Vec<u32>,
     bos_token: Option<u32>,
@@ -266,6 +268,7 @@ impl LoadedGgufModel {
             model,
             tokenizer,
             parser_factory,
+            grammar_cache: Vec::new(),
             eos_token,
             stop_tokens,
             bos_token,
@@ -283,18 +286,7 @@ impl LoadedGgufModel {
         cancel: &CancelToken,
         mut on_chunk: impl FnMut(StreamChunk),
     ) -> Result<(), LlmError> {
-        let mut constraint = match compile_top_level_grammar(&req.grammar)? {
-            Some(tlg) => {
-                let parser = self
-                    .parser_factory
-                    .create_parser(tlg)
-                    .map_err(|_| LlmError::GrammarRejected)?;
-                let mut c = Constraint::new(parser);
-                c.start_without_prompt();
-                Some(c)
-            }
-            None => None,
-        };
+        let mut constraint = self.get_or_build_constraint(&req.grammar)?;
 
         self.model.clear_kv_cache();
 
@@ -334,8 +326,8 @@ impl LoadedGgufModel {
         let mut output_tokens = 0u32;
         let mut seq = 0u64;
 
-        let mut logits = self.forward_last_logits(&prompt_ids, 0)?;
-        let mut pos = prompt_ids.len();
+        let mut pending_tokens: Vec<u32> = prompt_ids;
+        let mut pos: usize = 0;
         let max_steps = req.max_tokens.clamp(1, MAX_DECODE_TOKENS) as usize;
         let mut emitted_done = false;
         let mut decoder = IncrementalDecoder::new();
@@ -344,33 +336,60 @@ impl LoadedGgufModel {
             if cancel.is_cancelled() {
                 return Err(LlmError::StreamCancelled);
             }
-            let logit_vec = logits
-                .to_dtype(DType::F32)
-                .and_then(|t| t.to_vec1::<f32>())
-                .map_err(|e| LlmError::TransportFailed {
-                    detail: format!("extract logits: {e}"),
-                })?;
 
             if let Some(ref mut c) = constraint {
                 let step_res = c.compute_mask().map_err(|_| LlmError::GrammarRejected)?;
                 if step_res.is_stop() {
                     break;
                 }
-                let next_tok = match step_res.sample_mask {
-                    Some(ref mask) => pick_argmax_masked(&logit_vec, |id| mask.is_allowed(id)),
-                    None => pick_argmax_masked(&logit_vec, |_| true),
-                };
-                let Some(next_tok) = next_tok else {
-                    break;
+                let sampled: Option<u32> = if step_res.unconditional_splice().is_some() {
+                    // Grammar unconditionally forces token(s); skip GPU forward and logit readback.
+                    None
+                } else if let Some(ref mask) = step_res.sample_mask {
+                    if mask.num_set() == 1 {
+                        // Single allowed token; skip GPU forward and logit readback.
+                        let Some(only) = mask.first_bit_set().and_then(|v| u32::try_from(v).ok())
+                        else {
+                            break;
+                        };
+                        Some(only)
+                    } else {
+                        let logits = self.forward_last_logits(&pending_tokens, pos)?;
+                        pos = pos.saturating_add(pending_tokens.len());
+                        pending_tokens.clear();
+                        let logit_vec = logits
+                            .to_dtype(DType::F32)
+                            .and_then(|t| t.to_vec1::<f32>())
+                            .map_err(|e| LlmError::TransportFailed {
+                                detail: format!("extract logits: {e}"),
+                            })?;
+                        let Some(tok) = pick_argmax_vob(&logit_vec, mask) else {
+                            break;
+                        };
+                        Some(tok)
+                    }
+                } else {
+                    let logits = self.forward_last_logits(&pending_tokens, pos)?;
+                    pos = pos.saturating_add(pending_tokens.len());
+                    pending_tokens.clear();
+                    Some(pick_argmax_tensor(&logits)?)
                 };
                 let commit = c
-                    .commit_token(Some(next_tok))
+                    .commit_token(sampled)
                     .map_err(|_| LlmError::GrammarRejected)?;
-                let emitted: Vec<u32> = if commit.ff_tokens.is_empty() {
-                    vec![next_tok]
-                } else {
+                let emitted: Vec<u32> = if !commit.ff_tokens.is_empty() {
                     commit.ff_tokens
+                } else if let Some(tok) = sampled {
+                    vec![tok]
+                } else {
+                    Vec::new()
                 };
+                if emitted.is_empty() {
+                    if commit.stop {
+                        break;
+                    }
+                    continue;
+                }
                 let hit_stop = emitted.iter().any(|&t| self.is_stop_token(t));
                 let visible: Vec<u32> = emitted
                     .iter()
@@ -407,12 +426,12 @@ impl LoadedGgufModel {
                     done: false,
                     usage: None,
                 });
-                logits = self.forward_last_logits(&emitted, pos)?;
-                pos = pos.saturating_add(emitted.len());
+                pending_tokens.extend_from_slice(&emitted);
             } else {
-                let Some(next_tok) = pick_argmax_masked(&logit_vec, |_| true) else {
-                    break;
-                };
+                let logits = self.forward_last_logits(&pending_tokens, pos)?;
+                pos = pos.saturating_add(pending_tokens.len());
+                pending_tokens.clear();
+                let next_tok = pick_argmax_tensor(&logits)?;
                 if self.is_stop_token(next_tok) {
                     break;
                 }
@@ -442,8 +461,7 @@ impl LoadedGgufModel {
                     done: false,
                     usage: None,
                 });
-                logits = self.forward_last_logits(&[next_tok], pos)?;
-                pos = pos.saturating_add(1);
+                pending_tokens.push(next_tok);
             }
         }
 
@@ -513,6 +531,35 @@ impl LoadedGgufModel {
     /// Clears the model KV cache to reclaim idle attention memory.
     pub fn clear_kv_cache(&mut self) {
         self.model.clear_kv_cache();
+    }
+
+    fn get_or_build_constraint(
+        &mut self,
+        grammar: &GrammarConstraint,
+    ) -> Result<Option<Constraint>, LlmError> {
+        if matches!(grammar, GrammarConstraint::None) {
+            return Ok(None);
+        }
+        if let Some(pos) = self.grammar_cache.iter().position(|(k, _)| k == grammar) {
+            let entry = self.grammar_cache.remove(pos);
+            let cloned = entry.1.deep_clone();
+            self.grammar_cache.push(entry);
+            return Ok(Some(cloned));
+        }
+        let Some(tlg) = compile_top_level_grammar(grammar)? else {
+            return Ok(None);
+        };
+        let parser = self
+            .parser_factory
+            .create_parser(tlg)
+            .map_err(|_| LlmError::GrammarRejected)?;
+        let mut c = Constraint::new(parser);
+        c.start_without_prompt();
+        if self.grammar_cache.len() >= MAX_GRAMMAR_CACHE {
+            self.grammar_cache.remove(0);
+        }
+        self.grammar_cache.push((grammar.clone(), c.deep_clone()));
+        Ok(Some(c))
     }
 
     fn is_stop_token(&self, id: u32) -> bool {
@@ -695,15 +742,28 @@ fn load_weights_on_device(
 }
 
 fn prewarm_model(model: &mut QuantizedModel, device: &Device, token: u32) -> Result<(), LlmError> {
-    let input = Tensor::new(&[token], device)
+    // Pass 1: 2-token prefill compiles causal mask, masked_fill, and prefill kernels.
+    let prefill = Tensor::new(&[token, token], device)
         .and_then(|t| t.unsqueeze(0))
         .map_err(|e| LlmError::TransportFailed {
-            detail: format!("build prewarm tensor: {e}"),
+            detail: format!("build prewarm prefill tensor: {e}"),
+        })?;
+    let _ = model
+        .forward(&prefill, 0)
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("prewarm prefill forward failed: {e}"),
+        })?;
+
+    // Pass 2: 1-token decode at index_pos=2 compiles KV-cache concat and decode kernels.
+    let decode = Tensor::new(&[token], device)
+        .and_then(|t| t.unsqueeze(0))
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("build prewarm decode tensor: {e}"),
         })?;
     let out = model
-        .forward(&input, 0)
+        .forward(&decode, 2)
         .map_err(|e| LlmError::TransportFailed {
-            detail: format!("prewarm forward failed: {e}"),
+            detail: format!("prewarm decode forward failed: {e}"),
         })?;
     let flat = match out.dims() {
         [_b, _seq, _vocab] => {
@@ -764,6 +824,42 @@ fn gguf_meta_to_u32(v: &gguf_file::Value) -> Option<u32> {
     }
 }
 
+fn pick_argmax_vob(logits: &[f32], mask: &SimpleVob) -> Option<u32> {
+    let mut best_id: Option<u32> = None;
+    let mut best_val = f32::NEG_INFINITY;
+    mask.iter_set_entries(|idx| {
+        let Some(&val) = logits.get(idx) else {
+            return;
+        };
+        if val.is_nan() {
+            return;
+        }
+        let Ok(id) = u32::try_from(idx) else {
+            return;
+        };
+        if best_id.is_none() || val > best_val {
+            best_val = val;
+            best_id = Some(id);
+        }
+    });
+    best_id
+}
+
+fn pick_argmax_tensor(logits: &Tensor) -> Result<u32, LlmError> {
+    if let Ok(id) = logits.argmax(0).and_then(|t| t.to_scalar::<u32>()) {
+        return Ok(id);
+    }
+    let logit_vec = logits
+        .to_dtype(DType::F32)
+        .and_then(|t| t.to_vec1::<f32>())
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("extract logits: {e}"),
+        })?;
+    pick_argmax_masked(&logit_vec, |_| true).ok_or_else(|| LlmError::TransportFailed {
+        detail: "no valid argmax token".to_owned(),
+    })
+}
+
 fn pick_argmax_masked(logits: &[f32], allow: impl Fn(u32) -> bool) -> Option<u32> {
     let mut best_id: Option<u32> = None;
     let mut best_val = f32::NEG_INFINITY;
@@ -786,9 +882,11 @@ fn pick_argmax_masked(logits: &[f32], allow: impl Fn(u32) -> bool) -> Option<u32
 mod tests {
     use super::{
         ChatTemplateStyle, IncrementalDecoder, LoadedGgufModel, collect_stop_tokens,
-        detect_chat_template, format_instruct_prompt,
+        detect_chat_template, format_instruct_prompt, pick_argmax_tensor, pick_argmax_vob,
     };
     use crate::{GrammarConstraint, ModelIntent};
+    use candle_core::{Device, Tensor};
+    use llguidance::toktrie::SimpleVob;
     use std::path::Path;
     use std::time::{SystemTime, UNIX_EPOCH};
     use tokenizers::Tokenizer;
@@ -964,5 +1062,26 @@ mod tests {
             ),
             wrapped_l3
         );
+    }
+
+    #[test]
+    fn pick_argmax_vob_selects_best_allowed_and_ignores_nan() {
+        let logits = vec![10.0, f32::NAN, 2.5, 9.0, 4.0];
+        let mut mask = SimpleVob::alloc(logits.len());
+        mask.allow_token(1);
+        mask.allow_token(2);
+        mask.allow_token(4);
+        assert_eq!(pick_argmax_vob(&logits, &mask), Some(4));
+
+        let empty = SimpleVob::alloc(logits.len());
+        assert_eq!(pick_argmax_vob(&logits, &empty), None);
+    }
+
+    #[test]
+    fn pick_argmax_tensor_matches_cpu_argmax() {
+        let t = Tensor::from_vec(vec![-1.0f32, 0.5, 3.25, 2.0], 4, &Device::Cpu)
+            .unwrap_or_else(|e| panic!("tensor: {e}"));
+        let id = pick_argmax_tensor(&t).unwrap_or_else(|e| panic!("argmax: {e}"));
+        assert_eq!(id, 2);
     }
 }
