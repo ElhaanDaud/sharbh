@@ -3,8 +3,13 @@
 
 //! `srx-relay` CLI binary for `serve`, lazy `bridge`, and `--config`.
 
-use srx_relay::{BlindTlsRelayServer, GatewayConfig, RelayConfig, serve_gateway};
+use srx_proto::EgressTier;
+use srx_relay::{
+    BlindTlsRelayServer, BridgeConfig, GatewayConfig, RelayConfig, UpstreamProxy, parse_host_port,
+    serve_bridge, serve_gateway,
+};
 use std::env;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -16,7 +21,9 @@ fn print_help() {
     println!();
     println!("USAGE:");
     println!("  srx-relay serve [--config <path>] [--dry-run]");
-    println!("  srx-relay bridge [--egress airgap|lan|relay] [--dry-run]");
+    println!(
+        "  srx-relay bridge [--egress airgap|lan|relay] [--listen 127.0.0.1:7841] [--allow-lan] [--state-dir <path>] [--relay-upstream <host:port>] [--http-proxy <addr> | --socks5-proxy <addr>] [--dry-run]"
+    );
     println!(
         "  srx-relay gateway --state-dir <path> [--listen 127.0.0.1:7840] [--token <tok>] [--allowed-origin <origin>] [--allow-lan] [--dry-run]"
     );
@@ -138,12 +145,71 @@ async fn main() -> ExitCode {
 
     if mode == "bridge" {
         let mut egress = "airgap".to_owned();
+        let mut listen_addr = "127.0.0.1:7841".to_owned();
+        let mut allow_lan = false;
+        let mut state_dir: Option<PathBuf> = None;
+        let mut relay_upstream: Option<(String, u16)> = None;
+        let mut upstream_proxy = UpstreamProxy::Direct;
         let mut dry_run = false;
         let mut i = 0usize;
         while i < rest.len() {
             match rest[i].as_str() {
                 "--egress" => match next_flag_value(rest, &mut i, "--egress") {
                     Ok(v) => egress = v,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--listen" => match next_flag_value(rest, &mut i, "--listen") {
+                    Ok(v) => listen_addr = v,
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--allow-lan" => allow_lan = true,
+                "--state-dir" => match next_flag_value(rest, &mut i, "--state-dir") {
+                    Ok(v) => state_dir = Some(PathBuf::from(v)),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--relay-upstream" => match next_flag_value(rest, &mut i, "--relay-upstream") {
+                    Ok(v) => match parse_host_port(&v) {
+                        Ok(hp) => relay_upstream = Some(hp),
+                        Err(e) => {
+                            eprintln!("error: {e}");
+                            return ExitCode::FAILURE;
+                        }
+                    },
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--http-proxy" => match next_flag_value(rest, &mut i, "--http-proxy") {
+                    Ok(v) => match v.parse::<SocketAddr>() {
+                        Ok(addr) => upstream_proxy = UpstreamProxy::HttpConnect(addr),
+                        Err(_) => {
+                            eprintln!("error: invalid --http-proxy socket address '{v}'");
+                            return ExitCode::FAILURE;
+                        }
+                    },
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                "--socks5-proxy" => match next_flag_value(rest, &mut i, "--socks5-proxy") {
+                    Ok(v) => match v.parse::<SocketAddr>() {
+                        Ok(addr) => upstream_proxy = UpstreamProxy::Socks5(addr),
+                        Err(_) => {
+                            eprintln!("error: invalid --socks5-proxy socket address '{v}'");
+                            return ExitCode::FAILURE;
+                        }
+                    },
                     Err(e) => {
                         eprintln!("error: {e}");
                         return ExitCode::FAILURE;
@@ -157,16 +223,55 @@ async fn main() -> ExitCode {
             }
             i += 1;
         }
-        if !matches!(egress.as_str(), "airgap" | "lan" | "relay") {
-            eprintln!("error: invalid --egress value '{egress}' (expected airgap, lan, or relay)");
+        let egress_tier = match egress.as_str() {
+            "airgap" => EgressTier::AirgapLocal,
+            "lan" => EgressTier::LanVpnMesh,
+            "relay" => EgressTier::InternetRelay,
+            other => {
+                eprintln!(
+                    "error: invalid --egress value '{other}' (expected airgap, lan, or relay)"
+                );
+                return ExitCode::FAILURE;
+            }
+        };
+        let cfg = BridgeConfig {
+            egress: egress_tier,
+            listen_addr: listen_addr.clone(),
+            allow_lan,
+            state_dir,
+            relay_upstream,
+            upstream_proxy,
+            host_node_id: None,
+        };
+        if let Err(e) = cfg.validate() {
+            eprintln!("error: {e}");
             return ExitCode::FAILURE;
         }
-        if egress == "airgap" && !dry_run {
+        if dry_run {
+            // Exact prefix checked by `srxd` relay probe.
+            println!("srx-relay bridge ready (egress={egress}, dry_run=true)");
+            return ExitCode::SUCCESS;
+        }
+        if egress_tier == EgressTier::AirgapLocal {
             eprintln!("error: bridge sockets stay closed in airgap mode");
             return ExitCode::FAILURE;
         }
-        println!("srx-relay bridge ready (egress={egress}, dry_run={dry_run})");
-        return ExitCode::SUCCESS;
+        let listener = match TcpListener::bind(&listen_addr).await {
+            Ok(l) => l,
+            Err(e) => {
+                eprintln!("error: bind failed on {listen_addr}: {e}");
+                return ExitCode::FAILURE;
+            }
+        };
+        println!("srx-relay bridge ready (egress={egress}, listen={listen_addr})");
+        let shutdown = Arc::new(Notify::new());
+        return match serve_bridge(cfg, listener, shutdown).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        };
     }
 
     let mut config_path = None;
