@@ -43,13 +43,15 @@ use srx_proto::{
 };
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
-    CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND,
-    CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
-    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START,
+    CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_MAILBOX_CHECK,
+    CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH,
+    CMD_POLICY_EVAL, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
+    CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE,
+    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_TASK_CREATE, CMD_TASK_LIST,
+    CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START,
     CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD,
+    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, IndexStatusResp, RelayProbeResp,
+    RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{AuditStore, ComputeReceiptRow, KernelStore, SqliteOutboxRelay};
@@ -574,6 +576,36 @@ impl DaemonRuntime {
             rpc_kind::INDEX_RANGE_START => {
                 let req: MapRpcRequest = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_map_query(&req)?)
+            }
+            CMD_INDEX_STATUS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_INDEX_STATUS));
+                }
+                encode_json(&self.handle_index_status()?)
+            }
+            CMD_VERIFY_SELF_TEST => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_VERIFY_SELF_TEST));
+                }
+                encode_json(&self.handle_verify_self_test()?)
+            }
+            CMD_VERIFY_STATUS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_VERIFY_STATUS));
+                }
+                encode_json(&self.handle_verify_status()?)
+            }
+            CMD_RELAY_STATUS => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_RELAY_STATUS));
+                }
+                encode_json(&self.handle_relay_status()?)
+            }
+            CMD_RELAY_PROBE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_RELAY_PROBE));
+                }
+                encode_json(&self.handle_relay_probe()?)
             }
             CMD_LEASE_REQUEST => {
                 if !matches!(plane, SocketPlane::Worker | SocketPlane::Admin) {
@@ -1424,6 +1456,227 @@ impl DaemonRuntime {
         })
     }
 
+    /// Queries out-of-process `srx-index status` without linking `srx-index` into `srxd`.
+    pub fn handle_index_status(&self) -> Result<IndexStatusResp, DaemonError> {
+        let db_path = self.config.state_dir.join("srx-index.db");
+        let db_present = check_regular_non_symlink(&db_path, "srx-index.db")?;
+        let Some(index_bin) = sup::locate_sibling_or_path("srx-index") else {
+            return Ok(IndexStatusResp {
+                worker_found: false,
+                db_present,
+                chunks: 0,
+                vecs: 0,
+                status_line: "srx-index binary unavailable".to_owned(),
+            });
+        };
+        if !db_present {
+            return Ok(IndexStatusResp {
+                worker_found: true,
+                db_present: false,
+                chunks: 0,
+                vecs: 0,
+                status_line: "srx-index db not initialized".to_owned(),
+            });
+        }
+        let args = vec![
+            "status".to_owned(),
+            "--db".to_owned(),
+            db_path.to_string_lossy().into_owned(),
+        ];
+        let stdout = run_worker_json(&index_bin, &args, None, std::time::Duration::from_secs(10))?;
+        let line = String::from_utf8_lossy(&stdout).trim().to_owned();
+        let chunks = parse_kv_u64(&line, "chunks=").unwrap_or(0);
+        let vecs = parse_kv_u64(&line, "vecs=").unwrap_or(0);
+        Ok(IndexStatusResp {
+            worker_found: true,
+            db_present: true,
+            chunks,
+            vecs,
+            status_line: line,
+        })
+    }
+
+    /// Queries out-of-process `srx-verify` version and state-dir DB presence.
+    pub fn handle_verify_status(&self) -> Result<VerifyStatusResp, DaemonError> {
+        let cache_db_present = check_regular_non_symlink(
+            &self.config.state_dir.join("verify-cache.db"),
+            "verify-cache.db",
+        )?;
+        let advisory_db_present = check_regular_non_symlink(
+            &self.config.state_dir.join("srx-advisory.db"),
+            "srx-advisory.db",
+        )?;
+        let (worker_found, worker_version) = match sup::locate_sibling_or_path("srx-verify") {
+            Some(bin) => {
+                let ver = run_worker_json(
+                    &bin,
+                    &["--version".to_owned()],
+                    None,
+                    std::time::Duration::from_secs(5),
+                )
+                .ok()
+                .map(|out| String::from_utf8_lossy(&out).trim().to_owned());
+                (true, ver)
+            }
+            None => (false, None),
+        };
+        Ok(VerifyStatusResp {
+            worker_found,
+            worker_version,
+            cache_db_present,
+            advisory_db_present,
+        })
+    }
+
+    /// Runs out-of-process `srx-verify --self-test` and records an immutable audit event.
+    pub fn handle_verify_self_test(&self) -> Result<VerifySelfTestResp, DaemonError> {
+        let started = Instant::now();
+        let Some(verify_bin) = sup::locate_sibling_or_path("srx-verify") else {
+            let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            self.append_worker_audit(
+                "srx-verify",
+                serde_json::json!({ "event": "verify_self_test", "ok": false, "worker_found": false, "elapsed_ms": elapsed_ms }),
+            )?;
+            return Ok(VerifySelfTestResp {
+                ok: false,
+                worker_found: false,
+                summary: "srx-verify binary unavailable".to_owned(),
+                elapsed_ms,
+            });
+        };
+        let (ok, summary) = match run_worker_json(
+            &verify_bin,
+            &["--self-test".to_owned()],
+            None,
+            std::time::Duration::from_secs(15),
+        ) {
+            Ok(stdout) => {
+                let line = String::from_utf8_lossy(&stdout).trim().to_owned();
+                (line.contains("srx-verify self-test OK"), line)
+            }
+            Err(err) => (false, err.to_string()),
+        };
+        let elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        self.append_worker_audit(
+            "srx-verify",
+            serde_json::json!({ "event": "verify_self_test", "ok": ok, "worker_found": true, "elapsed_ms": elapsed_ms }),
+        )?;
+        Ok(VerifySelfTestResp {
+            ok,
+            worker_found: true,
+            summary,
+            elapsed_ms,
+        })
+    }
+
+    /// Queries `srx-relay` binary presence and egress eligibility without opening sockets.
+    pub fn handle_relay_status(&self) -> Result<RelayStatusResp, DaemonError> {
+        let egress_tier = self.axes.egress;
+        let relay_allowed = egress_tier != EgressTier::AirgapLocal;
+        let paired_devices = u32::try_from(self.orch.pair_list()?.len()).unwrap_or(u32::MAX);
+        let (worker_found, worker_version) = match sup::locate_sibling_or_path("srx-relay") {
+            Some(bin) => {
+                let ver = run_worker_json(
+                    &bin,
+                    &["--version".to_owned()],
+                    None,
+                    std::time::Duration::from_secs(5),
+                )
+                .ok()
+                .map(|out| String::from_utf8_lossy(&out).trim().to_owned());
+                (true, ver)
+            }
+            None => (false, None),
+        };
+        Ok(RelayStatusResp {
+            worker_found,
+            worker_version,
+            egress_tier,
+            relay_allowed,
+            paired_devices,
+        })
+    }
+
+    /// Probes out-of-process `srx-relay bridge --dry-run`; fails closed under `AirgapLocal`.
+    pub fn handle_relay_probe(&self) -> Result<RelayProbeResp, DaemonError> {
+        let egress_tier = self.axes.egress;
+        let tier_arg = match egress_tier {
+            EgressTier::AirgapLocal => {
+                self.append_worker_audit(
+                    "srx-relay",
+                    serde_json::json!({ "event": "relay_probe", "ok": false, "blocked": "airgap" }),
+                )?;
+                return Err(DaemonError::BadRequest(
+                    "relay probe blocked under AirgapLocal".to_owned(),
+                ));
+            }
+            EgressTier::LanVpnMesh => "lan",
+            EgressTier::InternetRelay => "relay",
+        };
+        let Some(relay_bin) = sup::locate_sibling_or_path("srx-relay") else {
+            self.append_worker_audit(
+                "srx-relay",
+                serde_json::json!({ "event": "relay_probe", "ok": false, "worker_found": false }),
+            )?;
+            return Ok(RelayProbeResp {
+                ok: false,
+                worker_found: false,
+                egress_tier,
+                summary: "srx-relay binary unavailable".to_owned(),
+            });
+        };
+        let args = vec![
+            "bridge".to_owned(),
+            "--egress".to_owned(),
+            tier_arg.to_owned(),
+            "--dry-run".to_owned(),
+        ];
+        let (ok, summary) =
+            match run_worker_json(&relay_bin, &args, None, std::time::Duration::from_secs(10)) {
+                Ok(stdout) => {
+                    let line = String::from_utf8_lossy(&stdout).trim().to_owned();
+                    (line.contains("srx-relay bridge ready"), line)
+                }
+                Err(err) => (false, err.to_string()),
+            };
+        self.append_worker_audit(
+            "srx-relay",
+            serde_json::json!({ "event": "relay_probe", "ok": ok, "worker_found": true, "egress": tier_arg }),
+        )?;
+        Ok(RelayProbeResp {
+            ok,
+            worker_found: true,
+            egress_tier,
+            summary,
+        })
+    }
+
+    fn append_worker_audit(
+        &self,
+        actor: &str,
+        payload: serde_json::Value,
+    ) -> Result<(), DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let payload_jcs = to_jcs(&payload).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(seq),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::WorkerHealth,
+            actor: actor.to_owned(),
+            payload_jcs,
+            created_ns: now_ns,
+        };
+        let audit = self
+            .audit_db
+            .lock()
+            .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+        audit
+            .append_idempotent(&entry)
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        Ok(())
+    }
+
     /// Evaluates one `PolicyRequest` and appends an immutable row to `srx-audit.db`.
     pub fn evaluate_and_audit(&self, req: &PolicyRequest) -> Result<PolicyDecision, DaemonError> {
         let now_ns = SystemClock.now_ns();
@@ -2069,6 +2322,26 @@ fn digest_hex(bytes: &[u8; 32]) -> String {
         out.push(HEX[(b & 0x0f) as usize] as char);
     }
     out
+}
+
+fn check_regular_non_symlink(path: &Path, label: &str) -> Result<bool, DaemonError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(DaemonError::BadRequest(format!(
+                    "{label} path cannot be a symlink or non-file"
+                )));
+            }
+            Ok(true)
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(DaemonError::Io(format!("stat {label}: {err}"))),
+    }
+}
+
+fn parse_kv_u64(line: &str, prefix: &str) -> Option<u64> {
+    line.split_whitespace()
+        .find_map(|tok| tok.strip_prefix(prefix)?.parse::<u64>().ok())
 }
 
 fn run_worker_json(
