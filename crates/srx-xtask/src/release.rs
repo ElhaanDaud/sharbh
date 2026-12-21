@@ -1340,8 +1340,18 @@ pub fn check_working_code_readiness(
     fs::create_dir_all(&tmp_home)
         .map_err(|e| format!("Cannot create {}: {e}", tmp_home.display()))?;
     let mut smoke_doctor = Command::new(&cargo);
+    smoke_doctor.env("PATH", &path_env);
+    if let Some(cargo_home) = std::env::var_os("CARGO_HOME") {
+        smoke_doctor.env("CARGO_HOME", cargo_home);
+    } else if let Some(home) = std::env::var_os("HOME") {
+        smoke_doctor.env("CARGO_HOME", PathBuf::from(&home).join(".cargo"));
+    }
+    if let Some(rustup_home) = std::env::var_os("RUSTUP_HOME") {
+        smoke_doctor.env("RUSTUP_HOME", rustup_home);
+    } else if let Some(home) = std::env::var_os("HOME") {
+        smoke_doctor.env("RUSTUP_HOME", PathBuf::from(&home).join(".rustup"));
+    }
     smoke_doctor
-        .env("PATH", &path_env)
         .env("HOME", &tmp_home)
         .args(["run", "-p", "srx", "--", "doctor", "--json"])
         .current_dir(repo_root);
