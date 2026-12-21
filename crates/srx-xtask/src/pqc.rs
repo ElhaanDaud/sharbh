@@ -2,7 +2,7 @@
 //!
 //! `srx-pqc-sys` stays outside root `Cargo.toml` members, `dispatch::TOOL_CRATES`, and Track B `sn`.
 
-use crate::sha256::sha256_file;
+use crate::sha256::{sha256_file, sha256_hex};
 use std::path::Path;
 use std::process::Command;
 
@@ -20,6 +20,18 @@ const REQUIRED_SYMBOLS: [&str; 11] = [
     "srx_pqc_mldsa65_verify",
     "srx_pqc_xwing_combine",
 ];
+#[cfg(any(unix, test))]
+const REQUIRED_MAIN_CALLS: [&str; 9] = [
+    "srx_pqc_zeroize",
+    "srx_pqc_ct_eq",
+    "srx_pqc_mlkem768_keypair",
+    "srx_pqc_mlkem768_encapsulate",
+    "srx_pqc_mlkem768_decapsulate",
+    "srx_pqc_mldsa65_keypair",
+    "srx_pqc_mldsa65_sign",
+    "srx_pqc_mldsa65_verify",
+    "srx_pqc_xwing_combine",
+];
 
 fn print_usage() {
     println!("Usage: cargo xtask pqc <check|test|kat|deny|verify-archive>");
@@ -29,7 +41,9 @@ fn print_usage() {
         "  kat             Run release G17.1 NIST ACVP KAT vectors and 10,000-round PQC stress suite"
     );
     println!("  deny            Run cargo deny --config deny.toml on crates/srx-pqc-sys");
-    println!("  verify-archive  Build non-LTO staticlib (.a/.lib) and verify G17.3 symbols");
+    println!(
+        "  verify-archive  Build non-LTO staticlib (.a/.lib) and verify G17.3 symbols, disassembly, and stripped text byte-identity"
+    );
 }
 
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
@@ -196,6 +210,7 @@ fn verify_linked_c_harness(repo_root: &Path, archive_path: &Path) -> Result<(), 
         let harness_c = repo_root.join("crates/srx-pqc-sys/tests/c_abi_harness.c");
         let link_status = Command::new(cc)
             .args([
+                "-O2",
                 "-std=c11",
                 "-pedantic-errors",
                 "-Werror",
@@ -224,14 +239,310 @@ fn verify_linked_c_harness(repo_root: &Path, archive_path: &Path) -> Result<(), 
 
         let exe_syms = dump_archive_symbols(&bin_path)?;
         verify_required_symbols(&exe_syms)?;
+
+        let disasm = dump_disassembly(&bin_path)?;
+        verify_prestrip_disassembly(&disasm)?;
+
+        let stripped_path = tmp_dir.join("c_abi_harness.stripped");
+        fs::copy(&bin_path, &stripped_path)
+            .map_err(|e| format!("Failed copying c_abi_harness for strip: {e}"))?;
+        strip_binary(&stripped_path)?;
+
+        let stripped_status = Command::new(&stripped_path)
+            .status()
+            .map_err(|e| format!("Failed running stripped c_abi_harness: {e}"))?;
+        if !stripped_status.success() {
+            return Err(format!(
+                "stripped c_abi_harness exited with {stripped_status}."
+            ));
+        }
+
+        let pre_text = extract_text_section_bytes(&bin_path)?;
+        let post_text = extract_text_section_bytes(&stripped_path)?;
+        if pre_text.is_empty() {
+            return Err("G17.3 pre-strip executable text section is empty.".to_owned());
+        }
+        let pre_hash = sha256_hex(&pre_text);
+        let post_hash = sha256_hex(&post_text);
+        if pre_text != post_text {
+            return Err(format!(
+                "G17.3 executable text section mismatch after strip: pre={} B ({pre_hash}), stripped={} B ({post_hash}).",
+                pre_text.len(),
+                post_text.len()
+            ));
+        }
         println!(
-            "OK: G17.3 linked C11 harness executed and retained non-inlined srx_pqc_zeroize symbol."
+            "OK: G17.3 linked C11 harness verified (pre-strip disassembly, non-inlined PQC calls, volatile zeroize, stripped text byte-identity: bytes={}, sha256={pre_hash}).",
+            pre_text.len()
         );
         Ok(())
     })();
 
     let _ = fs::remove_dir_all(&tmp_dir);
     result
+}
+
+#[cfg(unix)]
+fn dump_disassembly(bin_path: &Path) -> Result<String, String> {
+    for tool in ["llvm-objdump", "objdump"] {
+        let Ok(out) = Command::new(tool).args(["-d"]).arg(bin_path).output() else {
+            continue;
+        };
+        if out.status.success() {
+            return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+        }
+    }
+    Err("No disassembly tool (llvm-objdump, objdump) succeeded on harness binary.".to_owned())
+}
+
+#[cfg(unix)]
+fn strip_binary(bin_path: &Path) -> Result<(), String> {
+    for tool in ["strip", "llvm-strip"] {
+        let Ok(out) = Command::new(tool).arg(bin_path).output() else {
+            continue;
+        };
+        if out.status.success() {
+            return Ok(());
+        }
+    }
+    Err("No strip tool (strip, llvm-strip) succeeded on harness binary.".to_owned())
+}
+
+#[cfg(unix)]
+fn extract_text_section_bytes(bin_path: &Path) -> Result<Vec<u8>, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = Command::new("otool")
+            .args(["-s", "__TEXT", "__text"])
+            .arg(bin_path)
+            .output()
+            .map_err(|e| format!("Failed invoking otool: {e}"))?;
+        if !out.status.success() {
+            return Err(format!("otool exited with {}.", out.status));
+        }
+        parse_otool_section_hex(&String::from_utf8_lossy(&out.stdout))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        for tool in ["objdump", "llvm-objdump"] {
+            let Ok(out) = Command::new(tool)
+                .args(["-s", "-j", ".text"])
+                .arg(bin_path)
+                .output()
+            else {
+                continue;
+            };
+            if out.status.success() {
+                return parse_objdump_section_hex(&String::from_utf8_lossy(&out.stdout));
+            }
+        }
+        Err("No section dump tool (objdump, llvm-objdump) succeeded on harness binary.".to_owned())
+    }
+}
+
+#[cfg(any(unix, test))]
+fn is_symbol_header(line: &str) -> bool {
+    let trimmed = line.trim();
+    trimmed.ends_with(">:") && trimmed.contains('<')
+}
+
+#[cfg(any(unix, test))]
+fn extract_function_disasm<'a>(disasm: &'a str, name: &str) -> Result<Vec<&'a str>, String> {
+    let target = format!("<{name}>:");
+    let target_prefixed = format!("<_{name}>:");
+    let mut collecting = false;
+    let mut lines = Vec::new();
+    for line in disasm.lines() {
+        let trimmed = line.trim();
+        if !collecting {
+            if trimmed.ends_with(&target) || trimmed.ends_with(&target_prefixed) {
+                collecting = true;
+            }
+            continue;
+        }
+        if is_symbol_header(trimmed)
+            || trimmed.starts_with("Disassembly of section")
+            || trimmed.starts_with("(__")
+        {
+            break;
+        }
+        if !trimmed.is_empty() {
+            lines.push(line);
+        }
+    }
+    if lines.is_empty() {
+        return Err(format!(
+            "G17.3 pre-strip disassembly missing function '{name}'."
+        ));
+    }
+    Ok(lines)
+}
+
+#[cfg(any(unix, test))]
+fn extract_insn_mnemonic(line: &str) -> Option<&str> {
+    let after_colon = line.split_once(':')?.1;
+    let mut tab_parts = after_colon.split('\t').map(str::trim).filter(|s| !s.is_empty());
+    let first = tab_parts.next()?;
+    let candidate = if first
+        .split_whitespace()
+        .all(|tok| !tok.is_empty() && tok.chars().all(|c| c.is_ascii_hexdigit()))
+    {
+        tab_parts.next()?
+    } else {
+        first
+    };
+    candidate.split_whitespace().next()
+}
+
+#[cfg(any(unix, test))]
+fn line_calls_symbol(line: &str, sym: &str) -> bool {
+    let Some(mnemonic) = extract_insn_mnemonic(line) else {
+        return false;
+    };
+    let is_call = matches!(
+        mnemonic,
+        "bl" | "b" | "call" | "callq" | "jmp" | "jmpq"
+    );
+    if !is_call {
+        return false;
+    }
+    let prefixed = format!("_{sym}");
+    line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .any(|tok| tok == sym || tok == prefixed)
+}
+
+#[cfg(any(unix, test))]
+fn is_store_mnemonic(mnemonic: &str) -> bool {
+    matches!(
+        mnemonic,
+        "strb"
+            | "str"
+            | "stp"
+            | "stur"
+            | "movb"
+            | "mov"
+            | "movl"
+            | "movq"
+            | "stosb"
+            | "stos"
+            | "sb"
+            | "sw"
+            | "sd"
+    )
+}
+
+#[cfg(any(unix, test))]
+fn verify_prestrip_disassembly(disasm: &str) -> Result<(), String> {
+    let main_lines = extract_function_disasm(disasm, "main")?;
+    for sym in REQUIRED_MAIN_CALLS {
+        if !main_lines.iter().any(|line| line_calls_symbol(line, sym)) {
+            return Err(format!(
+                "G17.3 pre-strip disassembly of 'main' missing call/branch to '{sym}'."
+            ));
+        }
+    }
+
+    let zeroize_lines = extract_function_disasm(disasm, "srx_pqc_zeroize")?;
+    let insn_mnemonics: Vec<&str> = zeroize_lines
+        .iter()
+        .filter_map(|line| extract_insn_mnemonic(line))
+        .collect();
+    if insn_mnemonics.len() < 2 {
+        return Err(format!(
+            "G17.3 'srx_pqc_zeroize' contains only {} instruction(s); expected a store loop.",
+            insn_mnemonics.len()
+        ));
+    }
+    if !insn_mnemonics.iter().any(|m| is_store_mnemonic(m)) {
+        return Err(
+            "G17.3 'srx_pqc_zeroize' disassembly missing memory-store instruction.".to_owned(),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(any(unix, test))]
+fn decode_hex_token(tok: &str, out: &mut Vec<u8>) -> Result<(), String> {
+    if tok.is_empty() || !tok.len().is_multiple_of(2) || !tok.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err(format!("Invalid hex token '{tok}' in section dump."));
+    }
+    let bytes = tok.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let pair = std::str::from_utf8(&bytes[i..i + 2])
+            .map_err(|e| format!("Invalid UTF-8 in hex token: {e}"))?;
+        let val = u8::from_str_radix(pair, 16)
+            .map_err(|e| format!("Failed parsing hex byte '{pair}': {e}"))?;
+        out.push(val);
+        i += 2;
+    }
+    Ok(())
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn parse_otool_section_hex(output: &str) -> Result<Vec<u8>, String> {
+    let mut in_section = false;
+    let mut bytes = Vec::new();
+    for line in output.lines() {
+        let trimmed = line.trim();
+        if !in_section {
+            if trimmed.contains("(__TEXT,__text) section") {
+                in_section = true;
+            }
+            continue;
+        }
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed.starts_with("Contents of") || trimmed.ends_with("section") {
+            break;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let _addr = parts.next();
+        for tok in parts {
+            decode_hex_token(tok, &mut bytes)?;
+        }
+    }
+    if bytes.is_empty() {
+        return Err("Failed extracting (__TEXT,__text) bytes from otool output.".to_owned());
+    }
+    Ok(bytes)
+}
+
+#[cfg(any(all(unix, not(target_os = "macos")), test))]
+fn parse_objdump_section_hex(output: &str) -> Result<Vec<u8>, String> {
+    let mut in_section = false;
+    let mut bytes = Vec::new();
+    for line in output.lines() {
+        if !in_section {
+            if line.trim().contains("Contents of section .text:") {
+                in_section = true;
+            }
+            continue;
+        }
+        if line.trim().is_empty() {
+            continue;
+        }
+        if !line.starts_with(' ') && !line.starts_with('\t') {
+            break;
+        }
+        let trimmed = line.trim_start();
+        let Some((_addr, rest)) = trimmed.split_once(' ') else {
+            continue;
+        };
+        let after_addr = rest.strip_prefix(' ').unwrap_or(rest.trim_start());
+        let hex_part = after_addr
+            .split_once("  ")
+            .map_or(after_addr, |(left, _ascii)| left);
+        for tok in hex_part.split_whitespace() {
+            decode_hex_token(tok, &mut bytes)?;
+        }
+    }
+    if bytes.is_empty() {
+        return Err("Failed extracting .text bytes from objdump output.".to_owned());
+    }
+    Ok(bytes)
 }
 
 fn dump_archive_symbols(archive_path: &Path) -> Result<String, String> {
@@ -306,6 +617,120 @@ mod tests {
 
         let missing = macho.replace("_srx_pqc_zeroize", "_other_sym");
         assert!(verify_required_symbols(&missing).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn verifies_prestrip_disassembly_arm64_and_x86_64() -> Result<(), String> {
+        let arm64 = "\
+/tmp/c_abi_harness:\tfile format mach-o arm64
+
+Disassembly of section __TEXT,__text:
+
+0000000100000400 <_main>:
+100000400: 94000100\tbl\t0x100000800 <_srx_pqc_zeroize>
+100000404: 94000110\tbl\t0x100000840 <_srx_pqc_ct_eq>
+100000408: 94000120\tbl\t0x100000880 <_srx_pqc_mlkem768_keypair>
+10000040c: 94000130\tbl\t0x1000008c0 <_srx_pqc_mlkem768_encapsulate>
+100000410: 94000140\tbl\t0x100000900 <_srx_pqc_mlkem768_decapsulate>
+100000414: 94000150\tbl\t0x100000940 <_srx_pqc_mldsa65_keypair>
+100000418: 94000160\tbl\t0x100000980 <_srx_pqc_mldsa65_sign>
+10000041c: 94000170\tbl\t0x1000009c0 <_srx_pqc_mldsa65_verify>
+100000420: 94000180\tbl\t0x100000a00 <_srx_pqc_xwing_combine>
+100000424: d65f03c0\tret
+
+0000000100000800 <_srx_pqc_zeroize>:
+100000800: 3800141f\tstrb\twzr, [x0], #1
+100000804: f1000421\tsubs\tx1, x1, #1
+100000808: 54ffffc1\tb.ne\t0x100000800 <_srx_pqc_zeroize>
+10000080c: d65f03c0\tret
+";
+        verify_prestrip_disassembly(arm64)?;
+
+        let x86_64 = "\
+/tmp/c_abi_harness:     file format elf64-x86-64
+
+Disassembly of section .text:
+
+0000000000001000 <main>:
+    1000:\te8 00 00 00 00       \tcallq\t0x1100 <srx_pqc_zeroize>
+    1005:\te8 00 00 00 00       \tcall\t0x1110 <srx_pqc_ct_eq>
+    100a:\te8 00 00 00 00       \tcallq\t0x1120 <srx_pqc_mlkem768_keypair>
+    100f:\te8 00 00 00 00       \tcallq\t0x1130 <srx_pqc_mlkem768_encapsulate>
+    1014:\te8 00 00 00 00       \tcallq\t0x1140 <srx_pqc_mlkem768_decapsulate>
+    1019:\te8 00 00 00 00       \tcallq\t0x1150 <srx_pqc_mldsa65_keypair>
+    101e:\te8 00 00 00 00       \tcallq\t0x1160 <srx_pqc_mldsa65_sign>
+    1023:\te8 00 00 00 00       \tcallq\t0x1170 <srx_pqc_mldsa65_verify>
+    1028:\te8 00 00 00 00       \tcallq\t0x1180 <srx_pqc_xwing_combine>
+    102d:\tc3                   \tretq
+
+0000000000001100 <srx_pqc_zeroize>:
+    1100:\tc6 00 00             \tmovb\t$0x0,(%rax)
+    1103:\tc3                   \tretq
+";
+        verify_prestrip_disassembly(x86_64)?;
+
+        let no_zeroize_call = arm64.replace(
+            "100000400: 94000100\tbl\t0x100000800 <_srx_pqc_zeroize>\n",
+            "",
+        );
+        assert!(verify_prestrip_disassembly(&no_zeroize_call).is_err());
+
+        let no_kem_call = x86_64.replace(
+            "    100a:\te8 00 00 00 00       \tcallq\t0x1120 <srx_pqc_mlkem768_keypair>\n",
+            "",
+        );
+        assert!(verify_prestrip_disassembly(&no_kem_call).is_err());
+
+        let stub_zeroize = arm64.replace(
+            "100000800: 3800141f\tstrb\twzr, [x0], #1\n100000804: f1000421\tsubs\tx1, x1, #1\n100000808: 54ffffc1\tb.ne\t0x100000800 <_srx_pqc_zeroize>\n",
+            "",
+        );
+        assert!(verify_prestrip_disassembly(&stub_zeroize).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn parses_otool_and_objdump_text_section_hex() -> Result<(), String> {
+        let otool_arm64 = "\
+/tmp/c_abi_harness:
+(__TEXT,__text) section
+00000001000004f0 d503237f d10203ff 
+00000001000004f8 a9026ffc 
+";
+        assert_eq!(
+            parse_otool_section_hex(otool_arm64)?,
+            vec![
+                0xd5, 0x03, 0x23, 0x7f, 0xd1, 0x02, 0x03, 0xff, 0xa9, 0x02, 0x6f, 0xfc
+            ]
+        );
+
+        let otool_x86 = "\
+/tmp/c_abi_harness:
+(__TEXT,__text) section
+00000001000004c0 55 48 89 e5 c3 
+";
+        assert_eq!(
+            parse_otool_section_hex(otool_x86)?,
+            vec![0x55, 0x48, 0x89, 0xe5, 0xc3]
+        );
+
+        let objdump_elf = "\
+/tmp/c_abi_harness:     file format elf64-x86-64
+
+Contents of section .text:
+ 1000 554889e5 4883ec10 48897df8 c745fc00  UH..H...H.}..E..
+ 1010 44454144                             DEAD
+Contents of section .rodata:
+ 2000 deadbeef                             ....
+";
+        assert_eq!(
+            parse_objdump_section_hex(objdump_elf)?,
+            vec![
+                0x55, 0x48, 0x89, 0xe5, 0x48, 0x83, 0xec, 0x10, 0x48, 0x89, 0x7d, 0xf8, 0xc7, 0x45,
+                0xfc, 0x00, 0x44, 0x45, 0x41, 0x44
+            ]
+        );
         Ok(())
     }
 }

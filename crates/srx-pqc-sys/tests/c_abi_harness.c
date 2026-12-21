@@ -8,6 +8,18 @@
 #include <stdio.h>
 #include <string.h>
 
+static int assert_zeroed_volatile(const uint8_t *buf, size_t len, const char *label) {
+    const volatile uint8_t *v = (const volatile uint8_t *)buf;
+    size_t i = 0u;
+    for (i = 0u; i < len; ++i) {
+        if (v[i] != 0u) {
+            fprintf(stderr, "zeroize left non-zero byte in %s at %lu\n", label, (unsigned long)i);
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int main(void) {
     srx_pqc_suite_meta_t meta;
     const uint8_t expected_label[SRX_XWING_LABEL_LEN] = {
@@ -16,7 +28,6 @@ int main(void) {
     uint8_t secret[64];
     uint8_t a[32];
     uint8_t b[32];
-    size_t i = 0u;
 
     if (srx_pqc_abi_version() != SRX_PQC_ABI_VERSION) {
         fprintf(stderr, "abi version mismatch\n");
@@ -40,11 +51,8 @@ int main(void) {
     srx_pqc_zeroize(NULL, 16u);
     memset(secret, 0xA5, sizeof(secret));
     srx_pqc_zeroize(secret, sizeof(secret));
-    for (i = 0u; i < sizeof(secret); ++i) {
-        if (secret[i] != 0u) {
-            fprintf(stderr, "zeroize left non-zero byte at %lu\n", (unsigned long)i);
-            return 1;
-        }
+    if (!assert_zeroed_volatile(secret, sizeof(secret), "secret")) {
+        return 1;
     }
 
     memset(a, 0x42, sizeof(a));
@@ -104,10 +112,20 @@ int main(void) {
             fprintf(stderr, "mlkem768 implicit rejection failed\n");
             return 1;
         }
+        srx_pqc_zeroize(seed64, sizeof(seed64));
+        srx_pqc_zeroize(seed32, sizeof(seed32));
         srx_pqc_zeroize(dk, sizeof(dk));
         srx_pqc_zeroize(ss_enc, sizeof(ss_enc));
         srx_pqc_zeroize(ss_dec, sizeof(ss_dec));
         srx_pqc_zeroize(ss_bad, sizeof(ss_bad));
+        if (!assert_zeroed_volatile(seed64, sizeof(seed64), "mlkem768.seed64") ||
+            !assert_zeroed_volatile(seed32, sizeof(seed32), "mlkem768.seed32") ||
+            !assert_zeroed_volatile(dk, sizeof(dk), "mlkem768.dk") ||
+            !assert_zeroed_volatile(ss_enc, sizeof(ss_enc), "mlkem768.ss_enc") ||
+            !assert_zeroed_volatile(ss_dec, sizeof(ss_dec), "mlkem768.ss_dec") ||
+            !assert_zeroed_volatile(ss_bad, sizeof(ss_bad), "mlkem768.ss_bad")) {
+            return 1;
+        }
     }
 
     {
@@ -159,9 +177,29 @@ int main(void) {
             fprintf(stderr, "xwing combine sensitivity failed\n");
             return 1;
         }
+        srx_pqc_zeroize(dsa_seed, sizeof(dsa_seed));
+        srx_pqc_zeroize(dsa_rand, sizeof(dsa_rand));
         srx_pqc_zeroize(sk, sizeof(sk));
+        srx_pqc_zeroize(ss_m, sizeof(ss_m));
+        srx_pqc_zeroize(ss_x, sizeof(ss_x));
         srx_pqc_zeroize(xwing_a, sizeof(xwing_a));
         srx_pqc_zeroize(xwing_b, sizeof(xwing_b));
+        if (!assert_zeroed_volatile(dsa_seed, sizeof(dsa_seed), "mldsa65.seed") ||
+            !assert_zeroed_volatile(dsa_rand, sizeof(dsa_rand), "mldsa65.rand") ||
+            !assert_zeroed_volatile(sk, sizeof(sk), "mldsa65.sk") ||
+            !assert_zeroed_volatile(ss_m, sizeof(ss_m), "xwing.ss_m") ||
+            !assert_zeroed_volatile(ss_x, sizeof(ss_x), "xwing.ss_x") ||
+            !assert_zeroed_volatile(xwing_a, sizeof(xwing_a), "xwing.a") ||
+            !assert_zeroed_volatile(xwing_b, sizeof(xwing_b), "xwing.b")) {
+            return 1;
+        }
+    }
+
+    srx_pqc_zeroize(a, sizeof(a));
+    srx_pqc_zeroize(b, sizeof(b));
+    if (!assert_zeroed_volatile(a, sizeof(a), "ct_eq.a") ||
+        !assert_zeroed_volatile(b, sizeof(b), "ct_eq.b")) {
+        return 1;
     }
 
     printf("srx_pqc_sys c_abi_harness ok\n");
