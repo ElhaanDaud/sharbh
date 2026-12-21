@@ -71,6 +71,33 @@ pub const FORBIDDEN_SURFACE_CRATES: &[&str] = &[
     "onig_sys",
 ];
 
+/// Crates forbidden anywhere in the transitive dependency tree of `srx-tui` (permits `ratatui`).
+pub const FORBIDDEN_TUI_CRATES: &[&str] = &[
+    "rusqlite",
+    "tokio",
+    "rustls",
+    "native-tls",
+    "uniffi",
+    "cbindgen",
+    "libduckdb-sys",
+    "gtk4-sys",
+    "webkit2gtk-sys",
+    "fltk-sys",
+    "mupdf",
+    "wry",
+    "tao",
+    "srxd",
+    "gpui",
+    "iced",
+    "floem",
+    "wgpu",
+    "wasmtime",
+    "openssl-sys",
+    "aws-lc-rs",
+    "onig",
+    "onig_sys",
+];
+
 /// Crates that must appear in `deny.toml` `[bans].deny` for GUI/surface hygiene.
 pub const REQUIRED_DENY_BANS: &[&str] = &[
     "gtk4-sys",
@@ -204,8 +231,22 @@ pub fn run_wall(repo_root: &Path) -> Result<(), String> {
         FORBIDDEN_GPUI_NATIVE_CRATES,
     )?;
 
+    let tui_out = Command::new("cargo")
+        .args(["tree", "--prefix", "none", "-p", "srx-tui"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed running cargo tree for srx-tui: {e}"))?;
+    if !tui_out.status.success() {
+        return Err(format!(
+            "cargo tree failed for srx-tui: {}",
+            String::from_utf8_lossy(&tui_out.stderr).trim()
+        ));
+    }
+    let tui_stdout = String::from_utf8_lossy(&tui_out.stdout);
+    check_dependency_tree_against("srx-tui", &tui_stdout, FORBIDDEN_TUI_CRATES)?;
+
     println!(
-        "OK: K-INV-15 surface dependency wall clean (srx-kit, srx-ui, srx-ui[gpui-native], srx-drive, srx-web)."
+        "OK: K-INV-15 surface dependency wall clean (srx-kit, srx-ui, srx-ui[gpui-native], srx-tui, srx-drive, srx-web)."
     );
     Ok(())
 }
@@ -226,6 +267,8 @@ pub fn run_check(repo_root: &Path) -> Result<(), String> {
             "-p",
             "srx-ui",
             "-p",
+            "srx-tui",
+            "-p",
             "srx-drive",
             "-p",
             "srx-web",
@@ -244,6 +287,8 @@ pub fn run_check(repo_root: &Path) -> Result<(), String> {
             "srx-kit",
             "-p",
             "srx-ui",
+            "-p",
+            "srx-tui",
             "-p",
             "srx-drive",
             "-p",
@@ -486,6 +531,44 @@ pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
 
     check_binary_linked_libs(repo_root, "target/debug/srx-ui")?;
 
+    let tui_smoke = Command::new("cargo")
+        .args(["run", "-p", "srx-tui", "--", "--smoke-render"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed spawning srx-tui tier0 smoke: {e}"))?;
+    if !tui_smoke.status.success() {
+        return Err(format!(
+            "srx-tui tier0 smoke failed: {}",
+            String::from_utf8_lossy(&tui_smoke.stderr).trim()
+        ));
+    }
+    let tui_smoke_stdout = String::from_utf8_lossy(&tui_smoke.stdout);
+    if !tui_smoke_stdout.contains("srx-tui smoke render OK:") {
+        return Err(format!(
+            "srx-tui tier0 smoke output missing 'srx-tui smoke render OK:':\n{tui_smoke_stdout}"
+        ));
+    }
+
+    let tui_mini = Command::new("cargo")
+        .args(["run", "-p", "srx-tui", "--", "--mini", "--smoke-render"])
+        .current_dir(repo_root)
+        .output()
+        .map_err(|e| format!("Failed spawning srx-tui mini tier0 smoke: {e}"))?;
+    if !tui_mini.status.success() {
+        return Err(format!(
+            "srx-tui mini tier0 smoke failed: {}",
+            String::from_utf8_lossy(&tui_mini.stderr).trim()
+        ));
+    }
+    let tui_mini_stdout = String::from_utf8_lossy(&tui_mini.stdout);
+    if !tui_mini_stdout.contains("srx-tui mini smoke render OK:") {
+        return Err(format!(
+            "srx-tui mini tier0 smoke output missing 'srx-tui mini smoke render OK:':\n{tui_mini_stdout}"
+        ));
+    }
+
+    check_binary_linked_libs(repo_root, "target/debug/srx-tui")?;
+
     crate::package::run(
         repo_root,
         &[
@@ -504,7 +587,7 @@ pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
     )?;
 
     println!(
-        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-web storage hygiene, srx-ui state/srxcap round-trip, srx-ui dynamic-link audit, web/tv dry-run)."
+        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-web storage hygiene, srx-ui state/srxcap round-trip, srx-ui/srx-tui dynamic-link audit, srx-tui smoke/mini render, web/tv dry-run)."
     );
     Ok(())
 }

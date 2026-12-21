@@ -1266,3 +1266,29 @@ fn gui_linked_libs_audit_allows_system_libs_and_rejects_forbidden() {
         );
     }
 }
+
+#[test]
+fn gui_tui_wall_allows_ratatui_and_rejects_forbidden_crates() {
+    let clean_tui = "srx-tui v0.0.1\nratatui v0.30.2\ncrossterm v0.29.0\n";
+    assert!(
+        srx_xtask::gui::check_dependency_tree_against(
+            "srx-tui",
+            clean_tui,
+            srx_xtask::gui::FORBIDDEN_TUI_CRATES,
+        )
+        .is_ok()
+    );
+
+    for bad in ["gpui", "wry", "tokio", "rusqlite", "openssl-sys"] {
+        let sample = format!("srx-tui v0.0.1\nratatui v0.30.2\n{bad} v1.0.0\n");
+        let err = match srx_xtask::gui::check_dependency_tree_against(
+            "srx-tui",
+            &sample,
+            srx_xtask::gui::FORBIDDEN_TUI_CRATES,
+        ) {
+            Ok(()) => panic!("forbidden tui crate {bad} must fail"),
+            Err(msg) => msg,
+        };
+        assert!(err.contains(bad), "expected {bad} in error: {err}");
+    }
+}

@@ -13,14 +13,16 @@ use srx_icons::{
     meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
 };
 use srx_kit::{
-    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, DefaultMcpAppHost, IntentEffect,
-    MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri,
-    NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind,
-    PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard, ReviewHunkEntry, SurfaceError,
-    ThrottledA11yAdapter, TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore,
-    UiTelemetryEvent, UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState,
-    WebGpuFallbackReason, WebRenderBackend, WorkspaceMode, overscan_safe_rect,
-    sanitize_mermaid_block,
+    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, ContextAuditSnapshot, ContextSegment,
+    ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost, DiffReviewController,
+    DiffScopeMode, HeadlessDiffReview, IntentEffect, KeybindingResolver, MAX_WIDGET_FRAME_BYTES,
+    MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri, NormalizedTileGrid,
+    OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PlanBoardModel, PlanEdge,
+    PlanNode, RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline, ReviewHunkEntry,
+    SurfaceError, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, TuiFallbackNode,
+    TvSanitizedView, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
+    WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
+    WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
 use srx_proto::{
     ChangeId, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
@@ -32,7 +34,7 @@ use srx_ui::{
     flush_srxcap_to_dir, load_or_rotate_ui_state_file, save_ui_state_file,
 };
 use std::cell::Cell;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -197,6 +199,63 @@ pub struct VerSurf62Report {
     pub passed: bool,
 }
 
+/// Result of `VER-SURF-19` (`U-01` batch `Reject All`, `UndoToast` TTL, pause, restore, and expiry).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf19Report {
+    pub last_turn_human_preserved: bool,
+    pub toast_ttl_ms: u64,
+    pub pause_held_countdown: bool,
+    pub undo_restored_hunks: bool,
+    pub cumulative_expired_cleared: bool,
+    pub expired_restore_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-20` (`U-03` `TabArbitrationPolicy` and reserved `Ctrl+Space` binding).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf20Report {
+    pub lsp_first_ok: bool,
+    pub zeta2_first_ok: bool,
+    pub explicit_only_ok: bool,
+    pub ctrl_space_reserved_all_modes: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-21` (`U-07` `/context` byte/token totals and throughput clamp).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf21Report {
+    pub segment_count: usize,
+    pub total_bytes: u64,
+    pub total_tokens: u64,
+    pub exact_totals_match: bool,
+    pub live_tps_ok: bool,
+    pub invalid_tps_clamped: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-23` (`U-10` `ResourceSparkline` bounded history ring across 6 metrics).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf23Report {
+    pub metrics_checked: usize,
+    pub max_samples_cap: usize,
+    pub all_rings_bounded: bool,
+    pub oldest_evicted_ok: bool,
+    pub zero_cap_clamped_ok: bool,
+    pub source_tag_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-27` (`OverlayDispatcher` LIFO `Esc` stack and WebView occlusion).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf27Report {
+    pub webview_occluded_on_modal: bool,
+    pub lifo_pop_order_ok: bool,
+    pub undo_toast_esc_protected: bool,
+    pub approval_card_esc_protected: bool,
+    pub approval_card_occludes_webview: bool,
+    pub passed: bool,
+}
+
 /// Result of `VER-SURF-29` (on-disk `ui-state.v1.json` atomic `0o600` save and `.bak` rotation).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VerSurf29Report {
@@ -218,7 +277,7 @@ pub struct VerSurf32Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4`, `VER-SURF-07`, `VER-SURF-29`, `VER-SURF-30`, `VER-SURF-32`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62`.
+/// Combined report covering `W1`–`W4`, `VER-SURF-07`, `VER-SURF-19`, `VER-SURF-20`, `VER-SURF-21`, `VER-SURF-23`, `VER-SURF-27`, `VER-SURF-29`, `VER-SURF-30`, `VER-SURF-32`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -226,6 +285,11 @@ pub struct WorkloadsSuiteReport {
     pub w3: W3Report,
     pub w4: W4Report,
     pub ver_surf_07: VerSurf07Report,
+    pub ver_surf_19: VerSurf19Report,
+    pub ver_surf_20: VerSurf20Report,
+    pub ver_surf_21: VerSurf21Report,
+    pub ver_surf_23: VerSurf23Report,
+    pub ver_surf_27: VerSurf27Report,
     pub ver_surf_29: VerSurf29Report,
     pub ver_surf_30: VerSurf30Report,
     pub ver_surf_32: VerSurf32Report,
@@ -1281,13 +1345,290 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4`, `VER-SURF-07`, `VER-SURF-29`, `VER-SURF-30`, `VER-SURF-32`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62` suite.
+    /// Runs `VER-SURF-19`: verifies `HeadlessDiffReview` batch `Reject All`, human edit protection, pause/resume, restore within TTL, and expiry cleanup.
+    pub fn run_ver_surf_19(&self) -> Result<VerSurf19Report, DriveError> {
+        let mut review = HeadlessDiffReview::default();
+        review.scope = DiffScopeMode::LastTurnOnly;
+        review.hunks = vec![
+            ReviewHunkEntry {
+                path: "src/manual.rs".to_owned(),
+                text: "+human edit\n".to_owned(),
+                is_human_edit: true,
+                change_id: ChangeId([1u8; 16]),
+            },
+            ReviewHunkEntry {
+                path: "src/agent_a.rs".to_owned(),
+                text: "+agent hunk a\n".to_owned(),
+                is_human_edit: false,
+                change_id: ChangeId([2u8; 16]),
+            },
+            ReviewHunkEntry {
+                path: "src/agent_b.rs".to_owned(),
+                text: "+agent hunk b\n".to_owned(),
+                is_human_edit: false,
+                change_id: ChangeId([3u8; 16]),
+            },
+        ];
+
+        review.set_scope(DiffScopeMode::LastTurnOnly);
+        let toast = review
+            .reject_all()
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let last_turn_human_preserved = review.scope == DiffScopeMode::LastTurnOnly
+            && review.hunks.len() == 1
+            && review.hunks[0].is_human_edit
+            && toast.checkpoint_ref.0 != [0u8; 32];
+        let toast_ttl_ms = toast.ttl_ms;
+
+        review.set_toast_paused(true);
+        review.tick_toast_ms(15_000);
+        let pause_held_countdown = review
+            .active_toast
+            .as_ref()
+            .is_some_and(|t| t.paused && t.remaining_ms == DEFAULT_UNDO_TOAST_TTL_MS);
+
+        review.set_toast_paused(false);
+        review.tick_toast_ms(5_000);
+        let half_remaining_ok = review
+            .active_toast
+            .as_ref()
+            .is_some_and(|t| t.remaining_ms == 5_000);
+        let restored_ok = review.restore_toast(toast.toast_id).is_ok();
+        let undo_restored_hunks = half_remaining_ok
+            && restored_ok
+            && review.hunks.len() == 3
+            && review.active_toast.is_none();
+
+        review.set_scope(DiffScopeMode::CumulativeUnreviewed);
+        let toast2 = review
+            .reject_all()
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        review.tick_toast_ms(DEFAULT_UNDO_TOAST_TTL_MS);
+        let cumulative_expired_cleared = review.scope == DiffScopeMode::CumulativeUnreviewed
+            && review.active_toast.is_none()
+            && review.hunks.len() == 1
+            && review.hunks[0].is_human_edit;
+        let expired_restore_rejected = review.restore_toast(toast2.toast_id).is_err();
+
+        let passed = last_turn_human_preserved
+            && toast_ttl_ms == DEFAULT_UNDO_TOAST_TTL_MS
+            && pause_held_countdown
+            && undo_restored_hunks
+            && cumulative_expired_cleared
+            && expired_restore_rejected;
+        Ok(VerSurf19Report {
+            last_turn_human_preserved,
+            toast_ttl_ms,
+            pause_held_countdown,
+            undo_restored_hunks,
+            cumulative_expired_cleared,
+            expired_restore_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-20`: verifies exclusive `TabArbitrationPolicy` routing and reserved `Ctrl+Space` binding across all keymap modes.
+    pub fn run_ver_surf_20(&self) -> Result<VerSurf20Report, DriveError> {
+        let lsp_first_ok = resolve_tab(TabArbitrationPolicy::LspFirst, true, true)
+            == TabOwner::LspMenu
+            && resolve_tab(TabArbitrationPolicy::LspFirst, true, false) == TabOwner::LspMenu
+            && resolve_tab(TabArbitrationPolicy::LspFirst, false, true)
+                == TabOwner::Zeta2Prediction
+            && resolve_tab(TabArbitrationPolicy::LspFirst, false, false) == TabOwner::EditorIndent;
+
+        let zeta2_first_ok = resolve_tab(TabArbitrationPolicy::Zeta2First, true, true)
+            == TabOwner::Zeta2Prediction
+            && resolve_tab(TabArbitrationPolicy::Zeta2First, true, false) == TabOwner::LspMenu
+            && resolve_tab(TabArbitrationPolicy::Zeta2First, false, true)
+                == TabOwner::Zeta2Prediction
+            && resolve_tab(TabArbitrationPolicy::Zeta2First, false, false)
+                == TabOwner::EditorIndent;
+
+        let explicit_only_ok = resolve_tab(TabArbitrationPolicy::ExplicitOnly, true, true)
+            == TabOwner::EditorIndent
+            && resolve_tab(TabArbitrationPolicy::ExplicitOnly, true, false)
+                == TabOwner::EditorIndent
+            && resolve_tab(TabArbitrationPolicy::ExplicitOnly, false, true)
+                == TabOwner::EditorIndent
+            && resolve_tab(TabArbitrationPolicy::ExplicitOnly, false, false)
+                == TabOwner::EditorIndent;
+
+        let resolver = KeybindingResolver::with_defaults();
+        let flags = BTreeSet::new();
+        let ctrl_space_reserved_all_modes = [KeymapMode::Cua, KeymapMode::Vim, KeymapMode::Helix]
+            .into_iter()
+            .all(|mode| resolver.resolve("Ctrl+Space", mode, &flags) == Some("lsp.complete"));
+
+        let passed =
+            lsp_first_ok && zeta2_first_ok && explicit_only_ok && ctrl_space_reserved_all_modes;
+        Ok(VerSurf20Report {
+            lsp_first_ok,
+            zeta2_first_ok,
+            explicit_only_ok,
+            ctrl_space_reserved_all_modes,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-21`: verifies `ContextAuditSnapshot::from_segments` exact totals and invalid throughput clamping.
+    pub fn run_ver_surf_21(&self) -> Result<VerSurf21Report, DriveError> {
+        let segments = vec![
+            ContextSegment {
+                kind: ContextSegmentKind::SystemPrompt,
+                label: "system".to_owned(),
+                bytes: 4096,
+                tokens: 1024,
+            },
+            ContextSegment {
+                kind: ContextSegmentKind::Rules,
+                label: "rules".to_owned(),
+                bytes: 2048,
+                tokens: 512,
+            },
+            ContextSegment {
+                kind: ContextSegmentKind::Memory,
+                label: "memory".to_owned(),
+                bytes: 1536,
+                tokens: 384,
+            },
+            ContextSegment {
+                kind: ContextSegmentKind::SkillStub,
+                label: "skills".to_owned(),
+                bytes: 1024,
+                tokens: 256,
+            },
+            ContextSegment {
+                kind: ContextSegmentKind::DeferredMcpBlock,
+                label: "mcp".to_owned(),
+                bytes: 512,
+                tokens: 128,
+            },
+        ];
+        let snap = ContextAuditSnapshot::from_segments(segments, 48.5);
+        let segment_count = snap.segments.len();
+        let total_bytes = snap.total_bytes;
+        let total_tokens = snap.total_tokens;
+        let exact_totals_match =
+            segment_count == 5 && total_bytes == 9_216 && total_tokens == 2_304;
+        let live_tps_ok = (snap.tokens_per_sec - 48.5).abs() < 0.001;
+        let invalid_tps_clamped = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -12.0]
+            .into_iter()
+            .all(|v| ContextAuditSnapshot::from_segments(Vec::new(), v).tokens_per_sec == 0.0);
+
+        let passed = exact_totals_match && live_tps_ok && invalid_tps_clamped;
+        Ok(VerSurf21Report {
+            segment_count,
+            total_bytes,
+            total_tokens,
+            exact_totals_match,
+            live_tps_ok,
+            invalid_tps_clamped,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-23`: verifies `ResourceSparkline` bounded history ring across all 6 metric kinds.
+    pub fn run_ver_surf_23(&self) -> Result<VerSurf23Report, DriveError> {
+        let max_samples_cap = 60usize;
+        let metrics = [
+            ResourceMetricKind::CpuPct,
+            ResourceMetricKind::RamBytes,
+            ResourceMetricKind::GpuLoadPct,
+            ResourceMetricKind::VramBytes,
+            ResourceMetricKind::PowerMilliwatts,
+            ResourceMetricKind::DiskFreeBytes,
+        ];
+        let mut all_rings_bounded = true;
+        let mut oldest_evicted_ok = true;
+        let mut source_tag_ok = true;
+
+        for kind in metrics {
+            let mut ring = ResourceSparkline::new(kind, max_samples_cap);
+            for sample in 0u64..128u64 {
+                ring.push(sample);
+            }
+            if ring.samples.len() != max_samples_cap {
+                all_rings_bounded = false;
+            }
+            if ring.samples.first() != Some(&68) || ring.samples.last() != Some(&127) {
+                oldest_evicted_ok = false;
+            }
+            if ring.source != "srx diag top" {
+                source_tag_ok = false;
+            }
+        }
+
+        let mut clamped = ResourceSparkline::new(ResourceMetricKind::CpuPct, 0);
+        clamped.push(11);
+        clamped.push(22);
+        let zero_cap_clamped_ok = clamped.max_samples == 1 && clamped.samples == vec![22];
+
+        let passed = all_rings_bounded && oldest_evicted_ok && zero_cap_clamped_ok && source_tag_ok;
+        Ok(VerSurf23Report {
+            metrics_checked: metrics.len(),
+            max_samples_cap,
+            all_rings_bounded,
+            oldest_evicted_ok,
+            zero_cap_clamped_ok,
+            source_tag_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-27`: verifies `OverlayDispatcher` LIFO `Esc` order, protected overlays, and WebView occlusion.
+    pub fn run_ver_surf_27(&self) -> Result<VerSurf27Report, DriveError> {
+        let mut disp = OverlayDispatcher::new();
+        disp.push(OverlayKind::WebViewHost);
+        disp.push(OverlayKind::UndoToast);
+        disp.push(OverlayKind::Palette);
+        disp.push(OverlayKind::Search);
+        disp.push(OverlayKind::Modal);
+
+        let webview_occluded_on_modal = disp.webview_occluded();
+        let popped = [
+            disp.handle_escape(),
+            disp.handle_escape(),
+            disp.handle_escape(),
+        ];
+        let lifo_pop_order_ok = popped
+            == [
+                Some(OverlayKind::Modal),
+                Some(OverlayKind::Search),
+                Some(OverlayKind::Palette),
+            ];
+        let undo_toast_esc_protected = disp.handle_escape().is_none() && disp.len() == 2;
+
+        disp.push(OverlayKind::ApprovalCard);
+        let approval_card_occludes_webview = disp.webview_occluded();
+        let approval_card_esc_protected = disp.handle_escape().is_none() && disp.len() == 3;
+
+        let passed = webview_occluded_on_modal
+            && lifo_pop_order_ok
+            && undo_toast_esc_protected
+            && approval_card_esc_protected
+            && approval_card_occludes_webview;
+        Ok(VerSurf27Report {
+            webview_occluded_on_modal,
+            lifo_pop_order_ok,
+            undo_toast_esc_protected,
+            approval_card_esc_protected,
+            approval_card_occludes_webview,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4`, `VER-SURF-07`, `VER-SURF-19`, `VER-SURF-20`, `VER-SURF-21`, `VER-SURF-23`, `VER-SURF-27`, `VER-SURF-29`, `VER-SURF-30`, `VER-SURF-32`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62` suite.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
         let w3 = self.run_w3()?;
         let w4 = self.run_w4()?;
         let ver_surf_07 = self.run_ver_surf_07()?;
+        let ver_surf_19 = self.run_ver_surf_19()?;
+        let ver_surf_20 = self.run_ver_surf_20()?;
+        let ver_surf_21 = self.run_ver_surf_21()?;
+        let ver_surf_23 = self.run_ver_surf_23()?;
+        let ver_surf_27 = self.run_ver_surf_27()?;
         let ver_surf_29 = self.run_ver_surf_29()?;
         let ver_surf_30 = self.run_ver_surf_30()?;
         let ver_surf_32 = self.run_ver_surf_32()?;
@@ -1304,6 +1645,11 @@ impl DriveRunner {
             && w3.passed
             && w4.passed
             && ver_surf_07.passed
+            && ver_surf_19.passed
+            && ver_surf_20.passed
+            && ver_surf_21.passed
+            && ver_surf_23.passed
+            && ver_surf_27.passed
             && ver_surf_29.passed
             && ver_surf_30.passed
             && ver_surf_32.passed
@@ -1321,6 +1667,11 @@ impl DriveRunner {
             w3,
             w4,
             ver_surf_07,
+            ver_surf_19,
+            ver_surf_20,
+            ver_surf_21,
+            ver_surf_23,
+            ver_surf_27,
             ver_surf_29,
             ver_surf_30,
             ver_surf_32,
