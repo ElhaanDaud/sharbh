@@ -68,6 +68,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v0.30.0`, pushed `2026-12-20`):** Upstream maintains `8,233` GitHub stars under `Apache-2.0` (`Terminal-Bench` `MIT`/`Apache`).
+* **State-based deterministic grading:** Evaluates final container filesystem, process, and service state after agent exit rather than brittle string matching.
+* **Multi-benchmark portability:** Supports `Terminal-Bench`, `SWE-bench`, `Aider Polyglot`, and custom datasets through one harness CLI.
+* **Horizontal cloud sandboxing:** Abstracts local `Docker` alongside `Modal`, `Daytona`, and `GKE` via `--env` and `--n-concurrent`.
+* **RL / SFT rollout artifacts:** Captures shell histories, agent transcripts, verifier outputs, and failure logs supporting evals and post-training sweeps.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `uv tool install harbor` | Setup | Installs Python CLI harness outside project dependencies. | CI/eval environments only; zero Python inside Sharbh binaries. |
+| `--dataset` | Task suite | Selects `terminal-bench@latest`, `SWE-bench`, or custom suites. | Runs pinned snapshots in CI to prevent drift regressions. |
+| `--agent` / `--model` | Target | Plugs containerized `Claude Code`, `OpenHands`, `Codex`, or `srx`. | Benchmarks `srx-agent` fairly against external baselines. |
+| `--env` (`docker`/`modal`/`daytona`/`gke`) | Sandbox | Switches local vs. cloud parallel container execution grids. | Keeps root-level task shells isolated from developer hosts. |
+| `--n-concurrent` | Scale | Controls parallel task container fan-out across cloud providers. | Tuned to CI budget and egress controls. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Select dataset and backend:** The eval engineer configures `harbor run` with a pinned dataset, `--agent srx`, target model, and `--env` (`docker`/`modal`/`daytona`/`gke`).
+2. **Execute isolated trajectories:** Harbor boots disposable root-isolated containers so agents perform real multi-step systems engineering tasks safely.
+3. **Grade machine state:** Deterministic task verifiers inspect post-execution filesystem, process, and service state rather than self-reported answers.
+4. **Gate regressions in CI:** Sharbh tracks quantitative before/after scores outside desktop release archives when tuning `srx-agent`, `srx-pty`, or `srx-llm` routers.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `8,233` GitHub stars, release `v0.30.0`, pushed `2026-12-20`, license `Apache-2.0`.
@@ -82,6 +113,61 @@ flowchart LR
 * **Cloud sandbox and token cost:** Running hundreds of concurrent Frontier-model tasks across cloud sandboxes accrues significant LLM API and compute charges.
 * **Container root security boundary:** Evaluating untrusted agent trajectories requires strict network egress controls and ephemeral sandboxes so tasks cannot exfiltrate credentials or cheat via internet lookups.
 * **Flaky environment drift:** External package downloads inside task Dockerfiles cause non-reproducible build failures over time unless mirrored or pinned hermetically.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Objective state-based systems grading (`8,233` stars at `v0.30.0`), `Apache-2.0`, multi-benchmark portability, and scalable `Docker`/`Modal`/`Daytona`/`GKE` execution.
+* **Weaknesses:** Heavy Python/container CI infrastructure, high cloud sandbox and frontier-model token cost, and non-reproducible unpinned task Dockerfiles.
+* **Opportunities:** Provides Sharbh an unbiased external CI regression suite measuring `srx-agent` and local `srx-llm` routing changes quantitatively.
+* **Threats:** Unrestricted container internet egress allows benchmark cheating or key exfiltration, and unpinned apt/pip installs cause flaky CI drift.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Unpinned agent containers or modified verifiers skew leaderboard claims. | Pin dataset, container, and `srx` commit hashes in CI manifests. |
+| Tampering | Agents inside task containers could inspect or alter grading logic. | Keep Harbor verifiers outside agent write paths post-execution. |
+| Repudiation | Missing trajectory logs obscure why a benchmark score moved. | Archive per-task shell histories, transcripts, and verifier outputs. |
+| Information Disclosure | Host env vars (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`) leak inside runners. | Inject narrow ephemeral tokens with strict egress allowlists. |
+| Denial of Service | Large `--n-concurrent` grids exhaust cloud quota or CI runner RAM. | Cap concurrency and token budgets explicitly in CI workflows. |
+| Elevation of Privilege | Root-level task shells run destructive commands on mis-scoped hosts. | Run strictly inside ephemeral disposable containers or microVMs. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Harbor (`v0.30.0`) | Ad-Hoc Vibe Checks | Sharbh CI Eval (`srx` + `Harbor`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` (`T-Bench` `MIT`/`Apache`) | None | Core `MIT` (CI-only `Interop`) |
+| Grading method | Deterministic OS state verifiers | Subjective manual review | Reproducible state-based CI gate |
+| Local desktop footprint | Heavy Python + Docker grid | Zero | Zero (excluded from release binaries) |
+| Parallel scale | `Docker` / `Modal` / `Daytona` / `GKE` | Sequential manual tests | Local smoke + cloud CI sweeps |
+| Air-gap / offline mode | Offline with mirrored images | Offline | Offline with pinned local weights |
+| Operating cost / TCO | High cloud + token cost at scale | High hidden regression cost | Targeted CI gates curb regressions |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Agent harness engineer:** Needs objective pass/fail scores when refactoring compaction, tool loops, or local model routing.
+* **CI maintainer:** Needs reproducible containerized grading that isolates destructive systems tasks from runner hosts.
+* **ML researcher:** Needs structured shell trajectories and verifier artifacts for SFT/RL rollout analysis across agents.
+* **Switching friction and migration:** Implementing Harbor's thin setup/run/trace adapter lets `srx` run beside external baselines with zero task rewrites.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Flaky CI drift | Unpinned external downloads in task Dockerfiles | Non-reproducible score swings | High | Mirror dependencies and pin dataset/container digests hermetically. |
+| Benchmark cheating | Task container has unrestricted web egress | Inflated invalid pass rates | High | Enforce strict egress allowlists during CI benchmark sweeps. |
+| Credential exfiltration | Broad provider keys exposed inside task shell | Stolen LLM or cloud tokens | Critical | Inject narrowly scoped ephemeral tokens outside agent access. |
+| Unbounded eval bill | High `--n-concurrent` runs stuck agent loops | Large unexpected API/cloud spend | Medium | Set hard timeouts and token budgets on every CI job. |
 
 ---
 
@@ -116,4 +202,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 8C, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [MicroVM ADR](../../adr/0008-microvm.md)
+* [Verify Specification](../../specs/verify.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

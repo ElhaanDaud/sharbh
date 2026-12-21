@@ -47,16 +47,16 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `feature` | 2625 | 3587 | 0 | 0 | 1875 | 158 | 8245 |
-| `pain-point` | 729 | 4821 | 0 | 0 | 1 | 39 | 5590 |
+| `pain-point` | 730 | 4821 | 0 | 0 | 1 | 39 | 5591 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **3354** | **8568** | **0** | **0** | **1961** | **233** | **14116** |
+| **Total** | **3355** | **8568** | **0** | **0** | **1961** | **233** | **14117** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-3354 items wait for maintainer approval before implementation.
+3355 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -2842,6 +2842,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-LEAN-4-016` | `pain-point` | [lean-4](../dossiers/lean-4/README.md) | No Lean 4 C++ runtime, lake engine, or LeanDojo-v2 Python stack embedded inside srxd. | `dossier` | `cargo xtask track approve PAIN-LEAN-4-016` |
 | `PAIN-LEAN-4-017` | `pain-point` | [lean-4](../dossiers/lean-4/README.md) | No acceptance of unchecked LLM claims or proofs containing sorry or custom axioms as ve... | `dossier` | `cargo xtask track approve PAIN-LEAN-4-017` |
 | `PAIN-LEAN-4-018` | `pain-point` | [lean-4](../dossiers/lean-4/README.md) | No LGPL-2.1 Rocq (Coq) dependency when Apache-2.0 Lean 4 + Pantograph deliver stronger ... | `dossier` | `cargo xtask track approve PAIN-LEAN-4-018` |
+| `PAIN-LLAMAFILE-017` | `pain-point` | [llamafile](../dossiers/llamafile/README.md) | No Xcode Command Line Tools requirement on first launch to enable Apple Silicon Metal a... | `dossier` | `cargo xtask track approve PAIN-LLAMAFILE-017` |
 | `PAIN-MICROSANDBOX-008` | `pain-point` | [microsandbox](../dossiers/microsandbox/README.md) | Distribution of GPL-2.0 guest kernel blobs inside permissive MIT release artifacts. | `dossier` | `cargo xtask track approve PAIN-MICROSANDBOX-008` |
 | `PAIN-MICROSANDBOX-009` | `pain-point` | [microsandbox](../dossiers/microsandbox/README.md) | Mutable OCI image tags that break reproducible verification. | `dossier` | `cargo xtask track approve PAIN-MICROSANDBOX-009` |
 | `PAIN-MICROSANDBOX-010` | `pain-point` | [microsandbox](../dossiers/microsandbox/README.md) | Runtime-only scope lacking native terminals, editors, diffs, and human review flows. | `dossier` | `cargo xtask track approve PAIN-MICROSANDBOX-010` |
@@ -11746,7 +11747,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
 ## 4. Unified ADE Pain-Points Register
 
-This register lists 5590 pain points across analyzed ADEs, community reports, and upstream bug issues.
+This register lists 5591 pain points across analyzed ADEs, community reports, and upstream bug issues.
 
 | ID | Source | Pain Point | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- |
@@ -14640,6 +14641,7 @@ This register lists 5590 pain points across analyzed ADEs, community reports, an
 | `PAIN-LLAMAFILE-014` | [llamafile](../dossiers/llamafile/README.md) | No Xcode Command Line Tools requirement on first launch just to enable Apple Silicon Me... | `approved` | `srx-llm` |
 | `PAIN-LLAMAFILE-015` | [llamafile](../dossiers/llamafile/README.md) | No inference engine binary duplicated inside every downloaded model file. | `approved` | `srx-llm` |
 | `PAIN-LLAMAFILE-016` | [llamafile](../dossiers/llamafile/README.md) | No conflated software vs model-weight licensing metadata. | `approved` | `srx-llm` |
+| `PAIN-LLAMAFILE-017` | [llamafile](../dossiers/llamafile/README.md) | No Xcode Command Line Tools requirement on first launch to enable Apple Silicon Metal a... | `pending-approval` | `srx-llm` |
 | `PAIN-LLGUIDANCE-001` | [llguidance](../dossiers/llguidance/README.md) | Strict JSON Schema keyword rules | `approved` | `srx-llm` |
 | `PAIN-LLGUIDANCE-002` | [llguidance](../dossiers/llguidance/README.md) | Logit-access requirement | `approved` | `srx-llm` |
 | `PAIN-LLGUIDANCE-003` | [llguidance](../dossiers/llguidance/README.md) | Not a semantic validator | `approved` | `srx-llm` |
@@ -17892,7 +17894,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [livekit-webrtc](../dossiers/livekit-webrtc/README.md) | `Foundation` | [livekit/rust-sdks](https://github.com/livekit/rust-sdks) | `tier3-foundation` | 17 | 16 | 0 | 0 | 33 |
 | [llama-cpp](../dossiers/llama-cpp/README.md) | `Interop` | — | `none` | 17 | 9 | 0 | 14 | 7 |
 | [llama-swap](../dossiers/llama-swap/README.md) | `Supersede` | [mostlygeek/llama-swap](https://github.com/mostlygeek/llama-swap) | `tier2-supersede` | 24 | 14 | 2 | 0 | 40 |
-| [llamafile](../dossiers/llamafile/README.md) | `Interop` | [mozilla-ai/llamafile](https://github.com/mozilla-ai/llamafile) | `tier4-interop` | 21 | 16 | 2 | 0 | 16 |
+| [llamafile](../dossiers/llamafile/README.md) | `Interop` | [mozilla-ai/llamafile](https://github.com/mozilla-ai/llamafile) | `tier4-interop` | 21 | 17 | 2 | 1 | 16 |
 | [llguidance](../dossiers/llguidance/README.md) | `Foundation` | [guidance-ai/llguidance](https://github.com/guidance-ai/llguidance) | `tier3-foundation` | 14 | 14 | 0 | 0 | 28 |
 | [llmlingua](../dossiers/llmlingua/README.md) | `Supersede` | [microsoft/LLMLingua](https://github.com/microsoft/LLMLingua) | `tier2-supersede` | 20 | 14 | 0 | 17 | 16 |
 | [lm-studio](../dossiers/lm-studio/README.md) | `Interop` | — | `none` | 18 | 10 | 0 | 11 | 9 |

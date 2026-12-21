@@ -68,6 +68,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v1.15.2`, pushed `2026-11-20`):** Upstream maintains `13,533` GitHub stars under `MIT` (Gateway 2.0 merged core routing into open source; SSO/SOC 2/HIPAA stay commercial).
+* **Broad provider surface:** Translates unified OpenAI-compatible requests across `250+` providers and `1,600+` model endpoints including local servers.
+* **Declarative resilience:** Moves conditional routing, weighted load balancing, automatic `429`/`5xx` fallbacks, backoff retries, and exact/semantic caching into JSON `Configs`.
+* **Synchronous guardrail plugins:** Ships `50+` `/plugins` checks (`beforeRequestHook`, `afterRequestHook`) for PII, injection, regex, JSON schema, and webhook `BYOG` checks.
+* **Multi-target edge bundle:** Builds ~100–120 KB TypeScript output targeting `Node.js`, `Bun`, `Cloudflare Workers`, Docker, and Kubernetes/Helm.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `x-portkey-config` | HTTP header | Passes routing, fallback, and guardrail JSON per request. | Allowlisted server-side only; never trust untrusted workspace headers. |
+| `x-portkey-provider` / `virtual-key` | HTTP headers | Selects target upstream provider and managed credential alias. | Set inside user-global config behind host egress proxy. |
+| `/plugins` hooks | Middleware | Runs synchronous `beforeRequestHook` and `afterRequestHook` guards. | External gateway feature; Sharbh runs native checks in `srx-llm`. |
+| `npx @portkey-ai/gateway` | CLI / runtime | Starts local proxy on `Node.js`, `Bun`, Docker, or Workers. | Optional external HTTP endpoint only; zero JS runtime inside `srxd`. |
+| `BYOG` webhooks | Guardrail | Calls external HTTP evaluator during request/response flow. | Kept off critical local path to avoid extra streaming round trips. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Deploy gateway proxy:** Teams launch `Portkey-AI/gateway` on `Cloudflare Workers`, `Node.js`, `Bun`, Docker, or Kubernetes with declarative JSON configs.
+2. **Attach guardrails and fallbacks:** Operators enable fallback chains (`429`/`5xx`), weighted key splits, caching, and synchronous `/plugins` checks.
+3. **Connect OpenAI-compatible clients:** Point existing apps or Sharbh user-global config at the Portkey HTTP endpoint.
+4. **Prevent double retries in Sharbh:** When targeting Portkey as `Interop`, Sharbh disables duplicate client retries so timeout and cost budgets stay single-authority; direct sessions run natively in Rust `srx-llm`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `13,533` GitHub stars, release `v1.15.2`, pushed `2026-11-20`, license `MIT`.
@@ -83,6 +114,61 @@ flowchart LR
 * **Header-driven config risk:** Accepting caller-supplied `x-portkey-config` headers without strict allowlists can let untrusted callers override intended model routing or skip guardrails.
 * **Webhook guardrail latency:** Synchronous `BYOG` webhooks add network round trips and failure modes on the critical token-streaming path.
 * **Commercial control-plane split:** Enterprise SSO, compliance certifications, and isolated audit stores sit outside the `MIT` repo.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Compact ~100–120 KB `MIT` TypeScript bundle (`13,533` stars at `v1.15.2`), `250+` provider adapters, edge `Workers` support, and `50+` synchronous guardrail plugins.
+* **Weaknesses:** External JS runtime hop, competing retry/circuit-breaker state if stacked naively, caller-header override risk, webhook latency, and commercial enterprise split.
+* **Opportunities:** Gives teams with existing Portkey edge deployments a drop-in OpenAI-compatible `Interop` target behind Sharbh's `Cedar` and egress policies.
+* **Threats:** Untrusted `x-portkey-config` headers bypass intended routing/guardrails, and double retry loops amplify API spend during outages.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Weakly restricted virtual keys let unauthorized callers spend team quota. | Keep provider/virtual keys inside OS keyrings and host egress proxy. |
+| Tampering | Caller-supplied `x-portkey-config` headers override routing or skip guards. | Pin routing policies server-side and enforce `AgentPolicyGate` allowlists. |
+| Repudiation | OSS proxy lacks commercial enterprise isolated audit log storage. | Record provider calls, tokens, and circuit breakers in `srx-audit.db`. |
+| Information Disclosure | Remote `BYOG` webhooks send raw prompt payloads to third-party endpoints. | Restrict outbound egress via explicit `(scheme, host, path_prefix)` rules. |
+| Denial of Service | Stacked client + gateway retries amplify traffic spikes on `429`/`5xx`. | Disable conflicting `srx-llm` retry amplification when using Portkey. |
+| Elevation of Privilege | Untrusted repo configs must not redirect calls to attacker proxy URLs. | Allow external gateway overrides strictly from user-global `.srx/` config. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Portkey Gateway (`v1.15.2`) | Managed Cloud LLM Gateways | Sharbh Native (`srx-llm` + `Interop`) |
+| --- | --- | --- | --- |
+| License | `MIT` core (cloud tier commercial) | Proprietary SaaS | Core `MIT` (zero JS runtime hop) |
+| Runtime stack | `Node.js` / `Bun` / `CF Workers` | Closed cloud infra | Pure-Rust `reqwest` + `rustls` |
+| Bundle / idle footprint | ~100–120 KB JS + runtime process | Cloud-only | In-process `<50 MB` idle `srxd` |
+| Provider coverage | `250+` adapters, `1,600+` models | Vendor-curated catalog | Direct APIs + local + optional Portkey |
+| Air-gap / offline mode | Requires local JS runtime + weights | No offline mode | Native offline `srx-llm` default |
+| Operating cost / TCO | Extra proxy hop + cloud SSO tier | Per-request gateway pricing | Zero proxy hop for direct/local calls |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Edge / JS platform team:** Needs declarative multi-provider fallbacks and guardrails running inside `Cloudflare Workers` or Kubernetes.
+* **Enterprise governance lead:** Needs centralized virtual keys, EU residency routing, and compliance reporting across multiple apps.
+* **Local-first developer:** Needs low-latency retries, fallbacks, and 5 SQLite spend breakers with zero extra JS sidecar daemon.
+* **Switching friction and migration:** Connecting existing Portkey URLs in user-global config lets teams adopt Sharbh immediately with zero gateway teardown.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Retry storm amplification | Both `srx-llm` and Portkey retry `429`/`5xx` | Quota drain and latency spikes | High | Keep one retry authority; disable client retries behind gateway. |
+| Header policy bypass | Untrusted request sets `x-portkey-config` | Requests skip guards or change region | Critical | Enforce server-side configs and user-global `.srx/` allowlists. |
+| Critical-path webhook stall | Synchronous `BYOG` evaluator times out | Token streaming pauses or fails | Medium | Keep external webhooks off local default `srx-llm` path. |
+| Untrusted repo redirect | Repo config rewrites gateway base URL | Prompt and code exfiltration | Critical | Block untrusted repo configs from weakening egress policy. |
 
 ---
 
@@ -117,4 +203,7 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 9)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Inference ADR](../../adr/0011-inference.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

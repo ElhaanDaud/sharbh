@@ -67,6 +67,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`release/0.2026.12.13.c2ee748`, pushed `2026-12-20`):** Upstream maintains `4,393` GitHub stars under `MIT` (`Z3` backend `MIT`; logos `CC-BY-4.0`).
+* **In-place `verus!` verification:** Embeds `requires`, `ensures`, loop invariants, and termination measures inside real Rust modules with `spec`, `proof`, and `exec` erasure.
+* **Linear ownership model:** Uses Rust's borrow checker and ghost variables to reason about mutation, locks, and aliasing without heavy separation-logic framing.
+* **Ecosystem tooling:** Ships `vstd` (`Map`, `Set`, `Seq`), `verus-analyzer` LSP, and `verusfmt` across Linux and macOS (Intel and Apple Silicon).
+* **Industrial validation:** Proven on AWS Nitro Isolation Engine components, page tables, concurrent allocators, and crash-safe storage ([arXiv:2303.05491](https://arxiv.org/abs/2303.05491)).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `rust-toolchain.toml` | Crate dir | Pins exact `rustc` version matching each Verus release. | Isolated strictly to synchronous leaf-crate directories. |
+| `--rlimit` | CI flag | Replaces flaky wall-clock timeouts with deterministic solver limits. | Required in `srx-verify` Tier 2 runs; timeouts stay distinct from pass. |
+| `--verify-module` / `--verify-function` | Dev CLI | Targets specific leaf modules or functions for faster iteration. | Invoked out-of-process inside `srx-verify`. |
+| `#[trigger]` | Proof code | Controls SMT quantifier instantiation to stop `Z3` loops. | Reviewed explicitly so solver upgrades avoid silent regressions. |
+| `verus-analyzer` / `verusfmt` | IDE / fmt | Forked `rust-analyzer` LSP and Verus-aware code formatter. | Scoped to leaf proof crates; main workspace uses stable Rust. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Isolate leaf crate:** The engineer places high-assurance synchronous code (allocators, ring buffers, framing, lease state) in a dedicated crate with pinned `rust-toolchain.toml`.
+2. **Author `verus!` contracts:** Write `spec` functions, `proof` lemmas, and `requires`/`ensures` clauses alongside executable `exec` Rust code.
+3. **Discharge with `Z3`:** Run `verus --rlimit <N>` to erase `spec`/`proof` items and verify invariants across all inputs with zero runtime overhead.
+4. **Emit envelope in Sharbh:** `srx-verify` runs Verus out-of-process and records explicit `verified`, `timeout`, or `counterexample` states inside `VerificationEnvelope`, leaving async Tokio code to `turmoil`/`tear` and `Miri`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `4,393` GitHub stars, rolling release `release/0.2026.12.13.c2ee748`, pushed `2026-12-20`, license `MIT` (logos separately `CC-BY-4.0`).
@@ -82,6 +113,61 @@ flowchart LR
 * **`Z3` matching-loop fragility:** Quantified invariants suffer timeouts and solver regressions across `Z3` upgrades without careful `#[trigger]` tuning.
 * **High specification effort:** Impractical for rapid UI, PTY rendering, or daemon glue crates better verified by `proptest`, `turmoil`, `tear`, and `Miri`.
 * **Timeout vs pass confusion:** Naive CI wrappers that ignore solver timeouts can falsely treat unproven modules as verified.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Permissive `MIT` stack (`Verus` + `Z3`, `4,393` stars), zero runtime overhead after erasure, unbounded proofs on real Rust, and zero OCaml/`Why3`/`.NET` copyleft.
+* **Weaknesses:** Pinned forked `rustc` toolchain, limited `async`/`Pin`/`dyn Trait` support, `Z3` quantifier matching-loop fragility, and high proof authoring effort.
+* **Opportunities:** Gives Sharbh Tier 2 unbounded correctness proofs on synchronous kernel leaf crates (`ring buffers`, `framing`, `lease transitions`).
+* **Threats:** CI wrappers ignoring solver timeouts misreport unproven code as verified, and mixing pinned toolchains breaks workspace-wide `rust-analyzer` ergonomics.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | False pass badges when scripts treat solver timeouts as skipped success. | Record distinct `verified`/`timeout`/`counterexample` states in envelope. |
+| Tampering | Weakened `requires`/`ensures` specs or `assume` axioms silently bypass proofs. | Gate proof diffs and ban unreviewed `assume` blocks in `srx-verify`. |
+| Repudiation | Ad-hoc local `verus` runs detach from commit and toolchain provenance. | Hash tool versions, `--rlimit`, and results inside `VerificationEnvelope`. |
+| Information Disclosure | External CI farms handling private crates expose proprietary leaf modules. | Run `verus` locally or inside isolated self-hosted `srx-verify` workers. |
+| Denial of Service | `Z3` quantifier matching loops stall CI builds indefinitely. | Require deterministic `--rlimit` caps on every verification job. |
+| Elevation of Privilege | Forked `rustc` driver must not embed inside core `srxd` runtime. | Run strictly as an out-of-process Tier 2 CLI tool in `srx-verify`. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Verus (`MIT` + `Z3`) | Bounded Fuzzing / `Kani` | Sharbh (`srx-verify` Tiered Stack) |
+| --- | --- | --- | --- |
+| License | `MIT` (logos `CC-BY-4.0`) | `MIT` / `Apache-2.0` | Core `MIT` (out-of-process `Interop`) |
+| Proof strength | Unbounded deductive proofs | Bounded model checking / fuzz | Right tool per layer (Tier 0–2) |
+| Runtime overhead | Zero (`spec`/`proof` erased) | Zero in release builds | Zero in `srxd` release binaries |
+| Async / Tokio support | Weak (`async`/`Pin` gaps) | Partial / harness-heavy | `turmoil`/`tear` DST + `Miri` |
+| Air-gap / offline mode | Fully offline CLI | Fully offline CLI | Fully offline Tier 2 verification |
+| Operating cost / TCO | High proof-authoring effort | Lower authoring effort | Targeted strictly at critical leaf crates |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Kernel / systems engineer:** Needs unbounded mathematical proofs for ring buffers, allocators, and lease state machines with zero runtime cost.
+* **Async / daemon developer:** Needs stable Rust toolchains and fast `rust-analyzer` responses without pinned `rustc` fork friction.
+* **Auditor / reviewer:** Needs tamper-evident `VerificationEnvelope` records separating `verified` proofs from `timeout` or `counterexample` exits.
+* **Switching friction and migration:** Scoping Verus strictly to isolated leaf-crate directories preserves normal stable Rust workflows everywhere else.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Silent timeout-as-pass | CI ignores `Z3` timeout exit state | Unproven critical code ships as verified | Critical | Fail closed on `timeout`; record explicit status in `VerificationEnvelope`. |
+| Quantifier matching loop | Missing `#[trigger]` or `Z3` upgrade regression | Stalled CI verification jobs | Medium | Enforce deterministic `--rlimit` caps and factor lemmas cleanly. |
+| Workspace toolchain drift | Verus pinned `rustc` applied to repo root | Broken async builds and `rust-analyzer` | High | Confine pinned `rust-toolchain.toml` to isolated leaf-crate dirs. |
+| Unverified `assume` leak | Author bypasses hard obligation with axiom | Soundness hole breaks proof guarantees | Critical | Scan for unapproved `assume`/escape attributes during `srx-verify` review. |
 
 ---
 
@@ -117,4 +203,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 14)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Shulini ADR](../../adr/0009-shulini.md)
+* [Verify Specification](../../specs/verify.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

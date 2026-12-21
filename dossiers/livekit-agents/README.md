@@ -68,6 +68,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`livekit-agents@1.9.6`, pushed `2026-12-20`):** Upstream maintains `15,834` GitHub stars under `Apache-2.0` SDKs (turn-detection model weights restricted by proprietary **LiveKit Model License Agreement**).
+* **Full-duplex `AgentSession` model:** Unifies voice dialogue state, tools, turn lifecycle, and `session.generate_reply()` across Python (`uv`/`ruff`) and TypeScript (`@livekit/agents`).
+* **Modular and realtime pipelines:** Supports pluggable `STT`/`LLM`/`TTS` chains alongside end-to-end speech-to-speech APIs (OpenAI Realtime, Gemini Live).
+* **Semantic turn detection and barge-in:** Keeps `VAD` live during `TTS` playback so natural speech interrupts output immediately while filtering short pauses.
+* **Telephony and `MCP` reach:** Shares one worker codebase across web, mobile, `SIP` trunks, distributed worker pools, and external `MCP` tool servers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `LIVEKIT_URL` / `API_KEY` / `API_SECRET` | Env vars | Authenticates Python/Node workers against SFU or LiveKit Cloud. | Configured externally; never bundled inside `srxd`. |
+| `start` / `dev` / `console` | Worker CLI | Runs pool workers or local interactive terminal audio tests. | Out-of-process external worker only; local dictation uses `srx-voice`. |
+| `download-files` | Model fetch | Downloads proprietary-licensed turn-detection weights. | Strictly prohibited inside Sharbh builds and `srx-voice`. |
+| `livekit-plugins-*` | Extensions | Installs `Deepgram`, `OpenAI`, `Silero`, and `TTS` plugins separately. | Local `srx-voice` uses `MIT` Silero VAD and open heuristics. |
+| `MCP` / `RPC` bridges | Integration | Connects voice rooms to external tools and UI data events. | Mediated through `Cedar`, `AgentPolicyGate`, and host egress proxy. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install worker SDK:** The engineer installs `livekit-agents` (Python) or `@livekit/agents` (Node.js) plus chosen `STT`/`LLM`/`TTS` plugins.
+2. **Connect to SFU room:** Configure `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` to dispatch workers into WebRTC or `SIP` rooms.
+3. **Run full-duplex session:** `AgentSession` handles barge-in, streaming speech, and `MCP` tool calls across remote web and mobile callers.
+4. **Keep local dictation pure in Sharbh:** Sharbh restricts `LiveKit Agents` to external multi-device voice rooms, skips restricted weights entirely, and runs solo voice inside native `srx-voice`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `15,834` GitHub stars, release `livekit-agents@1.9.6`, pushed `2026-12-20`, license `Apache-2.0` (SDKs only; turn-detection weights restricted).
@@ -83,6 +114,61 @@ flowchart LR
 * **Heavy multi-runtime stack:** Running a Go SFU plus Python/Node.js orchestration workers wastes RAM and operational complexity for solo desktop dictation.
 * **No official Rust orchestration SDK:** While LiveKit ships Rust WebRTC client bindings (`livekit-webrtc`), it provides no first-party Rust `Agents` framework.
 * **Audio privacy exposure:** Cloud `STT`/`LLM`/`TTS` plugins transmit raw developer speech externally unless configured with self-hosted local models.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Mature `Apache-2.0` Python/TS framework (`15,834` stars at `livekit-agents@1.9.6`), full-duplex barge-in UX, `SIP` telephony, and clean `MCP` tool integration.
+* **Weaknesses:** Restricted proprietary turn-detection model weights, cloud-only LiveKit Inference options, heavy Go SFU + Python/Node stack, and no official Rust `Agents` SDK.
+* **Opportunities:** Shows proven barge-in turn-taking patterns that Sharbh builds cleanly in `srx-voice` using `MIT` Silero VAD and open heuristics.
+* **Threats:** Bundling or extracting proprietary turn-detection weights breaks license compliance, and cloud `STT`/`TTS` plugins leak raw developer speech externally.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Stolen `LIVEKIT_API_KEY` or `API_SECRET` lets rogue workers join rooms. | Keep keys outside child workspaces; gate remote rooms via `Srx::Peer`. |
+| Tampering | Unconstrained voice commands trigger unintended tool calls over `MCP`. | Authorize every `MCP`/`ACP` tool action with `Cedar` and `AgentPolicyGate`. |
+| Repudiation | External Python/Node worker traces stay isolated from ADE audit logs. | Record voice-triggered tool calls and policy decisions in `srx-audit.db`. |
+| Information Disclosure | Cloud `STT`/`LLM`/`TTS` plugins upload raw voice audio externally. | Default local dictation to offline `srx-voice` (`Parakeet`/`Whisper`/`Kokoro`). |
+| Denial of Service | Multi-runtime SFU + Python/Node workers consume large host RAM. | Run solo dictation in lightweight pure-Rust `srx-voice` worker only. |
+| Elevation of Privilege | Voice-room `MCP` tools inherit full host rights if unscoped. | Confine voice-initiated actions inside `srx-sandbox` and `Cedar` policies. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | LiveKit Agents (`1.9.6`) | Cloud Voice APIs | Sharbh (`srx-voice` + Optional `Interop`) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` SDK / restricted weights | Proprietary terms | Core `MIT` (`MIT` Silero VAD only) |
+| Runtime stack | Go SFU + Python/Node workers | Closed cloud API | Native `srx-voice` worker |
+| Solo desktop footprint | Heavy SFU + worker stack | Network-only | Lean local worker (`<50 MB` `srxd`) |
+| Telephony / `SIP` | First-class built-in support | External bridges | Delegates `SIP`/rooms to external `LiveKit` |
+| Air-gap / offline mode | Requires self-hosted local plugins | No offline mode | Fully offline local STT/TTS default |
+| Operating cost / TCO | Server ops + cloud plugin cost | Per-minute voice pricing | Zero cloud cost for local dictation |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Multi-device / telephony team:** Needs full-duplex `SIP` and WebRTC voice rooms with barge-in across browsers, phones, and external callers.
+* **Solo coding developer:** Needs low-latency offline microphone dictation without operating a Go SFU or Python/Node agent pool.
+* **Compliance reviewer:** Needs zero proprietary turn-detection weight artifacts inside redistributable `MIT` IDE binaries.
+* **Switching friction and migration:** Connecting external `LiveKit` rooms over `MCP`/`ACP` keeps existing team voice deployments intact without changing local `srx-voice`.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Restricted weight violation | Running `download-files` bundles proprietary model | License breach in `MIT` releases | Critical | Ban LiveKit turn-detection weights; use `MIT` Silero VAD in `srx-voice`. |
+| Developer audio leak | Cloud `STT` plugin transmits private speech | Confidential voice data exposure | High | Default solo voice to offline local models inside `srx-voice`. |
+| Voice prompt mis-execution | Barge-in or noisy transcription fires risky tool | Unwanted file edit or shell command | High | Route voice tool calls through `Cedar` policies and step-up checks. |
+| Excessive local RAM load | Running SFU + Python/Node for solo dictation | Laptop slows during builds/coding | Medium | Keep `LiveKit Agents` strictly external out-of-process `Interop`. |
 
 ---
 
@@ -117,4 +203,9 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 13)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Inference ADR](../../adr/0011-inference.md)
+* [Collaboration Specification](../../specs/collab.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)
