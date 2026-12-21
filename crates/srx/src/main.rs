@@ -173,9 +173,55 @@ enum Commands {
         budget: Option<u64>,
         #[arg(long)]
         max_rounds: Option<u32>,
+        #[arg(long)]
+        council: bool,
+        #[arg(long)]
+        preset: Option<String>,
         topic: Vec<String>,
     },
-    /// Run a read-only brainstorm sweep over IPC (zero srx-agent linkage).
+    /// Dispatch a multi-task /work DAG manifest over IPC (0x0138, zero srx-agent linkage).
+    Work {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        epic: Option<String>,
+        #[arg(long)]
+        verify_cmd: Option<String>,
+        #[arg(long)]
+        budget: Option<u64>,
+        #[arg(long)]
+        max_concurrency: Option<u8>,
+        #[arg(long)]
+        preset: Option<String>,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+        topic: Vec<String>,
+    },
+    /// Start a unified persistent /loop run over IPC (0x0139, alias: goal).
+    #[command(visible_alias = "goal")]
+    Loop {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        task_key: Option<String>,
+        #[arg(long)]
+        verify: Option<String>,
+        #[arg(long)]
+        max_generations: Option<u32>,
+        #[arg(long)]
+        max_attempts: Option<u32>,
+        #[arg(long)]
+        budget: Option<u64>,
+        #[arg(long)]
+        preset: Option<String>,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+        topic: Vec<String>,
+    },
     Brainstorm {
         #[arg(long)]
         state_dir: Option<PathBuf>,
@@ -685,6 +731,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             epic,
             budget,
             max_rounds,
+            council,
+            preset,
             topic,
         } => cmd_swarm_slash(
             "/hyperplan",
@@ -695,6 +743,52 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             epic,
             budget,
             max_rounds,
+            council,
+            preset,
+            &topic,
+        ),
+        Commands::Work {
+            state_dir,
+            epic,
+            verify_cmd,
+            budget,
+            max_concurrency,
+            preset,
+            dry_run,
+            json,
+            topic,
+        } => cmd_swarm_work(
+            state_dir,
+            epic,
+            verify_cmd,
+            budget,
+            max_concurrency,
+            preset,
+            dry_run,
+            json,
+            &topic,
+        ),
+        Commands::Loop {
+            state_dir,
+            task_key,
+            verify,
+            max_generations,
+            max_attempts,
+            budget,
+            preset,
+            dry_run,
+            json,
+            topic,
+        } => cmd_swarm_loop(
+            state_dir,
+            task_key,
+            verify,
+            max_generations,
+            max_attempts,
+            budget,
+            preset,
+            dry_run,
+            json,
             &topic,
         ),
         Commands::Brainstorm {
@@ -714,6 +808,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             epic,
             budget,
             max_rounds,
+            false,
+            None,
             &topic,
         ),
         Commands::Map {
@@ -725,7 +821,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             max_rounds,
             topic,
         } => cmd_swarm_slash(
-            "/map", state_dir, false, dry_run, json, epic, budget, max_rounds, &topic,
+            "/map", state_dir, false, dry_run, json, epic, budget, max_rounds, false, None, &topic,
         ),
         Commands::Web { action } => cmd_web(action).map(|()| ExitCode::SUCCESS),
         Commands::Model { action } => Ok(cmd_model(action)),
@@ -825,6 +921,8 @@ fn cmd_swarm_slash(
     epic: Option<String>,
     budget: Option<u64>,
     max_rounds: Option<u32>,
+    council: bool,
+    preset: Option<String>,
     topic: &[String],
 ) -> Result<ExitCode, String> {
     let mut parts = vec![slash.to_owned()];
@@ -833,6 +931,12 @@ fn cmd_swarm_slash(
     }
     if json {
         parts.push("--json".to_owned());
+    }
+    if council {
+        parts.push("--council".to_owned());
+    }
+    if let Some(ref p) = preset {
+        parts.push(format!("--preset={p}"));
     }
     if let Some(ref ep) = epic {
         parts.push(format!("--epic={ep}"));
@@ -885,6 +989,7 @@ fn cmd_swarm_slash(
             budget_micro_usd: env.args.budget_micro_usd,
             max_rounds: env.args.max_rounds,
             dry_run: env.args.dry_run,
+            council: env.args.council,
             batch: None,
         };
         let propose_resp: srx_proto::PlanProposeResponse = client::rpc_call(
@@ -972,6 +1077,188 @@ fn edit_distance(a: &str, b: &str) -> usize {
         prev.clone_from_slice(&curr);
     }
     prev[bb.len()]
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_swarm_work(
+    state_dir: Option<PathBuf>,
+    epic: Option<String>,
+    verify_cmd: Option<String>,
+    budget: Option<u64>,
+    max_concurrency: Option<u8>,
+    preset: Option<String>,
+    dry_run: bool,
+    json: bool,
+    topic: &[String],
+) -> Result<ExitCode, String> {
+    let mut parts = vec!["/work".to_owned()];
+    if dry_run {
+        parts.push("--dry-run".to_owned());
+    }
+    if json {
+        parts.push("--json".to_owned());
+    }
+    if let Some(ref ep) = epic {
+        parts.push(format!("--epic={ep}"));
+    }
+    if let Some(ref vc) = verify_cmd {
+        parts.push(format!("--verify=\"{vc}\""));
+    }
+    if let Some(b) = budget {
+        parts.push(format!("--budget={b}"));
+    }
+    if let Some(ref p) = preset {
+        parts.push(format!("--preset={p}"));
+    }
+    parts.extend(topic.iter().cloned());
+    let env = srx_kit::parse_swarm_slash_command(&parts.join(" "), None)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "unsupported /work command".to_owned())?;
+
+    if let Some(dir) = state_dir {
+        let epic_key = env
+            .args
+            .epic
+            .clone()
+            .unwrap_or_else(|| "e-default".to_owned());
+        let req = srx_proto::WorkDispatchRequest {
+            manifest: srx_proto::WorkDispatchManifest {
+                epic_key,
+                tasks: vec![srx_proto::WorkTaskSpec {
+                    key: "t-work".to_owned(),
+                    depends_on: Vec::new(),
+                    owned_globs: Vec::new(),
+                    verify_cmd: env
+                        .args
+                        .verify_cmd
+                        .clone()
+                        .unwrap_or_else(|| "cargo test".to_owned()),
+                }],
+                max_concurrency: max_concurrency.unwrap_or(1),
+                budget_micro_usd: env.args.budget_micro_usd.unwrap_or(500_000),
+            },
+            dry_run: env.args.dry_run,
+            preset: env.args.preset.clone(),
+        };
+        let resp: srx_proto::WorkDispatchResponse = client::rpc_call(
+            &dir,
+            srx_proto::SocketPlane::Client,
+            srx_proto::rpc_kind::SWARM_WORK_DISPATCH,
+            &req,
+        )?;
+        if json {
+            let out = serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?;
+            println!("{out}");
+        } else {
+            println!(
+                "Work valid={} dry_run={} cap={} waves={}",
+                resp.valid,
+                resp.dry_run,
+                resp.concurrency_cap,
+                resp.waves.len()
+            );
+        }
+        return Ok(if resp.valid {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
+
+    if json {
+        let out = serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?;
+        println!("{out}");
+    } else {
+        println!(
+            "Dispatch envelope: cmd={:?} rpc={:#06x} epic={:?} preset={:?}",
+            env.command, env.rpc_kind, env.args.epic, env.args.preset
+        );
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_swarm_loop(
+    state_dir: Option<PathBuf>,
+    task_key: Option<String>,
+    verify: Option<String>,
+    max_generations: Option<u32>,
+    max_attempts: Option<u32>,
+    budget: Option<u64>,
+    preset: Option<String>,
+    dry_run: bool,
+    json: bool,
+    topic: &[String],
+) -> Result<ExitCode, String> {
+    let mut parts = vec!["/loop".to_owned()];
+    if dry_run {
+        parts.push("--dry-run".to_owned());
+    }
+    if json {
+        parts.push("--json".to_owned());
+    }
+    if let Some(ref vc) = verify {
+        parts.push(format!("--verify=\"{vc}\""));
+    }
+    if let Some(b) = budget {
+        parts.push(format!("--budget={b}"));
+    }
+    if let Some(ref p) = preset {
+        parts.push(format!("--preset={p}"));
+    }
+    parts.extend(topic.iter().cloned());
+    let env = srx_kit::parse_swarm_slash_command(&parts.join(" "), None)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "unsupported /loop command".to_owned())?;
+
+    if let Some(dir) = state_dir {
+        let req = srx_proto::LoopStartRequest {
+            task_key: task_key.unwrap_or_else(|| "t-loop".to_owned()),
+            config: srx_proto::LoopConfigDto {
+                verify_cmd: env.args.verify_cmd.clone().unwrap_or_default(),
+                max_generations: max_generations.unwrap_or(10),
+                max_attempts_per_generation: max_attempts.unwrap_or(3),
+                max_stalls: 3,
+                task_usd_cap_micros: env.args.budget_micro_usd.unwrap_or(500_000),
+            },
+            dry_run: env.args.dry_run,
+            preset: env.args.preset.clone(),
+        };
+        let resp: srx_proto::LoopStartResponse = client::rpc_call(
+            &dir,
+            srx_proto::SocketPlane::Client,
+            srx_proto::rpc_kind::SWARM_LOOP_START,
+            &req,
+        )?;
+        if json {
+            let out = serde_json::to_string_pretty(&resp).map_err(|e| e.to_string())?;
+            println!("{out}");
+        } else {
+            println!(
+                "Loop accepted={} gen={} max_gen={} attempts={}",
+                resp.accepted,
+                resp.generation,
+                resp.max_generations,
+                resp.max_attempts_per_generation
+            );
+        }
+        return Ok(if resp.accepted {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
+
+    if json {
+        let out = serde_json::to_string_pretty(&env).map_err(|e| e.to_string())?;
+        println!("{out}");
+    } else {
+        println!(
+            "Dispatch envelope: cmd={:?} rpc={:#06x} verify={:?} preset={:?}",
+            env.command, env.rpc_kind, env.args.verify_cmd, env.args.preset
+        );
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn cmd_theme(action: ThemeAction, ctx: &CliThemeContext) -> Result<ExitCode, String> {
@@ -2389,25 +2676,55 @@ mod tests {
     // T-INF-21: Structured exit code mapping and kebab-case egress parsing.
     #[test]
     fn cli_exit_codes() {
-        assert_eq!(exit_code_for_error_code(Some("airgap_blocked")), ExitCode::from(2));
-        assert_eq!(exit_code_for_error_code(Some("policy_denied")), ExitCode::from(2));
-        assert_eq!(exit_code_for_error_code(Some("unauthorized_plane")), ExitCode::from(2));
+        assert_eq!(
+            exit_code_for_error_code(Some("airgap_blocked")),
+            ExitCode::from(2)
+        );
+        assert_eq!(
+            exit_code_for_error_code(Some("policy_denied")),
+            ExitCode::from(2)
+        );
+        assert_eq!(
+            exit_code_for_error_code(Some("unauthorized_plane")),
+            ExitCode::from(2)
+        );
         assert_eq!(
             exit_code_for_error_code(Some("insufficient_memory")),
             ExitCode::from(3)
         );
-        assert_eq!(exit_code_for_error_code(Some("prompt_too_large")), ExitCode::from(3));
+        assert_eq!(
+            exit_code_for_error_code(Some("prompt_too_large")),
+            ExitCode::from(3)
+        );
         assert_eq!(
             exit_code_for_error_code(Some("weight_digest_mismatch")),
             ExitCode::from(3)
         );
-        assert_eq!(exit_code_for_error_code(Some("bad_request")), ExitCode::from(1));
-        assert_eq!(exit_code_for_error_code(Some("llm_unavailable")), ExitCode::from(1));
+        assert_eq!(
+            exit_code_for_error_code(Some("bad_request")),
+            ExitCode::from(1)
+        );
+        assert_eq!(
+            exit_code_for_error_code(Some("llm_unavailable")),
+            ExitCode::from(1)
+        );
         assert_eq!(exit_code_for_error_code(None), ExitCode::from(1));
 
-        assert_eq!(parse_egress("airgap-local").ok(), Some(EgressTier::AirgapLocal));
-        assert_eq!(parse_egress("lan-vpn-mesh").ok(), Some(EgressTier::LanVpnMesh));
-        assert_eq!(parse_egress("internet-relay").ok(), Some(EgressTier::InternetRelay));
-        assert_eq!(parse_egress("AirgapLocal").ok(), Some(EgressTier::AirgapLocal));
+        assert_eq!(
+            parse_egress("airgap-local").ok(),
+            Some(EgressTier::AirgapLocal)
+        );
+        assert_eq!(
+            parse_egress("lan-vpn-mesh").ok(),
+            Some(EgressTier::LanVpnMesh)
+        );
+        assert_eq!(
+            parse_egress("internet-relay").ok(),
+            Some(EgressTier::InternetRelay)
+        );
+        assert_eq!(
+            parse_egress("AirgapLocal").ok(),
+            Some(EgressTier::AirgapLocal)
+        );
     }
 }

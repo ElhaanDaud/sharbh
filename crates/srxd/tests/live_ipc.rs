@@ -746,6 +746,7 @@ mod unix_tests {
                         budget_micro_usd: Some(500_000),
                         max_rounds: Some(3),
                         dry_run: false,
+                        council: false,
                         batch: None,
                     })
                     .unwrap_or_default(),
@@ -947,6 +948,7 @@ mod unix_tests {
                         budget_micro_usd: Some(250_000),
                         max_rounds: Some(2),
                         dry_run: false,
+                        council: false,
                         batch: None,
                     })
                     .unwrap_or_default(),
@@ -1009,6 +1011,206 @@ mod unix_tests {
                     .join(format!("plan/tasks/{created_key}.md"))
                     .is_file()
             );
+
+            let mut admin = LocalRpcClient::connect(&admin_sock_t, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("join blocking: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
+
+    #[tokio::test]
+    async fn live_uds_work_dispatch_loop_start_and_council_hyperplan() {
+        use srx_proto::{
+            LoopConfigDto, LoopStartRequest, LoopStartResponse, PlanProposeRequest,
+            PlanProposeResponse, WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse,
+            WorkTaskSpec, rpc_kind,
+        };
+        use srx_store::AuditStore;
+
+        let state_dir = temp_dir("sw2-s");
+        let work_dir = temp_dir("sw2-w");
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let client_sock_t = client_sock.clone();
+        let admin_sock_t = admin_sock.clone();
+        let state_dir_t = state_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut client = LocalRpcClient::connect(&client_sock_t, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            // 1. Valid 2-wave /work manifest passes; overlapping concurrent globs rejected.
+            let valid_manifest = WorkDispatchManifest {
+                epic_key: "e-swarm".to_owned(),
+                tasks: vec![
+                    WorkTaskSpec {
+                        key: "t-a".to_owned(),
+                        depends_on: vec![],
+                        owned_globs: vec!["crates/a/src/**".to_owned()],
+                        verify_cmd: "cargo test -p a".to_owned(),
+                    },
+                    WorkTaskSpec {
+                        key: "t-b".to_owned(),
+                        depends_on: vec!["t-a".to_owned()],
+                        owned_globs: vec!["crates/a/src/lib.rs".to_owned()],
+                        verify_cmd: "cargo test -p a".to_owned(),
+                    },
+                ],
+                max_concurrency: 2,
+                budget_micro_usd: 500_000,
+            };
+            let wd_ok: WorkDispatchResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_WORK_DISPATCH,
+                        serde_json::to_vec(&WorkDispatchRequest {
+                            manifest: valid_manifest.clone(),
+                            dry_run: false,
+                            preset: Some("balanced".to_owned()),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("work dispatch ok: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("wd ok json: {e}"));
+            assert!(wd_ok.valid);
+            assert_eq!(wd_ok.waves.len(), 2);
+            assert!(wd_ok.concurrency_cap >= 1);
+
+            let mut overlap = valid_manifest;
+            overlap.tasks[1].depends_on.clear();
+            let wd_bad: WorkDispatchResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_WORK_DISPATCH,
+                        serde_json::to_vec(&WorkDispatchRequest {
+                            manifest: overlap,
+                            dry_run: true,
+                            preset: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("work dispatch bad: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("wd bad json: {e}"));
+            assert!(!wd_bad.valid);
+            assert!(wd_bad.error.is_some());
+
+            // 2. /loop rejects empty verify_cmd, accepts valid config with clamped caps.
+            let lp_bad: LoopStartResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_LOOP_START,
+                        serde_json::to_vec(&LoopStartRequest {
+                            task_key: "t-loop".to_owned(),
+                            config: LoopConfigDto {
+                                verify_cmd: "   ".to_owned(),
+                                max_generations: 5,
+                                max_attempts_per_generation: 3,
+                                max_stalls: 3,
+                                task_usd_cap_micros: 100_000,
+                            },
+                            dry_run: false,
+                            preset: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("loop bad: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("lp bad json: {e}"));
+            assert!(!lp_bad.accepted);
+
+            let lp_ok: LoopStartResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::SWARM_LOOP_START,
+                        serde_json::to_vec(&LoopStartRequest {
+                            task_key: "t-loop".to_owned(),
+                            config: LoopConfigDto {
+                                verify_cmd: "cargo test -p srx-kernel".to_owned(),
+                                max_generations: 100,
+                                max_attempts_per_generation: 9,
+                                max_stalls: 3,
+                                task_usd_cap_micros: 100_000,
+                            },
+                            dry_run: false,
+                            preset: Some("local-airgap".to_owned()),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("loop ok: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("lp ok json: {e}"));
+            assert!(lp_ok.accepted);
+            assert_eq!(lp_ok.generation, 1);
+            assert_eq!(lp_ok.max_generations, 50);
+            assert_eq!(lp_ok.max_attempts_per_generation, 3);
+
+            // 3. PLAN_PROPOSE with council: true records Debate-to-Artifact Firewall receipt.
+            let council_prop: PlanProposeResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_PROPOSE,
+                        serde_json::to_vec(&PlanProposeRequest {
+                            topic: "Council design review".to_owned(),
+                            epic: Some("e-swarm".to_owned()),
+                            budget_micro_usd: Some(250_000),
+                            max_rounds: Some(2),
+                            dry_run: false,
+                            council: true,
+                            batch: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("council propose: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("council prop json: {e}"));
+            assert!(council_prop.valid);
+
+            let audit = AuditStore::open(
+                &state_dir_t.join("srx-audit.db"),
+                srx_kernel::BreakerConfig::default(),
+            )
+            .unwrap_or_else(|e| panic!("open audit: {e}"));
+            assert_eq!(audit.table_count().unwrap_or(0), 7);
+            assert_eq!(audit.trigger_count().unwrap_or(0), 14);
+            drop(audit);
+
+            let conn = rusqlite::Connection::open(state_dir_t.join("srx-audit.db"))
+                .unwrap_or_else(|e| panic!("sqlite open: {e}"));
+            let ext_jcs: String = conn
+                .query_row(
+                    "SELECT ext_jcs FROM verify_receipts ORDER BY seq DESC LIMIT 1",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or_else(|e| panic!("query verify_receipts: {e}"));
+            assert!(ext_jcs.contains("\"debate_firewall\":true"));
+            assert!(ext_jcs.contains("\"cold_audit_reserve_pct\":30"));
 
             let mut admin = LocalRpcClient::connect(&admin_sock_t, SocketPlane::Admin)
                 .unwrap_or_else(|e| panic!("connect admin: {e}"));

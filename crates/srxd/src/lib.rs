@@ -13,11 +13,12 @@ use pty_mgr::LivePtyManager;
 use serde::{Deserialize, Serialize};
 use srx_kernel::{
     AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ChangeId, ConfigResolver,
-    DefaultConfigResolver, DefaultPlanEngine, IdempotencyKey, LlmConfig, MAX_TITLE_BYTES,
-    MemoryPressureSample, MicroUsd, OutboxRelay, OutboxSeq, PlanEngine, PressureLevel,
-    ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest, SecurityAxes,
-    Sha256Digest, Sha384Digest, SwarmComputeReceiptInput, SwarmVerifyReceiptInput, TaskId,
-    WorkerId, build_plan_edges, canonicalize_json_str, classify_pressure, is_valid_plan_key,
+    DEFAULT_LOOP_MAX_GENERATIONS, DefaultConfigResolver, DefaultPlanEngine, IdempotencyKey,
+    LlmConfig, MAX_LOOP_GENERATIONS, MAX_TITLE_BYTES, MemoryPressureSample, MicroUsd, OutboxRelay,
+    OutboxSeq, PlanEngine, PressureLevel, ResourceGrant, ResourceLeaseBroker, ResourcePriority,
+    ResourceRequest, SecurityAxes, Sha256Digest, Sha384Digest, SwarmComputeReceiptInput,
+    SwarmVerifyReceiptInput, TaskId, WORK_ATTEMPT_CAP, WorkDagPlanner, WorkerId, build_plan_edges,
+    canonicalize_json_str, classify_pressure, compute_work_concurrency_cap, is_valid_plan_key,
     set_llm_engine_in_toml, sync_readme_guarded_blocks, to_jcs, toml_to_jcs,
 };
 use srx_policy::{CedarPolicyEngine, PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict};
@@ -28,16 +29,16 @@ use srx_proto::rpc_kind::{
 use srx_proto::{
     ApprovalDecideReq, AutonomyMode, ClientHello, ComputeReceiptDto, EXT_TAG_TRACE_CTX, EgressTier,
     GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
-    HyperplanWorkerResponse, LlmEngineMode, MailboxCheckReq, MailboxSendReq, MapRpcNode,
-    MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanItemId, PlanItemSummary,
-    PlanKind, PlanOp, PlanPriority, PlanProposalApplyRequest, PlanProposalApplyResponse,
-    PlanProposalBatch, PlanProposalConflict, PlanProposalEntry, PlanProposeRequest,
-    PlanProposeResponse, ProtoVersion, Ready, ResetQuarantineRequest, ResourceGrantDto,
-    ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq, SandboxTier, ServerHello,
-    SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
-    SocketPlane, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkerDoneReq, WorkerHealthDto,
-    WorkerStartReq, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq, WorktreeStatusReq,
-    decode_ext_tlv, rpc_kind,
+    HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse, MailboxCheckReq,
+    MailboxSendReq, MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
+    PlanItemId, PlanItemSummary, PlanKind, PlanOp, PlanPriority, PlanProposalApplyRequest,
+    PlanProposalApplyResponse, PlanProposalBatch, PlanProposalConflict, PlanProposalEntry,
+    PlanProposeRequest, PlanProposeResponse, ProtoVersion, Ready, ResetQuarantineRequest,
+    ResourceGrantDto, ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq, SandboxTier,
+    ServerHello, SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq,
+    SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkDispatchRequest,
+    WorkDispatchResponse, WorkerDoneReq, WorkerHealthDto, WorkerStartReq, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeRemoveReq, WorktreeStatusReq, decode_ext_tlv, rpc_kind,
 };
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
@@ -552,6 +553,14 @@ impl DaemonRuntime {
                 let req: PlanProposalApplyRequest = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_plan_propose_apply(&req)?)
             }
+            rpc_kind::SWARM_WORK_DISPATCH => {
+                let req: WorkDispatchRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_work_dispatch(&req)?)
+            }
+            rpc_kind::SWARM_LOOP_START => {
+                let req: LoopStartRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_loop_start(&req)?)
+            }
             rpc_kind::INDEX_RANGE_START => {
                 let req: MapRpcRequest = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_map_query(&req)?)
@@ -773,6 +782,7 @@ impl DaemonRuntime {
                         epic: req.epic.clone(),
                         egress_tier: self.axes.egress,
                         dry_run: req.dry_run,
+                        council: req.council,
                         map_nodes,
                         existing_keys,
                     };
@@ -1137,6 +1147,168 @@ impl DaemonRuntime {
         Ok(PlanProposalApplyResponse::Applied {
             applied_count,
             bundle_blake3: req.batch.bundle_blake3,
+        })
+    }
+
+    /// Handles `rpc_kind::SWARM_WORK_DISPATCH` (`0x0138`, `FF-135`).
+    pub fn handle_work_dispatch(
+        &self,
+        req: &WorkDispatchRequest,
+    ) -> Result<WorkDispatchResponse, DaemonError> {
+        let free_gib = self.host_memory_mib().1 / 1024;
+        let (host_cap, low_memory_warning) = compute_work_concurrency_cap(free_gib);
+        let concurrency_cap = req.manifest.max_concurrency.clamp(1, host_cap);
+        let run_id = uuid::Uuid::now_v7();
+        let waves = match WorkDagPlanner::validate_manifest(&req.manifest) {
+            Ok(w) => w,
+            Err(err) => {
+                return Ok(WorkDispatchResponse {
+                    run_id: *run_id.as_bytes(),
+                    valid: false,
+                    dry_run: req.dry_run,
+                    concurrency_cap,
+                    low_memory_warning,
+                    waves: Vec::new(),
+                    error: Some(err.to_string()),
+                });
+            }
+        };
+
+        if !req.dry_run {
+            let now_ns = SystemClock.now_ns();
+            let payload_jcs = to_jcs(&serde_json::json!({
+                "event": "swarm_work_dispatch",
+                "epic_key": req.manifest.epic_key,
+                "wave_count": waves.len(),
+                "concurrency_cap": concurrency_cap,
+            }))
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+            let ext_jcs = to_jcs(&serde_json::json!({
+                "run_id": run_id.to_string(),
+                "preset": req.preset,
+                "low_memory_warning": low_memory_warning,
+            }))
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+            let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+            let entry = AuditOutboxEntry {
+                outbox_seq: OutboxSeq(seq),
+                event_id: uuid::Uuid::now_v7(),
+                category: AuditCategory::PolicyDecision,
+                actor: "srxd:work".to_owned(),
+                payload_jcs,
+                created_ns: now_ns,
+            };
+            let audit = self
+                .audit_db
+                .lock()
+                .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+            audit
+                .append_event_with_ext(&entry, &ext_jcs)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+        }
+
+        Ok(WorkDispatchResponse {
+            run_id: *run_id.as_bytes(),
+            valid: true,
+            dry_run: req.dry_run,
+            concurrency_cap,
+            low_memory_warning,
+            waves,
+            error: None,
+        })
+    }
+
+    /// Handles `rpc_kind::SWARM_LOOP_START` (`0x0139`, `FF-135`).
+    pub fn handle_loop_start(
+        &self,
+        req: &LoopStartRequest,
+    ) -> Result<LoopStartResponse, DaemonError> {
+        let run_id = uuid::Uuid::now_v7();
+        let session_id = uuid::Uuid::now_v7();
+        let max_generations = if req.config.max_generations == 0 {
+            DEFAULT_LOOP_MAX_GENERATIONS
+        } else {
+            req.config.max_generations.clamp(1, MAX_LOOP_GENERATIONS)
+        };
+        let max_attempts_per_generation = if req.config.max_attempts_per_generation == 0 {
+            WORK_ATTEMPT_CAP
+        } else {
+            req.config
+                .max_attempts_per_generation
+                .clamp(1, WORK_ATTEMPT_CAP)
+        };
+
+        if !is_valid_plan_key(&req.task_key) {
+            return Ok(LoopStartResponse {
+                run_id: *run_id.as_bytes(),
+                session_id: *session_id.as_bytes(),
+                task_key: req.task_key.clone(),
+                generation: 0,
+                max_generations,
+                max_attempts_per_generation,
+                dry_run: req.dry_run,
+                accepted: false,
+                error: Some(format!("invalid task_key `{}`", req.task_key)),
+            });
+        }
+        if req.config.verify_cmd.trim().is_empty() {
+            return Ok(LoopStartResponse {
+                run_id: *run_id.as_bytes(),
+                session_id: *session_id.as_bytes(),
+                task_key: req.task_key.clone(),
+                generation: 0,
+                max_generations,
+                max_attempts_per_generation,
+                dry_run: req.dry_run,
+                accepted: false,
+                error: Some("mandatory non-empty verify_cmd required for /loop".to_owned()),
+            });
+        }
+
+        if !req.dry_run {
+            let now_ns = SystemClock.now_ns();
+            let payload_jcs = to_jcs(&serde_json::json!({
+                "event": "swarm_loop_start",
+                "task_key": req.task_key,
+                "generation": 1,
+                "max_generations": max_generations,
+                "max_attempts_per_generation": max_attempts_per_generation,
+            }))
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+            let ext_jcs = to_jcs(&serde_json::json!({
+                "run_id": run_id.to_string(),
+                "session_id": session_id.to_string(),
+                "preset": req.preset,
+            }))
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+            let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+            let entry = AuditOutboxEntry {
+                outbox_seq: OutboxSeq(seq),
+                event_id: uuid::Uuid::now_v7(),
+                category: AuditCategory::PolicyDecision,
+                actor: "srxd:loop".to_owned(),
+                payload_jcs,
+                created_ns: now_ns,
+            };
+            let audit = self
+                .audit_db
+                .lock()
+                .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+            audit
+                .append_event_with_ext(&entry, &ext_jcs)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+        }
+
+        Ok(LoopStartResponse {
+            run_id: *run_id.as_bytes(),
+            session_id: *session_id.as_bytes(),
+            task_key: req.task_key.clone(),
+            generation: 1,
+            max_generations,
+            max_attempts_per_generation,
+            dry_run: req.dry_run,
+            accepted: true,
+            error: None,
         })
     }
 

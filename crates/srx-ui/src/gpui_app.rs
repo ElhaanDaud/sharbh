@@ -699,6 +699,7 @@ impl SharbhDesktopView {
                 budget_micro_usd: None,
                 max_rounds: None,
                 dry_run: true,
+                council: false,
                 batch: None,
             }))?;
         if let DesktopLiveResult::PlanProposal(resp) = result {

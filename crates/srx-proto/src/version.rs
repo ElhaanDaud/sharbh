@@ -229,6 +229,8 @@ pub mod rpc_kind {
     pub const PLAN_SYNC: u16 = 0x0135;
     pub const PLAN_DELTA: u16 = 0x0136;
     pub const PLAN_PROPOSE_APPLY: u16 = 0x0137;
+    pub const SWARM_WORK_DISPATCH: u16 = 0x0138;
+    pub const SWARM_LOOP_START: u16 = 0x0139;
 
     pub const POLICY_RANGE_START: u16 = 0x0200;
     pub const PREVIEW_PROXY_START: u16 = 0x0210;

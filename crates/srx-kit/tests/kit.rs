@@ -950,7 +950,7 @@ fn ff135_ff136_work_loop_goal_council_and_preset_slash_commands() {
     .unwrap_or_else(|e| panic!("work parse: {e}"))
     .unwrap_or_else(|| panic!("expected work envelope"));
     assert_eq!(work.command, SwarmSlashCommand::Work);
-    assert_eq!(work.rpc_kind, srx_proto::CMD_RUN_CREATE);
+    assert_eq!(work.rpc_kind, srx_proto::rpc_kind::SWARM_WORK_DISPATCH);
     assert_eq!(work.args.epic.as_deref(), Some("e-auth"));
     assert_eq!(work.args.preset.as_deref(), Some("deep-audit"));
     assert_eq!(work.args.budget_micro_usd, Some(800_000));
@@ -959,7 +959,7 @@ fn ff135_ff136_work_loop_goal_council_and_preset_slash_commands() {
         .unwrap_or_else(|e| panic!("loop parse: {e}"))
         .unwrap_or_else(|| panic!("expected loop envelope"));
     assert_eq!(lp.command, SwarmSlashCommand::Loop);
-    assert_eq!(lp.rpc_kind, srx_proto::CMD_TASK_CREATE);
+    assert_eq!(lp.rpc_kind, srx_proto::rpc_kind::SWARM_LOOP_START);
     assert_eq!(
         lp.args.verify_cmd.as_deref(),
         Some("cargo test -p srx-kernel")

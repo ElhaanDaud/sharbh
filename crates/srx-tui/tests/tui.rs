@@ -862,6 +862,32 @@ fn tui_daemon_bridge_propose_taint_gate_apply_and_map_over_uds() {
                             }],
                         })
                         .unwrap_or_default(),
+                        rpc_kind::SWARM_WORK_DISPATCH => {
+                            serde_json::to_vec(&srx_proto::WorkDispatchResponse {
+                                run_id: [2u8; 16],
+                                valid: true,
+                                dry_run: false,
+                                concurrency_cap: 2,
+                                low_memory_warning: false,
+                                waves: vec![vec!["t-work".to_owned()]],
+                                error: None,
+                            })
+                            .unwrap_or_default()
+                        }
+                        rpc_kind::SWARM_LOOP_START => {
+                            serde_json::to_vec(&srx_proto::LoopStartResponse {
+                                run_id: [3u8; 16],
+                                session_id: [4u8; 16],
+                                task_key: "t-loop".to_owned(),
+                                generation: 1,
+                                max_generations: 10,
+                                max_attempts_per_generation: 3,
+                                dry_run: false,
+                                accepted: true,
+                                error: None,
+                            })
+                            .unwrap_or_default()
+                        }
                         _ => b"{}".to_vec(),
                     };
                     let resp = RpcEnvelope {
@@ -924,7 +950,7 @@ fn tui_daemon_bridge_propose_taint_gate_apply_and_map_over_uds() {
     assert!(app.proposal_review.is_none());
 
     // /map populates dag_lines.
-    let map_env = match app.handle_slash_command("/map auth", ctx) {
+    let map_env = match app.handle_slash_command("/map auth", ctx.clone()) {
         srx_tui::SlashCommandResult::SwarmDispatch(e) => e,
         other => panic!("expected map SwarmDispatch, got {other:?}"),
     };
@@ -932,6 +958,26 @@ fn tui_daemon_bridge_propose_taint_gate_apply_and_map_over_uds() {
         .dispatch_swarm_into(&mut app, &map_env)
         .unwrap_or_else(|e| panic!("map dispatch failed: {e}"));
     assert!(app.dag_lines.iter().any(|l| l == "src/auth.rs"));
+
+    // /work and /loop dispatch live RPCs (0x0138 / 0x0139).
+    let work_env =
+        match app.handle_slash_command("/work --epic e-tui --preset balanced", ctx.clone()) {
+            srx_tui::SlashCommandResult::SwarmDispatch(e) => e,
+            other => panic!("expected work SwarmDispatch, got {other:?}"),
+        };
+    let work_summary = bridge
+        .dispatch_swarm_into(&mut app, &work_env)
+        .unwrap_or_else(|e| panic!("work dispatch failed: {e}"));
+    assert!(work_summary.contains("work valid=true"));
+
+    let loop_env = match app.handle_slash_command("/loop --verify \"cargo test\"", ctx) {
+        srx_tui::SlashCommandResult::SwarmDispatch(e) => e,
+        other => panic!("expected loop SwarmDispatch, got {other:?}"),
+    };
+    let loop_summary = bridge
+        .dispatch_swarm_into(&mut app, &loop_env)
+        .unwrap_or_else(|e| panic!("loop dispatch failed: {e}"));
+    assert!(loop_summary.contains("loop accepted=true"));
 
     let _ = std::fs::remove_dir_all(&dir);
 }

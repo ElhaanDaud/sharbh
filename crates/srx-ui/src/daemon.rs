@@ -4,11 +4,12 @@ use crate::shell::DesktopShell;
 use serde::{Deserialize, Serialize};
 use srx_kit::SurfaceError;
 use srx_proto::{
-    ApprovalDecideReq, GateResolveReq, GateResolveResp, LiveSessionInfo, MapRpcRequest,
-    MapRpcResponse, PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord,
-    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposeRequest, PlanProposeResponse,
-    ProtoVersion, RunCreateReq, RunRecord, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionResizeReq, SessionSpawnReq, SessionWriteReq, TaskCreateReq, TaskListReq, TaskRecord,
+    ApprovalDecideReq, GateResolveReq, GateResolveResp, LiveSessionInfo, LoopStartRequest,
+    LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
+    PairedDeviceRecord, PendingApprovalRecord, PlanProposalApplyRequest, PlanProposalApplyResponse,
+    PlanProposeRequest, PlanProposeResponse, ProtoVersion, RunCreateReq, RunRecord, SessionKillReq,
+    SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
+    TaskCreateReq, TaskListReq, TaskRecord, WorkDispatchRequest, WorkDispatchResponse,
     WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord, WorktreeRemoveReq,
 };
 #[cfg(unix)]
@@ -152,6 +153,8 @@ pub enum DesktopLiveAction {
     ProposePlan(PlanProposeRequest),
     ApplyPlanProposal(PlanProposalApplyRequest),
     QueryMap(MapRpcRequest),
+    DispatchWork(WorkDispatchRequest),
+    StartLoop(LoopStartRequest),
 }
 
 impl DesktopLiveAction {
@@ -160,6 +163,8 @@ impl DesktopLiveAction {
         match self {
             Self::Refresh | Self::ListTasks(_) | Self::ReadSession(_) | Self::QueryMap(_) => false,
             Self::ProposePlan(req) => !req.dry_run,
+            Self::DispatchWork(req) => !req.dry_run,
+            Self::StartLoop(req) => !req.dry_run,
             Self::CreateWorktree(_)
             | Self::UpdateWorktreeCard(_)
             | Self::RemoveWorktree(_)
@@ -194,6 +199,8 @@ pub enum DesktopLiveResult {
     PlanProposal(PlanProposeResponse),
     PlanProposalApplied(PlanProposalApplyResponse),
     Map(MapRpcResponse),
+    WorkDispatched(WorkDispatchResponse),
+    LoopStarted(LoopStartResponse),
     Ack,
 }
 
@@ -339,6 +346,14 @@ impl DesktopDaemonClient {
             DesktopLiveAction::QueryMap(req) => Ok(DesktopLiveResult::Map(call_json(
                 &mut client,
                 rpc_kind::INDEX_RANGE_START,
+                &req,
+            )?)),
+            DesktopLiveAction::DispatchWork(req) => Ok(DesktopLiveResult::WorkDispatched(
+                call_json(&mut client, rpc_kind::SWARM_WORK_DISPATCH, &req)?,
+            )),
+            DesktopLiveAction::StartLoop(req) => Ok(DesktopLiveResult::LoopStarted(call_json(
+                &mut client,
+                rpc_kind::SWARM_LOOP_START,
                 &req,
             )?)),
         }

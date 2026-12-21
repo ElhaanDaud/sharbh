@@ -905,6 +905,53 @@ pub fn execute_hyperplan_worker(
     let raw_refs: Vec<&str> = scouts.iter().map(|s| s.raw_transcript.as_str()).collect();
     HyperplanRuntime::assert_blind_firewall_intact(&outcome, &raw_refs)?;
 
+    let verify_receipt_ext_jcs = if req.council {
+        let arch_claim = scouts[0].sanitized_brief.clone();
+        let verify_claim = scouts[1].sanitized_brief.clone();
+        let drafts = vec![
+            CouncilSeatDraft {
+                speaker_id: "seat_arch".to_owned(),
+                round: 1,
+                raw_debate_transcript: format!("council_raw_debate_r1 seat_arch reviewed {topic}"),
+                artifact_claims: vec![arch_claim],
+            },
+            CouncilSeatDraft {
+                speaker_id: "seat_verify".to_owned(),
+                round: 2,
+                raw_debate_transcript: format!("council_raw_debate_r2 seat_verify audited {topic}"),
+                artifact_claims: vec![verify_claim],
+            },
+        ];
+        let council_cfg = CouncilConfig {
+            rounds: 2,
+            local_private: req.egress_tier == EgressTier::AirgapLocal,
+            egm_lenses: 4,
+            total_budget_micro_usd: 1_000,
+            total_time_ms: 10_000,
+            debate_spent_micro_usd: 600,
+            debate_elapsed_ms: 6_000,
+        };
+        let council_outcome = CouncilRuntime::execute(
+            &SwarmRoleRegistry::with_toggles(false, true),
+            &council_cfg,
+            topic,
+            &cas,
+            &drafts,
+        )?;
+        let debate_refs: Vec<&str> = drafts
+            .iter()
+            .map(|d| d.raw_debate_transcript.as_str())
+            .collect();
+        CouncilRuntime::assert_debate_firewall_intact(
+            &council_outcome,
+            &["seat_arch", "seat_verify"],
+            &debate_refs,
+        )?;
+        council_outcome.verify_receipt_ext_jcs
+    } else {
+        outcome.verify_receipt_ext_jcs
+    };
+
     let title = truncate_utf8_bytes(topic, srx_kernel::MAX_TITLE_BYTES);
     let epic = req
         .epic
@@ -949,7 +996,7 @@ pub fn execute_hyperplan_worker(
         batch,
         stage1_raw_cas_digests: outcome.stage1_raw_cas_digests,
         stage1b_brief_cas_digests: outcome.stage1b_brief_cas_digests,
-        verify_receipt_ext_jcs: outcome.verify_receipt_ext_jcs,
+        verify_receipt_ext_jcs,
         availability_hold: outcome.availability_hold,
         systemic_fault_increment: outcome.systemic_fault_increment,
     })

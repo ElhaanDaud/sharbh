@@ -586,6 +586,7 @@ fn cli_hyperplan_stdin_json_airgap_and_external_taint_firewall() {
         epic: Some("e-auth".to_owned()),
         egress_tier: EgressTier::AirgapLocal,
         dry_run: false,
+        council: false,
         map_nodes: vec![MapRpcNode {
             file_path: "crates/demo/src/auth.rs".to_owned(),
             kind: "symbol".to_owned(),
@@ -616,6 +617,7 @@ fn cli_hyperplan_stdin_json_airgap_and_external_taint_firewall() {
         epic: None,
         egress_tier: EgressTier::InternetRelay,
         dry_run: true,
+        council: false,
         map_nodes: vec![MapRpcNode {
             file_path: "crates/demo/src/oauth.rs".to_owned(),
             kind: "file".to_owned(),
@@ -632,6 +634,38 @@ fn cli_hyperplan_stdin_json_airgap_and_external_taint_firewall() {
         let hex: String = raw.0.iter().map(|b| format!("{b:02x}")).collect();
         assert!(!ext_resp.verify_receipt_ext_jcs.contains(&hex));
     }
+
+    // 3. Opt-in --council runs Debate-to-Artifact Firewall with 30% cold-audit reserve.
+    let council_resp = run_worker(&HyperplanWorkerRequest {
+        topic: "Design council gate".to_owned(),
+        epic: Some("e-swarm".to_owned()),
+        egress_tier: EgressTier::AirgapLocal,
+        dry_run: true,
+        council: true,
+        map_nodes: vec![MapRpcNode {
+            file_path: "crates/demo/src/gate.rs".to_owned(),
+            kind: "symbol".to_owned(),
+            line: 12,
+        }],
+        existing_keys: Vec::new(),
+    });
+    assert!(
+        council_resp
+            .verify_receipt_ext_jcs
+            .contains("\"debate_firewall\":true")
+    );
+    assert!(
+        council_resp
+            .verify_receipt_ext_jcs
+            .contains("\"cold_audit_reserve_pct\":30")
+    );
+    assert!(
+        council_resp
+            .verify_receipt_ext_jcs
+            .contains("\"excluded_debate_digests\"")
+    );
+    assert!(!council_resp.verify_receipt_ext_jcs.contains("seat_arch"));
+    assert!(!council_resp.verify_receipt_ext_jcs.contains("seat_verify"));
 }
 
 #[test]

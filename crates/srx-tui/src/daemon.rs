@@ -8,8 +8,9 @@ use srx_proto::{
     PendingApprovalRecord, SocketPlane, WorktreeRecord, rpc_kind,
 };
 use srx_proto::{
-    MapRpcRequest, MapRpcResponse, PlanProposalApplyRequest, PlanProposalApplyResponse,
-    PlanProposalBatch, PlanProposeRequest, PlanProposeResponse,
+    LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse,
+    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest,
+    PlanProposeResponse, WorkDispatchRequest, WorkDispatchResponse,
 };
 use std::path::{Path, PathBuf};
 
@@ -120,6 +121,31 @@ impl DaemonBridge {
         Err("live UDS TUI client requires Unix".to_owned())
     }
 
+    /// Sends `rpc_kind::SWARM_WORK_DISPATCH` (`0x0138`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn dispatch_work(&self, req: &WorkDispatchRequest) -> Result<WorkDispatchResponse, String> {
+        self.call_json(rpc_kind::SWARM_WORK_DISPATCH, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn dispatch_work(
+        &self,
+        _req: &WorkDispatchRequest,
+    ) -> Result<WorkDispatchResponse, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `rpc_kind::SWARM_LOOP_START` (`0x0139`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn start_loop(&self, req: &LoopStartRequest) -> Result<LoopStartResponse, String> {
+        self.call_json(rpc_kind::SWARM_LOOP_START, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn start_loop(&self, _req: &LoopStartRequest) -> Result<LoopStartResponse, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
     /// Executes a parsed swarm slash envelope against `srxd` and updates `app`.
     pub fn dispatch_swarm_into(
         &self,
@@ -152,6 +178,7 @@ impl DaemonBridge {
                     budget_micro_usd: env.args.budget_micro_usd,
                     max_rounds: env.args.max_rounds,
                     dry_run: env.args.dry_run,
+                    council: env.args.council,
                     batch: None,
                 })?;
                 app.open_proposal_review(resp.batch.clone(), env.expanded_from_alias.clone());
@@ -171,21 +198,59 @@ impl DaemonBridge {
                 Ok(review.render_diff_summary())
             }
             SwarmSlashCommand::Work => {
+                let epic = env
+                    .args
+                    .epic
+                    .clone()
+                    .unwrap_or_else(|| "e-default".to_owned());
+                let resp = self.dispatch_work(&WorkDispatchRequest {
+                    manifest: srx_proto::WorkDispatchManifest {
+                        epic_key: epic.clone(),
+                        tasks: vec![srx_proto::WorkTaskSpec {
+                            key: "t-work".to_owned(),
+                            depends_on: Vec::new(),
+                            owned_globs: Vec::new(),
+                            verify_cmd: env
+                                .args
+                                .verify_cmd
+                                .clone()
+                                .unwrap_or_else(|| "cargo test".to_owned()),
+                        }],
+                        max_concurrency: 1,
+                        budget_micro_usd: env.args.budget_micro_usd.unwrap_or(500_000),
+                    },
+                    dry_run: env.args.dry_run,
+                    preset: env.args.preset.clone(),
+                })?;
                 let summary = format!(
-                    "[srxd] work queued epic={} preset={} dry_run={}",
-                    env.args.epic.as_deref().unwrap_or("none"),
-                    env.args.preset.as_deref().unwrap_or("default"),
-                    env.args.dry_run
+                    "[srxd] work valid={} epic={} waves={} cap={}",
+                    resp.valid,
+                    epic,
+                    resp.waves.len(),
+                    resp.concurrency_cap
                 );
                 app.chat_lines.push(summary.clone());
                 Ok(summary)
             }
             SwarmSlashCommand::Loop => {
+                let resp = self.start_loop(&LoopStartRequest {
+                    task_key: "t-loop".to_owned(),
+                    config: LoopConfigDto {
+                        verify_cmd: env.args.verify_cmd.clone().unwrap_or_default(),
+                        max_generations: env.args.max_rounds.unwrap_or(10),
+                        max_attempts_per_generation: 3,
+                        max_stalls: 3,
+                        task_usd_cap_micros: env.args.budget_micro_usd.unwrap_or(500_000),
+                    },
+                    dry_run: env.args.dry_run,
+                    preset: env.args.preset.clone(),
+                })?;
                 let summary = format!(
-                    "[srxd] loop queued verify={} preset={} dry_run={}",
-                    env.args.verify_cmd.as_deref().unwrap_or("none"),
-                    env.args.preset.as_deref().unwrap_or("default"),
-                    env.args.dry_run
+                    "[srxd] loop accepted={} gen={} max_gen={} attempts={}",
+                    resp.accepted,
+                    resp.generation,
+                    resp.max_generations,
+                    resp.max_attempts_per_generation
                 );
                 app.chat_lines.push(summary.clone());
                 Ok(summary)

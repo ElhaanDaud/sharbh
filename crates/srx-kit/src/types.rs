@@ -796,8 +796,14 @@ pub fn parse_swarm_slash_command(
             SwarmSlashCommand::Scout,
             srx_proto::rpc_kind::INDEX_RANGE_START,
         ),
-        "/work" => (SwarmSlashCommand::Work, srx_proto::CMD_RUN_CREATE),
-        "/loop" | "/goal" => (SwarmSlashCommand::Loop, srx_proto::CMD_TASK_CREATE),
+        "/work" => (
+            SwarmSlashCommand::Work,
+            srx_proto::rpc_kind::SWARM_WORK_DISPATCH,
+        ),
+        "/loop" | "/goal" => (
+            SwarmSlashCommand::Loop,
+            srx_proto::rpc_kind::SWARM_LOOP_START,
+        ),
         _ => return Ok(None),
     };
 

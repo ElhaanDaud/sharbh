@@ -916,6 +916,7 @@ fn plan_propose_and_map_rpc_dtos_roundtrip() {
         budget_micro_usd: Some(500_000),
         max_rounds: Some(3),
         dry_run: true,
+        council: false,
         batch: None,
     };
     let req_bytes = postcard::to_allocvec(&req).unwrap_or_else(|e| panic!("encode req: {e}"));
@@ -975,6 +976,7 @@ fn hyperplan_worker_handoff_dtos_roundtrip_and_deny_unknown() {
         epic: Some("e-swarm".into()),
         egress_tier: EgressTier::AirgapLocal,
         dry_run: false,
+        council: false,
         map_nodes: vec![MapRpcNode {
             file_path: "crates/srx-index/src/main.rs".into(),
             kind: "file".into(),
@@ -1112,6 +1114,86 @@ fn ff135_ff136_swarm_v1_cap_and_work_loop_dtos_roundtrip() {
     assert!(
         serde_json::from_str::<FailureDigestHandoff>(
             r#"{"task_key":"t","generation":1,"attempt":1,"exit_code":1,"error_hash":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"summary":"x","extra":1}"#
+        )
+        .is_err()
+    );
+
+    assert_eq!(rpc_kind::SWARM_WORK_DISPATCH, 0x0138);
+    assert_eq!(rpc_kind::SWARM_LOOP_START, 0x0139);
+
+    let wd_req = WorkDispatchRequest {
+        manifest,
+        dry_run: true,
+        preset: Some("balanced".into()),
+    };
+    let wd_req_pc = postcard::to_allocvec(&wd_req).unwrap_or_else(|e| panic!("wd req pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<WorkDispatchRequest>(&wd_req_pc)
+            .unwrap_or_else(|e| panic!("wd req dec: {e}")),
+        wd_req
+    );
+    let wd_req_json = serde_json::to_string(&wd_req).unwrap_or_else(|e| panic!("wd req json: {e}"));
+    assert_eq!(
+        serde_json::from_str::<WorkDispatchRequest>(&wd_req_json)
+            .unwrap_or_else(|e| panic!("wd req json dec: {e}")),
+        wd_req
+    );
+
+    let wd_resp = WorkDispatchResponse {
+        run_id: [0x12; 16],
+        valid: true,
+        dry_run: true,
+        concurrency_cap: 2,
+        low_memory_warning: false,
+        waves: vec![vec!["t-core".into()]],
+        error: None,
+    };
+    let wd_resp_pc = postcard::to_allocvec(&wd_resp).unwrap_or_else(|e| panic!("wd resp pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<WorkDispatchResponse>(&wd_resp_pc)
+            .unwrap_or_else(|e| panic!("wd resp dec: {e}")),
+        wd_resp
+    );
+
+    let ls_req = LoopStartRequest {
+        task_key: "t-core".into(),
+        config: loop_cfg,
+        dry_run: false,
+        preset: Some("local-airgap".into()),
+    };
+    let ls_req_pc = postcard::to_allocvec(&ls_req).unwrap_or_else(|e| panic!("ls req pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<LoopStartRequest>(&ls_req_pc)
+            .unwrap_or_else(|e| panic!("ls req dec: {e}")),
+        ls_req
+    );
+
+    let ls_resp = LoopStartResponse {
+        run_id: [0x34; 16],
+        session_id: [0x56; 16],
+        task_key: "t-core".into(),
+        generation: 1,
+        max_generations: 10,
+        max_attempts_per_generation: 3,
+        dry_run: false,
+        accepted: true,
+        error: None,
+    };
+    let ls_resp_pc = postcard::to_allocvec(&ls_resp).unwrap_or_else(|e| panic!("ls resp pc: {e}"));
+    assert_eq!(
+        postcard::from_bytes::<LoopStartResponse>(&ls_resp_pc)
+            .unwrap_or_else(|e| panic!("ls resp dec: {e}")),
+        ls_resp
+    );
+    assert!(
+        serde_json::from_str::<WorkDispatchResponse>(
+            r#"{"run_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"valid":true,"dry_run":false,"concurrency_cap":1,"low_memory_warning":false,"extra":1}"#
+        )
+        .is_err()
+    );
+    assert!(
+        serde_json::from_str::<LoopStartResponse>(
+            r#"{"run_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"session_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"task_key":"t-a","generation":1,"max_generations":10,"max_attempts_per_generation":3,"dry_run":false,"accepted":true,"extra":1}"#
         )
         .is_err()
     );

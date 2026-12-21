@@ -261,6 +261,8 @@ pub struct PlanProposeRequest {
     #[serde(default)]
     pub dry_run: bool,
     #[serde(default)]
+    pub council: bool,
+    #[serde(default)]
     pub batch: Option<PlanProposalBatch>,
 }
 
@@ -314,6 +316,8 @@ pub struct HyperplanWorkerRequest {
     pub egress_tier: EgressTier,
     #[serde(default)]
     pub dry_run: bool,
+    #[serde(default)]
+    pub council: bool,
     #[serde(default)]
     pub map_nodes: Vec<MapRpcNode>,
     #[serde(default)]
@@ -379,4 +383,58 @@ pub struct FailureDigestHandoff {
     pub summary: String,
     #[serde(default)]
     pub failing_paths: Vec<String>,
+}
+
+/// Live RPC request for `rpc_kind::SWARM_WORK_DISPATCH` (`0x0138`, `FF-135`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkDispatchRequest {
+    pub manifest: WorkDispatchManifest,
+    #[serde(default)]
+    pub dry_run: bool,
+    #[serde(default)]
+    pub preset: Option<String>,
+}
+
+/// Live RPC response for `rpc_kind::SWARM_WORK_DISPATCH` (`0x0138`, `FF-135`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorkDispatchResponse {
+    pub run_id: [u8; 16],
+    pub valid: bool,
+    pub dry_run: bool,
+    pub concurrency_cap: u8,
+    pub low_memory_warning: bool,
+    #[serde(default)]
+    pub waves: Vec<Vec<String>>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Live RPC request for `rpc_kind::SWARM_LOOP_START` (`0x0139`, `FF-135`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoopStartRequest {
+    pub task_key: String,
+    pub config: LoopConfigDto,
+    #[serde(default)]
+    pub dry_run: bool,
+    #[serde(default)]
+    pub preset: Option<String>,
+}
+
+/// Live RPC response for `rpc_kind::SWARM_LOOP_START` (`0x0139`, `FF-135`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoopStartResponse {
+    pub run_id: [u8; 16],
+    pub session_id: [u8; 16],
+    pub task_key: String,
+    pub generation: u32,
+    pub max_generations: u32,
+    pub max_attempts_per_generation: u32,
+    pub dry_run: bool,
+    pub accepted: bool,
+    #[serde(default)]
+    pub error: Option<String>,
 }

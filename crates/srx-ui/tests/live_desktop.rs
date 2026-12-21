@@ -276,6 +276,32 @@ mod unix_desktop_tests {
                                 };
                                 serde_json::to_vec(&pair).unwrap_or_default()
                             }
+                            rpc_kind::SWARM_WORK_DISPATCH => {
+                                serde_json::to_vec(&srx_proto::WorkDispatchResponse {
+                                    run_id: [3u8; 16],
+                                    valid: true,
+                                    dry_run: false,
+                                    concurrency_cap: 2,
+                                    low_memory_warning: false,
+                                    waves: vec![vec!["t-ui".to_owned()]],
+                                    error: None,
+                                })
+                                .unwrap_or_default()
+                            }
+                            rpc_kind::SWARM_LOOP_START => {
+                                serde_json::to_vec(&srx_proto::LoopStartResponse {
+                                    run_id: [4u8; 16],
+                                    session_id: [5u8; 16],
+                                    task_key: "t-ui".to_owned(),
+                                    generation: 1,
+                                    max_generations: 10,
+                                    max_attempts_per_generation: 3,
+                                    dry_run: false,
+                                    accepted: true,
+                                    error: None,
+                                })
+                                .unwrap_or_default()
+                            }
                             rpc_kind::PLAN_PROPOSE => {
                                 let req: PlanProposeRequest = serde_json::from_slice(
                                     &env.body_bytes,
@@ -286,6 +312,7 @@ mod unix_desktop_tests {
                                     budget_micro_usd: None,
                                     max_rounds: None,
                                     dry_run: false,
+                                    council: false,
                                     batch: None,
                                 });
                                 let batch = PlanProposalBatch {
@@ -479,6 +506,7 @@ mod unix_desktop_tests {
                 budget_micro_usd: Some(500_000),
                 max_rounds: Some(3),
                 dry_run: false,
+                council: false,
                 batch: None,
             }))
             .unwrap_or_else(|e| panic!("propose failed: {e}"));
@@ -541,6 +569,7 @@ mod unix_desktop_tests {
                     budget_micro_usd: None,
                     max_rounds: None,
                     dry_run: true,
+                    council: false,
                     batch: None,
                 }))
                 .is_ok()
@@ -552,12 +581,65 @@ mod unix_desktop_tests {
                 budget_micro_usd: None,
                 max_rounds: None,
                 dry_run: false,
+                council: false,
                 batch: None,
             })),
             Err(SurfaceError::TvKioskReadOnly)
         ));
         assert!(matches!(
             kiosk.apply_active_proposal(None),
+            Err(SurfaceError::TvKioskReadOnly)
+        ));
+
+        // Live DispatchWork and StartLoop plus TV kiosk read-only enforcement.
+        let wd_req = srx_proto::WorkDispatchRequest {
+            manifest: srx_proto::WorkDispatchManifest {
+                epic_key: "e-ui".to_owned(),
+                tasks: vec![srx_proto::WorkTaskSpec {
+                    key: "t-ui".to_owned(),
+                    depends_on: vec![],
+                    owned_globs: vec!["crates/srx-ui/**".to_owned()],
+                    verify_cmd: "cargo test -p srx-ui".to_owned(),
+                }],
+                max_concurrency: 2,
+                budget_micro_usd: 500_000,
+            },
+            dry_run: false,
+            preset: Some("balanced".to_owned()),
+        };
+        let wd_res = shell
+            .dispatch_live_action(DesktopLiveAction::DispatchWork(wd_req.clone()))
+            .unwrap_or_else(|e| panic!("dispatch work failed: {e}"));
+        assert!(matches!(
+            wd_res,
+            DesktopLiveResult::WorkDispatched(r) if r.valid && r.waves.len() == 1
+        ));
+        assert!(matches!(
+            kiosk.dispatch_live_action(DesktopLiveAction::DispatchWork(wd_req)),
+            Err(SurfaceError::TvKioskReadOnly)
+        ));
+
+        let lp_req = srx_proto::LoopStartRequest {
+            task_key: "t-ui".to_owned(),
+            config: srx_proto::LoopConfigDto {
+                verify_cmd: "cargo test -p srx-ui".to_owned(),
+                max_generations: 10,
+                max_attempts_per_generation: 3,
+                max_stalls: 3,
+                task_usd_cap_micros: 500_000,
+            },
+            dry_run: false,
+            preset: Some("local-airgap".to_owned()),
+        };
+        let lp_res = shell
+            .dispatch_live_action(DesktopLiveAction::StartLoop(lp_req.clone()))
+            .unwrap_or_else(|e| panic!("start loop failed: {e}"));
+        assert!(matches!(
+            lp_res,
+            DesktopLiveResult::LoopStarted(r) if r.accepted && r.generation == 1
+        ));
+        assert!(matches!(
+            kiosk.dispatch_live_action(DesktopLiveAction::StartLoop(lp_req)),
             Err(SurfaceError::TvKioskReadOnly)
         ));
 

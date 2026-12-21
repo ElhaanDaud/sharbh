@@ -266,6 +266,68 @@ mod unix_cli_tests {
                 .is_some_and(|arr| arr.iter().any(|n| n["file_path"] == "src/auth.rs"))
         );
 
+        // 5. Live hyperplan --council, work (0x0138), and loop (0x0139).
+        let council_out = run_srx(&[
+            "hyperplan",
+            "--state-dir",
+            &state_str,
+            "--council",
+            "--dry-run",
+            "--json",
+            "Council gate review",
+        ]);
+        assert!(
+            council_out.status.success(),
+            "hyperplan council failed: {}",
+            String::from_utf8_lossy(&council_out.stderr)
+        );
+        let council_json: serde_json::Value = serde_json::from_slice(&council_out.stdout)
+            .unwrap_or_else(|e| panic!("council json: {e}"));
+        assert_eq!(council_json["valid"], true);
+
+        let work_out = run_srx(&[
+            "work",
+            "--state-dir",
+            &state_str,
+            "--epic",
+            "e-auth",
+            "--verify-cmd",
+            "cargo test",
+            "--preset",
+            "balanced",
+            "--json",
+        ]);
+        assert!(
+            work_out.status.success(),
+            "work failed: {}",
+            String::from_utf8_lossy(&work_out.stderr)
+        );
+        let work_json: serde_json::Value =
+            serde_json::from_slice(&work_out.stdout).unwrap_or_else(|e| panic!("work json: {e}"));
+        assert_eq!(work_json["valid"], true);
+
+        let loop_out = run_srx(&[
+            "loop",
+            "--state-dir",
+            &state_str,
+            "--task-key",
+            "t-loop",
+            "--verify",
+            "cargo test",
+            "--preset",
+            "local-airgap",
+            "--json",
+        ]);
+        assert!(
+            loop_out.status.success(),
+            "loop failed: {}",
+            String::from_utf8_lossy(&loop_out.stderr)
+        );
+        let loop_json: serde_json::Value =
+            serde_json::from_slice(&loop_out.stdout).unwrap_or_else(|e| panic!("loop json: {e}"));
+        assert_eq!(loop_json["accepted"], true);
+        assert_eq!(loop_json["generation"], 1);
+
         let stop_out = run_srx(&["daemon", "stop", "--state-dir", &state_str, "--json"]);
         assert!(stop_out.status.success());
 
