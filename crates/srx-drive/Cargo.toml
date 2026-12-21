@@ -19,6 +19,7 @@ path = "src/main.rs"
 srx-proto = { workspace = true, features = ["std"] }
 srx-kit = { workspace = true }
 srx-ui = { workspace = true }
+srx-editor = { workspace = true, default-features = false }
 srx-icons = { workspace = true }
 serde = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }

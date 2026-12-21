@@ -192,6 +192,11 @@ fn renderer_workloads_w1_to_w4_all_pass() {
     assert_eq!(suite.w4.morph_cycles, 50);
     assert_eq!(suite.w4.webviews, 0);
     assert!(suite.w4.mode_diff_ratio > 0.0);
+    assert!(suite.ver_surf_36.passed);
+    assert!(suite.ver_surf_36.preedit_rev_unchanged);
+    assert!(suite.ver_surf_36.vim_normal_ime_suspended);
+    assert!(suite.ver_surf_36.zwj_single_step);
+    assert_eq!(suite.ver_surf_36.a11y_immediate_flushes, 1);
     assert!(suite.all_passed);
 }
 

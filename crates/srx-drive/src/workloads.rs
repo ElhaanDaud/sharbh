@@ -3,6 +3,10 @@
 use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images};
 use crate::protocol::{DriveError, DriveRunner};
 use serde::{Deserialize, Serialize};
+use srx_editor::{
+    CharOffset, DefaultModalEngine, ImePreedit, KeymapMode, ModalEngine, RopeBuffer, TextBuffer,
+    VimSubMode,
+};
 use srx_icons::theme::ThemeId;
 use srx_kit::{
     A11yAdapter, A11ySemanticBlock, IntentEffect, PaneId, PaneKind, RenderBudget, RenderGuard,
@@ -58,13 +62,24 @@ pub struct W4Report {
     pub passed: bool,
 }
 
-/// Combined report covering all four canonical desktop workloads (`W1`–`W4`).
+/// Result of `VER-SURF-36` (IME preedit, Vim Normal IME suspension, ZWJ stepping, `0 ms` focus flush).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf36Report {
+    pub preedit_rev_unchanged: bool,
+    pub vim_normal_ime_suspended: bool,
+    pub zwj_single_step: bool,
+    pub a11y_immediate_flushes: u64,
+    pub passed: bool,
+}
+
+/// Combined report covering `W1`–`W4` and `VER-SURF-36`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
     pub w2: W2Report,
     pub w3: W3Report,
     pub w4: W4Report,
+    pub ver_surf_36: VerSurf36Report,
     pub all_passed: bool,
 }
 
@@ -307,18 +322,65 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` suite and aggregates pass/fail status.
+    /// Runs `VER-SURF-36`: verifies IME preedit `BufferRev`, Vim Normal suspension, ZWJ grapheme stepping, and `0 ms` focus flush.
+    pub fn run_ver_surf_36(&self) -> Result<VerSurf36Report, DriveError> {
+        let mut buf = RopeBuffer::from_str("hello 👨‍👩‍👧‍👦 world");
+        let rev0 = buf.rev();
+        buf.set_preedit(Some(ImePreedit {
+            anchor: CharOffset(0),
+            text: "にほんご".to_owned(),
+            cursor_range: Some((0, 4)),
+        }));
+        let while_active = buf.preedit().is_some() && buf.rev() == rev0;
+        buf.set_preedit(None);
+        let preedit_rev_unchanged = while_active && buf.preedit().is_none() && buf.rev() == rev0;
+
+        let mut modal = DefaultModalEngine::new();
+        modal.set_mode(KeymapMode::Vim);
+        let normal_suspended = modal.ime_suspended();
+        modal.set_vim_sub_mode(VimSubMode::Insert);
+        let insert_active = !modal.ime_suspended();
+        let vim_normal_ime_suspended = normal_suspended && insert_active;
+
+        let next = buf
+            .next_grapheme(CharOffset(6))
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let back = buf
+            .prev_grapheme(next)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let zwj_single_step = next == CharOffset(13) && back == CharOffset(6);
+
+        let mut a11y = ThrottledA11yAdapter::default();
+        a11y.flush_focus_change(1);
+        let a11y_immediate_flushes = a11y.immediate_focus_flushes;
+
+        let passed = preedit_rev_unchanged
+            && vim_normal_ime_suspended
+            && zwj_single_step
+            && a11y_immediate_flushes == 1;
+        Ok(VerSurf36Report {
+            preedit_rev_unchanged,
+            vim_normal_ime_suspended,
+            zwj_single_step,
+            a11y_immediate_flushes,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` and `VER-SURF-36` suite and aggregates pass/fail status.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
         let w3 = self.run_w3()?;
         let w4 = self.run_w4()?;
-        let all_passed = w1.passed && w2.passed && w3.passed && w4.passed;
+        let ver_surf_36 = self.run_ver_surf_36()?;
+        let all_passed = w1.passed && w2.passed && w3.passed && w4.passed && ver_surf_36.passed;
         Ok(WorkloadsSuiteReport {
             w1,
             w2,
             w3,
             w4,
+            ver_surf_36,
             all_passed,
         })
     }

@@ -3,7 +3,7 @@ use srx_icons::theme::ThemeId;
 use srx_kit::{
     DiffScopeMode, DpadDir, IntentEffect, MAX_UI_STATE_BYTES, McpAppCapability, McpAppManifest,
     McpAppUri, OverlayKind, SurfaceError, TuiFallbackNode, UiIntent, UiStateStore,
-    WebRenderBackend, WorkspaceMode,
+    UiTelemetryEvent, UiTelemetrySink, WebRenderBackend, WorkspaceMode,
 };
 use srx_proto::{
     PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind, ReportSymptomKind,
@@ -15,7 +15,7 @@ use srx_ui::{
     MAX_MARKDOWN_PREVIEW_BYTES, MAX_SEQLOCK_RETRIES, Osc8LinkGuard, Osc8LinkKind,
     PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard, ShmViewportReader, UiDaemonBridge,
     VIEWPORT_HEADER_LEN, VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame,
-    load_or_rotate_ui_state_file, save_ui_state_file, select_default_backend,
+    flush_srxcap_to_dir, load_or_rotate_ui_state_file, save_ui_state_file, select_default_backend,
     software_fallback_for,
 };
 use std::cell::Cell;
@@ -656,4 +656,68 @@ fn ui_daemon_bridge_offline_returns_disconnected_snapshot() {
     assert_eq!(shell.daemon_snapshot.pending_approvals, 0);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn inv_gui_11_srxcap_disk_flush_mode_0600_and_dir_cap_pruning() {
+    use std::fs;
+
+    let dir = std::env::temp_dir().join(format!("srx-ui-srxcap-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::Dark,
+    );
+    shell.telemetry.record(UiTelemetryEvent {
+        timestamp_sec: 1,
+        category: "boot".to_owned(),
+        detail: "token=ghp_1234567890abcdef".to_owned(),
+        pinned_startup: true,
+    });
+
+    // Reject unsafe or non-.srxcap filenames.
+    for bad in ["../bad.srxcap", "bad.txt", "a/b.srxcap", "a\\b.srxcap", ""] {
+        assert!(flush_srxcap_to_dir(&dir, bad, &shell.telemetry, 4096).is_err());
+    }
+
+    let first = flush_srxcap_to_dir(&dir, "capture-1.srxcap", &shell.telemetry, 4096)
+        .unwrap_or_else(|e| panic!("flush 1: {e}"));
+    let content = fs::read_to_string(&first.path).unwrap_or_else(|e| panic!("read cap: {e}"));
+    assert!(content.contains("[REDACTED:SRX]"));
+    assert!(!content.contains("ghp_1234567890abcdef"));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::symlink_metadata(&first.path)
+            .unwrap_or_else(|e| panic!("stat cap: {e}"))
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+
+    let tight_cap = first.bytes_written.saturating_mul(2);
+    let _second = flush_srxcap_to_dir(&dir, "capture-2.srxcap", &shell.telemetry, tight_cap)
+        .unwrap_or_else(|e| panic!("flush 2: {e}"));
+    let third = flush_srxcap_to_dir(&dir, "capture-3.srxcap", &shell.telemetry, tight_cap)
+        .unwrap_or_else(|e| panic!("flush 3: {e}"));
+    assert!(third.pruned_files >= 1);
+    assert!(third.total_dir_bytes <= tight_cap as u64);
+    assert!(!dir.join("capture-1.srxcap").exists());
+    assert!(dir.join("capture-3.srxcap").exists());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let real = dir.join("real.srxcap");
+        fs::write(&real, b"data").unwrap_or_else(|e| panic!("write real: {e}"));
+        let link = dir.join("link.srxcap");
+        symlink(&real, &link).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(flush_srxcap_to_dir(&dir, "link.srxcap", &shell.telemetry, 4096).is_err());
+    }
+
+    let _ = fs::remove_dir_all(&dir);
 }

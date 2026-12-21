@@ -3387,6 +3387,7 @@ dependencies = [
  "postcard",
  "serde",
  "serde_json",
+ "srx-editor",
  "srx-icons",
  "srx-kit",
  "srx-proto",

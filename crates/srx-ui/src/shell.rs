@@ -10,8 +10,9 @@ use srx_icons::theme::{THEMES, ThemeId, ThemeSpec};
 use srx_kit::{
     DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController, HeadlessDiffReview, IntentEffect,
     KeybindingResolver, LayoutTree, McpAppHost, McpAppManifest, NormalizedTileGrid,
-    OverlayDispatcher, PaneId, PaneKind, PlanBoardModel, RenderBudget, RenderGuard, SurfaceError,
-    TileSlot, TuiFallbackNode, UiIntent, UiStateStore, WebGpuFailoverState, WorkspaceMode,
+    OverlayDispatcher, PaneId, PaneKind, PlanBoardModel, RenderBudget, RenderGuard, SrxCapRing,
+    SurfaceError, TileSlot, TuiFallbackNode, UiIntent, UiStateStore, WebGpuFailoverState,
+    WorkspaceMode,
 };
 use srx_policy::{LinearSecretMatcher, ReportPolicyError, validate_report_draft};
 use srx_proto::{ProtoVersion, ReportDraft, ReportValidationResult, SurfaceKind};
@@ -48,6 +49,7 @@ pub struct DesktopShell {
     pub gpu_breaker: GpuCircuitBreaker,
     pub web_failover: WebGpuFailoverState,
     pub daemon_snapshot: DaemonSnapshot,
+    pub telemetry: SrxCapRing,
     backend: Box<dyn SurfaceBackend>,
     theme_id: ThemeId,
     cvd_safe: bool,
@@ -113,6 +115,7 @@ impl DesktopShell {
             gpu_breaker: GpuCircuitBreaker::for_os(std::env::consts::OS),
             web_failover: WebGpuFailoverState::default(),
             daemon_snapshot: DaemonSnapshot::default(),
+            telemetry: SrxCapRing::default(),
             backend,
             theme_id,
             cvd_safe: false,

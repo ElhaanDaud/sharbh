@@ -18,4 +18,6 @@ pub use protocol::{
 };
 #[cfg(unix)]
 pub use protocol::{DriveUdsClient, DriveUdsServer};
-pub use workloads::{W1Report, W2Report, W3Report, W4Report, WorkloadsSuiteReport};
+pub use workloads::{
+    VerSurf36Report, W1Report, W2Report, W3Report, W4Report, WorkloadsSuiteReport,
+};

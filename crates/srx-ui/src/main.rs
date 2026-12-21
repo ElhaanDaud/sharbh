@@ -2,7 +2,10 @@
 #![deny(rust_2018_idioms)]
 
 use srx_icons::theme::ThemeId;
-use srx_ui::{DesktopShell, HeadlessDesktopBackend, UiDaemonBridge, parse_theme_slug};
+use srx_ui::{
+    DesktopShell, HeadlessDesktopBackend, UiDaemonBridge, load_or_rotate_ui_state_file,
+    parse_theme_slug, save_ui_state_file,
+};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Instant;
@@ -10,7 +13,9 @@ use std::time::Instant;
 fn print_help() {
     println!("srx-ui - Sharbh desktop and TV kiosk shell");
     println!("Usage:");
-    println!("  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--state-dir <path>]");
+    println!(
+        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--state-dir <path>] [--ui-state <path>]"
+    );
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
     println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
     println!("  srx-ui --version | --help");
@@ -26,6 +31,7 @@ fn run() -> Result<(), String> {
     let mut kiosk_tv = false;
     let mut frames: u64 = 1000;
     let mut theme_id = ThemeId::Dark;
+    let mut ui_state_path: Option<PathBuf> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -68,6 +74,13 @@ fn run() -> Result<(), String> {
                 };
                 theme_id = parse_theme_slug(slug)
                     .ok_or_else(|| format!("unknown --theme slug: {slug}"))?;
+                i += 1;
+            }
+            "--ui-state" => {
+                let Some(path) = args.get(i + 1) else {
+                    return Err("missing value for --ui-state".to_owned());
+                };
+                ui_state_path = Some(PathBuf::from(path));
                 i += 1;
             }
             other => {
@@ -120,31 +133,19 @@ fn run() -> Result<(), String> {
     }
 
     if smoke_render || args.is_empty() {
+        let mut rotated_corrupt: Option<bool> = None;
+        if let Some(path) = ui_state_path {
+            let outcome =
+                load_or_rotate_ui_state_file(&path, [0u8; 32]).map_err(|e| e.to_string())?;
+            rotated_corrupt = Some(outcome.rotated_corrupt);
+            shell.ui_state = outcome.state;
+            shell.layout.mode = shell.ui_state.mode;
+            save_ui_state_file(&path, &shell.ui_state).map_err(|e| e.to_string())?;
+        }
+        let has_state_dir = state_dir.is_some();
         if let Some(dir) = state_dir {
             let bridge = UiDaemonBridge::new(dir);
             let _ = bridge.sync_into(&mut shell);
-            let summary = shell.smoke_summary().map_err(|e| e.to_string())?;
-            println!(
-                "srx-ui smoke: backend={} theme={} mode={:?} kiosk_tv={} webviews={} size={}x{} idle_hz={} proto={}.{}",
-                summary.backend,
-                summary.theme_slug,
-                summary.mode,
-                summary.kiosk_tv,
-                summary.webview_count,
-                summary.width,
-                summary.height,
-                summary.tick_hz_idle,
-                summary.daemon_proto.major,
-                summary.daemon_proto.minor
-            );
-            println!(
-                "srx-ui daemon: connected={} worktrees={} sessions={} pending_approvals={}",
-                shell.daemon_snapshot.connected,
-                shell.daemon_snapshot.worktrees.len(),
-                shell.daemon_snapshot.sessions.len(),
-                shell.daemon_snapshot.pending_approvals
-            );
-            return Ok(());
         }
         let summary = shell.smoke_summary().map_err(|e| e.to_string())?;
         println!(
@@ -160,6 +161,18 @@ fn run() -> Result<(), String> {
             summary.daemon_proto.major,
             summary.daemon_proto.minor
         );
+        if has_state_dir {
+            println!(
+                "srx-ui daemon: connected={} worktrees={} sessions={} pending_approvals={}",
+                shell.daemon_snapshot.connected,
+                shell.daemon_snapshot.worktrees.len(),
+                shell.daemon_snapshot.sessions.len(),
+                shell.daemon_snapshot.pending_approvals
+            );
+        }
+        if let Some(rotated) = rotated_corrupt {
+            println!("srx-ui state: rotated_corrupt={rotated}");
+        }
         return Ok(());
     }
 

@@ -29,4 +29,7 @@ pub use shm::{
     MAX_SEQLOCK_RETRIES, MAX_VIEWPORT_COLS, MAX_VIEWPORT_ROWS, PACKED_CELL_LEN, ShmViewportReader,
     VIEWPORT_HEADER_LEN, VIEWPORT_MAGIC, VIEWPORT_VERSION, ViewportSnapshot, encode_viewport_frame,
 };
-pub use state::{UiStateLoadOutcome, load_or_rotate_ui_state_file, save_ui_state_file};
+pub use state::{
+    SrxCapWriteReport, UiStateLoadOutcome, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
+    save_ui_state_file,
+};

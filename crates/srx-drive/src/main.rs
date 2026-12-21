@@ -12,8 +12,9 @@ fn print_help() {
     println!("  srx-drive smoke");
     println!("  srx-drive swatches");
     println!("  srx-drive bench [--frames <N>]");
-    println!("  srx-drive workloads [--workload w1|w2|w3|w4|all] [--json]");
+    println!("  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-36|all] [--json]");
     println!("  srx-drive send --sock <path> <ping|render|morph|swatches|bench>");
+    println!("  srx-drive serve --sock <path> [--requests <N>] [--kiosk-tv] [--theme <slug>]");
     println!("  srx-drive --version | --help");
 }
 
@@ -169,14 +170,39 @@ fn run() -> Result<(), String> {
                         Err("workload w4 failed".to_owned())
                     }
                 }
+                "ver-surf-36" => {
+                    let r = runner.run_ver_surf_36().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-36: preedit={} vim_normal={} zwj={} focus_flushes={} passed={}",
+                            r.preedit_rev_unchanged,
+                            r.vim_normal_ime_suspended,
+                            r.zwj_single_step,
+                            r.a11y_immediate_flushes,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-36 failed".to_owned())
+                    }
+                }
                 "all" => {
                     let r = runner.run_workloads_all().map_err(|e| e.to_string())?;
                     if json {
                         println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
                     } else {
                         println!(
-                            "srx-drive workloads: w1={} w2={} w3={} w4={} all_passed={}",
-                            r.w1.passed, r.w2.passed, r.w3.passed, r.w4.passed, r.all_passed
+                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_36={} all_passed={}",
+                            r.w1.passed,
+                            r.w2.passed,
+                            r.w3.passed,
+                            r.w4.passed,
+                            r.ver_surf_36.passed,
+                            r.all_passed
                         );
                     }
                     if r.all_passed {
@@ -186,11 +212,12 @@ fn run() -> Result<(), String> {
                     }
                 }
                 other => Err(format!(
-                    "unknown workload: {other} (expected w1|w2|w3|w4|all)"
+                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-36|all)"
                 )),
             }
         }
         "send" => run_send(&args[1..]),
+        "serve" => run_serve(&args[1..]),
         other => Err(format!("unknown subcommand: {other}")),
     }
 }
@@ -266,6 +293,77 @@ fn run_send(args: &[String]) -> Result<(), String> {
 #[cfg(not(unix))]
 fn run_send(_args: &[String]) -> Result<(), String> {
     Err("srx-drive send over UDS requires Unix".to_owned())
+}
+
+#[cfg(unix)]
+fn run_serve(args: &[String]) -> Result<(), String> {
+    use srx_drive::DriveUdsServer;
+    use srx_ui::parse_theme_slug;
+
+    let mut sock: Option<&str> = None;
+    let mut requests: u64 = 1;
+    let mut kiosk_tv = false;
+    let mut theme_id = ThemeId::Dark;
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--sock" => {
+                let Some(val) = args.get(i + 1) else {
+                    return Err("missing value for --sock".to_owned());
+                };
+                sock = Some(val.as_str());
+                i += 1;
+            }
+            "--requests" => {
+                let Some(raw) = args.get(i + 1) else {
+                    return Err("missing value for --requests".to_owned());
+                };
+                requests = raw
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --requests value: {raw}"))?;
+                if requests == 0 || requests > 10_000 {
+                    return Err("--requests must be between 1 and 10000".to_owned());
+                }
+                i += 1;
+            }
+            "--kiosk-tv" => kiosk_tv = true,
+            "--theme" => {
+                let Some(slug) = args.get(i + 1) else {
+                    return Err("missing value for --theme".to_owned());
+                };
+                theme_id = parse_theme_slug(slug)
+                    .ok_or_else(|| format!("unknown --theme slug: {slug}"))?;
+                i += 1;
+            }
+            other => {
+                return Err(format!("unknown serve option: {other}"));
+            }
+        }
+        i += 1;
+    }
+
+    let Some(sock_path) = sock else {
+        return Err(
+            "usage: srx-drive serve --sock <path> [--requests <N>] [--kiosk-tv] [--theme <slug>]"
+                .to_owned(),
+        );
+    };
+    let server = DriveUdsServer::bind(sock_path).map_err(|e| e.to_string())?;
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        kiosk_tv,
+        theme_id,
+    );
+    for _ in 0..requests {
+        let _ = server.serve_one(&mut shell).map_err(|e| e.to_string())?;
+    }
+    println!("srx-drive serve: handled={requests} sock={sock_path}");
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn run_serve(_args: &[String]) -> Result<(), String> {
+    Err("srx-drive serve over UDS requires Unix".to_owned())
 }
 
 fn main() -> ExitCode {
