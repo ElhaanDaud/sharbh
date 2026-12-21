@@ -1,4 +1,4 @@
-//! Deterministic `W1`–`W4` desktop benchmark workloads (`design/renderer.md` Appendix A.1).
+//! Deterministic `W1`–`W4` desktop benchmark workloads (`prangri/design/renderer.md` Appendix A.1).
 
 use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images, render_swatch_sheet};
 use crate::protocol::{DriveError, DriveRunner};

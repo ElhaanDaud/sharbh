@@ -17,8 +17,9 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [roadmap.md](./roadmap.md) | Release roadmap (`v0.1.0` through `v1.0.0`), crate partition, and exit gates. |
 | [landscape.md](./landscape.md) | 16-track verdict matrix, crate audit, STRIDE threat model, and category SWOT matrix. |
 | [principles.md](./principles.md) | Core principles EGM brainstorm brief and review ledgers. |
-| [gui.md](./gui.md) | Rust GUI stack audit and benchmark specification. |
-| [renderer.md](./renderer.md) | GPU renderer architecture and `StranglerSeam` plan. |
+| [gui.md](./gui.md) | Active Pointer to `prangri/design/gui.md` (Rust GUI stack audit). |
+| [renderer.md](./renderer.md) | Active Pointer to `prangri/design/renderer.md` (GPU renderer and `StranglerSeam`). |
+| [shulini.md](./shulini.md) | Active Pointer to `shulni/design/shulni.md` (Track B language and SBC architecture). |
 | [brand.md](./brand.md) | Design-token system specification backing `brand/`. |
 | [portal.md](./portal.md) | Three-surface web platform design (`sharbhdev.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`). |
 | [settings.md](./settings.md) | Cross-ADE settings, precedence, fail-closed defaults, and keybindings matrix. |

@@ -1,4 +1,4 @@
-# Pinned Stage 1 ISO C11 toolchain manifest (OQ-1, specs/sn.md §7).
+# Pinned Stage 1 ISO C11 toolchain manifest (OQ-1, shulni/specs/sn.md §7).
 # Replace "unpinned-host-dev" with CI-pinned SHA-256 binary digests when locking runners.
 
 schema_version: 1

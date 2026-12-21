@@ -164,7 +164,7 @@ impl DesktopShell {
         }
     }
 
-    /// Resolves the active 4-tier pacing mode for this shell (`design/renderer.md` Section 4).
+    /// Resolves the active 4-tier pacing mode for this shell (`prangri/design/renderer.md` Section 4).
     pub const fn pacing_tier(
         &self,
         dormant: bool,

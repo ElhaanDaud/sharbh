@@ -700,9 +700,10 @@ fn mermaid_sugiyama_compiles_all_repo_flowcharts_with_zero_overlap() {
             }
         }
     }
+    // Shulni and Prangri docs live in ./shulni and ./prangri submodules (Trinity split).
     assert!(
-        total >= 70,
-        "expected >= 70 Mermaid flowcharts, found {total}"
+        total >= 60,
+        "expected >= 60 Mermaid flowcharts, found {total}"
     );
     assert!(
         failures.is_empty(),

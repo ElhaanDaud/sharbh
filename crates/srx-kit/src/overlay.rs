@@ -767,7 +767,7 @@ impl A11yAdapter for ThrottledA11yAdapter {
     }
 }
 
-/// Demand-driven 4-tier frame pacing clock (`design/renderer.md` Section 4).
+/// Demand-driven 4-tier frame pacing clock (`prangri/design/renderer.md` Section 4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PacingTier {
     Interactive120Hz,
