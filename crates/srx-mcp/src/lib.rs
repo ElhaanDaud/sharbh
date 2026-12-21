@@ -10,6 +10,7 @@ pub mod db;
 pub mod manager;
 pub mod policy;
 pub mod skill;
+pub mod stdio;
 pub mod wire;
 
 pub use db::{
@@ -37,9 +38,14 @@ pub use skill::{
     SkillStubEntry, VerifiedCasFile, VerifiedSkillBody, Zone0SkillSlice,
     compute_bundle_manifest_digest, parse_skill_frontmatter, validate_skill_id,
 };
+pub use stdio::{
+    MCP_PROTOCOL_VERSION, StdioMcpClient, StdioMcpTransport, check_outbound_json_secrets,
+    read_bounded_ndjson_line, scrub_inbound_json_value, verify_pinned_stdio_binary,
+};
 pub use wire::{
-    HEADER_POLICY_APPLIED, HEADER_TELEMETRY_ROLE, JsonRpcError, JsonRpcRequest, JsonRpcResponse,
-    MAX_JSON_NESTING_DEPTH, MAX_JSONRPC_FRAME_BYTES, MAX_REMOTE_HEADER_LEN, MAX_REMOTE_MCP_HEADERS,
-    McpControlMethod, McpMethod, build_remote_mcp_headers, check_json_depth, decode_response_frame,
-    encode_request_frame,
+    HEADER_POLICY_APPLIED, HEADER_TELEMETRY_ROLE, JsonRpcControlRequest, JsonRpcError,
+    JsonRpcRequest, JsonRpcResponse, MAX_JSON_NESTING_DEPTH, MAX_JSONRPC_FRAME_BYTES,
+    MAX_REMOTE_HEADER_LEN, MAX_REMOTE_MCP_HEADERS, McpControlMethod, McpMethod,
+    build_remote_mcp_headers, check_json_depth, decode_request_frame, decode_response_frame,
+    encode_control_request_frame, encode_request_frame, encode_response_frame,
 };

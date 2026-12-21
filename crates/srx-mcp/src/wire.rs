@@ -227,6 +227,50 @@ pub fn check_json_depth(value: &Value, max_depth: usize) -> Result<(), McpError>
     Ok(())
 }
 
+/// Control or notification JSON-RPC 2.0 envelope (supports `initialize`, `notifications/initialized`, `ping`, etc.).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct JsonRpcControlRequest {
+    pub jsonrpc: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u64>,
+    pub method: McpControlMethod,
+    #[serde(default)]
+    pub params: Value,
+}
+
+impl JsonRpcControlRequest {
+    /// Builds a JSON-RPC 2.0 control request carrying an explicit `id`.
+    pub fn request(id: u64, method: McpControlMethod, params: Value) -> Self {
+        Self {
+            jsonrpc: "2.0".to_owned(),
+            id: Some(id),
+            method,
+            params,
+        }
+    }
+
+    /// Builds a JSON-RPC 2.0 notification carrying no `id`.
+    pub fn notification(method: McpControlMethod, params: Value) -> Self {
+        Self {
+            jsonrpc: "2.0".to_owned(),
+            id: None,
+            method,
+            params,
+        }
+    }
+
+    /// Validates version `"2.0"` and `id` presence rules for control vs. notification methods.
+    pub fn validate(&self) -> bool {
+        if self.jsonrpc != "2.0" {
+            return false;
+        }
+        match self.method {
+            McpControlMethod::NotificationsInitialized => self.id.is_none(),
+            _ => self.id.is_some(),
+        }
+    }
+}
+
 /// Encodes one [`JsonRpcRequest`] as a bounded NDJSON line.
 pub fn encode_request_frame(req: &JsonRpcRequest) -> Result<Vec<u8>, McpError> {
     if !req.validate() {
@@ -250,6 +294,97 @@ pub fn encode_request_frame(req: &JsonRpcRequest) -> Result<Vec<u8>, McpError> {
         });
     }
     Ok(bytes)
+}
+
+/// Encodes one [`JsonRpcControlRequest`] (request or notification) as a bounded NDJSON line.
+pub fn encode_control_request_frame(req: &JsonRpcControlRequest) -> Result<Vec<u8>, McpError> {
+    if !req.validate() {
+        return Err(McpError::FrameInvalid {
+            reason: "control request violates jsonrpc 2.0 or id rules".to_owned(),
+        });
+    }
+    check_json_depth(&req.params, MAX_JSON_NESTING_DEPTH)?;
+    let mut bytes = serde_json::to_vec(req).map_err(|e| McpError::FrameInvalid {
+        reason: format!("control request serialization failed: {e}"),
+    })?;
+    if bytes.contains(&0) || bytes.contains(&b'\n') || bytes.contains(&b'\r') {
+        return Err(McpError::FrameInvalid {
+            reason: "encoded control request contains control bytes".to_owned(),
+        });
+    }
+    bytes.push(b'\n');
+    if bytes.len() > MAX_JSONRPC_FRAME_BYTES {
+        return Err(McpError::FrameInvalid {
+            reason: format!("control request frame exceeds {MAX_JSONRPC_FRAME_BYTES} bytes"),
+        });
+    }
+    Ok(bytes)
+}
+
+/// Encodes one [`JsonRpcResponse`] as a bounded NDJSON line.
+pub fn encode_response_frame(resp: &JsonRpcResponse) -> Result<Vec<u8>, McpError> {
+    if !resp.validate() {
+        return Err(McpError::FrameInvalid {
+            reason: "response violates jsonrpc 2.0 or result/error XOR rule".to_owned(),
+        });
+    }
+    if let Some(ref result) = resp.result {
+        check_json_depth(result, MAX_JSON_NESTING_DEPTH)?;
+    }
+    if let Some(ref err) = resp.error
+        && let Some(ref data) = err.data
+    {
+        check_json_depth(data, MAX_JSON_NESTING_DEPTH)?;
+    }
+    let mut bytes = serde_json::to_vec(resp).map_err(|e| McpError::FrameInvalid {
+        reason: format!("response serialization failed: {e}"),
+    })?;
+    if bytes.contains(&0) || bytes.contains(&b'\n') || bytes.contains(&b'\r') {
+        return Err(McpError::FrameInvalid {
+            reason: "encoded response contains control bytes".to_owned(),
+        });
+    }
+    bytes.push(b'\n');
+    if bytes.len() > MAX_JSONRPC_FRAME_BYTES {
+        return Err(McpError::FrameInvalid {
+            reason: format!("response frame exceeds {MAX_JSONRPC_FRAME_BYTES} bytes"),
+        });
+    }
+    Ok(bytes)
+}
+
+/// Decodes one bounded NDJSON line into a validated [`JsonRpcRequest`].
+pub fn decode_request_frame(frame: &[u8]) -> Result<JsonRpcRequest, McpError> {
+    if frame.is_empty() || frame.len() > MAX_JSONRPC_FRAME_BYTES {
+        return Err(McpError::FrameInvalid {
+            reason: "request frame is empty or exceeds size cap".to_owned(),
+        });
+    }
+    if frame.contains(&0) {
+        return Err(McpError::FrameInvalid {
+            reason: "request frame contains NUL byte".to_owned(),
+        });
+    }
+    let body = frame
+        .strip_suffix(b"\r\n")
+        .or_else(|| frame.strip_suffix(b"\n"))
+        .unwrap_or(frame);
+    if body.is_empty() || body.contains(&b'\n') || body.contains(&b'\r') {
+        return Err(McpError::FrameInvalid {
+            reason: "request frame must be a single non-empty NDJSON line".to_owned(),
+        });
+    }
+    precheck_json_depth(body, MAX_JSON_NESTING_DEPTH)?;
+    let req: JsonRpcRequest = serde_json::from_slice(body).map_err(|e| McpError::FrameInvalid {
+        reason: format!("invalid JSON-RPC request shape: {e}"),
+    })?;
+    if !req.validate() {
+        return Err(McpError::FrameInvalid {
+            reason: "request jsonrpc version must be 2.0".to_owned(),
+        });
+    }
+    check_json_depth(&req.params, MAX_JSON_NESTING_DEPTH)?;
+    Ok(req)
 }
 
 /// Decodes one bounded NDJSON line into a validated [`JsonRpcResponse`].
