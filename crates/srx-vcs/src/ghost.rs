@@ -17,6 +17,38 @@ const LEDGER_FILE: &str = "ledger.json";
 const MAX_LEDGER_BYTES: u64 = 4 * 1024 * 1024;
 static TMP_INDEX_SEQ: AtomicU64 = AtomicU64::new(1);
 
+fn reject_if_symlink_or_nonfile(path: &Path, label: &str) -> Result<bool, VcsError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(VcsError::Io(format!(
+                    "{label} must be a regular non-symlink file: {}",
+                    path.display()
+                )));
+            }
+            Ok(true)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(VcsError::Io(format!("stat {label}: {e}"))),
+    }
+}
+
+fn reject_if_symlink_or_nondir(path: &Path, label: &str) -> Result<bool, VcsError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(VcsError::Io(format!(
+                    "{label} must be a regular non-symlink directory: {}",
+                    path.display()
+                )));
+            }
+            Ok(true)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(VcsError::Io(format!("stat {label}: {e}"))),
+    }
+}
+
 /// Lifecycle phase of one durable `ghost-odb` checkpoint row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum GhostPhase {
@@ -118,7 +150,7 @@ impl GhostOdbManager {
     ) -> Result<(), VcsError> {
         ensure_private_dir(&self.config.odb_root)?;
         let head_path = self.config.odb_root.join("HEAD");
-        if head_path.exists() {
+        if reject_if_symlink_or_nonfile(&head_path, "ghost-odb HEAD")? {
             let existing_algo = probe_repo_algo(&self.runner, &self.config.odb_root)?;
             if existing_algo != algo {
                 return Err(VcsError::HashAlgoMismatch {
@@ -477,13 +509,14 @@ impl GhostOdbManager {
     /// Deletes orphan `Preparing` and `RollingBack` entries, unused temporary indexes, and unreachable objects (`VCS-04`).
     pub fn recover_on_startup(&self) -> Result<GhostGcReport, VcsError> {
         let mut report = GhostGcReport::default();
-        if !self.config.odb_root.exists() {
+        if !reject_if_symlink_or_nondir(&self.config.odb_root, "ghost-odb root")? {
             return Ok(report);
         }
         let _lock = self.acquire_lock("ledger.lock", "startup-gc")?;
         let mut entries = self.read_ledger()?;
         let mut kept = Vec::with_capacity(entries.len());
-        let has_repo = self.config.odb_root.join("HEAD").exists();
+        let has_repo =
+            reject_if_symlink_or_nonfile(&self.config.odb_root.join("HEAD"), "ghost-odb HEAD")?;
         for entry in entries.drain(..) {
             if matches!(entry.phase, GhostPhase::Preparing | GhostPhase::RollingBack) {
                 report.orphans_removed = report.orphans_removed.saturating_add(1);
@@ -513,7 +546,12 @@ impl GhostOdbManager {
         {
             let item = item.map_err(|e| VcsError::Io(format!("ghost-odb entry failed: {e}")))?;
             let name = item.file_name().to_string_lossy().into_owned();
-            if name.starts_with("tmp-idx-") && fs::remove_file(item.path()).is_ok() {
+            if name.starts_with("tmp-idx-")
+                && item
+                    .file_type()
+                    .is_ok_and(|ft| !ft.is_symlink() && ft.is_file())
+                && fs::remove_file(item.path()).is_ok()
+            {
                 report.tmp_indexes_removed = report.tmp_indexes_removed.saturating_add(1);
             }
         }
@@ -529,7 +567,10 @@ impl GhostOdbManager {
     /// Removes unreferenced ghost refs and prunes unreachable objects inside `ghost-odb` (`VCS-11`).
     /// Accepts either full `refs/sharbh/ghost/<change>/<checkpoint>` refs or exact leaf `checkpoint_id` values.
     pub fn garbage_collect(&self, keep_ids: &[String]) -> Result<u64, VcsError> {
-        if !self.config.odb_root.join("HEAD").exists() {
+        if !reject_if_symlink_or_nondir(&self.config.odb_root, "ghost-odb root")? {
+            return Ok(0);
+        }
+        if !reject_if_symlink_or_nonfile(&self.config.odb_root.join("HEAD"), "ghost-odb HEAD")? {
             return Ok(0);
         }
         let _lock = self.acquire_lock("ledger.lock", "gc")?;

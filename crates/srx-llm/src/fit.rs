@@ -11,9 +11,35 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+static CAL_TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_calibration_path(path: &Path) -> Result<(), LlmError> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "calibration path is empty or contains control, bidi, or parent traversal"
+                .to_owned(),
+        });
+    }
+    Ok(())
+}
 
 const GGUF_MAGIC: &[u8; 4] = b"GGUF";
 const MAX_TENSOR_COUNT: u64 = 1_048_576;
@@ -87,6 +113,7 @@ pub struct FitEstimate {
 
 /// One observed peak-RSS and throughput sample persisted in `llm-calibration.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CalibrationRecord {
     pub model_key: String,
     pub device: String,
@@ -101,6 +128,7 @@ pub struct CalibrationRecord {
 
 /// Bounded JSON cache of observed per-device headroom and decode measurements.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CalibrationStore {
     pub schema_version: u32,
     pub records: Vec<CalibrationRecord>,
@@ -523,9 +551,16 @@ impl CalibrationStore {
 
     /// Loads a calibration store from `path`, rejecting symlinks, non-regular files, and oversized JSON.
     pub fn load(path: &Path) -> Result<Self, LlmError> {
-        if path.to_string_lossy().chars().any(char::is_control) {
+        validate_calibration_path(path)?;
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty())
+            && let Ok(pm) = std::fs::symlink_metadata(parent)
+            && (pm.file_type().is_symlink() || !pm.file_type().is_dir())
+        {
             return Err(LlmError::TransportFailed {
-                detail: "calibration path contains control characters".to_owned(),
+                detail: format!(
+                    "calibration dir {} must be a non-symlink directory",
+                    parent.display()
+                ),
             });
         }
         let link_meta = match std::fs::symlink_metadata(path) {
@@ -599,44 +634,45 @@ impl CalibrationStore {
 
     /// Atomically persists the store to `path` with mode `0600` (and parent mode `0700` on Unix).
     pub fn save(&self, path: &Path) -> Result<(), LlmError> {
-        if path.to_string_lossy().chars().any(char::is_control) {
-            return Err(LlmError::TransportFailed {
-                detail: "calibration path contains control characters".to_owned(),
-            });
-        }
+        validate_calibration_path(path)?;
         let parent = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        if parent.exists() {
-            let pm = std::fs::symlink_metadata(parent).map_err(|e| LlmError::TransportFailed {
-                detail: format!("stat calibration dir {}: {e}", parent.display()),
-            })?;
-            if pm.file_type().is_symlink() || !pm.file_type().is_dir() {
-                return Err(LlmError::TransportFailed {
-                    detail: format!(
-                        "calibration dir {} must be a non-symlink directory",
-                        parent.display()
-                    ),
-                });
+        match std::fs::symlink_metadata(parent) {
+            Ok(pm) => {
+                if pm.file_type().is_symlink() || !pm.file_type().is_dir() {
+                    return Err(LlmError::TransportFailed {
+                        detail: format!(
+                            "calibration dir {} must be a non-symlink directory",
+                            parent.display()
+                        ),
+                    });
+                }
             }
-        } else {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::DirBuilderExt;
-                std::fs::DirBuilder::new()
-                    .recursive(true)
-                    .mode(0o700)
-                    .create(parent)
-                    .map_err(|e| LlmError::TransportFailed {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::DirBuilderExt;
+                    std::fs::DirBuilder::new()
+                        .recursive(true)
+                        .mode(0o700)
+                        .create(parent)
+                        .map_err(|e| LlmError::TransportFailed {
+                            detail: format!("create calibration dir {}: {e}", parent.display()),
+                        })?;
+                }
+                #[cfg(not(unix))]
+                {
+                    std::fs::create_dir_all(parent).map_err(|e| LlmError::TransportFailed {
                         detail: format!("create calibration dir {}: {e}", parent.display()),
                     })?;
+                }
             }
-            #[cfg(not(unix))]
-            {
-                std::fs::create_dir_all(parent).map_err(|e| LlmError::TransportFailed {
-                    detail: format!("create calibration dir {}: {e}", parent.display()),
-                })?;
+            Err(e) => {
+                return Err(LlmError::TransportFailed {
+                    detail: format!("stat calibration dir {}: {e}", parent.display()),
+                });
             }
         }
         if let Ok(tm) = std::fs::symlink_metadata(path)
@@ -654,7 +690,8 @@ impl CalibrationStore {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let tmp_name = format!(".llm-calibration.{}.{nanos}.tmp", std::process::id());
+        let seq = CAL_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp_name = format!(".llm-calibration.{}.{nanos}.{seq}.tmp", std::process::id());
         let tmp_path = parent.join(tmp_name);
 
         let mut normalized = self.clone();
@@ -690,6 +727,17 @@ impl CalibrationStore {
             let _ = std::fs::remove_file(&tmp_path);
             return Err(LlmError::TransportFailed {
                 detail: format!("write temp calibration {}: {e}", tmp_path.display()),
+            });
+        }
+        if let Ok(tm) = std::fs::symlink_metadata(path)
+            && (tm.file_type().is_symlink() || !tm.file_type().is_file())
+        {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "calibration target {} must be a regular non-symlink file",
+                    path.display()
+                ),
             });
         }
         if let Err(e) = std::fs::rename(&tmp_path, path) {

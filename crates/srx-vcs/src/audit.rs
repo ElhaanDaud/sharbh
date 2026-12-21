@@ -7,6 +7,13 @@ use std::path::{Path, PathBuf};
 const MAX_CONFIG_BYTES: usize = 256 * 1024;
 const MAX_VALUE_PREVIEW: usize = 80;
 
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 /// Severity level for one `.git/config` audit finding.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConfigAuditSeverity {
@@ -106,7 +113,7 @@ impl ConfigAudit {
             Ok(m) => m,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 let bare_cfg = repo_root.join("config");
-                if bare_cfg.exists() {
+                if std::fs::symlink_metadata(&bare_cfg).is_ok() {
                     return Self::audit_config_file(&bare_cfg);
                 }
                 return Ok(ConfigAuditReport::default());
@@ -133,6 +140,14 @@ impl ConfigAudit {
                 .strip_prefix("gitdir:")
                 .map(str::trim)
                 .ok_or_else(|| VcsError::Io("invalid .git file pointer".to_owned()))?;
+            if target
+                .chars()
+                .any(|c| c.is_control() || is_bidi_override(c))
+            {
+                return Err(VcsError::UnsafeConfigBlocked {
+                    key: "gitdir.invalid".to_owned(),
+                });
+            }
             let target_path = PathBuf::from(target);
             let resolved = if target_path.is_absolute() {
                 target_path

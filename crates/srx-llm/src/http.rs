@@ -12,7 +12,29 @@ use hyper::{Method, Request};
 use hyper_util::rt::TokioIo;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
+
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_uds_path(path: &Path) -> Result<(), LlmError> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(LlmError::TransportFailed {
+            detail: "uds_path is empty or contains control, bidi, or parent traversal".to_owned(),
+        });
+    }
+    Ok(())
+}
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
@@ -99,6 +121,17 @@ impl HyperLocalClient {
     ) -> Result<Self, LlmError> {
         if let Some(ref key) = api_key {
             reject_control_chars(key, "api_key")?;
+        }
+        if let Some(ref model) = active_model {
+            reject_control_chars(model, "active_model")?;
+            if model.chars().any(is_bidi_override) {
+                return Err(LlmError::TransportFailed {
+                    detail: "active_model contains bidi override character".to_owned(),
+                });
+            }
+        }
+        if let Some(ref sock) = uds_path {
+            validate_uds_path(sock)?;
         }
         #[cfg(not(unix))]
         if uds_path.is_some() {
@@ -193,6 +226,15 @@ impl HyperLocalClient {
         reject_control_chars(path, "request path")?;
         if let Some(h) = host_override {
             reject_control_chars(h, "upstream_host")?;
+            if h.is_empty()
+                || h.chars().any(|c| {
+                    c.is_whitespace() || is_bidi_override(c) || matches!(c, '@' | '/' | '?' | '#')
+                })
+            {
+                return Err(LlmError::TransportFailed {
+                    detail: "upstream_host contains invalid authority characters".to_owned(),
+                });
+            }
         }
         if let Some(r) = receipt_hdr {
             reject_control_chars(r, "declassification_receipt_b64")?;
@@ -221,6 +263,20 @@ impl HyperLocalClient {
         let send_fut = async {
             #[cfg(unix)]
             if let Some(ref sock_path) = self.uds_path {
+                use std::os::unix::fs::FileTypeExt;
+                let meta = std::fs::symlink_metadata(sock_path).map_err(|e| {
+                    LlmError::TransportFailed {
+                        detail: format!("stat uds {}: {e}", sock_path.display()),
+                    }
+                })?;
+                if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+                    return Err(LlmError::TransportFailed {
+                        detail: format!(
+                            "uds path {} must be a non-symlink unix socket",
+                            sock_path.display()
+                        ),
+                    });
+                }
                 let stream = tokio::net::UnixStream::connect(sock_path)
                     .await
                     .map_err(|e| LlmError::TransportFailed {

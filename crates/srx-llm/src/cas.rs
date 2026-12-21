@@ -60,6 +60,15 @@ fn ensure_private_dir(path: &Path) -> Result<(), LlmError> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        let meta = std::fs::symlink_metadata(path).map_err(|e| LlmError::TransportFailed {
+            detail: format!("stat {}: {e}", path.display()),
+        })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(LlmError::WeightDigestMismatch {
+                expected: "regular directory".to_owned(),
+                actual: "symlink or non-directory".to_owned(),
+            });
+        }
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700)).map_err(|e| {
             LlmError::TransportFailed {
                 detail: format!("chmod {}: {e}", path.display()),
@@ -458,6 +467,17 @@ pub fn verify_model(model_path: &Path) -> Result<WeightSidecar, LlmError> {
             expected: "CAS parent dir".to_owned(),
             actual: "none".to_owned(),
         })?;
+    let parent_meta =
+        std::fs::symlink_metadata(parent).map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "regular CAS parent dir".to_owned(),
+            actual: e.to_string(),
+        })?;
+    if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "regular CAS parent dir".to_owned(),
+            actual: "symlink or non-directory".to_owned(),
+        });
+    }
     let sidecar_path = parent.join("sidecar.json");
     let sc_meta =
         std::fs::symlink_metadata(&sidecar_path).map_err(|e| LlmError::WeightDigestMismatch {
@@ -544,6 +564,17 @@ fn open_regular_nofollow(path: &Path) -> Result<std::fs::File, LlmError> {
     {
         use rustix::fs::{Mode, OFlags, openat};
         let parent = path.parent().unwrap_or_else(|| Path::new("."));
+        let parent_meta =
+            std::fs::symlink_metadata(parent).map_err(|e| LlmError::WeightDigestMismatch {
+                expected: "regular non-symlink parent dir".to_owned(),
+                actual: e.to_string(),
+            })?;
+        if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
+            return Err(LlmError::WeightDigestMismatch {
+                expected: "regular non-symlink parent dir".to_owned(),
+                actual: "symlink or non-directory".to_owned(),
+            });
+        }
         let name = path
             .file_name()
             .ok_or_else(|| LlmError::WeightDigestMismatch {
