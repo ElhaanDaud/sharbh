@@ -15,8 +15,9 @@ use sha2::{Digest, Sha256};
 use srx_icons::theme::{Rgba8, ThemeId};
 use srx_kit::{DiffReviewController, DiffScopeMode, ReviewHunkEntry, SurfaceError, WorkspaceMode};
 use srx_proto::{
-    ApprovalDecideReq, ChangeId, PairCreateReq, PairRevokeReq, SessionKillReq, SessionReadReq,
-    SessionSpawnReq, SessionWriteReq, WorktreeCardState, WorktreeCreateReq,
+    ApprovalDecideReq, ChangeId, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
+    PlanProposalApplyResponse, PlanProposeRequest, SessionKillReq, SessionReadReq, SessionSpawnReq,
+    SessionWriteReq, WorktreeCardState, WorktreeCreateReq,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -36,6 +37,7 @@ pub enum DesktopTab {
     Board,
     Sessions,
     Diff,
+    Proposals,
     Approvals,
     Pairing,
 }
@@ -47,6 +49,7 @@ impl DesktopTab {
             Self::Board => "Board",
             Self::Sessions => "Sessions",
             Self::Diff => "Diff",
+            Self::Proposals => "Proposals",
             Self::Approvals => "Approvals",
             Self::Pairing => "Pairing",
         }
@@ -183,6 +186,7 @@ pub struct SharbhDesktopView {
     pub streaming_enabled: bool,
     pub stream_poll_count: u64,
     pub selected_hunk_index: usize,
+    pub last_map: Option<MapRpcResponse>,
     pub status_message: String,
     worktree_counter: u32,
 }
@@ -236,6 +240,7 @@ impl SharbhDesktopView {
             streaming_enabled: has_state_dir,
             stream_poll_count: 0,
             selected_hunk_index: 0,
+            last_map: None,
             status_message,
             worktree_counter: 1,
         }
@@ -672,6 +677,68 @@ impl SharbhDesktopView {
             }))?;
         self.status_message = format!("Revoked pair {device_id}.");
         self.refresh_daemon();
+        Ok(())
+    }
+
+    /// Runs a dry-run `PLAN_PROPOSE` RPC and stages the returned proposal for review.
+    pub fn propose_plan_dry_run(&mut self, topic: String) -> Result<(), SurfaceError> {
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::ProposePlan(PlanProposeRequest {
+                topic,
+                epic: None,
+                budget_micro_usd: None,
+                max_rounds: None,
+                dry_run: true,
+                batch: None,
+            }))?;
+        if let DesktopLiveResult::PlanProposal(resp) = result {
+            self.status_message = format!(
+                "Proposal staged: {} entry(s), valid={}.",
+                resp.batch.entries.len(),
+                resp.valid
+            );
+        }
+        Ok(())
+    }
+
+    /// Applies the active proposal review batch against `srxd` (blocked in TV kiosk mode).
+    pub fn apply_active_proposal(&mut self) -> Result<(), SurfaceError> {
+        match self.shell.apply_active_proposal(None)? {
+            PlanProposalApplyResponse::Applied { applied_count, .. } => {
+                self.status_message = format!("Applied {applied_count} proposal entry(s).");
+                self.refresh_daemon();
+            }
+            PlanProposalApplyResponse::Conflict { conflicts } => {
+                self.status_message = format!("Proposal conflict: {} issue(s).", conflicts.len());
+            }
+        }
+        Ok(())
+    }
+
+    /// Discards the currently open proposal review batch.
+    pub fn discard_active_proposal(&mut self) {
+        self.shell.discard_proposal_review();
+        self.status_message = "Discarded active proposal.".to_owned();
+    }
+
+    /// Runs a read-only offline `/map` query against `srxd`.
+    pub fn query_workspace_map(&mut self, query: String) -> Result<(), SurfaceError> {
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::QueryMap(MapRpcRequest {
+                query,
+                max_depth: 3,
+            }))?;
+        if let DesktopLiveResult::Map(resp) = result {
+            self.status_message = format!(
+                "Map scanned {} files ({} nodes, {}).",
+                resp.total_scanned,
+                resp.nodes.len(),
+                resp.completeness
+            );
+            self.last_map = Some(resp);
+        }
         Ok(())
     }
 
@@ -1759,6 +1826,183 @@ impl SharbhDesktopView {
             .child(list)
     }
 
+    fn render_proposals_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let chrome = self.shell.active_theme().chrome();
+        let kiosk = self.shell.is_kiosk_tv();
+        let has_proposal = self.shell.proposal_review.is_some();
+
+        let mut controls = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .id("btn-propose-dry-run")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this.propose_plan_dry_run("desktop-review".to_owned());
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Propose Dry-Run"),
+            )
+            .child(
+                div()
+                    .id("btn-query-map")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this.query_workspace_map(String::new());
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Query /map"),
+            );
+
+        if has_proposal {
+            controls = controls
+                .when(!kiosk, |el| {
+                    el.child(
+                        div()
+                            .id("btn-apply-proposal")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let res = this.apply_active_proposal();
+                                this.apply_action_status(res);
+                                cx.notify();
+                            }))
+                            .child("Apply Proposal"),
+                    )
+                })
+                .child(
+                    div()
+                        .id("btn-discard-proposal")
+                        .px_3()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.discard_active_proposal();
+                            cx.notify();
+                        }))
+                        .child("Discard"),
+                );
+        }
+
+        let proposal_panel = match &self.shell.proposal_review {
+            Some(review) => {
+                let selected_count = review.selected.iter().filter(|flag| **flag).count();
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .p_3()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .child(format!(
+                        "Active Proposal: {} entry(s), {} selected, {} tainted source(s)",
+                        review.batch.entries.len(),
+                        selected_count,
+                        review.batch.tainted_sources.len()
+                    ))
+            }
+            None => div()
+                .flex()
+                .flex_col()
+                .gap_1()
+                .p_3()
+                .rounded_sm()
+                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                .border_1()
+                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                .text_xs()
+                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                .child("No active proposal. Click Propose Dry-Run to stage a plan batch."),
+        };
+
+        let mut map_panel = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle));
+        match &self.last_map {
+            Some(map) => {
+                map_panel = map_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "Workspace /map: {} | scanned={} | showing {} of {}",
+                            map.completeness,
+                            map.total_scanned,
+                            map.nodes.len().min(12),
+                            map.nodes.len()
+                        )),
+                );
+                for node in map.nodes.iter().take(12) {
+                    map_panel = map_panel.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(format!("{} {}:{}", node.kind, node.file_path, node.line)),
+                    );
+                }
+            }
+            None => {
+                map_panel = map_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .child("No /map snapshot loaded yet. Click Query /map to inspect files."),
+                );
+            }
+        }
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap_3()
+            .child(controls)
+            .child(proposal_panel)
+            .child(map_panel)
+    }
+
     fn render_footer(&self) -> impl IntoElement {
         let chrome = self.shell.active_theme().chrome();
         let live = self.shell.live_state();
@@ -1792,6 +2036,7 @@ impl Render for SharbhDesktopView {
             DesktopTab::Board,
             DesktopTab::Sessions,
             DesktopTab::Diff,
+            DesktopTab::Proposals,
             DesktopTab::Approvals,
             DesktopTab::Pairing,
         ];
@@ -1833,6 +2078,7 @@ impl Render for SharbhDesktopView {
             DesktopTab::Board => self.render_board_tab().into_any_element(),
             DesktopTab::Sessions => self.render_sessions_tab(cx).into_any_element(),
             DesktopTab::Diff => self.render_diff_tab(cx).into_any_element(),
+            DesktopTab::Proposals => self.render_proposals_tab(cx).into_any_element(),
             DesktopTab::Approvals => self.render_approvals_tab(cx).into_any_element(),
             DesktopTab::Pairing => self.render_pairing_tab(cx).into_any_element(),
         };
@@ -1946,6 +2192,15 @@ mod tests {
 
         assert_eq!(view.toggle_workspace_mode(), WorkspaceMode::IdeFull);
         assert_eq!(view.toggle_workspace_mode(), WorkspaceMode::ThreadFirst);
+
+        view.select_tab(DesktopTab::Proposals);
+        assert_eq!(view.active_tab, DesktopTab::Proposals);
+        assert_eq!(
+            view.apply_active_proposal(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        view.discard_active_proposal();
+        assert!(view.shell.proposal_review.is_none());
 
         view.select_tab(DesktopTab::Approvals);
         assert_eq!(view.active_tab, DesktopTab::Approvals);

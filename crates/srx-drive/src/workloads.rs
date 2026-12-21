@@ -7,19 +7,29 @@ use srx_editor::{
     CharOffset, DefaultModalEngine, ImePreedit, KeymapMode, ModalEngine, RopeBuffer, TextBuffer,
     VimSubMode,
 };
-use srx_icons::theme::ThemeId;
+use srx_icons::theme::{ThemeId, spec_for};
+use srx_icons::{
+    ColorToken, DefaultIconRegistry, IconRegistry, Rgb, ThemeVariant, contrast_ratio,
+    meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
+};
 use srx_kit::{
-    A11yAdapter, A11ySemanticBlock, IntentEffect, NormalizedTileGrid, PaneId, PaneKind,
-    RenderBudget, RenderGuard, ReviewHunkEntry, SurfaceError, ThrottledA11yAdapter,
-    TvSanitizedView, UiIntent, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason,
-    WebRenderBackend, WorkspaceMode, overscan_safe_rect,
+    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, IntentEffect, NormalizedTileGrid,
+    PacingTier, PaneId, PaneKind, RenderBudget, RenderGuard, ReviewHunkEntry, SurfaceError,
+    ThrottledA11yAdapter, TvSanitizedView, UiIntent, UiTelemetryEvent, UiTelemetrySink,
+    WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
+    WorkspaceMode, overscan_safe_rect,
 };
 use srx_proto::{ChangeId, PackedCell, PackedViewportFrameV1};
 use srx_ui::{
     DesktopShell, HeadlessDesktopBackend, ShmViewportReader, VIEWPORT_MAGIC, VIEWPORT_VERSION,
-    encode_viewport_frame,
+    encode_viewport_frame, flush_srxcap_to_dir,
 };
+use std::collections::HashSet;
+use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
+
+static VER33_SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Result of workload `W1` (cold start, warm frame, dormant `0 Hz` tick rate).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,7 +117,33 @@ pub struct VerSurf44Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4`, `VER-SURF-30`, `VER-SURF-36`, `VER-SURF-44`, and `VER-SURF-49`.
+/// Result of `VER-SURF-33` (`.srxcap` watchdog stall, canary scrub, dir cap pruning, dormant silence).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf33Report {
+    pub captures_written: u32,
+    pub pruned_files: usize,
+    pub remaining_dir_bytes: u64,
+    pub cap_bytes: u64,
+    pub canary_leaks: u32,
+    pub watchdog_sample_recorded: bool,
+    pub dormant_alerts: u32,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-34` (WCAG AA/AAA contrast and iconography registry integrity).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf34Report {
+    pub theme_specs_checked: usize,
+    pub glyphs_checked: usize,
+    pub unique_glyph_ids: usize,
+    pub embedded_svg_bytes: usize,
+    pub min_fg_canvas_contrast_x100: u32,
+    pub wcag_aa_all_passed: bool,
+    pub wcag_aaa_hc_passed: bool,
+    pub passed: bool,
+}
+
+/// Combined report covering `W1`–`W4`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, and `VER-SURF-49`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -115,6 +151,8 @@ pub struct WorkloadsSuiteReport {
     pub w3: W3Report,
     pub w4: W4Report,
     pub ver_surf_30: VerSurf30Report,
+    pub ver_surf_33: VerSurf33Report,
+    pub ver_surf_34: VerSurf34Report,
     pub ver_surf_36: VerSurf36Report,
     pub ver_surf_44: VerSurf44Report,
     pub ver_surf_49: VerSurf49Report,
@@ -557,13 +595,229 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4`, `VER-SURF-30`, `VER-SURF-36`, `VER-SURF-44`, and `VER-SURF-49` suite.
+    /// Runs `VER-SURF-33`: watchdog stall sample, canary scrubbing, oldest-first `.srxcap` pruning, and dormant silence.
+    pub fn run_ver_surf_33(&self) -> Result<VerSurf33Report, DriveError> {
+        let mut pacer = AdaptiveFramePacer::new();
+        let tier = AdaptiveFramePacer::resolve_tier(true, false, false, false);
+        let dormant_alerts =
+            if tier == PacingTier::Dormant0Hz && !pacer.should_wake(3_500_000, tier) {
+                0
+            } else {
+                1
+            };
+
+        let canaries = [
+            "ghp_1234567890abcdef1234567890abcdef1234",
+            "sk-ant-api03-canarysecret999999999999999999",
+            "AKIAIOSFODNN7EXAMPLE",
+        ];
+
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        shell.telemetry.record(UiTelemetryEvent {
+            timestamp_sec: 10,
+            category: "watchdog".to_owned(),
+            detail: format!(
+                "stall_ms=3500 token={} key={} aws={}",
+                canaries[0], canaries[1], canaries[2]
+            ),
+            pinned_startup: false,
+        });
+
+        let seq = VER33_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!("srx-ver33-{}-{seq}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).map_err(|e| DriveError::Surface(e.to_string()))?;
+
+        let cap_bytes: usize = 2_048;
+        let result = (|| -> Result<(u32, usize, u64, u32, bool), DriveError> {
+            let mut captures_written: u32 = 0;
+            let mut pruned_files: usize = 0;
+            let mut remaining_dir_bytes: u64 = 0;
+            for idx in 0..15u32 {
+                let name = format!("cap-{idx:02}.srxcap");
+                let report = flush_srxcap_to_dir(&dir, &name, &shell.telemetry, cap_bytes)
+                    .map_err(|e| DriveError::Surface(e.to_string()))?;
+                captures_written = captures_written.saturating_add(1);
+                pruned_files = pruned_files.saturating_add(report.pruned_files);
+                remaining_dir_bytes = report.total_dir_bytes;
+            }
+
+            let mut canary_leaks: u32 = 0;
+            let mut watchdog_sample_recorded = false;
+            let entries = fs::read_dir(&dir).map_err(|e| DriveError::Surface(e.to_string()))?;
+            for entry in entries {
+                let entry = entry.map_err(|e| DriveError::Surface(e.to_string()))?;
+                let path = entry.path();
+                if path.extension().and_then(|s| s.to_str()) != Some("srxcap") {
+                    continue;
+                }
+                let text =
+                    fs::read_to_string(&path).map_err(|e| DriveError::Surface(e.to_string()))?;
+                for canary in canaries {
+                    if text.contains(canary) {
+                        canary_leaks = canary_leaks.saturating_add(1);
+                    }
+                }
+                if text.contains("watchdog") && text.contains("stall_ms=3500") {
+                    watchdog_sample_recorded = true;
+                }
+            }
+            Ok((
+                captures_written,
+                pruned_files,
+                remaining_dir_bytes,
+                canary_leaks,
+                watchdog_sample_recorded,
+            ))
+        })();
+
+        let _ = fs::remove_dir_all(&dir);
+        let (
+            captures_written,
+            pruned_files,
+            remaining_dir_bytes,
+            canary_leaks,
+            watchdog_sample_recorded,
+        ) = result?;
+
+        let cap_u64 = cap_bytes as u64;
+        let passed = captures_written == 15
+            && pruned_files > 0
+            && remaining_dir_bytes <= cap_u64
+            && canary_leaks == 0
+            && watchdog_sample_recorded
+            && dormant_alerts == 0;
+        Ok(VerSurf33Report {
+            captures_written,
+            pruned_files,
+            remaining_dir_bytes,
+            cap_bytes: cap_u64,
+            canary_leaks,
+            watchdog_sample_recorded,
+            dormant_alerts,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-34`: WCAG AA/AAA contrast across palettes/themes and iconography registry integrity.
+    pub fn run_ver_surf_34(&self) -> Result<VerSurf34Report, DriveError> {
+        let mut wcag_aa_all_passed = true;
+        for variant in [ThemeVariant::Dark, ThemeVariant::Light] {
+            let canvas = ColorToken::ObsidianSlate.rgb(variant);
+            let recessed = ColorToken::DeepVoid.rgb(variant);
+            for &fg in ColorToken::FOREGROUND_TOKENS {
+                let fg_rgb = fg.rgb(variant);
+                if !meets_wcag_aa(fg_rgb, canvas) || !meets_wcag_aa(fg_rgb, recessed) {
+                    wcag_aa_all_passed = false;
+                }
+            }
+        }
+
+        let mut wcag_aaa_hc_passed = true;
+        for variant in [
+            ThemeVariant::HighContrastDark,
+            ThemeVariant::HighContrastLight,
+        ] {
+            let canvas = ColorToken::ObsidianSlate.rgb(variant);
+            let recessed = ColorToken::DeepVoid.rgb(variant);
+            for &fg in ColorToken::FOREGROUND_TOKENS {
+                let fg_rgb = fg.rgb(variant);
+                if !meets_wcag_aaa(fg_rgb, canvas) || !meets_wcag_aaa(fg_rgb, recessed) {
+                    wcag_aaa_hc_passed = false;
+                }
+            }
+        }
+
+        let mut theme_specs_checked: usize = 0;
+        let mut min_ratio = f64::MAX;
+        for theme_id in ThemeId::ALL {
+            for cvd_safe in [false, true] {
+                let chrome = spec_for(theme_id, cvd_safe).chrome();
+                let fg = Rgb::new(
+                    chrome.fg_primary.r,
+                    chrome.fg_primary.g,
+                    chrome.fg_primary.b,
+                );
+                let canvas = Rgb::new(chrome.bg_canvas.r, chrome.bg_canvas.g, chrome.bg_canvas.b);
+                let recessed = Rgb::new(
+                    chrome.bg_recessed.r,
+                    chrome.bg_recessed.g,
+                    chrome.bg_recessed.b,
+                );
+                let canvas_ratio = contrast_ratio(fg, canvas);
+                let recessed_ratio = contrast_ratio(fg, recessed);
+                if canvas_ratio < min_ratio {
+                    min_ratio = canvas_ratio;
+                }
+                if recessed_ratio < min_ratio {
+                    min_ratio = recessed_ratio;
+                }
+                if !meets_wcag_aa(fg, canvas) || !meets_wcag_aa(fg, recessed) {
+                    wcag_aa_all_passed = false;
+                }
+                theme_specs_checked = theme_specs_checked.saturating_add(1);
+            }
+        }
+
+        let specs = DefaultIconRegistry::new().all_specs();
+        let glyphs_checked = specs.len();
+        let mut ids: HashSet<&str> = HashSet::with_capacity(glyphs_checked);
+        let mut registry_ok = glyphs_checked > 0;
+        for spec in specs {
+            let _ = ids.insert(spec.id);
+            let label_words = spec.a11y_label.split_whitespace().count();
+            if spec.a11y_label.trim().is_empty() || label_words > 6 {
+                registry_ok = false;
+            }
+            if spec.tui_unicode.is_empty()
+                || !spec.tui_unicode.chars().all(|c| (c as u32) <= 0xFFFF)
+            {
+                registry_ok = false;
+            }
+            if spec.tui_ascii.is_empty() || !spec.tui_ascii.is_ascii() {
+                registry_ok = false;
+            }
+            if !matches!(spec.license_tag, "ISC" | "MIT") {
+                registry_ok = false;
+            }
+        }
+        let unique_glyph_ids = ids.len();
+        let embedded_svg_bytes = total_embedded_bytes();
+        if unique_glyph_ids != glyphs_checked || embedded_svg_bytes >= 1_048_576 {
+            registry_ok = false;
+        }
+
+        let min_fg_canvas_contrast_x100 = if min_ratio.is_finite() && min_ratio >= 0.0 {
+            (min_ratio * 100.0) as u32
+        } else {
+            0
+        };
+        let passed = wcag_aa_all_passed && wcag_aaa_hc_passed && registry_ok;
+        Ok(VerSurf34Report {
+            theme_specs_checked,
+            glyphs_checked,
+            unique_glyph_ids,
+            embedded_svg_bytes,
+            min_fg_canvas_contrast_x100,
+            wcag_aa_all_passed,
+            wcag_aaa_hc_passed,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4`, `VER-SURF-30`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, and `VER-SURF-49` suite.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
         let w3 = self.run_w3()?;
         let w4 = self.run_w4()?;
         let ver_surf_30 = self.run_ver_surf_30()?;
+        let ver_surf_33 = self.run_ver_surf_33()?;
+        let ver_surf_34 = self.run_ver_surf_34()?;
         let ver_surf_36 = self.run_ver_surf_36()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
@@ -572,6 +826,8 @@ impl DriveRunner {
             && w3.passed
             && w4.passed
             && ver_surf_30.passed
+            && ver_surf_33.passed
+            && ver_surf_34.passed
             && ver_surf_36.passed
             && ver_surf_44.passed
             && ver_surf_49.passed;
@@ -581,6 +837,8 @@ impl DriveRunner {
             w3,
             w4,
             ver_surf_30,
+            ver_surf_33,
+            ver_surf_34,
             ver_surf_36,
             ver_surf_44,
             ver_surf_49,
