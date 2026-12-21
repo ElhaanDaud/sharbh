@@ -62,6 +62,9 @@ pub trait DbIntrospect: Send + Sync {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ReadOnlyDbGuard;
 
+/// Maximum SQL statement length accepted by [`ReadOnlyDbGuard::validate_read_only_sql`].
+pub const MAX_SQL_BYTES: usize = 16 * 1024;
+
 impl ReadOnlyDbGuard {
     /// Rejects raw connection URLs or credential snippets passed in place of a proxy alias.
     pub fn validate_proxy_alias(proxy_alias: &str) -> Result<(), DbIntrospectError> {
@@ -79,14 +82,17 @@ impl ReadOnlyDbGuard {
         Ok(())
     }
 
-    /// Rejects multi-statement SQL and all DDL or DML write keywords.
+    /// Rejects multi-statement SQL, comments, dollar-quoting, and all DDL/DML/filesystem keywords.
     pub fn validate_read_only_sql(sql: &str) -> Result<(), DbIntrospectError> {
         let trimmed = sql.trim();
         if trimmed.is_empty()
+            || trimmed.len() > MAX_SQL_BYTES
             || trimmed.contains('\0')
             || trimmed.contains("--")
             || trimmed.contains("/*")
             || trimmed.contains("*/")
+            || trimmed.contains('#')
+            || trimmed.contains("$$")
         {
             return Err(DbIntrospectError::ReadOnlyViolation);
         }
@@ -176,6 +182,34 @@ impl ReadOnlyDbGuard {
             "pg_ls_waldir",
             "pg_ls_logdir",
             "pg_ls_tmpdir",
+            "fts3_tokenizer",
+            "readfile",
+            "writefile",
+            "edit",
+            "read_csv_auto",
+            "read_json_auto",
+            "read_ndjson",
+            "read_ndjson_auto",
+            "read_text",
+            "sqlite_attach",
+            "postgres_attach",
+            "mysql_attach",
+            "pg_file_write",
+            "pg_rotate_logfile",
+            "pg_switch_wal",
+            "pg_create_restore_point",
+            "pg_stat_reset",
+            "pg_advisory_xact_lock",
+            "pg_try_advisory_lock",
+            "pg_try_advisory_xact_lock",
+            "lo_unlink",
+            "lo_open",
+            "lo_truncate",
+            "lo_truncate64",
+            "query_to_xml_and_xmlschema",
+            "table_to_xml",
+            "database_to_xml",
+            "cursor_to_xml",
         ];
 
         let mut prev_lower = String::new();

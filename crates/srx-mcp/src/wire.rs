@@ -13,6 +13,12 @@ pub const MAX_JSONRPC_FRAME_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum depth of nested JSON values allowed inside MCP envelopes.
 pub const MAX_JSON_NESTING_DEPTH: usize = 64;
 
+/// Maximum header count accepted by [`build_remote_mcp_headers`].
+pub const MAX_REMOTE_MCP_HEADERS: usize = 64;
+
+/// Maximum byte length of a single remote MCP header name or value.
+pub const MAX_REMOTE_HEADER_LEN: usize = 8 * 1024;
+
 /// Header stamped only after single-hop policy approval.
 pub const HEADER_POLICY_APPLIED: &str = "srx.policy_applied";
 
@@ -338,6 +344,11 @@ pub fn build_remote_mcp_headers(
             reason: "remote MCP headers require a Permit verdict".to_owned(),
         });
     }
+    if incoming.len() > MAX_REMOTE_MCP_HEADERS {
+        return Err(McpError::FrameInvalid {
+            reason: format!("remote MCP header count exceeds {MAX_REMOTE_MCP_HEADERS}"),
+        });
+    }
     let has_cl = incoming
         .keys()
         .any(|k| k.trim().eq_ignore_ascii_case("content-length"));
@@ -355,6 +366,11 @@ pub fn build_remote_mcp_headers(
     for (k, v) in incoming {
         let name = k.trim();
         let val = v.trim();
+        if name.len() > MAX_REMOTE_HEADER_LEN || val.len() > MAX_REMOTE_HEADER_LEN {
+            return Err(McpError::FrameInvalid {
+                reason: format!("header name or value exceeds {MAX_REMOTE_HEADER_LEN} bytes"),
+            });
+        }
         if name.starts_with(':') {
             continue;
         }
@@ -390,6 +406,20 @@ pub fn build_remote_mcp_headers(
                 | "private-token"
                 | "x-gitlab-token"
                 | "x-github-token"
+                | "metadata-flavor"
+                | "x-aws-ec2-metadata-token"
+                | "x-aws-ec2-metadata-token-ttl-seconds"
+                | "x-real-ip"
+                | "true-client-ip"
+                | "cf-connecting-ip"
+                | "x-client-ip"
+                | "x-original-url"
+                | "x-rewrite-url"
+                | "x-http-method-override"
+                | "x-method-override"
+                | "x-http-method"
+                | "x-csrf-token"
+                | "x-xsrf-token"
                 | "connection"
                 | "te"
                 | "upgrade"

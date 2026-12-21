@@ -14,7 +14,7 @@ pub mod wire;
 
 pub use db::{
     DbIntrospect, DbIntrospectError, DbObjectKind, DbObjectSummary, DbSchemaSnapshot,
-    ReadOnlyDbGuard,
+    MAX_SQL_BYTES, ReadOnlyDbGuard,
 };
 pub use manager::{
     DEFAULT_LINEAR_PERMIT_TTL_NS, MAX_STDERR_RING_BYTES, ManagedServerConfig, ManagedServerRecord,
@@ -39,6 +39,7 @@ pub use skill::{
 };
 pub use wire::{
     HEADER_POLICY_APPLIED, HEADER_TELEMETRY_ROLE, JsonRpcError, JsonRpcRequest, JsonRpcResponse,
-    MAX_JSON_NESTING_DEPTH, MAX_JSONRPC_FRAME_BYTES, McpControlMethod, McpMethod,
-    build_remote_mcp_headers, check_json_depth, decode_response_frame, encode_request_frame,
+    MAX_JSON_NESTING_DEPTH, MAX_JSONRPC_FRAME_BYTES, MAX_REMOTE_HEADER_LEN, MAX_REMOTE_MCP_HEADERS,
+    McpControlMethod, McpMethod, build_remote_mcp_headers, check_json_depth, decode_response_frame,
+    encode_request_frame,
 };

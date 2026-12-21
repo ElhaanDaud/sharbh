@@ -1,14 +1,15 @@
 use async_trait::async_trait;
 use srx_mcp::{
-    DbIntrospectError, McpAppManifest, McpCallAuthRequest, McpError, McpMethod, McpRouter,
-    McpScopePolicy, McpServerSpec, McpTransport, ReadOnlyDbGuard, compute_schema_digest,
+    DbIntrospectError, MAX_REMOTE_HEADER_LEN, MAX_REMOTE_MCP_HEADERS, MAX_SQL_BYTES,
+    McpAppManifest, McpCallAuthRequest, McpError, McpMethod, McpRouter, McpScopePolicy,
+    McpServerSpec, McpTransport, ReadOnlyDbGuard, build_remote_mcp_headers, compute_schema_digest,
     validate_app_manifest, validate_launcher,
 };
 use srx_policy::{
     PolicyContext, PolicyDecision, PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict,
 };
 use srx_proto::{ActionRisk, ConfigLayer, ContentDigest, EgressTier, SessionId, TrustRank};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 struct PermitAllPolicy;
 
@@ -396,4 +397,64 @@ async fn default_cedar_policy_and_hardened_guards() {
             "expected SQL rejection for {bad_sql}"
         );
     }
+}
+
+#[test]
+fn mcp_hardening_readonly_sql_and_remote_header_bounds() {
+    assert!(
+        ReadOnlyDbGuard::validate_read_only_sql("SELECT table_name FROM information_schema.tables")
+            .is_ok()
+    );
+    let oversized_sql = format!("SELECT '{}'", "a".repeat(MAX_SQL_BYTES));
+    for bad_sql in [
+        "SELECT 1 # comment",
+        "SELECT $$secret$$",
+        oversized_sql.as_str(),
+        "SELECT fts3_tokenizer('simple')",
+        "SELECT readfile('/etc/passwd')",
+        "SELECT * FROM read_csv_auto('/etc/passwd')",
+        "SELECT pg_file_write('a','b',false)",
+    ] {
+        assert!(
+            matches!(
+                ReadOnlyDbGuard::validate_read_only_sql(bad_sql),
+                Err(DbIntrospectError::ReadOnlyViolation)
+            ),
+            "expected SQL rejection for {bad_sql}"
+        );
+    }
+
+    let mut hdrs = BTreeMap::new();
+    hdrs.insert("Accept".to_owned(), "application/json".to_owned());
+    hdrs.insert("Metadata-Flavor".to_owned(), "Google".to_owned());
+    hdrs.insert("X-Aws-Ec2-Metadata-Token".to_owned(), "tok".to_owned());
+    hdrs.insert("X-Real-IP".to_owned(), "127.0.0.1".to_owned());
+    hdrs.insert("X-HTTP-Method-Override".to_owned(), "DELETE".to_owned());
+    let out = build_remote_mcp_headers(&hdrs, &PolicyVerdict::Permit)
+        .unwrap_or_else(|e| panic!("build headers failed: {e}"));
+    assert!(out.contains_key("accept"));
+    for stripped in [
+        "metadata-flavor",
+        "x-aws-ec2-metadata-token",
+        "x-real-ip",
+        "x-http-method-override",
+    ] {
+        assert!(!out.contains_key(stripped), "expected stripped: {stripped}");
+    }
+
+    let mut too_many = BTreeMap::new();
+    for i in 0..=MAX_REMOTE_MCP_HEADERS {
+        too_many.insert(format!("X-H-{i}"), "v".to_owned());
+    }
+    assert!(matches!(
+        build_remote_mcp_headers(&too_many, &PolicyVerdict::Permit),
+        Err(McpError::FrameInvalid { .. })
+    ));
+
+    let mut too_long = BTreeMap::new();
+    too_long.insert("X-Big".to_owned(), "x".repeat(MAX_REMOTE_HEADER_LEN + 1));
+    assert!(matches!(
+        build_remote_mcp_headers(&too_long, &PolicyVerdict::Permit),
+        Err(McpError::FrameInvalid { .. })
+    ));
 }
