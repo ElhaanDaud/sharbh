@@ -743,14 +743,25 @@ fn resolve_main_objects_dir(
 }
 
 fn read_info_exclude_patterns(worktree: &Path) -> Vec<String> {
-    let exclude = worktree.join(".git").join("info").join("exclude");
-    let Ok(meta) = fs::symlink_metadata(&exclude) else {
+    let dot_git = worktree.join(".git");
+    let Ok(git_meta) = fs::symlink_metadata(&dot_git) else {
         return Vec::new();
     };
-    if meta.file_type().is_symlink() || !meta.is_file() || meta.len() > 64 * 1024 {
+    if git_meta.file_type().is_symlink() || !git_meta.file_type().is_dir() {
         return Vec::new();
     }
-    let Ok(text) = fs::read_to_string(&exclude) else {
+    let info_dir = dot_git.join("info");
+    let Ok(info_meta) = fs::symlink_metadata(&info_dir) else {
+        return Vec::new();
+    };
+    if info_meta.file_type().is_symlink() || !info_meta.file_type().is_dir() {
+        return Vec::new();
+    }
+    let exclude = info_dir.join("exclude");
+    let Ok(bytes) = crate::audit::read_file_nofollow_capped(&exclude, 64 * 1024) else {
+        return Vec::new();
+    };
+    let Ok(text) = std::str::from_utf8(&bytes) else {
         return Vec::new();
     };
     text.lines()

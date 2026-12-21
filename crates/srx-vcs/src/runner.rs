@@ -26,11 +26,16 @@ const FORBIDDEN_EXTRA_ENV: &[&str] = &[
     "GIT_ASKPASS",
     "SSH_ASKPASS",
     "GIT_EXTERNAL_DIFF",
+    "GIT_CONFIG",
     "GIT_CONFIG_PARAMETERS",
     "GIT_CONFIG_COUNT",
     "GIT_CONFIG_NOSYSTEM",
     "GIT_CONFIG_GLOBAL",
     "GIT_CONFIG_SYSTEM",
+    "GIT_ALLOW_PROTOCOL",
+    "GIT_PROTOCOL_FROM_USER",
+    "GIT_UPLOAD_PACK",
+    "GIT_RECEIVE_PACK",
     "GIT_EXEC_PATH",
     "GIT_TEMPLATE_DIR",
     "GIT_PAGER",
@@ -44,7 +49,23 @@ const FORBIDDEN_EXTRA_ENV: &[&str] = &[
     "HOME",
     "XDG_CONFIG_HOME",
     "SHELL",
+    "BASH_ENV",
+    "ENV",
+    "ZDOTDIR",
+    "NODE_OPTIONS",
+    "PYTHONSTARTUP",
+    "PERL5OPT",
+    "RUBYOPT",
 ];
+
+const MAX_REMOTE_URL_BYTES: usize = 4_096;
+
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
 
 /// Parsed host `git --version` version record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -497,9 +518,20 @@ pub fn validate_ref_name(val: &str, label: &str) -> Result<(), VcsError> {
 
 /// Validates a remote URL or local path before it runs `git ls-remote`.
 pub fn validate_remote_url(url: &str) -> Result<(), VcsError> {
+    if url.len() > MAX_REMOTE_URL_BYTES {
+        return Err(VcsError::Io("remote URL exceeds length limit".to_owned()));
+    }
     if url != url.trim() {
         return Err(VcsError::Io(
             "remote URL contains outer whitespace".to_owned(),
+        ));
+    }
+    if url
+        .chars()
+        .any(|c| c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(VcsError::Io(
+            "remote URL contains whitespace or bidi control".to_owned(),
         ));
     }
     validate_no_flag_prefix(url, "remote_url")?;
@@ -511,13 +543,35 @@ pub fn validate_remote_url(url: &str) -> Result<(), VcsError> {
     {
         return Err(VcsError::Io("remote-helper URL syntax rejected".to_owned()));
     }
-    let has_allowed_scheme = lower.starts_with("https://")
+    let has_network_scheme = lower.starts_with("https://")
         || lower.starts_with("http://")
         || lower.starts_with("ssh://")
-        || lower.starts_with("git://")
-        || lower.starts_with("file://");
+        || lower.starts_with("git://");
+    let has_allowed_scheme = has_network_scheme || lower.starts_with("file://");
+    if has_network_scheme && let Some((_, rest)) = url.split_once("://") {
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let host_port = authority
+            .rsplit_once('@')
+            .map_or(authority, |(_, host)| host);
+        if host_port.is_empty() || host_port.starts_with('-') || host_port.starts_with(':') {
+            return Err(VcsError::Io(
+                "remote URL host is empty or starts with option prefix".to_owned(),
+            ));
+        }
+    }
     let has_path_sep = url.contains('/') || url.contains('\\');
     let is_scp = url.contains('@') && url.contains(':');
+    if !has_allowed_scheme
+        && is_scp
+        && let Some((prefix, _)) = url.split_once(':')
+    {
+        let host = prefix.rsplit_once('@').map_or(prefix, |(_, h)| h);
+        if host.is_empty() || host.starts_with('-') {
+            return Err(VcsError::Io(
+                "SCP remote host is empty or starts with option prefix".to_owned(),
+            ));
+        }
+    }
     if !has_allowed_scheme && !has_path_sep && !is_scp {
         return Err(VcsError::Io(
             "bare remote alias rejected; pass an explicit URL or path".to_owned(),
@@ -571,7 +625,11 @@ fn validate_caller_args(args: &[&str]) -> Result<(), VcsError> {
             || arg.starts_with("--upload-pack=")
             || arg == "--receive-pack"
             || arg.starts_with("--receive-pack=")
-            || arg == "-C"
+            || arg == "--template"
+            || arg.starts_with("--template=")
+            || arg == "--namespace"
+            || arg.starts_with("--namespace=")
+            || arg.starts_with("-C")
         {
             return Err(VcsError::UnsafeConfigBlocked {
                 key: arg.to_owned(),
@@ -606,7 +664,12 @@ fn validate_caller_args(args: &[&str]) -> Result<(), VcsError> {
 }
 
 fn validate_extra_env(extra_env: &[(&str, &str)]) -> Result<(), VcsError> {
-    for &(k, _) in extra_env {
+    for &(k, v) in extra_env {
+        if k.is_empty() || k.contains('=') || k.chars().any(char::is_control) || v.contains('\0') {
+            return Err(VcsError::UnsafeConfigBlocked {
+                key: format!("env.{k}"),
+            });
+        }
         let upper = k.to_ascii_uppercase();
         if FORBIDDEN_EXTRA_ENV.iter().any(|f| upper == *f)
             || upper.starts_with("GIT_CONFIG_KEY_")
@@ -677,6 +740,16 @@ fn resolve_git_binary() -> PathBuf {
             for name in names {
                 let cand = dir.join(name);
                 if cand.is_file() {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let Ok(meta) = std::fs::metadata(&cand) else {
+                            continue;
+                        };
+                        if (meta.permissions().mode() & 0o002) != 0 {
+                            continue;
+                        }
+                    }
                     return cand;
                 }
             }

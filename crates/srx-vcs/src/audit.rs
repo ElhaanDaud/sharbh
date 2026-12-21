@@ -286,8 +286,14 @@ pub(crate) fn is_blocked_config_entry(
     if sec == "interactive" && k == "difffilter" {
         return !has_equals || !v.is_empty();
     }
-    if sec_main == "credential" && k == "helper" {
+    if sec == "init" && k == "templatedir" {
         return !has_equals || !v.is_empty();
+    }
+    if sec_main == "credential" && matches!(k.as_str(), "helper" | "askpass") {
+        return !has_equals || !v.is_empty();
+    }
+    if sec_main == "fsmonitor" {
+        return !has_equals || !is_false_value(v);
     }
     if sec_main == "gpg" && k == "program" {
         return !has_equals || !v.is_empty();
@@ -396,7 +402,10 @@ fn truncate_preview(raw: &str) -> String {
         .collect()
 }
 
-fn read_file_nofollow_capped(path: &Path, max_bytes: usize) -> Result<Vec<u8>, VcsError> {
+pub(crate) fn read_file_nofollow_capped(
+    path: &Path,
+    max_bytes: usize,
+) -> Result<Vec<u8>, VcsError> {
     let meta = std::fs::symlink_metadata(path).map_err(|e| {
         VcsError::Io(format!(
             "inspect metadata for {} failed: {e}",
@@ -420,6 +429,14 @@ fn read_file_nofollow_capped(path: &Path, max_bytes: usize) -> Result<Vec<u8>, V
     #[cfg(not(unix))]
     let file = std::fs::File::open(path)
         .map_err(|e| VcsError::Io(format!("open {} failed: {e}", path.display())))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| VcsError::Io(format!("fstat {} failed: {e}", path.display())))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(VcsError::UnsafeConfigBlocked {
+            key: "config.symlink".to_owned(),
+        });
+    }
     let mut buf = Vec::new();
     let cap = (max_bytes as u64).saturating_add(1);
     file.take(cap)

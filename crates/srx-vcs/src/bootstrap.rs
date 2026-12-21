@@ -35,8 +35,11 @@ impl PlainFolderGuard {
             Ok(meta) if meta.file_type().is_symlink() => WorkspaceKind::PlainFolder,
             Ok(meta) if meta.is_dir() => WorkspaceKind::GitRepo,
             Ok(meta) if meta.is_file() && meta.len() <= 4096 => {
-                match fs::read_to_string(&dot_git) {
-                    Ok(content) if content.trim_start().starts_with("gitdir:") => {
+                match crate::audit::read_file_nofollow_capped(&dot_git, 4096) {
+                    Ok(bytes)
+                        if std::str::from_utf8(&bytes)
+                            .is_ok_and(|content| content.trim_start().starts_with("gitdir:")) =>
+                    {
                         WorkspaceKind::GitRepo
                     }
                     _ => WorkspaceKind::PlainFolder,

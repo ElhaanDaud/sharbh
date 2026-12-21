@@ -1,9 +1,10 @@
 use srx_proto::{ChangeId, ConfigLayer, IdempotencyKey, Oid, RepoHashAlgo};
 use srx_vcs::{
-    AuthorKind, BootstrapEntry, BootstrapLinkKind, DiffDecision, GixVcsReader, HardenedGitWriter,
-    InMemoryTasteDiffFeed, LocalRefineryQueue, PlainFolderGuard, RefBackend, RefineryItem,
-    RefineryQueue, RefineryState, SafeWorktreeBootstrapRunner, TasteDiffEvent, TasteDiffFeed,
-    VcsError, VcsReader, VcsWriter, WorkspaceKind, WorktreeBootstrapRunner, WorktreeBootstrapSpec,
+    AuthorKind, BootstrapEntry, BootstrapLinkKind, ConfigAudit, ConfigAuditSeverity, DiffDecision,
+    GixVcsReader, HardenedGitRunner, HardenedGitWriter, InMemoryTasteDiffFeed, LocalRefineryQueue,
+    PlainFolderGuard, RefBackend, RefineryItem, RefineryQueue, RefineryState,
+    SafeWorktreeBootstrapRunner, TasteDiffEvent, TasteDiffFeed, VcsError, VcsReader, VcsWriter,
+    WorkspaceKind, WorktreeBootstrapRunner, WorktreeBootstrapSpec, validate_remote_url,
 };
 use std::process::Command;
 
@@ -271,6 +272,93 @@ fn git_flag_injection_ref_traversal_gc_exact_match_and_symlink_bootstrap_rejecte
             Err(VcsError::BootstrapPathRejected { .. })
         ));
         let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
+
+#[test]
+fn runner_audit_remote_url_and_plain_folder_hardening() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("hardening");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+
+    let runner = HardenedGitRunner::new();
+    // Attached -C, --template, --namespace blocked before spawning git.
+    assert!(matches!(
+        runner.run_status(&dir, &["-C/tmp", "status"], &[]),
+        Err(VcsError::UnsafeConfigBlocked { .. })
+    ));
+    assert!(matches!(
+        runner.run_status(&dir, &["--template=/evil", "init"], &[]),
+        Err(VcsError::UnsafeConfigBlocked { .. })
+    ));
+    assert!(matches!(
+        runner.run_status(&dir, &["--namespace=evil", "status"], &[]),
+        Err(VcsError::UnsafeConfigBlocked { .. })
+    ));
+    // Dangerous env vars and NUL values blocked.
+    assert!(matches!(
+        runner.run_status(&dir, &["version"], &[("GIT_CONFIG", "/tmp/evil")]),
+        Err(VcsError::UnsafeConfigBlocked { .. })
+    ));
+    assert!(matches!(
+        runner.run_status(&dir, &["version"], &[("BASH_ENV", "/tmp/evil")]),
+        Err(VcsError::UnsafeConfigBlocked { .. })
+    ));
+    assert!(matches!(
+        runner.run_status(&dir, &["version"], &[("FOO", "a\0b")]),
+        Err(VcsError::UnsafeConfigBlocked { .. })
+    ));
+
+    // Remote URL option-injection, empty-host, whitespace, and BiDi guards.
+    for bad in [
+        "ssh://-oProxyCommand=id/repo",
+        "git@-oProxyCommand=id:repo",
+        "https:///empty",
+        "https://:443/repo",
+        "https://example.com/a b",
+        "https://example.com/\u{202E}repo",
+    ] {
+        assert!(validate_remote_url(bad).is_err(), "expected reject: {bad}");
+    }
+    for good in [
+        "https://github.com/SharbhDev/sharbh.git",
+        "ssh://git@github.com/SharbhDev/sharbh.git",
+        "git@github.com:SharbhDev/sharbh.git",
+        "/tmp/local/repo",
+    ] {
+        assert!(validate_remote_url(good).is_ok(), "expected accept: {good}");
+    }
+
+    // ConfigAudit blocks init.templateDir, credential.askPass, and [fsmonitor].
+    let report = ConfigAudit::audit_bytes(
+        b"[init]\n\ttemplateDir = /evil\n[credential]\n\taskPass = /evil\n[fsmonitor]\n\tcmd = /evil\n",
+    );
+    assert_eq!(report.findings.len(), 3);
+    assert!(
+        report
+            .findings
+            .iter()
+            .all(|f| f.severity == ConfigAuditSeverity::Blocked)
+    );
+
+    // PlainFolderGuard classifies valid gitdir file as GitRepo and symlink .git as PlainFolder.
+    let wt_dir = dir.join("wt");
+    std::fs::create_dir_all(&wt_dir)?;
+    std::fs::write(wt_dir.join(".git"), b"gitdir: /nonexistent/meta\n")?;
+    assert_eq!(PlainFolderGuard::classify(&wt_dir), WorkspaceKind::GitRepo);
+
+    #[cfg(unix)]
+    {
+        let sym_dir = dir.join("sym");
+        std::fs::create_dir_all(&sym_dir)?;
+        std::os::unix::fs::symlink(&wt_dir, sym_dir.join(".git"))?;
+        assert_eq!(
+            PlainFolderGuard::classify(&sym_dir),
+            WorkspaceKind::PlainFolder
+        );
     }
 
     let _ = std::fs::remove_dir_all(&dir);
