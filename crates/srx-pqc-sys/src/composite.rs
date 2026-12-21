@@ -67,7 +67,7 @@ fn is_all_zero(slice: &[u8]) -> bool {
     for b in slice {
         acc |= *b;
     }
-    acc == 0
+    core::hint::black_box(acc) == 0
 }
 
 /// Generates a deterministic composite `id-MLDSA65-Ed25519-SHA512` keypair from a 64-byte seed.
@@ -81,6 +81,7 @@ pub fn compsig_keypair(
     zeroize_slice(&mut seed64);
 
     let (mldsa_vk, mut mldsa_sk) = mldsa65_keypair(mldsa_seed);
+    zeroize_slice(&mut mldsa_seed);
     let Ok(ed_kp) = Ed25519KeyPair::from_seed_unchecked(&ed_seed) else {
         zeroize_slice(&mut ed_seed);
         zeroize_slice(&mut mldsa_sk);
@@ -116,26 +117,33 @@ pub fn compsig_sign(
     let mut m_prime = match build_m_prime(msg, ctx, &r) {
         Some(buf) => buf,
         None => {
+            zeroize_slice(&mut r);
             zeroize_slice(&mut mldsa_rand);
             return None;
         }
     };
 
-    let mldsa_sk: &[u8; MLDSA65_SK_BYTES] = sk[..MLDSA65_SK_BYTES].try_into().ok()?;
+    let Ok(mldsa_sk) = <&[u8; MLDSA65_SK_BYTES]>::try_from(&sk[..MLDSA65_SK_BYTES]) else {
+        zeroize_slice(&mut r);
+        zeroize_slice(&mut mldsa_rand);
+        zeroize_slice(&mut m_prime);
+        return None;
+    };
     let ed_seed = &sk[MLDSA65_SK_BYTES..];
-    let mldsa_sig = match mldsa65_sign(
+    let mldsa_sig_opt = mldsa65_sign(
         mldsa_sk,
         &m_prime,
         COMPSIG_MLDSA65_ED25519_LABEL.as_bytes(),
         mldsa_rand,
-    ) {
-        Some(sig) => sig,
-        None => {
-            zeroize_slice(&mut m_prime);
-            return None;
-        }
+    );
+    zeroize_slice(&mut mldsa_rand);
+    let Some(mldsa_sig) = mldsa_sig_opt else {
+        zeroize_slice(&mut r);
+        zeroize_slice(&mut m_prime);
+        return None;
     };
     let Ok(ed_kp) = Ed25519KeyPair::from_seed_unchecked(ed_seed) else {
+        zeroize_slice(&mut r);
         zeroize_slice(&mut m_prime);
         return None;
     };
@@ -144,6 +152,7 @@ pub fn compsig_sign(
 
     let mut out = [0u8; COMPSIG_SIG_BYTES];
     out[..COMPSIG_RAND_BYTES].copy_from_slice(&r);
+    zeroize_slice(&mut r);
     out[COMPSIG_RAND_BYTES..COMPSIG_RAND_BYTES + MLDSA65_SIG_BYTES].copy_from_slice(&mldsa_sig);
     out[COMPSIG_RAND_BYTES + MLDSA65_SIG_BYTES..].copy_from_slice(ed_sig.as_ref());
     Some(out)
@@ -173,7 +182,8 @@ pub fn compsig_verify(
     };
     let ed_sig = &sig[mldsa_end..];
 
-    if is_all_zero(mldsa_sig) || is_all_zero(ed_sig) {
+    if is_all_zero(mldsa_vk) || is_all_zero(ed_vk) || is_all_zero(mldsa_sig) || is_all_zero(ed_sig)
+    {
         return false;
     }
 

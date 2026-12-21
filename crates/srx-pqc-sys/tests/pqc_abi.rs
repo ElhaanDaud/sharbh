@@ -412,3 +412,116 @@ fn g17_3_c_abi_rejects_oversized_and_null_slab_inputs() {
         srx_pqc_slab_destroy(slab);
     }
 }
+
+#[allow(unsafe_code)]
+#[test]
+fn g17_5_compsig_rejects_zero_vk_and_oversized_c_abi_msg_len() {
+    use srx_pqc_sys::{
+        MLDSA65_MAX_CTX_BYTES, MLDSA65_VK_BYTES, srx_pqc_compsig_sign, srx_pqc_compsig_verify,
+    };
+
+    let seed64 = [0x61u8; COMPSIG_KEYGEN_SEED_BYTES];
+    let rand64 = [0x72u8; COMPSIG_SIGN_RAND_BYTES];
+    let Some((vk, sk)) = compsig_keypair(seed64) else {
+        panic!("expected valid composite keypair");
+    };
+    let msg = b"sharbh-g17-5-c-abi-bounds";
+    let ctx = b"release-manifest";
+    let Some(sig) = compsig_sign(&sk, msg, ctx, rand64) else {
+        panic!("expected valid composite signature");
+    };
+
+    let mut zero_mldsa_vk = vk;
+    zero_mldsa_vk[..MLDSA65_VK_BYTES].fill(0);
+    assert!(!compsig_verify(&zero_mldsa_vk, msg, ctx, &sig));
+
+    let mut zero_ed_vk = vk;
+    zero_ed_vk[MLDSA65_VK_BYTES..].fill(0);
+    assert!(!compsig_verify(&zero_ed_vk, msg, ctx, &sig));
+
+    let mut sig_out = [0u8; COMPSIG_SIG_BYTES];
+    let long_ctx = [0xAAu8; MLDSA65_MAX_CTX_BYTES + 1];
+    // SAFETY: Valid buffers; oversized `msg_len` and `ctx_len` must be rejected before slicing.
+    unsafe {
+        assert_eq!(
+            srx_pqc_compsig_sign(
+                sk.as_ptr(),
+                msg.as_ptr(),
+                usize::MAX,
+                ctx.as_ptr(),
+                ctx.len(),
+                rand64.as_ptr(),
+                sig_out.as_mut_ptr(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_compsig_sign(
+                sk.as_ptr(),
+                msg.as_ptr(),
+                (isize::MAX as usize) + 1,
+                ctx.as_ptr(),
+                ctx.len(),
+                rand64.as_ptr(),
+                sig_out.as_mut_ptr(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_compsig_sign(
+                sk.as_ptr(),
+                msg.as_ptr(),
+                msg.len(),
+                long_ctx.as_ptr(),
+                long_ctx.len(),
+                rand64.as_ptr(),
+                sig_out.as_mut_ptr(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_compsig_verify(
+                vk.as_ptr(),
+                msg.as_ptr(),
+                usize::MAX,
+                ctx.as_ptr(),
+                ctx.len(),
+                sig.as_ptr(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_compsig_verify(
+                vk.as_ptr(),
+                msg.as_ptr(),
+                (isize::MAX as usize) + 1,
+                ctx.as_ptr(),
+                ctx.len(),
+                sig.as_ptr(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_compsig_verify(
+                vk.as_ptr(),
+                msg.as_ptr(),
+                msg.len(),
+                long_ctx.as_ptr(),
+                long_ctx.len(),
+                sig.as_ptr(),
+            ),
+            0
+        );
+        assert_eq!(
+            srx_pqc_compsig_verify(
+                vk.as_ptr(),
+                msg.as_ptr(),
+                msg.len(),
+                ctx.as_ptr(),
+                ctx.len(),
+                sig.as_ptr(),
+            ),
+            1
+        );
+    }
+}

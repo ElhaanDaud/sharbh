@@ -736,7 +736,9 @@ pub unsafe extern "C" fn srx_pqc_compsig_keypair(
     unsafe {
         ptr::copy_nonoverlapping(seed64, seed.as_mut_ptr(), COMPSIG_KEYGEN_SEED_BYTES);
     }
-    let Some((vk, mut sk)) = compsig_keypair(seed) else {
+    let res = compsig_keypair(seed);
+    zeroize_slice(&mut seed);
+    let Some((vk, mut sk)) = res else {
         return 0;
     };
     // SAFETY: Caller guarantees output buffers match the ABI lengths exactly.
@@ -770,6 +772,7 @@ pub unsafe extern "C" fn srx_pqc_compsig_sign(
         || sig_out.is_null()
         || (msg_len > 0 && msg.is_null())
         || (ctx_len > 0 && ctx.is_null())
+        || msg_len > isize::MAX as usize
         || ctx_len > MLDSA65_MAX_CTX_BYTES
     {
         return 0;
@@ -795,6 +798,7 @@ pub unsafe extern "C" fn srx_pqc_compsig_sign(
     };
     let res = compsig_sign(&sk_buf, msg_slice, ctx_slice, rand_buf);
     zeroize_slice(&mut sk_buf);
+    zeroize_slice(&mut rand_buf);
     let Some(sig) = res else {
         return 0;
     };
@@ -825,6 +829,7 @@ pub unsafe extern "C" fn srx_pqc_compsig_verify(
         || sig.is_null()
         || (msg_len > 0 && msg.is_null())
         || (ctx_len > 0 && ctx.is_null())
+        || msg_len > isize::MAX as usize
         || ctx_len > MLDSA65_MAX_CTX_BYTES
     {
         return 0;
