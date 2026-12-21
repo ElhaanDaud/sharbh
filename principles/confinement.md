@@ -36,7 +36,8 @@ Every untrusted program, tool call, or agent action starts with zero ambient aut
 | OS confinement, SSRF, and `srx-proxy` tests | Live | `crates/srx-sandbox-sys/tests/sandbox_sys.rs`, `crates/srx-sandbox/tests/sandbox.rs` (`DEF-003` closed) |
 | `Cedar` policy invariants and taint tests | Live | `crates/srx-policy/` unit tests and `crates/srx-kernel/tests/kernel.rs` |
 | Formal `Cedar` `cvc5` policy proofs | Live | `crates/srx-verify/tests/cedar_smt.rs`, `crates/srx-policy/tests/policy.rs` (`DEF-004` closed) |
-| `OrgMdm` root-owned `O_NOFOLLOW` loader | Live | `crates/srx-kernel/tests/mdm.rs` (`FsMdmPolicyLoader`, `FF-011`) |
+| `OrgMdm` root-owned `O_NOFOLLOW` loader | Live | `crates/srx-kernel/tests/mdm.rs` (`FsMdmPolicyLoader`, `DefaultConfigResolver::with_mdm_loader`, `FF-011`) |
+| Deterministic USTAR/PAX tar safe extractor (`FF-010`) and opt-in signed `ocpatch-v1` updater (`FF-078`) | Live | `crates/srx-sys/tests/sys.rs` and `crates/srx-sandbox/tests/updater.rs` |
 | Bounded NDJSON stdio MCP `2025-03-26` transport and pinned `StdioMcpClient` | Live | `crates/srx-mcp/tests/stdio_transport.rs` |
 | `aws://`, `op://`, and `keychain://` broker refs, origin-pinned forges, and airgap updater block (`FF-012`, `FF-037`, `FF-083`–`086`) | Live | `crates/srx-sandbox/tests/sandbox.rs`, `crates/srx-agent/tests/forges_trackers.rs` |
 | Hybrid PQC C-ABI, `X25519MLKEM768` TLS, `G17.1` KAT, `G17.3` non-LTO disassembly, `G17.5` `TOFU`, and `G17.7` scrubber | Live | `crates/srx-pqc-sys/tests/{pqc_abi,pqc_tls}.rs`, `cargo xtask pqc kat` / `verify-archive`, `crates/srx-proto/tests/proto.rs`, `crates/srx-relay/tests/relay.rs`, `crates/srx-sandbox/tests/sandbox.rs` |
