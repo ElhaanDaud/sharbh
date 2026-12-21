@@ -53,6 +53,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`OSC 133` + `OSC 7501` (Oct 2026) + `OSC 7577` (verified `2026-12-20`):** Combines mature FinalTerm prompt markers with structured program status badges and crash-resume hints.
+* **Structured PTY telemetry:** Replaces fragile spinner/glyph regex scraping with explicit `133;A/B/C/D;<exit>` transitions and `7501` status flags.
+* **Resume protocol (`OSC 7577`):** Lets `Neovim`, `lazygit`, `Claude Code`, and `Codex` advertise CWD and resume commands for confirmation-gated respawn.
+* **Hardened parser caps:** `srx-proto` enforces a `4,096`-byte sequence cap (`DEF-001` fuzz-tested) and `10–15 Hz` `AccessKit` update throttling.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `OSC 133;A/B/C/D;<exit>` | PTY in-band | Marks prompt, input, run start, and exit code | Semantic command blocks & jump bindings |
+| `OSC 7501` status/attention | PTY in-band | Reports `working`, `blocked`, or `idle` badges | Display-only sidebar badge (never `Cedar` auth) |
+| `OSC 7577` resume hint | PTY in-band | Suggests CWD + resume command on exit/crash | User-confirmed restore prompt (never auto-exec) |
+| `4,096`-byte OSC cap | `srx-proto` | Drops oversized or unclosed escape sequences | Always on; fuzz-tested anti-DoS limit |
+| `10–15 Hz` throttle | `AccessKit` | Debounces rapid status bursts for screen readers | Default accessibility setting in `srx-ui` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-scraping navigation:** Developers jump between previous/next shell prompts (`OSC 133`) and copy exact command output blocks without mouse selection.
+2. **Fleet attention rollups:** Desktop, TUI, Mobile, and TV surfaces render `working`/`blocked`/`idle` badges directly from `OSC 7501` over `iroh`.
+3. **Safe crash recovery:** After reboot or daemon restart, Sharbh displays `OSC 7577` resume commands for explicit user confirmation instead of blind execution.
+4. **Accessible status updates:** High-speed builds emit debounced `10–15 Hz` updates so screen readers remain responsive.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Parser memory bound:** Hard `4,096`-byte sequence cap eliminates unbounded buffer allocation DoS (`srx-proto` fuzz-verified in `DEF-001` tests).
@@ -74,6 +104,70 @@ flowchart LR
 
 * **In-band untrusted channel:** Shares stdout bytes with arbitrary program output, forcing strict parser validation and display-only trust semantics.
 * **Evolving spec drafts:** `OSC 7501` (Oct 2026) and `OSC 7577` remain newer specs compared to mature `OSC 133`; keep parsers extensible behind clean Rust enums.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Zero-sidecar in-band PTY signaling; portable across `Ghostty`, `WezTerm`, `iTerm2`, `Alacritty`, and `srx-pty`; hard `4,096`-byte cap; `10–15 Hz` `AccessKit` throttling. |
+| **Weaknesses** | Shares untrusted stdout byte stream with child output; `OSC 7501` (Oct 2026) and `OSC 7577` remain newer drafts; legacy CLIs emit zero markers. |
+| **Opportunities** | Powers structured command blocks, multi-surface attention counters, and clean session restore across all 6 Sharbh UI surfaces. |
+| **Threats** | Escape-sequence injection (`cat evil.log`) forging `OSC 7501` badges or `OSC 7577` exec strings; malformed `BEL`/`ST` DoS without byte caps. |
+
+### Strategic Takeaways
+
+* **SO:** Parse `OSC 133`, `7501`, and `7577` natively in safe Rust (`srx-proto`, `srx-pty`, `ADR-0001`, `ADR-0002`, `FF-PTY-001`).
+* **WO:** Maintain clean fallback display states for legacy CLIs that do not emit newer `OSC 7501`/`7577` sequences.
+* **ST:** Enforce strict display-only trust: never auto-execute `OSC 7577` strings and never treat `OSC 7501` as `Cedar` approval (`ADR-0004`, `ADR-0007`).
+* **WT:** Keep the `4,096`-byte sequence cap and fuzz corpus active on every `srx-proto` parser edit.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `OSC 133 / 7501 / 7577` | Alternatives (Regex Screen Scraping, Custom Sidecar Sockets) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free open escape-sequence specs | Regex scraping breaks on every CLI update | Portable zero-sidecar parsing |
+| **Idle Footprint** | `4,096`-byte bounded parser (`~0 MB`) | Extra IPC socket daemons add overhead | In-band inside `srx-pty` |
+| **Offline / Air-Gap** | `100%` local in-band byte stream | Works locally | `AirgapLocal` native |
+| **Extensibility** | Works over SSH, tmux, WebTransport, Mobile | Sidecar sockets break across SSH | Cross-surface sync via `iroh` |
+| **Governance / License** | Public open specifications | Proprietary terminal protocols | `MIT` core parser + fuzz tests |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Terminal Power User** | Jump prompts and copy exact outputs fast | Scrolling thousands of raw lines manually | Low; works in `zsh`/`bash`/`fish`/`nushell` | Semantic `OSC 133` command blocks |
+| **Parallel Agent Operator** | Spot blocked panes across 10 sessions | Spinner regexes misfire constantly | Low; display-only `OSC 7501` badges | Reliable Mobile/TV/UI status strips |
+| **Screen-Reader User** | Hear clean status without log floods | Unthrottled PTY changes choke AT IPC | Low; automatic `10–15 Hz` debounce | `AccessKit`-safe throttled events |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | `cat evil.log` emits forged `OSC 7501` badge | Label strictly as untrusted UI hint | Misleading status icon until refreshed |
+| **Tampering** | Malformed `OSC 7577` alters resume command | Never auto-execute; require user confirm | User approves spoofed command string |
+| **Repudiation** | Child hides exit code by forging `133;D;0` | Track true process exit via `srx-pty` wait | Visual block exit mismatch |
+| **Information Disclosure** | Crafted OSC leaks pane title or CWD | Redact sensitive titles; trust-gate sync | Visible local pane metadata |
+| **Denial of Service** | Unclosed OSC sequence overflows parser RAM | Hard `4,096`-byte cap (`DEF-001` fuzz) | Dropped long legitimate OSC text |
+| **Elevation of Privilege** | In-band OSC triggers shell exec or `Cedar` allow | Display-only trust separation (`ADR-0007`) | UI confusion if poorly badged |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unclosed OSC exhausts RAM** | High | Medium | `srx-pty` parser | `4,096`-byte sequence cap | Drop sequence; continue stream |
+| **Auto-exec of spoofed `OSC 7577`** | Critical | Low | Host shell | Policy prohibition + UI confirm | Show command text for manual approve |
+| **Screen reader chokes on bursts** | Medium | Medium | Accessibility UX | Rate limiter check | Throttle `AccessKit` to `10–15 Hz` |
+| **Legacy CLI emits zero markers** | Low | High | One pane status | Missing marker detection | Show generic active/idle fallback |
 
 ---
 

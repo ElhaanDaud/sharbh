@@ -51,6 +51,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.11.0` (verified `2026-12-18`, `936` stars):** Sustains the pure-Rust `MIT` constrained-decoding engine alongside C, Python, and TypeScript `toktrie` bindings.
+* **Broad runtime integration:** Powers native backends in `vLLM` (`--grammar-backend llguidance`), `SGLang`, `llama.cpp` (`-DLLAMA_LLGUIDANCE=ON`), `mistral.rs`, `onnxruntime-genai`, `TensorRT-LLM` (`LLGTRT`), and Chromium.
+* **Hybrid grammar support:** Accepts JSON Schema subsets, regexes, and Lark-like CFGs with embedded localized schemas or patterns.
+* **Benchmark validation:** Tests mask latency and schema fidelity against `JSONSchemaBench` (`10,000+` real schemas) and `MaskBench`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `--grammar-backend llguidance` | `vLLM` flag | Selects Rust `llguidance` masking backend | Local server integration in `srx-llm` |
+| `-DLLAMA_LLGUIDANCE=ON` | `llama.cpp` build | Links `llguidance` constrained sampler | Optional local `llama-server` build flag |
+| `toktrie` tokenizer adapter | Engine config | Aligns vocabulary byte tables to target model | Validated per loaded model in `srx-llm` |
+| Grammar compile timeout & cap | Safety policy | Bounds memory/time on recursive schemas | Mandatory cap for MCP-supplied schemas |
+| Fast-forward deterministic spans | Decoder | Emits literal syntax tokens without GPU steps | Default optimization in `GrammarConstraint` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Tool schema compilation:** When a local model loads, `srx-llm` compiles allowed tool JSON Schemas into `llguidance` automata with strict size caps.
+2. **Async mask overlap:** While the GPU executes the forward pass, CPU `toktrie` computes the next `128k`-vocab bitmask in `~50 µs`.
+3. **Zero-retry tool calls:** Masked sampling emits syntactically valid JSON tool calls on the first pass without retry turns.
+4. **Policy validation:** Every decoded payload still crosses typed `serde` parsing and `AgentPolicyGate` (`Cedar`) before execution.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Mask latency:** Upstream reports **`~50 µs` CPU time per token** for a `128k` tokenizer vocabulary.
@@ -74,6 +104,70 @@ flowchart LR
 * **Tokenizer coupling:** Wrong tokenizer tables cause silent grammar misalignment or illegal token stalls.
 * **No remote API control:** Applies directly to local inference engines (`srx-llm`); hosted APIs enforce structured outputs server-side.
 * **Complex schema edge cases:** Extreme recursive schemas or unbounded regexes require explicit compilation caps.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Pure-Rust `MIT` crate (`v1.11.0`, `936` stars); `~50 µs`/token CPU mask latency on `128k` vocab; async GPU/CPU overlap; validated on `10,000+` `JSONSchemaBench` schemas; embedded across `vLLM`, `SGLang`, `llama.cpp`, and `mistral.rs`. |
+| **Weaknesses** | Guarantees syntax only (not semantic safety); requires exact `toktrie` byte-level tokenizer alignment; applies to local inference only; extreme recursive schemas need compile caps. |
+| **Opportunities** | Eliminates malformed tool-call retry loops on small local coding models inside `srx-llm` with zero Python runtime. |
+| **Threats** | Developers treating valid JSON as authorized actions; pathological regex/CFG schemas from untrusted MCP servers stalling compilation; tokenizer mismatch stalls. |
+
+### Strategic Takeaways
+
+* **SO:** Wrap `llguidance` behind `GrammarConstraint` (`ADR-0002`, `ADR-0004`, `FF-025`) inside `srx-llm` for fast local tool-call guarantees.
+* **WO:** Pair local `llguidance` masking with `BAML` SAP parsing as a fallback for remote APIs lacking grammar endpoints.
+* **ST:** Enforce schema-size and compile-time caps on every untrusted MCP tool schema before automaton construction.
+* **WT:** Never skip `serde` validation and `AgentPolicyGate` (`Cedar`) checks after constrained decoding completes.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `llguidance` (`v1.11.0`) | Alternatives (`Outlines` Python, `XGrammar`, retry loops) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT`); eliminates failed retry tokens | Retry loops waste tokens; Python adds runtime cost | Zero fee; lower local token waste |
+| **Idle Footprint** | Minimal Rust crate inside `srx-llm` worker | `Outlines` carries Python interpreter bloat | `0 MB` inside `<50 MB` `srxd` |
+| **Offline / Air-Gap** | `100%` offline in-process decoding | Same for local C++/Python engines | `AirgapLocal` default |
+| **Extensibility** | JSON Schema, regex, Lark-like CFG | Varied CFG/JSON subset coverage | Unified `GrammarConstraint` trait |
+| **Governance / License** | `MIT` (zero Python deps) | `Apache-2.0` (`XGrammar`, `Outlines`) | `MIT` core (`Cargo.lock` pinned) |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Local LLM Engineer** | Keep small models emitting valid tool JSON | Unconstrained decoding triggers costly retries | Low; standard JSON Schema input | `~50 µs` async CPU logit masking |
+| **Runtime Architect** | Share one grammar engine across backends | Python FSA libs stall first-token latency | Low behind `GrammarConstraint` trait | Pure-Rust `toktrie` (`MIT`) |
+| **Security Reviewer** | Prevent malformed or hostile tool payloads | Valid JSON syntax hides unsafe arguments | Low; pair with `Cedar` checks | Compile caps + `AgentPolicyGate` |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Wrong tokenizer table shifts token boundaries | Validate `toktrie` mapping on model load | Unverified custom tokenizer files |
+| **Tampering** | Untrusted MCP schema injects hostile regex/CFG | Schema-size cap and compilation timeout | Crafted edge case inside regex engine |
+| **Repudiation** | Silent fallback drops constraint on error | Log constraint mode in `srx-audit.db` | Unlogged external server flags |
+| **Information Disclosure** | Constrained output leaks secrets via valid fields | Redact outputs and enforce `Cedar` policies | Prompt-injected secret echo |
+| **Denial of Service** | Recursive JSON Schema stalls automaton build | Hard compilation time and memory limits | Slow compile near cap boundary |
+| **Elevation of Privilege** | Valid JSON tool call carries unsafe file path | Always run `AgentPolicyGate` after decode | Policy rule misconfiguration |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Tokenizer mismatch stalls output** | High | Medium | Active model decode | Load-time vocab hash check | Reload matching `toktrie` or reject model |
+| **Unbounded MCP schema hangs compiler** | High | Medium | `srx-llm` worker | Compile timeout / size limit | Reject schema; fall back to `serde` check |
+| **Syntactic pass hides unsafe args** | Critical | Low | Tool execution boundary | `AgentPolicyGate` (`Cedar`) | Deny call; audit offending args |
+| **Unsupported JSON Schema keyword** | Low | Medium | One tool definition | Schema lint at registration | Simplify schema or use SAP fallback |
 
 ---
 

@@ -64,6 +64,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.46.0` (verified `2026-12-19`, `706` stars):** Reflects the `v1.42.0` (June 12, 2026) extraction of `gen_ai.*` into `open-telemetry/semantic-conventions-genai` under `Apache-2.0`.
+* **Weaver schema toolchain:** Validates custom YAML extensions and live-checks emitted `OTLP` streams via `weaver registry check`.
+* **Rust `0.33.x` crate change:** Removes inline `gen_ai.*` constants from `opentelemetry-semantic-conventions`, favoring explicit string adapter layers.
+* **Development-tier status:** Only inherited core keys (`error.type`, `server.address`, `server.port`) hold Stable status while `gen_ai.*` iterates.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Environment | Routes opt-in `OTLP` exports to external collectors | Off by default (`AirgapLocal` JSONL/SQLite) |
+| `OTEL_EXPORTER_OTLP_PROTOCOL` | Environment | Selects gRPC or HTTP/protobuf transport | Configured only on explicit user opt-in |
+| `srx.policy_applied=true` | Span tag | Prevents duplicate token counting across hops | Stamped inside `AgentPolicyGate` |
+| `gen_ai.usage.input_tokens` / `output_tokens` | Attribute | Standardized provider-neutral token counts | Mapped in `srx-telemetry` string adapter |
+| `weaver registry check` | CI CLI | Validates YAML schema extensions | Optional telemetry schema CI gate |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Zero-egress local tracing:** `srx-*` workers emit typed `AdeSpanEvent` records scrubbed into local JSONL/SQLite with zero collector required.
+2. **Opt-in `OTLP` export:** Teams running `Langfuse`, `Arize Phoenix`, `Opik`, or `Grafana` enable `OTEL_EXPORTER_OTLP_ENDPOINT` explicitly.
+3. **Redaction before write:** Deterministic regex and exact-secret matching scrub spans before disk or network export, logging drop counts in `srx diag top`.
+4. **No double counting:** `srx.policy_applied=true` keeps stacked proxy hops from inflating `gen_ai.usage.*` totals.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `706` GitHub stars, release `v1.46.0`, pushed `2026-12-19`, SPDX license `Apache-2.0` (`open-telemetry/semantic-conventions`).
@@ -82,6 +112,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Vendor-neutral `Apache-2.0` contract (`v1.46.0`, `706` stars); accepted across `Langfuse`, `Phoenix`, `Opik`, and `OpenObserve`; keeps prompt/completion capture off by default; `Weaver` live-check validation. |
+| **Weaknesses** | Development-tier `gen_ai.*` churn breaks schemas across minor bumps; Rust `0.33.x` stripped inline constants; wire spec ships zero redaction or policy guards. |
+| **Opportunities** | Decouples Sharbh's internal `AdeSpanEvent` records from vendor observability SDKs with clean opt-in `OTLP` portability. |
+| **Threats** | Prompt-payload leaks if content capture turns on accidentally; double-counted token usage across proxy hops; external collector egress violating `AirgapLocal`. |
+
+### Strategic Takeaways
+
+* **SO:** Map internal `AdeSpanEvent` structs through a single `srx-telemetry` `KeyValue` string adapter (`ADR-0006`) targeting `semconv-genai-dev`.
+* **WO:** Default to offline JSONL/SQLite telemetry so solo users never deploy external collectors.
+* **ST:** Keep raw prompt/completion capture off by default and scrub every span with regex plus exact-secret redaction before write or export.
+* **WT:** Stamp `srx.policy_applied=true` on single-hop spans to stop duplicate token counting and isolate `0.33.x` constant churn.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `OTel GenAI` (`v1.46.0`) | Alternatives (Vendor SDKs, custom ad-hoc logs) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free open spec (`Apache-2.0`); bring any sink | Vendor SDKs lock teams to SaaS billing | Zero lock-in; local JSONL default |
+| **Idle Footprint** | Schema only; minimal `srx-telemetry` exporter | Heavy multi-SDK deps bloat workers | Single adapter path |
+| **Offline / Air-Gap** | Full via local JSONL/SQLite default | SaaS SDKs require outbound egress | `AirgapLocal` zero egress |
+| **Extensibility** | Works with `Langfuse`, `Phoenix`, `Opik`, `Grafana` | Vendor-specific proprietary schemas | Explicit `KeyValue` string adapter |
+| **Governance / License** | CNCF / `Apache-2.0` | Closed SaaS terms | `MIT` core + strict redaction |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Observability Engineer** | Compare models and cost across sinks | Vendor SDKs lock telemetry schemas | Low; standard `OTLP` export | Swap `Langfuse`/`Phoenix`/`Opik` freely |
+| **Privacy-Minded Developer** | Debug latency without leaking prompts | Default SaaS tracing uploads source code | Zero; local JSONL default | Opt-in content capture + redaction |
+| **Runtime Maintainer** | Survive rapid `gen_ai.*` key renames | Rust `0.33.x` stripped inline constants | Low behind `AdeSpanEvent` adapter | Single string-mapping boundary |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged `OTLP` collector endpoint steals traces | Explicit user opt-in + TLS verification | Compromised collector config |
+| **Tampering** | Proxy hops double-count or alter token totals | `srx.policy_applied=true` single-hop tag | External non-Sharbh proxy edits |
+| **Repudiation** | Dropped telemetry hides policy/budget faults | Surface drop counters in `srx diag top` | Disk full drops local JSONL |
+| **Information Disclosure** | Raw prompts, keys, or holdouts leak in spans | Content events off + deterministic redaction | Novel secret formats evade regex |
+| **Denial of Service** | Unbounded span bursts stall collector or disk | Batched async export + bounded ring buffer | Heavy burst drops oldest spans |
+| **Elevation of Privilege** | Collector credentials read by sandboxed worker | Keep `OTLP` exporter outside sandboxes | Host config leak |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Minor `gen_ai.*` rename breaks sink** | Low | High | Dashboard queries | `weaver registry check` | Update single `srx-telemetry` map |
+| **Secret leaks into exported span** | Critical | Low | External OTLP sink | Exact-secret + regex scrubber | Drop field; rotate key; alert `diag top` |
+| **Double-counted token spend** | Medium | Medium | Budget dashboards | `srx.policy_applied=true` check | Deduplicate at exporter boundary |
+| **External collector unreachable** | Low | Medium | Opt-in export lane | Drop counter in `srx diag top` | Buffer bounded; keep local JSONL |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -89,7 +183,7 @@ flowchart LR
 * Keeps raw prompt/completion capture opt-in by default, aligning with privacy-first local tooling.
 
 ### How Sharbh Outperforms or Uses It
-* **Pinned `Foundation` adapter:** `srx-telemetry` maps internal typed `AdeSpanEvent` structs to explicit `KeyValue` string keys targeting `semconv-genai-dev`, isolating the workspace from `0.33.x` churn.
+* **Pinned `Foundation` adapter (`ADR-0006`):** `srx-telemetry` maps internal typed `AdeSpanEvent` structs to explicit `KeyValue` string keys targeting `semconv-genai-dev`, isolating the workspace from `0.33.x` churn.
 * **Zero-egress redaction default:** Prompt/response capture stays off; deterministic regex plus exact-secret matching scrubs spans before disk or OTLP export, surfacing drop counts in `srx diag top`.
 * **Single emission path:** Workers avoid per-vendor SDKs and stamp `srx.policy_applied=true` to stop duplicate token counting.
 

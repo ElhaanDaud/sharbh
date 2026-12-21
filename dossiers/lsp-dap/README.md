@@ -52,6 +52,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`LSP 3.18` / `DAP` (verified `2026-12-20`):** Standardizes `inlineCompletionProvider`, dynamic text-document content, multi-range formatting, folding-range refreshes, and snippet workspace edits.
+* **Capability-negotiated handshake:** Exchanges `ClientCapabilities` and `ServerCapabilities` during `initialize` so clients degrade cleanly on older servers.
+* **Push + pull diagnostics:** Pairs server-pushed `publishDiagnostics` with client-pulled `textDocument/diagnostic` to curb stale diagnostic storms.
+* **Headless agent DAP adoption:** Coding agents drive `scopes`, `variables`, conditional breakpoints, and `restartFrame` over `stdio` JSON-RPC 2.0.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `positionEncoding: "utf-8"` | `initialize` | Avoids UTF-16 surrogate conversion overhead | Typed `ByteOffset`/`CharOffset`/`Utf16UnitOffset` |
+| `textDocument/diagnostic` | Pull mode | Requests fresh diagnostics on demand | Gated by monotonic `BufferRev` counter |
+| `inlineCompletionProvider` | `LSP 3.18` | Serves ghost-text and AI edit predictions | Wired into `srx-editor` micro-loop |
+| `DAP` `launch` / `attach` / `scopes` | Debug RPC | Drives `lldb-dap`, `codelldb`, `delve`, `debugpy` | Exposed to `srx-agent` via `srx-debug` (`W-08`) |
+| Server lease cap & idle hibernate | Worktree policy | Limits concurrent `rust-analyzer`/`tsserver` RAM | Managed by `ResourceLeaseBroker` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Instant edit-time diagnostics:** `srx-editor` syncs monotonic `BufferRev` versions with `LSP 3.18` servers for borrow, type, and prose (`harper-ls`) checks.
+2. **Parallel worktree throttling:** Across 10 worktrees, `ResourceLeaseBroker` hibernates idle language servers so laptop RAM stays bounded.
+3. **Headless bug verification:** When tests fail, `srx-agent` attaches `DAP` probes (`scopes`, `variables`, breakpoints) inside `srx-sandbox` to test hypotheses.
+4. **Trust-gated server spawn:** Repo configs requesting custom `serverPath` binaries block until user trust approval and sandbox wrapping succeed.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption:** Universal IDE standard across VS Code, Zed, Helix, Neovim, JetBrains (partial/ACP), and Emacs.
@@ -76,6 +106,70 @@ flowchart LR
 * **Asynchronous drift:** Background diagnostics lag rapid keystrokes unless gated by monotonic `BufferRev` / document version checks.
 * **Untrusted build execution:** Proc-macros and debug launches require full `srx-sandbox` confinement.
 * **JSON-RPC framing verbosity:** Fine for external peer boundaries (`stdio`), unsuitable as Sharbh's high-frequency internal daemon-to-UI bus (`srx-proto` uses binary `postcard`).
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Universal `MIT` / `CC-BY-4.0` specs across IDEs; `LSP 3.18` adds `inlineCompletionProvider` and UTF-8 negotiation; `DAP` unifies `lldb-dap`, `delve`, `debugpy`, and `js-debug`. |
+| **Weaknesses** | Heavy per-worktree RAM across parallel agents; legacy UTF-16 offset assumptions cause panics; untrusted servers execute repo build scripts and proc-macros. |
+| **Opportunities** | Sets Sharbh apart from CLI agents like OpenCode `v2.6.4` (no real LSP runtime) by pairing native LSP and headless agent DAP. |
+| **Threats** | Malicious repo configs redirecting `serverPath` to attacker binaries; diagnostic storms lagging keystrokes; JSON-RPC verbosity if misused internally. |
+
+### Strategic Takeaways
+
+* **SO:** Ship first-class `LSP 3.18` and `DAP` (`srx-index`, `srx-debug`, `ADR-0002`, `ADR-0004`, `FF-014`) behind `ResourceLeaseBroker` caps.
+* **WO:** Keep JSON-RPC 2.0 strictly on external `stdio` edges while internal `srx-proto` IPC uses compact binary `postcard`.
+* **ST:** Spawn every repo language server and debug adapter inside `srx-sandbox` and block untrusted `serverPath` overrides.
+* **WT:** Enforce `ByteOffset`, `CharOffset`, and `Utf16UnitOffset` newtypes across `srx-editor` to stop off-by-one panics.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `LSP 3.18` / `DAP` | Alternatives (No-LSP CLI agents, bespoke IDE plugins) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free open specs (`MIT` / `CC-BY-4.0`) | Bespoke plugins cost high upkeep; no-LSP wastes tokens | Zero fee; reuses ecosystem servers |
+| **Idle Footprint** | Heavy if 1 server spawns per worktree | CLI-only tiny RAM, blind edits | Lazy spawn + idle hibernation |
+| **Offline / Air-Gap** | `100%` local `stdio` JSON-RPC 2.0 | Same if servers installed locally | `AirgapLocal` default |
+| **Extensibility** | Covers compilers, `harper-ls`, debuggers | Closed vendor plugin ecosystems | Native `LSP 3.18` + headless `DAP` |
+| **Governance / License** | Open specs (`MIT` / `CC-BY-4.0`) | Per-server licenses vary | `MIT` core + sandboxed servers |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Polyglot Developer** | Keep identical diagnostics across editors | Fragmented plugins and missing CLI LSPs | Low; standard `LSP 3.18` / `DAP` | Native `srx-editor` + `srx-tui` parity |
+| **Autonomous Agent Operator** | Confirm root causes with live runtime state | Blind `grep` edits miss runtime bugs | Low; standard `DAP` JSON-RPC | Headless agent `DAP` probes (`W-08`) |
+| **Laptop Swarm User** | Run 5–10 worktrees without OOM | One `rust-analyzer` per worktree fills RAM | Low via automatic hibernation | `ResourceLeaseBroker` RAM caps |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Repo `.vscode/settings.json` hijacks `serverPath` | Trust gate + allowlisted server resolution | User approves malicious repo |
+| **Tampering** | Server sends invalid edit ranges corrupting UTF-8 | `BufferRev` check + typed offset newtypes | Logic bug in server quick fix |
+| **Repudiation** | Unrecorded agent debug evals mutate target state | Audit `DAP` tool calls in `srx-audit.db` | Interactive user session bypass |
+| **Information Disclosure** | Language server reads env secrets via proc-macro | Strip secrets inside `srx-sandbox` | Repo files readable by compiler |
+| **Denial of Service** | 10 parallel LSPs or diagnostic storms stall host | `ResourceLeaseBroker` + pull diagnostics | Slow first cold index |
+| **Elevation of Privilege** | Malicious proc-macro or debugger binary RCE | Confine server/adapter in `srx-sandbox` | OS sandbox escape zero-day |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Parallel LSPs exhaust laptop RAM** | High | High | Host responsiveness | `ResourceLeaseBroker` ceiling | Hibernate oldest idle worktree server |
+| **UTF-16 vs. UTF-8 range panic** | High | Medium | Corrupted edit apply | Typed offset newtypes + tests | Reject out-of-bounds edit cleanly |
+| **Stale diagnostic overwrites buffer** | Low | High | Wrong inline squiggles | Monotonic `BufferRev` check | Drop stale response; re-pull |
+| **Untrusted repo `serverPath` RCE** | Critical | Low | Host user account | Pre-trust gate + `srx-sandbox` | Refuse launch until approved |
 
 ---
 

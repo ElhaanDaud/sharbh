@@ -51,6 +51,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.10.0` (verified `2026-12-20`, `939` stars):** Advances the `Apache-2.0` `scip-code/scip` repo (moved from `sourcegraph/scip`) under multi-company steering governance.
+* **SEP governance model:** Manages `scip.proto` schema updates through public SCIP Enhancement Proposals backed by Sourcegraph, Meta, and Uber.
+* **LSIF conversion (`scip convert`):** Translates verbose legacy LSIF JSON dumps into compact binary `index.scip` artifacts (`~8x` smaller, `~3x` faster ingestion).
+* **Native Rust emission:** `rust-analyzer scip .` exports typed compiler symbol occurrences directly into canonical `scip.proto` format.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `rust-analyzer scip .` | CLI indexer | Emits `index.scip` from typed HIR analysis | Runs inside `srx-sandbox` under lease caps |
+| `scip convert` | CLI tool | Converts legacy LSIF JSON to binary SCIP | Optional migration helper for old repos |
+| `scip snapshot` | CI harness | Annotates source lines to test indexer accuracy | Optional verification test for indexers |
+| Bounded protobuf decode cap | Reader policy | Rejects oversized `.scip` files before allocation | Enforced inside `srx-index` (`prost`) |
+| Canonical symbol IDs | Schema field | Encodes manager, package, version, descriptor | Key column inside `srx-index.db` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Background symbol indexing:** `srx-index` launches `rust-analyzer scip .` or `scip-typescript` inside `srx-sandbox` with `ResourceLeaseBroker` limits.
+2. **Incremental Merkle ingest:** Only files with changed SHA-256 content hashes re-ingest into `srx-index.db`, skipping unchanged subtrees.
+3. **Hybrid code retrieval:** Cross-file symbol graphs fuse with `tree-sitter` PageRank repo-maps and `FTS5`/`BM25` search inside `srx-agent`.
+4. **Local navigation parity:** Human editors and agents share identical go-to-definition and find-references results with zero SaaS code host.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Payload size vs. LSIF:** Sourcegraph benchmarks report SCIP indexes are **`~8x` smaller** on average than equivalent LSIF JSON graph dumps.
@@ -74,6 +104,70 @@ flowchart LR
 * **Compiler-heavy indexing:** External indexers demand language toolchains installed and sandboxed inside the workspace environment.
 * **No code-body search:** Complements rather than replaces trigram/FTS5/BM25/vector search (`srx-index.db` / `Zoekt`).
 * **External protobuf dependency:** Decode using minimal pure-Rust protobuf parsing (`prost` / manual wire checks) inside `srx-index` to keep dependencies tight.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | `~8x` smaller and `~3x` faster than LSIF; `Apache-2.0` multi-company governance (`v0.10.0`, `939` stars); deterministic cross-repo symbol IDs; compiler-accurate indexers (`rust-analyzer`, `scip-typescript`, `scip-python`, `scip-clang`). |
+| **Weaknesses** | Heavy batch indexing runs full compilers; requires external indexer toolchains; minor-version skew across indexers; complements rather than replaces live `LSP 3.18` or `FTS5`. |
+| **Opportunities** | Gives `srx-index` precise local cross-file references and call-site context without a cloud code host. |
+| **Threats** | Untrusted repo indexers executing `cargo`/`npm`/`tsc` build scripts; oversized `.scip` protobuf DoS; schema drift across indexer releases. |
+
+### Strategic Takeaways
+
+* **SO:** Ingest `index.scip` into `srx-index.db` (`ADR-0002`, `FF-014`) alongside `tree-sitter`, `FTS5`/`BM25`, and Merkle subtree invalidation.
+* **WO:** Keep `tree-sitter` and `FTS5` instant for live editing while compiler SCIP runs lazily in background workers.
+* **ST:** Execute every external indexer (`rust-analyzer`, `tsc`, etc.) strictly inside `srx-sandbox` with CPU/RAM leases.
+* **WT:** Cap protobuf decode sizes in `srx-index` before parsing externally downloaded `.scip` artifacts.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `SCIP` (`scip-code/scip`) | Alternatives (`LSIF` JSON, `tree-sitter` only, Cloud Code Search) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`Apache-2.0`); local compute | Cloud search bills per repo/seat | Zero SaaS fee; local SQLite index |
+| **Idle Footprint** | Static `.scip` on disk (`0 MB` idle) | `LSIF` `~8x` larger disk/parse cost | Compact `srx-index.db` + Merkle cache |
+| **Offline / Air-Gap** | `100%` offline after toolchains install | Cloud hosts require internet | `AirgapLocal` default |
+| **Extensibility** | Multi-language (`rust-analyzer`, TS, Python, C++) | `tree-sitter` syntax-only (no types) | SCIP + `tree-sitter` + `LSP 3.18` |
+| **Governance / License** | `Apache-2.0` (SEP steering committee) | Proprietary cloud indexing | `MIT` core + `prost` wire reader |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Monorepo Developer** | Jump to exact typed references offline | `grep` and syntax-only scans return false hits | Low; standard `index.scip` artifact | Local `srx-index.db` symbol graph |
+| **Agent Context Engineer** | Supply precise call-site context cheaply | Blind greps waste tokens and miss callers | Low; canonical deterministic symbol IDs | Fused SCIP + PageRank slices |
+| **CI Platform Owner** | Replace bloated `LSIF` pipelines | `LSIF` JSON balloons storage and ingest time | Low via `scip convert` | `~8x` smaller, `~3x` faster ingest |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged `.scip` artifact lists false definitions | Content-hash provenance in `srx-index.db` | Untrusted CI artifact import |
+| **Tampering** | Crafted protobuf breaks symbol graph state | Bounded `prost` decode + schema validation | Logic bug in malformed ID parser |
+| **Repudiation** | Unrecorded external indexer version skew | Store indexer version/digest with index | Stale cached `.scip` after upgrade |
+| **Information Disclosure** | Indexer reads secrets while running build scripts | Run inside `srx-sandbox` with stripped env | Project files readable inside sandbox |
+| **Denial of Service** | Massive `.scip` bomb or compiler runaway | Decode byte cap + `ResourceLeaseBroker` | Heavy CPU during first batch index |
+| **Elevation of Privilege** | Malicious repo `build.rs`/`tsc` during indexing | Full OS sandbox confinement (`srx-sandbox`) | Kernel exploit if sandbox bypassed |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Missing language indexer binary** | Low | High | One language's precision | `srx doctor` probe | Fall back to `tree-sitter` + `FTS5` |
+| **Schema skew across indexer versions** | Medium | Medium | Partial symbol ingest | Version check on `scip.proto` header | Skip unsupported fields; warn user |
+| **Oversized `.scip` exhausts RAM** | High | Low | `srx-index` worker | Hard decode byte ceiling | Reject artifact; re-index locally |
+| **Slow CI indexer stalls startup** | Medium | Medium | Background refresh | Async worker timeout | Serve cached Merkle index immediately |
 
 ---
 

@@ -64,6 +64,36 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`vid-0060-start` (verified `2026-12-19`, `975` stars):** Sustains active `MIT OR Apache-2.0` Rust development covering `11+` native and OpenAI-compatible provider families.
+* **Static-dispatch `Adapter` layer:** Uses `genai::adapter::Adapter` and `AdapterDispatcher` to translate `ChatRequest` payloads into native vendor schemas.
+* **Dynamic resolver hooks:** Separates `AuthResolver` (runtime key lookup) and `ServiceTargetResolver` (endpoint/model overrides) from client construction.
+* **Unified SSE streaming:** Normalizes multi-turn messages, tool calls, thought signatures, and deltas into `ChatStream` / `StreamChunk` iterators.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `ClientBuilder` / `ClientConfig` | Rust API | Configures `reqwest` pooling and resolver hooks | Wrapped once inside `srx-llm` |
+| `AuthResolver` | Hook | Intercepts API-key lookup per request | Bound to host egress proxy tokens |
+| `ServiceTargetResolver` | Hook | Overrides endpoint URL, auth, and model | Routes local `Ollama`/`llama-server` calls |
+| Provider env vars (`OPENAI_API_KEY`, etc.) | Environment | Fallback key lookup when resolver absent | Blocked in sandboxed `srx-agent` workers |
+| `reqwest` TLS feature (`rustls`) | Cargo build | Selects TLS library for outbound HTTP | CI `cargo tree` forbids `openssl-sys` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Single-backend selection:** Sharbh benchmarks `genai` against `opencode-ai` (`packages/ai-rs`) and `oi-kit` before pinning one `LlmTransport` inside `srx-llm`.
+2. **Local target routing:** `ServiceTargetResolver` points local requests to loopback `Ollama`, `llama-server`, or `OMLX` without mutating global env vars.
+3. **Proxy-injected auth:** `AuthResolver` keeps raw API keys out of worker processes, passing requests through Sharbh's credential-injecting egress proxy.
+4. **Unified stream consumption:** `srx-agent` consumes normalized `StreamChunk` deltas and records sanitized `AdeSpanEvent` spans.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Holds `975` GitHub stars with active commits pushed `2026-12-19`.
@@ -82,6 +112,70 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Clean `MIT OR Apache-2.0` Rust crate (`975` stars); `11+` native/compatible providers; static-dispatch `Adapter` design; pluggable `AuthResolver` and `ServiceTargetResolver`; zero forced agent loop. |
+| **Weaknesses** | Trails vendor launches on niche features (prompt-cache breakpoints, Bedrock event streams, Realtime WS); lacks built-in egress proxy, redaction, cassette replay, or `models.dev` catalog. |
+| **Opportunities** | Candidate lightweight `LlmTransport` inside `srx-llm` that replaces `async-openai` for OpenAI-compatible local servers. |
+| **Threats** | Duplicate HTTP stacks if paired with `opencode-ai` or `oi-kit`; transitive `openssl-sys` creep via `reqwest` defaults; unpinned vendor schema changes. |
+
+### Strategic Takeaways
+
+* **SO:** Wrap `genai` behind `LlmTransport` (`ADR-0002`) so callers stay independent of vendor SDK structs and errors.
+* **WO:** Pair with pinned `models.dev` snapshots for context limits, pricing tables, and capability flags.
+* **ST:** Force `rustls` via CI `cargo tree` checks and route every call through Sharbh's host credential-injecting egress proxy.
+* **WT:** Select exactly one `LlmTransport` crate via ADR shootout instead of shipping overlapping LLM HTTP SDKs.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `genai` (`jeremychone/rust-genai`) | Alternatives (`opencode-ai`, `oi-kit`, `async-openai`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | Free OSS (`MIT OR Apache-2.0`) | Free OSS; multiple SDKs raise upkeep cost | One lean `LlmTransport` crate |
+| **Idle Footprint** | Minimal HTTP library (`0 MB` in `srxd`) | `opencode-ai` covers more providers (`38–42`) | Confined inside `srx-llm` worker |
+| **Offline / Air-Gap** | Routes cleanly to loopback local servers | Same for OpenAI-compatible clients | `AirgapLocal` zero-egress default |
+| **Extensibility** | `11+` providers + `AuthResolver`/`ServiceTargetResolver` | `async-openai` OpenAI-only | Single trait with cassette replay |
+| **Governance / License** | `MIT OR Apache-2.0` | Permissive OSS mix | `MIT` core + `rustls` only |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **LLM Runtime Engineer** | Call cloud and local APIs through one crate | Vendor SDKs force different request types | Low behind `LlmTransport` trait | `AdapterDispatcher` + local loopback |
+| **Security Architect** | Keep API keys out of agent worker processes | Env-var key reads expose secrets to prompts | Low via `AuthResolver` hook | Host egress proxy injection |
+| **Platform Maintainer** | Avoid duplicate TLS and HTTP stacks | Multiple LLM SDKs bloat `Cargo.lock` | Low after ADR single-stack choice | One pinned crate + `rustls` gate |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Attack Vector | Existing Control | Residual Risk |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Redirected base URL sends keys to rogue server | Strict `ServiceTargetResolver` + trust gate | Compromised user config file |
+| **Tampering** | Modified HTTP response injects fake tool calls | `rustls` TLS + `serde` + `AgentPolicyGate` | Malicious upstream API reply |
+| **Repudiation** | Unlogged provider call hides token spend | Emit `AdeSpanEvent` + 5 SQLite cost breakers | External direct HTTP bypass |
+| **Information Disclosure** | Raw API keys leaked to worker env or logs | `AuthResolver` + egress proxy + redaction | Provider logs prompt server-side |
+| **Denial of Service** | Slow SSE stream or hang exhausts worker pool | Request timeouts + bounded stream buffers | Upstream provider rate-limit storm |
+| **Elevation of Privilege** | Transitive `openssl-sys` or unsafe FFI enters | CI `cargo tree` `rustls`-only + `#![deny(unsafe_code)]` | Unchecked upstream crate update |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Vendor schema breaks SSE parser** | Medium | Medium | One provider stream | Cassette replay test suite | Fall back to alternate provider or patch |
+| **Missing vendor-specific feature** | Low | High | Cache/Bedrock/WS lane | Feature matrix audit | Select richer ADR backend if required |
+| **Transitive `openssl-sys` pulled in** | Medium | Low | Cross-compile / TLS policy | CI `cargo tree` check | Disable default features; pin `rustls` |
+| **Env-var key read inside sandbox** | High | Low | Secret exposure risk | Sandbox strips API key env | Inject auth solely in egress proxy |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -91,7 +185,7 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Candidate `Foundation` inside `srx-llm` only:** Wrapped strictly behind Sharbh's `LlmTransport` trait so `srxd`, `srx-agent`, and `srx-ui` never depend on `genai` types directly.
+* **Candidate `Foundation` inside `srx-llm` only (`ADR-0002`):** Wrapped strictly behind Sharbh's `LlmTransport` trait so `srxd`, `srx-agent`, and `srx-ui` never depend on `genai` types directly.
 * **ADR-gated single stack:** Benchmarked against `opencode-ai` (`packages/ai-rs`) and Goose's `oi-kit` on provider count, `rustls`-only hygiene, SSE/Bedrock/WS support, `#![deny(unsafe_code)]`, and cassette replay coverage.
 * **Layered Sharbh security:** All outbound traffic transits Sharbh's host credential-injecting egress proxy with `Airgap-Local` enforcement and sanitized `AdeSpanEvent` telemetry.
 
