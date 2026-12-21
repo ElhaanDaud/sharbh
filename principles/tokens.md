@@ -37,7 +37,7 @@ Minimize net tokens per *verified completed task*, never single-turn prompt leng
 | `srx-llm` `sticky-cache` and `Retry-After` tests | Live | `crates/srx-llm/` unit tests (`FF-031`) |
 | `srx-index` FTS5, hybrid RRF, and LSP LRU pool | Live | `crates/srx-index/tests/index.rs` and `K-INV-15` wall (`ci.yml`) |
 | `CAS` byte-exact span `proptest` (`read_cas_span`) | Live | `crates/srx-index/tests/cas.rs` (`CasSpanStore`, `V-AGT-02`) |
-| `ADEMark` hello-tax and net-token benchmark | Planned (`v0.1.0` `0F`) | Out-of-process `ADEMark` CI harness |
+| `V-AGT-01` hello-tax (`<1,000` tokens) and `ADEMark` `Bucket D` gate | Live | `cargo xtask bench hooks`, `srx-agent prompt-budget --json`, `crates/srx-verify/tests/bench.rs`, and `.github/workflows/ci.yml` |
 
 ## 4. Refused Anti-Patterns
 
