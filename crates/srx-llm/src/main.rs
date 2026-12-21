@@ -8,10 +8,9 @@ use srx_llm::{
     GrammarConstraint, HyperLocalClient, LlmRequest, LlmTransport, LocalEndpointProbe,
     ModelCatalog, ModelIntent, StaticModelCatalog,
 };
-use srx_proto::{
-    ContentDigest, EgressTier, IdempotencyKey, LlmEngineMode, LlmStatusResponse, SessionId,
-    StandardProfile,
-};
+use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, LlmStatusResponse, SessionId};
+#[cfg(unix)]
+use srx_proto::{LlmEngineMode, StandardProfile};
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -63,6 +62,7 @@ fn parse_egress(raw: &str) -> Option<EgressTier> {
     }
 }
 
+#[cfg(unix)]
 fn parse_engine_mode(raw: &str) -> Option<LlmEngineMode> {
     match raw.to_ascii_lowercase().as_str() {
         "interop" => Some(LlmEngineMode::Interop),
@@ -71,6 +71,7 @@ fn parse_engine_mode(raw: &str) -> Option<LlmEngineMode> {
     }
 }
 
+#[cfg(unix)]
 fn parse_standard_profile(raw: &str) -> Option<StandardProfile> {
     match raw.to_ascii_lowercase().as_str() {
         "local-only" | "local_only" => Some(StandardProfile::LocalOnly),
@@ -96,6 +97,7 @@ fn parse_flag_val<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>,
     Ok(None)
 }
 
+#[cfg(unix)]
 fn default_worker_sock() -> PathBuf {
     let state_dir = if let Some(xdg) = env::var_os("XDG_STATE_HOME").filter(|v| !v.is_empty()) {
         PathBuf::from(xdg).join("srx/daemon")
