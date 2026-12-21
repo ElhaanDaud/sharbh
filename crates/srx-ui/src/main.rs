@@ -30,7 +30,7 @@ fn run() -> Result<(), String> {
     let mut state_dir: Option<PathBuf> = None;
     let mut kiosk_tv = false;
     let mut frames: u64 = 1000;
-    let mut theme_id = ThemeId::Dark;
+    let mut theme_id = ThemeId::SharbhDark;
     let mut ui_state_path: Option<PathBuf> = None;
     let mut srxcap_dir: Option<PathBuf> = None;
 

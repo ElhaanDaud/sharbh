@@ -196,7 +196,7 @@ mod unix_desktop_tests {
         let mut shell = DesktopShell::new(
             Box::new(HeadlessDesktopBackend::default()),
             false,
-            ThemeId::Dark,
+            ThemeId::SharbhDark,
         );
         shell.attach_daemon(dir.clone());
 
@@ -239,7 +239,7 @@ mod unix_desktop_tests {
         let mut kiosk = DesktopShell::new(
             Box::new(HeadlessDesktopBackend::default()),
             true,
-            ThemeId::Oled,
+            ThemeId::ShunyaDark,
         );
         kiosk.attach_daemon(dir.clone());
         assert!(

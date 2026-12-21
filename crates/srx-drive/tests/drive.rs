@@ -4,7 +4,7 @@ use srx_drive::{
 };
 #[cfg(unix)]
 use srx_drive::{DriveUdsClient, DriveUdsServer};
-use srx_icons::theme::{THEMES, ThemeId};
+use srx_icons::theme::{THEME_COUNT, ThemeId, spec_for};
 use srx_ui::{DesktopShell, HeadlessDesktopBackend};
 
 #[test]
@@ -66,7 +66,7 @@ fn ver_surf_26_and_66_morph_stability_and_seven_theme_swatches() {
     let mut shell = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     let morph = runner
         .run_morph_stability(&mut shell, 50)
@@ -78,12 +78,12 @@ fn ver_surf_26_and_66_morph_stability_and_seven_theme_swatches() {
     let swatches = runner
         .run_swatch_audit()
         .unwrap_or_else(|e| panic!("swatches: {e}"));
-    assert_eq!(swatches.theme_count, 7);
-    assert_eq!(swatches.distinct_sheets, 7);
+    assert_eq!(swatches.theme_count, THEME_COUNT);
+    assert_eq!(swatches.distinct_sheets, THEME_COUNT);
 
     // Identical swatch sheets diff at 0%; dark vs light differs clearly.
-    let dark = render_swatch_sheet(THEMES[ALL_THEME_IDS[0].index()][0]);
-    let light = render_swatch_sheet(THEMES[ALL_THEME_IDS[1].index()][0]);
+    let dark = render_swatch_sheet(spec_for(ALL_THEME_IDS[0], false));
+    let light = render_swatch_sheet(spec_for(ALL_THEME_IDS[1], false));
     let same = diff_images(&dark, &dark, PixelDiffConfig::default())
         .unwrap_or_else(|e| panic!("same diff: {e}"));
     assert!(same.passed);
@@ -154,10 +154,10 @@ fn drive_hardening_decode_caps_socket_validation_mode_bits_and_truncated_pixels(
     let mut shell = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     assert!(runner.run_morph_stability(&mut shell, 0).is_err());
-    assert!(runner.run_bench(0, ThemeId::Dark).is_err());
+    assert!(runner.run_bench(0, ThemeId::SharbhDark).is_err());
 
     // Truncated matching RGBA buffers rejected.
     let trunc = RgbaImage {
@@ -230,7 +230,7 @@ fn inv_gui_10_live_uds_server_roundtrip_and_mode_enforcement() {
             let mut shell = DesktopShell::new(
                 Box::new(HeadlessDesktopBackend::default()),
                 false,
-                ThemeId::Dark,
+                ThemeId::SharbhDark,
             );
             let op1 = server.serve_one(&mut shell);
             let op2 = server.serve_one(&mut shell);

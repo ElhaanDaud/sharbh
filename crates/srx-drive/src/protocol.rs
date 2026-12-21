@@ -4,7 +4,7 @@ use crate::pixeldiff::{
     ALL_THEME_IDS, PixelDiffConfig, RgbaImage, diff_images, render_swatch_sheet,
 };
 use serde::{Deserialize, Serialize};
-use srx_icons::theme::{THEMES, ThemeId};
+use srx_icons::theme::{ThemeId, spec_for};
 use srx_kit::{SurfaceError, WorkspaceMode};
 use srx_ui::{DesktopShell, HeadlessDesktopBackend};
 use std::time::Instant;
@@ -260,7 +260,7 @@ impl DriveRunner {
         let mut sheets = Vec::with_capacity(ALL_THEME_IDS.len());
         let mut slugs = Vec::with_capacity(ALL_THEME_IDS.len());
         for theme_id in ALL_THEME_IDS {
-            let spec = THEMES[theme_id.index()][0];
+            let spec = spec_for(theme_id, false);
             sheets.push(render_swatch_sheet(spec));
             slugs.push(theme_id.slug());
         }
@@ -485,7 +485,7 @@ mod uds {
                     }
                 }
                 DriveOpcode::Benchmark => {
-                    let report = runner.run_bench(10, ThemeId::Dark)?;
+                    let report = runner.run_bench(10, ThemeId::SharbhDark)?;
                     let info = format!("{}:{}", report.frames, report.elapsed_ms);
                     DriveResponse {
                         opcode: opcode.as_u16(),

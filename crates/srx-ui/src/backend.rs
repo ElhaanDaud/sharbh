@@ -238,24 +238,25 @@ impl SurfaceBackend for HeadlessDesktopBackend {
             0
         };
 
+        let chrome = theme.chrome();
         for y in 0..self.height {
             for x in 0..self.width {
                 let color = if y < header_end {
-                    theme.chrome.bg_recessed
+                    chrome.bg_recessed
                 } else if y >= footer_start {
                     if x < self.width / 3 {
-                        theme.chrome.status_pass
+                        chrome.status_pass
                     } else if x < (self.width * 2) / 3 {
-                        theme.chrome.accent_primary
+                        chrome.accent_primary
                     } else {
-                        theme.chrome.fg_primary
+                        chrome.fg_primary
                     }
                 } else if x < rail_end {
-                    theme.chrome.bg_elevated
+                    chrome.bg_elevated
                 } else if x == pulse_x && y == header_end + 1 {
-                    theme.chrome.focus_ring
+                    chrome.focus_ring
                 } else {
-                    theme.chrome.bg_canvas
+                    chrome.bg_canvas
                 };
                 let idx = ((y as usize) * (self.width as usize) + (x as usize)) * 4;
                 pixels[idx] = color.r;

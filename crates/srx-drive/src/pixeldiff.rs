@@ -1,19 +1,11 @@
 //! Deterministic RGBA8 pixel diffing and 7-theme swatch sheets (`VER-SURF-66`).
 
 use crate::protocol::DriveError;
-use srx_icons::theme::{ThemeId, ThemeSpec};
+use srx_icons::theme::{THEME_COUNT, ThemeId, ThemeSpec};
 use srx_ui::RgbaFrame;
 
-/// All 7 curated Sharbh polarity themes audited by `srx-drive` (`VER-SURF-66`).
-pub const ALL_THEME_IDS: [ThemeId; 7] = [
-    ThemeId::Dark,
-    ThemeId::Light,
-    ThemeId::HcDark,
-    ThemeId::HcLight,
-    ThemeId::Parchment,
-    ThemeId::Twilight,
-    ThemeId::Oled,
-];
+/// All 22 curated Sharbh Trinity schema v2 themes audited by `srx-drive` (`VER-SURF-66`).
+pub const ALL_THEME_IDS: [ThemeId; THEME_COUNT] = ThemeId::ALL;
 
 /// Width in pixels of each swatch column inside a rendered theme sheet.
 pub const SWATCH_CELL_WIDTH: u32 = 16;
@@ -131,14 +123,15 @@ pub fn diff_images(
 
 /// Renders a deterministic 7-band RGBA8 swatch sheet for one [`ThemeSpec`].
 pub fn render_swatch_sheet(spec: &ThemeSpec) -> RgbaImage {
+    let chrome = spec.chrome();
     let swatches = [
-        spec.chrome.bg_canvas,
-        spec.chrome.bg_recessed,
-        spec.chrome.bg_elevated,
-        spec.chrome.accent_primary,
-        spec.chrome.status_pass,
-        spec.chrome.status_warn,
-        spec.chrome.status_fail,
+        chrome.bg_canvas,
+        chrome.bg_recessed,
+        chrome.bg_elevated,
+        chrome.accent_primary,
+        chrome.status_pass,
+        chrome.status_warn,
+        chrome.status_fail,
     ];
     let width = (swatches.len() as u32) * SWATCH_CELL_WIDTH;
     let height = SWATCH_SHEET_HEIGHT;

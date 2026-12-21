@@ -7,7 +7,7 @@ use crate::daemon::{
 use crate::state::{SrxCapWriteReport, flush_srxcap_to_dir};
 use srx_editor::KeymapMode;
 use srx_icons::DefaultIconRegistry;
-use srx_icons::theme::{THEMES, ThemeId, ThemeSpec};
+use srx_icons::theme::{ThemeFamily, ThemeId, ThemeResolver, ThemeSpec, spec_for};
 use srx_kit::{
     AdaptiveFramePacer, DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController,
     HeadlessDiffReview, IntentEffect, KeybindingResolver, LayoutTree, MAX_SRXCAP_DIR_BYTES,
@@ -369,10 +369,19 @@ impl DesktopShell {
         self.cvd_safe = cvd_safe;
     }
 
+    /// Switches the active theme family while preserving dark or light polarity.
+    pub fn switch_theme_family(&mut self, family: ThemeFamily) -> ThemeId {
+        self.theme_id = if self.theme_id.is_dark() {
+            family.dark_theme()
+        } else {
+            family.light_theme()
+        };
+        self.theme_id
+    }
+
     /// Returns the active compiled theme specification from `srx-icons`.
     pub fn active_theme(&self) -> &'static ThemeSpec {
-        let cvd_idx = usize::from(self.cvd_safe);
-        THEMES[self.theme_id.index()][cvd_idx]
+        spec_for(self.theme_id, self.cvd_safe)
     }
 
     /// Returns the active WebView count (always `0` in `v0.1.0`).
@@ -407,16 +416,7 @@ impl DesktopShell {
     }
 }
 
-/// Parses a theme slug (`dark`, `light`, `hc-dark`, `hc-light`, `parchment`, `twilight`, `oled`).
+/// Parses any canonical 22-theme slug, bare family slug, or legacy alias.
 pub fn parse_theme_slug(slug: &str) -> Option<ThemeId> {
-    match slug {
-        "dark" => Some(ThemeId::Dark),
-        "light" => Some(ThemeId::Light),
-        "hc-dark" => Some(ThemeId::HcDark),
-        "hc-light" => Some(ThemeId::HcLight),
-        "parchment" => Some(ThemeId::Parchment),
-        "twilight" => Some(ThemeId::Twilight),
-        "oled" => Some(ThemeId::Oled),
-        _ => None,
-    }
+    ThemeResolver::parse_slug(slug).0
 }

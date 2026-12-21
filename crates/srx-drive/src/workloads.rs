@@ -108,7 +108,7 @@ impl DriveRunner {
         let mut shell = DesktopShell::new(
             Box::new(HeadlessDesktopBackend::default()),
             false,
-            ThemeId::Dark,
+            ThemeId::SharbhDark,
         );
         let _first = shell.render_frame(0)?;
         let cold_first_frame_us = elapsed_us_u64(cold_start);
@@ -133,7 +133,7 @@ impl DriveRunner {
         let mut shell = DesktopShell::new(
             Box::new(HeadlessDesktopBackend::default()),
             false,
-            ThemeId::Dark,
+            ThemeId::SharbhDark,
         );
         let budget = RenderBudget::default();
         let editor = PaneId(1);
@@ -182,7 +182,7 @@ impl DriveRunner {
         let mut shell = DesktopShell::new(
             Box::new(HeadlessDesktopBackend::default()),
             false,
-            ThemeId::Dark,
+            ThemeId::SharbhDark,
         );
         let diff_files = 50usize;
         for idx in 0..diff_files {
@@ -304,7 +304,7 @@ impl DriveRunner {
         let mut shell = DesktopShell::new(
             Box::new(HeadlessDesktopBackend::default()),
             false,
-            ThemeId::Dark,
+            ThemeId::SharbhDark,
         );
         let before = RgbaImage::from_frame(shell.render_frame(0)?);
         let morph_cycles = 50usize;
@@ -406,7 +406,7 @@ impl DriveRunner {
         let mut shell = DesktopShell::new(
             Box::new(HeadlessDesktopBackend::default()),
             true,
-            ThemeId::Oled,
+            ThemeId::ShunyaDark,
         );
         let dpad_single_scc = shell.tv_grid.verify_dpad_reachability();
         let kiosk_mutating_denied =

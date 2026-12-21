@@ -1,5 +1,5 @@
 use srx_editor::KeymapMode;
-use srx_icons::theme::ThemeId;
+use srx_icons::theme::{ThemeFamily, ThemeId};
 use srx_kit::{
     DiffScopeMode, DpadDir, IntentEffect, MAX_UI_STATE_BYTES, McpAppCapability, McpAppManifest,
     McpAppUri, OverlayKind, PacingTier, SurfaceError, TuiFallbackNode, UiIntent, UiStateStore,
@@ -39,7 +39,7 @@ fn ver_surf_26_28_29_31_32_shell_morph_idle_breaker_mcp_and_restart() {
     let mut shell = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     assert_eq!(shell.webview_count(), 0);
     assert_eq!(shell.tick_hz(false), 0);
@@ -228,7 +228,7 @@ fn ver_surf_37_41_58_59_62_security_guards_preview_and_report() {
     let desktop = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     let mut draft = ReportDraft {
         schema_version: ProtoVersion::CURRENT,
@@ -249,7 +249,7 @@ fn ver_surf_37_41_58_59_62_security_guards_preview_and_report() {
     let kiosk = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         true,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     assert_eq!(
         kiosk.prepare_report_draft(&mut draft, "/Users/dev/repo", "/Users/dev"),
@@ -376,7 +376,7 @@ fn ui_hardening_ssrf_osc8_drop_png_pdf_shm_and_report_bounds() {
             GpuBackend::VulkanLavapipe,
         )),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     assert!(big_shell.render_frame(0).is_err());
 
@@ -409,7 +409,7 @@ fn ui_hardening_ssrf_osc8_drop_png_pdf_shm_and_report_bounds() {
     let desktop = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     let mut draft = ReportDraft {
         schema_version: ProtoVersion::CURRENT,
@@ -449,7 +449,7 @@ fn desktop_shell_dispatch_intent_and_tv_kiosk_denial() {
     let mut desktop = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
 
     assert_eq!(
@@ -518,7 +518,7 @@ fn desktop_shell_dispatch_intent_and_tv_kiosk_denial() {
     let mut tv = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         true,
-        ThemeId::Oled,
+        ThemeId::ShunyaDark,
     );
     for mutating in [
         UiIntent::MorphWorkspace,
@@ -647,7 +647,7 @@ fn ui_daemon_bridge_offline_returns_disconnected_snapshot() {
     let mut shell = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     assert!(!bridge.sync_into(&mut shell));
     assert!(!shell.daemon_snapshot.connected);
@@ -668,7 +668,7 @@ fn inv_gui_11_srxcap_disk_flush_mode_0600_and_dir_cap_pruning() {
     let mut shell = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     shell.telemetry.record(UiTelemetryEvent {
         timestamp_sec: 1,
@@ -729,7 +729,7 @@ fn desktop_shell_pacer_and_auto_telemetry_flush() {
     let mut desktop = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         false,
-        ThemeId::Dark,
+        ThemeId::SharbhDark,
     );
     assert_eq!(
         desktop.pacing_tier(true, true, true),
@@ -751,7 +751,7 @@ fn desktop_shell_pacer_and_auto_telemetry_flush() {
     let tv = DesktopShell::new(
         Box::new(HeadlessDesktopBackend::default()),
         true,
-        ThemeId::Oled,
+        ThemeId::ShunyaDark,
     );
     assert_eq!(
         tv.pacing_tier(false, true, true),
@@ -772,4 +772,38 @@ fn desktop_shell_pacer_and_auto_telemetry_flush() {
     assert!(text.contains("[startup] boot"));
     assert!(text.contains("gpu_breaker fallback="));
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn trinity_v2_theme_slugs_and_family_switching() {
+    use srx_ui::parse_theme_slug;
+
+    for id in ThemeId::ALL {
+        assert_eq!(parse_theme_slug(id.slug()), Some(id));
+    }
+    for family in ThemeFamily::ALL {
+        assert_eq!(parse_theme_slug(family.slug()), Some(family.dark_theme()));
+    }
+    assert_eq!(parse_theme_slug("dark"), Some(ThemeId::SharbhDark));
+    assert_eq!(parse_theme_slug("light"), Some(ThemeId::SharbhLight));
+    assert_eq!(parse_theme_slug("oled"), Some(ThemeId::ShunyaDark));
+    assert_eq!(parse_theme_slug("parchment"), Some(ThemeId::PatraLight));
+    assert_eq!(parse_theme_slug("twilight"), Some(ThemeId::SandhyaDark));
+    assert_eq!(parse_theme_slug("hc-dark"), Some(ThemeId::HcDark));
+    assert_eq!(parse_theme_slug("hc-light"), Some(ThemeId::HcLight));
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    assert_eq!(
+        shell.switch_theme_family(ThemeFamily::Patra),
+        ThemeId::PatraDark
+    );
+    shell.set_theme(ThemeId::SharbhLight, false);
+    assert_eq!(
+        shell.switch_theme_family(ThemeFamily::Patra),
+        ThemeId::PatraLight
+    );
 }

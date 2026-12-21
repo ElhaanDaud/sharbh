@@ -39,7 +39,7 @@ fn run() -> Result<(), String> {
             let mut shell = DesktopShell::new(
                 Box::new(HeadlessDesktopBackend::default()),
                 false,
-                ThemeId::Dark,
+                ThemeId::SharbhDark,
             );
             let report = runner
                 .run_morph_stability(&mut shell, 50)
@@ -69,7 +69,7 @@ fn run() -> Result<(), String> {
                 _ => return Err("usage: srx-drive bench [--frames <N>]".to_owned()),
             };
             let report = runner
-                .run_bench(frames, ThemeId::Dark)
+                .run_bench(frames, ThemeId::SharbhDark)
                 .map_err(|e| e.to_string())?;
             println!(
                 "srx-drive bench: frames={} theme={} elapsed_ms={}",
@@ -326,7 +326,7 @@ fn run_serve(args: &[String]) -> Result<(), String> {
     let mut sock: Option<&str> = None;
     let mut requests: u64 = 1;
     let mut kiosk_tv = false;
-    let mut theme_id = ThemeId::Dark;
+    let mut theme_id = ThemeId::SharbhDark;
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
