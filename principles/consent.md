@@ -22,7 +22,7 @@ Humans retain final authority over irreversible, privileged, and egress-expandin
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-proto`, `srx-policy`, `srxd`, `srx-relay`, `srx-mobile`, and `srx-voice`.
+* **Owned crates (`>= 2`):** `srx-proto`, `srx-policy`, `srxd`, `srx-relay`, `srx-mobile`, `srx-voice`, and `srx-computer`.
 * **Kernel storage:** Track `paired_devices`, `pairing_nonces`, `approval_nonces`, and `decision_gates` inside `srx-kernel.db`.
 * **Current bindings:** `Cedar` invariants 1, 2, 3, 4, and 5 enforce human-only gates and `@advice("require_approval")` dominance via `diagnostics.reason()` ([specs/sandbox.md](../specs/sandbox.md)).
 * **Normative anchors:** `U-08` and `U-11` in [design/architecture.md](../design/architecture.md), `INV-SURF-07` through `INV-SURF-10` in [specs/surfaces.md](../specs/surfaces.md), `FF-090`/`FF-091` in [features/freeze.md](../features/freeze.md), and [ADR-0010](../adr/0010-pqc.md) (preserving `2,600 B` push box, QR v40 `SHA-384`/`BLAKE3` commitment, and frozen `SRX_MOBILE_ABI_VERSION = 1` under hybrid PQC).
@@ -36,6 +36,7 @@ Humans retain final authority over irreversible, privileged, and egress-expandin
 | Mobile QR step-up, cryptographic biometric receipts, and replay caps | Live | `crates/srx-mobile/tests/mobile.rs` and `c_abi_harness.c` (`INV-SURF-07`, `INV-SURF-09`; `ci.yml`) |
 | `ApprovalReceipt`-gated forge/tracker mutations, stack merges, and CLI updates (`FF-037`, `FF-081`, `FF-087`) | Live | `crates/srx-agent/tests/forges_trackers.rs` |
 | Voice safety gate (`ActionRisk` barrier) | Live | `crates/srx-voice/tests/voice.rs` and `srx-voice --self-test` in `.github/workflows/ci.yml` ([features/voice.md](../features/voice.md)) |
+| `Cedar` approval modal auto-pause and `INV-GUI-10` self-click defense | Live | `crates/srx-computer/tests/computer.rs` and `srx-computer --self-test` in `.github/workflows/ci.yml` ([specs/surfaces.md](../specs/surfaces.md)) |
 
 ## 4. Refused Anti-Patterns
 

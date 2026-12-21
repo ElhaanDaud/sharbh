@@ -24,7 +24,7 @@ Every untrusted program, tool call, or agent action starts with zero ambient aut
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-policy`, `srx-kernel`, `srx-sandbox`, `srx-sandbox-sys`, `srxd`, `srx-mcp`, and `srx-proto`.
+* **Owned crates (`>= 2`):** `srx-policy`, `srx-kernel`, `srx-sandbox`, `srx-sandbox-sys`, `srxd`, `srx-mcp`, `srx-computer`, and `srx-proto`.
 * **IPC and peer creds:** Separate `client` and `admin` sockets from anonymous `socketpair` worker planes. Deliver capability tokens via inherited FDs only. Combine OS peer credentials with ephemeral tokens and daemon-to-shim `HMAC-SHA256` reconnect secrets.
 * **Current bindings:** `Cedar` (`cedar-policy`) in `srx-policy` with zero `OPA` or in-process `Z3` ([ADR-0007](../adr/0007-sandbox.md)); optional Windows WHP and Linux KVM `Tier1MicroVm` via out-of-process `microsoft/nvx` `Interop` ([ADR-0008](../adr/0008-microvm.md)); custom `rustls::crypto::CryptoProvider` (`ring` + `libcrux-ml-kem` `X25519MLKEM768`, `tls12` disabled on PQC-enforcing `srx-proxy`, `V1 -> V2` `TOFU` anti-downgrade, `PqcKem`/`PqcSign`/`Entropy` `Cedar` actions, and `SN-INV-01` typed-secret opacity per [ADR-0010](../adr/0010-pqc.md)).
 * **Normative anchors:** [specs/sandbox.md](../specs/sandbox.md), [specs/proto.md](../specs/proto.md), `K-INV-12` shared `SecretMatcher`, and `features/security.md`.
@@ -42,6 +42,7 @@ Every untrusted program, tool call, or agent action starts with zero ambient aut
 | `aws://`, `op://`, and `keychain://` broker refs, origin-pinned forges, and airgap updater block (`FF-012`, `FF-037`, `FF-083`–`086`) | Live | `crates/srx-sandbox/tests/sandbox.rs`, `crates/srx-agent/tests/forges_trackers.rs` |
 | Hybrid PQC C-ABI, `X25519MLKEM768` TLS, `G17.1` KAT, `G17.3` non-LTO disassembly, `G17.5` `TOFU`, and `G17.7` scrubber | Live | `crates/srx-pqc-sys/tests/{pqc_abi,pqc_tls}.rs`, `cargo xtask pqc kat` / `verify-archive`, `crates/srx-proto/tests/proto.rs`, `crates/srx-relay/tests/relay.rs`, `crates/srx-sandbox/tests/sandbox.rs` |
 | Hybrid PQC release manifest (`id-MLDSA65-Ed25519-SHA512`/`SLH-DSA`), `G17.2`/`G17.4` evaluators, and `G17.6` `SN-INV-01` negative compile tests | Live | `crates/srx-verify/tests/pqc.rs`, `srx-verify --self-test`, and `shulni/crates/srx-sn/tests/conformance.rs` ([adr/0010-pqc.md](../adr/0010-pqc.md)) |
+| Default-off computer control, destructive-chord guard, and signed emulator manifests (`FF-108`, `FF-109`, `VER-SURF-54`) | Live | `crates/srx-computer/tests/computer.rs` and `srx-computer --self-test` in `.github/workflows/ci.yml` |
 | Hardware `dudect`/`ctgrind` traces and `RP2350` silicon `1 h` soak (`G17.2`, `G17.4`) | Planned (`v0.2.0+`) | `srx-pqc-sys` and hardware runner ([adr/0010-pqc.md](../adr/0010-pqc.md)) |
 
 ## 4. Refused Anti-Patterns

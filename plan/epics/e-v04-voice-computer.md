@@ -5,7 +5,7 @@ id = "01a299a0-0003-7000-8000-000000000402"
 key = "e-v04-voice-computer"
 kind = "epic"
 title = "Local Voice Dictation and Three-OS Computer Use (srx-voice, srx-computer)"
-status = "todo"
+status = "done"
 priority = "p2"
 
 [ext]
