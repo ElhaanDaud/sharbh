@@ -35,24 +35,51 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.sharbh.app.net.GateRecord
 import dev.sharbh.app.net.GatewayClient
 import dev.sharbh.app.net.LiveSessionInfo
 import dev.sharbh.app.net.McpCallResp
 import dev.sharbh.app.net.McpGrantDto
 import dev.sharbh.app.net.McpStatusResp
+import dev.sharbh.app.net.PairedDeviceRecord
 import dev.sharbh.app.net.PendingApprovalRecord
 import dev.sharbh.app.net.PlanDetailResp
 import dev.sharbh.app.net.PlanGraphResp
 import dev.sharbh.app.net.PlanListItem
 import dev.sharbh.app.net.RunRecord
 import dev.sharbh.app.net.SwarmEventRecord
+import dev.sharbh.app.net.WorktreeDiffResp
 import dev.sharbh.app.net.WorktreeRecord
 import dev.sharbh.app.theme.SrxPalette
 import dev.sharbh.app.theme.SrxThemeId
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+
+private const val MAX_TERMINAL_BUFFER_CHARS = 32_768
+private const val MAX_DIFF_LINES = 1_500
+
+private fun appendBoundedTerminal(prev: String, chunk: String): String {
+    val combined = prev + chunk
+    return if (combined.length > MAX_TERMINAL_BUFFER_CHARS) {
+        combined.takeLast(MAX_TERMINAL_BUFFER_CHARS)
+    } else {
+        combined
+    }
+}
+
+private fun nextWorktreeState(current: String): String = when (current) {
+    "todo" -> "in-progress"
+    "in-progress" -> "review"
+    "review" -> "done"
+    else -> "todo"
+}
 
 @Composable
 fun SharbhApp(
@@ -63,6 +90,9 @@ fun SharbhApp(
     approvals: List<PendingApprovalRecord>,
     daemonConnected: Boolean,
     onApproveBiometric: (String, Boolean) -> Unit,
+    pairs: List<PairedDeviceRecord> = emptyList(),
+    onConnectionSaved: (String, String) -> Unit = { _, _ -> },
+    onRefresh: () -> Unit = {},
 ) {
     var themeId by remember { mutableStateOf(SrxThemeId.SHARBH_DARK) }
     var cvdSafe by remember { mutableStateOf(false) }
@@ -78,12 +108,23 @@ fun SharbhApp(
             val isWide = maxWidth >= 600.dp
             val content: @Composable (Modifier) -> Unit = { mod ->
                 when (selectedTab) {
-                    0 -> BoardScreen(mod, client, worktrees, runs)
-                    1 -> TerminalScreen(mod, sessions)
-                    2 -> DiffScreen(mod, worktrees)
+                    0 -> BoardScreen(mod, client, worktrees, runs, onRefresh)
+                    1 -> TerminalScreen(mod, client, sessions, onRefresh)
+                    2 -> DiffScreen(mod, client, worktrees)
                     3 -> RoadmapScreen(mod, client)
-                    4 -> ApprovalsScreen(mod, approvals, onApproveBiometric)
-                    else -> PairScreen(mod, client, themeId, cvdSafe, { themeId = it }, { cvdSafe = it })
+                    4 -> ApprovalsScreen(mod, client, approvals, runs, onApproveBiometric, onRefresh)
+                    else -> PairScreen(
+                        modifier = mod,
+                        client = client,
+                        daemonConnected = daemonConnected,
+                        pairs = pairs,
+                        themeId = themeId,
+                        cvdSafe = cvdSafe,
+                        onThemeChange = { themeId = it },
+                        onCvdChange = { cvdSafe = it },
+                        onConnectionSaved = onConnectionSaved,
+                        onRefresh = onRefresh,
+                    )
                 }
             }
             if (isWide) {
@@ -169,8 +210,11 @@ private fun BoardScreen(
     client: GatewayClient,
     worktrees: List<WorktreeRecord>,
     runs: List<RunRecord>,
+    onRefresh: () -> Unit,
 ) {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var newSlug by remember { mutableStateOf("") }
+    var boardError by remember { mutableStateOf<String?>(null) }
     var mcpStatus by remember { mutableStateOf<McpStatusResp?>(null) }
     var mcpGrants by remember { mutableStateOf<List<McpGrantDto>>(emptyList()) }
     var lastMcpCall by remember { mutableStateOf<McpCallResp?>(null) }
@@ -198,11 +242,93 @@ private fun BoardScreen(
 
     LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Worktrees (${worktrees.size})", style = MaterialTheme.typography.titleLarge) }
+        if (!client.tvKiosk) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Create Worktree", style = MaterialTheme.typography.titleMedium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedTextField(
+                                value = newSlug,
+                                onValueChange = { newSlug = it },
+                                label = { Text("Slug") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                enabled = newSlug.isNotBlank(),
+                                onClick = {
+                                    val slug = newSlug.trim()
+                                    Thread {
+                                        val res = runCatching { client.createWorktree(slug) }
+                                        mainHandler.post {
+                                            res
+                                                .onSuccess {
+                                                    newSlug = ""
+                                                    boardError = null
+                                                    onRefresh()
+                                                }
+                                                .onFailure { boardError = it.message ?: "Create worktree failed" }
+                                        }
+                                    }.start()
+                                },
+                            ) { Text("Create") }
+                        }
+                        if (boardError != null) {
+                            Text(
+                                boardError.orEmpty(),
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         items(worktrees) { wt ->
             Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp)) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(wt.slug, style = MaterialTheme.typography.titleMedium)
                     Text("${wt.branch} · ${wt.cardState}", style = MaterialTheme.typography.bodySmall)
+                    if (!client.tvKiosk) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    val next = nextWorktreeState(wt.cardState)
+                                    Thread {
+                                        val res = runCatching { client.updateWorktreeCard(wt.id, next) }
+                                        mainHandler.post {
+                                            res
+                                                .onSuccess {
+                                                    boardError = null
+                                                    onRefresh()
+                                                }
+                                                .onFailure { boardError = it.message ?: "Update card failed" }
+                                        }
+                                    }.start()
+                                },
+                            ) { Text("Next State") }
+                            OutlinedButton(
+                                onClick = {
+                                    Thread {
+                                        val res = runCatching { client.removeWorktree(wt.id, force = true) }
+                                        mainHandler.post {
+                                            res
+                                                .onSuccess {
+                                                    boardError = null
+                                                    onRefresh()
+                                                }
+                                                .onFailure { boardError = it.message ?: "Remove worktree failed" }
+                                        }
+                                    }.start()
+                                },
+                            ) { Text("Remove") }
+                        }
+                    }
                 }
             }
         }
@@ -380,25 +506,313 @@ private fun BoardScreen(
 }
 
 @Composable
-private fun TerminalScreen(modifier: Modifier, sessions: List<LiveSessionInfo>) {
-    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Terminal Sessions (${sessions.size})", style = MaterialTheme.typography.titleLarge)
-        sessions.forEach { s ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    "${s.program} (pid ${s.pid}) · ${if (s.alive) "alive" else "exited"}",
-                    modifier = Modifier.padding(12.dp),
+private fun TerminalScreen(
+    modifier: Modifier,
+    client: GatewayClient,
+    sessions: List<LiveSessionInfo>,
+    onRefresh: () -> Unit,
+) {
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var selectedId by remember { mutableStateOf<String?>(sessions.firstOrNull()?.sessionId) }
+    var commandInput by remember { mutableStateOf("") }
+    var outputBuffer by remember { mutableStateOf("") }
+    var wsStatus by remember { mutableStateOf("Idle") }
+    var terminalError by remember { mutableStateOf<String?>(null) }
+    var activeSocket by remember { mutableStateOf<WebSocket?>(null) }
+
+    DisposableEffect(selectedId, client.baseUrl, client.token) {
+        val targetId = selectedId
+        val socket = if (targetId != null) {
+            outputBuffer = ""
+            wsStatus = "Connecting"
+            terminalError = null
+            runCatching {
+                client.connectTerminalWs(
+                    targetId,
+                    object : WebSocketListener() {
+                        override fun onOpen(webSocket: WebSocket, response: Response) {
+                            mainHandler.post {
+                                wsStatus = "Connected"
+                                terminalError = null
+                            }
+                        }
+
+                        override fun onMessage(webSocket: WebSocket, text: String) {
+                            mainHandler.post {
+                                outputBuffer = appendBoundedTerminal(outputBuffer, text)
+                            }
+                        }
+
+                        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                            mainHandler.post { wsStatus = "Closed" }
+                        }
+
+                        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                            mainHandler.post {
+                                wsStatus = "Disconnected"
+                                terminalError = t.message ?: "WebSocket failed"
+                            }
+                        }
+                    },
                 )
+            }.onFailure { err ->
+                wsStatus = "Disconnected"
+                terminalError = err.message ?: "Failed to open terminal stream"
+            }.getOrNull()
+        } else {
+            wsStatus = "Idle"
+            null
+        }
+        activeSocket = socket
+        onDispose {
+            socket?.close(1000, "screen disposed")
+            if (activeSocket === socket) {
+                activeSocket = null
+            }
+        }
+    }
+
+    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Terminal Sessions (${sessions.size})", style = MaterialTheme.typography.titleLarge)
+            Text(wsStatus, style = MaterialTheme.typography.bodySmall)
+        }
+        if (!client.tvKiosk) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        Thread {
+                            val res = runCatching { client.spawnSession() }
+                            mainHandler.post {
+                                res
+                                    .onSuccess { spawned ->
+                                        selectedId = spawned.sessionId
+                                        terminalError = null
+                                        onRefresh()
+                                    }
+                                    .onFailure { terminalError = it.message ?: "Spawn session failed" }
+                            }
+                        }.start()
+                    },
+                ) { Text("Spawn") }
+                OutlinedButton(
+                    enabled = selectedId != null,
+                    onClick = {
+                        val id = selectedId ?: return@OutlinedButton
+                        Thread {
+                            val res = runCatching { client.killSession(id) }
+                            mainHandler.post {
+                                res
+                                    .onSuccess {
+                                        selectedId = null
+                                        outputBuffer = ""
+                                        terminalError = null
+                                        onRefresh()
+                                    }
+                                    .onFailure { terminalError = it.message ?: "Kill session failed" }
+                            }
+                        }.start()
+                    },
+                ) { Text("Kill") }
+                TextButton(onClick = { outputBuffer = "" }) { Text("Clear") }
+            }
+        }
+        if (terminalError != null) {
+            Text(
+                terminalError.orEmpty(),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        LazyColumn(modifier = Modifier.weight(0.35f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(sessions) { s ->
+                val isSelected = s.sessionId == selectedId
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedId = s.sessionId },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("${s.program} (pid ${s.pid}) · ${if (s.alive) "alive" else "exited"}")
+                        if (isSelected) {
+                            Text("Selected", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+        Card(modifier = Modifier.weight(0.65f).fillMaxWidth()) {
+            LazyColumn(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+                item {
+                    Text(
+                        if (outputBuffer.isEmpty()) "Select or spawn a live PTY session." else outputBuffer,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        }
+        if (!client.tvKiosk) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = commandInput,
+                    onValueChange = { commandInput = it },
+                    label = { Text("Command") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                Button(
+                    enabled = selectedId != null && commandInput.isNotBlank(),
+                    onClick = {
+                        val id = selectedId ?: return@Button
+                        val line = commandInput + "\n"
+                        commandInput = ""
+                        val socket = activeSocket
+                        if (socket != null) {
+                            socket.send(line)
+                        } else {
+                            Thread {
+                                runCatching { client.writeSession(id, line) }
+                                    .onFailure { err ->
+                                        mainHandler.post { terminalError = err.message ?: "Write failed" }
+                                    }
+                            }.start()
+                        }
+                    },
+                ) { Text("Send") }
             }
         }
     }
 }
 
 @Composable
-private fun DiffScreen(modifier: Modifier, worktrees: List<WorktreeRecord>) {
-    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun DiffScreen(
+    modifier: Modifier,
+    client: GatewayClient,
+    worktrees: List<WorktreeRecord>,
+) {
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var selectedWorktreeId by remember(worktrees) {
+        mutableStateOf<String?>(worktrees.firstOrNull()?.id)
+    }
+    var stagedOnly by remember { mutableStateOf(false) }
+    var diffResp by remember { mutableStateOf<WorktreeDiffResp?>(null) }
+    var diffError by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+
+    fun loadDiff(id: String, cached: Boolean) {
+        loading = true
+        diffError = null
+        Thread {
+            val res = runCatching { client.worktreeDiff(id, cached) }
+            mainHandler.post {
+                loading = false
+                res
+                    .onSuccess {
+                        diffResp = it
+                        diffError = null
+                    }
+                    .onFailure { diffError = it.message ?: "Load diff failed" }
+            }
+        }.start()
+    }
+
+    LaunchedEffect(selectedWorktreeId, stagedOnly, client.baseUrl, client.token) {
+        val id = selectedWorktreeId
+        if (id != null) {
+            loadDiff(id, stagedOnly)
+        }
+    }
+
+    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Worktree Diffs", style = MaterialTheme.typography.titleLarge)
-        Text("Select one of ${worktrees.size} worktrees to inspect unified diffs.")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Staged")
+                Switch(checked = stagedOnly, onCheckedChange = { stagedOnly = it })
+            }
+            OutlinedButton(
+                enabled = selectedWorktreeId != null && !loading,
+                onClick = { selectedWorktreeId?.let { loadDiff(it, stagedOnly) } },
+            ) { Text(if (loading) "Loading..." else "Refresh") }
+        }
+        LazyColumn(modifier = Modifier.weight(0.28f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(worktrees) { wt ->
+                val isSelected = wt.id == selectedWorktreeId
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedWorktreeId = wt.id },
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("${wt.slug} (${wt.branch})")
+                        if (isSelected) {
+                            Text("Selected", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+        if (diffError != null) {
+            Text(
+                diffError.orEmpty(),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (diffResp?.truncated == true) {
+            Text(
+                "Diff truncated to bounded ceiling.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        Card(modifier = Modifier.weight(0.72f).fillMaxWidth()) {
+            val raw = diffResp?.diffUtf8.orEmpty()
+            val lines = if (raw.isEmpty()) emptyList() else raw.lines().take(MAX_DIFF_LINES)
+            LazyColumn(modifier = Modifier.fillMaxSize().padding(10.dp)) {
+                if (lines.isEmpty()) {
+                    item {
+                        Text(
+                            if (selectedWorktreeId == null) {
+                                "Select a worktree to inspect unified diffs."
+                            } else if (loading) {
+                                "Loading diff..."
+                            } else {
+                                "No diff changes."
+                            },
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                } else {
+                    items(lines) { line ->
+                        Text(
+                            line,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -707,9 +1121,31 @@ private fun RoadmapScreen(modifier: Modifier, client: GatewayClient) {
 @Composable
 private fun ApprovalsScreen(
     modifier: Modifier,
+    client: GatewayClient,
     approvals: List<PendingApprovalRecord>,
+    runs: List<RunRecord>,
     onApproveBiometric: (String, Boolean) -> Unit,
+    onRefresh: () -> Unit,
 ) {
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var gates by remember { mutableStateOf<List<GateRecord>>(emptyList()) }
+    var gateError by remember { mutableStateOf<String?>(null) }
+
+    fun refreshGates() {
+        Thread {
+            val loaded = runs.flatMap { run ->
+                runCatching { client.listGates(run.id) }.getOrDefault(emptyList())
+            }
+            mainHandler.post {
+                gates = loaded
+            }
+        }.start()
+    }
+
+    LaunchedEffect(runs, client.baseUrl, client.token) {
+        refreshGates()
+    }
+
     LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Cedar Approvals (${approvals.size})", style = MaterialTheme.typography.titleLarge) }
         items(approvals) { ap ->
@@ -726,6 +1162,62 @@ private fun ApprovalsScreen(
                 }
             }
         }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Decision Gates (${gates.size})", style = MaterialTheme.typography.titleLarge)
+                OutlinedButton(onClick = { refreshGates() }) { Text("Refresh") }
+            }
+        }
+        if (gateError != null) {
+            item {
+                Text(
+                    gateError.orEmpty(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        if (gates.isEmpty()) {
+            item {
+                Text("No decision gates.", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        items(gates) { gate ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(gate.question, style = MaterialTheme.typography.titleMedium)
+                    val decisionLabel = gate.decision?.let { " · $it" }.orEmpty()
+                    Text("Status: ${gate.status}$decisionLabel", style = MaterialTheme.typography.bodySmall)
+                    if (!client.tvKiosk && gate.status == "open") {
+                        val opts = gate.options.ifEmpty { listOf("approve", "reject") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            opts.take(3).forEach { opt ->
+                                Button(
+                                    onClick = {
+                                        Thread {
+                                            val res = runCatching { client.resolveGate(gate.id, opt) }
+                                            mainHandler.post {
+                                                res
+                                                    .onSuccess {
+                                                        gateError = null
+                                                        refreshGates()
+                                                        onRefresh()
+                                                    }
+                                                    .onFailure { gateError = it.message ?: "Resolve gate failed" }
+                                            }
+                                        }.start()
+                                    },
+                                ) { Text(opt) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -733,25 +1225,186 @@ private fun ApprovalsScreen(
 private fun PairScreen(
     modifier: Modifier,
     client: GatewayClient,
+    daemonConnected: Boolean,
+    pairs: List<PairedDeviceRecord>,
     themeId: SrxThemeId,
     cvdSafe: Boolean,
     onThemeChange: (SrxThemeId) -> Unit,
     onCvdChange: (Boolean) -> Unit,
+    onConnectionSaved: (String, String) -> Unit,
+    onRefresh: () -> Unit,
 ) {
-    var url by remember { mutableStateOf(client.baseUrl) }
-    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Pairing & Appearance", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(value = url, onValueChange = { url = it; client.baseUrl = it }, label = { Text("Gateway URL") })
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Theme: ${themeId.slug}")
-            Button(onClick = {
-                val next = SrxThemeId.entries[(themeId.ordinal + 1) % SrxThemeId.entries.size]
-                onThemeChange(next)
-            }) { Text("Cycle Theme") }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var url by remember(client.baseUrl) { mutableStateOf(client.baseUrl) }
+    var token by remember(client.token) { mutableStateOf(client.token) }
+    var localPairs by remember(pairs) { mutableStateOf(pairs) }
+    var freshTicket by remember { mutableStateOf<String?>(null) }
+    var pairStatus by remember { mutableStateOf<String?>(null) }
+    var pairError by remember { mutableStateOf<String?>(null) }
+
+    fun refreshPairs() {
+        Thread {
+            val res = runCatching { client.listPairs() }
+            mainHandler.post {
+                res
+                    .onSuccess {
+                        localPairs = it
+                        pairError = null
+                    }
+                    .onFailure { pairError = it.message ?: "Load pairs failed" }
+            }
+        }.start()
+    }
+
+    LaunchedEffect(client.baseUrl, client.token) {
+        refreshPairs()
+    }
+
+    LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Pairing & Appearance", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (daemonConnected) "Daemon: Connected" else "Daemon: Disconnected",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        label = { Text("Gateway URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = token,
+                        onValueChange = { token = it },
+                        label = { Text("Bearer Token") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            onConnectionSaved(url.trim(), token.trim())
+                            pairStatus = "Connection saved to Keystore."
+                            refreshPairs()
+                        },
+                    ) { Text("Connect & Save") }
+                    if (pairStatus != null) {
+                        Text(pairStatus.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("CVD-Safe Mode")
-            Switch(checked = cvdSafe, onCheckedChange = onCvdChange)
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Appearance (22 Schema v2 Themes)", style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Theme: ${themeId.slug}")
+                        Button(onClick = {
+                            val next = SrxThemeId.entries[(themeId.ordinal + 1) % SrxThemeId.entries.size]
+                            onThemeChange(next)
+                        }) { Text("Cycle Theme") }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("CVD-Safe Mode")
+                        Switch(checked = cvdSafe, onCheckedChange = onCvdChange)
+                    }
+                }
+            }
+        }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Paired Devices (${localPairs.size})", style = MaterialTheme.typography.titleLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!client.tvKiosk) {
+                        Button(
+                            onClick = {
+                                Thread {
+                                    val res = runCatching { client.createPair("tv", 120) }
+                                    mainHandler.post {
+                                        res
+                                            .onSuccess { pair ->
+                                                freshTicket = pair.ticketCode
+                                                pairError = null
+                                                refreshPairs()
+                                                onRefresh()
+                                            }
+                                            .onFailure { pairError = it.message ?: "Create pair failed" }
+                                    }
+                                }.start()
+                            },
+                        ) { Text("Pair TV (Read-Only)") }
+                    }
+                    OutlinedButton(onClick = { refreshPairs() }) { Text("Refresh") }
+                }
+            }
+        }
+        if (freshTicket != null) {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("One-Time TV Ticket (not saved)", style = MaterialTheme.typography.titleSmall)
+                        Text(freshTicket.orEmpty(), fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+        }
+        if (pairError != null) {
+            item {
+                Text(
+                    pairError.orEmpty(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        items(localPairs) { pair ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(pair.surface, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            if (pair.revoked) "Revoked" else "Active",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (!pair.revoked && !client.tvKiosk) {
+                        OutlinedButton(
+                            onClick = {
+                                Thread {
+                                    val res = runCatching { client.revokePair(pair.id) }
+                                    mainHandler.post {
+                                        res
+                                            .onSuccess {
+                                                pairError = null
+                                                refreshPairs()
+                                                onRefresh()
+                                            }
+                                            .onFailure { pairError = it.message ?: "Revoke failed" }
+                                    }
+                                }.start()
+                            },
+                        ) { Text("Revoke") }
+                    }
+                }
+            }
         }
     }
 }

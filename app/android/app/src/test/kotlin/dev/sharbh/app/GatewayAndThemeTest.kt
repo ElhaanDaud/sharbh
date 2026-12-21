@@ -1,15 +1,19 @@
 package dev.sharbh.app
 
+import dev.sharbh.app.net.GateRecord
 import dev.sharbh.app.net.GatewayClient
 import dev.sharbh.app.net.GatewaySnapshot
+import dev.sharbh.app.net.LiveSessionInfo
 import dev.sharbh.app.net.McpCallResp
 import dev.sharbh.app.net.McpGrantsListResp
 import dev.sharbh.app.net.McpProbeResp
 import dev.sharbh.app.net.McpRevokeResp
 import dev.sharbh.app.net.McpStatusResp
+import dev.sharbh.app.net.PairedDeviceRecord
 import dev.sharbh.app.net.PlanDetailResp
 import dev.sharbh.app.net.PlanGraphResp
 import dev.sharbh.app.net.PlanMutationResp
+import dev.sharbh.app.net.WorktreeDiffResp
 import dev.sharbh.app.theme.SrxThemeId
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -52,6 +56,46 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) {
             client.callMcpTool("android-session", "demo-mcp", "echo_tool")
         }
+        assertThrows(IllegalStateException::class.java) { client.updateWorktreeCard("w1", "done") }
+        assertThrows(IllegalStateException::class.java) { client.removeWorktree("w1") }
+        assertThrows(IllegalStateException::class.java) { client.spawnSession() }
+        assertThrows(IllegalStateException::class.java) { client.writeSession("s1", "ls\n") }
+        assertThrows(IllegalStateException::class.java) { client.killSession("s1") }
+        assertThrows(IllegalStateException::class.java) { client.resolveGate("g1", "approve") }
+        assertThrows(IllegalStateException::class.java) { client.createPair("tv") }
+        assertThrows(IllegalStateException::class.java) { client.revokePair("p1") }
+    }
+
+    @Test
+    fun worktreeDiffSessionGateAndPairDecoding() {
+        val diff = WorktreeDiffResp.fromJson(
+            JSONObject("""{"worktree_id":"wt-1","diff_utf8":"@@ -1 +1 @@\n-a\n+b","truncated":true}"""),
+        )
+        assertEquals("wt-1", diff.worktreeId)
+        assertTrue(diff.diffUtf8.contains("+b"))
+        assertTrue(diff.truncated)
+
+        val session = LiveSessionInfo.fromJson(
+            JSONObject("""{"session_id":"s-1","program":"/bin/sh","cwd":"/tmp","pid":42,"cols":120,"rows":40,"alive":true,"exit_code":null}"""),
+        )
+        assertEquals("s-1", session.sessionId)
+        assertEquals(42, session.pid)
+        assertTrue(session.alive)
+        assertNull(session.exitCode)
+
+        val gate = GateRecord.fromJson(
+            JSONObject("""{"id":"g-1","run_id":"r-1","question":"Ship?","options":["approve","reject"],"status":"open","decision":null}"""),
+        )
+        assertEquals("g-1", gate.id)
+        assertEquals(listOf("approve", "reject"), gate.options)
+        assertNull(gate.decision)
+
+        val pair = PairedDeviceRecord.fromJson(
+            JSONObject("""{"id":"p-1","surface":"tv","ticket_code":"tok-1","revoked":false}"""),
+        )
+        assertEquals("p-1", pair.id)
+        assertEquals("tv", pair.surface)
+        assertFalse(pair.revoked)
     }
 
     @Test
@@ -332,6 +376,10 @@ class GatewayAndThemeTest {
 
             assertTrue(kiosk.planGraph().parseDag().nodes.isNotEmpty())
             assertTrue(kiosk.listPlanItems().items.isNotEmpty())
+            assertNotNull(client.listWorktrees())
+            assertNotNull(client.listSessions())
+            assertNotNull(client.listPairs())
+            assertNotNull(kiosk.listPairs())
             assertThrows(IllegalStateException::class.java) {
                 kiosk.createPlanTask("t-kiosk-denied", "Denied")
             }
