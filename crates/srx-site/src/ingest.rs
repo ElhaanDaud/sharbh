@@ -110,7 +110,45 @@ pub struct SiteData {
     pub matrix_md: String,
     pub roadmap_md: String,
     pub readme_md: String,
+    pub workspace_crate_count: usize,
     pub release_manifest: Option<ReleaseManifest>,
+}
+
+fn is_safe_slug(slug: &str) -> bool {
+    !slug.is_empty()
+        && !slug.contains("..")
+        && !slug.contains('/')
+        && !slug.contains('\\')
+        && slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+fn count_workspace_members(root: &Path) -> usize {
+    let Ok(toml) = fs::read_to_string(root.join("Cargo.toml")) else {
+        return 0;
+    };
+    let mut in_members = false;
+    let mut count = 0usize;
+    for raw in toml.lines() {
+        let line = raw.trim();
+        if line.starts_with("members = [") {
+            in_members = true;
+            if line.ends_with(']') {
+                in_members = false;
+            }
+            continue;
+        }
+        if in_members {
+            if line.starts_with(']') {
+                break;
+            }
+            if line.starts_with('"') {
+                count += 1;
+            }
+        }
+    }
+    count
 }
 
 pub fn normalize_verdict(raw: &str) -> (&'static str, &'static str) {
@@ -196,6 +234,12 @@ pub fn ingest_repo(
     let mut int = 0usize;
     let mut dis = 0usize;
     for src in &ledger.sources {
+        if !is_safe_slug(&src.slug) {
+            return Err(SiteError::InvalidManifest(format!(
+                "Invalid unsafe ledger source slug '{}'.",
+                src.slug
+            )));
+        }
         match src.verdict.as_str() {
             "Supersede" => sup += 1,
             "Foundation" => fnd += 1,
@@ -272,6 +316,7 @@ pub fn ingest_repo(
     let matrix_md = fs::read_to_string(root.join("features/matrix.md"))?;
     let roadmap_md = fs::read_to_string(root.join("design/roadmap.md"))?;
     let readme_md = fs::read_to_string(root.join("README.md"))?;
+    let workspace_crate_count = count_workspace_members(root);
 
     let release_manifest = match release_manifest_path {
         Some(path) => Some(load_release_manifest(path)?),
@@ -295,6 +340,7 @@ pub fn ingest_repo(
         matrix_md,
         roadmap_md,
         readme_md,
+        workspace_crate_count,
         release_manifest,
     })
 }
@@ -329,6 +375,11 @@ pub fn parse_scenario(rel: &str, text: &str) -> Result<GameScenario, SiteError> 
         )));
     }
     let game = req_string(&val, "game", rel)?;
+    if !is_safe_slug(&game) {
+        return Err(SiteError::InvalidManifest(format!(
+            "{rel}: invalid unsafe game slug '{game}'."
+        )));
+    }
     let title = req_string(&val, "title", rel)?;
     let subtitle = req_string(&val, "subtitle", rel)?;
     let spec_ref = req_string(&val, "spec_ref", rel)?;
@@ -387,16 +438,41 @@ pub fn load_release_manifest(path: &Path) -> Result<ReleaseManifest, SiteError> 
     let label = path.display().to_string();
     let version = req_string(&val, "version", &label)?;
     let tag = req_string(&val, "tag", &label)?;
+    let expected_tag = format!("v{version}");
+    if tag != expected_tag {
+        return Err(SiteError::InvalidManifest(format!(
+            "Release manifest tag '{tag}' does not match expected '{expected_tag}'."
+        )));
+    }
     let published_at = req_string(&val, "published_at", &label)?;
     let mut artifacts = Vec::new();
+    const ALLOWED_DL_PREFIX: &str = "https://github.com/SharbhDev/sharbh/releases/download/";
     for entry in val.get_array("artifacts").unwrap_or(&[]) {
+        let filename = req_string(entry, "filename", &label)?;
+        if filename.contains('/') || filename.contains('\\') || filename.contains("..") {
+            return Err(SiteError::InvalidManifest(format!(
+                "Unsafe release artifact filename '{filename}'."
+            )));
+        }
+        let sha256 = req_string(entry, "sha256", &label)?;
+        if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "Release artifact '{filename}' has invalid SHA-256 '{sha256}' (expected 64 hex chars)."
+            )));
+        }
+        let url = req_string(entry, "url", &label)?;
+        if !url.starts_with(ALLOWED_DL_PREFIX) {
+            return Err(SiteError::InvalidManifest(format!(
+                "Release artifact '{filename}' URL '{url}' must start with '{ALLOWED_DL_PREFIX}'."
+            )));
+        }
         artifacts.push(ReleaseArtifact {
             os: req_string(entry, "os", &label)?,
             arch: req_string(entry, "arch", &label)?,
-            filename: req_string(entry, "filename", &label)?,
+            filename,
             bytes: entry.get_u64("bytes").unwrap_or(0),
-            sha256: req_string(entry, "sha256", &label)?,
-            url: req_string(entry, "url", &label)?,
+            sha256,
+            url,
         });
     }
     Ok(ReleaseManifest {
@@ -592,7 +668,10 @@ fn scan_dir_md_docs(
         if only_numbered_adr && !name.starts_with('0') {
             continue;
         }
-        if skip_non_briefs && subdir == "research" && name == "protocol.md" {
+        if skip_non_briefs
+            && ((subdir == "research" && name == "protocol.md")
+                || (subdir == "features" && name == "unified.md"))
+        {
             continue;
         }
         let slug = name.trim_end_matches(".md").to_owned();

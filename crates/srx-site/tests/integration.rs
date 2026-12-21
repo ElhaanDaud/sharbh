@@ -151,7 +151,7 @@ fn release_manifest_activates_downloads_page() {
     let dir = temp_dir("release");
     let manifest_path = dir.join("release.json");
     let _ = fs::create_dir_all(&dir);
-    let sample = r#"{"schema_version":1,"version":"0.1.0","tag":"v0.1.0","published_at":"2026-12-20","artifacts":[{"os":"Linux","arch":"x86_64","filename":"sharbh-linux.tar.gz","bytes":1024,"sha256":"abc123","url":"https://github.com/SharbhDev/sharbh/releases/download/v0.1.0/sharbh-linux.tar.gz"}]}"#;
+    let sample = r#"{"schema_version":1,"version":"0.1.0","tag":"v0.1.0","published_at":"2026-12-20","artifacts":[{"os":"Linux","arch":"x86_64","filename":"sharbh-linux.tar.gz","bytes":1024,"sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","url":"https://github.com/SharbhDev/sharbh/releases/download/v0.1.0/sharbh-linux.tar.gz"}]}"#;
     fs::write(&manifest_path, sample).unwrap_or_else(|e| panic!("write failed: {e}"));
 
     let out = dir.join("site");
@@ -177,6 +177,7 @@ fn release_manifest_activates_downloads_page() {
         .unwrap_or_else(|e| panic!("read home failed: {e}"));
     assert!(home_html.contains("Signed Release Active"));
     assert!(!home_html.contains("Target Budget · Pre-Code"));
+    assert!(!home_html.contains("Workspace Crates (Pre-GA)"));
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -189,7 +190,7 @@ fn gh_pages_404_uses_rooted_base_path_assets() {
         target: SiteTarget::GhPages,
         repo: root,
         out: out.clone(),
-        origin: "https://sarvex.github.io".to_owned(),
+        origin: "https://sharbhdev.github.io".to_owned(),
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
@@ -198,7 +199,7 @@ fn gh_pages_404_uses_rooted_base_path_assets() {
 
     let html =
         fs::read_to_string(out.join("404.html")).unwrap_or_else(|e| panic!("read 404 failed: {e}"));
-    assert!(html.contains("/sharbh/assets/site.css"));
+    assert!(html.contains("/sharbh/assets/site.css?v="));
     assert!(out.join(".nojekyll").is_file());
     assert!(out.join("llms.txt").is_file());
 
@@ -265,7 +266,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         target: SiteTarget::GhPages,
         repo: root,
         out: gh_out.clone(),
-        origin: "https://sarvex.github.io".to_owned(),
+        origin: "https://sharbhdev.github.io".to_owned(),
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
@@ -282,7 +283,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
     assert!(web_home.contains("for=\"theme-auto\""));
     assert!(web_home.contains("for=\"theme-obsidian\""));
     assert!(web_home.contains("theme-obsidian"));
-    assert!(web_home.contains("theme-parchment"));
+    assert!(!web_home.contains("theme-parchment"));
     assert!(web_home.contains("ade-pane-1"));
     assert!(!web_home.contains("style=\""));
 
@@ -290,8 +291,8 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         "docs/index.html",
         "docs/specs/sandbox/index.html",
         "docs/adr/0001-ui/index.html",
-        "games/index.html",
-        "games/cedar/index.html",
+        "learn/play/index.html",
+        "learn/play/cedar/index.html",
     ] {
         let html = fs::read_to_string(web_out.join(rel))
             .unwrap_or_else(|e| panic!("missing website page {rel}: {e}"));
@@ -357,7 +358,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         target: SiteTarget::GhPages,
         repo: root,
         out: gh_out.clone(),
-        origin: "https://sarvex.github.io".to_owned(),
+        origin: "https://sharbhdev.github.io".to_owned(),
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
@@ -366,23 +367,33 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
 
     let css = fs::read_to_string(web_out.join("assets/site.css"))
         .unwrap_or_else(|e| panic!("read site.css failed: {e}"));
+    let studio_css = fs::read_to_string(web_out.join("assets/studio.css"))
+        .unwrap_or_else(|e| panic!("read studio.css failed: {e}"));
     for needle in [
         "@view-transition",
         "@property --srx-beam",
         "--srx-info-ink",
         "@counter-style srx-cedar-rank",
+        "@counter-style srx-match-label",
         "srx-tok",
         "--srx-syn-kw",
-        "cvd-safe",
         "@media (prefers-color-scheme: light)",
         ":root:has(#theme-auto:checked)",
         ":root:not(:has(.theme-radio))",
         ".mode-switch",
+        ".tools-stage",
+        ".a11y-baseline-bar",
+        ".gallery-img--mono",
+    ] {
+        assert!(css.contains(needle), "site.css missing '{needle}'");
+    }
+    for needle in [
+        "cvd-safe",
         ":root:has(#fam-shulni:checked)",
         ":root:has(#fam-shulni:checked):has(#theme-light:checked)",
         ":root:has(#fam-prangri:checked)",
     ] {
-        assert!(css.contains(needle), "site.css missing '{needle}'");
+        assert!(studio_css.contains(needle), "studio.css missing '{needle}'");
     }
     let auto_pos = css
         .rfind("@media (prefers-color-scheme: light)")
@@ -398,38 +409,75 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     for needle in [
         "surface-flagship",
         "apple-hero",
-        "manifesto-line",
         "stack-sticky",
-        "cinema-img",
-        "mega-stat",
-        "id=\"quick-jump\"",
-        "id=\"theme-drawer\"",
         "forge-beam",
         "micro-pg",
         "stack-stage",
         "topo-svg",
+        "Workspace Verify",
+        "v0.1.0 CI Exit Budgets",
+        "Built Today vs. Spec",
     ] {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }
+    assert!(web_home.contains("og:image"));
     assert!(web_home.contains("social-banner.jpg?v="));
-    assert!(web_home.contains("trinity-banner.jpg?v="));
-    assert!(web_home.contains("emblem.jpg?v="));
-    assert!(web_home.contains("containment.jpg?v="));
-    assert!(web_home.contains("hero.jpg?v="));
+    let web_main = web_home
+        .split_once("<main")
+        .map(|(_, m)| m)
+        .unwrap_or(&web_home);
+    for absent in [
+        "id=\"quick-jump\"",
+        "id=\"theme-drawer\"",
+        "studio.css",
+        "class=\"ember\"",
+        "apple-hero-stage forge-beam px-media",
+    ] {
+        assert!(
+            !web_home.contains(absent),
+            "web home should not contain '{absent}'"
+        );
+    }
+    for mural in [
+        "trinity-banner.jpg",
+        "hero.jpg",
+        "emblem.jpg",
+        "containment.jpg",
+        "social-banner.jpg",
+    ] {
+        assert!(
+            !web_main.contains(mural),
+            "web home <main> should not contain mural '{mural}'"
+        );
+    }
+    assert!(web_home.contains("mark.svg?v="));
+    assert!(web_out.join("llms.txt").is_file());
+    assert!(web_out.join("rss.xml").is_file());
+    assert!(web_out.join("_redirects").is_file());
     let headers = fs::read_to_string(web_out.join("_headers"))
         .unwrap_or_else(|e| panic!("read _headers failed: {e}"));
     assert!(headers.contains("must-revalidate"));
+    assert!(headers.contains("form-action 'none'"));
+    assert!(headers.contains("/build-manifest.json"));
     assert!(!headers.contains("immutable"));
+    let redirects = fs::read_to_string(web_out.join("_redirects"))
+        .unwrap_or_else(|e| panic!("read _redirects failed: {e}"));
+    assert!(redirects.contains("/games/* /learn/play/:splat 301"));
+    assert!(redirects.contains("/audit/* /tools/:splat 301"));
+    let web_brand = fs::read_to_string(web_out.join("brand/index.html"))
+        .unwrap_or_else(|e| panic!("read web brand failed: {e}"));
+    assert!(web_brand.contains("studio.css?v="));
     for needle in [
         "id=\"fam-sharbh\" checked",
         "id=\"fam-shulni\"",
         "id=\"fam-prangri\"",
         "id=\"fam-hc\"",
+        "id=\"cvd-safe\"",
+        "a11y-baseline-bar",
+        "grid-5",
     ] {
-        assert!(web_home.contains(needle), "web home missing '{needle}'");
+        assert!(web_brand.contains(needle), "brand page missing '{needle}'");
     }
-    let web_brand = fs::read_to_string(web_out.join("brand/index.html"))
-        .unwrap_or_else(|e| panic!("read web brand failed: {e}"));
     for asset in [
         "trinity-banner.jpg",
         "social-banner.jpg",
@@ -437,25 +485,27 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "hero.jpg",
         "emblem.jpg",
         "mark.svg",
+        "mono.svg",
     ] {
         assert!(web_brand.contains(asset), "brand page missing '{asset}'");
     }
 
-    assert!(css.contains("#F5F5F7"));
-    assert!(css.contains("#000000"));
+    assert!(css.contains("#0D1117"));
+    assert!(css.contains("#EA580C"));
+    assert!(css.contains("#F8FAFC"));
 
-    let tok_game = fs::read_to_string(web_out.join("games/tokens/index.html"))
-        .unwrap_or_else(|e| panic!("read tokens game failed: {e}"));
+    let tok_game = fs::read_to_string(web_out.join("learn/play/tokens/index.html"))
+        .unwrap_or_else(|e| panic!("read tokens drill failed: {e}"));
     assert!(tok_game.contains("tok-sim"));
     assert!(tok_game.contains("stage-6"));
 
-    let lat_game = fs::read_to_string(web_out.join("games/lattice/index.html"))
-        .unwrap_or_else(|e| panic!("read lattice game failed: {e}"));
+    let lat_game = fs::read_to_string(web_out.join("learn/play/lattice/index.html"))
+        .unwrap_or_else(|e| panic!("read lattice drill failed: {e}"));
     assert!(lat_game.contains("trishula-svg"));
     assert!(lat_game.contains("cedar-alarm"));
 
-    let undo_game = fs::read_to_string(web_out.join("games/undo/index.html"))
-        .unwrap_or_else(|e| panic!("read undo game failed: {e}"));
+    let undo_game = fs::read_to_string(web_out.join("learn/play/undo/index.html"))
+        .unwrap_or_else(|e| panic!("read undo drill failed: {e}"));
     assert!(undo_game.contains("dag-svg"));
 
     let sandbox_doc = fs::read_to_string(web_out.join("docs/specs/sandbox/index.html"))
@@ -476,14 +526,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     assert!(gh_home.contains("containment.jpg"));
     assert!(gh_home.contains("emblem.jpg"));
     assert!(gh_home.contains("hero.jpg"));
-    for needle in [
-        "id=\"fam-sharbh\" checked",
-        "id=\"fam-shulni\"",
-        "id=\"fam-prangri\"",
-        "id=\"fam-hc\"",
-    ] {
-        assert!(gh_home.contains(needle), "gh home missing '{needle}'");
-    }
+    assert!(!gh_home.contains("studio.css"));
 
     // Assert zero nested <svg> tags across generated HTML.
     let mut tree = Vec::new();
@@ -525,7 +568,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         target: SiteTarget::GhPages,
         repo: root.clone(),
         out: gh_a.clone(),
-        origin: "https://sarvex.github.io".to_owned(),
+        origin: "https://sharbhdev.github.io".to_owned(),
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
@@ -536,7 +579,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         target: SiteTarget::GhPages,
         repo: root.clone(),
         out: gh_b.clone(),
-        origin: "https://sarvex.github.io".to_owned(),
+        origin: "https://sharbhdev.github.io".to_owned(),
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
@@ -618,10 +661,19 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         );
     }
 
-    // /tools/ links to canonical gh-pages /audit/<slug>/ dossiers in full mode.
+    // /tools/ links to in-site /tools/<slug>/ dossiers on sharbh.dev in full mode.
     let tools_html = fs::read_to_string(web_out.join("tools/index.html"))
         .unwrap_or_else(|e| panic!("read tools/index.html failed: {e}"));
-    assert!(tools_html.contains("https://sharbhdev.github.io/sharbh/audit/"));
+    assert!(tools_html.contains("/tools/alacritty/"));
+    assert!(!tools_html.contains("https://sharbhdev.github.io/sharbh/audit/"));
+    assert!(web_out.join("tools/alacritty/index.html").is_file());
+    assert!(web_out.join("llms-full.txt").is_file());
+    assert!(web_out.join("rss.xml").is_file());
+    assert!(web_out.join("docs/research/references.bib").is_file());
+    assert!(!web_out.join("games/index.html").exists());
+    assert!(!web_out.join("docs/features/matrix/index.html").exists());
+    assert!(!web_out.join("docs/guides/roadmap/index.html").exists());
+    assert!(!web_out.join("docs/features/unified/index.html").exists());
 
     let _ = fs::remove_dir_all(&gh_a);
     let _ = fs::remove_dir_all(&gh_b);
@@ -736,4 +788,65 @@ style A fill:url(http://evil.example/x.svg)
     assert!(!lower.contains("click"));
     assert!(!lower.contains("evil.example"));
     assert!(!lower.contains("href"));
+}
+
+#[test]
+fn regression_security_chips_emails_and_intern_score_order() {
+    use srx_site::markdown::{render_markdown_doc, sanitize_external_url, sanitize_href};
+    use std::collections::BTreeMap;
+
+    let mut route_map = BTreeMap::new();
+    route_map.insert(
+        "features/freeze.md".to_owned(),
+        "/docs/features/freeze/".to_owned(),
+    );
+    let md = "See `FF-001` and contact test@example.com.";
+    let rendered = render_markdown_doc(md, "", None, &route_map);
+    assert!(
+        rendered.html.contains("/docs/features/freeze/"),
+        "FF-001 chip should link to freeze doc: {}",
+        rendered.html
+    );
+    assert!(
+        rendered.html.contains("<!--email_off-->")
+            && rendered.html.contains("test@example.com")
+            && rendered.html.contains("<!--/email_off-->"),
+        "email should be wrapped in email_off: {}",
+        rendered.html
+    );
+    assert_eq!(
+        sanitize_href("java\tscript:alert(1)", None, "", &route_map),
+        "#"
+    );
+    assert_eq!(sanitize_href("data:text/html,x", None, "", &route_map), "#");
+    assert_eq!(sanitize_href("//evil.example/x", None, "", &route_map), "#");
+    assert_eq!(sanitize_external_url("javascript:alert(1)"), "#");
+
+    let root = repo_root();
+    let out = temp_dir("intern-score");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+    })
+    .unwrap_or_else(|e| panic!("website build failed: {e}"));
+
+    let intern_html = fs::read_to_string(out.join("learn/intern/index.html"))
+        .unwrap_or_else(|e| panic!("read learn/intern failed: {e}"));
+    let last_ms = intern_html
+        .rfind("class=\"ms-row\"")
+        .unwrap_or_else(|| panic!("missing .ms-row in learn/intern"));
+    let banner = intern_html
+        .find("class=\"score-banner\"")
+        .unwrap_or_else(|| panic!("missing .score-banner in learn/intern"));
+    assert!(
+        banner > last_ms,
+        "intern score-banner ({banner}) must follow last .ms-row ({last_ms}) for CSS counter"
+    );
+
+    let _ = fs::remove_dir_all(&out);
 }

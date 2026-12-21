@@ -64,7 +64,7 @@ Read the full visual rules in [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md).
 
 Use this safe loop for your first change in the repository:
 
-1. Create a dedicated Git worktree under `~/Knowledge/worktrees/sharbh-<topic>`.
+1. Create a dedicated Git worktree under `<worktrees-dir>/sharbh-<topic>`.
 2. Run `cargo xtask docs check` to verify headers, links, and ASD-STE100 style.
 3. Run `cargo xtask validate` to check layouts, TOML configs, and SVG files.
 4. Keep each commit small, focused on one logical change, and SSH-signed.

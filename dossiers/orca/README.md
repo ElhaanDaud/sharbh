@@ -3,7 +3,7 @@
 * **Category:** Track 2 — Multi-Agent Orchestrators & Worktree Control Planes
 * **Source / Distribution:** [stablyai/orca](https://github.com/stablyai/orca)
 * **Source / Distribution:** [stablyai/orca](https://github.com/stablyai/orca)
-* **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/orca/` (`git@github.com:stablyai/orca.git`, commit `b7b7932d24177adf96a6442899034959602ab2e5`, version `1.4.214`; live upstream release `v1.4.315`) — *distinct from `VirtusLab/orca` and GNOME Orca*
+* **Source Repository:** Local checkout `./orca/` (`git@github.com:stablyai/orca.git`, commit `b7b7932d24177adf96a6442899034959602ab2e5`, version `1.4.214`; live upstream release `v1.4.315`) — *distinct from `VirtusLab/orca` and GNOME Orca*
 * **Access & License:** Open-source, **MIT** (`LICENSE`: `Copyright (c) 2026 Lovecast Inc.`, d/b/a Stably AI; `cloud/` also covered by root `MIT`; private connector servers live in `stablyai/orca-cloud`)
 * **Language / Stack:** Electron `45.6.1`, Node `24`, Bun `1.5.0` AOT, React `19.3.1`, Monaco `0.55.1`, `@xterm/xterm` `6.1.0-beta.340` (`34,030` non-test TS/TSX files in `src/`), `30` `.rs` files and `80` C/Obj-C/Swift/Python/PowerShell files in `native/`, `mobile/` (React Native `0.88.2` / Expo `~58.1.3`), `cloud/` (relay, push, wake)
 * **Sharbh Verdict:** **Supersede** (clean-room reverse-engineer Orca's worktree, CoW clone, terminal handover, orchestration, and pairing mechanics inside pure-Rust `srxd` + `srx-pty` + `srx-ui` without Electron, Node, or 32 patched npm dependencies)

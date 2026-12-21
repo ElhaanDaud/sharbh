@@ -106,12 +106,17 @@ pub fn write_theme_and_assets(
 ) -> Result<(), SiteError> {
     let assets_dir = out_dir.join("assets");
     fs::create_dir_all(&assets_dir)?;
-    let mut css = String::from(SITE_CSS);
+    let mut core_css = String::from(SITE_CSS);
+    let mut studio_css = String::from(
+        "/* --- /brand/ 10-Family Trinity Studio + High Contrast + 44 CVD States --- */\n",
+    );
     if let Some(bt) = tokens {
-        css.push('\n');
-        css.push_str(&emit_dynamic_token_css(bt));
+        core_css.push('\n');
+        core_css.push_str(&emit_core_token_css(bt));
+        studio_css.push_str(&emit_studio_token_css(bt));
     }
-    fs::write(assets_dir.join("site.css"), css)?;
+    fs::write(assets_dir.join("site.css"), core_css)?;
+    fs::write(assets_dir.join("studio.css"), studio_css)?;
 
     let brand_src = repo_root.join("brand/assets");
     let brand_dst = assets_dir.join("brand");
@@ -123,7 +128,15 @@ pub fn write_theme_and_assets(
             let path = entry.path();
             if path.is_file() {
                 let name = entry.file_name();
-                fs::copy(&path, brand_dst.join(name))?;
+                let ext_ok = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                    matches!(
+                        e.to_ascii_lowercase().as_str(),
+                        "svg" | "png" | "jpg" | "jpeg" | "webp"
+                    )
+                });
+                if ext_ok {
+                    fs::copy(&path, brand_dst.join(name))?;
+                }
             }
         }
     }
@@ -152,9 +165,11 @@ pub fn prune_unreferenced_brand_assets(out_dir: &Path) -> Result<(), SiteError> 
 
     let mut scan_files = Vec::new();
     collect_html_files(out_dir, &mut scan_files)?;
-    let css_path = out_dir.join("assets/site.css");
-    if css_path.is_file() {
-        scan_files.push(css_path);
+    for css_name in ["assets/site.css", "assets/studio.css"] {
+        let css_path = out_dir.join(css_name);
+        if css_path.is_file() {
+            scan_files.push(css_path);
+        }
     }
 
     let mut referenced = HashSet::new();
@@ -205,16 +220,15 @@ fn rgba(rgb: Rgb8, alpha: &str) -> String {
     format!("rgba({}, {}, {}, {alpha})", rgb.r, rgb.g, rgb.b)
 }
 
-fn emit_dynamic_token_css(bt: &BrandTokens) -> String {
+fn emit_core_token_css(bt: &BrandTokens) -> String {
     let mut out = String::from(
-        "/* --- Dynamic 10-family Trinity chrome, syntax & CVD tokens from brand/tokens.toml --- */\n",
+        "/* --- Default Sharbh Precision Foundry syntax, diff & CVD tokens from brand/tokens.toml --- */\n",
     );
     let mut auto_light_body = String::new();
 
-    // 1. Default Sharbh family: tokens.css holds hand-tuned Black Titanium / Alabaster Light chrome;
-    //    emit syntax + diff tokens for dark, explicit light, and system-auto light.
     if let Some(theme) = bt.themes.get("sharbh-dark") {
         emit_syntax_block(&mut out, ":root", theme);
+        emit_cvd_block(&mut out, ":root:has(#cvd-safe:checked)", theme);
     }
     if let Some(theme) = bt.themes.get("sharbh-light") {
         emit_syntax_block(&mut out, ":root:has(#theme-light:checked)", theme);
@@ -223,10 +237,31 @@ fn emit_dynamic_token_css(bt: &BrandTokens) -> String {
             "  :root:has(#theme-auto:checked), :root:not(:has(.theme-radio))",
             theme,
         );
+        emit_cvd_block(
+            &mut out,
+            ":root:has(#theme-light:checked):has(#cvd-safe:checked)",
+            theme,
+        );
+        emit_cvd_block(
+            &mut auto_light_body,
+            "  :root:has(#theme-auto:checked):has(#cvd-safe:checked)",
+            theme,
+        );
     }
 
-    // 2. Non-default Trinity families + High Contrast: chrome + syntax + diff for dark and light.
+    if !auto_light_body.is_empty() {
+        out.push_str("@media (prefers-color-scheme: light) {\n");
+        out.push_str(&auto_light_body);
+        out.push_str("}\n");
+    }
+    out
+}
+
+fn emit_studio_token_css(bt: &BrandTokens) -> String {
+    let mut out = String::new();
+    let mut auto_light_body = String::new();
     let mut swatch_dots = String::new();
+
     for &(radio_id, family_slug, _, _, dark_slug, light_slug) in &THEME_FAMILIES[1..] {
         let is_hc = family_slug == "hc";
         let is_flat = family_slug == "shunya";
@@ -252,22 +287,6 @@ fn emit_dynamic_token_css(bt: &BrandTokens) -> String {
         }
     }
 
-    // 3. CVD overrides for all 11 families x 2 polarities.
-    if let Some(theme) = bt.themes.get("sharbh-dark") {
-        emit_cvd_block(&mut out, ":root:has(#cvd-safe:checked)", theme);
-    }
-    if let Some(theme) = bt.themes.get("sharbh-light") {
-        emit_cvd_block(
-            &mut out,
-            ":root:has(#theme-light:checked):has(#cvd-safe:checked)",
-            theme,
-        );
-        emit_cvd_block(
-            &mut auto_light_body,
-            "  :root:has(#theme-auto:checked):has(#cvd-safe:checked)",
-            theme,
-        );
-    }
     for &(radio_id, _, _, _, dark_slug, light_slug) in &THEME_FAMILIES[1..] {
         if let Some(dark) = bt.themes.get(dark_slug) {
             let sel = format!(":root:has(#{radio_id}:checked):has(#cvd-safe:checked)");
@@ -495,17 +514,26 @@ fn emit_syntax_vars(body: &mut String, theme: &ThemeResolved) {
 }
 
 fn emit_cvd_block(out: &mut String, selector: &str, theme: &ThemeResolved) {
-    let pairs: &[(&str, &str)] = &[
-        ("status_pass", "--srx-ok"),
-        ("status_warn", "--srx-warn"),
-        ("status_fail", "--srx-danger"),
-        ("status_info", "--srx-info"),
+    let pairs: &[(&str, &str, Option<&str>)] = &[
+        ("status_pass", "--srx-ok", Some("--srx-ok-soft")),
+        ("status_warn", "--srx-warn", Some("--srx-warn-soft")),
+        ("status_fail", "--srx-danger", Some("--srx-danger-soft")),
+        ("status_info", "--srx-info", Some("--srx-info-soft")),
     ];
     let mut body = String::new();
-    for (key, var) in pairs {
+    for (key, var, soft_opt) in pairs {
         if let Some(c) = theme.cvd_overrides.get(*key) {
             body.push_str(&format!("  {var}: {};\n", c.rgb.to_hex()));
+            if let Some(soft_var) = soft_opt {
+                body.push_str(&format!("  {soft_var}: {};\n", rgba(c.rgb, "0.14")));
+            }
         }
+    }
+    if let Some(c) = theme.cvd_overrides.get("diff_add_fg") {
+        body.push_str(&format!("  --srx-diff-add: {};\n", c.rgb.to_hex()));
+    }
+    if let Some(c) = theme.cvd_overrides.get("diff_del_fg") {
+        body.push_str(&format!("  --srx-diff-del: {};\n", c.rgb.to_hex()));
     }
     if !body.is_empty() {
         out.push_str(&format!("{selector} {{\n{body}}}\n"));

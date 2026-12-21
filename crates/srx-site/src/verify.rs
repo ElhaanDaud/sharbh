@@ -3,13 +3,14 @@ use crate::error::SiteError;
 use flate2::Compression;
 use flate2::GzBuilder;
 use srx_docgen::check::check_public_jargon_text;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 use std::process::Command;
 
 pub const TOOLS_GZIP_HARD_CAP: usize = 153_600;
+pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
 pub const GH_PAGES_MAX_BYTES: u64 = 25 * 1024 * 1024;
 pub const GH_PAGES_FULL_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
@@ -92,6 +93,7 @@ pub fn verify_site(
             for required in [
                 "script-src 'none'",
                 "frame-ancestors 'none'",
+                "form-action 'none'",
                 "X-Frame-Options: DENY",
             ] {
                 if !headers.contains(required) {
@@ -103,9 +105,20 @@ pub fn verify_site(
         }
     }
 
+    // Fail on duplicate @keyframes declarations in emitted CSS.
+    for css_name in ["assets/site.css", "assets/studio.css"] {
+        let css_path = out_dir.join(css_name);
+        if css_path.is_file() {
+            let css = fs::read_to_string(&css_path)?;
+            check_duplicate_keyframes(&css_path, &css)?;
+        }
+    }
+
     let mut broken = 0usize;
+    let mut seen_titles: HashMap<String, String> = HashMap::new();
     for path in &html_files {
-        let html = fs::read_to_string(path)?;
+        let bytes = fs::read(path)?;
+        let html = String::from_utf8_lossy(&bytes).into_owned();
         let lower = html.to_ascii_lowercase();
         for banned in [
             "<script",
@@ -128,6 +141,7 @@ pub fn verify_site(
             }
         }
         check_external_assets(path, &html)?;
+        check_img_dimensions(path, &html)?;
         check_internal_links(out_dir, path, &html, base_path, &mut broken)?;
 
         let rel_out = path
@@ -135,6 +149,23 @@ pub fn verify_site(
             .unwrap_or(path)
             .to_string_lossy()
             .replace('\\', "/");
+
+        let gz_len = deterministic_gzip_len(&bytes)?;
+        if gz_len > PAGE_GZIP_HARD_CAP {
+            return Err(SiteError::BudgetExceeded(format!(
+                "{rel_out} gzip size {gz_len} B exceeds {PAGE_GZIP_HARD_CAP} B cap."
+            )));
+        }
+
+        if rel_out != "404.html"
+            && let Some(title) = extract_title(&html)
+            && let Some(prev) = seen_titles.insert(title.clone(), rel_out.clone())
+        {
+            return Err(SiteError::InvalidManifest(format!(
+                "Duplicate <title> '{title}' in '{prev}' and '{rel_out}'."
+            )));
+        }
+
         let is_raw_corpus_page = rel_out.starts_with("docs/")
             || rel_out.starts_with("specs/")
             || rel_out.starts_with("adr/")
@@ -152,6 +183,11 @@ pub fn verify_site(
                 return Err(SiteError::SecurityViolation(format!(
                     "{}:{} [{}] {}",
                     first.file, first.line, first.code, first.message
+                )));
+            }
+            if contains_banned_prx_token(&visible) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "{rel_out}: forbidden legacy prefix 'prx' detected in visible text."
                 )));
             }
         }
@@ -325,4 +361,79 @@ fn strip_style_and_svg(html: &str) -> String {
         }
     }
     out
+}
+
+fn check_duplicate_keyframes(path: &Path, css: &str) -> Result<(), SiteError> {
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut rest = css;
+    while let Some(pos) = rest.find("@keyframes ") {
+        let after = &rest[pos + 11..];
+        let name: String = after
+            .trim_start()
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        if !name.is_empty() && !seen.insert(name.clone()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{}: duplicate @keyframes '{name}'.",
+                path.display()
+            )));
+        }
+        rest = after;
+    }
+    Ok(())
+}
+
+fn check_img_dimensions(path: &Path, html: &str) -> Result<(), SiteError> {
+    let mut rest = html;
+    while let Some(pos) = rest.find("<img ") {
+        let after = &rest[pos + 5..];
+        let Some(gt) = after.find('>') else { break };
+        let attrs = &after[..gt];
+        let has_w = has_integer_attr(attrs, "width=\"");
+        let has_h = has_integer_attr(attrs, "height=\"");
+        if !has_w || !has_h {
+            return Err(SiteError::InvalidManifest(format!(
+                "{}: <img> missing integer width/height attributes: <img {attrs}>",
+                path.display()
+            )));
+        }
+        rest = &after[gt + 1..];
+    }
+    Ok(())
+}
+
+fn has_integer_attr(attrs: &str, needle: &str) -> bool {
+    let Some(pos) = attrs.find(needle) else {
+        return false;
+    };
+    let rest = &attrs[pos + needle.len()..];
+    let Some(end) = rest.find('"') else {
+        return false;
+    };
+    let val = &rest[..end];
+    !val.is_empty() && val.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn extract_title(html: &str) -> Option<String> {
+    let start = html.find("<title>")? + 7;
+    let end = html[start..].find("</title>")?;
+    Some(html[start..start + end].trim().to_owned())
+}
+
+fn contains_banned_prx_token(html: &str) -> bool {
+    let lower = html.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut i = 0;
+    while let Some(pos) = lower[i..].find("prx") {
+        let abs = i + pos;
+        let prev_ok = abs == 0 || !bytes[abs - 1].is_ascii_alphanumeric();
+        let next_idx = abs + 3;
+        let next_ok = next_idx >= bytes.len() || !bytes[next_idx].is_ascii_alphanumeric();
+        if prev_ok && next_ok {
+            return true;
+        }
+        i = abs + 3;
+    }
+    false
 }

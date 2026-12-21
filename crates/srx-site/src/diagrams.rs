@@ -15,41 +15,43 @@ pub fn render_hero_crest_svg() -> &'static str {
 </svg>"#
 }
 
-/// Living inline-SVG IPC and blind-relay packet bus (`0 B JS`, CSS `stroke-dashoffset` flow).
+/// Symmetric 3-tier inline-SVG IPC and blind-relay bus (`0 B JS`, CSS `stroke-dashoffset` flow).
+/// Top: 6 equal-width surfaces -> Center: full-width `srxd` rail -> Bottom: 3 equal-width pillars.
 pub fn render_ipc_topology_svg() -> &'static str {
-    r#"<svg class="topo-svg" viewBox="0 0 920 380" width="920" height="380" role="img" aria-label="Sharbh live IPC and blind-relay packet topology">
-  <!-- Background bus frame -->
-  <rect class="topo-frame" x="6" y="6" width="908" height="368" rx="18" fill="none" stroke-width="1"/>
-  <!-- Left column surface-to-srxd wires -->
-  <path class="ipc-wire wire-cli" d="M180 56 C270 56, 290 190, 380 190" fill="none" stroke-width="1.6"/>
-  <path class="ipc-packet pkt-gold wire-cli" pathLength="100" d="M180 56 C270 56, 290 190, 380 190" fill="none" stroke-width="2.6"/>
-  <path class="ipc-wire wire-tui" d="M180 124 C270 124, 290 190, 380 190" fill="none" stroke-width="1.6"/>
-  <path class="ipc-packet pkt-gold pkt-d2 wire-tui" pathLength="100" d="M180 124 C270 124, 290 190, 380 190" fill="none" stroke-width="2.6"/>
-  <path class="ipc-wire wire-gui" d="M180 190 L380 190" fill="none" stroke-width="1.6"/>
-  <path class="ipc-packet pkt-gold pkt-d3 wire-gui" pathLength="100" d="M180 190 L380 190" fill="none" stroke-width="2.6"/>
-  <path class="ipc-wire wire-tv" d="M180 258 C270 258, 290 190, 380 190" fill="none" stroke-width="1.6"/>
-  <path class="ipc-packet pkt-ok pkt-d4 wire-tv" pathLength="100" d="M180 258 C270 258, 290 190, 380 190" fill="none" stroke-width="2.6"/>
-  <path class="ipc-wire wire-mob" d="M180 324 C270 324, 290 190, 380 190" fill="none" stroke-width="1.6"/>
-  <path class="ipc-packet pkt-info pkt-d5 wire-mob" pathLength="100" d="M180 324 C270 324, 290 190, 380 190" fill="none" stroke-width="2.6"/>
-  <!-- Right column srxd -> Cedar/CAS & srx-relay -> app.sharbh.dev -->
-  <path class="ipc-wire wire-core" d="M540 155 C600 155, 620 96, 680 96" fill="none" stroke-width="1.8"/>
-  <path class="ipc-packet pkt-ok pkt-d2 wire-core" pathLength="100" d="M540 155 C600 155, 620 96, 680 96" fill="none" stroke-width="2.8"/>
-  <path class="ipc-wire wire-cas" d="M540 190 L680 190" fill="none" stroke-width="1.8"/>
-  <path class="ipc-packet pkt-gold pkt-d3 wire-cas" pathLength="100" d="M540 190 L680 190" fill="none" stroke-width="2.8"/>
-  <path class="ipc-wire wire-web" d="M540 225 C600 225, 620 286, 680 286" fill="none" stroke-width="1.8"/>
-  <path class="ipc-packet pkt-info pkt-d4 wire-web" pathLength="100" d="M540 225 C600 225, 620 286, 680 286" fill="none" stroke-width="2.8"/>
-  <!-- Left surface nodes -->
-  <g class="topo-node topo-node-cli"><rect x="34" y="34" width="146" height="44" rx="10"/><text x="107" y="53" text-anchor="middle" class="topo-title">CLI (srx)</text><text x="107" y="69" text-anchor="middle" class="topo-sub">Local UDS / Pipe</text></g>
-  <g class="topo-node topo-node-tui"><rect x="34" y="102" width="146" height="44" rx="10"/><text x="107" y="121" text-anchor="middle" class="topo-title">TUI (srx-tui)</text><text x="107" y="137" text-anchor="middle" class="topo-sub">PTY Session Mux</text></g>
-  <g class="topo-node topo-node-gui"><rect x="34" y="168" width="146" height="44" rx="10"/><text x="107" y="187" text-anchor="middle" class="topo-title">Desktop GUI</text><text x="107" y="203" text-anchor="middle" class="topo-sub">GPU Editor + SHM</text></g>
-  <g class="topo-node topo-node-tv"><rect x="34" y="236" width="146" height="44" rx="10"/><text x="107" y="255" text-anchor="middle" class="topo-title">TV Kiosk</text><text x="107" y="271" text-anchor="middle" class="topo-sub">Read-Only LAN</text></g>
-  <g class="topo-node topo-node-mob"><rect x="34" y="302" width="146" height="44" rx="10"/><text x="107" y="321" text-anchor="middle" class="topo-title">Mobile / Tablet</text><text x="107" y="337" text-anchor="middle" class="topo-sub">iroh QUIC · QR</text></g>
-  <!-- Central sovereign daemon -->
-  <g class="topo-node topo-core"><rect x="380" y="132" width="160" height="116" rx="16"/><text x="460" y="166" text-anchor="middle" class="topo-core-title">srxd</text><text x="460" y="188" text-anchor="middle" class="topo-sub">Sovereign Daemon</text><text x="460" y="208" text-anchor="middle" class="topo-badge">38 MB RSS · Typed IPC</text><text x="460" y="226" text-anchor="middle" class="topo-badge">0 B Secrets in Env</text></g>
-  <!-- Right boundary nodes -->
-  <g class="topo-node topo-node-core"><rect x="680" y="66" width="206" height="60" rx="12"/><text x="783" y="92" text-anchor="middle" class="topo-title">Cedar Policy Gate</text><text x="783" y="110" text-anchor="middle" class="topo-sub">Fail-Closed · Tier 1–3 LSM</text></g>
-  <g class="topo-node topo-node-cas"><rect x="680" y="160" width="206" height="60" rx="12"/><text x="783" y="186" text-anchor="middle" class="topo-title">CAS /undo Store</text><text x="783" y="204" text-anchor="middle" class="topo-sub">HolisticCheckpoint · Monotonic Audit</text></g>
-  <g class="topo-node topo-node-web"><rect x="680" y="254" width="206" height="64" rx="12"/><text x="783" y="279" text-anchor="middle" class="topo-title">srx-relay → app.sharbh.dev</text><text x="783" y="297" text-anchor="middle" class="topo-sub">Blind E2EE Ciphertext · v0.3.0</text><text x="783" y="311" text-anchor="middle" class="topo-badge">COOP / COEP Isolated</text></g>
+    r#"<svg class="topo-svg" viewBox="0 0 960 400" width="960" height="400" role="img" aria-label="Sharbh symmetric three-tier srxd IPC and blind-relay topology">
+  <!-- Top tier vertical conduits (6 equal-width surfaces -> srxd) -->
+  <path class="ipc-wire wire-cli" d="M95 82 V156" fill="none" stroke-width="1.6"/>
+  <path class="ipc-packet pkt-gold wire-cli" pathLength="100" d="M95 82 V156" fill="none" stroke-width="2.6"/>
+  <path class="ipc-wire wire-tui" d="M249 82 V156" fill="none" stroke-width="1.6"/>
+  <path class="ipc-packet pkt-gold pkt-d2 wire-tui" pathLength="100" d="M249 82 V156" fill="none" stroke-width="2.6"/>
+  <path class="ipc-wire wire-gui" d="M403 82 V156" fill="none" stroke-width="1.6"/>
+  <path class="ipc-packet pkt-gold pkt-d3 wire-gui" pathLength="100" d="M403 82 V156" fill="none" stroke-width="2.6"/>
+  <path class="ipc-wire wire-web" d="M557 82 V156" fill="none" stroke-width="1.6"/>
+  <path class="ipc-packet pkt-info pkt-d2 wire-web" pathLength="100" d="M557 82 V156" fill="none" stroke-width="2.6"/>
+  <path class="ipc-wire wire-mob" d="M711 82 V156" fill="none" stroke-width="1.6"/>
+  <path class="ipc-packet pkt-info pkt-d4 wire-mob" pathLength="100" d="M711 82 V156" fill="none" stroke-width="2.6"/>
+  <path class="ipc-wire wire-tv" d="M865 82 V156" fill="none" stroke-width="1.6"/>
+  <path class="ipc-packet pkt-ok pkt-d5 wire-tv" pathLength="100" d="M865 82 V156" fill="none" stroke-width="2.6"/>
+  <!-- Bottom tier vertical conduits (srxd -> 3 equal-width enforcement/storage/relay pillars) -->
+  <path class="ipc-wire wire-core" d="M170 242 V304" fill="none" stroke-width="1.8"/>
+  <path class="ipc-packet pkt-ok pkt-d2 wire-core" pathLength="100" d="M170 242 V304" fill="none" stroke-width="2.8"/>
+  <path class="ipc-wire wire-cas" d="M480 242 V304" fill="none" stroke-width="1.8"/>
+  <path class="ipc-packet pkt-gold pkt-d3 wire-cas" pathLength="100" d="M480 242 V304" fill="none" stroke-width="2.8"/>
+  <path class="ipc-wire wire-relay" d="M790 242 V304" fill="none" stroke-width="1.8"/>
+  <path class="ipc-packet pkt-info pkt-d4 wire-relay" pathLength="100" d="M790 242 V304" fill="none" stroke-width="2.8"/>
+  <!-- Top tier: 6 equal-width surfaces (width=142, gap=12, x=24..936) -->
+  <g class="topo-node topo-node-cli"><rect x="24" y="24" width="142" height="58" rx="10"/><text x="95" y="49" text-anchor="middle" class="topo-title">CLI (srx)</text><text x="95" y="67" text-anchor="middle" class="topo-sub">Local UDS / Pipe</text></g>
+  <g class="topo-node topo-node-tui"><rect x="178" y="24" width="142" height="58" rx="10"/><text x="249" y="49" text-anchor="middle" class="topo-title">TUI (srx-tui)</text><text x="249" y="67" text-anchor="middle" class="topo-sub">PTY Session Mux</text></g>
+  <g class="topo-node topo-node-gui"><rect x="332" y="24" width="142" height="58" rx="10"/><text x="403" y="49" text-anchor="middle" class="topo-title">Desktop GUI</text><text x="403" y="67" text-anchor="middle" class="topo-sub">GPU Editor + SHM</text></g>
+  <g class="topo-node topo-node-web"><rect x="486" y="24" width="142" height="58" rx="10"/><text x="557" y="49" text-anchor="middle" class="topo-title">Web (v0.3.0)</text><text x="557" y="67" text-anchor="middle" class="topo-sub">COOP / COEP</text></g>
+  <g class="topo-node topo-node-mob"><rect x="640" y="24" width="142" height="58" rx="10"/><text x="711" y="49" text-anchor="middle" class="topo-title">Mobile / Tablet</text><text x="711" y="67" text-anchor="middle" class="topo-sub">QUIC + QR Pair</text></g>
+  <g class="topo-node topo-node-tv"><rect x="794" y="24" width="142" height="58" rx="10"/><text x="865" y="49" text-anchor="middle" class="topo-title">TV Kiosk</text><text x="865" y="67" text-anchor="middle" class="topo-sub">Read-Only LAN</text></g>
+  <!-- Center tier: full-width sovereign kernel rail -->
+  <g class="topo-node topo-core"><rect x="24" y="156" width="912" height="86" rx="14"/><text x="480" y="191" text-anchor="middle" class="topo-core-title">srxd — Sovereign Workspace Daemon</text><text x="480" y="218" text-anchor="middle" class="topo-badge">Typed IPC  ·  Zero Host Keys in Child Env  ·  Local-First Runtime</text></g>
+  <!-- Bottom tier: 3 equal-width pillars (width=292, gap=18, x=24..936) -->
+  <g class="topo-node topo-node-core"><rect x="24" y="304" width="292" height="72" rx="12"/><text x="170" y="335" text-anchor="middle" class="topo-title">Cedar Policy Gate</text><text x="170" y="357" text-anchor="middle" class="topo-sub">Fail-Closed · Tier 1–3 Sandbox</text></g>
+  <g class="topo-node topo-node-cas"><rect x="334" y="304" width="292" height="72" rx="12"/><text x="480" y="335" text-anchor="middle" class="topo-title">CAS /undo Store</text><text x="480" y="357" text-anchor="middle" class="topo-sub">HolisticCheckpoint · Monotonic Audit</text></g>
+  <g class="topo-node topo-node-relay"><rect x="644" y="304" width="292" height="72" rx="12"/><text x="790" y="335" text-anchor="middle" class="topo-title">srx-relay → app.sharbh.dev</text><text x="790" y="357" text-anchor="middle" class="topo-sub">Blind E2EE Ciphertext · v0.3.0</text></g>
 </svg>"#
 }
 
@@ -104,7 +106,7 @@ pub fn render_subtrack_heatmap_svg(
     let height = SUBTRACK_DEFS.len() * row_h + 24;
 
     let mut out = format!(
-        "<svg class=\"heatmap-svg\" viewBox=\"0 0 840 {height}\" width=\"840\" height=\"{height}\" role=\"img\" aria-label=\"20-subtrack tool verdict heatmap\">\n"
+        "<svg class=\"heatmap-svg\" viewBox=\"0 0 840 {height}\" width=\"840\" height=\"{height}\" role=\"group\" aria-label=\"20-subtrack tool verdict heatmap\">\n"
     );
     for (idx, (id, label)) in SUBTRACK_DEFS.iter().enumerate() {
         let (sup, fnd, int, dis) = counts.get(id).copied().unwrap_or((0, 0, 0, 0));
@@ -833,6 +835,7 @@ pub fn render_trishula_rings_svg() -> &'static str {
   <circle class="tr-core" cx="130" cy="130" r="14"/>
   <text x="130" y="16" text-anchor="middle" class="topo-badge">EGRESS</text>
   <text x="130" y="48" text-anchor="middle" class="topo-badge">SANDBOX</text>
+  <text x="130" y="82" text-anchor="middle" class="topo-badge">AUTONOMY</text>
   <text x="130" y="135" text-anchor="middle" class="tr-core-lbl">AGENT</text>
 </svg>"#
 }
@@ -850,4 +853,50 @@ pub fn render_cas_dag_svg() -> &'static str {
   <g class="dag-node dag-c3"><circle cx="450" cy="54" r="15"/><text x="450" y="59" text-anchor="middle">C3</text><text x="450" y="84" text-anchor="middle" class="topo-sub">/undo</text></g>
   <g class="dag-node dag-b1"><circle cx="560" cy="102" r="15"/><text x="560" y="107" text-anchor="middle">B1</text><text x="560" y="126" text-anchor="middle" class="topo-sub">Branch</text></g>
 </svg>"#
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_ipc_topology_svg;
+
+    #[test]
+    fn ipc_topology_text_fits_inside_node_rects() {
+        let svg = render_ipc_topology_svg();
+        for line in svg.lines() {
+            let trimmed = line.trim();
+            if !trimmed.starts_with("<g class=\"topo-node") {
+                continue;
+            }
+            let Some(w_start) = trimmed.find("width=\"") else {
+                continue;
+            };
+            let rest = &trimmed[w_start + 7..];
+            let Some(w_end) = rest.find('"') else {
+                continue;
+            };
+            let rect_w: f64 = rest[..w_end].parse().unwrap_or(0.0);
+            let mut scan = trimmed;
+            while let Some(t_pos) = scan.find("<text ") {
+                scan = &scan[t_pos..];
+                let Some(gt) = scan.find('>') else { break };
+                let Some(close) = scan.find("</text>") else {
+                    break;
+                };
+                let label = &scan[gt + 1..close];
+                let char_px = if scan[..gt].contains("topo-core-title") {
+                    11.5
+                } else if scan[..gt].contains("topo-title") {
+                    7.4
+                } else {
+                    6.4
+                };
+                let est = label.chars().count() as f64 * char_px + 20.0;
+                assert!(
+                    est <= rect_w,
+                    "SVG text '{label}' est width {est:.1}px exceeds rect width {rect_w:.1}px"
+                );
+                scan = &scan[close + 7..];
+            }
+        }
+    }
 }

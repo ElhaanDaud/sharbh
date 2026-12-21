@@ -50,6 +50,17 @@ pub fn render_markdown_doc(
     source_dir: Option<&str>,
     route_map: &BTreeMap<String, String>,
 ) -> RenderedDoc {
+    let empty_versions = BTreeMap::new();
+    render_markdown_doc_with_assets(md, base_path, source_dir, route_map, &empty_versions)
+}
+
+pub fn render_markdown_doc_with_assets(
+    md: &str,
+    base_path: &str,
+    source_dir: Option<&str>,
+    route_map: &BTreeMap<String, String>,
+    asset_versions: &BTreeMap<String, String>,
+) -> RenderedDoc {
     let clean_md = strip_front_matter(md);
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
@@ -237,7 +248,12 @@ pub fn render_markdown_doc(
             Event::Start(Tag::Link { dest_url, .. }) => {
                 in_link = true;
                 let safe = sanitize_href(&dest_url, source_dir, base_path, route_map);
-                let chunk = format!("<a href=\"{}\">", html_escape(&safe));
+                let rel_attr = if safe.starts_with("http://") || safe.starts_with("https://") {
+                    " rel=\"noopener noreferrer\""
+                } else {
+                    ""
+                };
+                let chunk = format!("<a href=\"{}\"{rel_attr}>", html_escape(&safe));
                 push_target(&mut out, &mut heading_html, in_heading, &chunk);
             }
             Event::End(TagEnd::Link) => {
@@ -251,7 +267,7 @@ pub fn render_markdown_doc(
             }
             Event::End(TagEnd::Image) => {
                 in_image = false;
-                let rendered = render_image(&img_url, &img_alt, base_path);
+                let rendered = render_image(&img_url, &img_alt, base_path, asset_versions);
                 push_target(&mut out, &mut heading_html, in_heading, &rendered);
             }
             Event::Code(code) => {
@@ -264,7 +280,7 @@ pub fn render_markdown_doc(
                     let chunk = if in_heading.is_none() && !in_link {
                         render_inline_code_or_chip(&code, base_path, route_map)
                     } else {
-                        format!("<code>{}</code>", html_escape(&code))
+                        format!("<code>{}</code>", protect_emails(&html_escape(&code)))
                     };
                     push_target(&mut out, &mut heading_html, in_heading, &chunk);
                 }
@@ -285,7 +301,7 @@ pub fn render_markdown_doc(
                         out.push_str(&format!(
                             "<div class=\"alert alert-{cls}\"><span class=\"alert-head\">{} <strong>{label}:</strong></span> {}",
                             icon(ic_name),
-                            html_escape(rest)
+                            protect_emails(&html_escape(rest))
                         ));
                         continue;
                     }
@@ -295,11 +311,11 @@ pub fn render_markdown_doc(
                     heading_text.push_str(&text);
                 }
                 word_count += text.split_whitespace().count();
-                let esc = html_escape(&text);
+                let esc = protect_emails(&html_escape(&text));
                 push_target(&mut out, &mut heading_html, in_heading, &esc);
             }
             Event::Html(raw) | Event::InlineHtml(raw) => {
-                let sanitized = sanitize_raw_html(&raw, base_path);
+                let sanitized = sanitize_raw_html(&raw, base_path, asset_versions);
                 push_target(&mut out, &mut heading_html, in_heading, &sanitized);
             }
             Event::SoftBreak => push_target(&mut out, &mut heading_html, in_heading, "\n"),
@@ -407,7 +423,7 @@ fn render_inline_code_or_chip(
         && num.len() == 3
         && num.chars().all(|c| c.is_ascii_digit())
     {
-        if let Some(local_route) = route_map.get("features/matrix.md") {
+        if let Some(local_route) = route_map.get("features/freeze.md") {
             return format!(
                 "<a class=\"sem-chip chip--ff\" href=\"{}\">{}</a>",
                 html_escape(&join_local(local_route)),
@@ -419,7 +435,16 @@ fn render_inline_code_or_chip(
             html_escape(trimmed)
         );
     }
-    format!("<code>{}</code>", html_escape(code))
+    format!("<code>{}</code>", protect_emails(&html_escape(code)))
+}
+
+/// Wraps email-like tokens (`@` between host/user chars) in Cloudflare `<!--email_off-->` guards
+/// so Scrape Shield never rewrites them to `/cdn-cgi/l/email-protection` under `script-src 'none'`.
+pub fn protect_emails(escaped: &str) -> String {
+    if !escaped.contains('@') {
+        return escaped.to_owned();
+    }
+    format!("<!--email_off-->{escaped}<!--/email_off-->")
 }
 
 fn parse_gfm_alert(text: &str) -> Option<(&'static str, &'static str, &'static str, &str)> {
@@ -438,31 +463,51 @@ fn parse_gfm_alert(text: &str) -> Option<(&'static str, &'static str, &'static s
     None
 }
 
-fn sanitize_href(
+pub fn sanitize_external_url(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|&c| c > '\u{0020}' && c != '\u{007f}')
+        .collect();
+    let lower = cleaned.to_ascii_lowercase();
+    if lower.starts_with("https://") || lower.starts_with("http://") {
+        cleaned
+    } else {
+        "#".to_owned()
+    }
+}
+
+pub fn sanitize_href(
     raw: &str,
     source_dir: Option<&str>,
     base_path: &str,
     route_map: &BTreeMap<String, String>,
 ) -> String {
-    let trimmed = raw.trim();
-    let lower = trimmed.to_ascii_lowercase();
+    // Reject ASCII C0/control characters and whitespace inside URLs (prevents `java\tscript:` bypass).
+    let stripped: String = raw
+        .chars()
+        .filter(|&c| c > '\u{0020}' && c != '\u{007f}')
+        .collect();
+    let lower = stripped.to_ascii_lowercase();
     if lower.starts_with("javascript:")
         || lower.starts_with("data:")
         || lower.starts_with("vbscript:")
+        || lower.starts_with("file:")
+        || lower.starts_with("blob:")
+        || stripped.starts_with("//")
     {
         return "#".to_owned();
     }
     if lower.starts_with("http://")
         || lower.starts_with("https://")
         || lower.starts_with("mailto:")
-        || trimmed.starts_with('#')
+        || stripped.starts_with('#')
     {
-        return trimmed.to_owned();
+        return stripped;
     }
     if let Some(dir) = source_dir {
-        let (path_part, frag) = match trimmed.split_once('#') {
+        let (path_part, frag) = match stripped.split_once('#') {
             Some((p, f)) => (p, Some(f)),
-            None => (trimmed, None),
+            None => (stripped.as_str(), None),
         };
         let mut segments: Vec<&str> = dir
             .split('/')
@@ -498,10 +543,34 @@ fn sanitize_href(
         }
         return url;
     }
-    trimmed.to_owned()
+    if stripped.contains(':') {
+        return "#".to_owned();
+    }
+    stripped
 }
 
-fn rewrite_brand_asset(raw: &str, base_path: &str) -> Option<String> {
+pub fn brand_asset_dimensions(file: &str) -> (u32, u32) {
+    match file {
+        "containment.jpg" => (1600, 900),
+        "trinity-banner.jpg" | "social-banner.jpg" | "hero.jpg" | "prangri-hero.jpg"
+        | "shulni-hero.jpg" => (1344, 756),
+        "social-preview.png" => (1280, 640),
+        "emblem.jpg" | "icon.jpg" | "prangri-emblem.jpg" | "prangri-icon.jpg"
+        | "shulni-emblem.jpg" | "shulni-icon.jpg" => (1024, 1024),
+        "topology-dark.svg" | "topology-light.svg" => (880, 410),
+        "budgets-dark.svg" | "budgets-light.svg" => (880, 356),
+        "terminal-dark.svg" | "terminal-light.svg" => (880, 360),
+        "mark.svg" | "mono.svg" | "prangri-mark.svg" | "prangri-mono.svg" | "shulni-mark.svg"
+        | "shulni-mono.svg" => (256, 256),
+        _ => (1280, 720),
+    }
+}
+
+fn rewrite_brand_asset(
+    raw: &str,
+    base_path: &str,
+    asset_versions: &BTreeMap<String, String>,
+) -> Option<(String, String)> {
     let clean = raw
         .trim()
         .trim_start_matches("./")
@@ -512,15 +581,32 @@ fn rewrite_brand_asset(raw: &str, base_path: &str) -> Option<String> {
     if file.contains("..") || file.starts_with('/') || file.is_empty() {
         return None;
     }
-    let bp = base_path.trim_end_matches('/');
-    if bp.is_empty() {
-        Some(format!("/assets/brand/{file}"))
-    } else {
-        Some(format!("{bp}/assets/brand/{file}"))
+    let ext_ok = [".svg", ".png", ".jpg", ".jpeg", ".webp"]
+        .iter()
+        .any(|ext| file.to_ascii_lowercase().ends_with(ext));
+    if !ext_ok {
+        return None;
     }
+    let bp = base_path.trim_end_matches('/');
+    let mut url = if bp.is_empty() {
+        format!("/assets/brand/{file}")
+    } else {
+        format!("{bp}/assets/brand/{file}")
+    };
+    let key = format!("brand/{file}");
+    if let Some(ver) = asset_versions.get(&key) {
+        url.push_str("?v=");
+        url.push_str(ver);
+    }
+    Some((file.to_owned(), url))
 }
 
-fn render_image(url: &str, alt: &str, base_path: &str) -> String {
+fn render_image(
+    url: &str,
+    alt: &str,
+    base_path: &str,
+    asset_versions: &BTreeMap<String, String>,
+) -> String {
     let lower = url.to_ascii_lowercase();
     if lower.contains("shields.io") {
         return format!("<span class=\"badge-pill\">{}</span>", html_escape(alt));
@@ -528,9 +614,10 @@ fn render_image(url: &str, alt: &str, base_path: &str) -> String {
     if lower.starts_with("http://") || lower.starts_with("https://") {
         return format!("<span class=\"badge-pill\">{}</span>", html_escape(alt));
     }
-    if let Some(local) = rewrite_brand_asset(url, base_path) {
+    if let Some((file, local)) = rewrite_brand_asset(url, base_path, asset_versions) {
+        let (w, h) = brand_asset_dimensions(&file);
         return format!(
-            "<img src=\"{}\" alt=\"{}\" loading=\"lazy\">",
+            "<img src=\"{}\" alt=\"{}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\">",
             html_escape(&local),
             html_escape(alt)
         );
@@ -538,7 +625,11 @@ fn render_image(url: &str, alt: &str, base_path: &str) -> String {
     format!("<span class=\"muted\">{}</span>", html_escape(alt))
 }
 
-fn sanitize_raw_html(raw: &str, base_path: &str) -> String {
+fn sanitize_raw_html(
+    raw: &str,
+    base_path: &str,
+    asset_versions: &BTreeMap<String, String>,
+) -> String {
     let trimmed = raw.trim();
     if trimmed.starts_with("<!--") && trimmed.ends_with("-->") {
         return String::new();
@@ -552,7 +643,7 @@ fn sanitize_raw_html(raw: &str, base_path: &str) -> String {
     }
     if lower.starts_with("<source ") && lower.ends_with('>') {
         if let Some(srcset) = extract_attr(trimmed, "srcset")
-            && let Some(local) = rewrite_brand_asset(&srcset, base_path)
+            && let Some((_, local)) = rewrite_brand_asset(&srcset, base_path, asset_versions)
         {
             let media = extract_attr(trimmed, "media")
                 .map(|m| format!(" media=\"{}\"", html_escape(&m)))
@@ -564,7 +655,7 @@ fn sanitize_raw_html(raw: &str, base_path: &str) -> String {
     if lower.starts_with("<img ") && lower.ends_with('>') {
         if let Some(src) = extract_attr(trimmed, "src") {
             let alt = extract_attr(trimmed, "alt").unwrap_or_default();
-            return render_image(&src, &alt, base_path);
+            return render_image(&src, &alt, base_path, asset_versions);
         }
         return String::new();
     }

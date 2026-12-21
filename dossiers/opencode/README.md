@@ -3,7 +3,7 @@
 * **Category:** Track 4 — Terminal & Headless Coding Agents & Model-Vendor CLIs (plus Track 8B `opencode-ai` Rust SDK candidate and Track 1 `opencode-pty` reference)
 * **Source / Distribution:** [anomalyco/opencode](https://github.com/anomalyco/opencode)
 * **Source / Distribution:** [anomalyco/opencode](https://github.com/anomalyco/opencode) | [opencode.ai](https://opencode.ai)
-* **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/opencode/` (`git@github.com:anomalyco/opencode.git`, branch `dev`, commit `72d4a096ce9048c9bd889c53f9aa622f7b00b471`, version `2.6.4`; live upstream release `v2.6.6`)
+* **Source Repository:** Local checkout `./opencode/` (`git@github.com:anomalyco/opencode.git`, branch `dev`, commit `72d4a096ce9048c9bd889c53f9aa622f7b00b471`, version `2.6.4`; live upstream release `v2.6.6`)
 * **Access & License:** Open-source, **MIT** (verified in `LICENSE`, `package.json`, `packages/desktop/Cargo.toml`, `packages/ai-rs/Cargo.toml`, `packages/cli-rs/Cargo.toml`, and `packages/process-daemon/Cargo.toml`)
 * **Language / Stack:** TypeScript / Bun (`bun@1.4.4`, `effect@4.1.0`, `drizzle-orm`, `hono@4.13.13`, `zod@4.6.7`, Solid.js + OpenTUI) for core server/CLI/TUI/SDK; four separate Rust Edition 2024 workspaces (`packages/desktop/` on `anomalyco/rune`, `packages/ai-rs/`, `packages/cli-rs/`, and `packages/process-daemon/`)
 * **Sharbh Verdict:** **Supersede** (native pure-Rust agent kernel replaces TypeScript/Bun runtime; `opencode-ai` is evaluated separately as a `Foundation` candidate, and `opencode acp` remains optional BYO-subscription `Interop`)

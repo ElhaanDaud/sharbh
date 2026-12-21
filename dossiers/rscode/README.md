@@ -2,7 +2,7 @@
 
 * **Category:** Track 3 — Code Editors & Full IDEs
 * **Source / Distribution:** [rokartur/rscode](https://github.com/rokartur/rscode)
-* **Source Repository:** Local checkout `/Users/sarvex/Knowledge/sharbh/rscode/` (`git@github.com:rokartur/rscode.git`, `main`, commit `e34b3d0c3cb`, targeting VS Code `1.151.0`, release `1.151.0.4`)
+* **Source Repository:** Local checkout `./rscode/` (`git@github.com:rokartur/rscode.git`, `main`, commit `e34b3d0c3cb`, targeting VS Code `1.151.0`, release `1.151.0.4`)
 * **Access & License:** Open-source, **Apache-2.0** (`LICENSE.txt`, `native/Cargo.toml`); derived from Visual Studio Code (`MIT` preserved in `NOTICE.txt`, along with `site/` MIT credit). Vendored crate licenses (`native/vendor/README.md`): `gpui-fast` Apache-2.0 (fonts OFL), `onig` 6.5.3 MIT, `notify` 9.0.0 CC0-1.0.
 * **Language / Stack:** Rust Edition `2024` (pinned toolchain `1.100.0`, 11 workspace crates, 1,023 `.rs` files), `gpui-fast` Retained Mode fork, `libghostty-vt` `1.0.2` (Zig `0.17`), `wasmtime` `48.0.12`, OS-native webviews (`WKWebView`/`WebKitGTK`/`WebView2`), external Bun `1.4.5` (or Node.js `24`) VS Code extension host.
 * **Sharbh Verdict:** **Supersede** — **IMPORTANT: RSCode is NOT an ADE** (it explicitly deleted all AI/chat/agent/MCP/remote features); Sharbh supersedes it with a native Rust GPU editor *plus* the full 16-track Agentic Development Environment (selectively studying RSCode's pure Apache-2.0 crates)

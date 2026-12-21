@@ -1,4 +1,4 @@
-# Sharbh — Modular Pure-Rust Agentic Development Environment (ADE)
+# Sharbh Master Architecture
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19

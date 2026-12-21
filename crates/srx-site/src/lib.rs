@@ -10,7 +10,7 @@ pub mod routes;
 pub mod theme;
 pub mod verify;
 
-use crate::cli::{BuildOptions, CheckOptions, SiteTarget};
+use crate::cli::{BuildOptions, CheckOptions};
 use crate::error::SiteError;
 use crate::ingest::{SUBTRACK_DEFS, ingest_repo};
 use crate::learn::validate_tracks_and_scenarios;
@@ -51,9 +51,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         &git_sha,
         &opts.out,
     )?;
-    if opts.target == SiteTarget::GhPages {
-        prune_unreferenced_brand_assets(&opts.out)?;
-    }
+    prune_unreferenced_brand_assets(&opts.out)?;
     let stats = verify_site(
         &opts.repo,
         &opts.out,

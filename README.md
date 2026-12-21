@@ -55,9 +55,9 @@ Clone the repository and use the live research catalog, normative specs, and pur
 
 ```bash
 git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
-./scripts/docs.sh check                                    # Verify links, counts, and style rules
+cargo xtask docs check                                     # Verify links, counts, and style rules
 cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
-./scripts/package.sh --target all --dry-run                # Preview cross-platform package steps
+cargo xtask package --target all --dry-run                 # Preview cross-platform package steps
 ```
 
 ---

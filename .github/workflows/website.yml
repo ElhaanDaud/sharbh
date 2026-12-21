@@ -45,15 +45,20 @@ jobs:
       - name: Install stable Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+
       - name: Resolve and verify signed release manifest
         id: rel
         env:
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = "release" ]; then
-            TAG="${{ github.event.release.tag_name }}"
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG"
           else
             TAG="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
           fi
@@ -62,10 +67,14 @@ jobs:
             echo "manifest_path=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "ERROR: Invalid release tag format: ${TAG}"
+            exit 1
+          fi
           rm -rf /tmp/srx-release
           mkdir -p /tmp/srx-release
           if ! gh release download "$TAG" -p SHA256SUMS -p SHA256SUMS.sig -p "release-${TAG}.json" -D /tmp/srx-release; then
-            if [ "${{ github.event_name }}" = "release" ]; then
+            if [ "$EVENT_NAME" = "release" ]; then
               echo "ERROR: Published release ${TAG} missing signed SHA256SUMS / release-${TAG}.json."
               exit 1
             fi
@@ -74,7 +83,7 @@ jobs:
             exit 0
           fi
           ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s /tmp/srx-release/SHA256SUMS.sig < /tmp/srx-release/SHA256SUMS
-          (cd /tmp/srx-release && grep -F "  release-${TAG}.json" SHA256SUMS | sha256sum -c -)
+          (cd /tmp/srx-release && awk -v f="release-${TAG}.json" '$2 == f' SHA256SUMS | sha256sum -c -)
           echo "manifest_path=/tmp/srx-release/release-${TAG}.json" >> "$GITHUB_OUTPUT"
 
       - name: Build dedicated website (sharbh.dev)
@@ -96,17 +105,11 @@ jobs:
             --base-path / \
             "${EXTRA[@]}"
 
-      - name: Verify website target and _headers
-        env:
-          REL_MANIFEST: ${{ steps.rel.outputs.manifest_path }}
+      - name: Verify emitted edge config files
         shell: bash
         run: |
-          EXTRA=()
-          if [ -n "$REL_MANIFEST" ]; then
-            EXTRA=(--release-manifest "$REL_MANIFEST")
-          fi
-          SRX_NO_PREBUILT=1 cargo xtask site check --verify-target website --mode full "${EXTRA[@]}"
           test -f dist/website/_headers
+          test -f dist/website/_redirects
 
       - name: Check Cloudflare Pages credentials
         id: cf
@@ -132,12 +135,21 @@ jobs:
       - name: Verify deployed sharbh.dev routes and git_sha
         if: steps.cf.outputs.configured == 'true'
         run: |
+          set -euo pipefail
           base="https://sharbh.dev"
-          for path in "/" "/tools/" "/learn/" "/learn/play/cedar/" "/matrix/" "/brand/"; do
+          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/brand/" "/llms.txt" "/rss.xml"; do
             code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
             echo "${base}${path} -> HTTP ${code}"
             test "$code" -eq 200
           done
+          relay_code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}/r/")
+          echo "${base}/r/ -> HTTP ${relay_code}"
+          test "$relay_code" -eq 404
+          arch_html=$(curl -fsSL "${base}/docs/guides/architecture/")
+          if echo "$arch_html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js'; then
+            echo "ERROR: Cloudflare email obfuscation leaked into /docs/guides/architecture/"
+            exit 1
+          fi
           for attempt in 1 2 3 4 5 6; do
             manifest=$(curl -fsSL "${base}/build-manifest.json")
             if echo "$manifest" | grep -q "\"git_sha\": \"${GITHUB_SHA}\""; then
