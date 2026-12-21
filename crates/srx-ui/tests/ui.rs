@@ -945,3 +945,106 @@ fn desktop_shell_swarm_slash_dispatch_and_proposal_review() {
     desktop.discard_proposal_review();
     assert!(desktop.proposal_review.is_none());
 }
+
+#[test]
+fn desktop_shell_parts_focus_ring_live_region_hc_border_and_kiosk_guards() {
+    use srx_kit::{PartRegion, RenderBudget};
+
+    let mut desktop = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    assert!(!desktop.parts().any_dirty());
+    assert!(desktop.a11y().live_announcements().is_empty());
+    assert_eq!(desktop.high_contrast_border(), None);
+
+    // Setting the same theme+cvd pair is a silent no-op.
+    desktop.set_theme(ThemeId::SharbhDark, false);
+    assert!(!desktop.parts().any_dirty());
+    assert!(desktop.a11y().live_announcements().is_empty());
+
+    // Switching to HcDark enables HC border, marks parts dirty, and announces politely.
+    desktop.set_theme(ThemeId::HcDark, false);
+    assert!(desktop.high_contrast_border().is_some());
+    assert!(desktop.parts().any_dirty());
+    assert_eq!(desktop.a11y().live_announcements().len(), 1);
+    assert_eq!(desktop.theme_id(), ThemeId::HcDark);
+
+    // switch_theme_family preserves CVD-safe mode and routes through set_theme.
+    desktop.set_theme(ThemeId::SharbhDark, true);
+    let next_id = desktop.switch_theme_family(ThemeFamily::Patra);
+    assert_eq!(next_id, ThemeId::PatraDark);
+    assert!(desktop.is_cvd_safe());
+
+    // Flush clears visible parts; cycle_focus_landmark advances and flushes focus a11y.
+    let budget = RenderBudget::default();
+    desktop.begin_render_cycle();
+    let flush = desktop
+        .flush_dirty_parts(&budget)
+        .unwrap_or_else(|e| panic!("flush: {e}"));
+    assert_eq!(flush.painted_count, 5);
+    assert_eq!(flush.skipped_hidden_count, 1);
+    assert!(flush.was_skipped_hidden(PartRegion::TerminalDock));
+
+    let f0 = desktop.focus_ring().current();
+    let f1 = desktop
+        .cycle_focus_landmark(false)
+        .unwrap_or_else(|e| panic!("cycle: {e}"));
+    assert_ne!(f0, f1);
+    assert_eq!(desktop.a11y().immediate_focus_flushes, 1);
+
+    // CycleFocusLandmark via dispatch_intent respects modal focus traps.
+    let open = desktop.dispatch_intent(UiIntent::OpenOverlay(OverlayKind::Modal));
+    assert!(open.is_ok());
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::CycleFocusLandmark { reverse: false }),
+        Ok(IntentEffect::LandmarkFocused(None))
+    );
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::DismissTopOverlay),
+        Ok(IntentEffect::OverlayDismissed(Some(OverlayKind::Modal)))
+    );
+
+    // SetDiffScope marks DiffDrawer dirty; SwitchKeymap marks StatusBar dirty.
+    desktop.begin_render_cycle();
+    let _flush2 = desktop
+        .flush_dirty_parts(&budget)
+        .unwrap_or_else(|e| panic!("flush2: {e}"));
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::SetDiffScope(DiffScopeMode::LastTurnOnly)),
+        Ok(IntentEffect::DiffScopeChanged(DiffScopeMode::LastTurnOnly))
+    );
+    assert!(desktop.parts().is_dirty(PartRegion::DiffDrawer));
+    assert_eq!(
+        desktop.dispatch_intent(UiIntent::SwitchKeymap(KeymapMode::Vim)),
+        Ok(IntentEffect::KeymapSwitched(KeymapMode::Vim))
+    );
+    assert!(desktop.parts().is_dirty(PartRegion::StatusBar));
+
+    // sync_layout_mode aligns pane visibility without incrementing morph_count.
+    let before_morphs = desktop.layout.morph_count;
+    desktop.sync_layout_mode(WorkspaceMode::IdeFull);
+    assert_eq!(desktop.layout.mode, WorkspaceMode::IdeFull);
+    assert_eq!(desktop.layout.morph_count, before_morphs);
+    assert!(desktop.parts().is_visible(PartRegion::TerminalDock));
+
+    // TV kiosk hides non-StatusBar parts and blocks morph_workspace, sync_layout_mode, and landmark cycling.
+    let mut tv = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        true,
+        ThemeId::SharbhDark,
+    );
+    assert_eq!(tv.parts().visible_regions(), vec![PartRegion::StatusBar]);
+    assert_eq!(tv.morph_workspace(), WorkspaceMode::ThreadFirst);
+    tv.sync_layout_mode(WorkspaceMode::IdeFull);
+    assert_eq!(tv.layout.mode, WorkspaceMode::ThreadFirst);
+    assert_eq!(
+        tv.cycle_focus_landmark(false),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+    assert_eq!(
+        tv.dispatch_intent(UiIntent::CycleFocusLandmark { reverse: true }),
+        Err(SurfaceError::TvKioskReadOnly)
+    );
+}

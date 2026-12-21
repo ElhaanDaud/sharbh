@@ -1,14 +1,22 @@
 //! `OverlayDispatcher`, `KeybindingResolver`, `RenderGuard`, and throttled `AccessKit` adapter.
 
 use crate::{
-    DiffScopeMode, DpadDir, PaneId, PaneKind, SurfaceError, WebRenderBackend, WorkspaceMode,
+    DiffScopeMode, DpadDir, PaneId, PaneKind, PartRegion, SurfaceError, WebRenderBackend,
+    WorkspaceMode,
 };
 use srx_editor::KeymapMode;
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Duration;
 
-/// Maximum buffered `AccessKit` semantic blocks before oldest entries are evicted.
+/// Maximum buffered `AccessKit` semantic blocks before eviction of oldest entries.
 pub const MAX_PENDING_A11Y_BLOCKS: usize = 1_024;
+/// Maximum retained live-region announcements before eviction of oldest entries.
+pub const MAX_LIVE_ANNOUNCEMENTS: usize = 64;
+/// Maximum length in bytes of raw input before ANSI removal and redaction.
+pub const MAX_LIVE_REGION_RAW_BYTES: usize = 8_192;
+/// Maximum length in bytes of a sanitized live-region announcement.
+pub const MAX_LIVE_REGION_BYTES: usize = 512;
 const MAX_CONTEXT_EXPR_DEPTH: usize = 64;
 
 /// Overlay layer kinds managed by [`OverlayDispatcher`] (`VER-SURF-27`).
@@ -57,6 +65,11 @@ impl OverlayDispatcher {
     /// Returns `true` when any modal or approval card must hide native WebViews.
     pub fn webview_occluded(&self) -> bool {
         self.stack.iter().any(|k| k.occludes_webview())
+    }
+
+    /// Returns `true` when an active overlay traps landmark focus (`Palette`, `Search`, `Modal`, `ApprovalCard`).
+    pub fn has_focus_trap(&self) -> bool {
+        self.webview_occluded()
     }
 
     /// Pops the top overlay when it is `Esc`-dismissible, never reaching behind protected overlays.
@@ -225,6 +238,18 @@ impl KeybindingResolver {
                     when: None,
                     command_id: "composer.cycle_safe_mode".to_owned(),
                 },
+                KeybindingRule {
+                    chord: "F6".to_owned(),
+                    mode: None,
+                    when: None,
+                    command_id: "focus.next_landmark".to_owned(),
+                },
+                KeybindingRule {
+                    chord: "Shift+F6".to_owned(),
+                    mode: None,
+                    when: None,
+                    command_id: "focus.prev_landmark".to_owned(),
+                },
             ],
         }
     }
@@ -331,14 +356,157 @@ pub trait A11yAdapter: Send + Sync {
     fn flush_focus_change(&mut self, node_id: u64);
 }
 
+/// Live-region politeness level for `AccessKit` (`FF-068`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveRegionPoliteness {
+    Polite,
+    Assertive,
+}
+
+/// Sanitized, sequence-numbered live-region announcement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveRegionAnnouncement {
+    pub seq: u64,
+    pub politeness: LiveRegionPoliteness,
+    pub message: String,
+}
+
+fn truncate_utf8(input: &str, max_bytes: usize) -> &str {
+    if input.len() <= max_bytes {
+        return input;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    &input[..end]
+}
+
+fn is_bidi_or_invisible_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'
+            | '\u{200C}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+/// Strips 7-bit/8-bit ANSI/C1 escape sequences, `\0`, bidi controls, invisible format chars,
+/// and non-whitespace control characters before secret redaction runs.
+pub(crate) fn strip_unsafe_before_redact(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' || next == '\u{009C}' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(next) if (' '..='/').contains(&next) => {
+                    let _ = chars.next();
+                    for tail in chars.by_ref() {
+                        if ('0'..='~').contains(&tail) {
+                            break;
+                        }
+                    }
+                }
+                Some(next) if ('0'..='~').contains(&next) => {
+                    let _ = chars.next();
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if ch == '\u{009B}' {
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+            continue;
+        }
+        if matches!(
+            ch,
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}'
+        ) {
+            while let Some(next) = chars.next() {
+                if next == '\x07' || next == '\u{009C}' {
+                    break;
+                }
+                if next == '\x1b' && chars.peek() == Some(&'\\') {
+                    let _ = chars.next();
+                    break;
+                }
+            }
+            continue;
+        }
+        if ch == '\0' || is_bidi_or_invisible_control(ch) {
+            continue;
+        }
+        if ch.is_control() && !ch.is_whitespace() {
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn collapse_live_region_whitespace(redacted: &str) -> String {
+    let mut out = String::with_capacity(redacted.len().min(MAX_LIVE_REGION_BYTES));
+    let mut pending_space = false;
+    for ch in redacted.chars() {
+        if ch.is_whitespace() {
+            if !out.is_empty() {
+                pending_space = true;
+            }
+            continue;
+        }
+        if pending_space {
+            out.push(' ');
+            pending_space = false;
+        }
+        out.push(ch);
+    }
+    let capped = truncate_utf8(&out, MAX_LIVE_REGION_BYTES).trim_end();
+    capped.to_owned()
+}
+
 /// Default coalescing `AccessKit` adapter (`INV-SURF-12`, `VER-SURF-06`).
 #[derive(Debug)]
 pub struct ThrottledA11yAdapter {
     min_interval_ms: u64,
     last_flush_ms: Option<u64>,
     pending: VecDeque<A11ySemanticBlock>,
+    live_announcements: VecDeque<LiveRegionAnnouncement>,
+    next_live_seq: u64,
+    secret_matcher: LinearSecretMatcher,
     pub flushed_batches: u64,
     pub immediate_focus_flushes: u64,
+    pub immediate_live_flushes: u64,
 }
 
 impl Default for ThrottledA11yAdapter {
@@ -354,9 +522,62 @@ impl ThrottledA11yAdapter {
             min_interval_ms: interval_ms.clamp(66, 100),
             last_flush_ms: None,
             pending: VecDeque::new(),
+            live_announcements: VecDeque::new(),
+            next_live_seq: 1,
+            secret_matcher: LinearSecretMatcher::new(),
             flushed_batches: 0,
             immediate_focus_flushes: 0,
+            immediate_live_flushes: 0,
         }
+    }
+
+    /// Sanitizes and queues a live-region announcement.
+    ///
+    /// Caps raw input, removes ANSI, C1, control, bidi, and invisible characters, and then redacts secrets.
+    /// Collapses whitespace and caps output at [`MAX_LIVE_REGION_BYTES`].
+    /// Assertive messages increment `immediate_live_flushes` and leave `immediate_focus_flushes` unchanged.
+    pub fn announce_live_region(
+        &mut self,
+        politeness: LiveRegionPoliteness,
+        raw: &str,
+    ) -> Option<u64> {
+        let bounded_raw = truncate_utf8(raw, MAX_LIVE_REGION_RAW_BYTES);
+        let stripped = strip_unsafe_before_redact(bounded_raw);
+        let (redacted, _) = self.secret_matcher.redact(&stripped);
+        let mut message = collapse_live_region_whitespace(&redacted);
+        if matches!(
+            srx_policy::SecretMatcher::scan(&self.secret_matcher, message.as_bytes()),
+            srx_policy::ScrubStatus::SecretFound { .. }
+        ) {
+            message = self.secret_matcher.redact(&message).0;
+        }
+        if message.is_empty() {
+            return None;
+        }
+        let seq = self.next_live_seq;
+        self.next_live_seq = self.next_live_seq.saturating_add(1);
+        if self.live_announcements.len() >= MAX_LIVE_ANNOUNCEMENTS {
+            let _ = self.live_announcements.pop_front();
+        }
+        self.live_announcements.push_back(LiveRegionAnnouncement {
+            seq,
+            politeness,
+            message,
+        });
+        if politeness == LiveRegionPoliteness::Assertive {
+            self.immediate_live_flushes = self.immediate_live_flushes.saturating_add(1);
+        }
+        Some(seq)
+    }
+
+    /// Returns buffered live-region announcements in arrival order.
+    pub fn live_announcements(&self) -> &VecDeque<LiveRegionAnnouncement> {
+        &self.live_announcements
+    }
+
+    /// Drains and returns all buffered live-region announcements in arrival order.
+    pub fn drain_live_announcements(&mut self) -> Vec<LiveRegionAnnouncement> {
+        self.live_announcements.drain(..).collect()
     }
 }
 
@@ -496,12 +717,13 @@ pub enum UiIntent {
     SetDiffScope(DiffScopeMode),
     SwitchKeymap(KeymapMode),
     TvNavigate(DpadDir),
+    CycleFocusLandmark { reverse: bool },
     ReportGpuReset { now_sec: u64 },
     ForceWebCanvas2d,
 }
 
 impl UiIntent {
-    /// Returns `true` for intents forbidden on read-only TV kiosk surfaces (`INV-SURF-10`).
+    /// Returns `true` for intents that TV kiosks forbid (`INV-SURF-10`).
     pub const fn is_mutating(self) -> bool {
         matches!(
             self,
@@ -509,12 +731,13 @@ impl UiIntent {
                 | Self::OpenOverlay(_)
                 | Self::SetDiffScope(_)
                 | Self::SwitchKeymap(_)
+                | Self::CycleFocusLandmark { .. }
                 | Self::ForceWebCanvas2d
         )
     }
 }
 
-/// Outcome returned after applying a [`UiIntent`] to a host shell.
+/// Outcome after a host shell applies a [`UiIntent`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IntentEffect {
     WorkspaceMorphed(WorkspaceMode),
@@ -526,6 +749,7 @@ pub enum IntentEffect {
     DiffScopeChanged(DiffScopeMode),
     KeymapSwitched(KeymapMode),
     TvFocusMoved(Option<u64>),
+    LandmarkFocused(Option<PartRegion>),
     GpuBreakerState {
         tripped: bool,
     },

@@ -4,8 +4,9 @@ use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images};
 use crate::protocol::{DriveError, DriveRunner};
 use serde::{Deserialize, Serialize};
 use srx_editor::{
-    CharOffset, DefaultModalEngine, ImePreedit, KeymapMode, ModalEngine, RopeBuffer, TextBuffer,
-    VimSubMode,
+    BufferRev, ByteOffset, CharOffset, DefaultModalEngine, FenwickHeightIndex, HeightIndex,
+    ImePreedit, KeymapMode, ModalEngine, RopeBuffer, TextBuffer, TextEdit, TokenQuality, TokenSpan,
+    TokenStore, VimSubMode, score_fuzzy,
 };
 use srx_icons::theme::{ThemeId, spec_for};
 use srx_icons::{
@@ -17,10 +18,10 @@ use srx_kit::{
     ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost, DiffReviewController,
     DiffScopeMode, HeadlessDiffReview, IntentEffect, KeybindingResolver, MAX_WIDGET_FRAME_BYTES,
     MAX_WIDGET_MSGS_PER_SEC, McpAppHost, McpAppManifest, McpAppUri, NormalizedTileGrid,
-    OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PlanBoardModel, PlanEdge,
-    PlanNode, RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline, ReviewHunkEntry,
-    SurfaceError, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, TuiFallbackNode,
-    TvSanitizedView, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
+    OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PartRegion, PlanBoardModel,
+    PlanEdge, PlanNode, RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline,
+    ReviewHunkEntry, SurfaceError, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter,
+    TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
     WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
     WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
@@ -277,7 +278,20 @@ pub struct VerSurf32Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4`, `VER-SURF-07`, `VER-SURF-19`, `VER-SURF-20`, `VER-SURF-21`, `VER-SURF-23`, `VER-SURF-27`, `VER-SURF-29`, `VER-SURF-30`, `VER-SURF-32`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62`.
+/// Result of `VER-SURF-55` (50k-line scroll, type/echo part flush, and 100k-path fuzzy search).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct VerSurf55Report {
+    pub lines: usize,
+    pub scroll_median_us: u64,
+    pub type_echo_median_us: u64,
+    pub fuzzy_median_us: u64,
+    pub fuzzy_candidates: usize,
+    pub fuzzy_matches: usize,
+    pub strict_budgets_met: bool,
+    pub passed: bool,
+}
+
+/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `23`, `27`, `29`, `30`, `32`, `33`, `34`, `36`, `44`, `49`, `55`, `58`, `60`, `62`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -298,6 +312,8 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_36: VerSurf36Report,
     pub ver_surf_44: VerSurf44Report,
     pub ver_surf_49: VerSurf49Report,
+    #[serde(default)]
+    pub ver_surf_55: VerSurf55Report,
     pub ver_surf_58: VerSurf58Report,
     pub ver_surf_60: VerSurf60Report,
     pub ver_surf_62: VerSurf62Report,
@@ -306,6 +322,27 @@ pub struct WorkloadsSuiteReport {
 
 fn elapsed_us_u64(start: Instant) -> u64 {
     start.elapsed().as_micros().min(u128::from(u64::MAX)) as u64
+}
+
+fn median_of_3(mut samples: [u64; 3]) -> u64 {
+    samples.sort_unstable();
+    samples[1]
+}
+
+fn ascii_subsequence_ci(query: &[u8], candidate: &[u8]) -> bool {
+    let mut qi = 0usize;
+    if query.is_empty() {
+        return true;
+    }
+    for &b in candidate {
+        if b.eq_ignore_ascii_case(&query[qi]) {
+            qi += 1;
+            if qi == query.len() {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 impl DriveRunner {
@@ -1575,6 +1612,153 @@ impl DriveRunner {
         })
     }
 
+    /// Runs `VER-SURF-55`: measures 50k-line scroll, type/echo part flush, and 100k-path fuzzy search (`FF-067`).
+    ///
+    /// Enforces strict latency budgets in release builds. Verifies functional invariants in debug builds.
+    pub fn run_ver_surf_55(&self) -> Result<VerSurf55Report, DriveError> {
+        const LINES: usize = 50_000;
+        const SAMPLE_LINE: &str = "let line = \"sharbh_bench_value\";\n";
+        const SAMPLE_LINE_LEN: u64 = SAMPLE_LINE.len() as u64;
+        const LINE_PX: u32 = 18;
+        const FUZZY_PATHS: usize = 100_000;
+        const EXPECTED_FUZZY_MATCHES: usize = 10;
+        const SCROLL_BUDGET_US: u64 = 16_000;
+        const TYPE_ECHO_BUDGET_US: u64 = 16_000;
+        const FUZZY_BUDGET_US: u64 = 150_000;
+
+        let mut text = String::with_capacity(LINES * SAMPLE_LINE.len());
+        for _ in 0..LINES {
+            text.push_str(SAMPLE_LINE);
+        }
+        let mut buf = RopeBuffer::from_str(&text);
+        let mut heights = FenwickHeightIndex::new(LINES, LINE_PX);
+        let mut token_store = TokenStore::new();
+        let initial_spans: Vec<TokenSpan> = (0..LINES)
+            .step_by(50)
+            .map(|i| {
+                let start = (i as u64).saturating_mul(SAMPLE_LINE_LEN);
+                TokenSpan {
+                    range: ByteOffset(start)..ByteOffset(start + 3),
+                    scope_id: 2,
+                    quality: TokenQuality::TreeSitter,
+                }
+            })
+            .collect();
+        token_store.apply_tokens(BufferRev(0), TokenQuality::Heuristic, &initial_spans);
+
+        let mut paths = Vec::with_capacity(FUZZY_PATHS);
+        for i in 0..FUZZY_PATHS {
+            if i % 10_000 == 42 {
+                paths.push(format!("crates/srx-ui/src/desktop_shell_panel_{i}.rs"));
+            } else {
+                paths.push(format!("crates/srx-core/src/mod_{i}.rs"));
+            }
+        }
+
+        // Scroll latency: median of 3 passes over 200 viewport lookups.
+        let mut scroll_samples = [0u64; 3];
+        let total_h = heights.total_height_px();
+        for sample in &mut scroll_samples {
+            let start = Instant::now();
+            let mut acc = 0u64;
+            for step in 0..200u64 {
+                let y = (step * 4_500) % total_h.max(1);
+                let line = heights.y_to_line(y);
+                let line_y = heights.line_to_y(line);
+                let byte_start = line.saturating_mul(SAMPLE_LINE_LEN);
+                let spans = token_store
+                    .tokens_in_range(ByteOffset(byte_start)..ByteOffset(byte_start + 64));
+                acc = acc.wrapping_add(line_y).wrapping_add(spans.len() as u64);
+            }
+            let _ = std::hint::black_box(acc);
+            *sample = elapsed_us_u64(start);
+        }
+        let scroll_median_us = median_of_3(scroll_samples);
+
+        // Type + echo latency: median of 3 single-char edits + Fenwick update + isolated MainStage flush.
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let budget = RenderBudget::default();
+        let mut type_samples = [0u64; 3];
+        let mut flush_ok = true;
+        for (idx, sample) in type_samples.iter_mut().enumerate() {
+            let start = Instant::now();
+            let edit = if idx % 2 == 0 {
+                TextEdit {
+                    range: ByteOffset(0)..ByteOffset(0),
+                    replacement: "x".to_owned(),
+                }
+            } else {
+                TextEdit {
+                    range: ByteOffset(0)..ByteOffset(1),
+                    replacement: String::new(),
+                }
+            };
+            let rev = buf.rev();
+            buf.apply_batch(rev, &[edit])
+                .map_err(|e| DriveError::Surface(e.to_string()))?;
+            let next_h = if idx % 2 == 0 { LINE_PX + 2 } else { LINE_PX };
+            heights.set_block_height(0, next_h);
+            shell.begin_render_cycle();
+            shell.mark_part_dirty(PartRegion::MainStage);
+            let flush = shell.flush_dirty_parts(&budget)?;
+            if flush.painted_count != 1 || !flush.was_painted(PartRegion::MainStage) {
+                flush_ok = false;
+            }
+            *sample = elapsed_us_u64(start);
+        }
+        let type_echo_median_us = median_of_3(type_samples);
+
+        // Fuzzy search latency: median of 3 with zero-alloc ASCII subsequence pre-filter.
+        let query = "dspl";
+        let query_bytes = query.as_bytes();
+        let mut fuzzy_samples = [0u64; 3];
+        let mut fuzzy_matches = 0usize;
+        for sample in &mut fuzzy_samples {
+            let start = Instant::now();
+            let mut matched = 0usize;
+            let mut best_score = i32::MIN;
+            for candidate in &paths {
+                if !ascii_subsequence_ci(query_bytes, candidate.as_bytes()) {
+                    continue;
+                }
+                if let Some(m) = score_fuzzy(query, candidate) {
+                    matched += 1;
+                    if m.score > best_score {
+                        best_score = m.score;
+                    }
+                }
+            }
+            let _ = std::hint::black_box(best_score);
+            fuzzy_matches = matched;
+            *sample = elapsed_us_u64(start);
+        }
+        let fuzzy_median_us = median_of_3(fuzzy_samples);
+
+        let strict_budgets_met = scroll_median_us <= SCROLL_BUDGET_US
+            && type_echo_median_us <= TYPE_ECHO_BUDGET_US
+            && fuzzy_median_us <= FUZZY_BUDGET_US;
+        let passed = LINES == 50_000
+            && paths.len() == FUZZY_PATHS
+            && fuzzy_matches == EXPECTED_FUZZY_MATCHES
+            && flush_ok
+            && (cfg!(debug_assertions) || strict_budgets_met);
+
+        Ok(VerSurf55Report {
+            lines: LINES,
+            scroll_median_us,
+            type_echo_median_us,
+            fuzzy_median_us,
+            fuzzy_candidates: paths.len(),
+            fuzzy_matches,
+            strict_budgets_met,
+            passed,
+        })
+    }
+
     /// Runs `VER-SURF-27`: verifies `OverlayDispatcher` LIFO `Esc` order, protected overlays, and WebView occlusion.
     pub fn run_ver_surf_27(&self) -> Result<VerSurf27Report, DriveError> {
         let mut disp = OverlayDispatcher::new();
@@ -1617,7 +1801,7 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4`, `VER-SURF-07`, `VER-SURF-19`, `VER-SURF-20`, `VER-SURF-21`, `VER-SURF-23`, `VER-SURF-27`, `VER-SURF-29`, `VER-SURF-30`, `VER-SURF-32`, `VER-SURF-33`, `VER-SURF-34`, `VER-SURF-36`, `VER-SURF-44`, `VER-SURF-49`, `VER-SURF-58`, `VER-SURF-60`, and `VER-SURF-62` suite.
+    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `23`, `27`, `29`, `30`, `32`, `33`, `34`, `36`, `44`, `49`, `55`, `58`, `60`, `62`).
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -1637,6 +1821,7 @@ impl DriveRunner {
         let ver_surf_36 = self.run_ver_surf_36()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
+        let ver_surf_55 = self.run_ver_surf_55()?;
         let ver_surf_58 = self.run_ver_surf_58()?;
         let ver_surf_60 = self.run_ver_surf_60()?;
         let ver_surf_62 = self.run_ver_surf_62()?;
@@ -1658,6 +1843,7 @@ impl DriveRunner {
             && ver_surf_36.passed
             && ver_surf_44.passed
             && ver_surf_49.passed
+            && ver_surf_55.passed
             && ver_surf_58.passed
             && ver_surf_60.passed
             && ver_surf_62.passed;
@@ -1680,6 +1866,7 @@ impl DriveRunner {
             ver_surf_36,
             ver_surf_44,
             ver_surf_49,
+            ver_surf_55,
             ver_surf_58,
             ver_surf_60,
             ver_surf_62,

@@ -208,7 +208,7 @@ pub struct MorphStabilityReport {
     pub webviews: usize,
 }
 
-/// Result of rendering and comparing all 7 curated theme swatch sheets (`VER-SURF-66`).
+/// Result after the runner renders and compares swatch sheets for all 22 themes (`VER-SURF-66`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwatchAuditReport {
     pub theme_count: usize,
@@ -376,6 +376,7 @@ mod uds {
         MAX_DRIVE_REQUEST_BYTES, REQUIRED_UNIX_SOCKET_MODE,
     };
     use srx_icons::theme::ThemeId;
+    use srx_kit::{IntentEffect, UiIntent};
     use srx_proto::{LocalIpcTransport, PeerEvidence, UnixUdsTransport};
     use srx_ui::DesktopShell;
     use std::fs::{self, Permissions};
@@ -385,7 +386,7 @@ mod uds {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    const IO_TIMEOUT: Duration = Duration::from_secs(5);
+    const IO_TIMEOUT: Duration = Duration::from_secs(30);
 
     fn write_framed(stream: &mut UnixStream, bytes: &[u8]) -> Result<(), DriveError> {
         if bytes.is_empty() || bytes.len() > MAX_DRIVE_REQUEST_BYTES {
@@ -544,12 +545,25 @@ mod uds {
                     }
                 }
                 DriveOpcode::MorphWorkspace => {
-                    let mode = shell.morph_workspace();
-                    DriveResponse {
-                        opcode: opcode.as_u16(),
-                        ok: true,
-                        payload: format!("{mode:?}").into_bytes(),
-                        error: None,
+                    match shell.dispatch_intent(UiIntent::MorphWorkspace) {
+                        Ok(IntentEffect::WorkspaceMorphed(mode)) => DriveResponse {
+                            opcode: opcode.as_u16(),
+                            ok: true,
+                            payload: format!("{mode:?}").into_bytes(),
+                            error: None,
+                        },
+                        Ok(other) => DriveResponse {
+                            opcode: opcode.as_u16(),
+                            ok: false,
+                            payload: Vec::new(),
+                            error: Some(format!("unexpected morph effect: {other:?}")),
+                        },
+                        Err(err) => DriveResponse {
+                            opcode: opcode.as_u16(),
+                            ok: false,
+                            payload: Vec::new(),
+                            error: Some(err.to_string()),
+                        },
                     }
                 }
                 DriveOpcode::DiffFrames => DriveResponse {

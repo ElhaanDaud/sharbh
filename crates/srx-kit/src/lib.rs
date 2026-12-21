@@ -6,6 +6,7 @@
 pub mod breakpoints;
 pub mod mcp_host;
 pub mod overlay;
+pub mod part;
 pub mod plan;
 pub mod tv;
 pub mod types;
@@ -18,9 +19,14 @@ pub use mcp_host::{
 };
 pub use overlay::{
     A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, ContextKeyExpr, DefaultRenderGuard,
-    IntentEffect, KeybindingResolver, KeybindingRule, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher,
-    OverlayKind, PacingTier, RenderBudget, RenderGuard, TabArbitrationPolicy, TabOwner,
-    ThrottledA11yAdapter, UiIntent, resolve_tab,
+    IntentEffect, KeybindingResolver, KeybindingRule, LiveRegionAnnouncement, LiveRegionPoliteness,
+    MAX_LIVE_ANNOUNCEMENTS, MAX_LIVE_REGION_BYTES, MAX_LIVE_REGION_RAW_BYTES,
+    MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, PacingTier, RenderBudget, RenderGuard,
+    TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, UiIntent, resolve_tab,
+};
+pub use part::{
+    FocusRegionRing, PART_PANE_ID_BASE, PART_REGION_COUNT, PartFlushReport, PartRegion,
+    PartViewHost, RovingTabIndex,
 };
 pub use plan::{
     LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES, PlanBoardModel, PlanDagLayout, PlanEdge,

@@ -313,9 +313,11 @@ fn sanitize_single_line(s: &str) -> String {
 
 impl UiTelemetrySink for SrxCapRing {
     fn record(&mut self, mut event: UiTelemetryEvent) {
-        let (clean_category, _) = self.secrets.redact(&event.category);
+        let stripped_category = crate::overlay::strip_unsafe_before_redact(&event.category);
+        let (clean_category, _) = self.secrets.redact(&stripped_category);
         event.category = sanitize_single_line(&clean_category);
-        let (clean_detail, _) = self.secrets.redact(&event.detail);
+        let stripped_detail = crate::overlay::strip_unsafe_before_redact(&event.detail);
+        let (clean_detail, _) = self.secrets.redact(&stripped_detail);
         event.detail = sanitize_single_line(&clean_detail);
         let cost = event
             .category

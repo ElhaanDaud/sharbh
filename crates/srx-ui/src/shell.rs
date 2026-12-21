@@ -8,14 +8,15 @@ use crate::state::{SrxCapWriteReport, flush_srxcap_to_dir};
 use srx_editor::KeymapMode;
 use srx_icons::DefaultIconRegistry;
 use srx_icons::theme::{
-    ResolveInput, ResolvedTheme, ThemeFamily, ThemeId, ThemeResolver, ThemeSpec, spec_for,
+    ResolveInput, ResolvedTheme, Rgba8, ThemeFamily, ThemeId, ThemeResolver, ThemeSpec, spec_for,
 };
 use srx_kit::{
-    AdaptiveFramePacer, DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController,
-    HeadlessDiffReview, IntentEffect, KeybindingResolver, LayoutTree, MAX_SRXCAP_DIR_BYTES,
-    McpAppHost, McpAppManifest, NormalizedTileGrid, OverlayDispatcher, PacingTier, PaneId,
-    PaneKind, PlanBoardModel, PlanProposalReviewModel, RenderBudget, RenderGuard,
-    SlashDispatchEnvelope, SrxCapRing, SurfaceError, SwarmSlashCommand, TileSlot, TuiFallbackNode,
+    A11yAdapter, AdaptiveFramePacer, DefaultMcpAppHost, DefaultRenderGuard, DiffReviewController,
+    FocusRegionRing, HeadlessDiffReview, IntentEffect, KeybindingResolver, LayoutTree,
+    LiveRegionPoliteness, MAX_SRXCAP_DIR_BYTES, McpAppHost, McpAppManifest, NormalizedTileGrid,
+    OverlayDispatcher, PacingTier, PaneId, PaneKind, PartFlushReport, PartRegion, PartViewHost,
+    PlanBoardModel, PlanProposalReviewModel, RenderBudget, RenderGuard, SlashDispatchEnvelope,
+    SrxCapRing, SurfaceError, SwarmSlashCommand, ThrottledA11yAdapter, TileSlot, TuiFallbackNode,
     UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink, WebGpuFailoverState, WorkspaceMode,
     parse_swarm_slash_command,
 };
@@ -61,6 +62,9 @@ pub struct DesktopShell {
     pub telemetry: SrxCapRing,
     pub pacer: AdaptiveFramePacer,
     backend: Box<dyn SurfaceBackend>,
+    parts: PartViewHost,
+    focus_ring: FocusRegionRing,
+    a11y: ThrottledA11yAdapter,
     theme_id: ThemeId,
     cvd_safe: bool,
     kiosk_tv: bool,
@@ -120,8 +124,12 @@ impl DesktopShell {
             ),
             pinned_startup: true,
         });
+        let layout = LayoutTree::new(1440);
+        let parts = PartViewHost::for_layout(&layout, kiosk_tv);
+        let focus_ring = FocusRegionRing::from_host(&parts);
+        let a11y = ThrottledA11yAdapter::default();
         Self {
-            layout: LayoutTree::new(1440),
+            layout,
             mcp_host: DefaultMcpAppHost::new(),
             overlays: OverlayDispatcher::new(),
             keybindings: KeybindingResolver::with_defaults(),
@@ -140,6 +148,9 @@ impl DesktopShell {
             telemetry,
             pacer: AdaptiveFramePacer::new(),
             backend,
+            parts,
+            focus_ring,
+            a11y,
             theme_id,
             cvd_safe: false,
             kiosk_tv,
@@ -265,19 +276,26 @@ impl DesktopShell {
             }
             UiIntent::SetDiffScope(mode) => {
                 self.diff_review.set_scope(mode);
+                self.parts.mark_dirty(PartRegion::DiffDrawer);
                 IntentEffect::DiffScopeChanged(mode)
             }
             UiIntent::SwitchKeymap(mode) => {
                 self.keymap_mode = mode;
+                self.parts.mark_dirty(PartRegion::StatusBar);
                 IntentEffect::KeymapSwitched(mode)
             }
             UiIntent::TvNavigate(dir) => {
                 if let Some(current) = self.tv_focus
                     && let Some(next) = self.tv_grid.navigate(current, dir)
+                    && next != current
                 {
                     self.tv_focus = Some(next);
+                    self.a11y.flush_focus_change(next);
                 }
                 IntentEffect::TvFocusMoved(self.tv_focus)
+            }
+            UiIntent::CycleFocusLandmark { reverse } => {
+                IntentEffect::LandmarkFocused(self.cycle_focus_landmark(reverse)?)
             }
             UiIntent::ReportGpuReset { now_sec } => {
                 let tripped = self.gpu_breaker.record_reset(now_sec);
@@ -299,6 +317,111 @@ impl DesktopShell {
         Ok(effect)
     }
 
+    /// Returns a read-only reference to the 6-slot part host.
+    pub const fn parts(&self) -> &PartViewHost {
+        &self.parts
+    }
+
+    /// Returns a read-only reference to the landmark focus ring.
+    pub const fn focus_ring(&self) -> &FocusRegionRing {
+        &self.focus_ring
+    }
+
+    /// Returns a read-only reference to the `AccessKit` adapter.
+    pub const fn a11y(&self) -> &ThrottledA11yAdapter {
+        &self.a11y
+    }
+
+    /// Returns the active compiled theme identifier.
+    pub const fn theme_id(&self) -> ThemeId {
+        self.theme_id
+    }
+
+    /// Resets per-cycle paint counters before the host flushes dirty workbench parts.
+    pub fn begin_render_cycle(&mut self) {
+        self.render_guard.reset_counters();
+    }
+
+    /// Marks one workbench region dirty. The flag stays latched while hidden.
+    pub fn mark_part_dirty(&mut self, region: PartRegion) {
+        self.parts.mark_dirty(region);
+    }
+
+    /// Flushes visible dirty workbench parts against `render_guard`. Does not reset counters.
+    pub fn flush_dirty_parts(
+        &mut self,
+        budget: &RenderBudget,
+    ) -> Result<PartFlushReport, SurfaceError> {
+        self.parts.flush_dirty(&mut self.render_guard, budget)
+    }
+
+    /// Cycles landmark focus forward or backward (`F6` / `Shift+F6`).
+    ///
+    /// Denies mutation on read-only TV kiosks and yields `Ok(None)` when a modal overlay traps focus.
+    pub fn cycle_focus_landmark(
+        &mut self,
+        reverse: bool,
+    ) -> Result<Option<PartRegion>, SurfaceError> {
+        if self.kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        if self.overlays.has_focus_trap() {
+            return Ok(None);
+        }
+        let next = self.focus_ring.cycle(reverse);
+        if let Some(region) = next {
+            self.a11y.flush_focus_change(region.node_id());
+        }
+        Ok(next)
+    }
+
+    /// Sanitizes and enqueues a live-region announcement on the shell `AccessKit` adapter.
+    pub fn announce_live_region(
+        &mut self,
+        politeness: LiveRegionPoliteness,
+        raw: &str,
+    ) -> Option<u64> {
+        self.a11y.announce_live_region(politeness, raw)
+    }
+
+    /// Returns the high-contrast border token when an HC theme is active.
+    pub fn high_contrast_border(&self) -> Option<Rgba8> {
+        self.theme_id
+            .is_high_contrast()
+            .then(|| self.active_theme().chrome().border_default)
+    }
+
+    /// Synchronizes workspace mode, pane visibility, parts, and focus ring. Does not increment `morph_count`.
+    ///
+    /// Performs no change on read-only TV kiosks (`INV-SURF-10`).
+    pub fn sync_layout_mode(&mut self, mode: WorkspaceMode) {
+        if self.kiosk_tv {
+            return;
+        }
+        let changed = self.layout.mode != mode;
+        self.layout.mode = mode;
+        self.ui_state.mode = mode;
+        for pane in &mut self.layout.panes {
+            pane.visible = matches!(
+                (mode, pane.kind),
+                (
+                    WorkspaceMode::ThreadFirst,
+                    PaneKind::ThreadTimeline | PaneKind::DiffReview
+                ) | (
+                    WorkspaceMode::IdeFull,
+                    PaneKind::Editor | PaneKind::Terminal | PaneKind::DiffReview,
+                )
+            );
+        }
+        self.parts.sync_visibility(&self.layout, self.kiosk_tv);
+        self.focus_ring.sync_visible(self.parts.visible_regions());
+        if changed {
+            for region in self.parts.visible_regions() {
+                self.parts.mark_dirty(region);
+            }
+        }
+    }
+
     /// Records a pane paint and asserts the active [`RenderBudget`].
     pub fn record_pane_paint(
         &mut self,
@@ -311,10 +434,27 @@ impl DesktopShell {
         self.render_guard.assert_budget(pane, budget)
     }
 
-    /// Toggles `ThreadFirst <-> IdeFull` workspace mode while preserving pane identity (`VER-SURF-26`).
+    /// Toggles workspace mode (`ThreadFirst` or `IdeFull`) and keeps pane identity (`VER-SURF-26`).
+    ///
+    /// Returns the unchanged mode on read-only TV kiosks (`INV-SURF-10`).
     pub fn morph_workspace(&mut self) -> WorkspaceMode {
+        if self.kiosk_tv {
+            return self.layout.mode;
+        }
         let next = self.layout.morph();
         self.ui_state.mode = next;
+        self.parts.sync_visibility(&self.layout, self.kiosk_tv);
+        self.focus_ring.sync_visible(self.parts.visible_regions());
+        for region in self.parts.visible_regions() {
+            self.parts.mark_dirty(region);
+        }
+        let label = match next {
+            WorkspaceMode::ThreadFirst => "Layout: ThreadFirst",
+            WorkspaceMode::IdeFull => "Layout: IdeFull",
+        };
+        let _ = self
+            .a11y
+            .announce_live_region(LiveRegionPoliteness::Polite, label);
         next
     }
 
@@ -447,8 +587,7 @@ impl DesktopShell {
     /// Resolves and applies a 3-axis theme request (`INV-SURF-02`).
     pub fn apply_resolved_theme(&mut self, input: ResolveInput<'_>) -> ResolvedTheme {
         let resolved = ThemeResolver::resolve(input);
-        self.theme_id = resolved.selection.id;
-        self.cvd_safe = resolved.selection.cvd_safe;
+        self.set_theme(resolved.selection.id, resolved.selection.cvd_safe);
         resolved
     }
 
@@ -457,20 +596,35 @@ impl DesktopShell {
         self.cvd_safe
     }
 
-    /// Updates the active theme identifier.
+    /// Updates the active theme identifier and CVD-safe mode.
+    ///
+    /// Marks all workbench parts dirty and queues a polite announcement only when the pair changes.
     pub fn set_theme(&mut self, theme_id: ThemeId, cvd_safe: bool) {
+        if self.theme_id == theme_id && self.cvd_safe == cvd_safe {
+            return;
+        }
         self.theme_id = theme_id;
         self.cvd_safe = cvd_safe;
+        self.parts.mark_all_dirty();
+        let message = if cvd_safe {
+            format!("Theme: {} (CVD)", theme_id.slug())
+        } else {
+            format!("Theme: {}", theme_id.slug())
+        };
+        let _ = self
+            .a11y
+            .announce_live_region(LiveRegionPoliteness::Polite, &message);
     }
 
-    /// Switches the active theme family while preserving dark or light polarity.
+    /// Switches the active theme family. Keeps dark or light polarity and CVD-safe mode.
     pub fn switch_theme_family(&mut self, family: ThemeFamily) -> ThemeId {
-        self.theme_id = if self.theme_id.is_dark() {
+        let next = if self.theme_id.is_dark() {
             family.dark_theme()
         } else {
             family.light_theme()
         };
-        self.theme_id
+        self.set_theme(next, self.cvd_safe);
+        next
     }
 
     /// Returns the active compiled theme specification from `srx-icons`.

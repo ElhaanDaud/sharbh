@@ -8,8 +8,9 @@ pub mod protocol;
 pub mod workloads;
 
 pub use pixeldiff::{
-    ALL_THEME_IDS, PixelDiffConfig, PixelDiffReport, RgbaImage, SWATCH_CELL_WIDTH,
-    SWATCH_SHEET_HEIGHT, diff_images, render_swatch_sheet,
+    ALL_THEME_IDS, DiffBoundingBox, MAX_DIFF_IMAGE_BYTES, MAX_DIFF_IMAGE_DIM, PixelDiffConfig,
+    PixelDiffReport, PixelDiffVisual, RgbaImage, SWATCH_CELL_WIDTH, SWATCH_SHEET_HEIGHT,
+    diff_images, diff_images_visual, render_swatch_sheet,
 };
 pub use protocol::{
     BenchReport, DRIVE_OPCODE_MAX, DRIVE_OPCODE_MIN, DriveError, DriveOpcode, DriveRequest,
@@ -21,6 +22,7 @@ pub use protocol::{DriveUdsClient, DriveUdsServer};
 pub use workloads::{
     VerSurf07Report, VerSurf19Report, VerSurf20Report, VerSurf21Report, VerSurf23Report,
     VerSurf27Report, VerSurf29Report, VerSurf30Report, VerSurf32Report, VerSurf33Report,
-    VerSurf34Report, VerSurf36Report, VerSurf44Report, VerSurf49Report, VerSurf58Report,
-    VerSurf60Report, VerSurf62Report, W1Report, W2Report, W3Report, W4Report, WorkloadsSuiteReport,
+    VerSurf34Report, VerSurf36Report, VerSurf44Report, VerSurf49Report, VerSurf55Report,
+    VerSurf58Report, VerSurf60Report, VerSurf62Report, W1Report, W2Report, W3Report, W4Report,
+    WorkloadsSuiteReport,
 };

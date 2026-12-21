@@ -137,7 +137,7 @@ fn run() -> Result<(), String> {
 
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
-    let _ = shell.apply_resolved_theme(resolve_input);
+    shell.set_theme(theme_id, resolved_cvd_safe);
 
     if live_status {
         let Some(dir) = state_dir else {
@@ -185,8 +185,10 @@ fn run() -> Result<(), String> {
                 load_or_rotate_ui_state_file(&path, [0u8; 32]).map_err(|e| e.to_string())?;
             rotated_corrupt = Some(outcome.rotated_corrupt);
             shell.ui_state = outcome.state;
-            shell.layout.mode = shell.ui_state.mode;
-            save_ui_state_file(&path, &shell.ui_state).map_err(|e| e.to_string())?;
+            shell.sync_layout_mode(shell.ui_state.mode);
+            if !kiosk_tv {
+                save_ui_state_file(&path, &shell.ui_state).map_err(|e| e.to_string())?;
+            }
         }
         let has_state_dir = state_dir.is_some();
         if let Some(dir) = state_dir {

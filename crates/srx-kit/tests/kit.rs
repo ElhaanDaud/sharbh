@@ -991,3 +991,209 @@ fn ff135_ff136_work_loop_goal_council_and_preset_slash_commands() {
     // Unterminated quote rejected cleanly.
     assert!(parse_swarm_slash_command("/loop --verify \"cargo test", None).is_err());
 }
+
+#[test]
+fn ff058_part_host_disjoint_ids_latching_focus_ring_and_roving_tabindex() {
+    use srx_kit::{FocusRegionRing, PART_PANE_ID_BASE, PartRegion, PartViewHost, RovingTabIndex};
+
+    // Disjoint PaneIds from LayoutTree (1..=4).
+    for region in PartRegion::ALL {
+        assert!(region.pane_id().0 >= PART_PANE_ID_BASE);
+    }
+
+    // Initial host for 1440px ThreadFirst has clean dirty flags and hides TerminalDock.
+    let mut layout = LayoutTree::new(1440);
+    let mut host = PartViewHost::for_layout(&layout, false);
+    assert!(!host.any_dirty());
+    assert!(host.is_visible(PartRegion::TopBar));
+    assert!(host.is_visible(PartRegion::WorkspaceRail));
+    assert!(host.is_visible(PartRegion::MainStage));
+    assert!(host.is_visible(PartRegion::DiffDrawer));
+    assert!(!host.is_visible(PartRegion::TerminalDock));
+    assert!(host.is_visible(PartRegion::StatusBar));
+
+    // Marking a hidden part dirty latches its dirty bit across flushes.
+    let mut guard = DefaultRenderGuard::default();
+    let budget = RenderBudget::default();
+    host.mark_dirty(PartRegion::TerminalDock);
+    host.mark_dirty(PartRegion::MainStage);
+    let report = host
+        .flush_dirty(&mut guard, &budget)
+        .unwrap_or_else(|e| panic!("flush: {e}"));
+    assert_eq!(report.painted_count, 1);
+    assert!(report.was_painted(PartRegion::MainStage));
+    assert_eq!(report.skipped_hidden_count, 1);
+    assert!(report.was_skipped_hidden(PartRegion::TerminalDock));
+    assert!(host.is_dirty(PartRegion::TerminalDock));
+    assert!(!host.is_dirty(PartRegion::MainStage));
+
+    // Morphing to IdeFull makes TerminalDock visible and paints the latched dirty bit.
+    let _ = layout.morph();
+    host.sync_visibility(&layout, false);
+    assert!(host.is_visible(PartRegion::TerminalDock));
+    guard.reset_counters();
+    let report2 = host
+        .flush_dirty(&mut guard, &budget)
+        .unwrap_or_else(|e| panic!("flush 2: {e}"));
+    assert!(report2.was_painted(PartRegion::TerminalDock));
+    assert!(!host.is_dirty(PartRegion::TerminalDock));
+
+    // flush_dirty does not reset caller render guard counters and restores dirty/count on Err.
+    let count_before_err = host.paint_count(PartRegion::TerminalDock);
+    host.mark_dirty(PartRegion::TerminalDock);
+    assert!(host.flush_dirty(&mut guard, &budget).is_err());
+    assert!(host.is_dirty(PartRegion::TerminalDock));
+    assert_eq!(host.paint_count(PartRegion::TerminalDock), count_before_err);
+
+    // TV kiosk hides all parts except StatusBar.
+    host.sync_visibility(&layout, true);
+    assert_eq!(host.visible_regions(), vec![PartRegion::StatusBar]);
+
+    // FocusRegionRing deduplicates, cycles forward/backward, preserves visible active, and handles empty.
+    let mut ring = FocusRegionRing::new(vec![
+        PartRegion::TopBar,
+        PartRegion::TopBar,
+        PartRegion::MainStage,
+        PartRegion::StatusBar,
+    ]);
+    assert_eq!(ring.len(), 3);
+    assert_eq!(ring.current(), Some(PartRegion::TopBar));
+    assert_eq!(ring.cycle(false), Some(PartRegion::MainStage));
+    assert_eq!(ring.cycle(true), Some(PartRegion::TopBar));
+    assert_eq!(ring.cycle(true), Some(PartRegion::StatusBar));
+    ring.sync_visible(vec![PartRegion::StatusBar]);
+    assert_eq!(ring.current(), Some(PartRegion::StatusBar));
+    assert_eq!(ring.cycle(false), Some(PartRegion::StatusBar));
+    ring.sync_visible(Vec::new());
+    assert_eq!(ring.current(), None);
+    assert_eq!(ring.cycle(false), None);
+
+    // RovingTabIndex covers 0, 1, wrap, shrink, and 0 -> N.
+    let mut rti = RovingTabIndex::new(0);
+    assert_eq!(rti.current(), None);
+    assert_eq!(rti.move_next(), None);
+    assert_eq!(rti.move_prev(), None);
+    assert_eq!(rti.select(0), None);
+    rti.set_len(1);
+    assert_eq!(rti.current(), Some(0));
+    assert_eq!(rti.move_next(), Some(0));
+    assert_eq!(rti.move_prev(), Some(0));
+    rti.set_len(4);
+    assert_eq!(rti.move_end(), Some(3));
+    assert_eq!(rti.move_next(), Some(0));
+    assert_eq!(rti.move_prev(), Some(3));
+    rti.set_len(2);
+    assert_eq!(rti.current(), Some(1));
+    rti.set_len(0);
+    assert_eq!(rti.current(), None);
+}
+
+#[test]
+fn ff068_live_region_sanitization_ansi_secret_bidi_caps_and_focus_trap() {
+    use srx_kit::{
+        LiveRegionPoliteness, MAX_LIVE_ANNOUNCEMENTS, MAX_LIVE_REGION_BYTES,
+        MAX_LIVE_REGION_RAW_BYTES,
+    };
+
+    let mut a11y = ThrottledA11yAdapter::default();
+    let seq1 = a11y
+        .announce_live_region(
+            LiveRegionPoliteness::Polite,
+            "Build \x1b[32mghp_1234\x1b[0m567890abcdef\x1b]0;title\x07\0\u{202E}\n\t  done",
+        )
+        .unwrap_or_else(|| panic!("expected seq1"));
+    assert_eq!(seq1, 1);
+    assert_eq!(a11y.immediate_focus_flushes, 0);
+    assert_eq!(a11y.immediate_live_flushes, 0);
+    let msg1 = &a11y.live_announcements()[0].message;
+    assert_eq!(msg1, "Build [REDACTED:SRX] done");
+    assert!(!msg1.contains("ghp_"));
+    assert!(!msg1.contains('\x1b'));
+    assert!(!msg1.contains('\u{202E}'));
+
+    // Duplicate messages are NOT suppressed and sequences increment monotonically.
+    let seq2 = a11y
+        .announce_live_region(LiveRegionPoliteness::Assertive, "Build [REDACTED:SRX] done")
+        .unwrap_or_else(|| panic!("expected seq2"));
+    assert_eq!(seq2, 2);
+    assert_eq!(a11y.immediate_live_flushes, 1);
+    assert_eq!(a11y.immediate_focus_flushes, 0);
+
+    // Empty / control-only announcements are dropped.
+    assert_eq!(
+        a11y.announce_live_region(LiveRegionPoliteness::Polite, "\x1b[31m\0\u{2066}   \n\t"),
+        None
+    );
+
+    // Embedded NUL, bidi, zero-width, and C1 sequences cannot evade secret redaction.
+    let tricky = "Key \u{202E}gh\0p_12\u{200B}3456\u{009B}31m7890\u{0090}hidden\u{009C}abcdef";
+    let seq_tricky = a11y
+        .announce_live_region(LiveRegionPoliteness::Polite, tricky)
+        .unwrap_or_else(|| panic!("expected seq_tricky"));
+    assert_eq!(seq_tricky, 3);
+    let msg_tricky = &a11y
+        .live_announcements()
+        .back()
+        .unwrap_or_else(|| panic!("missing"))
+        .message;
+    assert_eq!(msg_tricky, "Key [REDACTED:SRX]");
+    assert!(!msg_tricky.contains("ghp_"));
+    assert!(!msg_tricky.contains("hidden"));
+
+    // TvSanitizedView strips bidi/ANSI/controls before secret redaction too.
+    let tv_view = TvSanitizedView::new(
+        "Alert gh\u{202E}p_1234567890\0abcdef\u{009D}0;t\u{009C}!",
+        "OK",
+        5,
+        0,
+        None,
+    );
+    assert!(!tv_view.title.contains("ghp_"));
+    assert!(tv_view.title.contains("[REDACTED:SRX]"));
+
+    // Raw & output byte caps enforced on UTF-8 char boundaries.
+    let huge = "é".repeat(MAX_LIVE_REGION_RAW_BYTES);
+    let _ = a11y.announce_live_region(LiveRegionPoliteness::Polite, &huge);
+    let last = a11y
+        .live_announcements()
+        .back()
+        .unwrap_or_else(|| panic!("expected bounded entry"));
+    assert!(last.message.len() <= MAX_LIVE_REGION_BYTES);
+
+    // Ring buffer evicts oldest (lowest seq) entries past MAX_LIVE_ANNOUNCEMENTS.
+    let before_burst = a11y.live_announcements().back().map_or(0, |a| a.seq);
+    for i in 0..(MAX_LIVE_ANNOUNCEMENTS + 5) {
+        let _ = a11y.announce_live_region(LiveRegionPoliteness::Polite, &format!("msg {i}"));
+    }
+    assert_eq!(a11y.live_announcements().len(), MAX_LIVE_ANNOUNCEMENTS);
+    let first_kept = a11y
+        .live_announcements()
+        .front()
+        .unwrap_or_else(|| panic!("expected front"));
+    assert_eq!(first_kept.seq, before_burst + 6);
+    assert_eq!(first_kept.message, "msg 5");
+    let drained = a11y.drain_live_announcements();
+    assert_eq!(drained.len(), MAX_LIVE_ANNOUNCEMENTS);
+    assert!(a11y.live_announcements().is_empty());
+
+    // Keybindings expose F6 and Shift+F6; CycleFocusLandmark is mutating (blocked on TV kiosk).
+    let kb = KeybindingResolver::with_defaults();
+    let flags = BTreeSet::new();
+    assert_eq!(
+        kb.resolve("F6", KeymapMode::Cua, &flags),
+        Some("focus.next_landmark")
+    );
+    assert_eq!(
+        kb.resolve("Shift+F6", KeymapMode::Vim, &flags),
+        Some("focus.prev_landmark")
+    );
+    assert!(UiIntent::CycleFocusLandmark { reverse: false }.is_mutating());
+
+    // Overlay focus trap distinguishes blocking overlays from UndoToast.
+    let mut overlays = OverlayDispatcher::new();
+    assert!(!overlays.has_focus_trap());
+    overlays.push(OverlayKind::UndoToast);
+    assert!(!overlays.has_focus_trap());
+    overlays.push(OverlayKind::Modal);
+    assert!(overlays.has_focus_trap());
+}

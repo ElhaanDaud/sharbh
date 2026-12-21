@@ -275,8 +275,12 @@ fn tarjan_scc_count(adj: &[Vec<usize>]) -> usize {
 }
 
 fn scrub_tv_text(matcher: &LinearSecretMatcher, raw: &str) -> String {
-    let (redacted, _) = matcher.redact(raw);
-    redacted.chars().filter(|c| !c.is_control()).collect()
+    let cleaned = crate::overlay::strip_unsafe_before_redact(raw);
+    let (redacted, _) = matcher.redact(&cleaned);
+    redacted
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 /// Read-only sanitized view rendered on public TV wallboards (`VER-SURF-50`).

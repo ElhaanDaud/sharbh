@@ -621,3 +621,168 @@ fn drive_uds_and_codec_hardening_private_dir_non_socket_and_trailing_bytes() {
 
     let _ = fs::remove_dir_all(&base);
 }
+
+#[test]
+fn ff053_pixeldiff_visual_bounds_heatmap_and_input_validation() {
+    use srx_drive::{MAX_DIFF_IMAGE_DIM, diff_images_visual};
+
+    let lhs = RgbaImage {
+        width: 4,
+        height: 4,
+        pixels: [90, 90, 90, 255].repeat(16),
+    };
+    let mut rhs = lhs.clone();
+    // Same image => None bbox, opaque dimmed grayscale heatmap ([30, 30, 30, 255] for luma 90).
+    let same = diff_images_visual(&lhs, &rhs, PixelDiffConfig::default())
+        .unwrap_or_else(|e| panic!("same visual: {e}"));
+    assert!(same.report.passed);
+    assert_eq!(same.bounding_box, None);
+    assert!(
+        same.heatmap
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|px| *px == [30, 30, 30, 255])
+    );
+
+    // Change (1, 2) and (3, 3) => inclusive bbox (1,2)..=(3,3) => 3x2.
+    for (x, y) in [(1usize, 2usize), (3usize, 3usize)] {
+        let idx = (y * 4 + x) * 4;
+        rhs.pixels[idx] = 250;
+    }
+    let visual = diff_images_visual(
+        &lhs,
+        &rhs,
+        PixelDiffConfig {
+            channel_tolerance: 0,
+            max_changed_ratio: 0.5,
+        },
+    )
+    .unwrap_or_else(|e| panic!("changed visual: {e}"));
+    let plain = diff_images(
+        &lhs,
+        &rhs,
+        PixelDiffConfig {
+            channel_tolerance: 0,
+            max_changed_ratio: 0.5,
+        },
+    )
+    .unwrap_or_else(|e| panic!("plain diff: {e}"));
+    assert_eq!(visual.report, plain);
+    let bbox = visual
+        .bounding_box
+        .unwrap_or_else(|| panic!("expected bbox"));
+    assert_eq!(bbox.min_x, 1);
+    assert_eq!(bbox.min_y, 2);
+    assert_eq!(bbox.max_x, 3);
+    assert_eq!(bbox.max_y, 3);
+    assert_eq!(bbox.width(), 3);
+    assert_eq!(bbox.height(), 2);
+    // Changed pixel is opaque magenta [255, 0, 128, 255]; unchanged pixel is [30, 30, 30, 255].
+    let changed_idx = (2 * 4 + 1) * 4;
+    assert_eq!(
+        &visual.heatmap.pixels[changed_idx..changed_idx + 4],
+        &[255, 0, 128, 255]
+    );
+    assert_eq!(&visual.heatmap.pixels[0..4], &[30, 30, 30, 255]);
+    assert!(
+        visual
+            .heatmap
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|px| px[3] == 255)
+    );
+
+    // Invalid max_changed_ratio values are rejected before allocation.
+    for bad_ratio in [f64::NAN, f64::INFINITY, -0.01, 1.01] {
+        assert!(
+            diff_images_visual(
+                &lhs,
+                &rhs,
+                PixelDiffConfig {
+                    channel_tolerance: 0,
+                    max_changed_ratio: bad_ratio,
+                },
+            )
+            .is_err()
+        );
+    }
+
+    // Oversize dimensions rejected before allocation.
+    let huge = RgbaImage {
+        width: MAX_DIFF_IMAGE_DIM + 1,
+        height: 1,
+        pixels: Vec::new(),
+    };
+    assert!(diff_images_visual(&huge, &huge, PixelDiffConfig::default()).is_err());
+}
+
+#[test]
+fn ff067_ver_surf_55_workload_and_kiosk_morph_over_uds() {
+    let runner = DriveRunner::new();
+    // Run full suite once and verify ver_surf_55 fields + serde backward compatibility.
+    let suite = runner
+        .run_workloads_all()
+        .unwrap_or_else(|e| panic!("workloads all: {e}"));
+    let r = suite.ver_surf_55;
+    assert_eq!(r.lines, 50_000);
+    assert_eq!(r.fuzzy_candidates, 100_000);
+    assert_eq!(r.fuzzy_matches, 10);
+    assert!(r.passed);
+    let mut val = serde_json::to_value(suite).unwrap_or_else(|e| panic!("to_value: {e}"));
+    if let Some(obj) = val.as_object_mut() {
+        obj.remove("ver_surf_55");
+    }
+    let decoded: srx_drive::WorkloadsSuiteReport =
+        serde_json::from_value(val).unwrap_or_else(|e| panic!("from_value: {e}"));
+    assert_eq!(decoded.ver_surf_55, srx_drive::VerSurf55Report::default());
+
+    #[cfg(unix)]
+    {
+        use std::fs::{self, Permissions};
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::thread;
+
+        static KIOSK_SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = KIOSK_SEQ.fetch_add(1, Ordering::Relaxed);
+        let dir = format!("/tmp/srx-drv-kiosk-{}-{seq}", std::process::id());
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        fs::set_permissions(&dir, Permissions::from_mode(0o700))
+            .unwrap_or_else(|e| panic!("chmod: {e}"));
+        let sock = format!("{dir}/kiosk.sock");
+        let server = DriveUdsServer::bind(&sock).unwrap_or_else(|e| panic!("bind: {e}"));
+        let handle = thread::spawn(move || {
+            let mut tv = DesktopShell::new(
+                Box::new(HeadlessDesktopBackend::default()),
+                true,
+                ThemeId::SharbhDark,
+            );
+            server.serve_one(&mut tv)
+        });
+        let resp = DriveUdsClient::send(
+            &sock,
+            &DriveRequest {
+                opcode: DriveOpcode::MorphWorkspace.as_u16(),
+                payload: Vec::new(),
+            },
+        )
+        .unwrap_or_else(|e| panic!("send morph: {e}"));
+        let served = handle
+            .join()
+            .unwrap_or_else(|_| panic!("server thread panicked"))
+            .unwrap_or_else(|e| panic!("serve_one: {e}"));
+        assert_eq!(served, DriveOpcode::MorphWorkspace);
+        assert!(!resp.ok);
+        let err_text = resp.error.unwrap_or_default();
+        assert!(
+            err_text.contains("TV kiosk role denies mutation"),
+            "unexpected kiosk error: {err_text}"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

@@ -365,3 +365,20 @@ fn icons_hardening_capsule_escape_sanitization_and_dumb_term() {
     );
     assert_eq!(line_tc, "\x1b[1m\x1b[38;2;255;0;0m[WARN] !\x1b[0m bodyred");
 }
+
+#[test]
+fn theme_id_is_high_contrast_matches_only_hc_variants() {
+    let mut hc_count = 0usize;
+    for id in ThemeId::ALL {
+        let expected = matches!(id, ThemeId::HcDark | ThemeId::HcLight);
+        assert_eq!(
+            id.is_high_contrast(),
+            expected,
+            "is_high_contrast mismatch for {id:?}"
+        );
+        if expected {
+            hc_count += 1;
+        }
+    }
+    assert_eq!(hc_count, 2);
+}

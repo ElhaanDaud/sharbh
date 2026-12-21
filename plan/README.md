@@ -13,7 +13,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 6 | **Tasks:** 14 (`11` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `3` backlog, `0` cancelled)
+* **Epics:** 6 | **Tasks:** 14 (`12` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `2` backlog, `0` cancelled)
 * **Next Ready Feature:** none
 <!-- srx:plan:end:summary -->
 
@@ -25,7 +25,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0a-kernel`](./epics/e-cp0a-kernel.md) | `done` | `p0` | `v0.0.x` | `1/1` | Core Protocol, Policy, Sys, Kernel, and Store |
 | [`e-cp0b-runtime`](./epics/e-cp0b-runtime.md) | `done` | `p0` | `v0.0.x` | `1/1` | 3-OS Sandbox, PTY, Daemon, and CLI |
 | [`e-cp0c-selfhost`](./epics/e-cp0c-selfhost.md) | `done` | `p0` | `v0.0.x` | `8/8` | Self-Hosting TUI, LLM, Agent, VCS, MCP, and Lint |
-| [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `todo` | `p1` | `v0.1.0-alpha.1` | `1/2` | 3-OS Native Desktop Workbench |
+| [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `done` | `p1` | `v0.1.0-alpha.1` | `2/2` | 3-OS Native Desktop Workbench |
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `backlog` | `p1` | `v0.1.0-rc.1` | `0/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `backlog` | `p1` | `v0.1.0` | `0/1` | Verification, Oracle, and Semantic Index GA |
 <!-- srx:plan:end:epics -->
@@ -46,7 +46,7 @@ flowchart TD
     n_t_crate_srx_mcp["[DONE] Implement srx-mcp manager and transactional SKILL.md installer"]
     n_t_crate_srx_mobile_relay["[BKLG] Implement srx-relay and srx-mobile E2EE companion"]
     n_t_crate_srx_tui["[DONE] Implement srx-tui workspace, srx mini, themes, and report compos"]
-    n_t_crate_srx_ui["[BKLG] Implement srx-ui gpui workbench, srx-kit, srx-icons, and srx-dri"]
+    n_t_crate_srx_ui["[DONE] Implement srx-ui gpui workbench, srx-kit, srx-icons, and srx-dri"]
     n_t_crate_srx_vcs["[DONE] Implement srx-vcs with gix reads, CoW worktrees, and ghost commi"]
     n_t_crate_srx_verify_index["[BKLG] Implement srx-index, srx-verify, and srx-oracle GA lanes"]
     n_t_cp0b_sandbox_pty --> n_t_cli_plan_sync
@@ -83,9 +83,9 @@ flowchart TD
 | [`t-crate-srx-tui`](./tasks/t-crate-srx-tui.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-crate-srx-agent | Implement srx-tui workspace, srx mini, themes, and report composer |
 | [`t-crate-srx-vcs`](./tasks/t-crate-srx-vcs.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement srx-vcs with gix reads, CoW worktrees, and ghost commits |
 | [`t-crate-srx-mobile-relay`](./tasks/t-crate-srx-mobile-relay.md) | `backlog` | `p1` | `e-cp0e-mobile` | `v0.1.0-rc.1` | t-crate-srx-ui | Implement srx-relay and srx-mobile E2EE companion |
-| [`t-crate-srx-ui`](./tasks/t-crate-srx-ui.md) | `backlog` | `p1` | `e-cp0d-desktop` | `v0.1.0-alpha.1` | t-crate-srx-editor, t-crate-srx-tui | Implement srx-ui gpui workbench, srx-kit, srx-icons, and srx-drive |
 | [`t-crate-srx-verify-index`](./tasks/t-crate-srx-verify-index.md) | `backlog` | `p1` | `e-cp0f-verify` | `v0.1.0` | t-crate-srx-agent, t-crate-srx-vcs | Implement srx-index, srx-verify, and srx-oracle GA lanes |
 | [`t-crate-srx-editor`](./tasks/t-crate-srx-editor.md) | `done` | `p1` | `e-cp0d-desktop` | `v0.1.0-alpha.1` | t-crate-srx-vcs | Implement srx-editor rope buffer, diff, TokenStore, and search |
 | [`t-crate-srx-lint`](./tasks/t-crate-srx-lint.md) | `done` | `p1` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement pure-Rust ASD-STE100 Issue 9 linter in srx-lint |
 | [`t-crate-srx-mcp`](./tasks/t-crate-srx-mcp.md) | `done` | `p1` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement srx-mcp manager and transactional SKILL.md installer |
+| [`t-crate-srx-ui`](./tasks/t-crate-srx-ui.md) | `done` | `p1` | `e-cp0d-desktop` | `v0.1.0-alpha.1` | t-crate-srx-editor, t-crate-srx-tui | Implement srx-ui gpui workbench, srx-kit, srx-icons, and srx-drive |
 <!-- srx:plan:end:kanban -->

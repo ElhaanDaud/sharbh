@@ -14,7 +14,9 @@ use gpui::{
 };
 use sha2::{Digest, Sha256};
 use srx_icons::theme::{Rgba8, ThemeId};
-use srx_kit::{DiffReviewController, DiffScopeMode, ReviewHunkEntry, SurfaceError, WorkspaceMode};
+use srx_kit::{
+    DiffReviewController, DiffScopeMode, ReviewHunkEntry, SurfaceError, UiIntent, WorkspaceMode,
+};
 use srx_proto::{
     ApprovalDecideReq, ChangeId, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
     PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, ReportDraft, ReportKind,
@@ -182,7 +184,6 @@ pub const fn native_backend_label() -> &'static str {
 pub struct SharbhDesktopView {
     pub shell: DesktopShell,
     pub active_tab: DesktopTab,
-    theme_index: usize,
     pub selected_worktree: Option<String>,
     pub selected_session: Option<String>,
     pub session_output: String,
@@ -209,10 +210,6 @@ impl SharbhDesktopView {
         let backend = Box::new(HeadlessDesktopBackend::default());
         let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
         shell.set_theme(theme_id, cvd_safe);
-        let theme_index = ThemeId::ALL
-            .iter()
-            .position(|id| *id == theme_id)
-            .unwrap_or(0);
         let has_state_dir = state_dir.is_some();
         let status_message = if let Some(dir) = state_dir {
             shell.attach_daemon(dir);
@@ -238,7 +235,6 @@ impl SharbhDesktopView {
         Self {
             shell,
             active_tab: DesktopTab::Board,
-            theme_index,
             selected_worktree,
             selected_session,
             session_output: String::new(),
@@ -262,8 +258,8 @@ impl SharbhDesktopView {
 
     /// Cycles to the next compiled `srx-icons` schema v2 theme while preserving CVD-safe mode.
     pub fn cycle_theme(&mut self) -> ThemeId {
-        self.theme_index = (self.theme_index + 1) % ThemeId::ALL.len();
-        let next = ThemeId::ALL[self.theme_index];
+        let next_idx = (self.shell.theme_id().index() + 1) % ThemeId::ALL.len();
+        let next = ThemeId::ALL[next_idx];
         let cvd = self.shell.is_cvd_safe();
         self.shell.set_theme(next, cvd);
         self.status_message = if cvd {
@@ -277,8 +273,7 @@ impl SharbhDesktopView {
     /// Toggles the CVD-safe semantic palette variant for the active theme.
     pub fn toggle_cvd_safe(&mut self) -> bool {
         let next_cvd = !self.shell.is_cvd_safe();
-        self.shell
-            .set_theme(ThemeId::ALL[self.theme_index], next_cvd);
+        self.shell.set_theme(self.shell.theme_id(), next_cvd);
         self.status_message = if next_cvd {
             "Palette: CVD-safe enabled.".to_owned()
         } else {
@@ -289,11 +284,11 @@ impl SharbhDesktopView {
 
     /// Toggles the workspace layout between `ThreadFirst` and `IdeFull`.
     pub fn toggle_workspace_mode(&mut self) -> WorkspaceMode {
-        let next = match self.shell.layout.mode {
-            WorkspaceMode::ThreadFirst => WorkspaceMode::IdeFull,
-            WorkspaceMode::IdeFull => WorkspaceMode::ThreadFirst,
-        };
-        self.shell.layout.mode = next;
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Read-only TV kiosk blocks layout changes.".to_owned();
+            return self.shell.layout.mode;
+        }
+        let next = self.shell.morph_workspace();
         self.status_message = match next {
             WorkspaceMode::ThreadFirst => "Layout: Thread".to_owned(),
             WorkspaceMode::IdeFull => "Layout: IDE".to_owned(),
@@ -552,8 +547,14 @@ impl SharbhDesktopView {
                 "core.fsmonitor=false",
                 "-c",
                 "core.hooksPath=/dev/null",
+                "-c",
+                "diff.external=",
+                "-c",
+                "core.pager=cat",
                 "diff",
                 "--no-color",
+                "--no-ext-diff",
+                "--no-textconv",
                 "--unified=3",
             ])
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -572,16 +573,24 @@ impl SharbhDesktopView {
 
     /// Toggles diff scope between `LastTurnOnly` and `CumulativeUnreviewed`.
     pub fn toggle_diff_scope(&mut self) -> DiffScopeMode {
-        let next = match self.shell.diff_review.scope {
+        let current = self.shell.diff_review.scope;
+        let next = match current {
             DiffScopeMode::LastTurnOnly => DiffScopeMode::CumulativeUnreviewed,
             DiffScopeMode::CumulativeUnreviewed => DiffScopeMode::LastTurnOnly,
         };
-        self.shell.diff_review.set_scope(next);
-        self.status_message = match next {
-            DiffScopeMode::LastTurnOnly => "Diff scope: Last Turn.".to_owned(),
-            DiffScopeMode::CumulativeUnreviewed => "Diff scope: All Unreviewed.".to_owned(),
-        };
-        next
+        match self.shell.dispatch_intent(UiIntent::SetDiffScope(next)) {
+            Ok(_) => {
+                self.status_message = match next {
+                    DiffScopeMode::LastTurnOnly => "Diff scope: Last Turn.".to_owned(),
+                    DiffScopeMode::CumulativeUnreviewed => "Diff scope: All Unreviewed.".to_owned(),
+                };
+                next
+            }
+            Err(_) => {
+                self.status_message = "Read-only TV kiosk blocks diff scope changes.".to_owned();
+                current
+            }
+        }
     }
 
     /// Moves diff hunk selection to the previous entry.
@@ -826,7 +835,7 @@ impl SharbhDesktopView {
             WorkspaceMode::ThreadFirst => "Thread",
             WorkspaceMode::IdeFull => "IDE",
         };
-        let theme_label = format!("Theme: {}", ThemeId::ALL[self.theme_index].slug());
+        let theme_label = format!("Theme: {}", self.shell.theme_id().slug());
         let kiosk = self.shell.is_kiosk_tv();
 
         div()
@@ -932,24 +941,26 @@ impl SharbhDesktopView {
                                 .border_color(rgba8_to_gpui(chrome.border_subtle))
                         }
                     })
-                    .child(
-                        div()
-                            .id("btn-mode")
-                            .px_3()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.bg_elevated))
-                            .border_1()
-                            .border_color(rgba8_to_gpui(chrome.border_subtle))
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_workspace_mode();
-                                cx.notify();
-                            }))
-                            .child(mode_label),
-                    )
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .id("btn-mode")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_workspace_mode();
+                                    cx.notify();
+                                }))
+                                .child(mode_label),
+                        )
+                    })
                     .child(
                         div()
                             .id("btn-refresh")
@@ -1209,6 +1220,11 @@ impl SharbhDesktopView {
                         .text_color(rgba8_to_gpui(chrome.fg_primary))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
+                            this.session_output = this
+                                .session_scrollbacks
+                                .get(&sid)
+                                .cloned()
+                                .unwrap_or_default();
                             this.selected_session = Some(sid.clone());
                             cx.notify();
                         }))
@@ -1575,24 +1591,26 @@ impl SharbhDesktopView {
                             }))
                             .child("Load Worktree Diff"),
                     )
-                    .child(
-                        div()
-                            .id("btn-diff-scope")
-                            .px_3()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.bg_elevated))
-                            .border_1()
-                            .border_color(rgba8_to_gpui(chrome.border_subtle))
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_diff_scope();
-                                cx.notify();
-                            }))
-                            .child(scope_label),
-                    )
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .id("btn-diff-scope")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_diff_scope();
+                                    cx.notify();
+                                }))
+                                .child(scope_label),
+                        )
+                    })
                     .child(
                         div()
                             .id("btn-prev-hunk")
@@ -2386,8 +2404,11 @@ mod tests {
         assert!(!view.toggle_cvd_safe());
         assert!(!view.shell.is_cvd_safe());
 
-        assert_eq!(view.toggle_workspace_mode(), WorkspaceMode::IdeFull);
+        // TV kiosk mode blocks workspace morphing.
         assert_eq!(view.toggle_workspace_mode(), WorkspaceMode::ThreadFirst);
+        let mut desktop = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        assert_eq!(desktop.toggle_workspace_mode(), WorkspaceMode::IdeFull);
+        assert_eq!(desktop.toggle_workspace_mode(), WorkspaceMode::ThreadFirst);
 
         view.select_tab(DesktopTab::Proposals);
         assert_eq!(view.active_tab, DesktopTab::Proposals);
