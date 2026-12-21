@@ -606,6 +606,34 @@ fn ver_surf_67_hardening_self_signed_ticket_csrf_smuggling_and_bounds() {
     let _ = h.join();
     assert_eq!(same_origin.status, 200);
 
+    // Origin: null rejected unless paired with Sec-Fetch-Site: same-origin (Chromium no-referrer form POST).
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let null_no_fetch = send_http(addr, "POST", "/pair/local", &[("Origin", "null")], "");
+    let _ = h.join();
+    assert_eq!(null_no_fetch.status, 403);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let null_cross = send_http(
+        addr,
+        "POST",
+        "/pair/local",
+        &[("Origin", "null"), ("Sec-Fetch-Site", "cross-site")],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(null_cross.status, 403);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let null_same = send_http(
+        addr,
+        "POST",
+        "/pair/local",
+        &[("Origin", "null"), ("Sec-Fetch-Site", "same-origin")],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(null_same.status, 200);
+
     // HTTP smuggling guards: Transfer-Encoding, duplicate Content-Length, invalid Content-Length, oversize.
     let raw_cases: [(&str, u16); 4] = [
         (
@@ -667,11 +695,17 @@ fn ver_surf_67_workspace_explorer_sticky_policy_invites_and_trinity_css() {
     let ws = std::env::temp_dir().join(format!("srx-web-ws-{nanos}"));
     let _ = fs::create_dir_all(ws.join("src"));
     let _ = fs::create_dir_all(ws.join(".git"));
+    let _ = fs::create_dir_all(ws.join("plan/tasks"));
     fs::write(ws.join("src/lib.rs"), "pub fn hello() -> u32 { 42 }\n")
         .unwrap_or_else(|e| panic!("write lib.rs failed: {e}"));
-    fs::write(ws.join(".env"), "SECRET=nope\n")
+    fs::write(
+        ws.join("plan/tasks/t-demo.md"),
+        "<!-- srx:plan:meta -->\n```toml\nkey = \"t-demo\"\nkind = \"task\"\ntitle = \"Demo Plan Task\"\nstatus = \"done\"\npriority = \"p0\"\nepic = \"e-demo\"\n```\n# Demo\n",
+    )
+    .unwrap_or_else(|e| panic!("write plan task failed: {e}"));
+    fs::write(ws.join(".env"), "SECRET=nope\nhello\n")
         .unwrap_or_else(|e| panic!("write .env failed: {e}"));
-    fs::write(ws.join(".git/config"), "[core]\n")
+    fs::write(ws.join(".git/config"), "[core]\nhello\n")
         .unwrap_or_else(|e| panic!("write git failed: {e}"));
 
     let server = std::sync::Arc::new(
@@ -694,6 +728,9 @@ fn ver_surf_67_workspace_explorer_sticky_policy_invites_and_trinity_css() {
         ":root:has(#fam-prangri:checked)",
         ":root:has(#fam-hc:checked)",
         ":root:has(#fam-shulni:checked):has(#mode-day:checked)",
+        "--syn-kw:",
+        ".tok-kw",
+        ":root:has(#cvd-safe:checked)",
     ] {
         assert!(css.body.contains(needle), "app.css missing '{needle}'");
     }
@@ -763,6 +800,67 @@ fn ver_surf_67_workspace_explorer_sticky_policy_invites_and_trinity_css() {
         let _ = h.join();
         assert_eq!(bad.status, 403, "expected 403 for {blocked}");
     }
+
+    // 4b. Unauthenticated search fails 401; authenticated search finds src/lib.rs and hides .env/.git.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let unauth_search = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/search",
+        &[("Content-Type", "application/json")],
+        r#"{"query":"hello"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(unauth_search.status, 401);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let search_resp = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/search",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"query":"hello"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(search_resp.status, 200);
+    assert!(search_resp.body.contains("src/lib.rs"));
+    assert!(!search_resp.body.contains(".env"));
+    assert!(!search_resp.body.contains(".git/config"));
+
+    // 4c. Live plan/ board API returns t-demo metadata.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let plan_resp = send_http(
+        addr,
+        "GET",
+        "/api/v1/workspace/plan",
+        &[("Authorization", &bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(plan_resp.status, 200);
+    assert!(plan_resp.body.contains("t-demo"));
+    assert!(plan_resp.body.contains("Demo Plan Task"));
+
+    // 4d. HTML code viewer renders syntax-highlighted Rust spans.
+    let browse_body = format!(
+        "session_token={}&dir=src&file=src%2Flib.rs",
+        url_encode(&tok)
+    );
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let view_html = send_http(
+        addr,
+        "POST",
+        "/workspace/browse",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &browse_body,
+    );
+    let _ = h.join();
+    assert_eq!(view_html.status, 200);
+    assert!(view_html.body.contains("<span class=\"tok-kw\">pub</span>"));
+    assert!(view_html.body.contains("t-demo"));
 
     // 5. Sticky Cedar policy form keeps submitted action and resource_id.
     let form_body = format!(

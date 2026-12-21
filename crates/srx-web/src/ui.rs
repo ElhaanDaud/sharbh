@@ -3,8 +3,11 @@
 //! Ships `0 B` JavaScript, zero inline `style=""` attributes, zero cookies, auto dark/light mode,
 //! and all 10 symmetric Sharbh Trinity families + High Contrast sourced directly from `srx-icons`.
 
+use crate::highlight::highlight_line;
 use crate::security::WebSessionSummary;
-use crate::workspace::{WorkspaceEntry, WorkspaceFileView, parent_rel_dir};
+use crate::workspace::{
+    WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard, WorkspaceSearchHit, parent_rel_dir,
+};
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_policy::PolicyDecision;
 use srx_proto::EgressTier;
@@ -97,6 +100,9 @@ pub struct WorkspaceView<'a> {
     pub current_dir: &'a str,
     pub entries: &'a [WorkspaceEntry],
     pub open_file: Option<&'a WorkspaceFileView>,
+    pub search_query: &'a str,
+    pub search_hits: &'a [WorkspaceSearchHit],
+    pub plan_board: &'a WorkspacePlanBoard,
     pub probe_form: &'a PolicyProbeInput,
     pub decision: Option<(&'a str, &'a PolicyDecision)>,
     pub minted_invite: Option<(&'a str, i64)>,
@@ -233,6 +239,46 @@ textarea { min-height: 120px; resize: vertical; }
 .code-table { width: 100%; border-collapse: collapse; }
 .code-ln { width: 1%; padding: 0 0.7rem; text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--border); vertical-align: top; }
 .code-txt { padding: 0 0.85rem; white-space: pre; color: var(--ink); }
+.tok-kw { color: var(--syn-kw); font-weight: 600; }
+.tok-fn { color: var(--syn-fn); }
+.tok-ty { color: var(--syn-ty); }
+.tok-str { color: var(--syn-str); }
+.tok-num { color: var(--syn-num); }
+.tok-cmt { color: var(--syn-cmt); font-style: italic; }
+.tok-prop { color: var(--syn-prop); }
+.tok-op { color: var(--syn-op); }
+.cvd-pill {
+  display: inline-flex; align-items: center; gap: 0.36rem; padding: 0.28rem 0.72rem;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--elev);
+  color: var(--prose); font-size: 0.76rem; font-weight: 700; cursor: pointer; margin-left: auto;
+}
+:root:has(#cvd-safe:checked) .cvd-pill { border-color: var(--info); background: var(--info-soft); color: var(--info); }
+.search-form { display: flex; gap: 0.4rem; margin: 0.5rem 0 0.65rem; }
+.search-form input[type="text"] { padding: 0.38rem 0.6rem; font-size: 0.78rem; }
+.search-form .btn { padding: 0.36rem 0.78rem; font-size: 0.78rem; }
+.hit-list { display: flex; flex-direction: column; gap: 0.26rem; max-height: 220px; overflow-y: auto; margin-bottom: 0.7rem; padding-bottom: 0.55rem; border-bottom: 1px solid var(--border); }
+.hit-row {
+  width: 100%; display: flex; flex-direction: column; gap: 0.12rem; padding: 0.36rem 0.55rem;
+  border-radius: 8px; border: 1px solid var(--border); background: var(--bg);
+  color: var(--ink); font-family: var(--font-mono); font-size: 0.74rem; cursor: pointer; text-align: left;
+}
+.hit-row:hover { border-color: var(--border-hi); background: var(--elev); }
+.hit-loc { color: var(--accent-hi); font-weight: 700; }
+.hit-txt { color: var(--prose); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+.plan-list { display: grid; gap: 0.34rem; grid-template-columns: 1fr; max-height: 360px; overflow-y: auto; margin-top: 0.65rem; }
+@media (min-width: 860px) { .plan-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.plan-row {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
+  padding: 0.48rem 0.72rem; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--ink); font-size: 0.8rem; cursor: pointer; text-align: left;
+}
+.plan-row:hover { border-color: var(--border-hi); background: var(--elev); }
+.plan-meta { display: flex; flex-direction: column; min-width: 0; gap: 0.1rem; }
+.plan-key { font-family: var(--font-mono); font-size: 0.72rem; color: var(--accent-hi); font-weight: 700; }
+.plan-title { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.status-done { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.status-todo { border-color: var(--info); background: var(--info-soft); color: var(--info); }
+.status-backlog { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
 .alert {
   padding: 0.82rem 1rem; border-radius: 12px; border: 1px solid var(--border);
   background: var(--info-soft); color: var(--ink); margin-bottom: 1rem; font-size: 0.9rem;
@@ -259,8 +305,10 @@ fn rgba(c: Rgba8, alpha: &str) -> String {
     format!("rgba({}, {}, {}, {alpha})", c.r, c.g, c.b)
 }
 
-fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId) {
-    let chrome = spec_for(id, false).chrome();
+fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
+    let spec = spec_for(id, cvd);
+    let chrome = spec.chrome();
+    let syn = spec.syntax();
     let is_light = id.polarity() == ThemePolarity::Light;
     let is_hc = matches!(id, ThemeId::HcDark | ThemeId::HcLight);
     let panel = if is_light {
@@ -288,7 +336,7 @@ fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId) {
         rgba(chrome.accent_primary, "0.45")
     };
     out.push_str(&format!(
-        "{selector} {{\n  color-scheme: {};\n  --bg: {}; --panel: {}; --elev: {}; --border: {border}; --border-hi: {border_hi};\n  --ink: {}; --prose: {}; --muted: {};\n  --accent: {}; --accent-hi: {}; --cta-bg: {}; --cta-ink: {};\n  --ok: {}; --ok-soft: {}; --warn: {}; --warn-soft: {};\n  --bad: {}; --bad-soft: {}; --info: {}; --info-soft: {};\n}}\n",
+        "{selector} {{\n  color-scheme: {};\n  --bg: {}; --panel: {}; --elev: {}; --border: {border}; --border-hi: {border_hi};\n  --ink: {}; --prose: {}; --muted: {};\n  --accent: {}; --accent-hi: {}; --cta-bg: {}; --cta-ink: {};\n  --ok: {}; --ok-soft: {}; --warn: {}; --warn-soft: {};\n  --bad: {}; --bad-soft: {}; --info: {}; --info-soft: {};\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {};\n}}\n",
         if is_light { "light" } else { "dark" },
         hex(chrome.bg_canvas),
         hex(panel),
@@ -308,27 +356,78 @@ fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId) {
         rgba(chrome.status_fail, "0.12"),
         hex(chrome.status_info),
         rgba(chrome.status_info, "0.12"),
+        hex(syn.keyword),
+        hex(syn.function),
+        hex(syn.type_name),
+        hex(syn.string),
+        hex(syn.number),
+        hex(syn.comment),
+        hex(syn.property),
+        hex(syn.operator),
     ));
 }
 
-/// Builds `/assets/app.css` dynamically from `srx_icons::theme::spec_for` (11 families x 2 polarities).
+fn emit_syntax_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
+    let syn = spec_for(id, cvd).syntax();
+    out.push_str(&format!(
+        "{selector} {{\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {};\n}}\n",
+        hex(syn.keyword),
+        hex(syn.function),
+        hex(syn.type_name),
+        hex(syn.string),
+        hex(syn.number),
+        hex(syn.comment),
+        hex(syn.property),
+        hex(syn.operator),
+    ));
+}
+
+/// Builds `/assets/app.css` dynamically from `srx_icons::theme::spec_for` (11 families x 2 polarities x 2 CVD states = 44 live states).
 pub fn build_app_css() -> String {
     let mut out = String::from(BASE_APP_CSS);
-    out.push_str("/* --- 10-Family Trinity CSS generated from srx-icons --- */\n");
+    out.push_str("/* --- Default Sharbh syntax tokens from srx-icons --- */\n");
+    emit_syntax_vars(&mut out, ":root", ThemeId::SharbhDark, false);
+    emit_syntax_vars(
+        &mut out,
+        ":root:has(#mode-day:checked)",
+        ThemeId::SharbhLight,
+        false,
+    );
+    out.push_str("@media (prefers-color-scheme: light) {\n");
+    emit_syntax_vars(
+        &mut out,
+        "  :root:has(#mode-auto:checked)",
+        ThemeId::SharbhLight,
+        false,
+    );
+    out.push_str("}\n");
+
+    out.push_str("/* --- 10-Family Trinity CSS (44 live states) generated from srx-icons --- */\n");
     let mut auto_light = String::new();
-    for &(slug, _, dark_id, light_id) in &TRINITY_FAMILIES[1..] {
-        let dark_sel = format!(":root:has(#fam-{slug}:checked)");
-        emit_family_vars(&mut out, &dark_sel, dark_id);
-        let day_sel = format!(":root:has(#fam-{slug}:checked):has(#mode-day:checked)");
-        emit_family_vars(&mut out, &day_sel, light_id);
-        let auto_sel = format!("  :root:has(#fam-{slug}:checked):has(#mode-auto:checked)");
-        emit_family_vars(&mut auto_light, &auto_sel, light_id);
-        let dc = spec_for(dark_id, false).chrome();
-        out.push_str(&format!(
-            ".fam-dot--{slug} {{ background: linear-gradient(135deg, {} 50%, {} 50%); }}\n",
-            hex(dc.bg_canvas),
-            hex(dc.accent_primary)
-        ));
+    for &(slug, _, dark_id, light_id) in TRINITY_FAMILIES {
+        if slug != "sharbh" {
+            let dark_sel = format!(":root:has(#fam-{slug}:checked)");
+            emit_family_vars(&mut out, &dark_sel, dark_id, false);
+            let day_sel = format!(":root:has(#fam-{slug}:checked):has(#mode-day:checked)");
+            emit_family_vars(&mut out, &day_sel, light_id, false);
+            let auto_sel = format!("  :root:has(#fam-{slug}:checked):has(#mode-auto:checked)");
+            emit_family_vars(&mut auto_light, &auto_sel, light_id, false);
+            let dc = spec_for(dark_id, false).chrome();
+            out.push_str(&format!(
+                ".fam-dot--{slug} {{ background: linear-gradient(135deg, {} 50%, {} 50%); }}\n",
+                hex(dc.bg_canvas),
+                hex(dc.accent_primary)
+            ));
+        }
+        let cvd_dark_sel = format!(":root:has(#cvd-safe:checked):has(#fam-{slug}:checked)");
+        emit_family_vars(&mut out, &cvd_dark_sel, dark_id, true);
+        let cvd_day_sel =
+            format!(":root:has(#cvd-safe:checked):has(#fam-{slug}:checked):has(#mode-day:checked)");
+        emit_family_vars(&mut out, &cvd_day_sel, light_id, true);
+        let cvd_auto_sel = format!(
+            "  :root:has(#cvd-safe:checked):has(#fam-{slug}:checked):has(#mode-auto:checked)"
+        );
+        emit_family_vars(&mut auto_light, &cvd_auto_sel, light_id, true);
     }
     if !auto_light.is_empty() {
         out.push_str("@media (prefers-color-scheme: light) {\n");
@@ -378,6 +477,7 @@ fn family_bar() -> String {
             "<label class=\"fam-pill\" for=\"fam-{slug}\"><span class=\"fam-dot fam-dot--{slug}\"></span>{name}</label>"
         ));
     }
+    out.push_str("<label class=\"cvd-pill\" for=\"cvd-safe\">CVD Safe</label>");
     out.push_str("</div>\n");
     out
 }
@@ -398,6 +498,7 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-auto\" checked>\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-day\">\n\
 <input class=\"sr-only\" type=\"radio\" name=\"srx-mode\" id=\"mode-night\">\n\
+<input class=\"sr-only\" type=\"checkbox\" id=\"cvd-safe\">\n\
 {fams}\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
 <a class=\"brand\" href=\"/\">SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
@@ -603,7 +704,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
                 rows.push_str(&format!(
                     "<tr><td class=\"code-ln\">{}</td><td class=\"code-txt\">{}</td></tr>\n",
                     idx + 1,
-                    html_escape(line)
+                    highlight_line(&fv.rel_path, line)
                 ));
             }
             let trunc_badge = if fv.truncated {
@@ -659,6 +760,92 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         view.current_dir
     };
 
+    let search_q_esc = html_escape(view.search_query);
+    let search_hits_html = if !view.search_query.trim().is_empty() {
+        let mut out = String::from("<div class=\"hit-list\">");
+        out.push_str(&format!(
+            "<span class=\"badge badge-info\">{} hit(s) for '{}'</span>",
+            view.search_hits.len(),
+            search_q_esc
+        ));
+        for hit in view.search_hits {
+            let parent = parent_rel_dir(&hit.rel_path).unwrap_or_default();
+            out.push_str(&format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{}\">\
+<input type=\"hidden\" name=\"file\" value=\"{}\">\
+<button class=\"hit-row\" type=\"submit\">\
+<span class=\"hit-loc\">{}:{}</span>\
+<span class=\"hit-txt\">{}</span>\
+</button></form>",
+                html_escape(&parent),
+                html_escape(&hit.rel_path),
+                html_escape(&hit.rel_path),
+                hit.line_number,
+                html_escape(&hit.line_text),
+            ));
+        }
+        out.push_str("</div>");
+        out
+    } else {
+        String::new()
+    };
+
+    let plan_html = if !view.plan_board.epics.is_empty() || !view.plan_board.tasks.is_empty() {
+        let done_count = view
+            .plan_board
+            .tasks
+            .iter()
+            .filter(|t| t.status == "done")
+            .count();
+        let open_count = view.plan_board.tasks.len().saturating_sub(done_count);
+        let mut rows = String::new();
+        for item in view
+            .plan_board
+            .epics
+            .iter()
+            .chain(view.plan_board.tasks.iter())
+        {
+            let parent = parent_rel_dir(&item.rel_path).unwrap_or_default();
+            let status_cls = match item.status.as_str() {
+                "done" => "status-done",
+                "backlog" => "status-backlog",
+                _ => "status-todo",
+            };
+            rows.push_str(&format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{}\">\
+<input type=\"hidden\" name=\"file\" value=\"{}\">\
+<button class=\"plan-row\" type=\"submit\">\
+<span class=\"plan-meta\"><span class=\"plan-key\">{} · {}</span><span class=\"plan-title\">{}</span></span>\
+<span class=\"badge {status_cls}\">{}</span>\
+</button></form>",
+                html_escape(&parent),
+                html_escape(&item.rel_path),
+                html_escape(&item.key),
+                html_escape(&item.priority),
+                html_escape(&item.title),
+                html_escape(&item.status),
+            ));
+        }
+        format!(
+            "<div class=\"card card-spacer\">\
+<h2>Live <code>plan/</code> Backlog Board \
+<span class=\"badge\">{} epics</span> \
+<span class=\"badge\">{} tasks</span> \
+<span class=\"badge badge-ok\">{done_count} done</span> \
+<span class=\"badge badge-warn\">{open_count} open</span></h2>\
+<div class=\"plan-list\">{rows}</div>\
+</div>\n",
+            view.plan_board.epics.len(),
+            view.plan_board.tasks.len(),
+        )
+    } else {
+        String::new()
+    };
+
     let body = format!(
         "<section class=\"hero\">\
 <div class=\"pills\">\
@@ -669,7 +856,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <span class=\"badge\">Workspace: {}</span>\
 </div>\
 <h1>Sharbh Web Workspace</h1>\
-<p>Ephemeral session key resides strictly in server memory (<code>ZeroizeOnDrop</code>). Zero cookies, zero Web Storage, 11 Trinity theme families live below.</p>\
+<p>Ephemeral session key resides strictly in server memory (<code>ZeroizeOnDrop</code>). Zero cookies, zero Web Storage, 44 live Trinity + CVD-safe states below.</p>\
 <div class=\"btn-row\">\
 <form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><button class=\"btn btn-danger\" type=\"submit\">Zeroize &amp; Log Out</button></form>\
 <form method=\"post\" action=\"/workspace/revoke-all\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><button class=\"btn\" type=\"submit\">Revoke All Sessions</button></form>\
@@ -681,10 +868,18 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div class=\"ws-grid\">\n\
 <div class=\"card\">\
 <h2>Explorer <span class=\"badge\">{}</span></h2>\
+<form class=\"search-form\" method=\"post\" action=\"/workspace/search\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"query\" value=\"{search_q_esc}\" placeholder=\"Search workspace...\">\
+<button class=\"btn\" type=\"submit\">Search</button>\
+</form>\
+{search_hits_html}\
 <div class=\"file-list\">{file_rows}</div>\
 </div>\n\
 <div class=\"card card-hi\">{code_panel}</div>\n\
 </div>\n\
+{plan_html}\
 <div class=\"grid grid-2\">\n\
 <div class=\"card card-hi\">\
 <h2>Live Cedar Policy Evaluator</h2>\

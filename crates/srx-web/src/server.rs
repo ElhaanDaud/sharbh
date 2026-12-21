@@ -9,7 +9,10 @@ use crate::ui::{
     PolicyProbeInput, WorkspaceView, build_app_css, render_error_page, render_pairing_page,
     render_slug_page, render_workspace_page,
 };
-use crate::workspace::{WorkspaceEntry, list_workspace_dir, read_workspace_file};
+use crate::workspace::{
+    WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit, list_workspace_dir, load_plan_board,
+    read_workspace_file, search_workspace_files,
+};
 use serde::Deserialize;
 use serde_json::json;
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyRequest};
@@ -383,6 +386,18 @@ fn check_same_origin_post(headers: &BTreeMap<String, String>) -> Result<(), WebE
         ));
     }
     if let Some(origin) = headers.get("origin") {
+        if origin.eq_ignore_ascii_case("null") {
+            let same_origin_fetch = headers
+                .get("sec-fetch-site")
+                .is_some_and(|v| v.eq_ignore_ascii_case("same-origin"));
+            return if same_origin_fetch {
+                Ok(())
+            } else {
+                Err(WebError::Forbidden(
+                    "Origin: null POST requires Sec-Fetch-Site: same-origin.".to_owned(),
+                ))
+            };
+        }
         let Some(host) = headers.get("host").map(String::as_str) else {
             return Err(WebError::Forbidden(
                 "POST with Origin requires Host header.".to_owned(),
@@ -443,6 +458,13 @@ fn load_dir_entries(cfg: &WebSecurityConfig, dir: &str) -> Result<Vec<WorkspaceE
     }
 }
 
+fn load_plan(cfg: &WebSecurityConfig) -> WorkspacePlanBoard {
+    match &cfg.workspace_dir {
+        Some(root) => load_plan_board(root, cfg.egress).unwrap_or_default(),
+        None => WorkspacePlanBoard::default(),
+    }
+}
+
 fn active_count(auth: &Mutex<WebAuthState>, now_ns: i64) -> usize {
     auth.lock()
         .map(|mut a| a.active_session_count(now_ns))
@@ -458,12 +480,15 @@ fn render_ws_html(
     current_dir: &str,
     entries: &[WorkspaceEntry],
     open_file: Option<&crate::workspace::WorkspaceFileView>,
+    search_query: &str,
+    search_hits: &[WorkspaceSearchHit],
     probe_form: &PolicyProbeInput,
     decision: Option<(&str, &PolicyDecision)>,
     minted_invite: Option<(&str, i64)>,
     notice: Option<(&str, &str)>,
 ) -> HttpResponse {
     let label = workspace_label(cfg);
+    let plan_board = load_plan(cfg);
     let view = WorkspaceView {
         egress: cfg.egress,
         session,
@@ -472,6 +497,9 @@ fn render_ws_html(
         current_dir,
         entries,
         open_file,
+        search_query,
+        search_hits,
+        plan_board: &plan_board,
         probe_form,
         decision,
         minted_invite,
@@ -577,7 +605,19 @@ fn dispatch(
                     let entries = load_dir_entries(cfg, "").unwrap_or_default();
                     let probe = PolicyProbeInput::default();
                     render_ws_html(
-                        cfg, auth, now_ns, &session, "", &entries, None, &probe, None, None, None,
+                        cfg,
+                        auth,
+                        now_ns,
+                        &session,
+                        "",
+                        &entries,
+                        None,
+                        "",
+                        &[],
+                        &probe,
+                        None,
+                        None,
+                        None,
                     )
                 }
                 Err(err) => HttpResponse::err_html(cfg.egress, &err),
@@ -603,7 +643,19 @@ fn dispatch(
                     let entries = load_dir_entries(cfg, "").unwrap_or_default();
                     let probe = PolicyProbeInput::default();
                     render_ws_html(
-                        cfg, auth, now_ns, &session, "", &entries, None, &probe, None, None, None,
+                        cfg,
+                        auth,
+                        now_ns,
+                        &session,
+                        "",
+                        &entries,
+                        None,
+                        "",
+                        &[],
+                        &probe,
+                        None,
+                        None,
+                        None,
                     )
                 }
                 Err(err) => HttpResponse::err_html(cfg.egress, &err),
@@ -637,6 +689,8 @@ fn dispatch(
                         "",
                         &root_entries,
                         None,
+                        "",
+                        &[],
                         &probe,
                         None,
                         None,
@@ -670,9 +724,44 @@ fn dispatch(
                 dir,
                 &entries,
                 open_file.as_ref(),
+                "",
+                &[],
                 &probe,
                 None,
                 None,
+                notice,
+            )
+        }
+        ("POST", "/workspace/search") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let query = form.get("query").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let (hits, notice_owned) = match &cfg.workspace_dir {
+                Some(root) => match search_workspace_files(root, query, cfg.egress) {
+                    Ok(h) => (h, None),
+                    Err(e) => (Vec::new(), Some(e.to_string())),
+                },
+                None => (
+                    Vec::new(),
+                    Some("No --workspace directory configured.".to_owned()),
+                ),
+            };
+            let notice = notice_owned.as_deref().map(|m| ("alert-bad", m));
+            render_ws_html(
+                cfg, auth, now_ns, &session, dir, &entries, None, query, &hits, &probe, None, None,
                 notice,
             )
         }
@@ -730,6 +819,8 @@ fn dispatch(
                         dir,
                         &entries,
                         None,
+                        "",
+                        &[],
                         &probe,
                         Some((&summary, &dec)),
                         None,
@@ -769,6 +860,8 @@ fn dispatch(
                     dir,
                     &entries,
                     None,
+                    "",
+                    &[],
                     &probe,
                     None,
                     Some((&slug, exp)),
@@ -784,6 +877,8 @@ fn dispatch(
                         dir,
                         &entries,
                         None,
+                        "",
+                        &[],
                         &probe,
                         None,
                         None,
@@ -944,6 +1039,66 @@ fn dispatch(
                 Err(err) => HttpResponse::err_json(&err),
             }
         }
+        ("POST", "/api/v1/workspace/search") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            #[derive(Deserialize)]
+            struct SearchBody {
+                query: String,
+            }
+            let parsed: Result<SearchBody, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid search JSON: {e}")));
+            match parsed.and_then(|sb| {
+                let root = cfg
+                    .workspace_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::Forbidden("No workspace directory set.".to_owned()))?;
+                let hits = search_workspace_files(root, &sb.query, cfg.egress)?;
+                Ok((sb.query, hits))
+            }) {
+                Ok((query, hits)) => {
+                    HttpResponse::json(200, json!({ "query": query, "hits": hits }))
+                }
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("GET", "/api/v1/workspace/plan") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let active = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_some();
+            if !active {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            match &cfg.workspace_dir {
+                Some(root) => match load_plan_board(root, cfg.egress) {
+                    Ok(board) => HttpResponse::json(200, json!(board)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::json(200, json!(WorkspacePlanBoard::default())),
+            }
+        }
         ("POST", "/api/v1/workspace/invite") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
@@ -1067,7 +1222,18 @@ fn dispatch_dynamic(
                         let entries = load_dir_entries(cfg, "").unwrap_or_default();
                         let probe = PolicyProbeInput::default();
                         render_ws_html(
-                            cfg, auth, now_ns, &session, "", &entries, None, &probe, None, None,
+                            cfg,
+                            auth,
+                            now_ns,
+                            &session,
+                            "",
+                            &entries,
+                            None,
+                            "",
+                            &[],
+                            &probe,
+                            None,
+                            None,
                             None,
                         )
                     }

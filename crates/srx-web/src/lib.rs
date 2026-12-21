@@ -4,12 +4,14 @@
 //! Origin-isolated pure-Rust web workspace shell and loopback HTTP server (`app.sharbh.dev`).
 
 pub mod error;
+pub mod highlight;
 pub mod security;
 pub mod server;
 pub mod ui;
 pub mod workspace;
 
 pub use error::WebError;
+pub use highlight::highlight_line;
 pub use security::{
     DOCUMENT_CSP, MAX_PAIRING_PER_IP, MAX_PAIRING_TTL_NS, MAX_SLUG_ENTRIES, WebAuthState,
     WebSecurityConfig, WebSession, WebSessionKey, WebSessionSummary, compute_sas_code,
@@ -19,6 +21,8 @@ pub use security::{
 pub use server::WebServer;
 pub use ui::{PolicyProbeInput, TRINITY_FAMILIES, WorkspaceView, build_app_css};
 pub use workspace::{
-    MAX_DIR_ENTRIES, MAX_PREVIEW_BYTES, WorkspaceEntry, WorkspaceFileView, is_sensitive_path,
-    list_workspace_dir, read_workspace_file, resolve_confined_workspace_path,
+    MAX_DIR_ENTRIES, MAX_PLAN_ITEMS, MAX_PREVIEW_BYTES, MAX_SEARCH_FILES, MAX_SEARCH_MATCHES,
+    MAX_SEARCH_QUERY_LEN, PlanItemSummary, WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard,
+    WorkspaceSearchHit, is_sensitive_path, list_workspace_dir, load_plan_board,
+    read_workspace_file, resolve_confined_workspace_path, search_workspace_files,
 };

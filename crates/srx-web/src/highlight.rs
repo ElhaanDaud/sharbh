@@ -1,0 +1,596 @@
+//! Pure-Rust line-by-line syntax highlighter for the `srx-web` read-only code viewer.
+//!
+//! Emits strictly HTML-escaped `<span class="tok-*">` markup with zero external dependencies,
+//! zero JS, and `#![forbid(unsafe_code)]`.
+
+use crate::ui::html_escape;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lang {
+    Rust,
+    TomlYaml,
+    Json,
+    Markdown,
+    Cedar,
+    Shell,
+    Plain,
+}
+
+fn detect_lang(rel_path: &str) -> Lang {
+    let lower = rel_path.to_ascii_lowercase();
+    if lower.ends_with(".rs") {
+        Lang::Rust
+    } else if lower.ends_with(".toml") || lower.ends_with(".yaml") || lower.ends_with(".yml") {
+        Lang::TomlYaml
+    } else if lower.ends_with(".json") || lower.ends_with(".jsonl") {
+        Lang::Json
+    } else if lower.ends_with(".md") || lower.ends_with(".markdown") {
+        Lang::Markdown
+    } else if lower.ends_with(".cedar") {
+        Lang::Cedar
+    } else if lower.ends_with(".sh") || lower.ends_with(".bash") || lower.ends_with(".zsh") {
+        Lang::Shell
+    } else {
+        Lang::Plain
+    }
+}
+
+fn push_span(out: &mut String, cls: &str, text: &str) {
+    out.push_str("<span class=\"");
+    out.push_str(cls);
+    out.push_str("\">");
+    out.push_str(&html_escape(text));
+    out.push_str("</span>");
+}
+
+fn is_ident_start(b: u8) -> bool {
+    b.is_ascii_alphabetic() || b == b'_'
+}
+
+fn is_ident_cont(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn is_rust_keyword(word: &str) -> bool {
+    matches!(
+        word,
+        "fn" | "pub"
+            | "struct"
+            | "enum"
+            | "impl"
+            | "trait"
+            | "let"
+            | "mut"
+            | "const"
+            | "static"
+            | "use"
+            | "mod"
+            | "match"
+            | "if"
+            | "else"
+            | "for"
+            | "while"
+            | "loop"
+            | "return"
+            | "async"
+            | "await"
+            | "where"
+            | "type"
+            | "ref"
+            | "move"
+            | "in"
+            | "as"
+            | "crate"
+            | "self"
+            | "Self"
+            | "super"
+            | "unsafe"
+            | "extern"
+            | "true"
+            | "false"
+            | "break"
+            | "continue"
+            | "dyn"
+    )
+}
+
+fn is_cedar_keyword(word: &str) -> bool {
+    matches!(
+        word,
+        "permit"
+            | "forbid"
+            | "when"
+            | "unless"
+            | "principal"
+            | "action"
+            | "resource"
+            | "in"
+            | "is"
+            | "has"
+            | "like"
+            | "if"
+            | "then"
+            | "else"
+            | "true"
+            | "false"
+            | "context"
+    )
+}
+
+fn is_shell_keyword(word: &str) -> bool {
+    matches!(
+        word,
+        "if" | "then"
+            | "else"
+            | "elif"
+            | "fi"
+            | "for"
+            | "in"
+            | "do"
+            | "done"
+            | "while"
+            | "case"
+            | "esac"
+            | "function"
+            | "return"
+            | "exit"
+            | "export"
+            | "local"
+            | "set"
+            | "true"
+            | "false"
+    )
+}
+
+fn consume_quoted(bytes: &[u8], mut i: usize, quote: u8) -> usize {
+    i += 1;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' && i + 1 < bytes.len() {
+            i += 2;
+            continue;
+        }
+        i += 1;
+        if b == quote {
+            break;
+        }
+    }
+    i
+}
+
+fn consume_number(bytes: &[u8], mut i: usize) -> usize {
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_alphanumeric() || b == b'_' || b == b'.' {
+            i += 1;
+        } else {
+            break;
+        }
+    }
+    i
+}
+
+fn highlight_rust_or_cedar(line: &str, is_cedar: bool) -> String {
+    let bytes = line.as_bytes();
+    let trimmed = line.trim_start();
+    if !is_cedar && (trimmed.starts_with("#[") || trimmed.starts_with("#![")) {
+        let mut out = String::with_capacity(line.len() + 32);
+        let indent = line.len() - trimmed.len();
+        out.push_str(&html_escape(&line[..indent]));
+        push_span(&mut out, "tok-prop", trimmed);
+        return out;
+    }
+
+    let mut out = String::with_capacity(line.len() + 32);
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            push_span(&mut out, "tok-cmt", &line[i..]);
+            break;
+        }
+        if b == b'"' {
+            let end = consume_quoted(bytes, i, b'"');
+            push_span(&mut out, "tok-str", &line[i..end]);
+            i = end;
+            continue;
+        }
+        if b == b'\'' && !is_cedar {
+            // Distinguish char literal `'a'` / `'\n'` from lifetime `'a`.
+            let rest = &bytes[i + 1..];
+            let char_len = if rest.first() == Some(&b'\\') && rest.get(2) == Some(&b'\'') {
+                Some(4)
+            } else if rest.get(1) == Some(&b'\'') {
+                Some(3)
+            } else {
+                None
+            };
+            if let Some(len) = char_len {
+                push_span(&mut out, "tok-str", &line[i..i + len]);
+                i += len;
+                continue;
+            }
+        }
+        if b.is_ascii_digit() {
+            let end = consume_number(bytes, i);
+            push_span(&mut out, "tok-num", &line[i..end]);
+            i = end;
+            continue;
+        }
+        if is_ident_start(b) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            let word = &line[start..i];
+            if !is_cedar && i < bytes.len() && bytes[i] == b'!' {
+                i += 1;
+                push_span(&mut out, "tok-fn", &line[start..i]);
+                continue;
+            }
+            let is_kw = if is_cedar {
+                is_cedar_keyword(word)
+            } else {
+                is_rust_keyword(word)
+            };
+            if is_kw {
+                push_span(&mut out, "tok-kw", word);
+            } else if i < bytes.len() && bytes[i] == b'(' {
+                push_span(&mut out, "tok-fn", word);
+            } else if word.as_bytes().first().is_some_and(u8::is_ascii_uppercase) {
+                push_span(&mut out, "tok-ty", word);
+            } else {
+                out.push_str(&html_escape(word));
+            }
+            continue;
+        }
+        if matches!(
+            b,
+            b'=' | b':' | b'+' | b'-' | b'*' | b'/' | b'!' | b'<' | b'>' | b'&' | b'|' | b'?'
+        ) {
+            let start = i;
+            i += 1;
+            push_span(&mut out, "tok-op", &line[start..i]);
+            continue;
+        }
+        let ch_len = line[i..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&html_escape(&line[i..i + ch_len]));
+        i += ch_len;
+    }
+    out
+}
+
+fn highlight_inline_values(line: &str, start_offset: usize, allow_single_quote: bool) -> String {
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len() + 24);
+    let mut i = start_offset;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'#' {
+            push_span(&mut out, "tok-cmt", &line[i..]);
+            break;
+        }
+        if b == b'"' || (allow_single_quote && b == b'\'') {
+            let end = consume_quoted(bytes, i, b);
+            push_span(&mut out, "tok-str", &line[i..end]);
+            i = end;
+            continue;
+        }
+        if b.is_ascii_digit() {
+            let prev_is_ident = i > start_offset && is_ident_cont(bytes[i - 1]);
+            if !prev_is_ident {
+                let end = consume_number(bytes, i);
+                push_span(&mut out, "tok-num", &line[i..end]);
+                i = end;
+                continue;
+            }
+        }
+        if is_ident_start(b) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            let word = &line[start..i];
+            if matches!(word, "true" | "false" | "null") {
+                push_span(&mut out, "tok-kw", word);
+            } else {
+                out.push_str(&html_escape(word));
+            }
+            continue;
+        }
+        let ch_len = line[i..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&html_escape(&line[i..i + ch_len]));
+        i += ch_len;
+    }
+    out
+}
+
+fn highlight_toml_yaml(line: &str) -> String {
+    let trimmed = line.trim_start();
+    let indent_len = line.len() - trimmed.len();
+    let indent = html_escape(&line[..indent_len]);
+    if trimmed.starts_with('#') {
+        let mut out = indent;
+        push_span(&mut out, "tok-cmt", trimmed);
+        return out;
+    }
+    if trimmed.starts_with('[') && trimmed.ends_with(']') {
+        let mut out = indent;
+        push_span(&mut out, "tok-ty", trimmed);
+        return out;
+    }
+    if let Some(pos) = find_unquoted_kv_sep(trimmed) {
+        let mut out = indent;
+        let (key, rest) = trimmed.split_at(pos);
+        push_span(&mut out, "tok-prop", key);
+        let sep_len = 1;
+        push_span(&mut out, "tok-op", &rest[..sep_len]);
+        out.push_str(&highlight_inline_values(rest, sep_len, true));
+        return out;
+    }
+    let mut out = indent;
+    out.push_str(&highlight_inline_values(trimmed, 0, true));
+    out
+}
+
+fn find_unquoted_kv_sep(s: &str) -> Option<usize> {
+    let bytes = s.as_bytes();
+    let mut in_quote: Option<u8> = None;
+    for (idx, &b) in bytes.iter().enumerate() {
+        if let Some(q) = in_quote {
+            if b == q {
+                in_quote = None;
+            }
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            in_quote = Some(b);
+            continue;
+        }
+        if b == b'#' {
+            return None;
+        }
+        if b == b'=' {
+            return if idx > 0 { Some(idx) } else { None };
+        }
+        if b == b':' {
+            let next_ok = bytes
+                .get(idx + 1)
+                .is_none_or(|nb| *nb == b' ' || *nb == b'\t');
+            return if idx > 0 && next_ok { Some(idx) } else { None };
+        }
+    }
+    None
+}
+
+fn highlight_json(line: &str) -> String {
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len() + 32);
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'"' {
+            let end = consume_quoted(bytes, i, b'"');
+            let mut look = end;
+            while look < bytes.len() && bytes[look].is_ascii_whitespace() {
+                look += 1;
+            }
+            if look < bytes.len() && bytes[look] == b':' {
+                push_span(&mut out, "tok-prop", &line[i..end]);
+            } else {
+                push_span(&mut out, "tok-str", &line[i..end]);
+            }
+            i = end;
+            continue;
+        }
+        if b == b'-' && bytes.get(i + 1).is_some_and(u8::is_ascii_digit) || b.is_ascii_digit() {
+            let start = i;
+            if b == b'-' {
+                i += 1;
+            }
+            let end = consume_number(bytes, i);
+            push_span(&mut out, "tok-num", &line[start..end]);
+            i = end;
+            continue;
+        }
+        if is_ident_start(b) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            let word = &line[start..i];
+            if matches!(word, "true" | "false" | "null") {
+                push_span(&mut out, "tok-kw", word);
+            } else {
+                out.push_str(&html_escape(word));
+            }
+            continue;
+        }
+        if b == b':' {
+            push_span(&mut out, "tok-op", ":");
+            i += 1;
+            continue;
+        }
+        let ch_len = line[i..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&html_escape(&line[i..i + ch_len]));
+        i += ch_len;
+    }
+    out
+}
+
+fn highlight_markdown(line: &str) -> String {
+    let trimmed = line.trim_start();
+    let indent_len = line.len() - trimmed.len();
+    if trimmed.starts_with('#') {
+        let mut out = html_escape(&line[..indent_len]);
+        push_span(&mut out, "tok-kw", trimmed);
+        return out;
+    }
+    if trimmed.starts_with("```") {
+        let mut out = html_escape(&line[..indent_len]);
+        push_span(&mut out, "tok-cmt", trimmed);
+        return out;
+    }
+    let mut out = html_escape(&line[..indent_len]);
+    let mut rest = trimmed;
+    if let Some(after) = rest
+        .strip_prefix("- ")
+        .or_else(|| rest.strip_prefix("* "))
+        .or_else(|| rest.strip_prefix("> "))
+    {
+        let marker = &rest[..rest.len() - after.len()];
+        push_span(&mut out, "tok-op", marker);
+        rest = after;
+    }
+    let bytes = rest.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && bytes[i] != b'`' {
+                i += 1;
+            }
+            if i < bytes.len() {
+                i += 1;
+            }
+            push_span(&mut out, "tok-str", &rest[start..i]);
+            continue;
+        }
+        if bytes[i] == b'*' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            let start = i;
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'*') {
+                i += 1;
+            }
+            if i + 1 < bytes.len() {
+                i += 2;
+                push_span(&mut out, "tok-ty", &rest[start..i]);
+                continue;
+            }
+            out.push_str(&html_escape(&rest[start..]));
+            break;
+        }
+        let ch_len = rest[i..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&html_escape(&rest[i..i + ch_len]));
+        i += ch_len;
+    }
+    out
+}
+
+fn highlight_shell(line: &str) -> String {
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len() + 24);
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'#' {
+            push_span(&mut out, "tok-cmt", &line[i..]);
+            break;
+        }
+        if b == b'"' || b == b'\'' {
+            let end = consume_quoted(bytes, i, b);
+            push_span(&mut out, "tok-str", &line[i..end]);
+            i = end;
+            continue;
+        }
+        if b == b'$' {
+            let start = i;
+            i += 1;
+            while i < bytes.len()
+                && (is_ident_cont(bytes[i]) || bytes[i] == b'{' || bytes[i] == b'}')
+            {
+                i += 1;
+            }
+            push_span(&mut out, "tok-prop", &line[start..i]);
+            continue;
+        }
+        if is_ident_start(b) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            let word = &line[start..i];
+            if is_shell_keyword(word) {
+                push_span(&mut out, "tok-kw", word);
+            } else {
+                out.push_str(&html_escape(word));
+            }
+            continue;
+        }
+        let ch_len = line[i..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&html_escape(&line[i..i + ch_len]));
+        i += ch_len;
+    }
+    out
+}
+
+/// Highlights one source line as safe HTML-escaped `<span class="tok-*">` markup.
+pub fn highlight_line(rel_path: &str, line: &str) -> String {
+    match detect_lang(rel_path) {
+        Lang::Rust => highlight_rust_or_cedar(line, false),
+        Lang::Cedar => highlight_rust_or_cedar(line, true),
+        Lang::TomlYaml => highlight_toml_yaml(line),
+        Lang::Json => highlight_json(line),
+        Lang::Markdown => highlight_markdown(line),
+        Lang::Shell => highlight_shell(line),
+        Lang::Plain => html_escape(line),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::highlight_line;
+
+    #[test]
+    fn highlights_rust_tokens_and_comments() {
+        let out = highlight_line("src/lib.rs", "pub fn hello() -> usize { 42 } // note");
+        assert!(out.contains("<span class=\"tok-kw\">pub</span>"));
+        assert!(out.contains("<span class=\"tok-kw\">fn</span>"));
+        assert!(out.contains("<span class=\"tok-fn\">hello</span>"));
+        assert!(out.contains("<span class=\"tok-num\">42</span>"));
+        assert!(out.contains("<span class=\"tok-cmt\">// note</span>"));
+    }
+
+    #[test]
+    fn highlights_toml_sections_and_keys() {
+        assert!(
+            highlight_line("Cargo.toml", "[package]")
+                .contains("<span class=\"tok-ty\">[package]</span>")
+        );
+        let kv = highlight_line("Cargo.toml", "name = \"srx-web\"");
+        assert!(kv.contains("<span class=\"tok-prop\">name </span>"));
+        assert!(kv.contains("<span class=\"tok-str\">&quot;srx-web&quot;</span>"));
+    }
+
+    #[test]
+    fn highlights_markdown_headings_and_code() {
+        let h = highlight_line("README.md", "# Title");
+        assert!(h.contains("<span class=\"tok-kw\"># Title</span>"));
+        let c = highlight_line("README.md", "- run `cargo test`");
+        assert!(c.contains("<span class=\"tok-str\">`cargo test`</span>"));
+    }
+
+    #[test]
+    fn escapes_html_xss_payloads_across_languages() {
+        for path in ["src/lib.rs", "Cargo.toml", "README.md", "plain.txt"] {
+            let out = highlight_line(path, "<script>alert(1)</script>");
+            assert!(
+                !out.contains("<script>"),
+                "raw script tag leaked for {path}"
+            );
+            assert!(
+                out.contains("&lt;"),
+                "missing escaped '<' for {path}: {out}"
+            );
+            assert!(
+                out.contains("&gt;"),
+                "missing escaped '>' for {path}: {out}"
+            );
+        }
+    }
+}

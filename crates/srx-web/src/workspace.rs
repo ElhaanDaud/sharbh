@@ -2,12 +2,11 @@
 
 use crate::error::WebError;
 use serde::Serialize;
-use srx_policy::{
-    CedarPolicyEngine, PolicyContext, PolicyEngine, PolicyRequest, is_protected_path,
-};
+use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyEngine, PolicyRequest};
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, EgressTier, SandboxTier, SessionId, SurfaceKind, TrustRank,
 };
+use std::collections::VecDeque;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -18,6 +17,14 @@ pub const MAX_DIR_ENTRIES: usize = 200;
 const MAX_DIR_SCAN: usize = 2_000;
 /// Maximum file bytes previewed in the browser code viewer (`128 KiB`).
 pub const MAX_PREVIEW_BYTES: usize = 128 * 1024;
+/// Maximum workspace files scanned per search request.
+pub const MAX_SEARCH_FILES: usize = 500;
+/// Maximum matching lines returned per search request.
+pub const MAX_SEARCH_MATCHES: usize = 80;
+/// Maximum trimmed search query length in bytes.
+pub const MAX_SEARCH_QUERY_LEN: usize = 128;
+/// Maximum epics or tasks returned in the live `plan/` board.
+pub const MAX_PLAN_ITEMS: usize = 100;
 
 /// Single confined workspace entry shown in the explorer panel.
 #[derive(Debug, Clone, Serialize)]
@@ -40,9 +47,6 @@ pub struct WorkspaceFileView {
 
 /// Returns `true` for protected secrets, credentials, or VCS metadata paths.
 pub fn is_sensitive_path(rel: &str) -> bool {
-    if is_protected_path(rel) {
-        return true;
-    }
     let norm = rel.trim().trim_start_matches("./").replace('\\', "/");
     for seg in norm.split('/') {
         let lower = seg.to_ascii_lowercase();
@@ -50,11 +54,14 @@ pub fn is_sensitive_path(rel: &str) -> bool {
             lower.as_str(),
             ".git"
                 | ".env"
+                | ".envrc"
                 | ".ssh"
                 | ".aws"
                 | ".gnupg"
                 | ".npmrc"
                 | ".netrc"
+                | ".pip.conf"
+                | ".mcp.json"
                 | "id_ed25519"
                 | "id_rsa"
                 | "id_ecdsa"
@@ -292,5 +299,373 @@ pub fn parent_rel_dir(rel_dir: &str) -> Option<String> {
     match clean.rsplit_once('/') {
         Some((parent, _)) => Some(parent.to_owned()),
         None => Some(String::new()),
+    }
+}
+
+/// Single confined search match returned by `search_workspace_files`.
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkspaceSearchHit {
+    pub rel_path: String,
+    pub line_number: usize,
+    pub line_text: String,
+}
+
+/// Parsed summary of a single Git-native `plan/` epic or task file.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlanItemSummary {
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub status: String,
+    pub priority: String,
+    pub epic: String,
+    pub rel_path: String,
+}
+
+/// Snapshot of epics and tasks loaded from `plan/epics` and `plan/tasks`.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct WorkspacePlanBoard {
+    pub epics: Vec<PlanItemSummary>,
+    pub tasks: Vec<PlanItemSummary>,
+}
+
+fn truncate_chars(text: &str, max_chars: usize) -> String {
+    let trimmed = text.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_owned();
+    }
+    let mut out = String::new();
+    for ch in trimmed.chars().take(max_chars) {
+        out.push(ch);
+    }
+    out.push('…');
+    out
+}
+
+/// Performs a bounded, confined, Cedar-gated case-insensitive text search across workspace files.
+pub fn search_workspace_files(
+    root: &Path,
+    query: &str,
+    egress: EgressTier,
+) -> Result<Vec<WorkspaceSearchHit>, WebError> {
+    let needle = query.trim();
+    if needle.is_empty() {
+        return Ok(Vec::new());
+    }
+    if needle.len() > MAX_SEARCH_QUERY_LEN {
+        return Err(WebError::BadRequest(format!(
+            "Search query exceeds {MAX_SEARCH_QUERY_LEN} bytes."
+        )));
+    }
+    check_cedar_read(".", egress)?;
+    let canon_root = fs::canonicalize(root)
+        .map_err(|_| WebError::Forbidden("Workspace root is unavailable.".to_owned()))?;
+    let needle_lower = needle.to_ascii_lowercase();
+
+    let mut queue = VecDeque::from([(canon_root.clone(), String::new())]);
+    let mut scanned = 0usize;
+    let mut hits = Vec::new();
+
+    while let Some((dir_path, rel_dir)) = queue.pop_front() {
+        if scanned >= MAX_SEARCH_FILES || hits.len() >= MAX_SEARCH_MATCHES {
+            break;
+        }
+        let Ok(read_dir) = fs::read_dir(&dir_path) else {
+            continue;
+        };
+        let mut children: Vec<(PathBuf, String)> = Vec::new();
+        for item in read_dir.take(MAX_DIR_SCAN).flatten() {
+            let name = item.file_name().to_string_lossy().into_owned();
+            if matches!(name.as_str(), ".git" | "target" | "node_modules" | ".srx") {
+                continue;
+            }
+            let rel_child = if rel_dir.is_empty() {
+                name
+            } else {
+                format!("{rel_dir}/{name}")
+            };
+            if is_sensitive_path(&rel_child) {
+                continue;
+            }
+            children.push((item.path(), rel_child));
+        }
+        children.sort_by(|a, b| a.1.cmp(&b.1));
+
+        for (child_path, rel_child) in children {
+            if scanned >= MAX_SEARCH_FILES || hits.len() >= MAX_SEARCH_MATCHES {
+                break;
+            }
+            let Ok(meta) = fs::symlink_metadata(&child_path) else {
+                continue;
+            };
+            if meta.file_type().is_symlink() {
+                continue;
+            }
+            let Ok(canon_child) = fs::canonicalize(&child_path) else {
+                continue;
+            };
+            if !canon_child.starts_with(&canon_root) {
+                continue;
+            }
+            if meta.is_dir() {
+                queue.push_back((canon_child, rel_child));
+                continue;
+            }
+            if !meta.is_file() {
+                continue;
+            }
+            scanned += 1;
+            let Ok(file) = fs::File::open(&canon_child) else {
+                continue;
+            };
+            let mut buf = Vec::new();
+            if file
+                .take(MAX_PREVIEW_BYTES as u64)
+                .read_to_end(&mut buf)
+                .is_err()
+            {
+                continue;
+            }
+            if buf.contains(&0) {
+                continue;
+            }
+            let Ok(text) = std::str::from_utf8(&buf) else {
+                continue;
+            };
+
+            let mut file_hits = Vec::new();
+            for (idx, line) in text.lines().enumerate() {
+                if hits.len() + file_hits.len() >= MAX_SEARCH_MATCHES {
+                    break;
+                }
+                if line.to_ascii_lowercase().contains(&needle_lower) {
+                    file_hits.push(WorkspaceSearchHit {
+                        rel_path: rel_child.clone(),
+                        line_number: idx + 1,
+                        line_text: truncate_chars(line, 180),
+                    });
+                }
+            }
+            if !file_hits.is_empty() && check_cedar_read(&rel_child, egress).is_ok() {
+                hits.extend(file_hits);
+            }
+        }
+    }
+
+    Ok(hits)
+}
+
+fn unquote_toml_str(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(inner) = trimmed.strip_prefix('"').and_then(|s| s.strip_suffix('"')) {
+        return inner.replace("\\\"", "\"").replace("\\\\", "\\");
+    }
+    if let Some(inner) = trimmed
+        .strip_prefix('\'')
+        .and_then(|s| s.strip_suffix('\''))
+    {
+        return inner.to_owned();
+    }
+    trimmed.to_owned()
+}
+
+fn parse_plan_meta(rel_path: &str, text: &str, default_kind: &str) -> Option<PlanItemSummary> {
+    let after_marker = text.split_once("<!-- srx:plan:meta -->")?.1;
+    let fence_start = after_marker.find("```toml")?;
+    let body_start = fence_start + "```toml".len();
+    let rest = &after_marker[body_start..];
+    let fence_end = rest.find("```")?;
+    let toml_block = &rest[..fence_end];
+
+    let mut key = String::new();
+    let mut kind = default_kind.to_owned();
+    let mut title = String::new();
+    let mut status = "todo".to_owned();
+    let mut priority = "p2".to_owned();
+    let mut epic = String::new();
+    let mut in_ext = false;
+
+    for line in toml_block.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_ext = true;
+            continue;
+        }
+        if in_ext {
+            continue;
+        }
+        let Some((k, v)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let val = unquote_toml_str(v);
+        match k.trim() {
+            "key" => key = val,
+            "kind" => kind = val,
+            "title" => title = val,
+            "status" => status = val,
+            "priority" => priority = val,
+            "epic" => epic = val,
+            _ => {}
+        }
+    }
+
+    if key.is_empty() || title.is_empty() {
+        return None;
+    }
+    Some(PlanItemSummary {
+        key,
+        kind,
+        title,
+        status,
+        priority,
+        epic,
+        rel_path: rel_path.to_owned(),
+    })
+}
+
+fn load_plan_dir(canon_root: &Path, subdir: &str, default_kind: &str) -> Vec<PlanItemSummary> {
+    let dir_path = canon_root.join(subdir);
+    let Ok(dir_meta) = fs::symlink_metadata(&dir_path) else {
+        return Vec::new();
+    };
+    if dir_meta.file_type().is_symlink() || !dir_meta.is_dir() {
+        return Vec::new();
+    }
+    let Ok(canon_dir) = fs::canonicalize(&dir_path) else {
+        return Vec::new();
+    };
+    if !canon_dir.starts_with(canon_root) {
+        return Vec::new();
+    }
+    let Ok(read_dir) = fs::read_dir(&canon_dir) else {
+        return Vec::new();
+    };
+
+    let mut items = Vec::new();
+    for entry in read_dir.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !name.ends_with(".md") {
+            continue;
+        }
+        let rel_path = format!("{subdir}/{name}");
+        if is_sensitive_path(&rel_path) {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.is_file() {
+            continue;
+        }
+        let Ok(canon_file) = fs::canonicalize(&path) else {
+            continue;
+        };
+        if !canon_file.starts_with(canon_root) {
+            continue;
+        }
+        let Ok(file) = fs::File::open(&canon_file) else {
+            continue;
+        };
+        let mut buf = Vec::new();
+        if file
+            .take(MAX_PREVIEW_BYTES as u64)
+            .read_to_end(&mut buf)
+            .is_err()
+        {
+            continue;
+        }
+        let Ok(text) = std::str::from_utf8(&buf) else {
+            continue;
+        };
+        if let Some(summary) = parse_plan_meta(&rel_path, text, default_kind) {
+            items.push(summary);
+        }
+    }
+    items.sort_by(|a, b| a.key.cmp(&b.key));
+    items.truncate(MAX_PLAN_ITEMS);
+    items
+}
+
+/// Loads epics and tasks from confined `plan/epics` and `plan/tasks` directories.
+pub fn load_plan_board(root: &Path, egress: EgressTier) -> Result<WorkspacePlanBoard, WebError> {
+    let canon_root = fs::canonicalize(root)
+        .map_err(|_| WebError::Forbidden("Workspace root is unavailable.".to_owned()))?;
+    let plan_dir = canon_root.join("plan");
+    let Ok(meta) = fs::symlink_metadata(&plan_dir) else {
+        return Ok(WorkspacePlanBoard::default());
+    };
+    if meta.file_type().is_symlink() || !meta.is_dir() {
+        return Ok(WorkspacePlanBoard::default());
+    }
+    let Ok(canon_plan) = fs::canonicalize(&plan_dir) else {
+        return Ok(WorkspacePlanBoard::default());
+    };
+    if !canon_plan.starts_with(&canon_root) {
+        return Err(WebError::Forbidden(
+            "Workspace plan/ directory escapes confined root.".to_owned(),
+        ));
+    }
+    check_cedar_read("plan", egress)?;
+    Ok(WorkspacePlanBoard {
+        epics: load_plan_dir(&canon_root, "plan/epics", "epic"),
+        tasks: load_plan_dir(&canon_root, "plan/tasks", "task"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{load_plan_board, search_workspace_files};
+    use srx_proto::EgressTier;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn search_skips_sensitive_and_git_paths() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("srx-ws-search-{nanos}"));
+        let _ = fs::create_dir_all(root.join("src"));
+        let _ = fs::create_dir_all(root.join(".git"));
+        let _ = fs::write(root.join("src/main.rs"), "pub fn needle_token() {}\n");
+        let _ = fs::write(root.join(".env"), "NEEDLE_TOKEN=secret\n");
+        let _ = fs::write(root.join(".git/config"), "needle_token = hidden\n");
+
+        let hits = search_workspace_files(&root, "NEEDLE_TOKEN", EgressTier::AirgapLocal)
+            .unwrap_or_else(|e| panic!("search failed: {e}"));
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].rel_path, "src/main.rs");
+        assert_eq!(hits[0].line_number, 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn plan_board_parses_epics_and_tasks() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("srx-ws-plan-{nanos}"));
+        let _ = fs::create_dir_all(root.join("plan/epics"));
+        let _ = fs::create_dir_all(root.join("plan/tasks"));
+        let epic_md = "<!-- srx:plan:meta -->\n```toml\nkey = \"e-demo\"\nkind = \"epic\"\ntitle = \"Demo Epic\"\nstatus = \"todo\"\npriority = \"p0\"\n```\n# Demo\n";
+        let task_md = "<!-- srx:plan:meta -->\n```toml\nkey = \"t-demo\"\nkind = \"task\"\ntitle = \"Demo Task\"\nstatus = \"done\"\npriority = \"p1\"\nepic = \"e-demo\"\n[ext]\ntitle = \"ignored\"\n```\n# Demo\n";
+        let _ = fs::write(root.join("plan/epics/e-demo.md"), epic_md);
+        let _ = fs::write(root.join("plan/tasks/t-demo.md"), task_md);
+
+        let board = load_plan_board(&root, EgressTier::AirgapLocal)
+            .unwrap_or_else(|e| panic!("load_plan_board failed: {e}"));
+        assert_eq!(board.epics.len(), 1);
+        assert_eq!(board.epics[0].key, "e-demo");
+        assert_eq!(board.tasks.len(), 1);
+        assert_eq!(board.tasks[0].title, "Demo Task");
+        assert_eq!(board.tasks[0].status, "done");
+        assert_eq!(board.tasks[0].epic, "e-demo");
+        let _ = fs::remove_dir_all(&root);
     }
 }
