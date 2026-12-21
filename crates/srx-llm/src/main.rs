@@ -32,6 +32,7 @@ fn print_help() {
     println!(
         "  srx-llm serve --worker-sock <path> --weight-cache-quota-gib <n> --engine <interop|local-infer> --standard-profile <local-only|hybrid> --egress-tier <airgap-local|lan-vpn-mesh|internet-relay>"
     );
+    println!("  srx-llm bench-pipe --model <path> [--worker-bin <path>]");
     println!("  srx-llm --help");
     println!("  srx-llm --version");
 }
@@ -233,6 +234,250 @@ async fn run_status(args: &[String], as_json: bool) -> ExitCode {
         serde_json::to_string(&offline).unwrap_or_else(|_| "{}".to_owned())
     );
     ExitCode::SUCCESS
+}
+
+fn run_bench_pipe(args: &[String]) -> Result<(), String> {
+    use srx_llm::{
+        LeaseRevoke, LlmError, WorkerInferReq, WorkerPipeClient,
+    };
+    use std::io::{BufRead, Write};
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    let model_path = parse_flag_val(args, "--model")?
+        .ok_or_else(|| "missing required --model".to_owned())?
+        .to_owned();
+    let worker_bin = parse_flag_val(args, "--worker-bin")?
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("target/local-infer/debug/srx-llm-local"));
+
+    let handle = std::thread::spawn(move || -> Result<(), String> {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .map_err(|e| e.to_string())?;
+        rt.block_on(async move {
+            let mut child = Command::new(&worker_bin)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::inherit())
+                .spawn()
+                .map_err(|e| format!("spawn {}: {e}", worker_bin.display()))?;
+            let mut child_stdin = child
+                .stdin
+                .take()
+                .ok_or_else(|| "missing child stdin".to_owned())?;
+            let mut child_stdout = child
+                .stdout
+                .take()
+                .ok_or_else(|| "missing child stdout".to_owned())?;
+
+            let (to_worker_async, mut to_worker_pump) = tokio::io::duplex(512 * 1024);
+            let (mut from_worker_pump, from_worker_async) = tokio::io::duplex(512 * 1024);
+            let stdin_pump = tokio::spawn(async move {
+                use tokio::io::AsyncReadExt;
+                let mut buf = vec![0u8; 64 * 1024];
+                while let Ok(n) = to_worker_pump.read(&mut buf).await {
+                    if n == 0 {
+                        break;
+                    }
+                    if std::io::Write::write_all(&mut child_stdin, &buf[..n]).is_err()
+                        || std::io::Write::flush(&mut child_stdin).is_err()
+                    {
+                        break;
+                    }
+                }
+                drop(child_stdin);
+            });
+            let (out_tx, mut out_rx) = tokio::sync::mpsc::channel::<Vec<u8>>(64);
+            let stdout_reader = std::thread::spawn(move || {
+                let mut buf = vec![0u8; 64 * 1024];
+                loop {
+                    match std::io::Read::read(&mut child_stdout, &mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            if out_tx.blocking_send(buf[..n].to_vec()).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            });
+            let stdout_pump = tokio::spawn(async move {
+                use tokio::io::AsyncWriteExt;
+                while let Some(chunk) = out_rx.recv().await {
+                    if from_worker_pump.write_all(&chunk).await.is_err() {
+                        break;
+                    }
+                }
+            });
+
+            let client = WorkerPipeClient::new(from_worker_async, to_worker_async);
+            let stdin_io = std::io::stdin();
+            let mut stdout_io = std::io::stdout();
+            for line_res in stdin_io.lock().lines() {
+                let line = line_res.map_err(|e| e.to_string())?;
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let val: serde_json::Value =
+                    serde_json::from_str(trimmed).map_err(|e| format!("bad json op: {e}"))?;
+                let op = val.get("op").and_then(|v| v.as_str()).unwrap_or("");
+                let reply = match op {
+                    "load" => match client.load(model_path.clone()).await {
+                        Ok(ok) => serde_json::json!({
+                            "id": 0, "ok": ok, "ttft_ms": null, "decode_tok_per_s": null,
+                            "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": null
+                        }),
+                        Err(e) => serde_json::json!({
+                            "id": 0, "ok": false, "ttft_ms": null, "decode_tok_per_s": null,
+                            "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": e.to_string()
+                        }),
+                    },
+                    "soft_unload" => {
+                        let t0 = Instant::now();
+                        match client
+                            .lease_revoke(LeaseRevoke {
+                                grant_id: [0u8; 16],
+                                grace_ms: 2_000,
+                            })
+                            .await
+                        {
+                            Ok(ack) => serde_json::json!({
+                                "id": 0, "ok": ack.released, "ttft_ms": null, "decode_tok_per_s": null,
+                                "cancel_ms": null, "soft_unload_ms": t0.elapsed().as_secs_f64() * 1_000.0,
+                                "text": null, "error": null
+                            }),
+                            Err(e) => serde_json::json!({
+                                "id": 0, "ok": false, "ttft_ms": null, "decode_tok_per_s": null,
+                                "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": e.to_string()
+                            }),
+                        }
+                    }
+                    "infer" => {
+                        let id = val.get("id").and_then(|v| v.as_u64()).unwrap_or(1);
+                        let prompt = val
+                            .get("prompt")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_owned();
+                        let max_tokens = val
+                            .get("max_tokens")
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(256)
+                            .min(u32::MAX as u64) as u32;
+                        let intent = val
+                            .get("intent")
+                            .and_then(|v| v.as_str())
+                            .and_then(parse_intent)
+                            .unwrap_or(ModelIntent::Quick);
+                        let model_label = val
+                            .get("model_label")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("local")
+                            .to_owned();
+                        let grammar = match val.get("grammar_json").and_then(|v| v.as_str()) {
+                            Some(s) if !s.is_empty() => GrammarConstraint::JsonSchema(s.to_owned()),
+                            _ => GrammarConstraint::None,
+                        };
+                        let cancel_after_ms = val.get("cancel_after_ms").and_then(|v| v.as_u64());
+                        let t0 = Instant::now();
+                        let infer_res = client
+                            .infer_stream(WorkerInferReq {
+                                req_id: id,
+                                model_label,
+                                prompt,
+                                max_tokens,
+                                grammar,
+                                intent,
+                            })
+                            .await;
+                        match infer_res {
+                            Ok((rid, mut rx)) => {
+                                if let Some(delay) = cancel_after_ms {
+                                    let c = client.clone();
+                                    tokio::spawn(async move {
+                                        tokio::time::sleep(Duration::from_millis(delay)).await;
+                                        let _ = c.cancel(rid).await;
+                                    });
+                                }
+                                let mut ttft_ms: Option<f64> = None;
+                                let mut text = String::new();
+                                let mut chunks = 0u64;
+                                let mut err_msg: Option<String> = None;
+                                let mut cancel_ms: Option<f64> = None;
+                                while let Some(item) = rx.recv().await {
+                                    match item {
+                                        Ok(ch) => {
+                                            if ttft_ms.is_none() {
+                                                ttft_ms = Some(t0.elapsed().as_secs_f64() * 1_000.0);
+                                            }
+                                            chunks = chunks.saturating_add(1);
+                                            text.push_str(&ch.text_delta);
+                                            if ch.done {
+                                                break;
+                                            }
+                                        }
+                                        Err(LlmError::StreamCancelled) => {
+                                            cancel_ms = Some(t0.elapsed().as_secs_f64() * 1_000.0);
+                                            break;
+                                        }
+                                        Err(e) => {
+                                            err_msg = Some(e.to_string());
+                                            break;
+                                        }
+                                    }
+                                }
+                                let total_s = t0.elapsed().as_secs_f64().max(0.001);
+                                let decode_tps = (chunks as f64) / total_s;
+                                serde_json::json!({
+                                    "id": id,
+                                    "ok": err_msg.is_none(),
+                                    "ttft_ms": ttft_ms,
+                                    "decode_tok_per_s": decode_tps,
+                                    "cancel_ms": cancel_ms,
+                                    "soft_unload_ms": null,
+                                    "text": text,
+                                    "error": err_msg,
+                                })
+                            }
+                            Err(e) => serde_json::json!({
+                                "id": id, "ok": false, "ttft_ms": null, "decode_tok_per_s": null,
+                                "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": e.to_string()
+                            }),
+                        }
+                    }
+                    "quit" => {
+                        let reply = serde_json::json!({
+                            "id": 0, "ok": true, "ttft_ms": null, "decode_tok_per_s": null,
+                            "cancel_ms": null, "soft_unload_ms": null, "text": null, "error": null
+                        });
+                        let _ = writeln!(stdout_io, "{reply}");
+                        let _ = stdout_io.flush();
+                        break;
+                    }
+                    other => serde_json::json!({
+                        "id": 0, "ok": false, "ttft_ms": null, "decode_tok_per_s": null,
+                        "cancel_ms": null, "soft_unload_ms": null, "text": null,
+                        "error": format!("unknown op '{other}'")
+                    }),
+                };
+                writeln!(stdout_io, "{reply}").map_err(|e| e.to_string())?;
+                stdout_io.flush().map_err(|e| e.to_string())?;
+            }
+
+            drop(client);
+            let _ = stdin_pump.await;
+            let _ = child.wait();
+            let _ = stdout_reader.join();
+            let _ = stdout_pump.await;
+            Ok(())
+        })
+    });
+    handle
+        .join()
+        .map_err(|_| "bench-pipe thread panicked".to_owned())?
 }
 
 #[cfg(unix)]
@@ -1775,6 +2020,13 @@ async fn main() -> ExitCode {
             }
         },
         "status" => run_status(rest, as_json).await,
+        "bench-pipe" => match run_bench_pipe(rest) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
         "serve" => {
             #[cfg(unix)]
             {

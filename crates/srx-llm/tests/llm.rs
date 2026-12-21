@@ -1561,7 +1561,12 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
         .unwrap_or_else(|e| panic!("status cmd: {e}"));
     assert!(status_out.status.success());
     let status_str = String::from_utf8_lossy(&status_out.stdout);
-    assert!(status_str.contains("srx-llm mode=interop local_infer=off"));
+    let expected_flag = if cfg!(feature = "local-infer") {
+        "on"
+    } else {
+        "off"
+    };
+    assert!(status_str.contains(&format!("srx-llm mode=interop local_infer={expected_flag}")));
 
     let status_json = Command::new(bin)
         .args(["status", "--json"])
@@ -1571,7 +1576,7 @@ async fn wave1_hardening_regressions_pool_guard_probe_and_cli() {
     let parsed_status: serde_json::Value = serde_json::from_slice(&status_json.stdout)
         .unwrap_or_else(|e| panic!("parse status json: {e}"));
     assert_eq!(parsed_status["mode"], "interop");
-    assert_eq!(parsed_status["local_infer"], false);
+    assert_eq!(parsed_status["local_infer"], cfg!(feature = "local-infer"));
 
     let route_json = Command::new(bin)
         .args([

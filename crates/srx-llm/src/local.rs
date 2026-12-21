@@ -1,0 +1,407 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Feature-gated (`local-infer`) crash-isolated `srx-llm-local` worker binary.
+//!
+//! All diagnostics go exclusively to `stderr`; `stdout` carries binary `srx_proto` worker frames.
+
+use llguidance::api::TopLevelGrammar;
+use srx_llm::ipc::{
+    WorkerEvent, WorkerRequest, decode_worker_request, encode_worker_event, read_raw_worker_frame,
+};
+use srx_llm::{
+    CancelToken, GrammarConstraint, LeaseRevokeAck, LlmError, ModelIntent, StreamChunk,
+    WorkerInferReq,
+};
+use srx_proto::rpc_kind::{
+    CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_INFER, CMD_WORKER_LEASE_REVOKE,
+    CMD_WORKER_LOAD,
+};
+use srx_proto::StreamSeqTracker;
+use srx_sandbox::MappedWeightFile;
+use std::collections::HashMap;
+use std::path::Path;
+use std::process::ExitCode;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tokio::io::{AsyncWriteExt, stdin, stdout};
+use tokio::sync::mpsc;
+
+const TOOL_ENVELOPE_DELIM: &str = "<<<SRX_TOOL_JSON>>>";
+
+/// First-party trait seam wrapping a local inference backend (future `mistralrs-core` / pure-Rust engine).
+trait LocalInferEngine: Send + Sync + 'static {
+    fn compile_grammar(&self, grammar: &GrammarConstraint) -> Result<Option<TopLevelGrammar>, LlmError>;
+    fn generate_tokens(&self, req: &WorkerInferReq) -> Vec<String>;
+}
+
+/// Clean-room local engine implementation validating `llguidance` grammars and split-envelope output.
+struct LocalStubEngine;
+
+impl LocalInferEngine for LocalStubEngine {
+    fn compile_grammar(
+        &self,
+        grammar: &GrammarConstraint,
+    ) -> Result<Option<TopLevelGrammar>, LlmError> {
+        match grammar {
+            GrammarConstraint::None => Ok(None),
+            GrammarConstraint::JsonObject => {
+                let schema = serde_json::json!({ "type": "object" });
+                Ok(Some(TopLevelGrammar::from_json_schema(schema)))
+            }
+            GrammarConstraint::JsonSchema(raw) => {
+                let val: serde_json::Value =
+                    serde_json::from_str(raw).map_err(|_| LlmError::GrammarRejected)?;
+                Ok(Some(TopLevelGrammar::from_json_schema(val)))
+            }
+            GrammarConstraint::Ebnf(raw) => TopLevelGrammar::from_lark_or_grammar_list(raw)
+                .map(Some)
+                .map_err(|_| LlmError::GrammarRejected),
+        }
+    }
+
+    fn generate_tokens(&self, req: &WorkerInferReq) -> Vec<String> {
+        let tail = match &req.grammar {
+            GrammarConstraint::None => format!("{TOOL_ENVELOPE_DELIM}{{\"ok\":true}}"),
+            GrammarConstraint::JsonObject | GrammarConstraint::JsonSchema(_) => {
+                "{\"ok\":true}".to_owned()
+            }
+            GrammarConstraint::Ebnf(_) => "ok".to_owned(),
+        };
+        let mut tokens = vec![
+            format!("local({}) ", req.model_label),
+            "ready ".to_owned(),
+        ];
+        // Emit bounded deterministic chunks so `Cancel` preempts cleanly within <= 50 ms.
+        let steps = req.max_tokens.clamp(1, 32) as usize;
+        for i in 0..steps {
+            if i + 1 == steps {
+                tokens.push(tail.clone());
+            } else {
+                tokens.push(".".to_owned());
+            }
+        }
+        tokens
+    }
+}
+
+struct OutMsg {
+    kind: u16,
+    req_id: Option<u64>,
+    event: WorkerEvent,
+}
+
+struct WorkerState {
+    engine: Arc<dyn LocalInferEngine>,
+    out_tx: mpsc::Sender<OutMsg>,
+    mapped: Mutex<Option<MappedWeightFile>>,
+    active_streams: Mutex<HashMap<u64, CancelToken>>,
+    slot1_fg: Mutex<Option<(u64, CancelToken)>>,
+}
+
+impl WorkerState {
+    async fn send(&self, kind: u16, req_id: Option<u64>, event: WorkerEvent) {
+        let _ = self
+            .out_tx
+            .send(OutMsg {
+                kind,
+                req_id,
+                event,
+            })
+            .await;
+    }
+
+    async fn emit_headroom(&self, used_mib: u32) {
+        self.send(
+            CMD_WORKER_HEADROOM,
+            None,
+            WorkerEvent::HeadroomReport {
+                metal_recommended_mib: 10_240,
+                used_mib,
+            },
+        )
+        .await;
+    }
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let (out_tx, mut out_rx) = mpsc::channel::<OutMsg>(128);
+    let writer_task = tokio::spawn(async move {
+        let mut out = stdout();
+        let mut send_seq = 0u64;
+        while let Some(msg) = out_rx.recv().await {
+            let Ok(frame) = encode_worker_event(msg.kind, msg.req_id, send_seq, &msg.event) else {
+                eprintln!("srx-llm-local: failed to encode frame kind={:#06x}", msg.kind);
+                break;
+            };
+            if out.write_all(&frame).await.is_err() || out.flush().await.is_err() {
+                break;
+            }
+            send_seq = send_seq.saturating_add(1);
+        }
+    });
+
+    let state = Arc::new(WorkerState {
+        engine: Arc::new(LocalStubEngine),
+        out_tx,
+        mapped: Mutex::new(None),
+        active_streams: Mutex::new(HashMap::new()),
+        slot1_fg: Mutex::new(None),
+    });
+
+    let mut input = stdin();
+    let mut recv_seq = StreamSeqTracker::new();
+    while let Ok(frame) = read_raw_worker_frame(&mut input).await {
+        let (req_id, req) = match decode_worker_request(&frame, &mut recv_seq) {
+            Ok(pair) => pair,
+            Err(LlmError::PromptTooLarge { bytes, cap_bytes }) => {
+                state
+                    .send(
+                        CMD_WORKER_INFER,
+                        None,
+                        WorkerEvent::Error {
+                            code: "prompt_too_large".to_owned(),
+                            message: format!("payload {bytes} exceeds cap {cap_bytes}"),
+                        },
+                    )
+                    .await;
+                continue;
+            }
+            Err(err) => {
+                eprintln!("srx-llm-local: bad request frame: {err}");
+                break;
+            }
+        };
+
+        match req {
+            WorkerRequest::Load { model_path } => {
+                let st = Arc::clone(&state);
+                tokio::spawn(async move {
+                    let p = Path::new(&model_path);
+                    let used_mib = if p.is_file() {
+                        match MappedWeightFile::open_readonly(p) {
+                            Ok(mapped) => {
+                                let mib = (mapped.len() / (1024 * 1024)) as u32;
+                                if let Ok(mut g) = st.mapped.lock() {
+                                    *g = Some(mapped);
+                                }
+                                mib
+                            }
+                            Err(err) => {
+                                eprintln!("srx-llm-local: mmap failed for {}: {err}", p.display());
+                                st.send(
+                                    CMD_WORKER_LOAD,
+                                    Some(req_id),
+                                    WorkerEvent::Error {
+                                        code: "load_failed".to_owned(),
+                                        message: err.to_string(),
+                                    },
+                                )
+                                .await;
+                                return;
+                            }
+                        }
+                    } else {
+                        0
+                    };
+                    st.emit_headroom(used_mib).await;
+                    st.send(
+                        CMD_WORKER_LOAD,
+                        Some(req_id),
+                        WorkerEvent::LoadAck { ok: true },
+                    )
+                    .await;
+                });
+            }
+            WorkerRequest::Cancel { req_id: target_id } => {
+                let removed = state
+                    .active_streams
+                    .lock()
+                    .ok()
+                    .and_then(|mut g| g.remove(&target_id));
+                if let Some(tok) = removed {
+                    tok.cancel();
+                    state
+                        .send(
+                            CMD_WORKER_INFER,
+                            Some(target_id),
+                            WorkerEvent::Error {
+                                code: "stream_cancelled".to_owned(),
+                                message: "stream cancelled".to_owned(),
+                            },
+                        )
+                        .await;
+                    state
+                        .send(
+                            CMD_WORKER_CANCEL,
+                            Some(req_id),
+                            WorkerEvent::CancelAck { ok: true },
+                        )
+                        .await;
+                } else {
+                    state
+                        .send(
+                            CMD_WORKER_CANCEL,
+                            Some(req_id),
+                            WorkerEvent::CancelAck { ok: false },
+                        )
+                        .await;
+                }
+            }
+            WorkerRequest::LeaseRevoke { revoke } => {
+                let reclaimed = if let Ok(mut g) = state.mapped.lock() {
+                    if let Some(ref mapped) = *g {
+                        let _ = mapped.reclaim_clean_pages();
+                    }
+                    if revoke.grace_ms > 0 {
+                        *g = None;
+                    }
+                    true
+                } else {
+                    false
+                };
+                if revoke.grace_ms > 0
+                    && let Ok(mut g) = state.active_streams.lock()
+                {
+                    for (_, tok) in g.drain() {
+                        tok.cancel();
+                    }
+                }
+                state.emit_headroom(0).await;
+                state
+                    .send(
+                        CMD_WORKER_LEASE_REVOKE,
+                        Some(req_id),
+                        WorkerEvent::LeaseRevokeAck {
+                            ack: LeaseRevokeAck {
+                                grant_id: revoke.grant_id,
+                                released: reclaimed,
+                            },
+                        },
+                    )
+                    .await;
+            }
+            WorkerRequest::Infer { req: infer } => {
+                let st = Arc::clone(&state);
+                let stream_id = if infer.req_id != 0 {
+                    infer.req_id
+                } else {
+                    req_id
+                };
+                let cancel = CancelToken::new();
+                // Two-slot priority scheduling: Slot 0 (EditPredict <= 2K) preempts Slot 1.
+                if infer.intent == ModelIntent::EditPredict {
+                    let preempt = st.slot1_fg.lock().ok().and_then(|mut g| g.take());
+                    if let Some((fg_id, fg_tok)) = preempt {
+                        let removed = st
+                            .active_streams
+                            .lock()
+                            .ok()
+                            .and_then(|mut m| m.remove(&fg_id));
+                        if removed.is_some() {
+                            fg_tok.cancel();
+                            st.send(
+                                CMD_WORKER_INFER,
+                                Some(fg_id),
+                                WorkerEvent::Error {
+                                    code: "stream_cancelled".to_owned(),
+                                    message: "preempted by EditPredict".to_owned(),
+                                },
+                            )
+                            .await;
+                        }
+                    }
+                } else if let Ok(mut g) = st.slot1_fg.lock() {
+                    *g = Some((stream_id, cancel.clone()));
+                }
+                if let Ok(mut g) = st.active_streams.lock() {
+                    g.insert(stream_id, cancel.clone());
+                }
+
+                tokio::spawn(async move {
+                    if let Err(err) = st.engine.compile_grammar(&infer.grammar) {
+                        let still_owned = st
+                            .active_streams
+                            .lock()
+                            .ok()
+                            .and_then(|mut g| g.remove(&stream_id))
+                            .is_some();
+                        if still_owned {
+                            st.send(
+                                CMD_WORKER_INFER,
+                                Some(stream_id),
+                                WorkerEvent::Error {
+                                    code: "grammar_rejected".to_owned(),
+                                    message: err.to_string(),
+                                },
+                            )
+                            .await;
+                        }
+                        return;
+                    }
+
+                    let tokens = st.engine.generate_tokens(&infer);
+                    let total = tokens.len();
+                    for (idx, piece) in tokens.into_iter().enumerate() {
+                        if cancel.is_cancelled() {
+                            return;
+                        }
+                        let is_last = idx + 1 == total;
+                        if is_last {
+                            let still_owned = st
+                                .active_streams
+                                .lock()
+                                .ok()
+                                .and_then(|mut g| g.remove(&stream_id))
+                                .is_some();
+                            if still_owned {
+                                st.send(
+                                    CMD_WORKER_INFER,
+                                    Some(stream_id),
+                                    WorkerEvent::Chunk {
+                                        chunk: StreamChunk {
+                                            seq: (idx + 1) as u64,
+                                            text_delta: piece,
+                                            done: true,
+                                            usage: None,
+                                        },
+                                    },
+                                )
+                                .await;
+                            }
+                            if let Ok(mut fg) = st.slot1_fg.lock()
+                                && fg.as_ref().is_some_and(|(id, _)| *id == stream_id)
+                            {
+                                *fg = None;
+                            }
+                            return;
+                        }
+                        st.send(
+                            CMD_WORKER_INFER,
+                            Some(stream_id),
+                            WorkerEvent::Chunk {
+                                chunk: StreamChunk {
+                                    seq: (idx + 1) as u64,
+                                    text_delta: piece,
+                                    done: false,
+                                    usage: None,
+                                },
+                            },
+                        )
+                        .await;
+                        tokio::select! {
+                            biased;
+                            _ = cancel.cancelled() => return,
+                            _ = tokio::time::sleep(Duration::from_millis(5)) => {}
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    drop(state);
+    let _ = writer_task.await;
+    ExitCode::SUCCESS
+}

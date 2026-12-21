@@ -9,6 +9,7 @@ pub mod catalog;
 pub mod client;
 pub mod guard;
 pub mod http;
+pub mod ipc;
 pub mod pool;
 pub mod probe;
 pub mod quota;
@@ -28,6 +29,10 @@ pub use guard::{
     SPIKE_RESERVE_MIB, TWO_TIER_HYSTERESIS_MS, UNIFIED_16GB_MB, VramLeaseGuard,
 };
 pub use http::{DEFAULT_HTTP_TIMEOUT_MS, EngineKind, HyperLocalClient};
+pub use ipc::{
+    WorkerEvent, WorkerPipeClient, WorkerRequest, decode_worker_event, decode_worker_request,
+    encode_worker_event, encode_worker_request, validate_worker_infer_caps,
+};
 pub use pool::{
     DEFAULT_REFRESH_TIMEOUT_MS, MAX_ACCOUNTS_PER_PROVIDER, MAX_CONSECUTIVE_FAULTS, MAX_PROVIDERS,
     MAX_RETRY_ATTEMPTS, MAX_RETRY_WALL_MS, MAX_STICKY_PINS, PoolSyncSink, PoolSyncUpdate,
