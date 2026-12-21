@@ -1232,6 +1232,82 @@ fn ver_surf_67_tv_wallboard_scoped_search_and_audit_ledger() {
     assert!(audit.body.contains("tv_mutation"));
     assert!(!audit.body.contains(&tok));
 
+    // 5. DiffTokens CSS, jump-to-line highlight, and /api/v1/workspace/diff.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let css = send_http(addr, "GET", "/assets/app.css", &[], "");
+    let _ = h.join();
+    assert_eq!(css.status, 200);
+    for needle in [
+        "--diff-add-bg:",
+        "--diff-del-bg:",
+        ".diff-add",
+        ".code-line--hit",
+    ] {
+        assert!(css.body.contains(needle), "app.css missing '{needle}'");
+    }
+
+    let browse_body = format!(
+        "session_token={}&dir=src&file=src%2Flib.rs&line=1",
+        url_encode(&tok)
+    );
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let jumped = send_http(
+        addr,
+        "POST",
+        "/workspace/browse",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &browse_body,
+    );
+    let _ = h.join();
+    assert_eq!(jumped.status, 200);
+    assert!(jumped.body.contains("id=\"L1\" class=\"code-line--hit\""));
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let unauth_diff = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/diff",
+        &[("Content-Type", "application/json")],
+        r#"{"path_a":"src/lib.rs","path_b":"docs/guide.md"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(unauth_diff.status, 401);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let ok_diff = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/diff",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &bearer),
+        ],
+        r#"{"path_a":"src/lib.rs","path_b":"docs/guide.md"}"#,
+    );
+    let _ = h.join();
+    assert_eq!(ok_diff.status, 200);
+    assert!(ok_diff.body.contains("\"added\":1"));
+    assert!(ok_diff.body.contains("\"removed\":1"));
+
+    for bad_payload in [
+        r#"{"path_a":".env","path_b":"src/lib.rs"}"#,
+        r#"{"path_a":"../etc/passwd","path_b":"src/lib.rs"}"#,
+    ] {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let bad_diff = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/diff",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &bearer),
+            ],
+            bad_payload,
+        );
+        let _ = h.join();
+        assert_eq!(bad_diff.status, 403);
+    }
+
     let _ = fs::remove_dir_all(&ws);
 }
 

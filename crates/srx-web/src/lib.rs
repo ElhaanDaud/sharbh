@@ -25,9 +25,10 @@ pub use ui::{
     render_tv_wallboard,
 };
 pub use workspace::{
-    MAX_DIR_ENTRIES, MAX_PLAN_ITEMS, MAX_PREVIEW_BYTES, MAX_SEARCH_FILES, MAX_SEARCH_MATCHES,
-    MAX_SEARCH_QUERY_LEN, PlanItemSummary, WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard,
-    WorkspaceSearchHit, is_sensitive_path, list_workspace_dir, load_plan_board,
+    DiffLineKind, MAX_DIFF_LINES, MAX_DIR_ENTRIES, MAX_PLAN_ITEMS, MAX_PREVIEW_BYTES,
+    MAX_SEARCH_FILES, MAX_SEARCH_MATCHES, MAX_SEARCH_QUERY_LEN, PlanItemSummary, WorkspaceDiffLine,
+    WorkspaceDiffView, WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard, WorkspaceSearchHit,
+    diff_workspace_files, is_sensitive_path, list_workspace_dir, load_plan_board,
     read_workspace_file, resolve_confined_workspace_path, search_workspace_files,
     search_workspace_files_scoped,
 };

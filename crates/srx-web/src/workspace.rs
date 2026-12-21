@@ -30,6 +30,8 @@ pub const MAX_SEARCH_MATCHES: usize = 80;
 pub const MAX_SEARCH_QUERY_LEN: usize = 128;
 /// Maximum epics or tasks returned in the live `plan/` board.
 pub const MAX_PLAN_ITEMS: usize = 100;
+/// Maximum lines per file compared by `diff_workspace_files`.
+pub const MAX_DIFF_LINES: usize = 600;
 
 /// Single confined workspace entry shown in the explorer panel.
 #[derive(Debug, Clone, Serialize)]
@@ -767,4 +769,173 @@ mod tests {
         );
         let _ = fs::remove_dir_all(&root);
     }
+
+    #[test]
+    fn diff_workspace_files_produces_context_added_and_removed() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root = std::env::temp_dir().join(format!("srx-ws-diff-{nanos}"));
+        let _ = fs::create_dir_all(&root);
+        let _ = fs::write(root.join("a.txt"), "alpha\nbeta\ngamma\n");
+        let _ = fs::write(root.join("b.txt"), "alpha\nbeta-2\ngamma\ndelta\n");
+        let _ = fs::write(root.join(".env"), "SECRET=1\n");
+
+        let diff = super::diff_workspace_files(&root, "a.txt", "b.txt", EgressTier::AirgapLocal)
+            .unwrap_or_else(|e| panic!("diff failed: {e}"));
+        assert_eq!(diff.removed, 1);
+        assert_eq!(diff.added, 2);
+        assert!(!diff.truncated);
+        assert!(
+            diff.lines
+                .iter()
+                .any(|l| matches!(l.kind, super::DiffLineKind::Context) && l.text == "alpha")
+        );
+        assert!(
+            diff.lines
+                .iter()
+                .any(|l| matches!(l.kind, super::DiffLineKind::Removed) && l.text == "beta")
+        );
+        assert!(
+            diff.lines
+                .iter()
+                .any(|l| matches!(l.kind, super::DiffLineKind::Added) && l.text == "delta")
+        );
+        assert!(
+            super::diff_workspace_files(&root, ".env", "a.txt", EgressTier::AirgapLocal).is_err()
+        );
+        assert!(
+            super::diff_workspace_files(&root, "../x", "a.txt", EgressTier::AirgapLocal).is_err()
+        );
+        let _ = fs::remove_dir_all(&root);
+    }
+}
+
+/// Classification of one line inside a [`WorkspaceDiffView`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum DiffLineKind {
+    Context,
+    Added,
+    Removed,
+}
+
+/// Single line inside a pure-Rust LCS file diff.
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkspaceDiffLine {
+    pub kind: DiffLineKind,
+    pub old_line: Option<usize>,
+    pub new_line: Option<usize>,
+    pub text: String,
+}
+
+/// Bounded pure-Rust LCS diff comparing two confined workspace files.
+#[derive(Debug, Clone, Serialize)]
+pub struct WorkspaceDiffView {
+    pub path_a: String,
+    pub path_b: String,
+    pub added: usize,
+    pub removed: usize,
+    pub truncated: bool,
+    pub lines: Vec<WorkspaceDiffLine>,
+}
+
+/// Computes a bounded pure-Rust LCS line diff between two confined, Cedar-gated files.
+pub fn diff_workspace_files(
+    root: &Path,
+    path_a: &str,
+    path_b: &str,
+    egress: EgressTier,
+) -> Result<WorkspaceDiffView, WebError> {
+    let a = read_workspace_file(root, path_a, egress)?;
+    let b = read_workspace_file(root, path_b, egress)?;
+    if a.is_binary || b.is_binary {
+        return Err(WebError::BadRequest(
+            "Cannot diff binary workspace files.".to_owned(),
+        ));
+    }
+    let truncated = a.truncated
+        || b.truncated
+        || a.lines.len() > MAX_DIFF_LINES
+        || b.lines.len() > MAX_DIFF_LINES;
+    let lines_a: &[String] = &a.lines[..a.lines.len().min(MAX_DIFF_LINES)];
+    let lines_b: &[String] = &b.lines[..b.lines.len().min(MAX_DIFF_LINES)];
+    let m = lines_a.len();
+    let n = lines_b.len();
+    let stride = n + 1;
+
+    let mut dp = vec![0u16; (m + 1).saturating_mul(stride)];
+    for i in (0..m).rev() {
+        for j in (0..n).rev() {
+            let idx = i * stride + j;
+            dp[idx] = if lines_a[i] == lines_b[j] {
+                dp[(i + 1) * stride + (j + 1)].saturating_add(1)
+            } else {
+                dp[(i + 1) * stride + j].max(dp[i * stride + (j + 1)])
+            };
+        }
+    }
+
+    let mut out = Vec::with_capacity(m.max(n));
+    let (mut i, mut j) = (0usize, 0usize);
+    let (mut added, mut removed) = (0usize, 0usize);
+    while i < m && j < n {
+        if lines_a[i] == lines_b[j] {
+            out.push(WorkspaceDiffLine {
+                kind: DiffLineKind::Context,
+                old_line: Some(i + 1),
+                new_line: Some(j + 1),
+                text: lines_a[i].clone(),
+            });
+            i += 1;
+            j += 1;
+        } else if dp[(i + 1) * stride + j] >= dp[i * stride + (j + 1)] {
+            out.push(WorkspaceDiffLine {
+                kind: DiffLineKind::Removed,
+                old_line: Some(i + 1),
+                new_line: None,
+                text: lines_a[i].clone(),
+            });
+            removed += 1;
+            i += 1;
+        } else {
+            out.push(WorkspaceDiffLine {
+                kind: DiffLineKind::Added,
+                old_line: None,
+                new_line: Some(j + 1),
+                text: lines_b[j].clone(),
+            });
+            added += 1;
+            j += 1;
+        }
+    }
+    while i < m {
+        out.push(WorkspaceDiffLine {
+            kind: DiffLineKind::Removed,
+            old_line: Some(i + 1),
+            new_line: None,
+            text: lines_a[i].clone(),
+        });
+        removed += 1;
+        i += 1;
+    }
+    while j < n {
+        out.push(WorkspaceDiffLine {
+            kind: DiffLineKind::Added,
+            old_line: None,
+            new_line: Some(j + 1),
+            text: lines_b[j].clone(),
+        });
+        added += 1;
+        j += 1;
+    }
+
+    Ok(WorkspaceDiffView {
+        path_a: a.rel_path,
+        path_b: b.rel_path,
+        added,
+        removed,
+        truncated,
+        lines: out,
+    })
 }

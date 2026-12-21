@@ -10,8 +10,9 @@ use crate::ui::{
     render_pairing_page, render_slug_page, render_tv_wallboard, render_workspace_page,
 };
 use crate::workspace::{
-    WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit, list_workspace_dir, load_plan_board,
-    read_workspace_file, search_workspace_files_scoped,
+    WorkspaceDiffView, WorkspaceEntry, WorkspacePlanBoard, WorkspaceSearchHit,
+    diff_workspace_files, list_workspace_dir, load_plan_board, read_workspace_file,
+    search_workspace_files_scoped,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -511,6 +512,8 @@ fn render_ws_html(
     current_dir: &str,
     entries: &[WorkspaceEntry],
     open_file: Option<&crate::workspace::WorkspaceFileView>,
+    highlight_line: Option<usize>,
+    diff_view: Option<&WorkspaceDiffView>,
     search_query: &str,
     search_scope_dir: bool,
     search_hits: &[WorkspaceSearchHit],
@@ -530,6 +533,8 @@ fn render_ws_html(
         current_dir,
         entries,
         open_file,
+        highlight_line,
+        diff_view,
         search_query,
         search_scope_dir,
         search_hits,
@@ -709,6 +714,8 @@ fn dispatch(
                         "",
                         &entries,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -756,6 +763,8 @@ fn dispatch(
                         "",
                         &entries,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -796,6 +805,8 @@ fn dispatch(
                         "",
                         &root_entries,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -835,6 +846,10 @@ fn dispatch(
                     notice_owned = Some("No --workspace directory configured.".to_owned());
                 }
             }
+            let hl_line = form
+                .get("line")
+                .and_then(|s| s.parse::<usize>().ok())
+                .filter(|&n| n > 0);
             let probe = PolicyProbeInput::default();
             let notice = notice_owned.as_deref().map(|m| ("alert-bad", m));
             render_ws_html(
@@ -845,6 +860,8 @@ fn dispatch(
                 dir,
                 &entries,
                 open_file.as_ref(),
+                hl_line,
+                None,
                 "",
                 false,
                 &[],
@@ -898,8 +915,76 @@ fn dispatch(
             };
             let notice = notice_owned.as_deref().map(|m| ("alert-bad", m));
             render_ws_html(
-                cfg, auth, now_ns, &session, dir, &entries, None, query, scope_dir, &hits, &probe,
-                None, None, notice,
+                cfg, auth, now_ns, &session, dir, &entries, None, None, None, query, scope_dir,
+                &hits, &probe, None, None, notice,
+            )
+        }
+        ("POST", "/workspace/diff") => {
+            let form = parse_form(&req.body);
+            let token = form.get("session_token").map(String::as_str).unwrap_or("");
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_html(
+                    cfg.egress,
+                    &WebError::Unauthorized("Session expired or logged out.".to_owned()),
+                );
+            };
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let path_a = form.get("path_a").map(String::as_str).unwrap_or("");
+            let path_b = form.get("path_b").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let (diff_view, notice_owned) = match &cfg.workspace_dir {
+                Some(root) => match diff_workspace_files(root, path_a, path_b, cfg.egress) {
+                    Ok(dv) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "file_diff",
+                            &session.role,
+                            &format!("{} vs {}", dv.path_a, dv.path_b),
+                            "OK",
+                        );
+                        (Some(dv), None)
+                    }
+                    Err(e) => {
+                        record_audit(
+                            auth,
+                            now_ns,
+                            "file_diff",
+                            &session.role,
+                            &format!("{path_a} vs {path_b}"),
+                            "DENY",
+                        );
+                        (None, Some(e.to_string()))
+                    }
+                },
+                None => (
+                    None,
+                    Some("No --workspace directory configured.".to_owned()),
+                ),
+            };
+            let notice = notice_owned.as_deref().map(|m| ("alert-bad", m));
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                diff_view.as_ref(),
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                notice,
             )
         }
         ("POST", "/workspace/policy") => {
@@ -969,6 +1054,8 @@ fn dispatch(
                         dir,
                         &entries,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -1020,6 +1107,8 @@ fn dispatch(
                         dir,
                         &entries,
                         None,
+                        None,
+                        None,
                         "",
                         false,
                         &[],
@@ -1038,6 +1127,8 @@ fn dispatch(
                         &session,
                         dir,
                         &entries,
+                        None,
+                        None,
                         None,
                         "",
                         false,
@@ -1225,6 +1316,52 @@ fn dispatch(
                 }
                 Err(err) => {
                     record_audit(auth, now_ns, "file_read", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/workspace/diff") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            #[derive(Deserialize)]
+            struct DiffBody {
+                path_a: String,
+                path_b: String,
+            }
+            let parsed: Result<DiffBody, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid diff JSON: {e}")));
+            match parsed.and_then(|db| {
+                let root = cfg
+                    .workspace_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::Forbidden("No workspace directory set.".to_owned()))?;
+                diff_workspace_files(root, &db.path_a, &db.path_b, cfg.egress)
+            }) {
+                Ok(dv) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "file_diff",
+                        &session.role,
+                        &format!("{} vs {}", dv.path_a, dv.path_b),
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(dv))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "file_diff", &session.role, "api", "DENY");
                     HttpResponse::err_json(&err)
                 }
             }
@@ -1477,6 +1614,8 @@ fn dispatch_dynamic(
                             &session,
                             "",
                             &entries,
+                            None,
+                            None,
                             None,
                             "",
                             false,

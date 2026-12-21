@@ -6,7 +6,8 @@
 use crate::highlight::highlight_line;
 use crate::security::{WebAuditEvent, WebSessionSummary};
 use crate::workspace::{
-    WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard, WorkspaceSearchHit, parent_rel_dir,
+    DiffLineKind, WorkspaceDiffView, WorkspaceEntry, WorkspaceFileView, WorkspacePlanBoard,
+    WorkspaceSearchHit, parent_rel_dir,
 };
 use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity, spec_for};
 use srx_kit::tv::{TV_OVERSCAN_PERCENT, TvSanitizedView};
@@ -101,6 +102,8 @@ pub struct WorkspaceView<'a> {
     pub current_dir: &'a str,
     pub entries: &'a [WorkspaceEntry],
     pub open_file: Option<&'a WorkspaceFileView>,
+    pub highlight_line: Option<usize>,
+    pub diff_view: Option<&'a WorkspaceDiffView>,
     pub search_query: &'a str,
     pub search_scope_dir: bool,
     pub search_hits: &'a [WorkspaceSearchHit],
@@ -291,6 +294,31 @@ textarea { min-height: 120px; resize: vertical; }
 .status-done { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
 .status-todo { border-color: var(--info); background: var(--info-soft); color: var(--info); }
 .status-backlog { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+.code-line--hit { background: var(--diff-hunk-bg); }
+.code-line--hit .code-ln { color: var(--diff-hunk-fg); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
+.diff-add { background: var(--diff-add-bg); color: var(--diff-add-fg); }
+.diff-add .code-ln, .diff-add .diff-sig { background: var(--diff-add-bg); color: var(--diff-add-fg); }
+.diff-add td:first-child { box-shadow: inset 3px 0 0 var(--diff-add-gutter); }
+.diff-del { background: var(--diff-del-bg); color: var(--diff-del-fg); }
+.diff-del .code-ln, .diff-del .diff-sig { background: var(--diff-del-bg); color: var(--diff-del-fg); }
+.diff-del td:first-child { box-shadow: inset 3px 0 0 var(--diff-del-gutter); }
+.diff-ctx { color: var(--prose); }
+.diff-sig { width: 1.4rem; padding: 0 0.25rem; text-align: center; user-select: none; color: var(--muted); border-right: 1px solid var(--border); }
+.plan-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.55rem 0 0.15rem; }
+.plan-tab {
+  display: inline-flex; align-items: center; padding: 0.22rem 0.68rem; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--elev); color: var(--prose);
+  font-size: 0.74rem; font-weight: 660; cursor: pointer;
+}
+:root:has(#plan-all:checked) .plan-tab[for="plan-all"],
+:root:has(#plan-done:checked) .plan-tab[for="plan-done"],
+:root:has(#plan-todo:checked) .plan-tab[for="plan-todo"],
+:root:has(#plan-backlog:checked) .plan-tab[for="plan-backlog"] {
+  background: var(--cta-bg); color: var(--cta-ink); border-color: transparent;
+}
+:root:has(#plan-done:checked) .plan-item:not(.plan-item--done),
+:root:has(#plan-todo:checked) .plan-item:not(.plan-item--todo),
+:root:has(#plan-backlog:checked) .plan-item:not(.plan-item--backlog) { display: none; }
 .search-wrap { display: flex; flex-direction: column; gap: 0.36rem; margin: 0.5rem 0 0.65rem; }
 .search-wrap .search-form { margin: 0; }
 .scope-chk { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.74rem; color: var(--muted); cursor: pointer; }
@@ -357,6 +385,7 @@ fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
     let spec = spec_for(id, cvd);
     let chrome = spec.chrome();
     let syn = spec.syntax();
+    let diff = spec.diff();
     let is_light = id.polarity() == ThemePolarity::Light;
     let is_hc = matches!(id, ThemeId::HcDark | ThemeId::HcLight);
     let panel = if is_light {
@@ -384,7 +413,7 @@ fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
         rgba(chrome.accent_primary, "0.45")
     };
     out.push_str(&format!(
-        "{selector} {{\n  color-scheme: {};\n  --bg: {}; --panel: {}; --elev: {}; --border: {border}; --border-hi: {border_hi};\n  --ink: {}; --prose: {}; --muted: {};\n  --accent: {}; --accent-hi: {}; --cta-bg: {}; --cta-ink: {};\n  --ok: {}; --ok-soft: {}; --warn: {}; --warn-soft: {};\n  --bad: {}; --bad-soft: {}; --info: {}; --info-soft: {};\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {};\n}}\n",
+        "{selector} {{\n  color-scheme: {};\n  --bg: {}; --panel: {}; --elev: {}; --border: {border}; --border-hi: {border_hi};\n  --ink: {}; --prose: {}; --muted: {};\n  --accent: {}; --accent-hi: {}; --cta-bg: {}; --cta-ink: {};\n  --ok: {}; --ok-soft: {}; --warn: {}; --warn-soft: {};\n  --bad: {}; --bad-soft: {}; --info: {}; --info-soft: {};\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {};\n  --diff-add-bg: {}; --diff-add-fg: {}; --diff-add-gutter: {};\n  --diff-del-bg: {}; --diff-del-fg: {}; --diff-del-gutter: {};\n  --diff-hunk-bg: {}; --diff-hunk-fg: {};\n}}\n",
         if is_light { "light" } else { "dark" },
         hex(chrome.bg_canvas),
         hex(panel),
@@ -412,13 +441,23 @@ fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
         hex(syn.comment),
         hex(syn.property),
         hex(syn.operator),
+        hex(diff.add_bg),
+        hex(diff.add_fg),
+        hex(diff.add_gutter),
+        hex(diff.del_bg),
+        hex(diff.del_fg),
+        hex(diff.del_gutter),
+        hex(diff.hunk_bg),
+        hex(diff.hunk_fg),
     ));
 }
 
 fn emit_syntax_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
-    let syn = spec_for(id, cvd).syntax();
+    let spec = spec_for(id, cvd);
+    let syn = spec.syntax();
+    let diff = spec.diff();
     out.push_str(&format!(
-        "{selector} {{\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {};\n}}\n",
+        "{selector} {{\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {};\n  --diff-add-bg: {}; --diff-add-fg: {}; --diff-add-gutter: {};\n  --diff-del-bg: {}; --diff-del-fg: {}; --diff-del-gutter: {};\n  --diff-hunk-bg: {}; --diff-hunk-fg: {};\n}}\n",
         hex(syn.keyword),
         hex(syn.function),
         hex(syn.type_name),
@@ -427,6 +466,14 @@ fn emit_syntax_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
         hex(syn.comment),
         hex(syn.property),
         hex(syn.operator),
+        hex(diff.add_bg),
+        hex(diff.add_fg),
+        hex(diff.add_gutter),
+        hex(diff.del_bg),
+        hex(diff.del_fg),
+        hex(diff.del_gutter),
+        hex(diff.hunk_bg),
+        hex(diff.hunk_fg),
     ));
 }
 
@@ -752,9 +799,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         Some(fv) => {
             let mut rows = String::new();
             for (idx, line) in fv.lines.iter().enumerate() {
+                let ln = idx + 1;
+                let hit_cls = if view.highlight_line == Some(ln) {
+                    " class=\"code-line--hit\""
+                } else {
+                    ""
+                };
                 rows.push_str(&format!(
-                    "<tr><td class=\"code-ln\">{}</td><td class=\"code-txt\">{}</td></tr>\n",
-                    idx + 1,
+                    "<tr id=\"L{ln}\"{hit_cls}><td class=\"code-ln\">{ln}</td><td class=\"code-txt\">{}</td></tr>\n",
                     highlight_line(&fv.rel_path, line)
                 ));
             }
@@ -822,16 +874,19 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         for hit in view.search_hits {
             let parent = parent_rel_dir(&hit.rel_path).unwrap_or_default();
             out.push_str(&format!(
-                "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse#L{}\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{}\">\
 <input type=\"hidden\" name=\"file\" value=\"{}\">\
+<input type=\"hidden\" name=\"line\" value=\"{}\">\
 <button class=\"hit-row\" type=\"submit\">\
 <span class=\"hit-loc\">{}:{}</span>\
 <span class=\"hit-txt\">{}</span>\
 </button></form>",
+                hit.line_number,
                 html_escape(&parent),
                 html_escape(&hit.rel_path),
+                hit.line_number,
                 html_escape(&hit.rel_path),
                 hit.line_number,
                 html_escape(&hit.line_text),
@@ -859,13 +914,13 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             .chain(view.plan_board.tasks.iter())
         {
             let parent = parent_rel_dir(&item.rel_path).unwrap_or_default();
-            let status_cls = match item.status.as_str() {
-                "done" => "status-done",
-                "backlog" => "status-backlog",
-                _ => "status-todo",
+            let (status_cls, item_cls) = match item.status.as_str() {
+                "done" => ("status-done", "plan-item--done"),
+                "backlog" => ("status-backlog", "plan-item--backlog"),
+                _ => ("status-todo", "plan-item--todo"),
             };
             rows.push_str(&format!(
-                "<form class=\"file-form\" method=\"post\" action=\"/workspace/browse\">\
+                "<form class=\"file-form plan-item {item_cls}\" method=\"post\" action=\"/workspace/browse\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{}\">\
 <input type=\"hidden\" name=\"file\" value=\"{}\">\
@@ -883,11 +938,21 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         }
         format!(
             "<div class=\"card card-spacer\">\
+<input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-all\" checked>\
+<input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-done\">\
+<input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-todo\">\
+<input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-backlog\">\
 <h2>Live <code>plan/</code> Backlog Board \
 <span class=\"badge\">{} epics</span> \
 <span class=\"badge\">{} tasks</span> \
 <span class=\"badge badge-ok\">{done_count} done</span> \
 <span class=\"badge badge-warn\">{open_count} open</span></h2>\
+<div class=\"plan-tabs\" role=\"group\" aria-label=\"Filter plan items\">\
+<label class=\"plan-tab\" for=\"plan-all\">All</label>\
+<label class=\"plan-tab\" for=\"plan-done\">Done</label>\
+<label class=\"plan-tab\" for=\"plan-todo\">Todo</label>\
+<label class=\"plan-tab\" for=\"plan-backlog\">Backlog</label>\
+</div>\
 <div class=\"plan-list\">{rows}</div>\
 </div>\n",
             view.plan_board.epics.len(),
@@ -935,6 +1000,63 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         format!("<div class=\"audit-list\">{rows}</div>")
     };
 
+    let diff_default_a = view
+        .diff_view
+        .map(|d| d.path_a.as_str())
+        .or_else(|| view.open_file.map(|f| f.rel_path.as_str()))
+        .unwrap_or("Cargo.toml");
+    let diff_default_b = view
+        .diff_view
+        .map(|d| d.path_b.as_str())
+        .unwrap_or("README.md");
+    let diff_result_html = match view.diff_view {
+        Some(dv) => {
+            let mut rows = String::new();
+            for dl in &dv.lines {
+                let (cls, sig) = match dl.kind {
+                    DiffLineKind::Added => ("diff-add", "+"),
+                    DiffLineKind::Removed => ("diff-del", "-"),
+                    DiffLineKind::Context => ("diff-ctx", " "),
+                };
+                let old_ln = dl.old_line.map(|n| n.to_string()).unwrap_or_default();
+                let new_ln = dl.new_line.map(|n| n.to_string()).unwrap_or_default();
+                rows.push_str(&format!(
+                    "<tr class=\"{cls}\"><td class=\"code-ln\">{old_ln}</td><td class=\"code-ln\">{new_ln}</td><td class=\"diff-sig\">{sig}</td><td class=\"code-txt\">{}</td></tr>\n",
+                    html_escape(&dl.text)
+                ));
+            }
+            let trunc = if dv.truncated {
+                " <span class=\"badge badge-warn\">Truncated at 600 lines</span>"
+            } else {
+                ""
+            };
+            format!(
+                "<div class=\"pills\"><span class=\"badge badge-ok\">+{}</span><span class=\"badge badge-bad\">-{}</span>{trunc}</div>\
+<div class=\"code-view\"><table class=\"code-table\"><tbody>{rows}</tbody></table></div>",
+                dv.added, dv.removed
+            )
+        }
+        None => String::new(),
+    };
+    let diff_card = format!(
+        "<div class=\"card card-spacer\">\
+<h2>Pure-Rust File Diff Comparator <span class=\"badge\">44-state DiffTokens</span></h2>\
+<p>Compare two confined workspace files via bounded LCS diff under Cedar <code>ReadFile</code> gating.</p>\
+<form method=\"post\" action=\"/workspace/diff\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"row\">\
+<div><label class=\"field-lbl\" for=\"path_a\">Path A</label><input id=\"path_a\" type=\"text\" name=\"path_a\" value=\"{}\"></div>\
+<div><label class=\"field-lbl\" for=\"path_b\">Path B</label><input id=\"path_b\" type=\"text\" name=\"path_b\" value=\"{}\"></div>\
+</div>\
+<div class=\"btn-row\"><button class=\"btn btn-primary\" type=\"submit\">Compare Files</button></div>\
+</form>\
+{diff_result_html}\
+</div>\n",
+        html_escape(diff_default_a),
+        html_escape(diff_default_b),
+    );
+
     let body = format!(
         "<section class=\"hero\">\
 <div class=\"pills\">\
@@ -972,6 +1094,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <div class=\"card card-hi\">{code_panel}</div>\n\
 </div>\n\
 {plan_html}\
+{diff_card}\
 <div class=\"card card-spacer\">\
 <h2>Live Audit &amp; Telemetry Ledger <span class=\"badge\">{} event(s)</span></h2>\
 <p>Bounded in-memory ring scrubbed with <code>LinearSecretMatcher</code>; zero raw session tokens or secrets stored.</p>\
