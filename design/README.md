@@ -28,6 +28,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [workflows.md](./workflows.md) | Parallel agentic workflow brief and Refinery rules. |
 | [inference.md](./inference.md) | Local-first hybrid inference architecture design. |
 | [swarm.md](./swarm.md) | Multi-agent swarm execution and coordination design. |
+| [arcade.md](./arcade.md) | Procedural 3D WebGPU/WebGL2 developer arcade (`srx-arcade`) and Trinity game-ownership architecture. |
 
 ## Related Directories
 
