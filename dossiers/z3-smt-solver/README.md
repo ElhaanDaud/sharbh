@@ -40,6 +40,10 @@
 * **Tactics & tacticals pipeline:** Breaks complex verification goals into simplified subgoals via Gaussian elimination, rewriting, bit-blasting, and parallel solver portfolios.
 * **Policy invariant proving:** Evaluates symbolic encodings of `Cedar` authorization sets (`cedar-policy-symcc`) to prove properties mathematically — for example proving no rule path grants `SecretRead` + `NetworkWrite` without a `DeclassificationReceipt`.
 * **`z3-5.x` modernization:** Expanded alpha polymorphic types (`declare-type-var`), cut multi-threaded difference-logic mutex contention, and broadened proof-certificate exporters.
+* **Algebraic bit-vector abstraction (`int-blast`):** Converts wide bit-vector formulas into integer arithmetic to avoid exponential bit-blasting memory blowups.
+* **Composable tactic portfolios:** Chains `and-then`, `or-else`, `repeat`, timeouts, and parallel local-search (`SLS`) workers over `.smt2` goals.
+* **Proof certificates (`Lean` / `F*`):** Emits independently checkable `UNSAT` proof objects for fragments including `QF_UF` and `QF_LRA` (`v4.15`–`v5.5`).
+* **Resource-bounded CLI invocation:** Enforces hard CPU (`-T:<sec>`) and heap (`-memory:<mb>`) ceilings out of process so C++ solver runs never stall `srxd`.
 
 ```mermaid
 flowchart LR
@@ -106,6 +110,71 @@ flowchart LR
 * **Hot-path unsuitability:** Runs strictly at policy-load/authoring/CI time — runtime tool checks stay inside microsecond `cedar-policy`.
 * **Soundness risk mitigation:** Safety-critical invariants benefit from cross-checking proofs with `cvc5` (`BSD-3-Clause`, `Interop`) or Lean proof certificates.
 * **Timeout sensitivity:** Complex quantified formulas can diverge unpredictably without explicit tactic bounds.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Industry-standard `MIT` SMT solver (`13,153` stars, `z3-5.5.0`) powering `Cedar`, `Verus`, `Kani`, and `SMT-COMP`. | Heavy C++ codebase (`z3-sys`) slows Cargo builds and adds toolchain friction inside pure-Rust projects. |
+| Rich decidable theories (`LIA`, `LRA`, `NIA`, `NRA`, Bit-Vectors, Arrays, Strings, `UF`, Quantifiers). | Unsuitable for live hot-path tool checks; small formula tweaks can shift runtime into timeouts. |
+| Emits concrete `SAT` counterexamples showing exact policy inputs that break safety invariants. | Rare soundness bugs (wrong `sat`/`unsat`) or assertion crashes appear under complex quantifiers. |
+| Exports checkable `Lean` and `F*` proof certificates across `x86_64`, `ARM64`, and `riscv64` wheels. | Requires explicit `-T:<sec>` and `-memory:<mb>` limits to bound adversarial or runaway formulas. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Run `z3` out-of-process during `srx doctor` and CI to prove `Cedar` policy invariants off the hot path. | Single-solver soundness bugs could miss a dangerous `SecretRead` + `NetworkWrite` policy path. |
+| Cross-check critical `UNSAT` proofs with optional `cvc5` (`BSD-3-Clause`, `Interop`) or Lean certificates. | Linking `z3-sys` directly inside `srxd` bloats binaries and breaks offline Cargo-only builds. |
+| Use `int-blast` and composable tactics (`and-then`, `or-else`, `SLS`) to keep wide bit-mask proofs fast. | Untrusted `.smt2` inputs act as CPU/memory DoS vectors if executed without hard process caps. |
+| Embed official WASM builds (`z3guide`) selectively inside browser-based policy inspection tools. | Non-deterministic solver timing across version bumps causes flaky CI policy gates unless pinned. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Invoke `z3` (`MIT`) out-of-process inside `srx-policy` at authoring/`srx doctor`/CI time with `cedar-policy-symcc` (`ADR-0003`, `ADR-0006`).
+* **WO (Weaknesses + Opportunities):** Keep zero C++ linked inside `srxd --no-default-features` and keep hot-path decisions strictly inside microsecond `cedar-policy`.
+* **ST (Strengths + Threats):** Dual-check critical `UNSAT` verdicts against optional `cvc5` (`Interop`) or Lean proof certificates to neutralize soundness bugs.
+* **WT (Weaknesses + Threats):** Never execute unbounded solver calls; always pass `-T:<sec>` and `-memory:<mb>` inside isolated child processes.
+
+## Competitive Positioning and TCO
+
+| Dimension | Z3 (`z3-5.5.0`) | Direct Rivals (`cvc5` / manual review) | Sharbh (`srx-policy` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open-source (classifier `NOASSERTION`); \$0 license, prebuilt wheels. | `cvc5`: `BSD-3-Clause`. Manual review: high human audit cost. | `MIT` core invoking `z3` optionally out-of-process off the hot path. |
+| **Idle Footprint** | Zero daemon overhead when invoked on demand; `srx-policy` latency `Unmeasured` until `v0.1.0`. | `cvc5`: comparable batch SMT solver footprint. | Zero bytes in `<50 MB` idle `srxd`; bounded child worker only. |
+| **Offline / Air-Gap** | 100% offline local binary across `x86_64`, `ARM64`, and `riscv64`. | `cvc5`: 100% offline local binary. | 100% offline invariant proving inside `srx doctor` and CI. |
+| **Extensibility** | `SMT-LIB2`/`3`, tactics, `SLS`, `int-blast`, Lean/`F*` proofs, multi-language bindings. | `cvc5`: `SMT-LIB2`, strong string/proof support. | Dual-solver `Z3` + optional `cvc5` cross-checking `Cedar` rules. |
+| **Governance / License** | `MIT` (`Z3Prover/z3`, `13,153` stars). | `cvc5`: `BSD-3-Clause`. | `MIT` core repository keeping C++ solvers strictly out-of-process. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Security Policy Author** | Prove mathematically that `.srx/policy.cedar` blocks secret exfiltration before rollout. | Rare soundness bugs and timeout shifts across solver upgrades. | Low: standard `SMT-LIB2` inputs transfer cleanly between `Z3` and `cvc5`. | Built-in `srx doctor` check with `SAT` counterexamples + dual-solver option. |
+| **Formal Methods Engineer** | Export checkable `Lean`/`F*` proofs for critical invariants and verify Rust crates (`Verus`/`Kani`). | C++ `z3-sys` linking multiplies build times across Cargo workspaces. | Low: prebuilt `z3` CLI binaries work cleanly out of process. | Zero `z3-sys` linkage in `srxd`; clean `Interop`/CLI invocation. |
+| **CI Platform Owner** | Run deterministic policy gates without runaway CPU or OOM CI failures. | Complex quantified formulas can diverge unpredictably on solver bumps. | Low: pinned binary versions and `-T`/`-memory` flags stabilize runs. | Hard timeout, heap caps, and pinned tactic profiles inside `srx-policy`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Z3 | Current Mitigation (`z3-5.5.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged `z3` binary on `PATH` returns fake `UNSAT` approving unsafe policy. | Release hashes and pinned platform wheels. | Pin expected `z3` digest and reject tampered binaries fail-closed. |
+| **Tampering** | Solver soundness bug emits false `UNSAT` hiding a `Cedar` policy leak. | Lean/`F*` proof certificate export and `SMT-COMP` testing. | Cross-check critical invariants with optional `cvc5` or checkable Lean proofs. |
+| **Repudiation** | Policy change passes CI with no recorded solver version or proof artifact. | Textual `sat`/`unsat` stdout output. | Record solver SHA-256, policy digest, flags, and verdict in `srx-audit`. |
+| **Information Disclosure** | Untrusted SMT formula reads environment or writes files if misconfigured. | Pure formula solver with minimal I/O surface. | Spawn `z3` inside `Tier2OsSandbox` with stripped env and stdin/stdout pipes. |
+| **Denial of Service** | Deeply nested quantifiers or nonlinear polynomials exhaust CI CPU/RAM. | `-T:<sec>` timeout, `-memory:<mb>` heap cap, and tactics. | Enforce hard timeout, cgroup/Job Object heap caps, and fail-closed abort. |
+| **Elevation of Privilege** | C++ memory-safety bug triggered by untrusted `.smt2` input inside host process. | Ongoing bug fixes; C++ parser remains memory-unsafe class. | Run `z3` strictly out of process inside OS sandbox — never linked in `srxd`. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Soundness bug returns false `UNSAT`** | Critical | Low | Unsafe `Cedar` policy ships allowing data leak. | Cross-check mismatch against `cvc5` or failed Lean proof. | Fail-closed policy reject; pin fixed `z3` version and tighten test suite. |
+| **Quantified formula hangs CI past timeout** | Medium | High | Blocked PR gate or delayed `srx doctor` run. | `-T:<sec>` exit code or watchdog kill signal. | Refactor formula with `int-blast`/bounded sorts; fail closed or retry tactic. |
+| **Runaway solver memory causes OOM kill** | Medium | Medium | Aborted verification job on developer laptop/CI. | `-memory:<mb>` cap trigger or OS OOM event. | Reduce bit-widths, enforce child-process cgroup cap, and keep `srxd` unaffected. |
+| **Linking `z3-sys` breaks Cargo offline build** | Medium | High | Contributors fail to compile `srx` without C++ SDK. | Build error on missing `libz3`/C++ headers. | Ban `z3-sys` inside core `srxd`; invoke optional prebuilt `z3` CLI out of process. |
+| **Version bump flips runtime into flakiness** | Low | Medium | Intermittent CI timeouts after dependency update. | Solver benchmark duration spike in CI logs. | Pin `z3` release version and store deterministic tactic profiles in repo. |
+| **C++ crash on adversarial `.smt2` input** | High | Low | Child solver aborts with assertion or segfault. | Non-zero exit signal from isolated worker. | Quarantine input, stay fail-closed on policy load, and never link in `srxd`. |
 
 ---
 

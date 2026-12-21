@@ -61958,7 +61958,7 @@ items:
     title: "1/50th the memory of LanguageTool, millisecond offline speed, Apache-2.0 licensing, Fst..."
     summary: "1/50th the memory of LanguageTool, millisecond offline speed, Apache-2.0 licensing, FstDictionary, and Tree-sitter code-comment awareness."
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L115
+    origin_ref: dossiers/harper-core/README.md#L184
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -61978,7 +61978,7 @@ items:
     title: Clean harper-core crate separation makes embedding inside srx-lint straightforward.
     summary: Clean harper-core crate separation makes embedding inside srx-lint straightforward.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L116
+    origin_ref: dossiers/harper-core/README.md#L185
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -61989,6 +61989,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 2c276a66bf134465
+  - id: FEAT-HARPER-CORE-023
+    kind: feature
+    source_slug: harper-core
+    source_name: Harper (Automattic/harper)
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Async daemon compatibility (concurrent)
+    summary: Switches internal handles from Rc to Arc behind the optional concurrent Cargo feature for Tokio multi-threaded services.
+    origin: dossier
+    origin_ref: dossiers/harper-core/README.md#L42
+    sharbh_owner: srx-lint
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0149dd6166abf776
+  - id: FEAT-HARPER-CORE-024
+    kind: feature
+    source_slug: harper-core
+    source_name: Harper (Automattic/harper)
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Five English dialects (v3.4.0)
+    summary: "Bundles US, British, Canadian, Australian, and Indian English spelling and punctuation rules under Apache-2.0."
+    origin: dossier
+    origin_ref: dossiers/harper-core/README.md#L43
+    sharbh_owner: srx-lint
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 738c4cc697f6ffb7
+  - id: FEAT-HARPER-CORE-025
+    kind: feature
+    source_slug: harper-core
+    source_name: Harper (Automattic/harper)
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Low-noise suppression controls
+    summary: Supports custom workspace dictionaries and inline harper-ignore comments so technical identifiers stop producing false flags.
+    origin: dossier
+    origin_ref: dossiers/harper-core/README.md#L44
+    sharbh_owner: srx-lint
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c73962eae29c1d16
+  - id: FEAT-HARPER-CORE-026
+    kind: feature
+    source_slug: harper-core
+    source_name: Harper (Automattic/harper)
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Offline CLI and companion apps
+    summary: Ships harper-cli for CI doc gates alongside an official macOS app and Obsidian plugin with zero network calls.
+    origin: dossier
+    origin_ref: dossiers/harper-core/README.md#L45
+    sharbh_owner: srx-lint
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 08f38976e6ce1457
   - id: FEAT-HEADROOM-001
     kind: feature
     source_slug: headroom
@@ -79098,7 +79178,7 @@ items:
     title: "Combines Fugue non-interleaving text, Kleppmann movable trees with fractional indexing,..."
     summary: "Combines Fugue non-interleaving text, Kleppmann movable trees with fractional indexing, shallow snapshots, and MIT Rust licensing with zero AGPL-3.0 (zed/crates/collab) taint."
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L118
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L187
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -79118,7 +79198,7 @@ items:
     title: "Active 1.x engineering delivers O(log N) hot paths, RFC 9535 JSONPath, and clean UniFFI..."
     summary: "Active 1.x engineering delivers O(log N) hot paths, RFC 9535 JSONPath, and clean UniFFI/WASM support."
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L119
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L188
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -79129,6 +79209,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 90fb1ad18d932bc9
+  - id: FEAT-LORO-AUTOMERGE-YRS-014
+    kind: feature
+    source_slug: loro-automerge-yrs
+    source_name: "Loro, Automerge, and Yrs (loro-dev/loro)"
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: RFC 9535 JSONPath queries (v1.8+–v1.9+)
+    summary: Ships Pest-parsed JSONPath lookups with in and contains filters across Rust and WASM builds.
+    origin: dossier
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L44
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 504f98c9abb52c3f
+  - id: FEAT-LORO-AUTOMERGE-YRS-015
+    kind: feature
+    source_slug: loro-automerge-yrs
+    source_name: "Loro, Automerge, and Yrs (loro-dev/loro)"
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Strict v1 binary wire format
+    summary: Drops legacy v0.x decoding paths to shrink delta payloads and enforce explicit schema_version headers on disk.
+    origin: dossier
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L45
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47b8aa67fee1b08f
+  - id: FEAT-LORO-AUTOMERGE-YRS-016
+    kind: feature
+    source_slug: loro-automerge-yrs
+    source_name: "Loro, Automerge, and Yrs (loro-dev/loro)"
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Shallow snapshot truncation
+    summary: Drops ancient causal history like a Git shallow clone so daemon cold-loads stay bounded in RAM.
+    origin: dossier
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L46
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ef898b0a17515e27
+  - id: FEAT-LORO-AUTOMERGE-YRS-017
+    kind: feature
+    source_slug: loro-automerge-yrs
+    source_name: "Loro, Automerge, and Yrs (loro-dev/loro)"
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Reactive bridge (loro-mirror)
+    summary: "Maps CRDT containers into schema-validated UI state trees alongside UniFFI Swift, Kotlin, and Python bindings."
+    origin: dossier
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L47
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 342eab702ddbd6b5
   - id: FEAT-LSIF-STACK-GRAPHS-001
     kind: feature
     source_slug: lsif-stack-graphs
@@ -111378,7 +111538,7 @@ items:
     title: Confining rmcp 3.x strictly inside srx-mcp stops minor-version wire breaks from affecti...
     summary: "Confining rmcp 3.x strictly inside srx-mcp stops minor-version wire breaks from affecting srxd, srx-kernel, or UI crates."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L60
+    origin_ref: dossiers/rmcp/README.md#L64
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -111398,7 +111558,7 @@ items:
     title: "Official, Tokio-native Apache-2.0 Rust MCP SDK that removes hand-rolled JSON-RPC framin..."
     summary: "Official, Tokio-native Apache-2.0 Rust MCP SDK that removes hand-rolled JSON-RPC framing and JSON Schema boilerplate."
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L118
+    origin_ref: dossiers/rmcp/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -111418,7 +111578,7 @@ items:
     title: First-class stdio and Streamable HTTP transports aligned with MCP 2026-07-28.
     summary: First-class stdio and Streamable HTTP transports aligned with MCP 2026-07-28.
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L119
+    origin_ref: dossiers/rmcp/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -111429,6 +111589,86 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a4938cde74ff3e58
+  - id: FEAT-RMCP-020
+    kind: feature
+    source_slug: rmcp
+    source_name: rmcp
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Modular Cargo feature graph
+    summary: "Splits server, client, macros, transport-io, transport-child-process, and Streamable HTTP transports so client-only builds skip unused code."
+    origin: dossier
+    origin_ref: dossiers/rmcp/README.md#L50
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 854280a24719db25
+  - id: FEAT-RMCP-021
+    kind: feature
+    source_slug: rmcp
+    source_name: rmcp
+    verdict: Foundation
+    domain: Ecosystem and Interop
+    title: Single-hop adapter boundary
+    summary: "Wraps rmcp exclusively inside srx-mcp so frequent minor-version MCP draft changes never ripple into srxd, srx-kernel, or UI crates."
+    origin: dossier
+    origin_ref: dossiers/rmcp/README.md#L51
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5422a92785421bc7
+  - id: FEAT-RMCP-022
+    kind: feature
+    source_slug: rmcp
+    source_name: rmcp
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Pinned binary launch discipline
+    summary: "Pairs transport-child-process with explicit executable paths inside srx-sandbox, forbidding unverified npx -y or uvx auto-downloads."
+    origin: dossier
+    origin_ref: dossiers/rmcp/README.md#L52
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 033db3ee7da2fd8d
+  - id: FEAT-RMCP-023
+    kind: feature
+    source_slug: rmcp
+    source_name: rmcp
+    verdict: Foundation
+    domain: Token Optimization
+    title: Deduplicated policy stamping
+    summary: Routes every outbound MCP call through one AgentPolicyGate tagged srx.policy_applied=true to stop double PII masking and double token counting.
+    origin: dossier
+    origin_ref: dossiers/rmcp/README.md#L53
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ef1de857d14334f8
   - id: FEAT-ROO-CODE-001
     kind: feature
     source_slug: roo-code
@@ -126558,7 +126798,7 @@ items:
     title: Universal MIT-licensed incremental parser across 100+ languages with sub-millisecond ke...
     summary: "Universal MIT-licensed incremental parser across 100+ languages with sub-millisecond keystroke updates, error recovery, and OSS-Fuzz backing."
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L114
+    origin_ref: dossiers/tree-sitter/README.md#L183
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -126578,7 +126818,7 @@ items:
     title: Clean QueryCursor range APIs and zero-copy Input callbacks integrate smoothly over rope...
     summary: Clean QueryCursor range APIs and zero-copy Input callbacks integrate smoothly over ropey text buffers.
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L115
+    origin_ref: dossiers/tree-sitter/README.md#L184
     sharbh_owner: srx-editor
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -126589,6 +126829,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 7b64f94d4417b56c
+  - id: FEAT-TREE-SITTER-014
+    kind: feature
+    source_slug: tree-sitter
+    source_name: Tree-sitter (tree-sitter/tree-sitter)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Query dialects (v0.26+–v0.27+)
+    summary: Lets minor language variants share base query files cleanly without duplicating highlight or tag definitions.
+    origin: dossier
+    origin_ref: dossiers/tree-sitter/README.md#L44
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0627ce646fbd413b
+  - id: FEAT-TREE-SITTER-015
+    kind: feature
+    source_slug: tree-sitter
+    source_name: Tree-sitter (tree-sitter/tree-sitter)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Range-bounded QueryCursor
+    summary: Restricts pattern matches to visible viewport byte and point ranges so large files stay inside frame budgets.
+    origin: dossier
+    origin_ref: dossiers/tree-sitter/README.md#L45
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1961e8f048c0fc63
+  - id: FEAT-TREE-SITTER-016
+    kind: feature
+    source_slug: tree-sitter
+    source_name: Tree-sitter (tree-sitter/tree-sitter)
+    verdict: Foundation
+    domain: Editor and UI
+    title: Zero-copy Input callbacks
+    summary: Streams ropey text buffer slices directly into the C11 parser without allocating full-file copies.
+    origin: dossier
+    origin_ref: dossiers/tree-sitter/README.md#L46
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f62328a5677e8952
+  - id: FEAT-TREE-SITTER-017
+    kind: feature
+    source_slug: tree-sitter
+    source_name: Tree-sitter (tree-sitter/tree-sitter)
+    verdict: Foundation
+    domain: Collaboration and CRDT
+    title: Handwritten external scanners
+    summary: "Relies on per-grammar scanner.c code for context-sensitive syntax, requiring separate SBOM and fuzzing review outside Cargo."
+    origin: dossier
+    origin_ref: dossiers/tree-sitter/README.md#L47
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7d4173ba08dea607
   - id: FEAT-TRIVY-001
     kind: feature
     source_slug: trivy
@@ -133498,7 +133818,7 @@ items:
     title: "Ratified 2026-06-11 with wasmtime 46+ default support, eliminating wasi:io polling boil..."
     summary: "Ratified 2026-06-11 with wasmtime 46+ default support, eliminating wasi:io polling boilerplate via native async func, stream<T>, and future<T>."
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L113
+    origin_ref: dossiers/wasm-wasi/README.md#L183
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -133518,7 +133838,7 @@ items:
     title: Delivers clean capability-based sandboxing for third-party multi-language ADE plugins w...
     summary: Delivers clean capability-based sandboxing for third-party multi-language ADE plugins with zero ambient host access.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L114
+    origin_ref: dossiers/wasm-wasi/README.md#L184
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -133529,6 +133849,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: c9fdc44ee79945f7
+  - id: FEAT-WASM-WASI-013
+    kind: feature
+    source_slug: wasm-wasi
+    source_name: WebAssembly / WASI Component Model (0.2 & 0.3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Dual-world runtime detection
+    summary: wasmtime 46+ wasmtime serve runs both WASI 0.3 service/middleware worlds and legacy WASI 0.2 wasi:http/proxy worlds without experimental flags.
+    origin: dossier
+    origin_ref: dossiers/wasm-wasi/README.md#L42
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0895c27ce9535d7
+  - id: FEAT-WASM-WASI-014
+    kind: feature
+    source_slug: wasm-wasi
+    source_name: WebAssembly / WASI Component Model (0.2 & 0.3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: End of wasi:io polling glue
+    summary: "Replaces manual pollable, input-stream, output-stream, and start-*/finish-* wrappers with native async func, stream<T>, and future<T>."
+    origin: dossier
+    origin_ref: dossiers/wasm-wasi/README.md#L43
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7e10f30cb44ad74
+  - id: FEAT-WASM-WASI-015
+    kind: feature
+    source_slug: wasm-wasi
+    source_name: WebAssembly / WASI Component Model (0.2 & 0.3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Host-export canonicalization rule
+    summary: Resolves symlinks and rejects .. traversal before host I/O to prevent CVE-2026-138334-class sandbox escapes inside WIT bindings.
+    origin: dossier
+    origin_ref: dossiers/wasm-wasi/README.md#L44
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 796921478648035a
+  - id: FEAT-WASM-WASI-016
+    kind: feature
+    source_slug: wasm-wasi
+    source_name: WebAssembly / WASI Component Model (0.2 & 0.3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Fuel and epoch preemption
+    summary: Bounds guest CPU ticks and interrupts infinite loops inside isolated srx-wasm worker processes.
+    origin: dossier
+    origin_ref: dossiers/wasm-wasi/README.md#L45
+    sharbh_owner: srx-wasm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 139a3fac2aecd7b5
+  - id: FEAT-WASM-WASI-017
+    kind: feature
+    source_slug: wasm-wasi
+    source_name: WebAssembly / WASI Component Model (0.2 & 0.3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Mobile JIT constraint
+    summary: Respects iOS bans on writable+executable JIT pages by limiting JIT plugins to desktop/server profiles and interpreter modes.
+    origin: dossier
+    origin_ref: dossiers/wasm-wasi/README.md#L46
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 98a3e8e6340a2e0e
   - id: FEAT-WASMCLOUD-001
     kind: feature
     source_slug: wasmcloud
@@ -137878,7 +138298,7 @@ items:
     title: "Industry-standard MIT SMT solver powering Cedar symbolic analysis, Verus, Kani, and SMT..."
     summary: "Industry-standard MIT SMT solver powering Cedar symbolic analysis, Verus, Kani, and SMT-COMP baselines with Lean/F* proof export (z3-5.5.0)."
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L116
+    origin_ref: dossiers/z3-smt-solver/README.md#L185
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -137898,7 +138318,7 @@ items:
     title: Gives mathematical counterexamples showing the *exact* policy input that violates a sec...
     summary: Gives mathematical counterexamples showing the *exact* policy input that violates a security invariant.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L117
+    origin_ref: dossiers/z3-smt-solver/README.md#L186
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -137909,6 +138329,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: a8de5ab7be702fe1
+  - id: FEAT-Z3-SMT-SOLVER-017
+    kind: feature
+    source_slug: z3-smt-solver
+    source_name: Z3 SMT Solver (Z3Prover/z3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Algebraic bit-vector abstraction (int-blast)
+    summary: Converts wide bit-vector formulas into integer arithmetic to avoid exponential bit-blasting memory blowups.
+    origin: dossier
+    origin_ref: dossiers/z3-smt-solver/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 039f910d2219cc7c
+  - id: FEAT-Z3-SMT-SOLVER-018
+    kind: feature
+    source_slug: z3-smt-solver
+    source_name: Z3 SMT Solver (Z3Prover/z3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Composable tactic portfolios
+    summary: "Chains and-then, or-else, repeat, timeouts, and parallel local-search (SLS) workers over .smt2 goals."
+    origin: dossier
+    origin_ref: dossiers/z3-smt-solver/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a501fa84da9c56d
+  - id: FEAT-Z3-SMT-SOLVER-019
+    kind: feature
+    source_slug: z3-smt-solver
+    source_name: Z3 SMT Solver (Z3Prover/z3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Proof certificates (Lean / F*)
+    summary: Emits independently checkable UNSAT proof objects for fragments including QF_UF and QF_LRA (v4.15–v5.5).
+    origin: dossier
+    origin_ref: dossiers/z3-smt-solver/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 950b756c4d584e47
+  - id: FEAT-Z3-SMT-SOLVER-020
+    kind: feature
+    source_slug: z3-smt-solver
+    source_name: Z3 SMT Solver (Z3Prover/z3)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Resource-bounded CLI invocation
+    summary: Enforces hard CPU (-T:<sec>) and heap (-memory:<mb>) ceilings out of process so C++ solver runs never stall srxd.
+    origin: dossier
+    origin_ref: dossiers/z3-smt-solver/README.md#L46
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a21e545bf698a150
   - id: FEAT-ZED-001
     kind: feature
     source_slug: zed
@@ -184858,7 +185358,7 @@ items:
     title: English-only scope
     summary: Focuses on English dialects rather than multilingual grammar checking.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L104
+    origin_ref: dossiers/harper-core/README.md#L108
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -184878,7 +185378,7 @@ items:
     title: Deterministic rules vs. semantic nuance
     summary: Fast rule matching cannot evaluate complex domain semantics or deep technical clarity like an LLM review pass.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L105
+    origin_ref: dossiers/harper-core/README.md#L109
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -184898,7 +185398,7 @@ items:
     title: No built-in ASD-STE100 Issue 9 rulepack
     summary: "Needs Sharbh's dedicated srx-lint engine for controlled technical English compliance (without bundling copyrighted ASD dictionary files)."
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L106
+    origin_ref: dossiers/harper-core/README.md#L110
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -184918,7 +185418,7 @@ items:
     title: Opt-in concurrent flag
     summary: Default Rc types require enabling concurrent (Arc) before sharing across async Tokio tasks.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L107
+    origin_ref: dossiers/harper-core/README.md#L111
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -184938,7 +185438,7 @@ items:
     title: Cloud grammar APIs sending proprietary source comments or docs off-machine.
     summary: Cloud grammar APIs sending proprietary source comments or docs off-machine.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L125
+    origin_ref: dossiers/harper-core/README.md#L194
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -184958,7 +185458,7 @@ items:
     title: Multi-gigabyte JVM + n-gram datasets (LanguageTool) inside a lean Rust ADE.
     summary: Multi-gigabyte JVM + n-gram datasets (LanguageTool) inside a lean Rust ADE.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L126
+    origin_ref: dossiers/harper-core/README.md#L195
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -184978,7 +185478,7 @@ items:
     title: Bundling copyrighted ASD-STE100 dictionary files directly in Git.
     summary: Bundling copyrighted ASD-STE100 dictionary files directly in Git.
     origin: dossier
-    origin_ref: dossiers/harper-core/README.md#L127
+    origin_ref: dossiers/harper-core/README.md#L196
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -197838,7 +198338,7 @@ items:
     title: Not a source-code buffer replacement
     summary: CRDT character histories carry higher memory overhead than ropey single-user buffers; code editing stays disk-canonical with BufferRev CAS while CRDTs govern collaborative metad...
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L107
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L111
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -197858,7 +198358,7 @@ items:
     title: No built-in transport or auth
     summary: "Must pair with iroh, MLS group encryption, and signed peer identities."
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L108
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L112
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -197878,7 +198378,7 @@ items:
     title: Legacy v0 drop
     summary: Persisted archives require explicit schema_version checks before import.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L109
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L113
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -197898,7 +198398,7 @@ items:
     title: WASM bridge cost
     summary: High-frequency updates require batching across JS/WASM boundaries.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L110
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L114
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -197918,7 +198418,7 @@ items:
     title: AGPL-3.0 collaboration servers (zed/crates/collab) contaminating core workspace licensing.
     summary: AGPL-3.0 collaboration servers (zed/crates/collab) contaminating core workspace licensing.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L128
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L197
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -197938,7 +198438,7 @@ items:
     title: Using heavyweight CRDTs for single-user large source-file editing buffers.
     summary: Using heavyweight CRDTs for single-user large source-file editing buffers.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L129
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L198
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -197958,7 +198458,7 @@ items:
     title: Importing untrusted CRDT binary blobs without frame-size and allocation limits.
     summary: Importing untrusted CRDT binary blobs without frame-size and allocation limits.
     origin: dossier
-    origin_ref: dossiers/loro-automerge-yrs/README.md#L130
+    origin_ref: dossiers/loro-automerge-yrs/README.md#L199
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -222278,7 +222778,7 @@ items:
     title: No raw rmcp types leak across Sharbh workspace boundaries.
     summary: No raw rmcp types leak across Sharbh workspace boundaries.
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L128
+    origin_ref: dossiers/rmcp/README.md#L197
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -222298,7 +222798,7 @@ items:
     title: No duplicate standalone MCP proxy stack competes with AgentPolicyGate.
     summary: No duplicate standalone MCP proxy stack competes with AgentPolicyGate.
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L129
+    origin_ref: dossiers/rmcp/README.md#L198
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -222318,7 +222818,7 @@ items:
     title: No blind trust in external MCP tool descriptions or unpinned npx/uvx launchers.
     summary: No blind trust in external MCP tool descriptions or unpinned npx/uvx launchers.
     origin: dossier
-    origin_ref: dossiers/rmcp/README.md#L130
+    origin_ref: dossiers/rmcp/README.md#L199
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -235158,7 +235658,7 @@ items:
     title: Syntax-only scope
     summary: "Requires LSP / SCIP for semantic go-to-definition, type inference, and cross-file rename precision."
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L103
+    origin_ref: dossiers/tree-sitter/README.md#L107
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -235178,7 +235678,7 @@ items:
     title: C11 build toolchain
     summary: Compiling grammar crates pulls a C compiler (cc) into builds and puts handwritten scanner.c code outside cargo-deny memory-safety guarantees.
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L104
+    origin_ref: dossiers/tree-sitter/README.md#L108
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -235198,7 +235698,7 @@ items:
     title: Optional wasmtime-c-api tax
     summary: Enabling dynamic WASM grammar loading adds heavy runtime dependencies unsuitable for core srx-editor.
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L105
+    origin_ref: dossiers/tree-sitter/README.md#L109
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -235218,7 +235718,7 @@ items:
     title: Memory overhead on huge generated files
     summary: Full CSTs over multi-tens-of-MB minified files require explicit size guards and graceful fallback.
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L106
+    origin_ref: dossiers/tree-sitter/README.md#L110
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -235238,7 +235738,7 @@ items:
     title: Linking wasmtime-c-api into srx-editor for dynamic grammar loading.
     summary: Linking wasmtime-c-api into srx-editor for dynamic grammar loading.
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L125
+    origin_ref: dossiers/tree-sitter/README.md#L194
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -235258,7 +235758,7 @@ items:
     title: Treating syntax-only CST tags as a substitute for SCIP/LSP semantic resolution.
     summary: Treating syntax-only CST tags as a substitute for SCIP/LSP semantic resolution.
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L126
+    origin_ref: dossiers/tree-sitter/README.md#L195
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -235278,7 +235778,7 @@ items:
     title: Shipping un-audited community scanner.c files without size cutoffs or fuzz coverage.
     summary: Shipping un-audited community scanner.c files without size cutoffs or fuzz coverage.
     origin: dossier
-    origin_ref: dossiers/tree-sitter/README.md#L127
+    origin_ref: dossiers/tree-sitter/README.md#L196
     sharbh_owner: srx-editor
     sharbh_spec: specs/collab.md
     status: approved
@@ -240778,7 +241278,7 @@ items:
     title: Heavy host runtime
     summary: Must live in an isolated out-of-process srx-wasm worker — never inside srxd --no-default-features or srx-editor.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L102
+    origin_ref: dossiers/wasm-wasi/README.md#L107
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -240798,7 +241298,7 @@ items:
     title: Not an OS replacement for native tools
     summary: "Arbitrary native binaries (cargo, git, python) still require Tier1MicroVm / Tier2OsSandbox (srx-sandbox)."
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L103
+    origin_ref: dossiers/wasm-wasi/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -240818,7 +241318,7 @@ items:
     title: Host-export bug surface
     summary: "Every WIT host import must enforce strict path canonicalization, byte caps, fuel limits, and Cedar checks."
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L104
+    origin_ref: dossiers/wasm-wasi/README.md#L109
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -240838,7 +241338,7 @@ items:
     title: 0.2 vs 0.3 split
     summary: Plugins targeting older toolchains still emit 0.2 components requiring fallback handling.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L105
+    origin_ref: dossiers/wasm-wasi/README.md#L110
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -240858,7 +241358,7 @@ items:
     title: Embedding wasmtime directly inside core daemons (Zellij) or editor syntax engines (RSCo...
     summary: Embedding wasmtime directly inside core daemons (Zellij) or editor syntax engines (RSCode).
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L123
+    origin_ref: dossiers/wasm-wasi/README.md#L193
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -240878,7 +241378,7 @@ items:
     title: Exposing uncanonicalized host filesystem exports to untrusted guest plugins.
     summary: Exposing uncanonicalized host filesystem exports to untrusted guest plugins.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L124
+    origin_ref: dossiers/wasm-wasi/README.md#L194
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -240898,7 +241398,7 @@ items:
     title: Running guest plugins without CPU fuel limits or memory ceilings.
     summary: Running guest plugins without CPU fuel limits or memory ceilings.
     origin: dossier
-    origin_ref: dossiers/wasm-wasi/README.md#L125
+    origin_ref: dossiers/wasm-wasi/README.md#L195
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -246778,7 +247278,7 @@ items:
     title: Heavy C++ dependency
     summary: Must *not* compile directly into srxd --no-default-features; invoke z3 binary out of process (or optional feature gate) during srx doctor / CI policy verification.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L105
+    origin_ref: dossiers/z3-smt-solver/README.md#L109
     sharbh_owner: srxd
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -246798,7 +247298,7 @@ items:
     title: Hot-path unsuitability
     summary: Runs strictly at policy-load/authoring/CI time — runtime tool checks stay inside microsecond cedar-policy.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L106
+    origin_ref: dossiers/z3-smt-solver/README.md#L110
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -246818,7 +247318,7 @@ items:
     title: Soundness risk mitigation
     summary: "Safety-critical invariants benefit from cross-checking proofs with cvc5 (BSD-3-Clause, Interop) or Lean proof certificates."
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L107
+    origin_ref: dossiers/z3-smt-solver/README.md#L111
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -246838,7 +247338,7 @@ items:
     title: Timeout sensitivity
     summary: Complex quantified formulas can diverge unpredictably without explicit tactic bounds.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L108
+    origin_ref: dossiers/z3-smt-solver/README.md#L112
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -246858,7 +247358,7 @@ items:
     title: Compiling C++ z3-sys into the default pure-Rust srxd binary.
     summary: Compiling C++ z3-sys into the default pure-Rust srxd binary.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L126
+    origin_ref: dossiers/z3-smt-solver/README.md#L195
     sharbh_owner: srxd
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -246878,7 +247378,7 @@ items:
     title: Running unbounded SMT solver queries on the live per-tool-call hot path.
     summary: Running unbounded SMT solver queries on the live per-tool-call hot path.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L127
+    origin_ref: dossiers/z3-smt-solver/README.md#L196
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -246898,7 +247398,7 @@ items:
     title: Relying on unverified policy checks without hard -T/-memory bounds.
     summary: Relying on unverified policy checks without hard -T/-memory bounds.
     origin: dossier
-    origin_ref: dossiers/z3-smt-solver/README.md#L128
+    origin_ref: dossiers/z3-smt-solver/README.md#L197
     sharbh_owner: srx-policy
     sharbh_spec: specs/sandbox.md
     status: approved

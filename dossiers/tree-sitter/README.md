@@ -41,6 +41,10 @@
 * **Error-tolerant recovery:** Produces usable partial concrete syntax trees (`ERROR` and `MISSING` nodes) mid-keystroke while code is incomplete.
 * **Lisp-like query DSL:** Matches structural patterns with `@capture` bindings and predicates (`#eq?`, `#match?`, `#any-of?`) for highlighting, code folding, AST navigation, and repo-map tag extraction.
 * **Dependency-free C11 runtime:** Zero runtime external dependencies; heavily fuzzed via **OSS-Fuzz**.
+* **Query dialects (`v0.26+`–`v0.27+`):** Lets minor language variants share base query files cleanly without duplicating highlight or tag definitions.
+* **Range-bounded `QueryCursor`:** Restricts pattern matches to visible viewport byte and point ranges so large files stay inside frame budgets.
+* **Zero-copy `Input` callbacks:** Streams `ropey` text buffer slices directly into the C11 parser without allocating full-file copies.
+* **Handwritten external scanners:** Relies on per-grammar `scanner.c` code for context-sensitive syntax, requiring separate SBOM and fuzzing review outside Cargo.
 
 ```mermaid
 flowchart LR
@@ -104,6 +108,71 @@ flowchart LR
 * **C11 build toolchain:** Compiling grammar crates pulls a C compiler (`cc`) into builds and puts handwritten `scanner.c` code outside `cargo-deny` memory-safety guarantees.
 * **Optional `wasmtime-c-api` tax:** Enabling dynamic WASM grammar loading adds heavy runtime dependencies unsuitable for core `srx-editor`.
 * **Memory overhead on huge generated files:** Full CSTs over multi-tens-of-MB minified files require explicit size guards and graceful fallback.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Universal `MIT` incremental parser (`27,809` stars, `v0.27.3`) covering `100+` languages with sub-millisecond edits. | Syntax-only CSTs omit cross-file types, overloaded methods, and generics without `LSP` or `SCIP`. |
+| Error-tolerant partial trees (`ERROR` / `MISSING` nodes), Lisp-like query DSL, and OSS-Fuzz hardening. | C11 build toolchain (`cc`) and handwritten per-grammar `scanner.c` sit outside `cargo-deny` memory safety. |
+| Zero-copy `Input` callbacks and range-bounded `QueryCursor` pair cleanly with `ropey` buffers. | Optional dynamic WASM grammars pull heavy `wasmtime-c-api` into editor memory. |
+| Query dialects (`v0.26+`–`v0.27+`) cut duplication across related grammar highlight and tag files. | Core ABI bumps force synchronized upgrades across dozens of language grammar crates. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Embed native static grammars inside `srx-editor` (`SyntaxEngine` trait) alongside RSCode's `TokenStore`. | Un-audited community `scanner.c` bugs introduce C memory-safety risks unless fuzzed and gated. |
+| Fuse Tree-sitter tags with `ast-grep-core`, `SCIP`, and `LSP 3.18` inside `srx-index` repo maps. | Multi-tens-of-MB minified files spike CST RAM unless hard file-size cutoffs apply. |
+| Audit every bundled grammar `scanner.c` via Sharbh's non-Cargo SBOM verification pipeline. | Linking `wasmtime-c-api` for dynamic grammars breaks lean editor startup and RSS targets. |
+| Share query dialects across native desktop, TUI, and WASM web preview highlighting pipelines. | Grammar ABI churn slows adoption of newly released upstream parser versions. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Wrap static native `tree-sitter` grammars behind `SyntaxEngine` in `srx-editor` and fuse tag queries with `SCIP`/`LSP 3.18`.
+* **WO (Weaknesses + Opportunities):** Ban `wasmtime-c-api` inside `srx-editor`, add hard file-size fallbacks, and gate every `scanner.c` through non-Cargo SBOM checks.
+* **ST (Strengths + Threats):** Keep OSS-Fuzz-hardened `v0.27.3+` pinned with reverse-cursor bounds fixes while pairing syntax with semantic indexing.
+* **WT (Weaknesses + Threats):** Never treat CST tags as a substitute for `LSP`/type checking or load untrusted dynamic grammar binaries at runtime.
+
+## Competitive Positioning and TCO
+
+| Dimension | Tree-sitter (`v0.27.3`) | Direct Rivals (regex / `LSP`-only) | Sharbh (`srx-editor` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open-source C11 + Rust crate; \$0 license with minimal runtime upkeep. | Regex: fragile grammars. `LSP`-only: heavy per-language servers. | `MIT` pure-Rust core wrapping static `tree-sitter` + `TokenStore`. |
+| **Idle Footprint** | Sub-millisecond keystroke target; `srx-editor` frame timings `Unmeasured` until Checkpoint `0B`. | `LSP` servers: tens to hundreds of MB per language. | Lean incremental CSTs inside `srx-editor` with zero `wasmtime` overhead. |
+| **Offline / Air-Gap** | 100% offline local parsing and corpus tests. | Full offline regex; `LSP` varies by server. | 100% offline static grammars across desktop, TUI, and web. |
+| **Extensibility** | Lisp-like `@capture` queries, predicates, query dialects, and `100+` grammars. | Limited regex macros; full semantic graphs in `LSP`/`SCIP`. | Combines `tree-sitter`, `ast-grep-core`, `SCIP`, and `LSP 3.18`. |
+| **Governance / License** | `MIT` (`tree-sitter/tree-sitter`, `27,809` stars, OSS-Fuzz). | Mixed ecosystem licenses per grammar/server. | `MIT` core with non-Cargo SBOM audit on `scanner.c` files. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Editor Engine Builder** | Highlight, fold, and navigate `100+` languages at 60+ FPS with zero GC pauses. | Dynamic WASM grammars pull `wasmtime-c-api` and ABI bumps churn crates. | Low: standard `.scm` queries and `Input` traits embed cleanly. | Static `SyntaxEngine` wrapping `tree-sitter` + `ropey` + `TokenStore`. |
+| **Agent Context Architect** | Build accurate repo-map symbol indexes and AST-aware edits without starting every `LSP`. | Syntax-only CSTs miss cross-file type resolution and generic overloads. | Low: tag queries port cleanly to `srx-index` and `ast-grep-core`. | Hybrid PageRank repo-maps fusing `tree-sitter` with `SCIP` and `LSP 3.18`. |
+| **Supply-Chain Reviewer** | Confirm third-party language parsers do not ship memory-unsafe C bugs into IDEs. | Handwritten `scanner.c` files sit outside Cargo Rust safety checks. | Low: static grammar inventory lists every C scanner cleanly. | Automated non-Cargo SBOM audit + file-size cutoffs inside `srx`. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Tree-sitter | Current Mitigation (`v0.27.3`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious grammar repo impersonates an official language parser crate. | Community grammar repos and Cargo crate pins. | Pin exact grammar revisions and verify digests inside Sharbh SBOM gate. |
+| **Tampering** | Crafted source file triggers OOB read/write inside handwritten C `scanner.c`. | Continuous OSS-Fuzz coverage and `v0.27.x` bounds hardening. | Fuzz bundled grammars, ban dynamic WASM loads, and cap parsed file sizes. |
+| **Repudiation** | Unaudited grammar updates slip unreviewed C code into releases. | GitHub releases and Cargo lockfiles. | Record non-Cargo `scanner.c` hashes inside reproducible CI SBOM manifests. |
+| **Information Disclosure** | Hostile dynamic grammar WASM reads host memory if host exports leak data. | Pure in-memory parser when compiled statically without WASM loader. | Ban `wasmtime-c-api` inside `srx-editor`; compile approved grammars statically. |
+| **Denial of Service** | Multi-tens-of-MB minified file causes deep AST nesting or memory spike. | Range-bounded `QueryCursor` limits highlight work to visible rows. | Enforce hard file-size and timeout cutoffs with plain-text fallback. |
+| **Elevation of Privilege** | Vulnerable C parser runs in-process inside editor with host user privileges. | Minimal dependency-free C11 runtime with no shell/network I/O. | Keep zero network/FS I/O in parser path and confine untrusted scans inside sandbox. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Huge minified file exhausts editor memory** | Medium | High | UI stall or OOM crash opening generated bundle/source file. | Pre-parse byte-size threshold check on buffer open. | Skip CST build above cutoff and render plain text cleanly. |
+| **Handwritten `scanner.c` crashes on edge input** | High | Low | Editor crash or memory corruption on untrusted repo file. | OSS-Fuzz / CI fuzz harness or panic catch boundary. | Update grammar pin, disable faulty scanner, and fall back to text mode. |
+| **Grammar ABI bump breaks workspace compilation** | Medium | High | Blocked dependency updates across `100+` grammar crates. | Cargo build error on ABI mismatch during bump. | Pin compatible grammar matrix behind `SyntaxEngine` trait wall. |
+| **Dynamic `wasmtime-c-api` bloats `srx-editor`** | Medium | Medium | Heavy compile times and elevated idle memory budget. | Feature-flag CI check inspecting linked crate graph. | Keep `wasmtime-c-api` banned; compile approved grammars statically. |
+| **Syntax-only tag misses overloaded symbol** | Low | High | Wrong jump target or incomplete agent repo-map context. | Ambiguous symbol hit count inside `srx-index`. | Fall back transparently to `SCIP` or active `LSP 3.18` resolution. |
+| **Incomplete edit breaks query highlights** | Low | Low | Momentary wrong syntax coloring while typing mid-line. | Partial `ERROR`/`MISSING` tree recovery check. | Re-run range-bounded `QueryCursor` on next keystroke delta. |
 
 ---
 

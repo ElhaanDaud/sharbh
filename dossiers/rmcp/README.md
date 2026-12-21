@@ -47,6 +47,10 @@
 * **Local `stdio` transports:** Provides `transport-io` for server-side `stdin`/`stdout` JSON-RPC framing and `transport-child-process` to spawn local MCP subprocesses from Rust clients.
 * **Schema derivation via `schemars`:** Derives JSON Schema parameter validators from Rust types, which reduces drift between code and tool metadata.
 * **Modern Rust baseline:** Upstream `rmcp v3` requires Rust `1.88.0+`, fitting cleanly beneath Sharbh's workspace baseline (`Edition 2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`).
+* **Modular Cargo feature graph:** Splits `server`, `client`, `macros`, `transport-io`, `transport-child-process`, and Streamable HTTP transports so client-only builds skip unused code.
+* **Single-hop adapter boundary:** Wraps `rmcp` exclusively inside `srx-mcp` so frequent minor-version MCP draft changes never ripple into `srxd`, `srx-kernel`, or UI crates.
+* **Pinned binary launch discipline:** Pairs `transport-child-process` with explicit executable paths inside `srx-sandbox`, forbidding unverified `npx -y` or `uvx` auto-downloads.
+* **Deduplicated policy stamping:** Routes every outbound MCP call through one `AgentPolicyGate` tagged `srx.policy_applied=true` to stop double PII masking and double token counting.
 
 ```mermaid
 flowchart LR
@@ -109,6 +113,71 @@ flowchart LR
 * **Double-proxy risk (pain point):** Chaining `rmcp` behind an uncoordinated external MCP proxy risks double PII masking and double-counted OTel token metrics.
 * **Untrusted tool descriptions (pain point):** Malicious remote MCP servers can embed prompt injections inside tool schema descriptions during discovery.
 * **Unpinned launcher risk (pain point):** Ecosystem configs often invoke `npx -y` or `uvx` over `transport-child-process`, which pulls unverified remote code on session start.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Official Tokio-native `Apache-2.0` Rust MCP SDK (`4,259` stars, `rmcp-v3.16.0`) aligned to `MCP 2026-07-28`. | Protocol codec only — omits `Cedar` authorization, egress proxy, taint tracking, PII masking, and sandboxing. |
+| `rmcp-macros` (`#[tool]`, `#[prompt]`) and `schemars` eliminate hand-rolled JSON-RPC and schema drift. | Rapid minor-version MCP draft churn breaks callers unless quarantined behind one internal trait. |
+| Clean Cargo feature gates isolate `server`, `client`, `stdio`, and Streamable HTTP transports. | Ecosystem configs push unsafe `npx -y` / `uvx` launchers through `transport-child-process`. |
+| Upstream MSRV `1.88.0+` fits smoothly beneath Sharbh's `Edition 2024` / rolling MSRV `1.92.0+` baseline. | GitHub SPDX reports `NOASSERTION` due to layout, requiring per-release `cargo-deny` license checks. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Isolate `rmcp 3.x` strictly inside `srx-mcp` as Sharbh's `Foundation` typed wire codec. | Malicious remote MCP servers inject prompt payloads inside tool schema descriptions during discovery. |
+| Route every call through one `AgentPolicyGate` hop (`srx.policy_applied=true`) to eliminate double proxies. | Chaining `rmcp` behind separate uncoordinated MCP proxies causes double PII masking and metric skew. |
+| Enforce pinned local binaries inside `srx-sandbox` and trusted HTTPS URLs via the host egress proxy. | Frequent `MCP` OAuth, Streamable HTTP, and elicitation updates increase adapter maintenance load. |
+| Tag all returned MCP payloads with `TrustRank` metadata before entering model context windows. | SSRF and transport auth flaws across third-party HTTP MCP servers threaten host credentials. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Wrap `rmcp 3.16.x` behind Sharbh's first-party `srx-mcp` trait so zero raw `rmcp` types leak into `srxd`, `srx-kernel`, or UI crates.
+* **WO (Weaknesses + Opportunities):** Enforce single-hop `AgentPolicyGate` (`Cedar` + optional `OPA`), `TrustRank` tagging, and `srx-sandbox` wrapping around every transport.
+* **ST (Strengths + Threats):** Keep typed `schemars` validation while banning `npx -y` / `uvx` auto-downloads and untrusted HTTP URLs outside user trust roots.
+* **WT (Weaknesses + Threats):** Never deploy a duplicate standalone MCP proxy stack beside `AgentPolicyGate` or trust external tool descriptions as instructions.
+
+## Competitive Positioning and TCO
+
+| Dimension | `rmcp` (`rmcp-v3.16.0`) | Direct Rivals (hand-rolled JSON-RPC / TS SDK) | Sharbh (`srx-mcp` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` Rust crate; \$0 license with minimal boilerplate maintenance. | Hand-rolled: high drift bugs. TS SDK: requires Node/Bun runtime. | `MIT` pure-Rust `srx-mcp` isolating `rmcp 3.x` behind one trait. |
+| **Idle Footprint** | Framing latency vs. `postcard` IPC `Unmeasured` until Checkpoint `0E`. | TS SDK: Node/V8 heap overhead per client. | Zero Node sidecar; client-only feature subset inside `srx-mcp`. |
+| **Offline / Air-Gap** | 100% offline over `transport-io` and `transport-child-process`. | Offline `stdio` possible, heavier runtime deps in TS/Python. | 100% offline sandboxed `stdio` MCP servers with pinned binaries. |
+| **Extensibility** | `#[tool]`, `#[prompt]`, `schemars`, `stdio`, Streamable HTTP (`axum`/`hyper`). | Equivalent wire specs with higher runtime coupling. | Pairs `rmcp` codec with `MCP Apps`, `tui_fallback`, and `Cedar`. |
+| **Governance / License** | `Apache-2.0` (crate check via `cargo-deny`; repo `NOASSERTION`). | Mixed MIT/Apache/custom licenses across ecosystems. | `MIT` core repository with strict `cargo-deny` license gate. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rust Agent Author** | Call and expose typed `MCP 2026-07-28` tools over `stdio` and Streamable HTTP without boilerplate. | Frequent minor-version spec breaks ripple through code if raw `rmcp` types spread. | Low: trait wrapper confines upgrades to one `srx-mcp` crate. | Ready-made `srx-mcp` adapter isolating `rmcp` behind stable internal traits. |
+| **Platform Security Lead** | Run external MCP servers without `npx -y` supply-chain pulls, double masking, or SSRF. | Ecosystem docs encourage unpinned launchers and stacked MCP proxy hops. | Low: `.srx/mcp.yaml` pins approved local binaries and URLs cleanly. | Single-hop `AgentPolicyGate` (`srx.policy_applied=true`) + `srx-sandbox`. |
+| **IDE Integration Engineer** | Keep tool schemas, Rust types, and elicitation dialogs strictly synchronized across releases. | Prompt-injected descriptions inside discovery payloads threaten model safety. | Low: `schemars` derives standard JSON Schema automatically. | Typed `rmcp-macros` paired with `TrustRank::ToolOutput` taint tracking. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in `rmcp` | Current Mitigation (`rmcp-v3.16.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Unpinned `npx -y` / `uvx` pulls rogue remote package over `transport-child-process`. | Transport API only; accepts caller-supplied command paths. | Ban auto-downloaders; launch pinned absolute paths verified inside `srx-sandbox`. |
+| **Tampering** | Malicious remote MCP server embeds prompt injection inside tool schema description. | `schemars` validates JSON types only, not semantic intent. | Tag all tool descriptions and outputs `TrustRank::ToolOutput` in `Cedar`. |
+| **Repudiation** | Double-proxy chain misattributes tool calls or double-counts OTel token metrics. | JSON-RPC notifications and structured error payloads. | Single `AgentPolicyGate` hop stamps `srx.policy_applied=true` into `srx-audit`. |
+| **Information Disclosure** | Unredacted tool args send PII/secrets over `transport-streamable-http-*` or SSRF. | Transport decoupling lets host wrap HTTP backend (`reqwest`). | Route HTTP exclusively through host egress proxy with secret/PII redaction. |
+| **Denial of Service** | Oversized tool response or stalled HTTP stream ties up Tokio worker tasks. | Async cancellation support and structured protocol errors. | Enforce RPC timeouts, byte caps, and `srx-flow` circuit breakers in `srx-mcp`. |
+| **Elevation of Privilege** | Local `stdio` child server inherits host env keys and filesystem write access. | Codec spawns subprocess without OS confinement or policy engine. | Confine every child server in `Tier2OsSandbox` with zero ambient host API keys. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Minor `rmcp` bump breaks workspace builds** | Medium | High | Multiple crates fail to compile after MCP spec update. | Cargo compilation error on changed `rmcp` API. | Confine `rmcp` strictly inside `srx-mcp` so only one adapter updates. |
+| **Double proxy causes duplicate masking/billing** | Medium | Medium | Corrupted redacted payloads and inflated OTel token counts. | Missing or duplicate `srx.policy_applied=true` span tag. | Route all calls through single `AgentPolicyGate` hop only. |
+| **`npx -y` / `uvx` executes unverified code** | Critical | High | Supply-chain malware runs on developer workstation start. | `.srx/mcp.yaml` static validator rejects auto-downloaders. | Require explicit pinned binary path + SHA-256 inside `srx-sandbox`. |
+| **Poisoned tool description hijacks model plan** | High | High | Agent executes unintended destructive tool sequence. | `TrustRank::ToolOutput` check and `Cedar` policy denial. | Quarantine server, surface warning, and require explicit human approval. |
+| **Repo `NOASSERTION` hides license drift** | Medium | Low | Non-allowlisted crate enters build during version bump. | `cargo-deny` crate-level `Cargo.toml` license audit failure. | Block release until crate `LICENSE` verifies `Apache-2.0` or allowlisted SPDX. |
+| **Remote HTTP MCP triggers SSRF to internal host** | High | Medium | Local metadata or loopback APIs exposed to remote tool. | Host egress proxy blocks private/loopback IP target. | Restrict remote URLs strictly to user-global trust-root allowlist. |
 
 ---
 

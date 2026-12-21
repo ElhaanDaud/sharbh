@@ -39,6 +39,10 @@
 * **Code-comment awareness (`harper-tree-sitter`):** Uses a unified `Parser` trait paired with Tree-sitter to isolate prose, Markdown, and source-code comments without flagging language keywords or syntax.
 * **Embeddable `harper-ls` LSP:** Serves real-time grammar diagnostics and quick-fix code actions to any LSP-compliant editor (`Neovim`, `Helix`, `Zed`, `VS Code`, `Emacs`).
 * **Privacy-first WASM delivery:** Compiles cleanly to WebAssembly (`harper.js`) so text never leaves local devices.
+* **Async daemon compatibility (`concurrent`):** Switches internal handles from `Rc` to `Arc` behind the optional `concurrent` Cargo feature for `Tokio` multi-threaded services.
+* **Five English dialects (`v3.4.0`):** Bundles US, British, Canadian, Australian, and Indian English spelling and punctuation rules under `Apache-2.0`.
+* **Low-noise suppression controls:** Supports custom workspace dictionaries and inline `harper-ignore` comments so technical identifiers stop producing false flags.
+* **Offline CLI and companion apps:** Ships `harper-cli` for CI doc gates alongside an official macOS app and Obsidian plugin with zero network calls.
 
 ```mermaid
 flowchart LR
@@ -105,6 +109,71 @@ flowchart LR
 * **Deterministic rules vs. semantic nuance:** Fast rule matching cannot evaluate complex domain semantics or deep technical clarity like an LLM review pass.
 * **No built-in ASD-STE100 Issue 9 rulepack:** Needs Sharbh's dedicated `srx-lint` engine for controlled technical English compliance (without bundling copyrighted ASD dictionary files).
 * **Opt-in `concurrent` flag:** Default `Rc` types require enabling `concurrent` (`Arc`) before sharing across async `Tokio` tasks.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Roughly `1/50th` the RAM of Java LanguageTool with millisecond local latency (`v3.4.0`, `18,528` stars). | English-only scope — lacks multilingual grammar engines outside five English dialects. |
+| Pure-Rust `Apache-2.0` (`harper-core`, `FstDictionary`, `Weir` rules) with zero cloud uploads. | Not an ASD-STE100 checker — misses `20`/`25`-word caps, `3`-word noun clusters, and banned-term lists. |
+| `harper-tree-sitter` parses prose inside Markdown and source comments without flagging code syntax. | Technical jargon and acronyms trigger false positives without custom dictionaries or `harper-ignore`. |
+| Ships `harper-ls` LSP, `harper-cli`, `concurrent` (`Arc`) flag, and offline `harper.js` WASM bundle. | Default `Rc` handles need opt-in `concurrent` feature for `Tokio` async runtimes. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Wrap `harper-core` (`concurrent`) inside `srx-lint` behind `ProseLintEngine` for offline base grammar. | Packaging drift across Neovim/Mason and VS Code extension updates adds LSP setup friction. |
+| Layer clean-room ASD-STE100 Issue 9 rules and `.srx/ste-glossary.toml` directly atop `harper-core`. | Rule-based engines miss subtle semantic ambiguity compared to targeted local LLM review passes. |
+| Allow users to supply their own external ASD dictionary path at runtime with zero repo copyright risk. | Cloud writing assistants compete on deep stylistic rewrites despite privacy and latency costs. |
+| Check CLI help text, UI labels, comments, and Markdown docs in CI before every commit. | Overly noisy default rules cause teams to disable linters globally instead of tuning dictionaries. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Embed `harper-core` (`concurrent`) as Sharbh's `Foundation` spelling/grammar base inside `srx-lint` (`ADR-0002`).
+* **WO (Weaknesses + Opportunities):** Add clean-room ASD-STE100 rules, `.srx/ste-glossary.toml` Technical Names, and user-supplied dictionary paths above `harper-core`.
+* **ST (Strengths + Threats):** Keep 100% offline millisecond checks to guarantee proprietary code comments and specs never leave developer laptops.
+* **WT (Weaknesses + Threats):** Never bundle copyrighted ASD-STE100 dictionary files in Git or force heavy JVM LanguageTool installs inside Sharbh.
+
+## Competitive Positioning and TCO
+
+| Dimension | Harper (`v3.4.0`) | Direct Rivals (LanguageTool / cloud APIs) | Sharbh (`srx-lint` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` pure-Rust crate; \$0 license with zero API spend. | LanguageTool: JVM + `16 GB` n-grams or paid API. Cloud: per-seat fees. | `MIT` pure-Rust `srx-lint` wrapping `harper-core` + STE-100 rules. |
+| **Idle Footprint** | `~1/50th` RAM of LanguageTool; millisecond full-doc lints locally. | LanguageTool: multi-GB JVM. Cloud: network RTT per check. | Embedded lean `srx-lint` binary with zero JVM or daemon bloat. |
+| **Offline / Air-Gap** | 100% offline (`CLI`, `LSP`, `WASM`, native crate). | Cloud APIs require internet; LanguageTool needs local `16 GB` packs. | 100% offline spelling, grammar, and ASD-STE100 Issue 9 checks. |
+| **Extensibility** | `Weir` rule DSL, `FstDictionary`, `harper-tree-sitter`, `harper-ignore`, dictionaries. | Heavy XML/Java rules or closed cloud prompt models. | `ProseLintEngine` trait + `.srx/ste-glossary.toml` + optional ASD dict path. |
+| **Governance / License** | `Apache-2.0` (`Automattic/harper`, `18,528` stars). | Mixed GPL/LGPL/proprietary terms. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Technical Docs Author** | Catch typos, passive clutter, and STE-100 violations inside specs and READMEs offline. | General grammar linters omit `20`/`25`-word caps and controlled-vocabulary bans. | Low: Markdown files and `harper-ignore` tags stay portable plain text. | Unified `srx-lint` running `harper-core` + clean-room STE-100 rules in CI. |
+| **Privacy-Focused Developer** | Lint source-code comments inside an IDE without sending proprietary code to cloud servers. | Technical identifiers cause false flags until workspace dictionaries get tuned. | Low: standard `harper-ls` LSP works across Neovim, Helix, Zed, and VS Code. | Zero-egress `srx-lint` pre-loaded with project Technical Names glossary. |
+| **CI / Pre-Commit Maintainer** | Gate docs, CLI help text, and UI labels in milliseconds without JVM setup. | LanguageTool consumes multi-GB RAM and slow container pulls in CI. | Low: single Rust binary replaces heavy Java containers cleanly. | Built-in `cargo xtask docs check` + `srx-lint` pre-commit integration. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Harper | Current Mitigation (`v3.4.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious repo supplies fake dictionary or rule pack overriding defaults. | Local explicit config and built-in `FstDictionary`. | Pin rule packs and treat repo glossaries as additive non-security data. |
+| **Tampering** | Crafted Markdown/code input triggers unexpected parser panic in `harper-tree-sitter`. | Memory-safe Rust `harper-core` + bounded token matching. | Enforce file-size cutoffs and catch errors gracefully in `srx-lint`. |
+| **Repudiation** | Contributor suppresses real lint defects silently using broad `harper-ignore`. | Scoped inline suppression comments visible in Git diffs. | Require review visibility on inline suppressions during PR/pre-commit checks. |
+| **Information Disclosure** | Proprietary docs or comments leave machine via cloud grammar checkers. | Zero outbound network egress; 100% offline processing. | Maintain strict air-gapped `srx-lint` execution with zero telemetry uploads. |
+| **Denial of Service** | Giant generated file or adversarial comment stalls pre-commit linting. | Millisecond FST lookups and linear `Weir` rule scans. | Skip generated artifacts and cap max scanned file bytes in `srx-lint`. |
+| **Elevation of Privilege** | Unsafe external plugin or dictionary loader executes arbitrary code. | Pure text-analysis library with zero shell execution. | Keep `srx-lint` read-only with zero shell calls or network sockets. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **False positives on domain jargon annoy authors** | Low | High | Developers disable linter or sprinkle broad ignores. | High diagnostic noise rate on identifiers/acronyms. | Register project Technical Names in `.srx/ste-glossary.toml`. |
+| **Missing STE-100 rules let passive/long prose land** | Medium | High | Specs drift outside ASD-STE100 Issue 9 standard. | Missing `20`/`25`-word or banned-term check failures. | Layer Sharbh's clean-room STE-100 engine atop `harper-core`. |
+| **Copyrighted ASD dictionary committed accidentally** | Critical | Low | Legal/IP violation of ASD trademark and copyright. | CI policy scan blocking bundled ASD dictionary assets. | Remove immediately; support user-supplied runtime dictionary path only. |
+| **`Rc` type fails to compile inside `Tokio` service** | Low | Medium | Build failure when embedding `harper-core` async. | Rust `Send`/`Sync` compiler error. | Enable the `concurrent` (`Arc`) Cargo feature inside `srx-lint`. |
+| **LSP version mismatch breaks Neovim/VS Code** | Low | Medium | Diagnostics vanish inside editor after plugin bump. | LSP initialization error notification. | Ship version-matched `srx-lint` LSP binary alongside `srx-editor`. |
+| **Non-English docs trigger spam diagnostics** | Low | Medium | False spelling flags across localized doc files. | Locale tag or high unknown-token ratio warning. | Skip English-only grammar rules when file metadata marks non-English. |
 
 ---
 

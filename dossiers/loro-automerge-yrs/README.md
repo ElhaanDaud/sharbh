@@ -41,6 +41,10 @@
 * **`MovableList` trade-off:** Supports deterministic concurrent element moves with no duplication or drops (~`50%` more memory and ~`80%` slower encode/decode than basic `List`).
 * **Smart `UndoManager`:** Skips no-op history steps automatically when concurrent collaborators deleted or superseded the target item.
 * **`O(log N)` / `O(N log N)` hot paths:** Eliminates `O(N^2)` scans across pending-update dependency checks, reversed deletes, list/tree diffs, and text style overlays.
+* **RFC 9535 JSONPath queries (`v1.8+`–`v1.9+`):** Ships Pest-parsed JSONPath lookups with `in` and `contains` filters across Rust and WASM builds.
+* **Strict `v1` binary wire format:** Drops legacy `v0.x` decoding paths to shrink delta payloads and enforce explicit `schema_version` headers on disk.
+* **Shallow snapshot truncation:** Drops ancient causal history like a Git shallow clone so daemon cold-loads stay bounded in RAM.
+* **Reactive bridge (`loro-mirror`):** Maps CRDT containers into schema-validated UI state trees alongside UniFFI Swift, Kotlin, and Python bindings.
 
 ```mermaid
 flowchart LR
@@ -108,6 +112,71 @@ flowchart LR
 * **No built-in transport or auth:** Must pair with `iroh`, `MLS` group encryption, and signed peer identities.
 * **Legacy `v0` drop:** Persisted archives require explicit `schema_version` checks before import.
 * **WASM bridge cost:** High-frequency updates require batching across JS/WASM boundaries.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Permissive `MIT` Rust CRDT (`6,371` stars, zero `AGPL-3.0` taint) with `Fugue` text and `Peritext` marks. | Higher memory overhead than `ropey` single-user buffers — unsuitable for large solo source files. |
+| `LoroTree` + fractional indexing (`moveBefore`/`moveAfter`) fits Kanban lanes and outlines naturally. | Zero built-in transport, encryption, or authentication — requires pairing with `iroh`, `MLS`, and `Cedar`. |
+| Shallow snapshots, `O(log N)` hot paths, strict `v1` binary format, and smart `UndoManager`. | `MovableList` costs `~50%` more RAM and `~80%` slower encode/decode than basic `List`. |
+| RFC 9535 JSONPath, `loro-mirror`, UniFFI (Swift/Kotlin/Python), and `~320 kB` WASM payload. | Dropping legacy `v0.x` decoders requires explicit `schema_version` headers on persisted archives. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Wrap `loro` behind Sharbh's `CrdtDoc` trait (`srx-collab`) for boards, plans, and review threads. | Unbounded or crafted binary `v1` delta imports could trigger OOM allocations without frame caps. |
+| Layer `iroh` (`v1.7.0` PQ QUIC) + `MLS` + `Cedar` peer authorization cleanly over `v1` deltas. | `~320 kB` WASM payload eats into `wasm32` web shell budgets (`<= 2.0 MiB`) unless lazy-loaded. |
+| Keep local source-code editing on fast `ropey` + `BufferRev` CAS while CRDTs govern metadata. | High-frequency JS/WASM bridge calls degrade web UI frame times without update batching. |
+| Use shallow snapshot compaction checkpoints inside `.srx/collab/` for fast daemon restarts. | Ecosystem alternatives (`automerge`, `yrs`) compete on tooling maturity and cross-language adopters. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Wrap `loro` (`MIT`) as Sharbh's `Foundation` `CrdtDoc` inside `srx-collab` (`ADR-0005`, `FF-040`) for multiplayer boards and plans.
+* **WO (Weaknesses + Opportunities):** Pair `loro` with `iroh` + `MLS` + `Cedar`, lazy-load WASM builds, and keep single-user code buffers on `ropey`.
+* **ST (Strengths + Threats):** Keep zero `AGPL-3.0` (`zed/crates/collab`) taint while enforcing strict byte-size and allocation caps on `v1` delta imports.
+* **WT (Weaknesses + Threats):** Use `MovableList` only for user-reordered lists and require explicit `schema_version` migration headers on all `.srx/collab/` files.
+
+## Competitive Positioning and TCO
+
+| Dimension | Loro (`loro.js@0.4.5` / `1.x`) | Direct Rivals (`automerge` / `yrs` / `zed collab`) | Sharbh (`srx-collab` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open-source crate; \$0 license with zero server-license lock-in. | `automerge`/`yrs`: `MIT`. `zed/crates/collab`: `AGPL-3.0`. | `MIT` core wrapping `loro` over zero-SaaS `iroh` + `srx-relay`. |
+| **Idle Footprint** | `~320 kB` WASM; `MovableList` `+50%` RAM. Sync latency `Unmeasured` until Checkpoint `0E`. | Comparable CRDT engines with varying encode costs. | Lazy-loaded WASM + periodic shallow snapshots inside `.srx/collab/`. |
+| **Offline / Air-Gap** | 100% offline-first local `OpLog` and `DocState` merges. | All CRDTs support offline-first editing. | Full air-gapped LAN + `iroh` P2P merge with `MLS` encryption. |
+| **Extensibility** | `Fugue`, `Peritext`, `LoroTree`, `MovableList`, JSONPath, UniFFI, WASM. | Similar text/map/list primitives; fewer movable-tree APIs. | `CrdtDoc` trait isolating `loro` behind `srx-collab` (`ADR-0005`). |
+| **Governance / License** | `MIT` (`loro-dev/loro`, `6,371` stars). | `automerge`/`yrs`: `MIT`. `zed collab`: `AGPL-3.0`. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Local-First App Architect** | Sync Kanban boards, plans, and comment threads offline without `AGPL-3.0` server taint. | Must supply transport, E2EE, auth, and `v0`->`v1` migration headers separately. | Low: `OpLog` exports JSON/binary cleanly behind trait walls. | Turnkey `srx-collab` pairing `loro` + `iroh` + `MLS` + `Cedar`. |
+| **Collaborative ADE Developer** | Co-edit review comments and nested outlines across Desktop, Web, and Mobile. | `~320 kB` WASM size and bridge batching need care inside lean web clients. | Low: UniFFI bindings and JSONPath share one schema across OSes. | Lazy WASM loading + batched delta sync + `ropey` source buffers. |
+| **Performance Systems Engineer** | Keep cold-load RAM bounded on long-lived collaborative documents. | Ancient causal history bloats startup unless truncated; `MovableList` adds cost. | Low: `shallow snapshot` export keeps persisted files compact. | Scheduled `.srx/collab/` compaction + `List` default where moves are unneeded. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Loro | Current Mitigation (`1.x`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue peer injects forged CRDT ops pretending to be another collaborator. | Library omits authentication; trusts caller-supplied ops. | Authenticate every peer via `iroh` Ed25519 `NodeId` and `MLS` group membership. |
+| **Tampering** | Crafted `v1` binary delta corrupts `DocState` or breaks causal frontiers. | Strict `v1` decoder validates structure; `O(log N)` checks. | Authenticate encrypted envelopes (`MLS`) and validate frame bounds before import. |
+| **Repudiation** | Collaborator deletes or moves Kanban cards with disputed history. | Immutable `OpLog` causal DAG tracks logical op origins. | Bind `OpLog` frontiers to signed `NodeId` entries in `srx-audit` WAL. |
+| **Information Disclosure** | Unencrypted CRDT deltas expose private plans/comments in transit or relays. | Pure data library; zero built-in encryption layer. | Encrypt all sync traffic end-to-end with `MLS` inside `iroh` PQ TLS 1.3. |
+| **Denial of Service** | Malicious compressed `v1` delta triggers OOM bomb on import. | `O(log N)` / `O(N log N)` hot paths avoid `O(N^2)` CPU stalls. | Enforce strict byte-size, node-count, and decompression caps in `CrdtDoc`. |
+| **Elevation of Privilege** | Read-only Mobile/TV viewer pushes mutating ops onto shared plan board. | No built-in role-based access check inside CRDT engine. | Enforce `Cedar` peer roles (`Viewer` vs. `Editor` vs. `Approver`) before merge. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Crafted `v1` blob triggers OOM on import** | High | Low | `srx-collab` crashes or stalls syncing peers. | Pre-import frame-size and allocation ceiling check. | Reject oversized delta fail-closed and disconnect offending peer. |
+| **Unbounded `OpLog` slows cold start** | Medium | High | Long daemon restart and high RAM on aged boards. | Snapshot size and replay-time telemetry threshold. | Run periodic shallow-snapshot compaction in `.srx/collab/`. |
+| **`v0` archive fails strict `v1` decoder** | Medium | Medium | Old saved boards refuse to open after upgrade. | `schema_version` header check error on load. | Detect legacy version explicitly and run offline migration or warn clearly. |
+| **WASM payload blows web bundle budget** | Low | High | Slow initial load on `srx-web` (`<= 2.0 MiB` cap). | CI bundle-size assertion on `wasm32` build. | Lazy-load `loro-crdt` only when collaborative views open. |
+| **`MovableList` chosen for large static list** | Low | Medium | `~50%` extra RAM and `~80%` slower encode/decode. | Memory profiling on board serialization paths. | Reserve `MovableList` strictly for user-reordered task lists. |
+| **CRDT used for large solo code buffer** | Medium | Low | Sluggish editing and high RAM vs. plain text edits. | Editor architecture review and buffer RSS alert. | Keep solo source editing strictly on `ropey` + `BufferRev` CAS. |
 
 ---
 
