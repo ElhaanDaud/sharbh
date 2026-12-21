@@ -76,7 +76,6 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `alisharjeell/termotebackend` | [gpui-rust-ades](./gpui-rust-ades/README.md) | Backend sibling of `alisharjeell/termote` |
 | `anthropics/skills` | [agent-skills](./agent-skills/README.md) | Track 7 open standard (also linked in `skill-catalogs`) |
 | `stravu/crystal` | [crystal-nimbalyst](./crystal-nimbalyst/README.md) | Deprecated Crystal; active Nimbalyst moved to [nimbalyst](./nimbalyst/README.md) |
-
 | `aeonfun/aeon` | [ci-agent-runners](./ci-agent-runners/README.md) | Renamed to `aeonfun/diel-cloud` (routed to `ci-agent-runners`) |
 | `ai4kanban/ai4kanban` | [worktree-ades](./worktree-ades/README.md) | Renamed to `wildcrane-ai/wildcrane` (routed to `worktree-ades`) |
 | `amirfish1/claude-command-center` | [copyleft-ades](./copyleft-ades/README.md) | Renamed to `amirfish1/ccc` (routed to `copyleft-ades`) |
@@ -85,6 +84,21 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `mertkayacs/reevesagents` | [tmux-mux](./tmux-mux/README.md) | Renamed to `EschatiaLabs/reevesagents` (routed to `tmux-mux`) |
 | `taskdeskdev/taskdesk` | [worktree-ades](./worktree-ades/README.md) | Renamed to `dreamshiftdev/dreamshift` (routed to `worktree-ades`) |
 | `the-anthropocene/ade` | [fleet-swarms](./fleet-swarms/README.md) | Renamed to `The-Anthropocene/atlas-ade` (already audited in `fleet-swarms`) |
+| `e2b-dev/E2B` | [e2b](./e2b/README.md) | Canonical Track 5 microVM sandbox alias |
+| `mnfst/manifest` | [manifest](./manifest/README.md) | Canonical Track 9 LLM router alias |
+| `MoonshotAI/kimi-code` | [kimi-code-cli](./kimi-code-cli/README.md) | Alternate Kimi Code CLI slug (`MoonshotAI/kimi-cli` archived) |
+| `anthropics/claude-agent-sdk-typescript` | [claude-agent-sdk](./claude-agent-sdk/README.md) | TypeScript SDK sibling of Claude Agent SDK |
+| `anthropic-experimental/sandbox-runtime` | [sandbox-runtime](./sandbox-runtime/README.md) | Canonical Track 5 sandbox-runtime dossier |
+| `badlogic/pi-mono` | [pi](./pi/README.md) | Monorepo housing `pi` coding agent |
+| `OpenHands/OpenHands-CLI` | [openhands](./openhands/README.md) | CLI sibling of OpenHands |
+| `langchain-ai/deepagents` | [langgraph-deepagents-dbos](./langgraph-deepagents-dbos/README.md) | Grouped Track 8B SDK dossier |
+| `herdrdev/herdr-app`, `herdrdev/herdr-core` | [herdr](./herdr/README.md) | Split app/core repos of Herdr |
+| `Hmbown/CodeWhale` | [codewhale](./codewhale/README.md) | Canonical CodeWhale dossier |
+| `hotovo/aider-desk` | [aider-desk](./aider-desk/README.md) | Renamed to `magiksoft/aider-desk` (verified 2026-12-21) |
+| `errata-ai/vale` | [asd-ste100-linters](./asd-ste100-linters/README.md) | Renamed to `vale-cli/vale` (verified 2026-12-21) |
+| `CodebuffAI/codebuff` | [codebuff](./codebuff/README.md) | Renamed to `CodebuffAI/freebuff` (verified 2026-12-21) |
+| `yetone/avante.nvim` | [neovim-ai](./neovim-ai/README.md) | Renamed to `avante-corp/avante.nvim` (verified 2026-12-21) |
+| `prisma/prisma` | [prisma](./prisma/README.md) | Renamed to `prisma/orm` (verified 2026-12-21) |
 
 ---
 
@@ -110,13 +124,17 @@ Excluded noise repositories receive zero dossier prose and do not alter catalog 
 | `simplexai-labs/linger` | `NON_ADE` | Consumer PC assistant (`NOASSERTION`) |
 | `cirosantilli/china-dictatorship` | `SPAM` | Off-topic content inside `topic:ai-design` |
 | `kyrolabs/awesome-agents`, `kyrolabs/awesome-langchain`, `awesome-*` | `LIST` | Meta index repositories |
-
+| `andyrewlee/awesome-agent-orchestrators` | `LIST` | Tier-1 awesome-list index repository |
+| `bradAGI/awesome-cli-coding-agents` | `LIST` | Tier-2 awesome-list index repository |
+| `hesreallyhim/awesome-claude-code` | `LIST` | Tier-2 awesome-list index repository |
+| `xiaohei-info/awesome-personal-agent` | `LIST` | Curated awesome-list index repository |
 | `agentsmesh/agentsmesh` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
 | `caffeinatedsoftwarellc/agora` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
 | `francescoalemanno/dex` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
 | `michaelshimeles/ralphy` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
 | `proliferate-ai/proliferate` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
 | `thefrederiksen/devthrottle` | `GONE` | Repository returned HTTP 404 or became private (live check 2026-12-20) |
+| `arcadeai-labs/smithery-cli` | `GONE` | Repository returned HTTP 404 or was removed (live check 2026-12-21) |
 
 ---
 
