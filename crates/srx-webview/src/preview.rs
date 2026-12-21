@@ -1,0 +1,238 @@
+//! SSRF-guarded link preview validator (`FF-008`) reusing `srx-sandbox` IP rules and `PreviewProxy`.
+
+use crate::types::WebviewError;
+use serde::{Deserialize, Serialize};
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
+use srx_proto::EgressTier;
+use srx_sandbox::{DEFAULT_MAX_REDIRECTS, LoopbackPreviewProxy, PreviewProxy, check_ip_allowed};
+use std::net::IpAddr;
+
+/// Maximum UTF-8 bytes allowed in a link preview title.
+pub const MAX_PREVIEW_TITLE_BYTES: usize = 160;
+/// Maximum UTF-8 bytes allowed in a link preview description.
+pub const MAX_PREVIEW_DESC_BYTES: usize = 320;
+
+/// Single redirect hop `(url, resolved_ips)` validated before dialing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PreviewRedirectHop {
+    pub url: String,
+    pub resolved_ips: Vec<IpAddr>,
+}
+
+/// Request descriptor validated before routing a link preview through `srx-proxy`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkPreviewRequest {
+    pub url: String,
+    pub resolved_ips: Vec<IpAddr>,
+    pub egress_tier: EgressTier,
+    #[serde(default)]
+    pub allow_lan_rfc1918: bool,
+    #[serde(default)]
+    pub redirect_hops: Vec<PreviewRedirectHop>,
+}
+
+/// Pinned final target approved for `srx-proxy` link preview fetch.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinnedPreviewTarget {
+    pub final_url: String,
+    pub origin: String,
+    pub pinned_ip: Option<IpAddr>,
+    pub redirect_count: usize,
+    pub via_preview_proxy: bool,
+}
+
+/// Sanitized link preview card safe to display inside `srx-ui`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkPreviewCard {
+    pub url: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// Extracts `scheme://authority` from an `http` or `https` URL, rejecting credentials.
+pub fn extract_url_origin(raw: &str) -> Result<String, WebviewError> {
+    let Some((scheme, rest)) = raw.split_once("://") else {
+        return Err(WebviewError::SsrfDenied {
+            target: raw.to_owned(),
+            rule: "missing_url_scheme".to_owned(),
+        });
+    };
+    let lower_scheme = scheme.to_ascii_lowercase();
+    if lower_scheme != "http" && lower_scheme != "https" {
+        return Err(WebviewError::SsrfDenied {
+            target: raw.to_owned(),
+            rule: "scheme_not_http_or_https".to_owned(),
+        });
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return Err(WebviewError::SsrfDenied {
+            target: raw.to_owned(),
+            rule: "invalid_or_credentialed_authority".to_owned(),
+        });
+    }
+    Ok(format!(
+        "{lower_scheme}://{}",
+        authority.to_ascii_lowercase()
+    ))
+}
+
+/// Extracts the bare hostname (IPv6 brackets stripped) from an `http`/`https` URL.
+pub fn extract_url_host(raw: &str) -> Result<String, WebviewError> {
+    let origin = extract_url_origin(raw)?;
+    let (_, authority) = origin.split_once("://").unwrap_or(("http", &origin));
+    if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((v6, _)) = after_open.split_once(']') else {
+            return Err(WebviewError::SsrfDenied {
+                target: raw.to_owned(),
+                rule: "malformed_ipv6_host".to_owned(),
+            });
+        };
+        return Ok(v6.to_owned());
+    }
+    Ok(authority.split(':').next().unwrap_or("").to_owned())
+}
+
+/// Returns `true` when `host` is `localhost` or parses as a loopback IP address.
+pub fn is_loopback_host_or_ip(host: &str) -> bool {
+    let lower = host.to_ascii_lowercase();
+    if lower == "localhost" {
+        return true;
+    }
+    lower
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified())
+}
+
+fn validate_single_hop(
+    url: &str,
+    resolved_ips: &[IpAddr],
+    egress_tier: EgressTier,
+    allow_lan_rfc1918: bool,
+    preview_proxy: Option<&LoopbackPreviewProxy>,
+    now_ns: i64,
+) -> Result<(String, Option<IpAddr>, bool), WebviewError> {
+    let origin = extract_url_origin(url)?;
+    let host = extract_url_host(url)?;
+    let lower_host = host.to_ascii_lowercase();
+
+    if lower_host.ends_with(".localhost") || is_loopback_host_or_ip(&lower_host) {
+        if !LoopbackPreviewProxy::is_valid_flat_localhost(&lower_host) {
+            return Err(WebviewError::PreviewProxyRequired(url.to_owned()));
+        }
+        let Some(proxy) = preview_proxy else {
+            return Err(WebviewError::PreviewProxyRequired(url.to_owned()));
+        };
+        let routes = proxy
+            .list_routes(now_ns)
+            .map_err(|e| WebviewError::Storage(e.to_string()))?;
+        if !routes
+            .iter()
+            .any(|r| r.loopback_host.eq_ignore_ascii_case(&lower_host))
+        {
+            return Err(WebviewError::PreviewProxyRequired(url.to_owned()));
+        }
+        return Ok((origin, None, true));
+    }
+
+    if egress_tier == EgressTier::AirgapLocal {
+        return Err(WebviewError::SsrfDenied {
+            target: url.to_owned(),
+            rule: "airgap_local_denied".to_owned(),
+        });
+    }
+    if resolved_ips.is_empty() {
+        return Err(WebviewError::SsrfDenied {
+            target: url.to_owned(),
+            rule: "missing_pinned_dns_ips".to_owned(),
+        });
+    }
+    for ip in resolved_ips {
+        check_ip_allowed(*ip, egress_tier, allow_lan_rfc1918).map_err(|e| {
+            WebviewError::SsrfDenied {
+                target: ip.to_string(),
+                rule: e.to_string(),
+            }
+        })?;
+    }
+    Ok((origin, Some(resolved_ips[0]), false))
+}
+
+/// Validates initial target and all redirect hops before pinning an IP for `srx-proxy`.
+pub fn validate_link_preview_request(
+    req: &LinkPreviewRequest,
+    preview_proxy: Option<&LoopbackPreviewProxy>,
+    now_ns: i64,
+) -> Result<PinnedPreviewTarget, WebviewError> {
+    if req.redirect_hops.len() > usize::from(DEFAULT_MAX_REDIRECTS) {
+        return Err(WebviewError::SsrfDenied {
+            target: req.url.clone(),
+            rule: format!("redirect_limit_exceeded_max_{DEFAULT_MAX_REDIRECTS}"),
+        });
+    }
+    let (mut origin, mut pinned_ip, mut via_proxy) = validate_single_hop(
+        &req.url,
+        &req.resolved_ips,
+        req.egress_tier,
+        req.allow_lan_rfc1918,
+        preview_proxy,
+        now_ns,
+    )?;
+    let mut final_url = req.url.clone();
+    for hop in &req.redirect_hops {
+        let (hop_origin, hop_ip, hop_proxy) = validate_single_hop(
+            &hop.url,
+            &hop.resolved_ips,
+            req.egress_tier,
+            req.allow_lan_rfc1918,
+            preview_proxy,
+            now_ns,
+        )?;
+        final_url = hop.url.clone();
+        origin = hop_origin;
+        pinned_ip = hop_ip;
+        via_proxy = hop_proxy;
+    }
+    Ok(PinnedPreviewTarget {
+        final_url,
+        origin,
+        pinned_ip,
+        redirect_count: req.redirect_hops.len(),
+        via_preview_proxy: via_proxy,
+    })
+}
+
+fn strip_html_and_scrub(raw: &str, max_bytes: usize) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut in_tag = false;
+    for ch in raw.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            c if in_tag || (c.is_control() && c != ' ') => {}
+            c => out.push(c),
+        }
+    }
+    let matcher = LinearSecretMatcher::new();
+    let (redacted, _) = matcher.redact(&out);
+    let trimmed = redacted.trim();
+    if trimmed.len() <= max_bytes {
+        return trimmed.to_owned();
+    }
+    let mut end = max_bytes;
+    while !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    trimmed[..end].to_owned()
+}
+
+/// Strips HTML tags, control chars, and detected secrets from link preview card text.
+pub fn sanitize_link_preview_card(url: &str, title: &str, description: &str) -> LinkPreviewCard {
+    LinkPreviewCard {
+        url: url.to_owned(),
+        title: strip_html_and_scrub(title, MAX_PREVIEW_TITLE_BYTES),
+        description: strip_html_and_scrub(description, MAX_PREVIEW_DESC_BYTES),
+    }
+}

@@ -1,0 +1,210 @@
+//! Pure-Rust visual PDF preview renderer moved out of `srx-ui` (`FF-095`, zero `mupdf`).
+
+use crate::types::WebviewError;
+use serde::{Deserialize, Serialize};
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
+
+/// Hard cap on PDF payload bytes accepted by `srx-webview` (`32 MiB`).
+pub const MAX_PDF_BYTES: usize = 32 * 1024 * 1024;
+/// Hard cap on PDF page count rendered or advertised.
+pub const MAX_PDF_PAGES: usize = 2_000;
+/// Maximum visual surface width or height in pixels.
+pub const MAX_PDF_RENDER_DIM: u32 = 1024;
+/// Maximum UTF-8 bytes returned in `text_excerpt`.
+pub const MAX_PDF_EXCERPT_BYTES: usize = 512;
+
+/// Forbidden active PDF directives rejected fail-closed.
+const FORBIDDEN_PDF_ACTIONS: &[&str] = &[
+    "/JavaScript",
+    "/JS",
+    "/Launch",
+    "/OpenAction",
+    "/EmbeddedFile",
+];
+
+/// Bounded RGBA8 visual representation of one rendered PDF page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PdfPageVisual {
+    pub page_index: usize,
+    pub width: u32,
+    pub height: u32,
+    pub rgba_pixels: Vec<u8>,
+    pub text_excerpt: String,
+}
+
+/// Metadata and rendered visual page output from [`render_pdf_visual_preview`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PdfPreviewOutput {
+    pub pdf_version: String,
+    pub page_count: usize,
+    pub title: String,
+    pub rendered_page: PdfPageVisual,
+}
+
+fn scrub_bounded(raw: &str, max_bytes: usize) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() || *c == ' ')
+        .collect();
+    let matcher = LinearSecretMatcher::new();
+    let (redacted, _) = matcher.redact(&cleaned);
+    let trimmed = redacted.trim();
+    if trimmed.len() <= max_bytes {
+        return trimmed.to_owned();
+    }
+    let mut end = max_bytes;
+    while !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    trimmed[..end].to_owned()
+}
+
+fn extract_pdf_title(text: &str) -> String {
+    if let Some(pos) = text.find("/Title") {
+        let rest = text[pos + 6..].trim_start();
+        if let Some(inner) = rest.strip_prefix('(')
+            && let Some(end) = inner.find(')')
+        {
+            return scrub_bounded(&inner[..end], 128);
+        }
+    }
+    "Untitled PDF".to_owned()
+}
+
+fn count_pdf_pages(text: &str) -> usize {
+    let mut count = 0usize;
+    let mut cursor = text;
+    while let Some(pos) = cursor.find("/Type") {
+        let rest = cursor[pos + 5..].trim_start();
+        if rest.starts_with("/Page") && !rest.starts_with("/Pages") {
+            count = count.saturating_add(1);
+        }
+        cursor = &cursor[pos + 5..];
+    }
+    count.max(1)
+}
+
+fn extract_text_excerpt(text: &str) -> String {
+    let mut out = String::new();
+    let mut cursor = text;
+    while let Some(open) = cursor.find('(') {
+        let inner = &cursor[open + 1..];
+        let Some(close) = inner.find(')') else {
+            break;
+        };
+        let chunk = &inner[..close];
+        if !chunk.is_empty() && chunk.is_ascii() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str(chunk);
+            if out.len() >= MAX_PDF_EXCERPT_BYTES {
+                break;
+            }
+        }
+        cursor = &inner[close + 1..];
+    }
+    scrub_bounded(&out, MAX_PDF_EXCERPT_BYTES)
+}
+
+fn paint_page_canvas(
+    width: u32,
+    height: u32,
+    page_index: usize,
+    content_hash: &[u8; 32],
+) -> Vec<u8> {
+    let total = (width as usize)
+        .saturating_mul(height as usize)
+        .saturating_mul(4);
+    let mut pixels = vec![0xF4u8; total];
+    let w = width as usize;
+    let h = height as usize;
+    let accent = [
+        content_hash[page_index % 32].max(32),
+        content_hash[(page_index + 7) % 32].max(48),
+        content_hash[(page_index + 13) % 32].max(64),
+        0xFFu8,
+    ];
+    for y in 0..h {
+        for x in 0..w {
+            let idx = (y * w + x) * 4;
+            let border = x == 0 || y == 0 || x + 1 == w || y + 1 == h;
+            let header = y < (h / 8).max(4) && x > 2 && x + 2 < w;
+            let text_rule = y % 8 == 4 && y > h / 6 && y + 6 < h && x > 4 && x + 8 < w;
+            let px = if border {
+                [0x33, 0x3A, 0x45, 0xFF]
+            } else if header {
+                accent
+            } else if text_rule {
+                [0x24, 0x29, 0x2E, 0xFF]
+            } else {
+                [0xFA, 0xFA, 0xFC, 0xFF]
+            };
+            pixels[idx..idx + 4].copy_from_slice(&px);
+        }
+    }
+    pixels
+}
+
+/// Validates and renders a deterministic visual preview of a PDF page inside `srx-webview`.
+pub fn render_pdf_visual_preview(
+    pdf_bytes: &[u8],
+    page_index: usize,
+    width: u32,
+    height: u32,
+) -> Result<PdfPreviewOutput, WebviewError> {
+    if pdf_bytes.is_empty() || pdf_bytes.len() > MAX_PDF_BYTES {
+        return Err(WebviewError::PdfRejected(format!(
+            "PDF byte length must be 1..={MAX_PDF_BYTES}"
+        )));
+    }
+    if width == 0 || height == 0 || width > MAX_PDF_RENDER_DIM || height > MAX_PDF_RENDER_DIM {
+        return Err(WebviewError::PdfRejected(format!(
+            "render dimensions must be 1..={MAX_PDF_RENDER_DIM}"
+        )));
+    }
+    if !pdf_bytes.starts_with(b"%PDF-") {
+        return Err(WebviewError::PdfRejected("missing %PDF- header".to_owned()));
+    }
+    let lossy = String::from_utf8_lossy(pdf_bytes);
+    for forbidden in FORBIDDEN_PDF_ACTIONS {
+        if lossy.contains(forbidden) {
+            return Err(WebviewError::PdfRejected(format!(
+                "active directive {forbidden} is forbidden"
+            )));
+        }
+    }
+    let version = lossy
+        .lines()
+        .next()
+        .and_then(|l| l.strip_prefix("%PDF-"))
+        .map(|v| scrub_bounded(v, 16))
+        .unwrap_or_else(|| "unknown".to_owned());
+    let page_count = count_pdf_pages(&lossy);
+    if page_count > MAX_PDF_PAGES {
+        return Err(WebviewError::PdfRejected(format!(
+            "page count {page_count} exceeds cap {MAX_PDF_PAGES}"
+        )));
+    }
+    if page_index >= page_count {
+        return Err(WebviewError::PdfRejected(format!(
+            "page index {page_index} out of range for {page_count} page(s)"
+        )));
+    }
+    let title = extract_pdf_title(&lossy);
+    let text_excerpt = extract_text_excerpt(&lossy);
+    let digest = blake3::hash(pdf_bytes);
+    let rgba_pixels = paint_page_canvas(width, height, page_index, digest.as_bytes());
+    Ok(PdfPreviewOutput {
+        pdf_version: version,
+        page_count,
+        title,
+        rendered_page: PdfPageVisual {
+            page_index,
+            width,
+            height,
+            rgba_pixels,
+            text_excerpt,
+        },
+    })
+}

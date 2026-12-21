@@ -8058,6 +8058,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-webview"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "blake3",
+ "serde",
+ "serde_json",
+ "srx-kit",
+ "srx-policy",
+ "srx-proto",
+ "srx-sandbox",
+ "thiserror 2.0.21",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
 name = "srxd"
 version = "0.0.1"
 dependencies = [

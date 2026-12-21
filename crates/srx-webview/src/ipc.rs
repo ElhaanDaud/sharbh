@@ -1,0 +1,334 @@
+//! Bounded out-of-process IPC protocol for `srx-webview` (zero password-vault opcodes).
+
+use crate::pdf::render_pdf_visual_preview;
+use crate::preview::{LinkPreviewRequest, validate_link_preview_request};
+use crate::profile::{FrameElementSpec, IsolatedWebviewEngine};
+use crate::types::{BrowserProfileId, ElementRef, WebviewError, WebviewPolicy};
+use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Hard maximum byte size for one IPC request or response frame (`1 MiB`).
+pub const MAX_IPC_FRAME_BYTES: usize = 1_048_576;
+
+/// Tagged IPC request envelope accepted by `srx-webview`.
+///
+/// Uses `#[serde(deny_unknown_fields)]` and intentionally exposes zero vault operations.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", deny_unknown_fields)]
+pub enum WebviewIpcRequest {
+    Ping,
+    OpenProfile {
+        policy: WebviewPolicy,
+    },
+    Navigate {
+        profile: BrowserProfileId,
+        url: String,
+        #[serde(default)]
+        resolved_ips: Vec<IpAddr>,
+        #[serde(default)]
+        elements: Vec<IpcElementSeed>,
+    },
+    SnapshotRefs {
+        profile: BrowserProfileId,
+        max_tokens: u32,
+    },
+    InvokeRef {
+        profile: BrowserProfileId,
+        target: ElementRef,
+        action_json: String,
+    },
+    RenderPdfPreview {
+        pdf_bytes: Vec<u8>,
+        page_index: usize,
+        width: u32,
+        height: u32,
+    },
+    ValidateLinkPreview {
+        request: LinkPreviewRequest,
+    },
+}
+
+/// Seeded DOM element transmitted over IPC for headless tests and preview mounts.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IpcElementSeed {
+    pub role: String,
+    pub accessible_name: String,
+}
+
+/// IPC response envelope returned by `srx-webview`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebviewIpcResponse {
+    pub ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub payload: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+impl WebviewIpcResponse {
+    fn success(payload: serde_json::Value) -> Self {
+        Self {
+            ok: true,
+            payload: Some(payload),
+            error: None,
+        }
+    }
+
+    fn failure(err: WebviewError) -> Self {
+        Self {
+            ok: false,
+            payload: None,
+            error: Some(err.to_string()),
+        }
+    }
+}
+
+fn now_ns() -> i64 {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    i64::try_from(dur.as_nanos()).unwrap_or(i64::MAX)
+}
+
+/// Dispatches one bounded JSON IPC request against `engine`.
+pub fn dispatch_ipc_json(engine: &IsolatedWebviewEngine, raw_json: &[u8]) -> WebviewIpcResponse {
+    if raw_json.len() > MAX_IPC_FRAME_BYTES {
+        return WebviewIpcResponse::failure(WebviewError::Ipc(format!(
+            "request frame exceeds {MAX_IPC_FRAME_BYTES} bytes"
+        )));
+    }
+    let req: WebviewIpcRequest = match serde_json::from_slice(raw_json) {
+        Ok(r) => r,
+        Err(e) => {
+            return WebviewIpcResponse::failure(WebviewError::Ipc(format!(
+                "invalid webview IPC request: {e}"
+            )));
+        }
+    };
+    dispatch_ipc_request(engine, req)
+}
+
+/// Dispatches one typed [`WebviewIpcRequest`] against `engine`.
+pub fn dispatch_ipc_request(
+    engine: &IsolatedWebviewEngine,
+    req: WebviewIpcRequest,
+) -> WebviewIpcResponse {
+    match req {
+        WebviewIpcRequest::Ping => WebviewIpcResponse::success(serde_json::json!({
+            "service": "srx-webview",
+            "version": env!("CARGO_PKG_VERSION"),
+            "vault_ipc_exposed": false,
+        })),
+        WebviewIpcRequest::OpenProfile { policy } => match engine.open_profile_sync(policy) {
+            Ok(()) => WebviewIpcResponse::success(serde_json::json!({ "opened": true })),
+            Err(e) => WebviewIpcResponse::failure(e),
+        },
+        WebviewIpcRequest::Navigate {
+            profile,
+            url,
+            resolved_ips,
+            elements,
+        } => {
+            let specs: Vec<FrameElementSpec> = elements
+                .into_iter()
+                .map(|s| FrameElementSpec {
+                    role: s.role,
+                    accessible_name: s.accessible_name,
+                })
+                .collect();
+            match engine.navigate(&profile, &url, &resolved_ips, &specs, now_ns()) {
+                Ok(epoch) => {
+                    WebviewIpcResponse::success(serde_json::json!({ "frame_epoch": epoch }))
+                }
+                Err(e) => WebviewIpcResponse::failure(e),
+            }
+        }
+        WebviewIpcRequest::SnapshotRefs {
+            profile,
+            max_tokens,
+        } => match engine.snapshot_refs_sync(&profile, max_tokens) {
+            Ok(refs) => match serde_json::to_value(refs) {
+                Ok(val) => WebviewIpcResponse::success(val),
+                Err(e) => WebviewIpcResponse::failure(WebviewError::Ipc(e.to_string())),
+            },
+            Err(e) => WebviewIpcResponse::failure(e),
+        },
+        WebviewIpcRequest::InvokeRef {
+            profile,
+            target,
+            action_json,
+        } => match engine.invoke_ref_sync(&profile, &target, &action_json) {
+            Ok(msg) => WebviewIpcResponse::success(serde_json::json!({ "result": msg })),
+            Err(e) => WebviewIpcResponse::failure(e),
+        },
+        WebviewIpcRequest::RenderPdfPreview {
+            pdf_bytes,
+            page_index,
+            width,
+            height,
+        } => match render_pdf_visual_preview(&pdf_bytes, page_index, width, height) {
+            Ok(out) => match serde_json::to_value(out) {
+                Ok(val) => WebviewIpcResponse::success(val),
+                Err(e) => WebviewIpcResponse::failure(WebviewError::Ipc(e.to_string())),
+            },
+            Err(e) => WebviewIpcResponse::failure(e),
+        },
+        WebviewIpcRequest::ValidateLinkPreview { request } => {
+            match validate_link_preview_request(&request, None, now_ns()) {
+                Ok(target) => match serde_json::to_value(target) {
+                    Ok(val) => WebviewIpcResponse::success(val),
+                    Err(e) => WebviewIpcResponse::failure(WebviewError::Ipc(e.to_string())),
+                },
+                Err(e) => WebviewIpcResponse::failure(e),
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+mod unix_uds {
+    use super::*;
+    use std::fs;
+    use std::io::{BufRead, BufReader, Write};
+    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::{Path, PathBuf};
+
+    /// Owner-only (`0600`) Unix domain socket server for out-of-process `srx-webview`.
+    pub struct WebviewIpcServer {
+        listener: UnixListener,
+        sock_path: PathBuf,
+    }
+
+    impl WebviewIpcServer {
+        /// Binds a `0600` UDS socket at `path`, refusing symlinks and non-socket regular files.
+        pub fn bind(path: &Path) -> Result<Self, WebviewError> {
+            match fs::symlink_metadata(path) {
+                Ok(meta) => {
+                    use std::os::unix::fs::FileTypeExt;
+                    if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+                        return Err(WebviewError::Ipc(format!(
+                            "refusing to replace non-socket path: {}",
+                            path.display()
+                        )));
+                    }
+                    fs::remove_file(path).map_err(|e| {
+                        WebviewError::Ipc(format!(
+                            "remove stale socket {} failed: {e}",
+                            path.display()
+                        ))
+                    })?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    return Err(WebviewError::Ipc(format!(
+                        "stat socket {} failed: {e}",
+                        path.display()
+                    )));
+                }
+            }
+            let listener = UnixListener::bind(path).map_err(|e| {
+                WebviewError::Ipc(format!(
+                    "bind webview socket {} failed: {e}",
+                    path.display()
+                ))
+            })?;
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600)).map_err(|e| {
+                WebviewError::Ipc(format!("chmod 0600 {} failed: {e}", path.display()))
+            })?;
+            Ok(Self {
+                listener,
+                sock_path: path.to_path_buf(),
+            })
+        }
+
+        /// Serves one NDJSON request-response cycle against `engine`.
+        pub fn serve_one(&self, engine: &IsolatedWebviewEngine) -> Result<(), WebviewError> {
+            let (mut stream, _) = self
+                .listener
+                .accept()
+                .map_err(|e| WebviewError::Ipc(format!("accept failed: {e}")))?;
+            let mut reader = BufReader::new(
+                stream
+                    .try_clone()
+                    .map_err(|e| WebviewError::Ipc(format!("clone stream failed: {e}")))?,
+            );
+            let mut line = String::new();
+            let read = reader
+                .read_line(&mut line)
+                .map_err(|e| WebviewError::Ipc(format!("read IPC line failed: {e}")))?;
+            if read == 0 {
+                return Err(WebviewError::Ipc("empty IPC request".to_owned()));
+            }
+            let resp = dispatch_ipc_json(engine, line.trim_end().as_bytes());
+            let mut encoded = serde_json::to_vec(&resp)
+                .map_err(|e| WebviewError::Ipc(format!("encode IPC response failed: {e}")))?;
+            encoded.push(b'\n');
+            stream
+                .write_all(&encoded)
+                .map_err(|e| WebviewError::Ipc(format!("write IPC response failed: {e}")))?;
+            stream
+                .flush()
+                .map_err(|e| WebviewError::Ipc(format!("flush IPC response failed: {e}")))?;
+            Ok(())
+        }
+    }
+
+    impl Drop for WebviewIpcServer {
+        fn drop(&mut self) {
+            let _ = fs::remove_file(&self.sock_path);
+        }
+    }
+
+    /// Client helper sending one bounded NDJSON request to a `0600` `srx-webview` UDS socket.
+    pub struct WebviewIpcClient;
+
+    impl WebviewIpcClient {
+        pub fn send(
+            sock_path: &Path,
+            req: &WebviewIpcRequest,
+        ) -> Result<WebviewIpcResponse, WebviewError> {
+            let meta = fs::symlink_metadata(sock_path).map_err(|e| {
+                WebviewError::Ipc(format!("stat socket {} failed: {e}", sock_path.display()))
+            })?;
+            if meta.file_type().is_symlink() {
+                return Err(WebviewError::Ipc(format!(
+                    "refusing symlink socket: {}",
+                    sock_path.display()
+                )));
+            }
+            let mut stream = UnixStream::connect(sock_path).map_err(|e| {
+                WebviewError::Ipc(format!(
+                    "connect socket {} failed: {e}",
+                    sock_path.display()
+                ))
+            })?;
+            let mut encoded = serde_json::to_vec(req)
+                .map_err(|e| WebviewError::Ipc(format!("encode request failed: {e}")))?;
+            if encoded.len() > MAX_IPC_FRAME_BYTES {
+                return Err(WebviewError::Ipc(format!(
+                    "encoded request exceeds {MAX_IPC_FRAME_BYTES} bytes"
+                )));
+            }
+            encoded.push(b'\n');
+            stream
+                .write_all(&encoded)
+                .map_err(|e| WebviewError::Ipc(format!("write request failed: {e}")))?;
+            stream
+                .flush()
+                .map_err(|e| WebviewError::Ipc(format!("flush request failed: {e}")))?;
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            let _ = reader
+                .read_line(&mut line)
+                .map_err(|e| WebviewError::Ipc(format!("read response failed: {e}")))?;
+            serde_json::from_str::<WebviewIpcResponse>(line.trim_end())
+                .map_err(|e| WebviewError::Ipc(format!("decode response failed: {e}")))
+        }
+    }
+}
+
+#[cfg(unix)]
+pub use unix_uds::{WebviewIpcClient, WebviewIpcServer};

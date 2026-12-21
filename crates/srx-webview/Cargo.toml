@@ -1,0 +1,34 @@
+[package]
+name = "srx-webview"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Isolated out-of-process browser, visual PDF preview, trusted-chrome vault, and @eN accessibility-ref worker."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "srx-webview"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto = { workspace = true, features = ["std"] }
+srx-policy.workspace = true
+srx-kit.workspace = true
+srx-sandbox.workspace = true
+async-trait.workspace = true
+blake3.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+thiserror = { workspace = true, features = ["std"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+uuid.workspace = true

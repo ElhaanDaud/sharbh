@@ -1,0 +1,188 @@
+//! Fail-closed password vault restricted strictly to trusted UI chrome (`FF-096`).
+//!
+//! Zero vault APIs exist on `WebviewHost` or the out-of-process agent IPC protocol.
+
+use crate::types::{BrowserProfileId, WebviewError};
+use srx_sandbox::LoopbackPreviewProxy;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use zeroize::Zeroizing;
+
+/// Maximum lifetime of a single-use human autofill gesture token (`5 s`).
+pub const MAX_GESTURE_TTL_MS: u64 = 5_000;
+
+/// Verified top-frame origin key (`https://host[:port]` or flat `.localhost`).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct VaultOrigin(String);
+
+impl VaultOrigin {
+    /// Parses and normalizes an exact origin string (`scheme://host[:port]`).
+    pub fn parse(raw: &str) -> Result<Self, WebviewError> {
+        if raw.is_empty() || raw.contains('@') || raw.contains('?') || raw.contains('#') {
+            return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+        }
+        let Some((scheme, rest)) = raw.split_once("://") else {
+            return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+        };
+        let lower_scheme = scheme.to_ascii_lowercase();
+        if rest.contains('/') || rest.is_empty() {
+            return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+        }
+        let host = rest.split(':').next().unwrap_or("").to_ascii_lowercase();
+        let is_flat_local = LoopbackPreviewProxy::is_valid_flat_localhost(&host);
+        if lower_scheme != "https" && !(lower_scheme == "http" && is_flat_local) {
+            return Err(WebviewError::InvalidVaultOrigin(format!(
+                "insecure scheme '{scheme}' denied for {raw}"
+            )));
+        }
+        if host.is_empty() {
+            return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+        }
+        Ok(Self(format!(
+            "{lower_scheme}://{}",
+            rest.to_ascii_lowercase()
+        )))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Frame nesting context required before autofill may execute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameContext {
+    TopFrame,
+    Subframe,
+}
+
+/// Single-use human gesture proof issued exclusively by trusted UI chrome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HumanGestureToken {
+    id: u64,
+    issued_ms: u64,
+}
+
+impl HumanGestureToken {
+    pub const fn new(id: u64, issued_ms: u64) -> Self {
+        Self { id, issued_ms }
+    }
+
+    pub const fn id(self) -> u64 {
+        self.id
+    }
+
+    pub const fn issued_ms(self) -> u64 {
+        self.issued_ms
+    }
+}
+
+/// Zeroizing credential lease handed exclusively to trusted UI chrome autofill.
+pub struct AutofillLease {
+    pub origin: VaultOrigin,
+    username: Zeroizing<String>,
+    password: Zeroizing<String>,
+}
+
+impl AutofillLease {
+    pub fn username(&self) -> &str {
+        self.username.as_str()
+    }
+
+    pub fn password(&self) -> &str {
+        self.password.as_str()
+    }
+}
+
+impl fmt::Debug for AutofillLease {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AutofillLease")
+            .field("origin", &self.origin)
+            .field("username", &"[REDACTED]")
+            .field("password", &"[REDACTED]")
+            .finish()
+    }
+}
+
+struct StoredCredential {
+    username: Zeroizing<String>,
+    password: Zeroizing<String>,
+}
+
+/// Trusted-chrome-only in-memory password vault partitioned by `(BrowserProfileId, VaultOrigin)`.
+#[derive(Default)]
+pub struct TrustedChromeVault {
+    entries: BTreeMap<(BrowserProfileId, VaultOrigin), StoredCredential>,
+    consumed_gestures: BTreeSet<u64>,
+}
+
+impl fmt::Debug for TrustedChromeVault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("TrustedChromeVault")
+            .field("entry_count", &self.entries.len())
+            .finish()
+    }
+}
+
+impl TrustedChromeVault {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Stores a credential scoped strictly to `(profile, origin)` using `Zeroizing<String>`.
+    pub fn store_credential(
+        &mut self,
+        profile: BrowserProfileId,
+        origin: VaultOrigin,
+        username: String,
+        password: String,
+    ) -> Result<(), WebviewError> {
+        let validated = BrowserProfileId::parse(profile.as_str())?;
+        self.entries.insert(
+            (validated, origin),
+            StoredCredential {
+                username: Zeroizing::new(username),
+                password: Zeroizing::new(password),
+            },
+        );
+        Ok(())
+    }
+
+    /// Returns a zeroizing [`AutofillLease`] only when frame is `TopFrame`, origin matches,
+    /// and `gesture` is fresh and unused.
+    pub fn autofill_for_trusted_chrome(
+        &mut self,
+        profile: &BrowserProfileId,
+        top_frame_origin: &VaultOrigin,
+        requested_origin: &VaultOrigin,
+        frame_ctx: FrameContext,
+        gesture: HumanGestureToken,
+        now_ms: u64,
+    ) -> Result<AutofillLease, WebviewError> {
+        if frame_ctx != FrameContext::TopFrame {
+            return Err(WebviewError::SubframeAutofillDenied);
+        }
+        if top_frame_origin != requested_origin {
+            return Err(WebviewError::OriginMismatch {
+                expected: top_frame_origin.as_str().to_owned(),
+                got: requested_origin.as_str().to_owned(),
+            });
+        }
+        if now_ms < gesture.issued_ms
+            || now_ms.saturating_sub(gesture.issued_ms) > MAX_GESTURE_TTL_MS
+            || self.consumed_gestures.contains(&gesture.id)
+        {
+            return Err(WebviewError::HumanGestureRequired);
+        }
+        let key = (profile.clone(), top_frame_origin.clone());
+        let entry = self.entries.get(&key).ok_or_else(|| {
+            WebviewError::VaultEntryNotFound(top_frame_origin.as_str().to_owned())
+        })?;
+        self.consumed_gestures.insert(gesture.id);
+        Ok(AutofillLease {
+            origin: top_frame_origin.clone(),
+            username: Zeroizing::new(entry.username.as_str().to_owned()),
+            password: Zeroizing::new(entry.password.as_str().to_owned()),
+        })
+    }
+}

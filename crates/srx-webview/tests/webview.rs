@@ -1,0 +1,483 @@
+#![forbid(unsafe_code)]
+
+use srx_proto::EgressTier;
+use srx_sandbox::{LoopbackPreviewProxy, PreviewProxy, PreviewRoute};
+use srx_webview::{
+    BrowserProfileId, FrameContext, FrameElementSpec, HumanGestureToken, IsolatedWebviewEngine,
+    LinkPreviewRequest, MAX_GESTURE_TTL_MS, PreviewRedirectHop, ProfileStorageLayout,
+    TrustedChromeVault, VaultOrigin, WebviewAction, WebviewError, WebviewHost, WebviewIpcRequest,
+    WebviewPolicy, dispatch_ipc_json, render_pdf_visual_preview, sanitize_link_preview_card,
+    validate_link_preview_request,
+};
+use std::fs;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::sync::Arc;
+use uuid::Uuid;
+
+fn setup_proxy(branch: &str, wt: &str, now_ns: i64) -> (Arc<LoopbackPreviewProxy>, String) {
+    let proxy = Arc::new(LoopbackPreviewProxy::new());
+    let host = LoopbackPreviewProxy::format_loopback_host(branch, wt);
+    proxy
+        .register_route(
+            &PreviewRoute {
+                branch_slug: branch.to_owned(),
+                worktree_id: wt.to_owned(),
+                leased_port: 4173,
+                loopback_host: host.clone(),
+                expires_ns: now_ns + 60_000_000_000,
+            },
+            now_ns,
+        )
+        .unwrap_or_else(|e| panic!("register route: {e}"));
+    (proxy, host)
+}
+
+#[test]
+fn profile_isolation_storage_dirs_and_preview_proxy_guard() {
+    let dir = std::env::temp_dir().join(format!("srx-wv-prof-{}", Uuid::now_v7()));
+    let now_ns = 1_000_000_000i64;
+    let (proxy, host) = setup_proxy("feat-ui", "wt-7", now_ns);
+
+    assert!(BrowserProfileId::parse("").is_err());
+    assert!(BrowserProfileId::parse("../escape").is_err());
+    assert!(BrowserProfileId::parse("UPPER").is_err());
+
+    let p_a = BrowserProfileId::parse("work_a").unwrap_or_else(|e| panic!("p_a: {e}"));
+    let p_b = BrowserProfileId::parse("work_b").unwrap_or_else(|e| panic!("p_b: {e}"));
+    let layout_a =
+        ProfileStorageLayout::ensure(&dir, &p_a).unwrap_or_else(|e| panic!("dir a: {e}"));
+    let layout_b =
+        ProfileStorageLayout::ensure(&dir, &p_b).unwrap_or_else(|e| panic!("dir b: {e}"));
+    assert_ne!(layout_a.cookies_dir, layout_b.cookies_dir);
+    assert_ne!(layout_a.cache_dir, layout_b.cache_dir);
+    assert_ne!(layout_a.storage_dir, layout_b.storage_dir);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(&layout_a.cookies_dir)
+            .unwrap_or_else(|e| panic!("meta: {e}"))
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o700);
+    }
+
+    let engine = IsolatedWebviewEngine::new(Some(proxy), EgressTier::InternetRelay, false);
+    engine
+        .open_profile_sync(WebviewPolicy {
+            profile: p_a.clone(),
+            user_agent_override: Some("UA-A".to_owned()),
+            allow_downloads: false,
+            preview_proxy_only: true,
+        })
+        .unwrap_or_else(|e| panic!("open a: {e}"));
+    engine
+        .open_profile_sync(WebviewPolicy {
+            profile: p_b.clone(),
+            user_agent_override: None,
+            allow_downloads: false,
+            preview_proxy_only: true,
+        })
+        .unwrap_or_else(|e| panic!("open b: {e}"));
+
+    engine
+        .set_cookie(&p_a, "sid", "token-a")
+        .unwrap_or_else(|e| panic!("set cookie: {e}"));
+    engine
+        .set_storage(&p_a, "theme", "sharbh-dark")
+        .unwrap_or_else(|e| panic!("set storage: {e}"));
+    assert_eq!(engine.get_cookie(&p_b, "sid"), Ok(None));
+    assert_eq!(engine.get_storage(&p_b, "theme"), Ok(None));
+
+    // Flat registered .localhost succeeds.
+    assert!(
+        engine
+            .navigate(&p_a, &format!("http://{host}/"), &[], &[], now_ns)
+            .is_ok()
+    );
+    // Raw loopback, IPv6 loopback, bare localhost, and unregistered .localhost are denied.
+    for blocked in [
+        "http://127.0.0.1:4173/",
+        "http://[::1]:4173/",
+        "http://localhost:4173/",
+        "http://other-deadbeef.localhost/",
+        "http://a.b.localhost/",
+    ] {
+        assert!(
+            matches!(
+                engine.navigate(&p_a, blocked, &[], &[], now_ns),
+                Err(WebviewError::PreviewProxyRequired(_))
+            ),
+            "expected PreviewProxyRequired for {blocked}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn element_refs_enforce_frame_epoch_and_approval_gates() {
+    let now_ns = 1_000_000_000i64;
+    let (proxy, host) = setup_proxy("main", "wt-2", now_ns);
+    let engine = IsolatedWebviewEngine::new(Some(proxy), EgressTier::AirgapLocal, false);
+    let p = BrowserProfileId::parse("agent-prof").unwrap_or_else(|e| panic!("prof: {e}"));
+    engine
+        .open_profile_sync(WebviewPolicy {
+            profile: p.clone(),
+            user_agent_override: None,
+            allow_downloads: false,
+            preview_proxy_only: true,
+        })
+        .unwrap_or_else(|e| panic!("open: {e}"));
+
+    let url = format!("http://{host}/app");
+    let e1 = engine
+        .navigate(
+            &p,
+            &url,
+            &[],
+            &[FrameElementSpec {
+                role: "button".to_owned(),
+                accessible_name: "Save sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234567890"
+                    .to_owned(),
+            }],
+            now_ns,
+        )
+        .unwrap_or_else(|e| panic!("nav1: {e}"));
+    let refs = engine
+        .snapshot_refs_sync(&p, 64)
+        .unwrap_or_else(|e| panic!("snap: {e}"));
+    assert_eq!(refs.len(), 1);
+    assert_eq!(refs[0].handle, "@e1");
+    assert_eq!(refs[0].frame_epoch, e1);
+    assert!(!refs[0].accessible_name.contains("sk-ant-api03"));
+
+    // Cross-origin form submit requires approval; same-origin does not.
+    let same_submit = serde_json::to_string(&WebviewAction::SubmitForm {
+        target_origin: format!("http://{host}"),
+        user_approved: false,
+    })
+    .unwrap_or_else(|e| panic!("ser: {e}"));
+    assert!(engine.invoke_ref_sync(&p, &refs[0], &same_submit).is_ok());
+
+    let xorig_unapproved = serde_json::to_string(&WebviewAction::SubmitForm {
+        target_origin: "https://external.example".to_owned(),
+        user_approved: false,
+    })
+    .unwrap_or_else(|e| panic!("ser: {e}"));
+    assert!(matches!(
+        engine.invoke_ref_sync(&p, &refs[0], &xorig_unapproved),
+        Err(WebviewError::ApprovalRequired(_))
+    ));
+
+    let xorig_approved = serde_json::to_string(&WebviewAction::SubmitForm {
+        target_origin: "https://external.example".to_owned(),
+        user_approved: true,
+    })
+    .unwrap_or_else(|e| panic!("ser: {e}"));
+    assert!(
+        engine
+            .invoke_ref_sync(&p, &refs[0], &xorig_approved)
+            .is_ok()
+    );
+
+    // File upload always requires approval.
+    let upload_unapproved = serde_json::to_string(&WebviewAction::FileUpload {
+        file_name: "notes.md".to_owned(),
+        target_origin: format!("http://{host}"),
+        user_approved: false,
+    })
+    .unwrap_or_else(|e| panic!("ser: {e}"));
+    assert!(matches!(
+        engine.invoke_ref_sync(&p, &refs[0], &upload_unapproved),
+        Err(WebviewError::ApprovalRequired(_))
+    ));
+
+    // Navigating advances frame_epoch and invalidates the old handle.
+    let e2 = engine
+        .navigate(&p, &url, &[], &[], now_ns)
+        .unwrap_or_else(|e| panic!("nav2: {e}"));
+    assert!(e2 > e1);
+    let click = serde_json::to_string(&WebviewAction::Click).unwrap_or_else(|e| panic!("ser: {e}"));
+    assert!(matches!(
+        engine.invoke_ref_sync(&p, &refs[0], &click),
+        Err(WebviewError::StaleElementEpoch {
+            expected,
+            got
+        }) if expected == e2 && got == e1
+    ));
+}
+
+#[test]
+fn visual_pdf_preview_renders_and_rejects_active_content() {
+    let valid = b"%PDF-1.7\n1 0 obj << /Type /Catalog /Title (Design ghp_1234567890abcdefghijklmnopqrstuvwxyz) >> endobj\n2 0 obj << /Type /Page >> endobj\n(Page one text)\n";
+    let out =
+        render_pdf_visual_preview(valid, 0, 128, 96).unwrap_or_else(|e| panic!("render pdf: {e}"));
+    assert_eq!(out.pdf_version, "1.7");
+    assert_eq!(out.page_count, 1);
+    assert!(!out.title.contains("ghp_"));
+    assert_eq!(out.rendered_page.rgba_pixels.len(), 128 * 96 * 4);
+    assert!(out.rendered_page.text_excerpt.contains("Page one text"));
+
+    assert!(render_pdf_visual_preview(b"not a pdf", 0, 64, 64).is_err());
+    assert!(render_pdf_visual_preview(b"%PDF-1.7\n/JavaScript (alert(1))", 0, 64, 64).is_err());
+    assert!(render_pdf_visual_preview(b"%PDF-1.7\n/Launch /Win", 0, 64, 64).is_err());
+    assert!(render_pdf_visual_preview(valid, 1, 64, 64).is_err());
+}
+
+#[test]
+fn trusted_vault_enforces_top_frame_origin_gesture_and_zero_ipc_exposure() {
+    let mut vault = TrustedChromeVault::new();
+    let prof_a = BrowserProfileId::parse("main_a").unwrap_or_else(|e| panic!("a: {e}"));
+    let prof_b = BrowserProfileId::parse("main_b").unwrap_or_else(|e| panic!("b: {e}"));
+    let origin_ok =
+        VaultOrigin::parse("https://login.example.org").unwrap_or_else(|e| panic!("o1: {e}"));
+    let origin_evil =
+        VaultOrigin::parse("https://evil.example.org").unwrap_or_else(|e| panic!("o2: {e}"));
+    assert!(VaultOrigin::parse("http://example.org").is_err());
+    assert!(VaultOrigin::parse("https://user:pass@example.org").is_err());
+
+    vault
+        .store_credential(
+            prof_a.clone(),
+            origin_ok.clone(),
+            "alice".to_owned(),
+            "super-secret-pw".to_owned(),
+        )
+        .unwrap_or_else(|e| panic!("store: {e}"));
+
+    // Subframe denied.
+    assert!(matches!(
+        vault.autofill_for_trusted_chrome(
+            &prof_a,
+            &origin_ok,
+            &origin_ok,
+            FrameContext::Subframe,
+            HumanGestureToken::new(10, 1_000),
+            1_100,
+        ),
+        Err(WebviewError::SubframeAutofillDenied)
+    ));
+    // Cross-origin denied.
+    assert!(matches!(
+        vault.autofill_for_trusted_chrome(
+            &prof_a,
+            &origin_ok,
+            &origin_evil,
+            FrameContext::TopFrame,
+            HumanGestureToken::new(11, 1_000),
+            1_100,
+        ),
+        Err(WebviewError::OriginMismatch { .. })
+    ));
+    // Wrong profile denied.
+    assert!(matches!(
+        vault.autofill_for_trusted_chrome(
+            &prof_b,
+            &origin_ok,
+            &origin_ok,
+            FrameContext::TopFrame,
+            HumanGestureToken::new(12, 1_000),
+            1_100,
+        ),
+        Err(WebviewError::VaultEntryNotFound(_))
+    ));
+    // Expired gesture denied.
+    assert!(matches!(
+        vault.autofill_for_trusted_chrome(
+            &prof_a,
+            &origin_ok,
+            &origin_ok,
+            FrameContext::TopFrame,
+            HumanGestureToken::new(13, 1_000),
+            1_000 + MAX_GESTURE_TTL_MS + 1,
+        ),
+        Err(WebviewError::HumanGestureRequired)
+    ));
+
+    // Valid call returns redacted-Debug Zeroizing lease; replaying gesture fails.
+    let lease = vault
+        .autofill_for_trusted_chrome(
+            &prof_a,
+            &origin_ok,
+            &origin_ok,
+            FrameContext::TopFrame,
+            HumanGestureToken::new(14, 1_000),
+            1_200,
+        )
+        .unwrap_or_else(|e| panic!("autofill: {e}"));
+    assert_eq!(lease.username(), "alice");
+    assert_eq!(lease.password(), "super-secret-pw");
+    assert!(!format!("{lease:?}").contains("super-secret-pw"));
+    assert!(!format!("{vault:?}").contains("super-secret-pw"));
+    assert!(matches!(
+        vault.autofill_for_trusted_chrome(
+            &prof_a,
+            &origin_ok,
+            &origin_ok,
+            FrameContext::TopFrame,
+            HumanGestureToken::new(14, 1_000),
+            1_250,
+        ),
+        Err(WebviewError::HumanGestureRequired)
+    ));
+
+    // Agent IPC has zero vault opcodes (rejected fail-closed).
+    let engine = IsolatedWebviewEngine::default();
+    let resp = dispatch_ipc_json(
+        &engine,
+        br#"{"op":"ReadVaultPassword","origin":"https://login.example.org"}"#,
+    );
+    assert!(!resp.ok);
+}
+
+#[test]
+fn ssrf_link_preview_guards_ips_redirects_airgap_and_scrubs_cards() {
+    let now_ns = 1_000_000_000i64;
+    let public_ip = IpAddr::V4(Ipv4Addr::new(93, 184, 216, 34));
+
+    let ok = validate_link_preview_request(
+        &LinkPreviewRequest {
+            url: "https://example.org/docs".to_owned(),
+            resolved_ips: vec![public_ip],
+            egress_tier: EgressTier::InternetRelay,
+            allow_lan_rfc1918: false,
+            redirect_hops: Vec::new(),
+        },
+        None,
+        now_ns,
+    )
+    .unwrap_or_else(|e| panic!("valid preview: {e}"));
+    assert_eq!(ok.pinned_ip, Some(public_ip));
+
+    for bad_ip in [
+        IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)),
+        IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)),
+        IpAddr::V4(Ipv4Addr::new(10, 0, 0, 8)),
+        IpAddr::V6(Ipv6Addr::LOCALHOST),
+    ] {
+        let res = validate_link_preview_request(
+            &LinkPreviewRequest {
+                url: "https://example.org/hook".to_owned(),
+                resolved_ips: vec![bad_ip],
+                egress_tier: EgressTier::InternetRelay,
+                allow_lan_rfc1918: false,
+                redirect_hops: Vec::new(),
+            },
+            None,
+            now_ns,
+        );
+        assert!(res.is_err(), "expected SSRF denial for {bad_ip}");
+    }
+
+    // Airgap blocks external previews.
+    assert!(
+        validate_link_preview_request(
+            &LinkPreviewRequest {
+                url: "https://example.org".to_owned(),
+                resolved_ips: vec![public_ip],
+                egress_tier: EgressTier::AirgapLocal,
+                allow_lan_rfc1918: false,
+                redirect_hops: Vec::new(),
+            },
+            None,
+            now_ns,
+        )
+        .is_err()
+    );
+
+    // Redirect to metadata IP blocked.
+    assert!(
+        validate_link_preview_request(
+            &LinkPreviewRequest {
+                url: "https://example.org/start".to_owned(),
+                resolved_ips: vec![public_ip],
+                egress_tier: EgressTier::InternetRelay,
+                allow_lan_rfc1918: false,
+                redirect_hops: vec![PreviewRedirectHop {
+                    url: "https://internal.example/meta".to_owned(),
+                    resolved_ips: vec![IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254))],
+                }],
+            },
+            None,
+            now_ns,
+        )
+        .is_err()
+    );
+
+    // > 3 redirects blocked.
+    assert!(
+        validate_link_preview_request(
+            &LinkPreviewRequest {
+                url: "https://example.org/0".to_owned(),
+                resolved_ips: vec![public_ip],
+                egress_tier: EgressTier::InternetRelay,
+                allow_lan_rfc1918: false,
+                redirect_hops: (1..=4)
+                    .map(|i| PreviewRedirectHop {
+                        url: format!("https://example.org/{i}"),
+                        resolved_ips: vec![public_ip],
+                    })
+                    .collect(),
+            },
+            None,
+            now_ns,
+        )
+        .is_err()
+    );
+
+    let card = sanitize_link_preview_card(
+        "https://example.org",
+        "<b>Docs</b>",
+        "<script>x</script>AKIAIOSFODNN7EXAMPLE123456",
+    );
+    assert_eq!(card.title, "Docs");
+    assert!(!card.description.contains("<script>"));
+    assert!(!card.description.contains("AKIAIOSFODNN7"));
+}
+
+#[cfg(unix)]
+#[test]
+fn uds_ipc_roundtrip_sets_0600_and_binary_self_test_passes() {
+    use srx_webview::{WebviewIpcClient, WebviewIpcServer};
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Command;
+
+    let sock_path = std::env::temp_dir().join(format!("srx-wv-{}.sock", Uuid::now_v7()));
+    let server = WebviewIpcServer::bind(&sock_path).unwrap_or_else(|e| panic!("bind: {e}"));
+    let mode = fs::metadata(&sock_path)
+        .unwrap_or_else(|e| panic!("meta: {e}"))
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o600);
+
+    let sock_clone = sock_path.clone();
+    let handle = std::thread::spawn(move || {
+        let engine = IsolatedWebviewEngine::default();
+        server.serve_one(&engine)
+    });
+    let resp = WebviewIpcClient::send(&sock_clone, &WebviewIpcRequest::Ping)
+        .unwrap_or_else(|e| panic!("send ping: {e}"));
+    assert!(resp.ok);
+    let joined = handle
+        .join()
+        .unwrap_or_else(|_| panic!("server join failed"));
+    assert!(joined.is_ok());
+
+    let bin = env!("CARGO_BIN_EXE_srx-webview");
+    let out = Command::new(bin)
+        .arg("--self-test")
+        .output()
+        .unwrap_or_else(|e| panic!("run self-test: {e}"));
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("srx-webview self-test OK:"));
+}
+
+#[test]
+fn webview_host_trait_is_object_safe_and_vault_free() {
+    let engine = IsolatedWebviewEngine::default();
+    let _host: &dyn WebviewHost = &engine;
+}
