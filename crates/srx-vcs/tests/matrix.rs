@@ -1,16 +1,18 @@
 //! Comprehensive verification matrix covering `VCS-01`..`VCS-14`, `FF-004`, `FF-015`, and `W-01`.
 
 use srx_proto::{ChangeId, IdempotencyKey, Oid, RepoHashAlgo};
+#[cfg(unix)]
+use srx_vcs::NativeCowStrategyBackend;
 use srx_vcs::{
     AiBlameSpan, AiBlameStore, AuthorKind, BootstrapEntry, BootstrapLinkKind, ConfigAudit,
     ConflictResolutionAction, CowFailure, CowProbeError, CowStrategyBackend, DiffDecision,
     GhostLedgerEntry, GhostOdbConfig, GhostPhase, GixVcsReader, HardenedGitRunner,
     HardenedGitWriter, InMemoryAiBlameIndex, InMemoryTasteDiffFeed, LocalRefineryQueue,
-    NativeCowStrategyBackend, PlainFolderGuard, RefBackend, RefineryItem, RefineryQueue,
-    RefineryRecoveryPlan, RefineryState, RetryPolicy, SafeWorktreeBootstrapRunner, TasteDiffEvent,
-    TasteDiffFeed, VcsError, VcsReader, VcsWriter, WorkspaceKind, WorktreeBootstrapRunner,
-    WorktreeBootstrapSpec, WorktreeProvisionOptions, WorktreeStrategy, compute_patch_hash,
-    compute_prompt_digest, format_windows_long_path, parse_git_version, retry_on_sharing_violation,
+    PlainFolderGuard, RefBackend, RefineryItem, RefineryQueue, RefineryRecoveryPlan, RefineryState,
+    RetryPolicy, SafeWorktreeBootstrapRunner, TasteDiffEvent, TasteDiffFeed, VcsError, VcsReader,
+    VcsWriter, WorkspaceKind, WorktreeBootstrapRunner, WorktreeBootstrapSpec,
+    WorktreeProvisionOptions, WorktreeStrategy, compute_patch_hash, compute_prompt_digest,
+    format_windows_long_path, parse_git_version, retry_on_sharing_violation,
     validate_sql_oid_check, validate_uuid16,
 };
 use std::fs;

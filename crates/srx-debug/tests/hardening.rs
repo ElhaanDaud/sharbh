@@ -1,6 +1,7 @@
 //! Security and operational hardening integration tests for `srx-debug`.
 
 use serde_json::json;
+#[cfg(unix)]
 use sha2::{Digest, Sha256};
 use srx_debug::{
     AdapterAllowlist, BreakpointSpec, DapMessage, DapSessionState, DebugController, DebugError,
@@ -263,12 +264,12 @@ fn adapter_allowlist_checks_sha256_and_unix_permissions() {
     let adapter = dir.join("custom-dap");
     let bytes = b"fake-dap-binary-v1";
     fs::write(&adapter, bytes).unwrap_or_else(|e| panic!("write adapter: {e}"));
-    let good_sha: [u8; 32] = Sha256::digest(bytes).into();
     let bad_sha = [0xAAu8; 32];
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        let good_sha: [u8; 32] = Sha256::digest(bytes).into();
         fs::set_permissions(&adapter, fs::Permissions::from_mode(0o664))
             .unwrap_or_else(|e| panic!("chmod 0664: {e}"));
         let al = AdapterAllowlist::default_allowlist()
