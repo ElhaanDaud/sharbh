@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./brand/assets/mark.svg" alt="Sharbh minimalist geometric mark: Trishula, crescent moon, and golden wing blades" width="76" />
+<img src="./brand/assets/mark.svg" alt="Sharbh minimalist geometric mark: Trishula, crescent moon, emerald left wing blades, and cosmic sapphire right wing blades" width="76" />
 
 <h1>SHARBH</h1>
 

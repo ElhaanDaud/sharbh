@@ -100,7 +100,7 @@ Store all `17` official Sharbh and shared Trinity assets in `brand/assets/`. Sto
 | `./assets/social-preview.png` | PNG, `1280×640` | GitHub repository social preview card. | Upload in repository social settings. |
 | `./assets/emblem.jpg` | JPEG, `1:1` | Detailed `Sharbh` crest artwork and social cards. | Render at `96–160 px` with `20%` obsidian margin. |
 | `./assets/icon.jpg` | JPEG, `1:1` | Sculpted macOS/Linux app icon and README primary mark. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
-| `./assets/mark.svg` | SVG, `256×256` | Minimalist `Sharbh` geometric vector mark (Trishula, crescent, swept wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
+| `./assets/mark.svg` | SVG, `256×256` | Minimalist `Sharbh` geometric vector mark (Trishula, crescent, emerald left and sapphire right wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
 | `./assets/mono.svg` | SVG, `256×256` | Monochrome `currentColor` `Sharbh` tray, menu-bar, and CLI badge mark. | Transparent background with `20%` clear-space padding. |
 | `./assets/terminal-dark.svg` | SVG, `880×410` | `README.md` dark-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: dark`. |
 | `./assets/terminal-light.svg` | SVG, `880×410` | `README.md` light-theme terminal workflow preview (`v0.1.0` design target). | Use inside `<picture>` with `prefers-color-scheme: light`. |
