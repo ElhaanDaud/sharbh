@@ -109,6 +109,13 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `open-gitagent/gitclaw` | [gitagent](./gitagent/README.md) | Renamed to `open-gitagent/gitagent` (verified 2026-12-21) |
 | `opensquilla/opensquilla` | [opensquilla](./opensquilla/README.md) | Renamed to `TokenRhythm/opensquilla` (verified 2026-12-21) |
 | `paoloanzn/free-code` | [free-code](./free-code/README.md) | Renamed to `freecodexyz/free-code` (verified 2026-12-21) |
+| `getcursor/cursor` | [cursor](./cursor/README.md) | Cursor public issue/metadata repository alias |
+| `sst/opencode`, `opencode-ai/opencode` | [opencode](./opencode/README.md) | Legacy org slugs prior to `anomalyco/opencode` |
+| `All-Hands-AI/OpenHands` | [openhands](./openhands/README.md) | Legacy org slug prior to `OpenHands/OpenHands` |
+| `JetBrains/Junie` | [jetbrains-junie](./jetbrains-junie/README.md) | Canonical JetBrains Junie dossier alias |
+| `microsandbox/microsandbox` | [microsandbox](./microsandbox/README.md) | Renamed to `superradcompany/microsandbox` (verified 2026-12-21) |
+| `github/copilot-sdk` | [copilot-sdk](./copilot-sdk/README.md) | Redirected to `microsoft/copilot-sdk` (verified 2026-12-21) |
+| `1ay1/agentty` | [xibe](./xibe/README.md) | Renamed to `xibe-ai/xibe` (verified 2026-12-21) |
 
 ---
 
@@ -156,6 +163,13 @@ Excluded noise repositories receive zero dossier prose and do not alter catalog 
 | `shareAI-lab/claw0` | `COURSE` | Educational scratch-build course repository, not an ADE runtime |
 | `costiash/claude-code-docs` | `GUIDE` | Documentation mirror repository, not an ADE runtime |
 | `VILA-Lab/Dive-into-Claude-Code` | `GUIDE` | Educational walkthrough guide repository, not an ADE runtime |
+| `EthicalML/awesome-artificial-intelligence-regulation` | `LIST` | Curated awesome-list index repository |
+| `EthicalML/awesome-artificial-intelligence-guidelines` | `LIST` | Curated awesome-list index repository |
+| `ahmadyan/awesome-coding-agents` | `LIST` | Curated awesome-list index repository |
+| `ahmadyan/awesome-personal-agents` | `LIST` | Curated awesome-list index repository |
+| `ahmadyan/awesome-software-factory` | `LIST` | Curated awesome-list index repository |
+| `ajeetraina/awesome-ai-coding-agents` | `LIST` | Curated awesome-list index repository |
+| `ajeetraina/awesome-docker-sbx` | `LIST` | Curated awesome-list index repository |
 
 ---
 

@@ -198,6 +198,8 @@
 | CodeMachine CLI | [codemachine](./codemachine/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | gitagent | [gitagent](./gitagent/README.md) | Open-source, **MIT** | **Supersede** |
 | OpenSquilla | [opensquilla](./opensquilla/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| AnythingLLM | [anything-llm](./anything-llm/README.md) | Open-source, **MIT** *(+ `TERMS_SELF_HOSTED.md`)* | **Supersede** |
+| Cherry Studio | [cherry-studio](./cherry-studio/README.md) | Open-source, **AGPL-3.0** | **Disqualified** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -279,6 +281,11 @@
 | Neovate Code | [neovate-code](./neovate-code/README.md) | Open-source, **MIT** | **Supersede** |
 | free-code | [free-code](./free-code/README.md) | All-rights-reserved, **No License (`NONE`)** | **Disqualified** |
 | Devon | [devon](./devon/README.md) | Open-source, **AGPL-3.0** | **Disqualified** |
+| AIChat | [aichat](./aichat/README.md) | Open-source, **Apache-2.0** *(dual MIT)* | **Supersede** |
+| Maki | [maki](./maki/README.md) | Open-source, **MIT** | **Supersede** |
+| rpi (pi-rust) | [pi-rust](./pi-rust/README.md) | Open-source, **MIT** | **Supersede** |
+| xibe | [xibe](./xibe/README.md) | Open-source, **MIT** | **Supersede** |
+| LLM (Simon Willison) | [simonw-llm](./simonw-llm/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives
 
@@ -426,6 +433,7 @@
 | Claude Agent SDK | [claude-agent-sdk](./claude-agent-sdk/README.md) | **Proprietary** bundled binary | **Disqualified** |
 | MS Agent Framework / CrewAI / Mastra | [ms-crewai-mastra](./ms-crewai-mastra/README.md) | **MIT** *(commercial `ee/` tiers)* | **Disqualified** |
 | Web & Edge Agent SDKs Cluster (25 repos) | [web-agent-sdks](./web-agent-sdks/README.md) | Mixed open-source *(grouped cluster)* | **Supersede** |
+| Microsoft Copilot SDK | [copilot-sdk](./copilot-sdk/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 

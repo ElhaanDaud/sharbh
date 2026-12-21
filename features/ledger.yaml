@@ -240,6 +240,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: aichat
+    name: AIChat
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, Apache-2.0 *(dual LICENSE-APACHE and LICENSE-MIT; GitHub API detects Apache-2.0)"
+    dossier_path: dossiers/aichat/README.md
+    local_checkout: null
+    upstream_repo: sigoden/aichat
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: aider
     name: Aider (Aider-AI/aider)
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -320,6 +332,18 @@ sources:
     dossier_path: dossiers/ante/README.md
     local_checkout: null
     upstream_repo: AntigmaLabs/ante
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: anything-llm
+    name: AnythingLLM
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Supersede
+    license: "Open-source, MIT *(self-hosted terms noted in TERMS_SELF_HOSTED.md)"
+    dossier_path: dossiers/anything-llm/README.md
+    local_checkout: null
+    upstream_repo: Mintplex-Labs/anything-llm
     poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
@@ -912,6 +936,18 @@ sources:
     last_checked_ref: null
     last_release_tag: 3.4.15
     last_polled_at: 2026-12-20
+  - slug: cherry-studio
+    name: Cherry Studio
+    track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+    verdict: Disqualified
+    license: "Open-source, AGPL-3.0 *(strong network copyleft — excluded strictly from Sharbh code, prompt, template, and schema re..."
+    dossier_path: dossiers/cherry-studio/README.md
+    local_checkout: null
+    upstream_repo: CherryHQ/cherry-studio
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: chrome-devtools-mcp
     name: Chrome DevTools MCP (ChromeDevTools/chrome-devtools-mcp)
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -1380,6 +1416,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.8.0.9335
     last_polled_at: 2026-12-20
+  - slug: copilot-sdk
+    name: Microsoft Copilot SDK
+    track: Section 8B. Rust Agent SDKs & Cross-Language Frameworks
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/copilot-sdk/README.md
+    local_checkout: null
+    upstream_repo: microsoft/copilot-sdk
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: copyleft-ades
     name: "Copyleft, Source-Available, and Archived ADEs"
     track: "Section 2. Agentic Development Environments, Worktree Orchestrators and Multi-Agent Workspaces"
@@ -3228,6 +3276,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: maki
+    name: Maki
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/maki/README.md
+    local_checkout: null
+    upstream_repo: tontinton/maki
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: manifest
     name: Manifest
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
@@ -4248,6 +4308,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.10.0
     last_polled_at: 2026-12-20
+  - slug: pi-rust
+    name: rpi (pi-rust)
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/pi-rust/README.md
+    local_checkout: null
+    upstream_repo: bigfish1913/pi-rust
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: pipecat
     name: Pipecat (Daily)
     track: "Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)"
@@ -4797,6 +4869,18 @@ sources:
     local_checkout: null
     upstream_repo: snakers4/silero-vad
     poll_tier: tier3-foundation
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: simonw-llm
+    name: LLM (Simon Willison)
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/simonw-llm/README.md
+    local_checkout: null
+    upstream_repo: simonw/llm
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -5724,6 +5808,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.2.9
     last_polled_at: 2026-12-20
+  - slug: xibe
+    name: xibe
+    track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/xibe/README.md
+    local_checkout: null
+    upstream_repo: xibe-ai/xibe
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: z3-smt-solver
     name: Z3 SMT Solver (Z3Prover/z3)
     track: "Section 6. Sandboxing, MicroVMs, Policy & Security"
@@ -12549,6 +12645,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: b0c4916aef86ce67
+  - id: FEAT-AICHAT-001
+    kind: feature
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: All-in-one Rust LLM CLI
+    summary: "Combines Shell Assistant, CMD mode, interactive REPL mode, Roles, Sessions, Macros, RAG, AI Tools, and Agents in one static executable."
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L38
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d660a4fa1b1fa36
+  - id: FEAT-AICHAT-002
+    kind: feature
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-provider YAML routing
+    summary: Declares heterogeneous LLM backends inside models.yaml and config.example.yaml with zero code edits.
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L39
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fecb5ffa4290a360
+  - id: FEAT-AICHAT-003
+    kind: feature
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Composable Roles and Macros
+    summary: Packages a prompt and model configuration into reusable Roles and repeatable Macros.
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L40
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a3e23c0a9c16cbdd
+  - id: FEAT-AICHAT-004
+    kind: feature
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-form input
+    summary: "Accepts piped stdin, files, and terminal queries seamlessly across CMD and REPL workflows."
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L41
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6fcdd34d605b065c
+  - id: FEAT-AICHAT-005
+    kind: feature
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Built-in local RAG and Tools
+    summary: Pairs document retrieval with external AI tools and agent YAML configs (config.agent.example.yaml).
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L42
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b3942f19d740086d
+  - id: FEAT-AICHAT-006
+    kind: feature
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Proves enduring demand (10,665 stars) for a compact, pure-Rust single binary uniting Un..."
+    summary: "Proves enduring demand (10,665 stars) for a compact, pure-Rust single binary uniting Unix pipes, CMD mode, Chat-REPL, Roles, Macros, and Termux/Scoop/Brew distribution."
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L163
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 729d9caf972f4c67
   - id: FEAT-AIDER-001
     kind: feature
     source_slug: aider
@@ -15169,6 +15385,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7ffb6c3769ad3794
+  - id: FEAT-ANYTHING-LLM-001
+    kind: feature
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Local-first document RAG workspace
+    summary: "Provides drag-and-drop document ingestion, embeddings, vector databases, and source-cited chat out of the box."
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L38
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d1c8b0bde5480708
+  - id: FEAT-ANYTHING-LLM-002
+    kind: feature
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: No-code AI Agent builder (agent-flows)
+    summary: Lets users compose multi-step visual agent workflows without writing code.
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L39
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d02528ef14322be1
+  - id: FEAT-ANYTHING-LLM-003
+    kind: feature
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Scheduled Tasks (cron)
+    summary: Runs recurring prompts and full agent jobs automatically on cron schedules.
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L40
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9243ce366bd7ab22
+  - id: FEAT-ANYTHING-LLM-004
+    kind: feature
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: First-class MCP compatibility
+    summary: Attaches external MCP servers to custom workspace agents alongside web-browsing capabilities.
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L41
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9bc30d134e4ccf45
+  - id: FEAT-ANYTHING-LLM-005
+    kind: feature
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Pluggable model/embedder/vector stack
+    summary: "Swaps LLMs (llama.cpp, Ollama, NVIDIA NIM, cloud APIs), embedders, speech models, and vector DBs freely."
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L42
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d47657e3ee4eec38
+  - id: FEAT-ANYTHING-LLM-006
+    kind: feature
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Makes local-first RAG with source citations, no-code agent-flows, cron Scheduled Tasks,..."
+    summary: "Makes local-first RAG with source citations, no-code agent-flows, cron Scheduled Tasks, MCP tools, and llama.cpp/Ollama routing effortless across 69K+ GitHub stars (MIT, v1.21.0)."
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L164
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dde8b531882ccb35
   - id: FEAT-APPLE-CONTAINERIZATION-001
     kind: feature
     source_slug: apple-containerization
@@ -33589,6 +33925,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 7849ae70f200fca3
+  - id: FEAT-CHERRY-STUDIO-001
+    kind: feature
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Custom scoped agents
+    summary: "Creates agents with dedicated instructions, workspaces, models, and tool permissions."
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L38
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 67d90c6527204acc
+  - id: FEAT-CHERRY-STUDIO-002
+    kind: feature
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: "File, browser, and computer automation"
+    summary: "Gives desktop agents tools to edit files, run commands, browse pages, and drive GUI automation."
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L39
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8de5fe5708250066
+  - id: FEAT-CHERRY-STUDIO-003
+    kind: feature
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Skills and MCP extensibility
+    summary: Extends agent capabilities with reusable Skills and MCP servers.
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L40
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 783834444815408b
+  - id: FEAT-CHERRY-STUDIO-004
+    kind: feature
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Scheduled tasks and Channels
+    summary: Automates recurring agent jobs and routes outputs through messaging platform Channels.
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L41
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e4042b15bfe2398d
+  - id: FEAT-CHERRY-STUDIO-005
+    kind: feature
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Local knowledge bases
+    summary: "Indexes local files, folders, and web pages for retrieval directly inside agent workflows."
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L42
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e93349cda47c81e
+  - id: FEAT-CHERRY-STUDIO-006
+    kind: feature
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Multi-model side-by-side comparison
+    summary: Compares responses from multiple models inside one unified conversation thread.
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L43
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f12a7e09e06f2f9b
+  - id: FEAT-CHERRY-STUDIO-007
+    kind: feature
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: "Combines polished multi-model side-by-side comparison, per-agent permission scopes, loc..."
+    summary: "Combines polished multi-model side-by-side comparison, per-agent permission scopes, local knowledge bases, Skills, MCP, Channels, and Ollama/LM Studio routing inside one desktop..."
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L162
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 50415433550dae81
   - id: FEAT-CHROME-DEVTOOLS-MCP-001
     kind: feature
     source_slug: chrome-devtools-mcp
@@ -46609,6 +47085,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 30f4713f93fdaf30
+  - id: FEAT-COPILOT-SDK-001
+    kind: feature
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: In-memory C ABI JSON-RPC bridge
+    summary: "Exposes one shared agent core across Python, TypeScript, Go, .NET, Java, and Rust via in-memory JSON-RPC over C ABI."
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L38
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd88e56bf97aade3
+  - id: FEAT-COPILOT-SDK-002
+    kind: feature
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Portable elicitation schemas
+    summary: "Standardizes interactive elicitation payloads as type: \"object\" with modeled properties and optional required fields preserved identically across languages."
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d1d32652147dd6d2
+  - id: FEAT-COPILOT-SDK-003
+    kind: feature
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Agent Finder Skill installation APIs
+    summary: Provides programmatic APIs to locate and install agent skills across SDK applications.
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bf1be6b361425867
+  - id: FEAT-COPILOT-SDK-004
+    kind: feature
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Optional CLI decoupling
+    summary: Allows apps to embed Copilot agentic workflows directly without forcing operators to manage a separate CLI binary.
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f19b309b06c8beba
+  - id: FEAT-COPILOT-SDK-005
+    kind: feature
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Embeds Copilot agentic workflows cleanly across 6 languages (including Rust) with expli...
+    summary: "Embeds Copilot agentic workflows cleanly across 6 languages (including Rust) with explicit sdk-protocol-version.json versioning and portable modeled elicitation schemas (MIT, 10..."
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L164
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 71034ae704ac9884
   - id: FEAT-COPYLEFT-ADES-001
     kind: feature
     source_slug: copyleft-ades
@@ -101789,6 +102365,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 03198cc16aa18ebd
+  - id: FEAT-MAKI-001
+    kind: feature
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Token Optimization
+    title: Context-token minimalism
+    summary: "Keeps system prompt, tool descriptions, and tool examples intentionally concise to avoid wasting context window tokens."
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L38
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 005959c35037b78b
+  - id: FEAT-MAKI-002
+    kind: feature
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Neovim-style Lua plugin hooks
+    summary: "Runs Lua hooks (maki.sh/docs/hooks/) able to rewrite a tool call before execution or filter/redact tool output (for example, secrets) before the model sees it."
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L39
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ccd4ad3d4277b31
+  - id: FEAT-MAKI-003
+    kind: feature
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: First-class MCP and ACP support
+    summary: Connects stdio or HTTP MCP servers (with OAuth) and exposes ACP for editors such as Zed.
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L40
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d3b326eac6c12fb1
+  - id: FEAT-MAKI-004
+    kind: feature
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Turn-end notifications
+    summary: "Emits OSC 9, terminal bell, or desktop notifications when a turn finishes or requires user input."
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L41
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 702aad9e5dfcb629
+  - id: FEAT-MAKI-005
+    kind: feature
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Disciplined Rust engineering
+    summary: "Maintains root deny.toml, clippy.toml, flake.lock, .stylua.toml, and AGENTS.md."
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L42
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5953264538e75c58
+  - id: FEAT-MAKI-006
+    kind: feature
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Combines a crisp pure-Rust MIT codebase (v0.8.1) with concise context prompts, Neovim-s..."
+    summary: "Combines a crisp pure-Rust MIT codebase (v0.8.1) with concise context prompts, Neovim-style Lua pre/post hooks, OSC 9 alerts, stdio/HTTP MCP with OAuth, ACP, and strict Anthropi..."
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L165
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d29abab56a1bd0d5
   - id: FEAT-MANIFEST-001
     kind: feature
     source_slug: manifest
@@ -132589,6 +133285,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: eee94cf5e233e3d8
+  - id: FEAT-PI-RUST-001
+    kind: feature
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Eleven composable Rust crates
+    summary: "Splits provider adapters, durable crash-resumable agent loop, reusable runtime, TUI, and stable plugin ABI into clean library-first crates."
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L38
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 31e97d3e90875dd5
+  - id: FEAT-PI-RUST-002
+    kind: feature
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Crash-resumable durable loop
+    summary: Persists execution state so long-running agent tasks resume safely after crashes or restarts.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L39
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fcd6dac6b4796c01
+  - id: FEAT-PI-RUST-003
+    kind: feature
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Stable Rust plugin ABI
+    summary: Extends the original earendil-works/pi design with its own Rust-native plugin ABI and execution host mode.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L40
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6777ca43d084317b
+  - id: FEAT-PI-RUST-004
+    kind: feature
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-frontend parity
+    summary: "Serves rpi-cli TUI, rpi-web browser UI, and companion GPUI desktop (RPI Work) from one Rust core."
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L41
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb4caeabe1367041
+  - id: FEAT-PI-RUST-005
+    kind: feature
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Offline deterministic testing
+    summary: Bundles a faux provider for reproducible offline demos and CI round-trip tests.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L42
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 435e2e5dd850fc54
+  - id: FEAT-PI-RUST-006
+    kind: feature
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Demonstrates clean library-first Rust decomposition (11 crates, MIT), a durable crash-r..."
+    summary: "Demonstrates clean library-first Rust decomposition (11 crates, MIT), a durable crash-resumable loop, an offline faux provider for zero-key testing, and rpi-web + GPUI frontends..."
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L166
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3a79c32e05454450
   - id: FEAT-PIPECAT-001
     kind: feature
     source_slug: pipecat
@@ -148789,6 +149605,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b74895dfff329348
+  - id: FEAT-SIMONW-LLM-001
+    kind: feature
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Automatic SQLite audit logging
+    summary: Records every prompt and response into a local SQLite database queryable with SQL or Datasette.
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L38
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 60e410e8c4b85b45
+  - id: FEAT-SIMONW-LLM-002
+    kind: feature
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Composable Unix CLI pipes
+    summary: "Applies system prompts directly against piped stdin, files, and multimodal attachments (such as image text extraction)."
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L39
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1a16055394cf47c0
+  - id: FEAT-SIMONW-LLM-003
+    kind: feature
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Modular plugin ecosystem
+    summary: "Keeps core lean while adding Gemini, Anthropic, and local model providers via installable plugins."
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L40
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 818db86470fb9dbf
+  - id: FEAT-SIMONW-LLM-004
+    kind: feature
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Tool execution support
+    summary: Grants models callable tools directly inside the CLI and Python library (docs/tools.html).
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L41
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c2b28ff605465b2d
+  - id: FEAT-SIMONW-LLM-005
+    kind: feature
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Named key vault helper
+    summary: Isolates API keys away from command lines via llm keys set <provider>.
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L42
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 218b84ace7973ff8
+  - id: FEAT-SIMONW-LLM-006
+    kind: feature
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Pioneered the gold standard for Unix-pipe LLM CLIs with automatic SQLite prompt/respons...
+    summary: "Pioneered the gold standard for Unix-pipe LLM CLIs with automatic SQLite prompt/response logging, multimodal attachments, llm keys set, and clean plugin extensibility (Apache-2...."
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L164
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa59ed14540bb213
   - id: FEAT-SKILL-CATALOGS-001
     kind: feature
     source_slug: skill-catalogs
@@ -175349,6 +176285,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f23ca1d409f743b8
+  - id: FEAT-XIBE-001
+    kind: feature
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Single static C++26 binary
+    summary: "Eliminates Node.js, Python, and Electron completely; ships a ~23 MB executable with self-reported 47 ms startup and 21 MB idle RSS."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L38
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9e8f06c3e9c57537
+  - id: FEAT-XIBE-002
+    kind: feature
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: OS-enforced default sandbox
+    summary: "Executes every shell command behind an operating-system sandbox that masks ~/.ssh, ~/.aws, and .env files."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L39
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dbe08f806ba38d23
+  - id: FEAT-XIBE-003
+    kind: feature
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Subscription and API-key parity
+    summary: "Connects Claude Pro/Max, ChatGPT, GitHub Copilot, and Kimi plans alongside API keys (OpenAI, DeepSeek, Gemini, Grok, Mistral, Groq, OpenRouter) and local Ollama."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0fd5571029b976b1
+  - id: FEAT-XIBE-004
+    kind: feature
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Bidirectional open protocols
+    summary: Runs inside Zed and JetBrains via ACP and exposes itself as an MCP server.
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e1c35ddf9bed644b
+  - id: FEAT-XIBE-005
+    kind: feature
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Zero-breakage rename migration
+    summary: "Preserves old paths, env vars, and command aliases seamlessly during the agentty to xibe rename."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 95421ef11b7dab8d
+  - id: FEAT-XIBE-006
+    kind: feature
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Proves a single native binary (~23 MB) can hit self-reported 47 ms startup and 21 MB id...
+    summary: "Proves a single native binary (~23 MB) can hit self-reported 47 ms startup and 21 MB idle RSS with zero Node/Python/Electron dependencies (MIT, v0.9.83)."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L164
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 090595a96fefd5c7
+  - id: FEAT-XIBE-007
+    kind: feature
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Ships fail-closed defaults masking ~/.ssh, ~/.aws, and .env inside an OS sandbox alongs..."
+    summary: "Ships fail-closed defaults masking ~/.ssh, ~/.aws, and .env inside an OS sandbox alongside ACP, MCP server mode, and zero-friction rename migration."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L165
+    sharbh_owner: srxd
+    sharbh_spec: features/defaults.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74217d1c818dc0fb
   - id: FEAT-Z3-SMT-SOLVER-001
     kind: feature
     source_slug: z3-smt-solver
@@ -182649,6 +183725,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 3ba5bc96c1d3379f
+  - id: PAIN-AICHAT-001
+    kind: pain-point
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: General LLM CLI vs coding ADE
+    summary: "Built around single-user chat, shell commands, and macros rather than multi-agent CoW worktrees, Tree-sitter/SCIP indexing, and Refinery merge queues."
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L96
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e5cc2aaca5c6d7b0
+  - id: PAIN-AICHAT-002
+    kind: pain-point
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: No MCP/ACP core
+    summary: Relies on custom YAML tool schemas instead of modern open MCP and ACP v2 ecosystems.
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L97
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ec4cb3791c926774
+  - id: PAIN-AICHAT-003
+    kind: pain-point
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Terminal-only surface
+    summary: "Provides no Desktop GUI, native editor, Web portal, or mobile companion app beyond Termux CLI."
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L98
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd48fec2910763cb
+  - id: PAIN-AICHAT-004
+    kind: pain-point
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Custom non-MCP tool YAML schemas isolated from open standards.
+    summary: Custom non-MCP tool YAML schemas isolated from open standards.
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L173
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f1954663ee9b2010
+  - id: PAIN-AICHAT-005
+    kind: pain-point
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Stagnant release cycles (2025-07-06) lagging active model protocols.
+    summary: Stagnant release cycles (2025-07-06) lagging active model protocols.
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L174
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 73b42c565a577a93
+  - id: PAIN-AICHAT-006
+    kind: pain-point
+    source_slug: aichat
+    source_name: AIChat
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Plaintext YAML credential storage and un-sandboxed shell execution.
+    summary: Plaintext YAML credential storage and un-sandboxed shell execution.
+    origin: dossier
+    origin_ref: dossiers/aichat/README.md#L175
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ae4089d8c0521006
   - id: PAIN-AIDER-001
     kind: pain-point
     source_slug: aider
@@ -184269,6 +185465,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 9eb6478f99c04d78
+  - id: PAIN-ANYTHING-LLM-001
+    kind: pain-point
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Knowledge-base workspace vs coding ADE
+    summary: "Optimizes for document RAG, no-code flows, and chat widgets rather than CoW Git worktrees, Tree-sitter/SCIP code indexing, and Refinery merge queues."
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L97
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 84ed19982f788109
+  - id: PAIN-ANYTHING-LLM-002
+    kind: pain-point
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: JS/Electron memory tax
+    summary: Significantly heavier baseline RSS and cold start than a pure-Rust daemon (srxd) and GPU GUI.
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a8c27799765b7fe9
+  - id: PAIN-ANYTHING-LLM-003
+    kind: pain-point
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: No CLI/TUI parity
+    summary: Leaves terminal-first engineers outside the primary UX.
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L99
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4fc5d63c40fdc906
+  - id: PAIN-ANYTHING-LLM-004
+    kind: pain-point
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Splitting core features (multi-user permissions, embed widgets) between Desktop and Doc..."
+    summary: "Splitting core features (multi-user permissions, embed widgets) between Desktop and Docker editions."
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L174
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 168332a2a7fd6ea3
+  - id: PAIN-ANYTHING-LLM-005
+    kind: pain-point
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Heavy JavaScript/Electron runtime and dependency bloat for local AI tasks.
+    summary: Heavy JavaScript/Electron runtime and dependency bloat for local AI tasks.
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L175
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2672229291a1baee
+  - id: PAIN-ANYTHING-LLM-006
+    kind: pain-point
+    source_slug: anything-llm
+    source_name: AnythingLLM
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "Document-only workspace scope lacking Git worktrees, diff review, and CLI/TUI speed."
+    summary: "Document-only workspace scope lacking Git worktrees, diff review, and CLI/TUI speed."
+    origin: dossier
+    origin_ref: dossiers/anything-llm/README.md#L176
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6c554247478bbe04
   - id: PAIN-APPLE-CONTAINERIZATION-001
     kind: pain-point
     source_slug: apple-containerization
@@ -196189,6 +197505,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 13baf9079e8244c8
+  - id: PAIN-CHERRY-STUDIO-001
+    kind: pain-point
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Strict AGPL-3.0 disqualification
+    summary: Strong network copyleft blocks any permissive linking or commercial embedding inside Sharbh.
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L95
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2520d29096c5b8ab
+  - id: PAIN-CHERRY-STUDIO-002
+    kind: pain-point
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: Desktop-only Electron architecture
+    summary: "Lacks pure-Rust daemon efficiency, CLI/TUI parity, and native code-editor / Refinery merge-queue workflows."
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L96
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bae857d0c51ee617
+  - id: PAIN-CHERRY-STUDIO-003
+    kind: pain-point
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: "Huge issue surface (4,333 open issues)"
+    summary: "Signals fast feature expansion outpacing stabilization across automation, Channels, and providers."
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L97
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7b986db573afb138
+  - id: PAIN-CHERRY-STUDIO-004
+    kind: pain-point
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: AGPL-3.0 network copyleft licensing.
+    summary: AGPL-3.0 network copyleft licensing.
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L172
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8090da1ef64475fd
+  - id: PAIN-CHERRY-STUDIO-005
+    kind: pain-point
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Multi-Agent Orchestration
+    title: "Desktop-only Electron runtime carrying 4,300+ open issues and Chromium memory bloat."
+    summary: "Desktop-only Electron runtime carrying 4,300+ open issues and Chromium memory bloat."
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L173
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c3813b0a836f7ec
+  - id: PAIN-CHERRY-STUDIO-006
+    kind: pain-point
+    source_slug: cherry-studio
+    source_name: Cherry Studio
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Coupling computer/browser automation and messaging Channels without kernel sandboxing.
+    summary: Coupling computer/browser automation and messaging Channels without kernel sandboxing.
+    origin: dossier
+    origin_ref: dossiers/cherry-studio/README.md#L174
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 67f5ac504a89c544
   - id: PAIN-CHROME-DEVTOOLS-MCP-001
     kind: pain-point
     source_slug: chrome-devtools-mcp
@@ -205209,6 +206645,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1d2713e33d1a2e42
+  - id: PAIN-COPILOT-SDK-001
+    kind: pain-point
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Optional Interop target only
+    summary: Sharbh avoids linking vendor-tied C ABI runtimes into its core MIT daemon; treat strictly as optional BYO-subscription escape hatch (ADR-0006).
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L97
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3cc9d8a1b90cc92d
+  - id: PAIN-COPILOT-SDK-002
+    kind: pain-point
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: VCS and Worktrees
+    title: Vendor ecosystem scope
+    summary: "Connects Copilot workflows rather than providing open multi-provider local inference, CoW worktrees, or Refinery merge gates."
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74aa618f7d4b3c07
+  - id: PAIN-COPILOT-SDK-003
+    kind: pain-point
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: FFI boundary
+    summary: "unsafe C ABI calls conflict with Sharbh's #![deny(unsafe_code)] preference in core protocol crates."
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L99
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 38e498c47126d3be
+  - id: PAIN-COPILOT-SDK-004
+    kind: pain-point
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Linking opaque vendor C ABI runtimes into a memory-safe #![deny(unsafe_code)] Rust daemon."
+    summary: "Linking opaque vendor C ABI runtimes into a memory-safe #![deny(unsafe_code)] Rust daemon."
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L174
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: baa3ea48e6cbf4b0
+  - id: PAIN-COPILOT-SDK-005
+    kind: pain-point
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Mandatory proprietary cloud-backend coupling.
+    summary: Mandatory proprietary cloud-backend coupling.
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L175
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 30d715254d9ee067
+  - id: PAIN-COPILOT-SDK-006
+    kind: pain-point
+    source_slug: copilot-sdk
+    source_name: Microsoft Copilot SDK
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Allowing skill-finder APIs to bypass Cedar approval and CAS pinning.
+    summary: Allowing skill-finder APIs to bypass Cedar approval and CAS pinning.
+    origin: dossier
+    origin_ref: dossiers/copilot-sdk/README.md#L176
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 09584b7d05e0a178
   - id: PAIN-COPYLEFT-ADES-001
     kind: pain-point
     source_slug: copyleft-ades
@@ -240669,6 +242225,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 76db488b6d8ed7d2
+  - id: PAIN-MAKI-001
+    kind: pain-point
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Lua scripting vs WASI 0.3
+    summary: Neovim-style Lua delights power users yet lacks the cross-language capability isolation and type safety of WASI 0.3 components.
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L98
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: daa36a7277c7c257
+  - id: PAIN-MAKI-002
+    kind: pain-point
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Single-agent terminal loop
+    summary: "Lacks parallel CoW Git worktree scheduling, Refinery merge validation, and blind oracle verification."
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L99
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f47cdb8f3f0e1e4b
+  - id: PAIN-MAKI-003
+    kind: pain-point
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: No cross-OS GUI or mobile parity
+    summary: Delegates visual editing entirely to external ACP editors like Zed.
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L100
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0431c014d8b73056
+  - id: PAIN-MAKI-004
+    kind: pain-point
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Relying on optional user Lua scripts for security-critical secret redaction.
+    summary: Relying on optional user Lua scripts for security-critical secret redaction.
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L175
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0810bf6979094f87
+  - id: PAIN-MAKI-005
+    kind: pain-point
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Allowing untrusted plugins to rewrite tool arguments below policy gates.
+    summary: Allowing untrusted plugins to rewrite tool arguments below policy gates.
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L176
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7c70fbacdee67e6d
+  - id: PAIN-MAKI-006
+    kind: pain-point
+    source_slug: maki
+    source_name: Maki
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Terminal-only surface lacking native worktree and merge-queue primitives.
+    summary: Terminal-only surface lacking native worktree and merge-queue primitives.
+    origin: dossier
+    origin_ref: dossiers/maki/README.md#L177
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5968a536b69a3012
   - id: PAIN-MANIFEST-001
     kind: pain-point
     source_slug: manifest
@@ -260029,6 +261705,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 05d1c654569db951
+  - id: PAIN-PI-RUST-001
+    kind: pain-point
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Native plugin ABI vs WASI 0.3
+    summary: Native ABI avoids WASM startup cost yet surrenders memory isolation against buggy or malicious extensions.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L99
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1c9649914973e7ca
+  - id: PAIN-PI-RUST-002
+    kind: pain-point
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: No CoW worktree Refinery
+    summary: Focuses on single-session crash recovery rather than parallel worktree DAG scheduling and blind oracle merge validation.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L100
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 241a7a5e53d4dce1
+  - id: PAIN-PI-RUST-003
+    kind: pain-point
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Preview desktop split
+    summary: RPI Work lives separately as a GPUI preview instead of one unified multi-surface workspace.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L101
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 666d3a9a11c7a9fe
+  - id: PAIN-PI-RUST-004
+    kind: pain-point
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Loading un-sandboxed native dynamic plugins into the host process.
+    summary: Loading un-sandboxed native dynamic plugins into the host process.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L176
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 95cbc1cdeeae2f23
+  - id: PAIN-PI-RUST-005
+    kind: pain-point
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Splitting desktop preview UI across separate repositories.
+    summary: Splitting desktop preview UI across separate repositories.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L177
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1191467bb9d66f7a
+  - id: PAIN-PI-RUST-006
+    kind: pain-point
+    source_slug: pi-rust
+    source_name: rpi (pi-rust)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Missing parallel CoW worktree isolation for crash-resumed retries.
+    summary: Missing parallel CoW worktree isolation for crash-resumed retries.
+    origin: dossier
+    origin_ref: dossiers/pi-rust/README.md#L178
+    sharbh_owner: srx-web
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2c3996c159aedf5c
   - id: PAIN-PIPECAT-001
     kind: pain-point
     source_slug: pipecat
@@ -270769,6 +272565,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 7039d8439d8fb67e
+  - id: PAIN-SIMONW-LLM-001
+    kind: pain-point
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Unix prompt tool vs full ADE
+    summary: "Excels at composable single-shot queries and logging, not multi-agent CoW worktrees, Tree-sitter/SCIP indexing, or Refinery merge queues."
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L97
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d8a57bf61a322d77
+  - id: PAIN-SIMONW-LLM-002
+    kind: pain-point
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Python plugin execution model
+    summary: Un-sandboxed pip/PyPI plugins widen supply-chain attack surface relative to WASI 0.3 components.
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L98
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 91bdb4b9f83fad75
+  - id: PAIN-SIMONW-LLM-003
+    kind: pain-point
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: No default OS sandbox on tools
+    summary: Model-executed tools run in host context unless wrapped externally.
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L99
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 55be9eded5db06ce
+  - id: PAIN-SIMONW-LLM-004
+    kind: pain-point
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Installing un-sandboxed third-party Python plugins into host runtime space.
+    summary: Installing un-sandboxed third-party Python plugins into host runtime space.
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L174
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 678010c221e82f84
+  - id: PAIN-SIMONW-LLM-005
+    kind: pain-point
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Logging raw un-redacted stdin/secrets into plain local SQLite databases.
+    summary: Logging raw un-redacted stdin/secrets into plain local SQLite databases.
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L175
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 17b5721ab2c29b83
+  - id: PAIN-SIMONW-LLM-006
+    kind: pain-point
+    source_slug: simonw-llm
+    source_name: LLM (Simon Willison)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Python interpreter startup latency on every shell pipeline call.
+    summary: Python interpreter startup latency on every shell pipeline call.
+    origin: dossier
+    origin_ref: dossiers/simonw-llm/README.md#L176
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 98b3198b0ca507d8
   - id: PAIN-SKILL-CATALOGS-001
     kind: pain-point
     source_slug: skill-catalogs
@@ -291469,6 +293385,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1b7b9b43df1d8b0e
+  - id: PAIN-XIBE-001
+    kind: pain-point
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: C++26 vs pure Rust memory safety
+    summary: "Matches native performance yet lacks Rust's compile-time borrow checker and ecosystem supply-chain tools (cargo deny)."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L97
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: efbf5a0537ba4a6d
+  - id: PAIN-XIBE-002
+    kind: pain-point
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Single terminal harness
+    summary: "Lacks native GPU editor, CoW Git worktrees, Refinery merge queues, Web portal, and Mobile approvals."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6e672bf9bb3819c0
+  - id: PAIN-XIBE-003
+    kind: pain-point
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Self-reported benchmarks
+    summary: "Published 47 ms / 21 MB figures need independent reproducible harness verification (for example, ADEMark)."
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L99
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4589d81e50d5b88f
+  - id: PAIN-XIBE-004
+    kind: pain-point
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: C++26 manual memory management in internet-facing protocol and JSON parsers.
+    summary: C++26 manual memory management in internet-facing protocol and JSON parsers.
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L175
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e7c404a4f35b578c
+  - id: PAIN-XIBE-005
+    kind: pain-point
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Relying on denylisting specific secret paths instead of default-deny allowlists.
+    summary: Relying on denylisting specific secret paths instead of default-deny allowlists.
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L176
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1a9df5ce9b8ab0d
+  - id: PAIN-XIBE-006
+    kind: pain-point
+    source_slug: xibe
+    source_name: xibe
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Risking consumer-subscription OAuth fragility as a primary auth path.
+    summary: Risking consumer-subscription OAuth fragility as a primary auth path.
+    origin: dossier
+    origin_ref: dossiers/xibe/README.md#L177
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 80058439dcfadae4
   - id: PAIN-Z3-SMT-SOLVER-001
     kind: pain-point
     source_slug: z3-smt-solver
