@@ -20,10 +20,74 @@ const FORBIDDEN_PDF_ACTIONS: &[&str] = &[
     "/Launch",
     "/OpenAction",
     "/EmbeddedFile",
+    "/AA",
+    "/RichMedia",
+    "/XFA",
+    "/GoToR",
+    "/SubmitForm",
+    "/ImportData",
 ];
+
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn is_pdf_name_delimiter(b: u8) -> bool {
+    b.is_ascii_whitespace()
+        || matches!(
+            b,
+            b'/' | b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'%'
+        )
+}
+
+fn find_forbidden_pdf_action(text: &str) -> Option<&'static str> {
+    let bytes = text.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] != b'/' {
+            i += 1;
+            continue;
+        }
+        let mut token = String::with_capacity(24);
+        token.push('/');
+        let mut j = i + 1;
+        let mut overflowed = false;
+        while j < bytes.len() && !is_pdf_name_delimiter(bytes[j]) {
+            let decoded = if bytes[j] == b'#'
+                && j + 2 < bytes.len()
+                && let (Some(hi), Some(lo)) = (hex_nibble(bytes[j + 1]), hex_nibble(bytes[j + 2]))
+            {
+                j += 3;
+                (hi << 4) | lo
+            } else {
+                let b = bytes[j];
+                j += 1;
+                b
+            };
+            if token.len() < 64 {
+                token.push(char::from(decoded));
+            } else {
+                overflowed = true;
+            }
+        }
+        if !overflowed
+            && let Some(&matched) = FORBIDDEN_PDF_ACTIONS.iter().find(|&&f| f == token.as_str())
+        {
+            return Some(matched);
+        }
+        i = j;
+    }
+    None
+}
 
 /// Bounded RGBA8 visual representation of one rendered PDF page.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PdfPageVisual {
     pub page_index: usize,
     pub width: u32,
@@ -34,6 +98,7 @@ pub struct PdfPageVisual {
 
 /// Metadata and rendered visual page output from [`render_pdf_visual_preview`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PdfPreviewOutput {
     pub pdf_version: String,
     pub page_count: usize,
@@ -85,6 +150,7 @@ fn count_pdf_pages(text: &str) -> usize {
 }
 
 fn extract_text_excerpt(text: &str) -> String {
+    let max_raw = MAX_PDF_EXCERPT_BYTES.saturating_mul(2);
     let mut out = String::new();
     let mut cursor = text;
     while let Some(open) = cursor.find('(') {
@@ -94,11 +160,16 @@ fn extract_text_excerpt(text: &str) -> String {
         };
         let chunk = &inner[..close];
         if !chunk.is_empty() && chunk.is_ascii() {
+            let remaining = max_raw.saturating_sub(out.len());
+            if remaining == 0 {
+                break;
+            }
             if !out.is_empty() {
                 out.push(' ');
             }
-            out.push_str(chunk);
-            if out.len() >= MAX_PDF_EXCERPT_BYTES {
+            let take = chunk.len().min(max_raw.saturating_sub(out.len()));
+            out.push_str(&chunk[..take]);
+            if out.len() >= max_raw {
                 break;
             }
         }
@@ -167,12 +238,10 @@ pub fn render_pdf_visual_preview(
         return Err(WebviewError::PdfRejected("missing %PDF- header".to_owned()));
     }
     let lossy = String::from_utf8_lossy(pdf_bytes);
-    for forbidden in FORBIDDEN_PDF_ACTIONS {
-        if lossy.contains(forbidden) {
-            return Err(WebviewError::PdfRejected(format!(
-                "active directive {forbidden} is forbidden"
-            )));
-        }
+    if let Some(forbidden) = find_forbidden_pdf_action(&lossy) {
+        return Err(WebviewError::PdfRejected(format!(
+            "active directive {forbidden} is forbidden"
+        )));
     }
     let version = lossy
         .lines()

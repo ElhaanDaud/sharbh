@@ -22,11 +22,12 @@ pub use pdf::{
 };
 pub use preview::{
     LinkPreviewCard, LinkPreviewRequest, MAX_PREVIEW_DESC_BYTES, MAX_PREVIEW_TITLE_BYTES,
-    PinnedPreviewTarget, PreviewRedirectHop, extract_url_host, extract_url_origin,
+    MAX_URL_BYTES, PinnedPreviewTarget, PreviewRedirectHop, extract_url_host, extract_url_origin,
     is_loopback_host_or_ip, sanitize_link_preview_card, validate_link_preview_request,
 };
 pub use profile::{
-    FrameElementSpec, IsolatedWebviewEngine, MAX_SNAPSHOT_REFS, ProfileStorageLayout,
+    FrameElementSpec, IsolatedWebviewEngine, MAX_PROFILE_KV_BYTES, MAX_PROFILE_KV_ENTRIES,
+    MAX_SNAPSHOT_REFS, MAX_WEBVIEW_PROFILES, ProfileStorageLayout,
 };
 pub use types::{
     BrowserProfileId, ElementRef, MAX_ACCESSIBLE_NAME_BYTES, MAX_PROFILE_ID_BYTES,
@@ -34,6 +35,6 @@ pub use types::{
     parse_element_handle_index,
 };
 pub use vault::{
-    AutofillLease, FrameContext, HumanGestureToken, MAX_GESTURE_TTL_MS, TrustedChromeVault,
-    VaultOrigin,
+    AutofillLease, FrameContext, HumanGestureToken, MAX_CONSUMED_GESTURES, MAX_GESTURE_TTL_MS,
+    MAX_VAULT_ENTRIES, MAX_VAULT_ORIGIN_BYTES, TrustedChromeVault, VaultOrigin,
 };

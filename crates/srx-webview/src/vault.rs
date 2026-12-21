@@ -4,21 +4,42 @@
 
 use crate::types::{BrowserProfileId, WebviewError};
 use srx_sandbox::LoopbackPreviewProxy;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use zeroize::Zeroizing;
 
 /// Maximum lifetime of a single-use human autofill gesture token (`5 s`).
 pub const MAX_GESTURE_TTL_MS: u64 = 5_000;
+/// Maximum byte length allowed for one [`VaultOrigin`].
+pub const MAX_VAULT_ORIGIN_BYTES: usize = 256;
+/// Maximum credential entries retained inside one [`TrustedChromeVault`].
+pub const MAX_VAULT_ENTRIES: usize = 1_024;
+/// Maximum unexpired consumed gesture identifiers retained for replay protection.
+pub const MAX_CONSUMED_GESTURES: usize = 4_096;
 
 /// Verified top-frame origin key (`https://host[:port]` or flat `.localhost`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct VaultOrigin(String);
 
+fn is_valid_vault_port(port: &str) -> bool {
+    !port.is_empty()
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && port.parse::<u16>().is_ok_and(|p| p > 0)
+}
+
 impl VaultOrigin {
     /// Parses and normalizes an exact origin string (`scheme://host[:port]`).
     pub fn parse(raw: &str) -> Result<Self, WebviewError> {
-        if raw.is_empty() || raw.contains('@') || raw.contains('?') || raw.contains('#') {
+        if raw.is_empty()
+            || raw.len() > MAX_VAULT_ORIGIN_BYTES
+            || raw.contains('@')
+            || raw.contains('?')
+            || raw.contains('#')
+            || raw.contains('\\')
+            || raw
+                .chars()
+                .any(|c| c.is_control() || c.is_ascii_whitespace())
+        {
             return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
         }
         let Some((scheme, rest)) = raw.split_once("://") else {
@@ -28,7 +49,34 @@ impl VaultOrigin {
         if rest.contains('/') || rest.is_empty() {
             return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
         }
-        let host = rest.split(':').next().unwrap_or("").to_ascii_lowercase();
+        let raw_host = if let Some(after_open) = rest.strip_prefix('[') {
+            let Some((v6, trailing)) = after_open.split_once(']') else {
+                return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+            };
+            if v6.is_empty() {
+                return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+            }
+            if !trailing.is_empty() {
+                let Some(port) = trailing.strip_prefix(':') else {
+                    return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+                };
+                if !is_valid_vault_port(port) {
+                    return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+                }
+            }
+            v6
+        } else {
+            match rest.split_once(':') {
+                Some((h, port)) => {
+                    if h.is_empty() || port.contains(':') || !is_valid_vault_port(port) {
+                        return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
+                    }
+                    h
+                }
+                None => rest,
+            }
+        };
+        let host = raw_host.trim_end_matches('.').to_ascii_lowercase();
         let is_flat_local = LoopbackPreviewProxy::is_valid_flat_localhost(&host);
         if lower_scheme != "https" && !(lower_scheme == "http" && is_flat_local) {
             return Err(WebviewError::InvalidVaultOrigin(format!(
@@ -113,7 +161,7 @@ struct StoredCredential {
 #[derive(Default)]
 pub struct TrustedChromeVault {
     entries: BTreeMap<(BrowserProfileId, VaultOrigin), StoredCredential>,
-    consumed_gestures: BTreeSet<u64>,
+    consumed_gestures: BTreeMap<u64, u64>,
 }
 
 impl fmt::Debug for TrustedChromeVault {
@@ -138,8 +186,19 @@ impl TrustedChromeVault {
         password: String,
     ) -> Result<(), WebviewError> {
         let validated = BrowserProfileId::parse(profile.as_str())?;
+        if password.is_empty() {
+            return Err(WebviewError::Storage(
+                "vault password must not be empty".to_owned(),
+            ));
+        }
+        let key = (validated, origin);
+        if !self.entries.contains_key(&key) && self.entries.len() >= MAX_VAULT_ENTRIES {
+            return Err(WebviewError::Storage(format!(
+                "vault entry limit reached ({MAX_VAULT_ENTRIES})"
+            )));
+        }
         self.entries.insert(
-            (validated, origin),
+            key,
             StoredCredential {
                 username: Zeroizing::new(username),
                 password: Zeroizing::new(password),
@@ -168,17 +227,25 @@ impl TrustedChromeVault {
                 got: requested_origin.as_str().to_owned(),
             });
         }
-        if now_ms < gesture.issued_ms
+        if gesture.id == 0
+            || now_ms < gesture.issued_ms
             || now_ms.saturating_sub(gesture.issued_ms) > MAX_GESTURE_TTL_MS
-            || self.consumed_gestures.contains(&gesture.id)
         {
+            return Err(WebviewError::HumanGestureRequired);
+        }
+        self.consumed_gestures.retain(|_, exp| *exp >= now_ms);
+        if self.consumed_gestures.contains_key(&gesture.id) {
             return Err(WebviewError::HumanGestureRequired);
         }
         let key = (profile.clone(), top_frame_origin.clone());
         let entry = self.entries.get(&key).ok_or_else(|| {
             WebviewError::VaultEntryNotFound(top_frame_origin.as_str().to_owned())
         })?;
-        self.consumed_gestures.insert(gesture.id);
+        if self.consumed_gestures.len() >= MAX_CONSUMED_GESTURES {
+            return Err(WebviewError::HumanGestureRequired);
+        }
+        let expires_ms = gesture.issued_ms.saturating_add(MAX_GESTURE_TTL_MS);
+        self.consumed_gestures.insert(gesture.id, expires_ms);
         Ok(AutofillLease {
             origin: top_frame_origin.clone(),
             username: Zeroizing::new(entry.username.as_str().to_owned()),

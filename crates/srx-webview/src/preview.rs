@@ -11,6 +11,8 @@ use std::net::IpAddr;
 pub const MAX_PREVIEW_TITLE_BYTES: usize = 160;
 /// Maximum UTF-8 bytes allowed in a link preview description.
 pub const MAX_PREVIEW_DESC_BYTES: usize = 320;
+/// Maximum byte length allowed for one preview or navigation URL.
+pub const MAX_URL_BYTES: usize = 4_096;
 
 /// Single redirect hop `(url, resolved_ips)` validated before dialing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +37,7 @@ pub struct LinkPreviewRequest {
 
 /// Pinned final target approved for `srx-proxy` link preview fetch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PinnedPreviewTarget {
     pub final_url: String,
     pub origin: String,
@@ -45,14 +48,89 @@ pub struct PinnedPreviewTarget {
 
 /// Sanitized link preview card safe to display inside `srx-ui`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct LinkPreviewCard {
     pub url: String,
     pub title: String,
     pub description: String,
 }
 
+fn is_valid_port(port: &str) -> bool {
+    !port.is_empty()
+        && port.bytes().all(|b| b.is_ascii_digit())
+        && port.parse::<u16>().is_ok_and(|p| p > 0)
+}
+
+fn validate_authority(authority: &str, raw: &str) -> Result<(), WebviewError> {
+    if authority.is_empty() || authority.contains('@') {
+        return Err(WebviewError::SsrfDenied {
+            target: raw.to_owned(),
+            rule: "invalid_or_credentialed_authority".to_owned(),
+        });
+    }
+    if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((v6, rest)) = after_open.split_once(']') else {
+            return Err(WebviewError::SsrfDenied {
+                target: raw.to_owned(),
+                rule: "malformed_ipv6_host".to_owned(),
+            });
+        };
+        if v6.is_empty() {
+            return Err(WebviewError::SsrfDenied {
+                target: raw.to_owned(),
+                rule: "empty_ipv6_host".to_owned(),
+            });
+        }
+        if !rest.is_empty() {
+            let Some(port) = rest.strip_prefix(':') else {
+                return Err(WebviewError::SsrfDenied {
+                    target: raw.to_owned(),
+                    rule: "malformed_ipv6_authority".to_owned(),
+                });
+            };
+            if !is_valid_port(port) {
+                return Err(WebviewError::SsrfDenied {
+                    target: raw.to_owned(),
+                    rule: "invalid_port".to_owned(),
+                });
+            }
+        }
+        return Ok(());
+    }
+    match authority.split_once(':') {
+        Some((host, port)) => {
+            if host.is_empty() || port.contains(':') || !is_valid_port(port) {
+                return Err(WebviewError::SsrfDenied {
+                    target: raw.to_owned(),
+                    rule: "invalid_host_or_port".to_owned(),
+                });
+            }
+        }
+        None => {
+            if authority.is_empty() {
+                return Err(WebviewError::SsrfDenied {
+                    target: raw.to_owned(),
+                    rule: "empty_host".to_owned(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Extracts `scheme://authority` from an `http` or `https` URL, rejecting credentials.
 pub fn extract_url_origin(raw: &str) -> Result<String, WebviewError> {
+    if raw.len() > MAX_URL_BYTES
+        || raw.contains('\\')
+        || raw
+            .chars()
+            .any(|c| c.is_control() || c.is_ascii_whitespace())
+    {
+        return Err(WebviewError::SsrfDenied {
+            target: raw.chars().take(128).collect(),
+            rule: "invalid_url_characters_or_length".to_owned(),
+        });
+    }
     let Some((scheme, rest)) = raw.split_once("://") else {
         return Err(WebviewError::SsrfDenied {
             target: raw.to_owned(),
@@ -67,12 +145,7 @@ pub fn extract_url_origin(raw: &str) -> Result<String, WebviewError> {
         });
     }
     let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-    if authority.is_empty() || authority.contains('@') {
-        return Err(WebviewError::SsrfDenied {
-            target: raw.to_owned(),
-            rule: "invalid_or_credentialed_authority".to_owned(),
-        });
-    }
+    validate_authority(authority, raw)?;
     Ok(format!(
         "{lower_scheme}://{}",
         authority.to_ascii_lowercase()
@@ -95,15 +168,23 @@ pub fn extract_url_host(raw: &str) -> Result<String, WebviewError> {
     Ok(authority.split(':').next().unwrap_or("").to_owned())
 }
 
-/// Returns `true` when `host` is `localhost` or parses as a loopback IP address.
+/// Returns `true` when `host` is `localhost` or parses as a loopback or unspecified IP address.
 pub fn is_loopback_host_or_ip(host: &str) -> bool {
-    let lower = host.to_ascii_lowercase();
+    let lower = host.trim_end_matches('.').to_ascii_lowercase();
     if lower == "localhost" {
         return true;
     }
-    lower
-        .parse::<IpAddr>()
-        .is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified())
+    lower.parse::<IpAddr>().is_ok_and(|ip| {
+        ip.is_loopback()
+            || ip.is_unspecified()
+            || matches!(
+                ip,
+                IpAddr::V6(v6)
+                    if v6
+                        .to_ipv4_mapped()
+                        .is_some_and(|v4| v4.is_loopback() || v4.is_unspecified())
+            )
+    })
 }
 
 fn validate_single_hop(
@@ -116,7 +197,7 @@ fn validate_single_hop(
 ) -> Result<(String, Option<IpAddr>, bool), WebviewError> {
     let origin = extract_url_origin(url)?;
     let host = extract_url_host(url)?;
-    let lower_host = host.to_ascii_lowercase();
+    let lower_host = host.trim_end_matches('.').to_ascii_lowercase();
 
     if lower_host.ends_with(".localhost") || is_loopback_host_or_ip(&lower_host) {
         if !LoopbackPreviewProxy::is_valid_flat_localhost(&lower_host) {
@@ -210,7 +291,12 @@ fn strip_html_and_scrub(raw: &str, max_bytes: usize) -> String {
     for ch in raw.chars() {
         match ch {
             '<' => in_tag = true,
-            '>' => in_tag = false,
+            '>' => {
+                in_tag = false;
+                if !out.is_empty() && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+            }
             c if in_tag || (c.is_control() && c != ' ') => {}
             c => out.push(c),
         }
@@ -228,10 +314,23 @@ fn strip_html_and_scrub(raw: &str, max_bytes: usize) -> String {
     trimmed[..end].to_owned()
 }
 
+fn scrub_url_bounded(raw: &str, max_bytes: usize) -> String {
+    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let trimmed = cleaned.trim();
+    if trimmed.len() <= max_bytes {
+        return trimmed.to_owned();
+    }
+    let mut end = max_bytes;
+    while !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    trimmed[..end].to_owned()
+}
+
 /// Strips HTML tags, control chars, and detected secrets from link preview card text.
 pub fn sanitize_link_preview_card(url: &str, title: &str, description: &str) -> LinkPreviewCard {
     LinkPreviewCard {
-        url: url.to_owned(),
+        url: scrub_url_bounded(url, MAX_URL_BYTES),
         title: strip_html_and_scrub(title, MAX_PREVIEW_TITLE_BYTES),
         description: strip_html_and_scrub(description, MAX_PREVIEW_DESC_BYTES),
     }

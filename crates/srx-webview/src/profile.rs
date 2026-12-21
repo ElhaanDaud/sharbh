@@ -1,5 +1,6 @@
 //! Profile isolation, `PreviewProxy` routing (`INV-GUI-07`), and `@eN` `frame_epoch` refs (`FF-095`, `FF-097`).
 
+use crate::ipc::MAX_IPC_FRAME_BYTES;
 use crate::preview::{
     LinkPreviewRequest, extract_url_host, extract_url_origin, is_loopback_host_or_ip,
     validate_link_preview_request,
@@ -21,6 +22,12 @@ use std::sync::{Arc, Mutex};
 
 /// Maximum `@eN` elements snapshotted in one request.
 pub const MAX_SNAPSHOT_REFS: usize = 512;
+/// Maximum isolated browser profiles retained inside one [`IsolatedWebviewEngine`].
+pub const MAX_WEBVIEW_PROFILES: usize = 64;
+/// Maximum cookie or storage entries retained per profile.
+pub const MAX_PROFILE_KV_ENTRIES: usize = 512;
+/// Maximum byte length for one profile cookie/storage key or value.
+pub const MAX_PROFILE_KV_BYTES: usize = 4_096;
 
 /// Partitioned on-disk directories for one isolated [`BrowserProfileId`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,13 +42,13 @@ impl ProfileStorageLayout {
     /// Creates strictly isolated `0700` cookies, cache, and storage directories for `profile`.
     pub fn ensure(base_dir: &Path, profile: &BrowserProfileId) -> Result<Self, WebviewError> {
         let validated = BrowserProfileId::parse(profile.as_str())?;
-        reject_symlink(base_dir)?;
+        reject_symlink_or_non_dir(base_dir)?;
         let root_dir = base_dir.join(validated.as_str());
         let cookies_dir = root_dir.join("cookies");
         let cache_dir = root_dir.join("cache");
         let storage_dir = root_dir.join("storage");
         for dir in [&root_dir, &cookies_dir, &cache_dir, &storage_dir] {
-            reject_symlink(dir)?;
+            reject_symlink_or_non_dir(dir)?;
             fs::create_dir_all(dir).map_err(|e| {
                 WebviewError::Storage(format!("create profile dir {} failed: {e}", dir.display()))
             })?;
@@ -63,10 +70,14 @@ impl ProfileStorageLayout {
     }
 }
 
-fn reject_symlink(path: &Path) -> Result<(), WebviewError> {
+fn reject_symlink_or_non_dir(path: &Path) -> Result<(), WebviewError> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => Err(WebviewError::Storage(format!(
             "refusing symlink path: {}",
+            path.display()
+        ))),
+        Ok(meta) if !meta.file_type().is_dir() => Err(WebviewError::Storage(format!(
+            "refusing non-directory path: {}",
             path.display()
         ))),
         Ok(_) => Ok(()),
@@ -151,10 +162,12 @@ impl IsolatedWebviewEngine {
     fn validate_policy(policy: &WebviewPolicy) -> Result<(), WebviewError> {
         let _ = BrowserProfileId::parse(policy.profile.as_str())?;
         if let Some(ref ua) = policy.user_agent_override
-            && (ua.len() > MAX_USER_AGENT_BYTES || ua.chars().any(char::is_control))
+            && (ua.trim().is_empty()
+                || ua.len() > MAX_USER_AGENT_BYTES
+                || ua.chars().any(char::is_control))
         {
             return Err(WebviewError::InvalidUserAgent(
-                "user agent must be <= 256 printable bytes".to_owned(),
+                "user agent must be 1..=256 printable bytes".to_owned(),
             ));
         }
         Ok(())
@@ -169,7 +182,7 @@ impl IsolatedWebviewEngine {
     ) -> Result<String, WebviewError> {
         let origin = extract_url_origin(url)?;
         let host = extract_url_host(url)?;
-        let lower_host = host.to_ascii_lowercase();
+        let lower_host = host.trim_end_matches('.').to_ascii_lowercase();
 
         if lower_host.ends_with(".localhost") || is_loopback_host_or_ip(&lower_host) {
             if !LoopbackPreviewProxy::is_valid_flat_localhost(&lower_host) {
@@ -213,6 +226,11 @@ impl IsolatedWebviewEngine {
         if let Some(existing) = profiles.get_mut(&key) {
             existing.policy = policy;
         } else {
+            if profiles.len() >= MAX_WEBVIEW_PROFILES {
+                return Err(WebviewError::Storage(format!(
+                    "webview profile limit reached ({MAX_WEBVIEW_PROFILES})"
+                )));
+            }
             profiles.insert(
                 key,
                 ProfileState {
@@ -269,10 +287,23 @@ impl IsolatedWebviewEngine {
         name: &str,
         value: &str,
     ) -> Result<(), WebviewError> {
+        if name.is_empty()
+            || name.len() > MAX_PROFILE_KV_BYTES
+            || value.len() > MAX_PROFILE_KV_BYTES
+        {
+            return Err(WebviewError::Storage(format!(
+                "cookie name/value must be <= {MAX_PROFILE_KV_BYTES} bytes (name non-empty)"
+            )));
+        }
         let mut profiles = self.lock_profiles()?;
         let state = profiles
             .get_mut(profile.as_str())
             .ok_or_else(|| WebviewError::ProfileNotFound(profile.as_str().to_owned()))?;
+        if !state.cookies.contains_key(name) && state.cookies.len() >= MAX_PROFILE_KV_ENTRIES {
+            return Err(WebviewError::Storage(format!(
+                "profile cookie limit reached ({MAX_PROFILE_KV_ENTRIES})"
+            )));
+        }
         state.cookies.insert(name.to_owned(), value.to_owned());
         Ok(())
     }
@@ -297,10 +328,21 @@ impl IsolatedWebviewEngine {
         key: &str,
         value: &str,
     ) -> Result<(), WebviewError> {
+        if key.is_empty() || key.len() > MAX_PROFILE_KV_BYTES || value.len() > MAX_PROFILE_KV_BYTES
+        {
+            return Err(WebviewError::Storage(format!(
+                "storage key/value must be <= {MAX_PROFILE_KV_BYTES} bytes (key non-empty)"
+            )));
+        }
         let mut profiles = self.lock_profiles()?;
         let state = profiles
             .get_mut(profile.as_str())
             .ok_or_else(|| WebviewError::ProfileNotFound(profile.as_str().to_owned()))?;
+        if !state.storage.contains_key(key) && state.storage.len() >= MAX_PROFILE_KV_ENTRIES {
+            return Err(WebviewError::Storage(format!(
+                "profile storage limit reached ({MAX_PROFILE_KV_ENTRIES})"
+            )));
+        }
         state.storage.insert(key.to_owned(), value.to_owned());
         Ok(())
     }
@@ -350,6 +392,11 @@ impl IsolatedWebviewEngine {
         action_json: &str,
     ) -> Result<String, WebviewError> {
         let _idx = parse_element_handle_index(&target.handle)?;
+        if action_json.len() > MAX_IPC_FRAME_BYTES {
+            return Err(WebviewError::Ipc(format!(
+                "action JSON exceeds {MAX_IPC_FRAME_BYTES} bytes"
+            )));
+        }
         let action: WebviewAction = serde_json::from_str(action_json)
             .map_err(|e| WebviewError::Ipc(format!("invalid webview action JSON: {e}")))?;
 
@@ -403,6 +450,17 @@ impl IsolatedWebviewEngine {
                 target_origin,
                 user_approved,
             } => {
+                if file_name.is_empty()
+                    || file_name.len() > 255
+                    || file_name.contains('/')
+                    || file_name.contains('\\')
+                    || file_name.contains("..")
+                    || file_name.chars().any(char::is_control)
+                {
+                    return Err(WebviewError::Ipc(
+                        "invalid file_name for FileUpload".to_owned(),
+                    ));
+                }
                 let normalized_target = extract_url_origin(&target_origin)?;
                 if !user_approved {
                     return Err(WebviewError::ApprovalRequired(format!(
@@ -417,6 +475,22 @@ impl IsolatedWebviewEngine {
             }
             WebviewAction::Navigate { url } => {
                 let _ = extract_url_origin(&url)?;
+                let host = extract_url_host(&url)?;
+                let lower_host = host.trim_end_matches('.').to_ascii_lowercase();
+                let is_local =
+                    lower_host.ends_with(".localhost") || is_loopback_host_or_ip(&lower_host);
+                if is_local && !LoopbackPreviewProxy::is_valid_flat_localhost(&lower_host) {
+                    return Err(WebviewError::PreviewProxyRequired(url));
+                }
+                if !is_local && state.policy.preview_proxy_only {
+                    return Err(WebviewError::PreviewProxyRequired(url));
+                }
+                if !is_local && self.egress_tier == EgressTier::AirgapLocal {
+                    return Err(WebviewError::SsrfDenied {
+                        target: url,
+                        rule: "airgap_local_denied".to_owned(),
+                    });
+                }
                 Ok(format!("navigate requested via {}", target.handle))
             }
         }

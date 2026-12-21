@@ -59,6 +59,7 @@ pub struct IpcElementSeed {
 
 /// IPC response envelope returned by `srx-webview`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WebviewIpcResponse {
     pub ok: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -191,10 +192,45 @@ pub fn dispatch_ipc_request(
 mod unix_uds {
     use super::*;
     use std::fs;
-    use std::io::{BufRead, BufReader, Write};
-    use std::os::unix::fs::PermissionsExt;
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::os::unix::fs::{FileTypeExt, PermissionsExt};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
+
+    fn read_bounded_line(
+        reader: &mut BufReader<UnixStream>,
+        max_bytes: usize,
+    ) -> Result<String, WebviewError> {
+        let mut buf = Vec::new();
+        let limit = (max_bytes as u64).saturating_add(2);
+        let read = reader
+            .by_ref()
+            .take(limit)
+            .read_until(b'\n', &mut buf)
+            .map_err(|e| WebviewError::Ipc(format!("read IPC frame failed: {e}")))?;
+        if read == 0 || buf.is_empty() {
+            return Err(WebviewError::Ipc("empty IPC frame".to_owned()));
+        }
+        if buf.len() as u64 == limit && !buf.ends_with(b"\n") {
+            return Err(WebviewError::Ipc(format!(
+                "IPC frame exceeds {max_bytes} bytes"
+            )));
+        }
+        let mut trimmed = buf.as_slice();
+        if let Some(rest) = trimmed.strip_suffix(b"\n") {
+            trimmed = rest;
+        }
+        if let Some(rest) = trimmed.strip_suffix(b"\r") {
+            trimmed = rest;
+        }
+        if trimmed.len() > max_bytes {
+            return Err(WebviewError::Ipc(format!(
+                "IPC frame exceeds {max_bytes} bytes"
+            )));
+        }
+        String::from_utf8(trimmed.to_vec())
+            .map_err(|e| WebviewError::Ipc(format!("invalid UTF-8 IPC frame: {e}")))
+    }
 
     /// Owner-only (`0600`) Unix domain socket server for out-of-process `srx-webview`.
     pub struct WebviewIpcServer {
@@ -207,7 +243,6 @@ mod unix_uds {
         pub fn bind(path: &Path) -> Result<Self, WebviewError> {
             match fs::symlink_metadata(path) {
                 Ok(meta) => {
-                    use std::os::unix::fs::FileTypeExt;
                     if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
                         return Err(WebviewError::Ipc(format!(
                             "refusing to replace non-socket path: {}",
@@ -255,16 +290,17 @@ mod unix_uds {
                     .try_clone()
                     .map_err(|e| WebviewError::Ipc(format!("clone stream failed: {e}")))?,
             );
-            let mut line = String::new();
-            let read = reader
-                .read_line(&mut line)
-                .map_err(|e| WebviewError::Ipc(format!("read IPC line failed: {e}")))?;
-            if read == 0 {
-                return Err(WebviewError::Ipc("empty IPC request".to_owned()));
-            }
-            let resp = dispatch_ipc_json(engine, line.trim_end().as_bytes());
+            let line = read_bounded_line(&mut reader, MAX_IPC_FRAME_BYTES)?;
+            let resp = dispatch_ipc_json(engine, line.as_bytes());
             let mut encoded = serde_json::to_vec(&resp)
                 .map_err(|e| WebviewError::Ipc(format!("encode IPC response failed: {e}")))?;
+            if encoded.len() > MAX_IPC_FRAME_BYTES {
+                let overflow = WebviewIpcResponse::failure(WebviewError::Ipc(format!(
+                    "IPC response exceeds {MAX_IPC_FRAME_BYTES} bytes"
+                )));
+                encoded = serde_json::to_vec(&overflow)
+                    .map_err(|e| WebviewError::Ipc(format!("encode overflow error failed: {e}")))?;
+            }
             encoded.push(b'\n');
             stream
                 .write_all(&encoded)
@@ -293,9 +329,9 @@ mod unix_uds {
             let meta = fs::symlink_metadata(sock_path).map_err(|e| {
                 WebviewError::Ipc(format!("stat socket {} failed: {e}", sock_path.display()))
             })?;
-            if meta.file_type().is_symlink() {
+            if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
                 return Err(WebviewError::Ipc(format!(
-                    "refusing symlink socket: {}",
+                    "refusing non-socket IPC path: {}",
                     sock_path.display()
                 )));
             }
@@ -320,11 +356,8 @@ mod unix_uds {
                 .flush()
                 .map_err(|e| WebviewError::Ipc(format!("flush request failed: {e}")))?;
             let mut reader = BufReader::new(stream);
-            let mut line = String::new();
-            let _ = reader
-                .read_line(&mut line)
-                .map_err(|e| WebviewError::Ipc(format!("read response failed: {e}")))?;
-            serde_json::from_str::<WebviewIpcResponse>(line.trim_end())
+            let line = read_bounded_line(&mut reader, MAX_IPC_FRAME_BYTES)?;
+            serde_json::from_str::<WebviewIpcResponse>(&line)
                 .map_err(|e| WebviewError::Ipc(format!("decode response failed: {e}")))
         }
     }
