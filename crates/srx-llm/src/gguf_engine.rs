@@ -490,6 +490,11 @@ impl LoadedGgufModel {
         }
     }
 
+    /// Clears the model KV cache to reclaim idle attention memory.
+    pub fn clear_kv_cache(&mut self) {
+        self.model.clear_kv_cache();
+    }
+
     fn is_stop_token(&self, id: u32) -> bool {
         id == self.eos_token || self.stop_tokens.contains(&id)
     }

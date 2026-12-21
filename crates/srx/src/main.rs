@@ -401,6 +401,12 @@ enum LlmAction {
         #[arg(long)]
         budget_mib: Option<u32>,
         #[arg(long)]
+        bandwidth_gbs: Option<f64>,
+        #[arg(long)]
+        device: Option<String>,
+        #[arg(long)]
+        calibration_file: Option<PathBuf>,
+        #[arg(long)]
         json: bool,
     },
 }
@@ -3033,6 +3039,9 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             path,
             ctx,
             budget_mib,
+            bandwidth_gbs,
+            device,
+            calibration_file,
             json,
         } => {
             let bin = std::env::current_exe()
@@ -3052,6 +3061,15 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             cmd.arg("fit").arg(&path).args(["--ctx", &ctx.to_string()]);
             if let Some(b) = budget_mib {
                 cmd.args(["--budget-mib", &b.to_string()]);
+            }
+            if let Some(bw) = bandwidth_gbs {
+                cmd.args(["--bandwidth-gbs", &bw.to_string()]);
+            }
+            if let Some(ref dev) = device {
+                cmd.args(["--device", dev]);
+            }
+            if let Some(ref cal) = calibration_file {
+                cmd.arg("--calibration-file").arg(cal);
             }
             if json {
                 cmd.arg("--json");

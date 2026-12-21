@@ -47,7 +47,7 @@ Four defects block local-first inference in Sharbh today:
 
 * **No custom agentic language or compiler for Phase 3:** Sharbh does not build a custom DSL that compiles to Rust or WASI.
 * **No concurrent GPU residency for multiple models on `<= 16 GiB` hosts:** Neural draft models wait for `>= 32 GiB` profiles. Phase 1 uses draft hints from native lookup in `llama-server`.
-* **No speculative abstractions upfront:** Defer custom JSON repair (`sap.rs`), the `BAML` verdict flip, and custom AST drafter (`draft.rs`). Defer FD transfer with Unix `SCM_RIGHTS` and thermal/battery backoff until Phase 1 benchmarks show a gap. Zero-dependency GGUF header fit prediction (`fit.rs`) and `active_device` telemetry are implemented in `srx-llm`.
+* **No speculative abstractions upfront:** Defer custom JSON repair (`sap.rs`), the `BAML` verdict flip, and custom AST drafter (`draft.rs`). Defer FD transfer with Unix `SCM_RIGHTS` and thermal/battery backoff until Phase 1 benchmarks show a gap. Zero-dependency GGUF header fit prediction (`fit.rs`), `$XDG_CACHE_HOME/srx/llm-calibration.json`, bandwidth tok/s estimates, and `active_device` telemetry are implemented in `srx-llm`.
 * **No unmanaged loopback daemons under `AirgapLocal`:** Ambient `Ollama`, `mlx-lm`, `lm-studio`, or `vllm` servers never serve `EgressTier::AirgapLocal`.
 * **No C/C++ FFI inside `srx-llm`:** `llama.cpp` stays out-of-process (`Interop`). Rust workers do not link `ggml` or `llama-cpp-2`.
 * **No `Bucket N` hardware benchmarks in `VerifyLane::Lane0`:** Fast `< 200 ms` `cargo check` loops do not run live inference or memory soaks.
@@ -326,7 +326,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
 ## Future Improvements
 
 * **Conditional Phase 2 enhancements (only Phase 1 benchmarks trigger these):**
-  * `HeaderFitPredictor` (`fit.rs`), `dossiers/llmfit/README.md`, and `$XDG_CACHE_HOME/srx/llm-calibration.json` (`serde_json`, no YAML crate) if `file_size_bytes * 1.25 + kv_estimate` misses headroom bounds.
+  * `dossiers/llmfit/README.md` if dossier tracking requires a separate upstream audit (`fit.rs`, bandwidth tok/s estimates, and `$XDG_CACHE_HOME/srx/llm-calibration.json` landed in `srx-llm`).
   * Minimal `sap.rs` and `dossiers/baml/README.md` flip to `Supersede` if `GrammarValidator` + engine grammars miss `>= 99.5%` valid tool-call JSON.
   * `BufferNgramDrafter` (or dedicated IPC for AST hints from `srx-editor`) if `llama-server --lookup` misses `<= 250 ms` `EditPredict` TTFT.
   * Second control channel if cancel latency on the `stdin`/`stdout` pipe exceeds `50 ms` under `4 MiB` prompt load.

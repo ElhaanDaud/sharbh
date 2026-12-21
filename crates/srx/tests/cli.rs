@@ -1467,3 +1467,18 @@ fn unified_srx_smoke_render_and_non_tty_help() -> Result<(), Box<dyn std::error:
     assert!(!piped_out.contains("\x1b[?1049h"));
     Ok(())
 }
+
+#[test]
+fn llm_fit_help_advertises_calibration_flags() -> Result<(), Box<dyn std::error::Error>> {
+    let out = srx_cmd().args(["llm", "fit", "--help"]).output()?;
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let txt = String::from_utf8_lossy(&out.stdout);
+    assert!(txt.contains("--bandwidth-gbs"), "{txt}");
+    assert!(txt.contains("--device"), "{txt}");
+    assert!(txt.contains("--calibration-file"), "{txt}");
+    Ok(())
+}

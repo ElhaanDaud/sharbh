@@ -242,11 +242,22 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
     let mut path: Option<PathBuf> = None;
     let mut ctx_tokens: u32 = 8_192;
     let mut budget_mib: u32 = 4_608;
+    let mut bandwidth_gbs: f64 = srx_llm::fit::DEFAULT_BANDWIDTH_GB_S;
+    let mut device: Option<String> = None;
+    let mut calibration_file: Option<PathBuf> = None;
+    let mut record_mode = false;
+    let mut peak_rss_mib: Option<u32> = None;
+    let mut decode_tps: Option<f64> = None;
+    let mut ttft_ms: Option<f64> = None;
     let mut i = 0;
     while i < args.len() {
         let arg = args[i].as_str();
         match arg {
             "--json" => {
+                i += 1;
+            }
+            "--record" => {
+                record_mode = true;
                 i += 1;
             }
             "--ctx" => {
@@ -267,6 +278,59 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                     .map_err(|_| format!("invalid --budget-mib '{raw}'"))?;
                 i += 2;
             }
+            "--bandwidth-gbs" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --bandwidth-gbs".to_owned())?;
+                bandwidth_gbs = raw
+                    .parse::<f64>()
+                    .map_err(|_| format!("invalid --bandwidth-gbs '{raw}'"))?;
+                i += 2;
+            }
+            "--device" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --device".to_owned())?;
+                device = Some(raw.to_ascii_lowercase());
+                i += 2;
+            }
+            "--calibration-file" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --calibration-file".to_owned())?;
+                calibration_file = Some(PathBuf::from(raw));
+                i += 2;
+            }
+            "--peak-rss-mib" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --peak-rss-mib".to_owned())?;
+                peak_rss_mib = Some(
+                    raw.parse::<u32>()
+                        .map_err(|_| format!("invalid --peak-rss-mib '{raw}'"))?,
+                );
+                i += 2;
+            }
+            "--decode-tps" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --decode-tps".to_owned())?;
+                decode_tps = Some(
+                    raw.parse::<f64>()
+                        .map_err(|_| format!("invalid --decode-tps '{raw}'"))?,
+                );
+                i += 2;
+            }
+            "--ttft-ms" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --ttft-ms".to_owned())?;
+                ttft_ms = Some(
+                    raw.parse::<f64>()
+                        .map_err(|_| format!("invalid --ttft-ms '{raw}'"))?,
+                );
+                i += 2;
+            }
             other => {
                 if let Some(v) = other.strip_prefix("--ctx=") {
                     ctx_tokens = v
@@ -276,6 +340,29 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
                     budget_mib = v
                         .parse::<u32>()
                         .map_err(|_| format!("invalid --budget-mib '{v}'"))?;
+                } else if let Some(v) = other.strip_prefix("--bandwidth-gbs=") {
+                    bandwidth_gbs = v
+                        .parse::<f64>()
+                        .map_err(|_| format!("invalid --bandwidth-gbs '{v}'"))?;
+                } else if let Some(v) = other.strip_prefix("--device=") {
+                    device = Some(v.to_ascii_lowercase());
+                } else if let Some(v) = other.strip_prefix("--calibration-file=") {
+                    calibration_file = Some(PathBuf::from(v));
+                } else if let Some(v) = other.strip_prefix("--peak-rss-mib=") {
+                    peak_rss_mib = Some(
+                        v.parse::<u32>()
+                            .map_err(|_| format!("invalid --peak-rss-mib '{v}'"))?,
+                    );
+                } else if let Some(v) = other.strip_prefix("--decode-tps=") {
+                    decode_tps = Some(
+                        v.parse::<f64>()
+                            .map_err(|_| format!("invalid --decode-tps '{v}'"))?,
+                    );
+                } else if let Some(v) = other.strip_prefix("--ttft-ms=") {
+                    ttft_ms = Some(
+                        v.parse::<f64>()
+                            .map_err(|_| format!("invalid --ttft-ms '{v}'"))?,
+                    );
                 } else if other.starts_with('-') {
                     return Err(format!("unknown flag '{other}'"));
                 } else if path.is_none() {
@@ -288,8 +375,56 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
         }
     }
     let model_path = path.ok_or_else(|| "missing required GGUF <path>".to_owned())?;
-    let est = srx_llm::fit::predict_fit(&model_path, ctx_tokens, budget_mib)
+    if record_mode {
+        let rss = peak_rss_mib
+            .ok_or_else(|| "missing required --peak-rss-mib for --record".to_owned())?;
+        let cal_path = calibration_file
+            .or_else(srx_llm::fit::default_calibration_path)
+            .ok_or_else(|| {
+                "cannot resolve default calibration path; pass --calibration-file".to_owned()
+            })?;
+        let dev = device.as_deref().unwrap_or("cpu");
+        let rec = srx_llm::fit::record_calibration(
+            &cal_path,
+            &model_path,
+            dev,
+            ctx_tokens,
+            rss,
+            decode_tps,
+            ttft_ms,
+        )
         .map_err(|e| e.to_string())?;
+        if as_json {
+            let s = serde_json::to_string_pretty(&rec).map_err(|e| e.to_string())?;
+            println!("{s}");
+        } else {
+            println!(
+                "recorded key={} device={} ctx={} peak_rss_mib={} path={}",
+                rec.model_key,
+                rec.device,
+                rec.ctx_tokens,
+                rec.observed_peak_rss_mib,
+                cal_path.display()
+            );
+        }
+        return Ok(());
+    }
+
+    let loaded_store = if let Some(ref cp) = calibration_file {
+        Some(srx_llm::fit::CalibrationStore::load(cp).map_err(|e| e.to_string())?)
+    } else {
+        srx_llm::fit::default_calibration_path()
+            .and_then(|cp| srx_llm::fit::CalibrationStore::load(&cp).ok())
+    };
+    let est = srx_llm::fit::predict_fit_calibrated(
+        &model_path,
+        ctx_tokens,
+        budget_mib,
+        bandwidth_gbs,
+        device.as_deref(),
+        loaded_store.as_ref(),
+    )
+    .map_err(|e| e.to_string())?;
     if as_json {
         let s = serde_json::to_string_pretty(&est).map_err(|e| e.to_string())?;
         println!("{s}");
@@ -297,8 +432,11 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
         let rec = est
             .recommended_max_ctx
             .map_or_else(|| "none".to_owned(), |v| v.to_string());
-        println!(
-            "arch={} quant={} weights_mib={} kv_cache_mib={} overhead_mib={} total_mib={} budget_mib={} verdict={:?} recommended_max_ctx={rec} header_kv={}",
+        let tps = est
+            .estimated_tok_per_s
+            .map_or_else(|| "n/a".to_owned(), |v| format!("{v:.2}"));
+        let mut line = format!(
+            "arch={} quant={} weights_mib={} kv_cache_mib={} overhead_mib={} total_mib={} budget_mib={} verdict={:?} recommended_max_ctx={rec} header_kv={} est_tps={tps}",
             est.architecture,
             est.quant_label,
             est.weights_mib,
@@ -309,6 +447,13 @@ fn run_fit(args: &[String], as_json: bool) -> Result<(), String> {
             est.verdict,
             est.used_header_kv_formula
         );
+        if let Some(cal_rss) = est.calibrated_rss_mib {
+            line.push_str(&format!(" cal_rss_mib={cal_rss}"));
+        }
+        if let Some(ref cal_dev) = est.calibrated_device {
+            line.push_str(&format!(" cal_device={cal_dev}"));
+        }
+        println!("{line}");
     }
     Ok(())
 }
@@ -325,6 +470,14 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
     let worker_bin = parse_flag_val(args, "--worker-bin")?
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("target/local-infer/debug/srx-llm-local"));
+    let calibration_file = parse_flag_val(args, "--calibration-file")?.map(PathBuf::from);
+    let ctx_tokens: u32 = match parse_flag_val(args, "--ctx")? {
+        Some(raw) => raw
+            .parse::<u32>()
+            .map_err(|_| format!("invalid --ctx '{raw}'"))?,
+        None => 8_192,
+    };
+    let explicit_device = parse_flag_val(args, "--device")?.map(|s| s.to_ascii_lowercase());
 
     let handle = std::thread::spawn(move || -> Result<(), String> {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -424,6 +577,9 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             let stdin_io = std::io::stdin();
             let mut stdout_io = std::io::stdout();
             let mut saw_quit = false;
+            let mut ttft_samples: Vec<f64> = Vec::new();
+            let mut tps_samples: Vec<f64> = Vec::new();
+            let mut observed_device: Option<String> = None;
             for line_res in stdin_io.lock().lines() {
                 let line = line_res.map_err(|e| e.to_string())?;
                 let trimmed = line.trim();
@@ -514,6 +670,7 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                 let mut ttft_ms: Option<f64> = None;
                                 let mut text = String::new();
                                 let mut chunks = 0u64;
+                                let mut output_tokens: Option<u32> = None;
                                 let mut err_msg: Option<String> = None;
                                 let mut cancel_ms: Option<f64> = None;
                                 while let Some(item) = rx.recv().await {
@@ -524,6 +681,9 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                             }
                                             chunks = chunks.saturating_add(1);
                                             text.push_str(&ch.text_delta);
+                                            if let Some(u) = ch.usage.as_ref() {
+                                                output_tokens = Some(u.output_tokens);
+                                            }
                                             if ch.done {
                                                 break;
                                             }
@@ -538,8 +698,28 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                         }
                                     }
                                 }
+                                let ttft_s = ttft_ms.unwrap_or(0.0) / 1_000.0;
                                 let total_s = t0.elapsed().as_secs_f64().max(0.001);
-                                let decode_tps = (chunks as f64) / total_s;
+                                let tok_count = f64::from(output_tokens.unwrap_or_else(|| {
+                                    u32::try_from(chunks).unwrap_or(u32::MAX)
+                                }));
+                                let decode_s = if tok_count > 1.0 && total_s > ttft_s + 0.0005 {
+                                    total_s - ttft_s
+                                } else {
+                                    total_s
+                                };
+                                let decode_tps = tok_count / decode_s.max(0.001);
+                                if err_msg.is_none() && cancel_ms.is_none() {
+                                    if let Some(t) = ttft_ms {
+                                        ttft_samples.push(t);
+                                    }
+                                    if tok_count > 0.0 && decode_tps.is_finite() {
+                                        tps_samples.push(decode_tps);
+                                    }
+                                }
+                                if observed_device.is_none() {
+                                    observed_device = client.last_device();
+                                }
                                 serde_json::json!({
                                     "id": id,
                                     "ok": err_msg.is_none(),
@@ -578,6 +758,9 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             } else {
                 None
             };
+            if observed_device.is_none() {
+                observed_device = client.last_device();
+            }
             drop(client);
             let _ = stdin_pump.await;
             let _ = child.wait();
@@ -596,6 +779,29 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             let peak_rss_mib = macos_rss_mib.or(linux_rss_mib);
 
             if saw_quit {
+                if let (Some(cal_path), Some(rss)) = (calibration_file.as_ref(), peak_rss_mib)
+                    && rss.is_finite()
+                    && rss > 0.0
+                {
+                    let dev = explicit_device
+                        .as_deref()
+                        .or(observed_device.as_deref())
+                        .unwrap_or("cpu");
+                    let med_tps = median_f64(&mut tps_samples);
+                    let med_ttft = median_f64(&mut ttft_samples);
+                    let rss_mib = rss.ceil().clamp(1.0, u32::MAX as f64) as u32;
+                    if let Err(e) = srx_llm::fit::record_calibration(
+                        cal_path,
+                        std::path::Path::new(&model_path),
+                        dev,
+                        ctx_tokens,
+                        rss_mib,
+                        med_tps,
+                        med_ttft,
+                    ) {
+                        eprintln!("WARN: failed to record calibration: {e}");
+                    }
+                }
                 let reply = serde_json::json!({
                     "id": 0, "ok": true, "ttft_ms": null, "decode_tok_per_s": null,
                     "cancel_ms": null, "soft_unload_ms": null, "peak_rss_mib": peak_rss_mib,
@@ -610,6 +816,19 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
     handle
         .join()
         .map_err(|_| "bench-pipe thread panicked".to_owned())?
+}
+
+fn median_f64(values: &mut [f64]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_by(|a, b| a.total_cmp(b));
+    let mid = values.len() / 2;
+    if values.len() % 2 == 1 {
+        Some(values[mid])
+    } else {
+        Some((values[mid - 1] + values[mid]) / 2.0)
+    }
 }
 
 fn parse_macos_peak_rss_mib(text: &str) -> Option<f64> {

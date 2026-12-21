@@ -1478,6 +1478,44 @@ async fn e2e_candle_real_gguf_quantized_infer_and_llguidance_mask() {
         "expected boolean field 'ok', got {parsed}"
     );
 
+    // Subtest B2: advisory LeaseRevoke (grace_ms == 0) clears idle KV cache while keeping weights loaded.
+    let adv_ack = client
+        .lease_revoke(LeaseRevoke {
+            grant_id: [0u8; 16],
+            grace_ms: 0,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("advisory lease_revoke: {e}"));
+    assert!(adv_ack.released, "expected advisory lease_revoke released");
+    let (_rid_b2, mut rx_b2) = client
+        .infer_stream(WorkerInferReq {
+            req_id: 3,
+            model_label: "tiny-llama-q8".to_owned(),
+            prompt: "json".to_owned(),
+            max_tokens: 32,
+            grammar: GrammarConstraint::JsonSchema(schema.to_owned()),
+            intent: ModelIntent::Quick,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("infer B2 after advisory revoke: {e}"));
+    let mut json_out_b2 = String::new();
+    let mut saw_done_b2 = false;
+    while let Some(item) = tokio::time::timeout(Duration::from_secs(10), rx_b2.recv())
+        .await
+        .unwrap_or_else(|_| panic!("infer B2 timeout"))
+    {
+        let ch = item.unwrap_or_else(|e| panic!("infer B2 chunk err: {e}"));
+        json_out_b2.push_str(&ch.text_delta);
+        if ch.done {
+            saw_done_b2 = true;
+            break;
+        }
+    }
+    assert!(saw_done_b2, "expected terminal chunk after advisory revoke");
+    let parsed_b2: serde_json::Value = serde_json::from_str(&json_out_b2)
+        .unwrap_or_else(|e| panic!("bad JSON after advisory revoke ({json_out_b2:?}): {e}"));
+    assert!(parsed_b2.is_object() && parsed_b2["ok"].is_boolean());
+
     // Subtest C: corrupt real-sized GGUF fails closed.
     let corrupt_path = dir.join("corrupt.gguf");
     let mut bad = b"GGUF\x03\x00\x00\x00".to_vec();

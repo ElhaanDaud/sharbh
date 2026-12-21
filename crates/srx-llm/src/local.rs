@@ -509,6 +509,20 @@ async fn main() -> ExitCode {
                             tok.cancel();
                         }
                     }
+                } else {
+                    // Advisory reclaim under Elevated pressure: erase idle KV cache without
+                    // interrupting active streams or unloading weights.
+                    let is_idle = state
+                        .active_streams
+                        .lock()
+                        .map(|g| g.is_empty())
+                        .unwrap_or(false);
+                    if is_idle
+                        && let Ok(mut guard) = state.loaded_model.try_lock()
+                        && let Some(model) = guard.as_mut()
+                    {
+                        model.clear_kv_cache();
+                    }
                 }
                 let dev_after_revoke = if revoke.grace_ms > 0 {
                     None

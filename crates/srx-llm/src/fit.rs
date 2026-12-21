@@ -9,8 +9,9 @@
 use crate::{LlmError, estimate_model_mib};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
-use std::io::{BufReader, Read, Seek, SeekFrom};
-use std::path::Path;
+use std::io::{BufReader, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 const GGUF_MAGIC: &[u8; 4] = b"GGUF";
 const MAX_TENSOR_COUNT: u64 = 1_048_576;
@@ -23,6 +24,12 @@ const ONE_MIB_U128: u128 = 1_048_576;
 const DENSE_OVERHEAD_MIB: u32 = 256;
 const MOE_OVERHEAD_MIB: u32 = 512;
 const CTX_LADDER: &[u32] = &[2_048, 4_096, 8_192, 16_384, 32_768];
+pub const DEFAULT_BANDWIDTH_GB_S: f64 = 100.0;
+const CALIBRATION_SCHEMA_VERSION: u32 = 1;
+const MAX_CALIBRATION_RECORDS: usize = 64;
+const MAX_CALIBRATION_FILE_BYTES: u64 = 256 * 1024;
+const EFFECTIVE_BW_FACTOR: f64 = 0.75;
+const MAX_EST_TOK_PER_S: f64 = 10_000.0;
 
 /// Parsed metadata subset from a GGUF v2/v3 file header.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,7 +61,7 @@ pub enum FitVerdict {
 }
 
 /// Memory footprint estimate produced from a GGUF header (or conservative fallback).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FitEstimate {
     pub architecture: String,
     pub quant_label: String,
@@ -68,6 +75,437 @@ pub struct FitEstimate {
     pub used_header_kv_formula: bool,
     pub recommended_max_ctx: Option<u32>,
     pub verdict: FitVerdict,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_tok_per_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibrated_rss_mib: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calibrated_device: Option<String>,
+}
+
+/// One observed peak-RSS and throughput sample persisted in `llm-calibration.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CalibrationRecord {
+    pub model_key: String,
+    pub device: String,
+    pub ctx_tokens: u32,
+    pub observed_peak_rss_mib: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_decode_tok_per_s: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed_ttft_ms: Option<f64>,
+    pub updated_unix_s: u64,
+}
+
+/// Bounded JSON cache of observed per-device headroom and decode measurements.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct CalibrationStore {
+    pub schema_version: u32,
+    pub records: Vec<CalibrationRecord>,
+}
+
+impl CalibrationStore {
+    /// Returns an empty calibration store using the current schema version.
+    pub fn empty() -> Self {
+        Self {
+            schema_version: CALIBRATION_SCHEMA_VERSION,
+            records: Vec::new(),
+        }
+    }
+
+    /// Loads a calibration store from `path`, rejecting symlinks, non-regular files, and oversized JSON.
+    pub fn load(path: &Path) -> Result<Self, LlmError> {
+        if path.to_string_lossy().chars().any(char::is_control) {
+            return Err(LlmError::TransportFailed {
+                detail: "calibration path contains control characters".to_owned(),
+            });
+        }
+        let link_meta = match std::fs::symlink_metadata(path) {
+            Ok(m) => m,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::empty()),
+            Err(e) => {
+                return Err(LlmError::TransportFailed {
+                    detail: format!("stat calibration {}: {e}", path.display()),
+                });
+            }
+        };
+        if link_meta.file_type().is_symlink() || !link_meta.file_type().is_file() {
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "calibration {} must be a regular non-symlink file",
+                    path.display()
+                ),
+            });
+        }
+        let file = open_calibration_nofollow(path)?;
+        let file_meta = file.metadata().map_err(|e| LlmError::TransportFailed {
+            detail: format!("metadata calibration {}: {e}", path.display()),
+        })?;
+        if !file_meta.file_type().is_file() {
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "opened calibration {} is not a regular file",
+                    path.display()
+                ),
+            });
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if (file_meta.dev(), file_meta.ino()) != (link_meta.dev(), link_meta.ino()) {
+                return Err(LlmError::TransportFailed {
+                    detail: format!(
+                        "calibration {} changed between stat and open",
+                        path.display()
+                    ),
+                });
+            }
+        }
+        if file_meta.len() > MAX_CALIBRATION_FILE_BYTES {
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "calibration {} exceeds cap {MAX_CALIBRATION_FILE_BYTES} bytes",
+                    path.display()
+                ),
+            });
+        }
+        let mut buf = Vec::new();
+        file.take(MAX_CALIBRATION_FILE_BYTES + 1)
+            .read_to_end(&mut buf)
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("read calibration {}: {e}", path.display()),
+            })?;
+        if buf.len() as u64 > MAX_CALIBRATION_FILE_BYTES {
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "calibration {} exceeds cap {MAX_CALIBRATION_FILE_BYTES} bytes",
+                    path.display()
+                ),
+            });
+        }
+        let store: Self = serde_json::from_slice(&buf).map_err(|e| LlmError::TransportFailed {
+            detail: format!("parse calibration {}: {e}", path.display()),
+        })?;
+        Ok(store)
+    }
+
+    /// Atomically persists the store to `path` with mode `0600` (and parent mode `0700` on Unix).
+    pub fn save(&self, path: &Path) -> Result<(), LlmError> {
+        if path.to_string_lossy().chars().any(char::is_control) {
+            return Err(LlmError::TransportFailed {
+                detail: "calibration path contains control characters".to_owned(),
+            });
+        }
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        if parent.exists() {
+            let pm = std::fs::symlink_metadata(parent).map_err(|e| LlmError::TransportFailed {
+                detail: format!("stat calibration dir {}: {e}", parent.display()),
+            })?;
+            if pm.file_type().is_symlink() || !pm.file_type().is_dir() {
+                return Err(LlmError::TransportFailed {
+                    detail: format!(
+                        "calibration dir {} must be a non-symlink directory",
+                        parent.display()
+                    ),
+                });
+            }
+        } else {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::DirBuilderExt;
+                std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o700)
+                    .create(parent)
+                    .map_err(|e| LlmError::TransportFailed {
+                        detail: format!("create calibration dir {}: {e}", parent.display()),
+                    })?;
+            }
+            #[cfg(not(unix))]
+            {
+                std::fs::create_dir_all(parent).map_err(|e| LlmError::TransportFailed {
+                    detail: format!("create calibration dir {}: {e}", parent.display()),
+                })?;
+            }
+        }
+        if let Ok(tm) = std::fs::symlink_metadata(path)
+            && (tm.file_type().is_symlink() || !tm.file_type().is_file())
+        {
+            return Err(LlmError::TransportFailed {
+                detail: format!(
+                    "calibration target {} must be a regular non-symlink file",
+                    path.display()
+                ),
+            });
+        }
+
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let tmp_name = format!(".llm-calibration.{}.{nanos}.tmp", std::process::id());
+        let tmp_path = parent.join(tmp_name);
+
+        let mut normalized = self.clone();
+        normalized.schema_version = CALIBRATION_SCHEMA_VERSION;
+        if normalized.records.len() > MAX_CALIBRATION_RECORDS {
+            normalized
+                .records
+                .sort_by_key(|r| std::cmp::Reverse(r.updated_unix_s));
+            normalized.records.truncate(MAX_CALIBRATION_RECORDS);
+        }
+        let encoded =
+            serde_json::to_vec_pretty(&normalized).map_err(|e| LlmError::TransportFailed {
+                detail: format!("serialize calibration: {e}"),
+            })?;
+
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut tmp_file = opts
+            .open(&tmp_path)
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("create temp calibration {}: {e}", tmp_path.display()),
+            })?;
+        let write_res = tmp_file
+            .write_all(&encoded)
+            .and_then(|()| tmp_file.sync_all());
+        drop(tmp_file);
+        if let Err(e) = write_res {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(LlmError::TransportFailed {
+                detail: format!("write temp calibration {}: {e}", tmp_path.display()),
+            });
+        }
+        if let Err(e) = std::fs::rename(&tmp_path, path) {
+            let _ = std::fs::remove_file(&tmp_path);
+            return Err(LlmError::TransportFailed {
+                detail: format!("rename calibration {}: {e}", path.display()),
+            });
+        }
+        Ok(())
+    }
+
+    /// Inserts or replaces a record matching `(model_key, device, ctx_tokens)` and enforces LRU cap.
+    pub fn upsert(&mut self, rec: CalibrationRecord) {
+        self.schema_version = CALIBRATION_SCHEMA_VERSION;
+        if let Some(existing) = self.records.iter_mut().find(|r| {
+            r.model_key == rec.model_key && r.device == rec.device && r.ctx_tokens == rec.ctx_tokens
+        }) {
+            *existing = rec;
+        } else {
+            self.records.push(rec);
+        }
+        if self.records.len() > MAX_CALIBRATION_RECORDS {
+            self.records
+                .sort_by_key(|r| std::cmp::Reverse(r.updated_unix_s));
+            self.records.truncate(MAX_CALIBRATION_RECORDS);
+        }
+    }
+
+    /// Finds the best matching record for `(model_key, device, ctx_tokens)`.
+    pub fn find(
+        &self,
+        model_key: &str,
+        device: Option<&str>,
+        ctx_tokens: u32,
+    ) -> Option<&CalibrationRecord> {
+        if let Some(dev) = device {
+            if let Some(exact) = self
+                .records
+                .iter()
+                .find(|r| r.model_key == model_key && r.device == dev && r.ctx_tokens == ctx_tokens)
+            {
+                return Some(exact);
+            }
+            return self
+                .records
+                .iter()
+                .filter(|r| r.model_key == model_key && r.device == dev)
+                .max_by_key(|r| r.updated_unix_s);
+        }
+        if let Some(exact) = self
+            .records
+            .iter()
+            .filter(|r| r.model_key == model_key && r.ctx_tokens == ctx_tokens)
+            .max_by_key(|r| r.updated_unix_s)
+        {
+            return Some(exact);
+        }
+        self.records
+            .iter()
+            .filter(|r| r.model_key == model_key)
+            .max_by_key(|r| r.updated_unix_s)
+    }
+}
+
+/// Returns the default OS cache path for `llm-calibration.json`.
+pub fn default_calibration_path() -> Option<PathBuf> {
+    if let Ok(xdg) = std::env::var("XDG_CACHE_HOME")
+        && !xdg.is_empty()
+    {
+        return Some(PathBuf::from(xdg).join("srx").join("llm-calibration.json"));
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME")
+            && !home.is_empty()
+        {
+            return Some(
+                PathBuf::from(home)
+                    .join("Library")
+                    .join("Caches")
+                    .join("srx")
+                    .join("llm-calibration.json"),
+            );
+        }
+        None
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        if let Ok(home) = std::env::var("HOME")
+            && !home.is_empty()
+        {
+            return Some(
+                PathBuf::from(home)
+                    .join(".cache")
+                    .join("srx")
+                    .join("llm-calibration.json"),
+            );
+        }
+        None
+    }
+    #[cfg(windows)]
+    {
+        if let Ok(local) = std::env::var("LOCALAPPDATA")
+            && !local.is_empty()
+        {
+            return Some(
+                PathBuf::from(local)
+                    .join("srx")
+                    .join("llm-calibration.json"),
+            );
+        }
+        None
+    }
+}
+
+/// Derives a stable cache key from a CAS `<sha256>/model.gguf` path or basename + size.
+pub fn model_key(path: &Path, file_size_bytes: u64) -> String {
+    if let Some(parent_name) = path
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        && parent_name.len() == 64
+        && parent_name.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return format!("sha256:{}", parent_name.to_ascii_lowercase());
+    }
+    let base = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("unknown");
+    format!("file:{base}:{file_size_bytes}")
+}
+
+/// Estimates decode tokens/second from weight size and memory bandwidth (75% efficiency factor).
+pub fn estimate_tok_per_s(file_size_bytes: u64, bandwidth_gb_s: f64) -> Option<f64> {
+    if file_size_bytes == 0 || !bandwidth_gb_s.is_finite() || bandwidth_gb_s <= 0.0 {
+        return None;
+    }
+    let model_gb = (file_size_bytes as f64) / 1_000_000_000.0;
+    let raw = (bandwidth_gb_s * EFFECTIVE_BW_FACTOR) / model_gb;
+    if !raw.is_finite() || raw <= 0.0 {
+        return None;
+    }
+    Some((raw.min(MAX_EST_TOK_PER_S) * 100.0).round() / 100.0)
+}
+
+/// Loads `cal_path`, upserts one observed measurement for `model_path`, and saves atomically.
+pub fn record_calibration(
+    cal_path: &Path,
+    model_path: &Path,
+    device: &str,
+    ctx_tokens: u32,
+    observed_peak_rss_mib: u32,
+    observed_decode_tok_per_s: Option<f64>,
+    observed_ttft_ms: Option<f64>,
+) -> Result<CalibrationRecord, LlmError> {
+    let meta = std::fs::symlink_metadata(model_path).map_err(|e| LlmError::TransportFailed {
+        detail: format!("stat model {}: {e}", model_path.display()),
+    })?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(LlmError::TransportFailed {
+            detail: format!(
+                "model {} must be a regular non-symlink file",
+                model_path.display()
+            ),
+        });
+    }
+    let key = model_key(model_path, meta.len());
+    let now_s = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let rec = CalibrationRecord {
+        model_key: key,
+        device: device.to_ascii_lowercase(),
+        ctx_tokens,
+        observed_peak_rss_mib,
+        observed_decode_tok_per_s: observed_decode_tok_per_s.filter(|v| v.is_finite() && *v > 0.0),
+        observed_ttft_ms: observed_ttft_ms.filter(|v| v.is_finite() && *v >= 0.0),
+        updated_unix_s: now_s,
+    };
+    let mut store = CalibrationStore::load(cal_path)?;
+    store.upsert(rec.clone());
+    store.save(cal_path)?;
+    Ok(rec)
+}
+
+fn open_calibration_nofollow(path: &Path) -> Result<File, LlmError> {
+    #[cfg(unix)]
+    {
+        use rustix::fs::{Mode, OFlags, openat};
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        let name = path.file_name().ok_or_else(|| LlmError::TransportFailed {
+            detail: "calibration path missing file name".to_owned(),
+        })?;
+        let dir_fd = openat(
+            rustix::fs::CWD,
+            parent,
+            OFlags::RDONLY | OFlags::DIRECTORY,
+            Mode::empty(),
+        )
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("open calibration dir {}: {e}", parent.display()),
+        })?;
+        let fd = openat(
+            &dir_fd,
+            name,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+            Mode::empty(),
+        )
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("open calibration {}: {e}", path.display()),
+        })?;
+        Ok(File::from(fd))
+    }
+    #[cfg(not(unix))]
+    {
+        File::open(path).map_err(|e| LlmError::TransportFailed {
+            detail: format!("open calibration {}: {e}", path.display()),
+        })
+    }
 }
 
 /// Maps standard GGML `LLAMA_FTYPE` IDs to human-readable quantization labels.
@@ -282,6 +720,9 @@ pub fn predict_fit_from_summary(
         used_header_kv_formula,
         recommended_max_ctx,
         verdict,
+        estimated_tok_per_s: estimate_tok_per_s(summary.file_size_bytes, DEFAULT_BANDWIDTH_GB_S),
+        calibrated_rss_mib: None,
+        calibrated_device: None,
     }
 }
 
@@ -289,6 +730,32 @@ pub fn predict_fit_from_summary(
 pub fn predict_fit(path: &Path, ctx_tokens: u32, budget_mib: u32) -> Result<FitEstimate, LlmError> {
     let summary = parse_gguf_header(path)?;
     Ok(predict_fit_from_summary(&summary, ctx_tokens, budget_mib))
+}
+
+/// Parses `path` and applies memory bandwidth and optional observed calibration overrides.
+pub fn predict_fit_calibrated(
+    path: &Path,
+    ctx_tokens: u32,
+    budget_mib: u32,
+    bandwidth_gb_s: f64,
+    device: Option<&str>,
+    store: Option<&CalibrationStore>,
+) -> Result<FitEstimate, LlmError> {
+    let summary = parse_gguf_header(path)?;
+    let mut est = predict_fit_from_summary(&summary, ctx_tokens, budget_mib);
+    est.estimated_tok_per_s = estimate_tok_per_s(summary.file_size_bytes, bandwidth_gb_s);
+    if let Some(cal) = store {
+        let key = model_key(path, summary.file_size_bytes);
+        if let Some(rec) = cal.find(&key, device, ctx_tokens) {
+            est.calibrated_rss_mib = Some(rec.observed_peak_rss_mib);
+            est.calibrated_device = Some(rec.device.clone());
+            // Fail-safe upper bound: never under-report observed peak RSS.
+            est.total_mib = est.total_mib.max(rec.observed_peak_rss_mib);
+            est.verdict = classify_verdict(est.total_mib, budget_mib);
+            est.estimated_tok_per_s = rec.observed_decode_tok_per_s.or(est.estimated_tok_per_s);
+        }
+    }
+    Ok(est)
 }
 
 fn compute_footprint(summary: &GgufHeaderSummary, ctx_tokens: u32) -> (u32, u32, u32, u32, bool) {
@@ -500,8 +967,12 @@ fn skip_value<R: Read + Seek>(r: &mut R, vtype: u32, depth: u8) -> Result<(), Ll
 
 #[cfg(test)]
 mod tests {
-    use super::{FitVerdict, parse_gguf_header, predict_fit_from_summary, quant_label};
-    use std::path::PathBuf;
+    use super::{
+        CalibrationRecord, CalibrationStore, FitVerdict, MAX_CALIBRATION_RECORDS,
+        estimate_tok_per_s, model_key, parse_gguf_header, predict_fit_calibrated,
+        predict_fit_from_summary, quant_label,
+    };
+    use std::path::{Path, PathBuf};
     use std::time::{SystemTime, UNIX_EPOCH};
 
     fn tmp_path(tag: &str) -> PathBuf {
@@ -733,5 +1204,120 @@ mod tests {
             }
             let _ = std::fs::remove_file(&target);
         }
+    }
+
+    #[test]
+    fn bandwidth_throughput_scales_with_model_size() {
+        assert_eq!(estimate_tok_per_s(2_500_000_000, 100.0), Some(30.0));
+        assert_eq!(estimate_tok_per_s(0, 100.0), None);
+        assert_eq!(estimate_tok_per_s(1_000_000_000, -5.0), None);
+        assert_eq!(estimate_tok_per_s(1_000_000_000, f64::NAN), None);
+    }
+
+    #[test]
+    fn calibration_store_roundtrip_lru_eviction_and_symlink_rejection() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-cal-{}-{nanos}", std::process::id()));
+        let cal_path = dir.join("llm-calibration.json");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        let mut store = CalibrationStore::empty();
+        for i in 0..=(MAX_CALIBRATION_RECORDS as u64) {
+            store.upsert(CalibrationRecord {
+                model_key: format!("file:m{i}.gguf:100"),
+                device: "metal".to_owned(),
+                ctx_tokens: 8_192,
+                observed_peak_rss_mib: 1_000 + i as u32,
+                observed_decode_tok_per_s: Some(30.0 + i as f64),
+                observed_ttft_ms: Some(120.0),
+                updated_unix_s: i,
+            });
+        }
+        assert_eq!(store.records.len(), MAX_CALIBRATION_RECORDS);
+        assert!(
+            store
+                .find("file:m0.gguf:100", Some("metal"), 8_192)
+                .is_none()
+        );
+        assert!(
+            store
+                .find(
+                    &format!("file:m{MAX_CALIBRATION_RECORDS}.gguf:100"),
+                    Some("metal"),
+                    8_192
+                )
+                .is_some()
+        );
+
+        store
+            .save(&cal_path)
+            .unwrap_or_else(|e| panic!("save calibration: {e}"));
+        let reloaded =
+            CalibrationStore::load(&cal_path).unwrap_or_else(|e| panic!("load calibration: {e}"));
+        assert_eq!(reloaded.schema_version, 1);
+        assert_eq!(reloaded.records.len(), MAX_CALIBRATION_RECORDS);
+
+        #[cfg(unix)]
+        {
+            let link = dir.join("link-cal.json");
+            if std::os::unix::fs::symlink(&cal_path, &link).is_ok() {
+                assert!(CalibrationStore::load(&link).is_err());
+                assert!(reloaded.save(&link).is_err());
+                let _ = std::fs::remove_file(&link);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn calibrated_fit_raises_rss_floor_and_overrides_tok_per_s() {
+        let p = tmp_path("cal-override");
+        write_synthetic_gguf(
+            &p,
+            3,
+            100,
+            &[
+                ("general.architecture", KvVal::Str("llama")),
+                ("general.file_type", KvVal::U32(15)),
+                ("llama.block_count", KvVal::U32(8)),
+                ("llama.embedding_length", KvVal::U32(512)),
+                ("llama.attention.head_count", KvVal::U32(8)),
+                ("llama.attention.head_count_kv", KvVal::U32(8)),
+            ],
+        );
+        let meta = std::fs::metadata(&p).unwrap_or_else(|e| panic!("stat: {e}"));
+        let key = model_key(&p, meta.len());
+
+        let base = predict_fit_calibrated(&p, 8_192, 4_000, 100.0, Some("metal"), None)
+            .unwrap_or_else(|e| panic!("base fit: {e}"));
+        assert_eq!(base.verdict, FitVerdict::FitsComfortably);
+        assert_eq!(base.calibrated_rss_mib, None);
+
+        let mut store = CalibrationStore::empty();
+        store.upsert(CalibrationRecord {
+            model_key: key,
+            device: "metal".to_owned(),
+            ctx_tokens: 8_192,
+            observed_peak_rss_mib: 4_500,
+            observed_decode_tok_per_s: Some(42.5),
+            observed_ttft_ms: Some(150.0),
+            updated_unix_s: 1_700_000_000,
+        });
+        let cal = predict_fit_calibrated(&p, 8_192, 4_000, 100.0, Some("metal"), Some(&store))
+            .unwrap_or_else(|e| panic!("calibrated fit: {e}"));
+        let _ = std::fs::remove_file(&p);
+
+        assert_eq!(cal.calibrated_rss_mib, Some(4_500));
+        assert_eq!(cal.calibrated_device.as_deref(), Some("metal"));
+        assert_eq!(cal.total_mib, 4_500);
+        assert_eq!(cal.verdict, FitVerdict::TooLarge);
+        assert_eq!(cal.estimated_tok_per_s, Some(42.5));
+
+        let sha = "a".repeat(64);
+        let cas_path = Path::new("/weights").join(&sha).join("model.gguf");
+        assert_eq!(model_key(&cas_path, 123), format!("sha256:{sha}"));
     }
 }
