@@ -579,6 +579,27 @@ impl WebAuthState {
         count
     }
 
+    /// Revokes every active session when requested by an authenticated `Operator`.
+    pub fn revoke_all_for_operator(&mut self, token: &str, now_ns: i64) -> Result<usize, WebError> {
+        if !is_valid_session_token(token) {
+            return Err(WebError::Unauthorized(
+                "Invalid or expired session token.".to_owned(),
+            ));
+        }
+        let role = self
+            .sessions
+            .get(token)
+            .filter(|s| s.expires_ns > now_ns)
+            .map(|s| s.role)
+            .ok_or_else(|| WebError::Unauthorized("Session expired or logged out.".to_owned()))?;
+        if role != PeerRole::Operator {
+            return Err(WebError::Forbidden(
+                "Only Operator sessions can revoke all sessions.".to_owned(),
+            ));
+        }
+        Ok(self.revoke_all())
+    }
+
     /// Mints a single-use `/r/<slug>` invite for an authenticated Operator session (`<= 120 s` TTL).
     pub fn mint_slug_for_session(
         &mut self,
@@ -587,6 +608,11 @@ impl WebAuthState {
         ttl_secs: u64,
         now_ns: i64,
     ) -> Result<(String, i64), WebError> {
+        if !is_valid_session_token(token) {
+            return Err(WebError::Unauthorized(
+                "Invalid or expired session token.".to_owned(),
+            ));
+        }
         let session_role = self
             .sessions
             .get(token)

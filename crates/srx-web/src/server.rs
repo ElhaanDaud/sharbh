@@ -795,17 +795,16 @@ fn dispatch(
         ("POST", "/workspace/revoke-all") => {
             let form = parse_form(&req.body);
             let token = form.get("session_token").map(String::as_str).unwrap_or("");
-            let (revoked, node_hex) = if let Ok(mut a) = auth.lock() {
-                if a.get_session(token, now_ns).is_none() {
-                    return HttpResponse::err_html(
-                        cfg.egress,
-                        &WebError::Unauthorized("Session expired or logged out.".to_owned()),
-                    );
-                }
-                let n = a.revoke_all();
-                (n, a.host_node_id_hex())
-            } else {
-                (0, String::new())
+            let res = auth
+                .lock()
+                .map_err(|_| WebError::BadRequest("Auth lock poisoned.".to_owned()))
+                .and_then(|mut a| {
+                    let count = a.revoke_all_for_operator(token, now_ns)?;
+                    Ok((count, a.host_node_id_hex()))
+                });
+            let (revoked, node_hex) = match res {
+                Ok(pair) => pair,
+                Err(err) => return HttpResponse::err_html(cfg.egress, &err),
             };
             let msg = format!("Revoked {revoked} session(s) and zeroized all ephemeral keys.");
             HttpResponse::html(
@@ -961,7 +960,10 @@ fn dispatch(
             let parsed: Result<InviteBody, WebError> = serde_json::from_slice(&req.body)
                 .map_err(|e| WebError::BadRequest(format!("Invalid invite JSON: {e}")));
             let res = parsed.and_then(|ib| {
-                let role = parse_peer_role(ib.role.as_deref().unwrap_or("Observer"));
+                let role = match ib.role.as_deref() {
+                    Some(raw) => parse_peer_role_strict(raw)?,
+                    None => PeerRole::Observer,
+                };
                 let ttl = ib.ttl_secs.unwrap_or(60);
                 let mut a = auth
                     .lock()
@@ -1250,11 +1252,18 @@ fn parse_sandbox(raw: &str) -> SandboxTier {
 }
 
 fn parse_peer_role(raw: &str) -> PeerRole {
+    parse_peer_role_strict(raw).unwrap_or(PeerRole::Observer)
+}
+
+fn parse_peer_role_strict(raw: &str) -> Result<PeerRole, WebError> {
     match raw {
-        "Operator" => PeerRole::Operator,
-        "Collaborator" => PeerRole::Collaborator,
-        "KioskViewer" => PeerRole::KioskViewer,
-        _ => PeerRole::Observer,
+        "Operator" => Ok(PeerRole::Operator),
+        "Collaborator" => Ok(PeerRole::Collaborator),
+        "Observer" => Ok(PeerRole::Observer),
+        "KioskViewer" => Ok(PeerRole::KioskViewer),
+        other => Err(WebError::BadRequest(format!(
+            "Unknown peer role '{other}'."
+        ))),
     }
 }
 

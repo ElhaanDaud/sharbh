@@ -2,7 +2,9 @@
 
 use crate::error::WebError;
 use serde::Serialize;
-use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyEngine, PolicyRequest};
+use srx_policy::{
+    CedarPolicyEngine, PolicyContext, PolicyEngine, PolicyRequest, is_protected_path,
+};
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, EgressTier, SandboxTier, SessionId, SurfaceKind, TrustRank,
 };
@@ -12,6 +14,8 @@ use std::path::{Path, PathBuf};
 
 /// Maximum directory entries returned per explorer listing.
 pub const MAX_DIR_ENTRIES: usize = 200;
+/// Maximum raw directory entries scanned before sorting and truncating.
+const MAX_DIR_SCAN: usize = 2_000;
 /// Maximum file bytes previewed in the browser code viewer (`128 KiB`).
 pub const MAX_PREVIEW_BYTES: usize = 128 * 1024;
 
@@ -36,20 +40,34 @@ pub struct WorkspaceFileView {
 
 /// Returns `true` for protected secrets, credentials, or VCS metadata paths.
 pub fn is_sensitive_path(rel: &str) -> bool {
+    if is_protected_path(rel) {
+        return true;
+    }
     let norm = rel.trim().trim_start_matches("./").replace('\\', "/");
     for seg in norm.split('/') {
         let lower = seg.to_ascii_lowercase();
-        if lower == ".git"
-            || lower == ".env"
-            || lower.starts_with(".env.")
-            || lower == "id_ed25519"
-            || lower == "id_rsa"
-            || lower == "id_ecdsa"
-            || lower == "authorized_keys"
+        if matches!(
+            lower.as_str(),
+            ".git"
+                | ".env"
+                | ".ssh"
+                | ".aws"
+                | ".gnupg"
+                | ".npmrc"
+                | ".netrc"
+                | "id_ed25519"
+                | "id_rsa"
+                | "id_ecdsa"
+                | "authorized_keys"
+                | "credentials"
+        ) || lower.starts_with(".env.")
             || lower.ends_with(".pem")
             || lower.ends_with(".key")
             || lower.ends_with(".p12")
             || lower.ends_with(".pfx")
+            || lower.ends_with(".kdbx")
+            || lower.ends_with(".jks")
+            || lower.ends_with(".keystore")
             || lower.starts_with("secrets")
         {
             return true;
@@ -58,17 +76,33 @@ pub fn is_sensitive_path(rel: &str) -> bool {
     false
 }
 
-/// Resolves `rel` strictly inside canonical `root`, rejecting traversal and sensitive paths.
+/// Resolves `rel` strictly inside canonical `root`, rejecting symlinks, traversal, and sensitive paths.
 pub fn resolve_confined_workspace_path(root: &Path, rel: &str) -> Result<PathBuf, WebError> {
-    if rel.contains('\0') || rel.contains('\\') || rel.starts_with('/') {
+    if rel.bytes().any(|b| b < 0x20 || b == 0x7F)
+        || rel.contains('\\')
+        || rel.contains('%')
+        || rel.starts_with('/')
+    {
         return Err(WebError::Forbidden("Invalid workspace path.".to_owned()));
     }
+    let canon_root = fs::canonicalize(root)
+        .map_err(|_| WebError::Forbidden("Workspace root is unavailable.".to_owned()))?;
     let trimmed = rel.trim().trim_matches('/');
+    let mut cur = canon_root.clone();
     if !trimmed.is_empty() {
         for seg in trimmed.split('/') {
             if seg == ".." || seg == "." || seg.is_empty() {
                 return Err(WebError::Forbidden(
                     "Path traversal rejected inside workspace.".to_owned(),
+                ));
+            }
+            cur = cur.join(seg);
+            let meta = fs::symlink_metadata(&cur).map_err(|_| {
+                WebError::Forbidden("Requested workspace path not found.".to_owned())
+            })?;
+            if meta.file_type().is_symlink() {
+                return Err(WebError::Forbidden(
+                    "Workspace symlink rejected.".to_owned(),
                 ));
             }
         }
@@ -78,19 +112,21 @@ pub fn resolve_confined_workspace_path(root: &Path, rel: &str) -> Result<PathBuf
             )));
         }
     }
-    let canon_root = fs::canonicalize(root)
-        .map_err(|_| WebError::Forbidden("Workspace root is unavailable.".to_owned()))?;
-    let target = if trimmed.is_empty() {
-        canon_root.clone()
-    } else {
-        canon_root.join(trimmed)
-    };
-    let canon_target = fs::canonicalize(&target)
+    let canon_target = fs::canonicalize(&cur)
         .map_err(|_| WebError::Forbidden("Requested workspace path not found.".to_owned()))?;
     if !canon_target.starts_with(&canon_root) {
         return Err(WebError::Forbidden(
             "Workspace path escapes confined root directory.".to_owned(),
         ));
+    }
+    let canon_rel = canon_target
+        .strip_prefix(&canon_root)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default();
+    if !canon_rel.is_empty() && is_sensitive_path(&canon_rel) {
+        return Err(WebError::Forbidden(format!(
+            "Protected path '{canon_rel}' is blocked by workspace policy."
+        )));
     }
     Ok(canon_target)
 }
@@ -158,7 +194,7 @@ pub fn list_workspace_dir(
         )));
     }
     let mut entries = Vec::new();
-    for item in fs::read_dir(&target)? {
+    for item in fs::read_dir(&target)?.take(MAX_DIR_SCAN) {
         let item = item?;
         let name = item.file_name().to_string_lossy().into_owned();
         if name == ".git" || name == "target" {
@@ -202,12 +238,20 @@ pub fn read_workspace_file(
         return Err(WebError::BadRequest("File path is empty.".to_owned()));
     }
     let target = resolve_confined_workspace_path(root, clean_rel)?;
-    check_cedar_read(clean_rel, egress)?;
-    if !target.is_file() {
-        return Err(WebError::BadRequest(format!(
-            "Path '{clean_rel}' is not a regular file."
-        )));
+    let link_meta = fs::symlink_metadata(&target)
+        .map_err(|_| WebError::Forbidden("Requested workspace file not found.".to_owned()))?;
+    if link_meta.file_type().is_symlink() || !link_meta.file_type().is_file() {
+        return Err(WebError::Forbidden(
+            "Workspace symlink or non-regular file rejected.".to_owned(),
+        ));
     }
+    let canon_root = fs::canonicalize(root)
+        .map_err(|_| WebError::Forbidden("Workspace root is unavailable.".to_owned()))?;
+    let canon_rel = target
+        .strip_prefix(&canon_root)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| clean_rel.to_owned());
+    check_cedar_read(&canon_rel, egress)?;
     let meta = fs::metadata(&target)?;
     let size_bytes = meta.len();
     let file = fs::File::open(&target)?;

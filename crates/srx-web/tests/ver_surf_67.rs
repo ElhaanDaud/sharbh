@@ -841,3 +841,159 @@ fn ver_surf_67_workspace_explorer_sticky_policy_invites_and_trinity_css() {
 
     let _ = fs::remove_dir_all(&ws);
 }
+
+#[cfg(unix)]
+#[test]
+fn ver_surf_67_workspace_symlink_bypass_and_observer_revoke_all_denied() {
+    use std::os::unix::fs::symlink;
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let ws = std::env::temp_dir().join(format!("srx-web-sym-{nanos}"));
+    let _ = fs::create_dir_all(ws.join("src"));
+    let _ = fs::create_dir_all(ws.join(".git"));
+    let _ = fs::create_dir_all(ws.join(".ssh"));
+    let _ = fs::create_dir_all(ws.join(".aws"));
+    fs::write(ws.join(".env"), "SECRET=1\n").unwrap_or_else(|e| panic!("write .env: {e}"));
+    fs::write(ws.join(".git/config"), "[core]\n").unwrap_or_else(|e| panic!("write git: {e}"));
+    fs::write(ws.join(".ssh/id_rsa"), "PRIVATE\n").unwrap_or_else(|e| panic!("write ssh: {e}"));
+    fs::write(ws.join(".aws/credentials"), "KEY\n").unwrap_or_else(|e| panic!("write aws: {e}"));
+    fs::write(ws.join(".npmrc"), "//token\n").unwrap_or_else(|e| panic!("write npmrc: {e}"));
+    symlink(ws.join(".env"), ws.join("src/leak.txt"))
+        .unwrap_or_else(|e| panic!("symlink file: {e}"));
+    symlink(ws.join(".git"), ws.join("src/gitdir")).unwrap_or_else(|e| panic!("symlink dir: {e}"));
+
+    let server = std::sync::Arc::new(
+        WebServer::bind(WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            workspace_dir: Some(ws.clone()),
+            ..WebSecurityConfig::default()
+        })
+        .unwrap_or_else(|e| panic!("bind failed: {e}")),
+    );
+    let addr = server.local_addr();
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let minted = send_http(addr, "POST", "/api/v1/pair/mint", &[], "");
+    let _ = h.join();
+    let mv: Value = serde_json::from_str(&minted.body).unwrap_or_else(|e| panic!("{e}"));
+    let claim_body = serde_json::json!({ "ticket": mv["ticket"] }).to_string();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let claimed = send_http(
+        addr,
+        "POST",
+        "/api/v1/pair/claim",
+        &[("Content-Type", "application/json")],
+        &claim_body,
+    );
+    let _ = h.join();
+    let cv: Value = serde_json::from_str(&claimed.body).unwrap_or_else(|e| panic!("{e}"));
+    let op_tok = cv["session_token"].as_str().unwrap_or("").to_owned();
+    let op_bearer = format!("Bearer {op_tok}");
+
+    // Symlink file and symlink directory targets rejected 403.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let tree_sym = send_http(
+        addr,
+        "GET",
+        "/api/v1/workspace/tree?dir=src/gitdir",
+        &[("Authorization", &op_bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(tree_sym.status, 403);
+
+    for blocked in [
+        "src/leak.txt",
+        "src/gitdir/config",
+        ".ssh/id_rsa",
+        ".aws/credentials",
+        ".npmrc",
+    ] {
+        let h = spawn_one_shot(std::sync::Arc::clone(&server));
+        let bad = send_http(
+            addr,
+            "POST",
+            "/api/v1/workspace/file",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &serde_json::json!({ "path": blocked }).to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(bad.status, 403, "expected 403 for {blocked}");
+    }
+
+    // Unknown peer role rejected 400 on invite.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let bad_role = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/invite",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &op_bearer),
+        ],
+        r#"{"role":"SuperAdmin","ttl_secs":60}"#,
+    );
+    let _ = h.join();
+    assert_eq!(bad_role.status, 400);
+
+    // Observer session cannot call /workspace/revoke-all; Operator session stays alive.
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let inv = send_http(
+        addr,
+        "POST",
+        "/api/v1/workspace/invite",
+        &[
+            ("Content-Type", "application/json"),
+            ("Authorization", &op_bearer),
+        ],
+        r#"{"role":"Observer","ttl_secs":60}"#,
+    );
+    let _ = h.join();
+    let iv: Value = serde_json::from_str(&inv.body).unwrap_or_else(|e| panic!("{e}"));
+    let handoff = iv["handoff_path"].as_str().unwrap_or("").to_owned();
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let obs_page = send_http(addr, "POST", &handoff, &[], "");
+    let _ = h.join();
+    let marker = "name=\"session_token\" value=\"";
+    let start = obs_page
+        .body
+        .find(marker)
+        .map(|i| i + marker.len())
+        .unwrap_or_else(|| panic!("missing observer token"));
+    let end = obs_page.body[start..]
+        .find('"')
+        .map(|i| start + i)
+        .unwrap_or(start);
+    let obs_tok = &obs_page.body[start..end];
+
+    let rev_body = format!("session_token={}", url_encode(obs_tok));
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let rev_denied = send_http(
+        addr,
+        "POST",
+        "/workspace/revoke-all",
+        &[("Content-Type", "application/x-www-form-urlencoded")],
+        &rev_body,
+    );
+    let _ = h.join();
+    assert_eq!(rev_denied.status, 403);
+
+    let h = spawn_one_shot(std::sync::Arc::clone(&server));
+    let still_ok = send_http(
+        addr,
+        "GET",
+        "/api/v1/workspace/tree",
+        &[("Authorization", &op_bearer)],
+        "",
+    );
+    let _ = h.join();
+    assert_eq!(still_ok.status, 200);
+
+    let _ = fs::remove_dir_all(&ws);
+}
