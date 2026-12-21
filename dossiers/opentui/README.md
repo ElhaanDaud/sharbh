@@ -63,6 +63,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.9.19` (`pushed 2026-12-18`, `14,178` stars, `MIT`):** Ships native Zig scene-graph core (`opentui.h` C ABI), Yoga Flexbox layout, `v0.9` Slot Trees across Core/React/Solid/Rust, `@opentui/ssh`, `@opentui/keymap`, `@opentui/three`, and deterministic `.ansi` snapshot rendering.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | File / Crate / Package | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Build manifest** | `build.zig.zon` | Compiles Zig core + Yoga dependencies | Pure-Rust `Cargo.toml` (zero Zig) |
+| **C ABI header** | `opentui.h`, `opentui`, `opentui-sys` | Bridges Zig nodes to Rust, Bun, Node `v26.4.0+` | Native `Ratatui` widgets |
+| **JS/TS renderers** | `@opentui/core`, `@opentui/react`, `@opentui/solid` | Imperative, React 19, and signal APIs | Single `srx-ui` + `Ratatui` core |
+| **Remote & media** | `@opentui/ssh`, Kitty graphics, `useTimeline` | SSH TUI hosting, animations, debug overlay | `srxd` SSH + `srx-pty` |
+| **Snapshot test** | Standalone Zig `Context` `.ansi` output | Renders deterministic ANSI frames offline | `Ratatui` `cargo nextest` backend |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install toolchain:** Developer installs Zig plus Yoga deps (`build.zig.zon`) and targets Bun FFI or Node `v26.4.0+` experimental FFI.
+2. **Compose scene tree:** Author builds nodes in `@opentui/core`, React 19, Solid, or Rust `opentui` with `v0.9` Slot Trees.
+3. **Render over terminal or SSH:** Core computes Yoga Flexbox layout and emits diff-based ANSI frames with Kitty media support.
+4. **Verify snapshots:** CI checks deterministic `.ansi` frames without requiring a live interactive TTY.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** `v0.9.19` carries `14,178` GitHub stars with active commits pushed `2026-12-18`.
@@ -78,6 +105,72 @@ flowchart LR
 * **Character-cell ceiling:** Cannot match native desktop GPU vector rendering, sub-pixel font shaping, or OS accessibility trees (`AccessKit`).
 * **Experimental Node FFI stability:** Running outside Bun relies on Node.js experimental FFI surfaces subject to breaking runtime changes.
 * **Debugging cross-language crashes:** Memory bugs or allocator mismatches across Zig/C/Rust/JS boundaries complicate diagnostics compared to safe Rust.
+
+---
+
+## SWOT Analysis
+
+* **Strengths**
+  * Fast native Zig scene-graph core with Yoga Flexbox, `v0.9` Slot Trees, and `MIT` license (`14,178` stars).
+  * Deterministic `.ansi` snapshots simplify headless TUI regression testing in CI.
+  * Powers live OpenCode terminal sessions without Ink-style FPS throttle timers.
+* **Weaknesses**
+  * Mandatory Zig compiler (`build.zig.zon`) and `opentui-sys` C ABI add non-Cargo build friction.
+  * Node.js support relies on experimental `v26.4.0+` FFI surfaces subject to breaking churn.
+  * Character-cell ANSI ceiling lacks GPU vector rendering, sub-pixel fonts, and `AccessKit`.
+* **Opportunities**
+  * Sharbh uses pure-Rust `Ratatui` (`MIT`) plus `taffy` layout patterns with zero Zig dependency.
+  * Feeds both SSH `Ratatui` TUIs and native GPU desktops (`srx-ui`) from one `srxd` daemon.
+* **Threats**
+  * Cross-language memory bugs across Zig, C, Rust, and JS complicate crash diagnostics.
+  * JS/TS ecosystem gravity steers APIs toward Bun/React rather than safe Rust widgets.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `OpenTUI` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious Slot Tree plugin replaces trusted UI prompt | Operator approves fake action | Pure-Rust typed widgets + signed plugins (`ADR-0001`) |
+| **Tampering** | Allocator mismatch across Zig/C/Rust/JS FFI boundary | Memory corruption or silent UB | 100% safe Rust `Ratatui` + `cargo nextest` |
+| **Repudiation** | Unlogged ANSI debug overlay hides command events | Missing audit trail of user actions | Typed `srx-audit.db` events per action |
+| **Information Disclosure** | `@opentui/ssh` or clipboard hook leaks sensitive text | Terminal secrets leave intended pane | `Cedar` clipboard/session isolation (`ADR-0005`) |
+| **Denial of Service** | Uncapped animation loop (`useTimeline`) saturates CPU | Sluggish SSH or agent log streaming | Backpressure-bounded `srx-pty` frame scheduler |
+| **Elevation of Privilege** | Unsafe C ABI wrapper parses untrusted Kitty payload | Memory safety exploit in host process | Bounds-checked pure-Rust `srx-pty` parser (`ADR-0005`) |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `OpenTUI` (`v0.9.19`) | Sharbh (`Ratatui` + `srx-ui`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | `MIT` (Zig + C ABI + JS packages) | `MIT` pure-Rust core | Auditable `MIT` |
+| **Pricing / TCO** | Free OSS; Zig + multi-runtime SBOM cost | Free Cargo-only build; low ops cost | Zero extra compiler |
+| **Idle RSS / Footprint** | Zig + Bun/Node FFI heap (`Unmeasured`) | Pure-Rust `Ratatui` + `srx-pty` | `<15 MB` daemon base |
+| **Offline / Air-Gap** | Local library; requires Zig + Bun/Node | Cargo-vendored pure-Rust offline build | `AirgapLocal` default |
+| **Desktop / Accessibility** | Character-cell ANSI only (no `AccessKit`) | GPU `srx-ui` + `AccessKit` + TUI parity | Six-surface parity |
+| **Memory Safety** | Cross-language Zig/C/Rust/JS FFI | Safe Rust end-to-end | Zero FFI crashes |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Pure-Rust TUI engineer:** Ships fast terminal UIs without non-Cargo compilers; switching to `Ratatui` removes Zig and C ABI build friction.
+* **SSH-first operator:** Runs responsive remote sessions with snapshots; moving to `srxd` + `Ratatui` keeps testability with lower runtime friction.
+* **Accessibility-conscious team:** Supports screen readers and GPU vector UIs; migration off ANSI-only grids ends platform lock-in.
+* **Security engineer:** Audits one Cargo lockfile instead of Zig/Bun/Node trees; switching to pure Rust eliminates FFI-boundary review friction.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cross-FFI memory crash** | Allocator mismatch across Zig/C/JS | TUI crashes mid-agent session | High | Safe Rust `Ratatui` + zero C ABI (`ADR-0001`) |
+| **Experimental FFI break** | Node.js `v26.4.0+` alters FFI ABI | Bindings fail to build or run | Medium | Cargo-only pure-Rust toolchain |
+| **Non-Cargo build failure** | Missing Zig compiler on air-gapped CI | Release build halts unexpectedly | Medium | Single `cargo build` with vendored crates |
+| **ANSI accessibility gap** | Character-cell UI lacks `AccessKit` tree | Screen-reader users blocked | High | Dual GPU `srx-ui` + `AccessKit` (`ADR-0001`) |
+| **Debug frame flood** | Uncapped animation redraws slow PTY | Laggy input on slow SSH links | Low | Adaptive frame cap in `srx-pty` (`ADR-0005`) |
 
 ---
 
@@ -110,6 +203,8 @@ flowchart LR
 
 ## Cross-References
 
+* [ADR-0001: Cross-Platform UI Architecture](../../adr/0001-ui.md)
+* [ADR-0005: Virtual Terminal Engine](../../adr/0005-vt.md)
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 1)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)

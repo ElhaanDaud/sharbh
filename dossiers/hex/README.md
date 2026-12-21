@@ -64,6 +64,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v3.9.1` (`pushed 2026-12-20`, `11,228` stars, `MIT`):** Delivers cross-platform Rust push-to-talk dictation over a custom `transcribe.cpp` fork (`Metal` on macOS, `Vulkan` on Windows/Linux) supporting `Whisper` (`99` languages), `Parakeet`, `Qwen3-ASR`, and `SenseVoice`, plus `hex-meeting://` MCP resources, CLI, local HTTP API, and `hex-client` TypeScript SDK.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Interface / Scheme | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Global hotkey** | Push-to-talk (for example `Option` on macOS) | Records while held; pastes on release | `srx-voice` preview buffer gate |
+| **ASR backends** | `Metal` (macOS), `Vulkan` (Win/Linux) | Runs custom `transcribe.cpp` fork offline | Brokered `SttBackend` (`sherpa-onnx`) |
+| **Model families** | `Whisper`, `Parakeet`, `Qwen3-ASR`, `SenseVoice` | Local weights; zero cloud audio upload | Leased `Parakeet TDT` INT8 |
+| **MCP resources** | `hex-meeting://` | Exposes meeting transcripts to MCP agents | `srx-index` searchable transcripts |
+| **Local API / SDK** | Local HTTP API + `hex-client` TS SDK | Connects OpenCode Desktop to Hex daemon | In-process `srx-voice` inside `srxd` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Hold push-to-talk:** Developer presses global shortcut (such as `Option` on macOS) to capture speech locally without cloud uploads.
+2. **Offline GPU decode:** Custom `transcribe.cpp` fork transcribes via `Metal` or `Vulkan` across `4` supported ASR model families.
+3. **Clipboard paste:** Hex pastes raw recognized text into whichever editor or terminal window holds focus.
+4. **Meeting recall:** Agents query recorded meeting notes via `hex-meeting://` MCP resources or `hex-client`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v3.9.1` holds `11,228` GitHub stars with daily commits pushed `2026-12-20`.
@@ -79,6 +106,72 @@ flowchart LR
 * **Extra native C/C++ fork to maintain:** Maintaining a bespoke `transcribe.cpp` fork beside `sherpa-onnx`/`ort` and `llama.cpp` adds duplicate CVE patching and offline build surface.
 * **No destructive-command gate:** Treats spoken prose and destructive shell commands identically when focused on an active terminal.
 * **Separate resident daemon:** Adds a second always-on background process outside `srxd` supervision.
+
+---
+
+## SWOT Analysis
+
+* **Strengths**
+  * Local-first `MIT` Rust dictation (`v3.9.1`, `11,228` stars) replaces cloud Wispr Flow subscriptions.
+  * Supports `4` open-weight ASR families (`Whisper`, `Parakeet`, `Qwen3-ASR`, `SenseVoice`) on `Metal`/`Vulkan`.
+  * Exposes `hex-meeting://` MCP resources, scriptable CLI, local HTTP API, and `hex-client` SDK.
+* **Weaknesses**
+  * Uncoordinated GPU context competes with local `32B` LLMs for VRAM/unified memory.
+  * Clipboard-paste injection skips AST context, `SCIP` hotwords, and shell preview gates.
+  * Custom `transcribe.cpp` C/C++ fork adds duplicate CVE patching alongside `ort`/`sherpa-onnx`.
+* **Opportunities**
+  * Sharbh embeds `srx-voice` directly inside `srxd` under one `ResourceLeaseBroker` GPU context.
+  * Feeds live `SCIP` and `tree-sitter` symbols into `sherpa-onnx` Aho-Corasick hotwords offline.
+* **Threats**
+  * Raw spoken text pasted into active shell PTYs executes destructive commands without review.
+  * Standalone always-on dictation daemon fragments hotkey handling outside `srxd`.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `Hex` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Background audio or spoofed local call injects text | Unintended prompt or shell command | Preview buffer + `Cedar` voice classes (`ADR-0007`) |
+| **Tampering** | Misheard symbol pastes wrong CLI flag or path | Broken command or silent file edit | `SCIP` hotword boost + editable preview (`ADR-0003`) |
+| **Repudiation** | Direct clipboard paste leaves no transcript audit | Hard to trace origin of bad command | Logged transcripts inside `srx-audit.db` |
+| **Information Disclosure** | Unauthenticated local HTTP API or `hex-meeting://` | Local process reads private meeting notes | `SO_PEERCRED` UDS + `Cedar` gates |
+| **Denial of Service** | Two GPU contexts thrash Metal/Vulkan VRAM | Local LLM or Cargo build stalls | Unified `ResourceLeaseBroker` (`ADR-0011`) |
+| **Elevation of Privilege** | Pasted voice command runs inside admin PTY | Unintended destructive host action | Mandatory preview gate before terminal submit |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Hex` (`v3.9.1`) | Sharbh (`srx-voice` + `srxd`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | `MIT` (Rust + custom `transcribe.cpp` fork) | `MIT` pure-Rust `srx-voice` wrapper | Single `MIT` core |
+| **Pricing / TCO** | Free OSS; extra C/C++ fork patch cost | Free embedded; zero extra daemon ops | Zero subscription |
+| **Idle RSS / Footprint** | Separate daemon + GPU context (`Unmeasured`) | Brokered `Parakeet TDT` INT8 (`~1.5–2 GB`) | Single VRAM broker |
+| **Offline / Air-Gap** | 100% offline local ASR | 100% offline local ASR + `SCIP` boost | `AirgapLocal` default |
+| **Symbol Accuracy Hint** | Raw transcription; no AST hotwords | `SCIP`/`tree-sitter` Aho-Corasick hotwords | Lower symbol WER |
+| **Shell Safety Gate** | Direct clipboard paste into active window | Preview buffer + `Cedar` command classes | Zero accidental exec |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Privacy-focused engineer:** Replaces cloud dictation with offline ASR; switching to `srx-voice` removes duplicate daemon and hotkey friction.
+* **Local-LLM operator:** Runs dictation beside coding LLMs; moving to `ResourceLeaseBroker` eliminates unified-memory thrash friction.
+* **Systems engineer:** Dictates Rust symbols accurately; adding `SCIP` hotwords cuts manual paste-edit friction.
+* **Existing Hex team:** Keeps `hex-meeting://` optionally as `Interop`; gradual transition avoids forced migration friction.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **GPU VRAM thrashing** | Separate Hex + LLM Metal/Vulkan contexts | System stalls or OOMs on laptop | High | Joint `ResourceLeaseBroker` leases (`ADR-0011`) |
+| **Destructive voice paste** | Raw transcript pastes into active shell PTY | Accidental deletion or push | Critical | Preview/edit buffer + `Cedar` voice classes |
+| **Symbol hallucination** | ASR lacks project-specific hotwords | Wrong crate or identifier typed | Medium | Live `SCIP`/`tree-sitter` hotwords (`ADR-0003`) |
+| **C/C++ fork CVE drift** | Bespoke `transcribe.cpp` lags upstream fixes | Unpatched native decoder defect | Medium | Single `SttBackend` trait over `sherpa-onnx` |
+| **Duplicate daemon conflict** | Two background listeners fight for hotkey | Missed or double dictation capture | Low | Single `srxd` supervisor + hotkey owner |
 
 ---
 
@@ -112,6 +205,10 @@ flowchart LR
 
 ## Cross-References
 
+* [ADR-0001: Cross-Platform UI Architecture](../../adr/0001-ui.md)
+* [ADR-0003: Search and Indexing Architecture](../../adr/0003-search.md)
+* [ADR-0007: Sandbox and Isolation Policy](../../adr/0007-sandbox.md)
+* [ADR-0011: Local Inference Engine Strategy](../../adr/0011-inference.md)
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 13)
 * [Pipecat Dossier](../pipecat/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)

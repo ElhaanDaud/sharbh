@@ -64,6 +64,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.12.0` (`pushed 2026-12-19`, `10,921` stars, `GPL-3.0`):** Replaced legacy excerpt caches with an incremental SQLite FTS5 index, removed blocking repository-wide locks so CLI/TUI/web run concurrently, and added `git config git-bug.git-transport git` to delegate complex SSH/auth pushes to system `git`.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Command / Config Key | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Core CLI** | `git bug add`, `ls`, `show`, `push`, `pull` | Manages Git-ref CRDT issues offline | `srx issue` over `refs/sharbh/issues/*` |
+| **Interactive TUI** | `git bug termui` | Terminal dashboard over SQLite FTS5 | Unified `Ratatui` + `srx-ui` boards |
+| **Git transport** | `git config git-bug.git-transport git` | Swaps `go-git` for native system `git` | Native `gix` + optional `git` `Interop` |
+| **Tracker bridges** | `git bug bridge` | Syncs GitHub, GitLab, Jira, `b4` | Optional `ForgeProvider` adapters |
+| **Script output** | `--format json` | Emits structured issue records | Typed `srx-proto` / YAML views |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Create offline issue:** Contributor runs `git bug add` or opens `git bug termui` writing operation logs into dedicated Git refs.
+2. **Concurrent local reads:** TUI, embedded web UI, and `--format json` scripts query the lock-free SQLite FTS5 cache simultaneously.
+3. **Bridge external trackers:** Operator runs `git bug bridge` to sync GitHub, GitLab, Jira, or mailing-list `b4` threads.
+4. **Push CRDT refs:** Team runs `git bug push` (using `git-transport git` when custom SSH auth applies) to merge cleanly without SaaS.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository baseline:** `v0.12.0` carries `10,921` GitHub stars with active commits pushed `2026-12-19`.
@@ -79,6 +106,72 @@ flowchart LR
 * **Separate Go binary & duplicated SQLite cache:** Adds an extra runtime, web server, and cache database disconnected from `srxd` and `srx-index.db`.
 * **`go-git` auth/edge friction:** Historical reliance on `go-git` required adding the optional native `git` transport escape hatch in `v0.12.0`.
 * **Limited project-planning primitives:** Focuses on issues and comments rather than epics, sprint boards, dependency DAGs, or automated verification gates.
+
+---
+
+## SWOT Analysis
+
+* **Strengths**
+  * Offline-first CRDT issues stored directly in Git refs with zero working-tree pollution (`10,921` stars).
+  * `v0.12.0` adds incremental SQLite FTS5 caching and removes blocking repo-wide locks.
+  * Ships CLI, interactive `termui` TUI, embedded web UI, and GitHub/GitLab/Jira/`b4` bridges.
+* **Weaknesses**
+  * `GPL-3.0` copyleft strictly forbids linking, bundling, or copying Go code into `MIT` Sharbh.
+  * Tracks human bugs only; lacks `ChangeId`, Task DAG, worktree lease, and blind oracle links.
+  * Separate Go binary duplicates SQLite FTS5 caches and web servers outside `srxd`.
+* **Opportunities**
+  * Sharbh implements clean-room `MIT` CRDT issues, epics, sprints, and Kanban in `refs/sharbh/*`.
+  * Materializes issues, docs, and code symbols inside one shared `srx-index.db` SQLite FTS5 plane.
+* **Threats**
+  * Historical `go-git` auth/SSH quirks force fallback to external system `git` subprocesses.
+  * Fragmented tracker state drifts from agent `VerificationEnvelope` receipts and checkpoints.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `git-bug` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Unsigned or spoofed identity ref claims maintainer | Fake triage notes or closed bugs | Signed CRDT identity refs inside `srx-collab` (`ADR-0002`) |
+| **Tampering** | Malicious bridge payload injects hostile issue body | Indirect prompt injection into agents | `TrustRank` taint tags inside `srx-index.db` (`ADR-0003`) |
+| **Repudiation** | Bug close lacks linked `ChangeId` or test receipt | Unverified issue resolution | Bind issues to `VerificationEnvelope` (`specs/kernel.md`) |
+| **Information Disclosure** | Bridge tokens stored weakly on local disk | Leaked GitHub/GitLab/Jira creds | OS keyring custody; zero plaintext tokens |
+| **Denial of Service** | Unindexed >50k-issue history slows startup rebuild | Blocked TUI and CLI queries | Incremental shared `srx-index.db` FTS5 updates |
+| **Elevation of Privilege** | Issue body steers autonomous agent via CLI script | Unintended repo writes or pushes | `Cedar` gates separate issue data from tool auth |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `git-bug` (`v0.12.0`, Clean-Room Ref) | Sharbh (`refs/sharbh/*` + `srx-index`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | `GPL-3.0` (copyleft; no code reuse) | `MIT` pure-Rust core | Auditable `MIT` |
+| **Pricing / TCO** | Free OSS; extra Go + bridge ops cost | Free unified binary; zero SaaS fee | Zero tracker rent |
+| **Idle RSS / Footprint** | Go binary + separate SQLite/web (`Unmeasured`) | Shared `srxd` + `srx-index.db` | Single daemon |
+| **Offline / Air-Gap** | 100% offline Git-ref CRDT store | 100% offline CRDT + Task DAG | `AirgapLocal` default |
+| **Planning Scope** | Issues, comments, labels only | Issues, epics, sprints, Kanban, DAG | Full planning plane |
+| **Agent Verification** | No `ChangeId` or oracle linkage | Linked to `VerificationEnvelope` | Verifiable closeout |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Offline-first engineer:** Tracks bugs in Git with zero SaaS dependency; switching to `refs/sharbh/issues/*` preserves offline speed with zero Go binary friction.
+* **Open-source licensing team:** Avoids `GPL-3.0` copyleft inside permissive toolchains; clean-room `MIT` Rust removes legal review friction.
+* **Multi-agent team:** Links issues directly to Task DAGs and `ChangeId` receipts; migration off siloed trackers eliminates status-sync friction.
+* **Complex SSH operator:** Pushes refs cleanly without `go-git` auth failures; moving to `srx-vcs` avoids transport-override lock-in.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **Copyleft license leak** | Copying `GPL-3.0` Go code into Sharbh | Forces copyleft relicensing risk | Critical | Clean-room `MIT` Rust implementation (`ADR-0002`) |
+| **SSH/auth push failure** | `go-git` misses `includeIf` or agent quirk | Remote issue sync stalls | Medium | Native `gix` + optional `git` transport fallback |
+| **Duplicate SQLite sprawl** | Separate `git-bug` FTS5 cache beside ADE DB | Wasted disk and stale reads | Low | Single shared `srx-index.db` FTS5 (`ADR-0003`) |
+| **Unverified bug close** | Issue closed without linked test proof | Broken fixes ship silently | Medium | `VerificationEnvelope` bound to `ChangeId` |
+| **Issue prompt injection** | Hostile GitHub bridge comment ingested | Agent follows attacker orders | High | `TrustRank` taint tags before agent reads |
 
 ---
 
@@ -110,6 +203,9 @@ flowchart LR
 
 ## Cross-References
 
+* [ADR-0002: Local-First CRDT Collaboration](../../adr/0002-crdt.md)
+* [ADR-0003: Search and Indexing Architecture](../../adr/0003-search.md)
+* [Sharbh Kernel Specification](../../specs/kernel.md)
 * [Collaboration Feature Spec](../../features/collaboration.md)
 * [Feature Matrix](../../features/matrix.md)
 * [Radicle Dossier](../radicle/README.md)

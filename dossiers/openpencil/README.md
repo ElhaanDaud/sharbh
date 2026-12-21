@@ -63,6 +63,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.18.0` (`pushed 2026-12-19`, `10,904` stars, `MIT` core + `Apache-2.0` Cloud):** Ships native `Kiwi` + `Zstd`/ZIP `.fig` read/write codec, Skia `CanvasKit` WASM renderer, `Taffy` WASM Flexbox/Grid auto-layout, serverless `Yjs` + WebRTC (`Trystero`) sync, Vue 3/Tauri v2 desktop app, and `@open-pencil/mcp` (`stdio`/HTTP).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Package / Transport / Stack | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Binary codec** | `Kiwi` + `Zstd`/ZIP `.fig` | Local read/write + Figma clipboard | Pure-Rust `srx-design` codec |
+| **Layout engine** | `Taffy` WASM | CSS Flexbox and Grid auto-layout | Native Rust `taffy` (no WASM hop) |
+| **MCP server** | `@open-pencil/mcp` (`stdio` / HTTP) | Read/write design tree + layers | `Cedar`-gated `srxd` MCP tools |
+| **Collaboration** | `Yjs` + WebRTC (`Trystero`) | Account-free P2P (+ `Apache-2.0` Cloud) | Unified `srx-collab` + `iroh` QUIC |
+| **Desktop shell** | Vue 3 + Reka UI + Tailwind 4 + Tauri v2 | Bundles `CanvasKit` + `Taffy` WASM | Native GPU `srx-ui` (`ADR-0001`) |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Open `.fig` locally:** Designer loads a `.fig` file directly via the `Kiwi` + `Zstd`/ZIP codec with zero cloud account.
+2. **Edit auto-layout:** `Taffy` computes Flexbox/Grid frames rendered by `CanvasKit` WASM inside the Tauri v2 desktop shell.
+3. **Collaborate P2P:** Peers sync live vector edits via `Yjs` over WebRTC (`Trystero`) or optional OpenPencil Cloud.
+4. **Automate via MCP:** Coding agents inspect and mutate layers over `@open-pencil/mcp` (`stdio`/HTTP).
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `10,904` GitHub stars, release `v0.18.0`, pushed `2026-12-19`, SPDX license `MIT` (`open-pencil/open-pencil`).
@@ -78,6 +105,72 @@ flowchart LR
 * **Incomplete Figma parity:** Exact parity across complex vector booleans, variable modes, prototyping links, and nested component variants remains unverified.
 * **Separate P2P signaling stack:** `Yjs` over WebRTC (`Trystero`) duplicates collaboration transport outside Sharbh's audited `iroh` QUIC layer.
 * **Unconfined MCP mutations:** Granting external agents full write access via `@open-pencil/mcp` needs explicit `Cedar` scope boundaries and undo checkpoints.
+
+---
+
+## SWOT Analysis
+
+* **Strengths**
+  * Genuine local-first `.fig` binary read/write codec (`Kiwi` + `Zstd`/ZIP) with `10,904` stars (`MIT`).
+  * Bidirectional `@open-pencil/mcp` (`stdio`/HTTP) connects design trees directly to coding agents.
+  * Account-free `Yjs`/WebRTC sync plus optional `Apache-2.0` OpenPencil Cloud server.
+* **Weaknesses**
+  * Vue 3 + Reka UI + `CanvasKit` WASM + Tauri v2 adds webview RAM bloat inside a Rust ADE.
+  * Calls Rust `Taffy` across a redundant JS-to-WASM serialization bridge.
+  * `Yjs`/WebRTC (`Trystero`) duplicates collaboration transport outside audited `iroh` QUIC.
+* **Opportunities**
+  * Sharbh links native Rust `taffy` directly inside GPU `srx-ui` with a clean-room `Kiwi`/`Zstd` codec.
+  * Gates design-tree MCP mutations with `Cedar` policies, undo checkpoints, and `iroh` sync.
+* **Threats**
+  * Complex Figma features (booleans, variable modes, variants) risk incomplete round-trip parity.
+  * Unconfined `@open-pencil/mcp` write calls can corrupt large design documents silently.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `OpenPencil` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue WebRTC peer joins unverified `Trystero` room | Unauthorized edits on shared canvas | Authenticated `iroh` QUIC + MLS (`ADR-0002`, `ADR-0006`) |
+| **Tampering** | Malicious `.fig` `Kiwi`/`Zstd` payload hits parser | Corrupt scene tree or crash | Fuzz-tested bounds-checked Rust codec |
+| **Repudiation** | Unlogged MCP mutation alters shared design tree | Cannot trace agent vs. human layer change | Immutable undo + `srx-audit.db` receipts |
+| **Information Disclosure** | Exposed HTTP `@open-pencil/mcp` port leaks mockups | Local process reads private product UI | `SO_PEERCRED` UDS + `Cedar` gates (`ADR-0007`) |
+| **Denial of Service** | Dual WASM heaps (`CanvasKit` + `Taffy`) bloat RAM | Slow canvas or browser tab crash | Native GPU `srx-ui` + native `taffy` (`ADR-0001`) |
+| **Elevation of Privilege** | Agent writes arbitrary design/export paths via MCP | Overwrites unrelated repo files | Scoped `Cedar` write policy + CoW checkpoints |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `OpenPencil` (`v0.18.0`) | Sharbh (`srx-design` + `srx-ui`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | `MIT` core + `Apache-2.0` Cloud | `MIT` pure-Rust core | Auditable `MIT` |
+| **Pricing / TCO** | Free local; dual JS/WASM maintenance cost | Free native Rust; zero webview tax | Zero SaaS fee |
+| **Idle RSS / Footprint** | Tauri + Vue + `CanvasKit`/`Taffy` WASM | Native GPU `srx-ui` + native `taffy` | Low native RSS |
+| **Offline / Air-Gap** | Local `.fig` offline; optional Cloud relay | Full offline codec + `iroh` LAN sync | `AirgapLocal` default |
+| **Layout Bridge** | JS-to-WASM `Taffy` serialization hop | Direct native Rust `taffy` calls | Zero bridge tax |
+| **P2P Transport** | Separate `Yjs` + WebRTC (`Trystero`) | Unified `srx-collab` + `iroh` QUIC | Single sync stack |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Local-first designer:** Opens `.fig` files without Figma cloud accounts; switching to `srx-design` keeps binary parity with zero webview friction.
+* **Design-to-code engineer:** Drives layout updates via MCP; moving from `@open-pencil/mcp` to `Cedar`-gated `srxd` removes silent-overwrite friction.
+* **Systems performance team:** Drops redundant JS-to-WASM layout hops; migration to native `taffy` cuts heap and latency friction.
+* **Air-gapped team:** Syncs canvases offline without WebRTC signaling clouds; `iroh` LAN sync removes relay lock-in.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **Unscoped MCP overwrite** | Agent mutates layers with no undo gate | Destroyed design frames or tokens | High | `Cedar` scope + atomic undo checkpoints (`ADR-0007`) |
+| **Figma parity loss** | Complex booleans or variable modes dropped | Broken visual round-trip on save | Medium | Round-trip fixture tests + non-destructive warnings |
+| **Dual WASM heap bloat** | `CanvasKit` + `Taffy` run inside webview | High RAM use on large files | Medium | Native GPU `srx-ui` + Rust `taffy` (`ADR-0001`) |
+| **WebRTC NAT failure** | Firewall blocks direct P2P signaling | Peers disconnect without Cloud relay | Low | Unified `iroh` QUIC relay (`ADR-0006`) |
+| **Malformed `.fig` bomb** | Crafted `Zstd` archive expands huge buffer | Desktop app OOMs on file open | High | Decompression byte cap in pure-Rust codec |
 
 ---
 
@@ -110,6 +203,10 @@ flowchart LR
 
 ## Cross-References
 
+* [ADR-0001: Cross-Platform UI Architecture](../../adr/0001-ui.md)
+* [ADR-0002: Local-First CRDT Collaboration](../../adr/0002-crdt.md)
+* [ADR-0006: Transport and P2P Networking](../../adr/0006-transport.md)
+* [ADR-0007: Sandbox and Isolation Policy](../../adr/0007-sandbox.md)
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 11)
 * [OpenDesign](../opendesign/README.md)
 * [DESIGN.md](../design-md/README.md)
