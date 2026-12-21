@@ -81,7 +81,7 @@ fn print_usage() {
     println!(
         "Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint|parity-proto|parity-sbc|parity-runtime|bootstrap-stage2>"
     );
-    println!("  check             Run cargo check on shulni workspace (sn-base, srx-sn)");
+    println!("  check             Run cargo check on shulni workspace (sn-base, sn-sys, srx-sn)");
     println!(
         "  test              Verify .srx/c11-toolchains.yaml digests and run shulni workspace tests"
     );
