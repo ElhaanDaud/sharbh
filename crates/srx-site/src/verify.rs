@@ -268,7 +268,7 @@ fn check_internal_links(
             {
                 continue;
             }
-            let path_part = raw.split('#').next().unwrap_or(raw);
+            let path_part = raw.split(['#', '?']).next().unwrap_or(raw);
             if !checked.insert(path_part.to_owned()) {
                 continue;
             }

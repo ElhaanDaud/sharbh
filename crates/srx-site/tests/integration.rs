@@ -411,11 +411,15 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     ] {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }
-    assert!(web_home.contains("social-banner.jpg"));
-    assert!(web_home.contains("trinity-banner.jpg"));
-    assert!(web_home.contains("emblem.jpg"));
-    assert!(web_home.contains("containment.jpg"));
-    assert!(web_home.contains("hero.jpg"));
+    assert!(web_home.contains("social-banner.jpg?v="));
+    assert!(web_home.contains("trinity-banner.jpg?v="));
+    assert!(web_home.contains("emblem.jpg?v="));
+    assert!(web_home.contains("containment.jpg?v="));
+    assert!(web_home.contains("hero.jpg?v="));
+    let headers = fs::read_to_string(web_out.join("_headers"))
+        .unwrap_or_else(|e| panic!("read _headers failed: {e}"));
+    assert!(headers.contains("must-revalidate"));
+    assert!(!headers.contains("immutable"));
     for needle in [
         "id=\"fam-sharbh\" checked",
         "id=\"fam-shulni\"",

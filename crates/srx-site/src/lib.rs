@@ -18,7 +18,9 @@ use crate::manifest::{BuildManifest, resolve_git_sha};
 use crate::routes::{UrlResolver, emit_site};
 use crate::theme::{prune_unreferenced_brand_assets, write_theme_and_assets};
 use crate::verify::verify_site;
+use std::collections::BTreeMap;
 use std::fs;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone)]
@@ -37,7 +39,9 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
 
     let tokens_ref = data.facts.tokens.as_ref().and_then(|r| r.as_ref().ok());
     write_theme_and_assets(&opts.repo, &opts.out, tokens_ref)?;
-    let resolver = UrlResolver::new(&opts.origin, &opts.base_path);
+    let asset_versions = compute_asset_versions(&opts.out.join("assets"))?;
+    let resolver =
+        UrlResolver::new(&opts.origin, &opts.base_path).with_asset_versions(asset_versions);
     let git_sha = resolve_git_sha(&opts.repo);
     let route_count = emit_site(
         &data,
@@ -79,6 +83,42 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     };
     manifest.write_to(&opts.out)?;
     Ok(manifest)
+}
+
+fn compute_asset_versions(assets_dir: &Path) -> Result<BTreeMap<String, String>, SiteError> {
+    let mut out = BTreeMap::new();
+    collect_asset_hashes(assets_dir, assets_dir, &mut out)?;
+    Ok(out)
+}
+
+fn collect_asset_hashes(
+    root: &Path,
+    dir: &Path,
+    out: &mut BTreeMap<String, String>,
+) -> Result<(), SiteError> {
+    if !dir.is_dir() {
+        return Ok(());
+    }
+    let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
+    entries.sort_by_key(|e| e.file_name());
+    for entry in entries {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_asset_hashes(root, &path, out)?;
+        } else if path.is_file()
+            && let Ok(rel) = path.strip_prefix(root)
+        {
+            let key = rel.to_string_lossy().replace('\\', "/");
+            let bytes = fs::read(&path)?;
+            let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+            for byte in bytes {
+                hash ^= u64::from(byte);
+                hash = hash.wrapping_mul(0x0100_0000_01b3);
+            }
+            out.insert(key, format!("{hash:016x}")[..12].to_owned());
+        }
+    }
+    Ok(())
 }
 
 pub fn check_site(opts: &CheckOptions) -> Result<CheckReport, SiteError> {

@@ -258,10 +258,10 @@ Full exit gates and per-crate milestones live in [design/roadmap.md](./design/ro
 In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-armed, eight-legged winged form that restrained Narasimha's unchecked fury. Sharbh applies that same discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
 
 <p align="center">
-  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing Prangri on the left wing, Sharbh at the center, and Shulni on the right wing" width="100%" />
+  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing Shulni on the viewer-left, Sharbh at the center, and Prangri on the viewer-right" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs **Sharbh (`sr` / `srx`, center)** with two private wing repositories: **Prangri (`pg`, left wing)**, a pure-Rust GPU GUI toolkit, and **Shulni (`sn` / `.sn`, right wing)**, a systems and AI-native programming language.
+The **Sharbh Trinity** pairs **Sharbh (`sr` / `srx`, center)** with two private wing repositories: [**Prangri**](https://github.com/SharbhDev/prangri) (`pg`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://github.com/SharbhDev/shulni) (`sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for X, YouTube, Instagram, Threads, and LinkedIn brand kits.
 
 ---
 

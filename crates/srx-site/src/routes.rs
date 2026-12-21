@@ -16,12 +16,13 @@ use std::fs;
 use std::path::Path;
 
 const GH_PAGES_CSP: &str = "default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; object-src 'none'";
-const WEBSITE_HEADERS: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n\n/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n";
+const WEBSITE_HEADERS: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n";
 
 #[derive(Debug, Clone)]
 pub struct UrlResolver {
     pub origin: String,
     pub base_path: String,
+    pub asset_versions: BTreeMap<String, String>,
 }
 
 impl UrlResolver {
@@ -36,7 +37,13 @@ impl UrlResolver {
         Self {
             origin: clean_origin,
             base_path: clean_base,
+            asset_versions: BTreeMap::new(),
         }
+    }
+
+    pub fn with_asset_versions(mut self, versions: BTreeMap<String, String>) -> Self {
+        self.asset_versions = versions;
+        self
     }
 
     pub fn href(&self, route: &str) -> String {
@@ -61,7 +68,11 @@ impl UrlResolver {
 
     pub fn asset(&self, rel: &str) -> String {
         let clean = rel.trim_start_matches('/');
-        self.href(&format!("/assets/{clean}"))
+        let base = self.href(&format!("/assets/{clean}"));
+        match self.asset_versions.get(clean) {
+            Some(ver) => format!("{base}?v={ver}"),
+            None => base,
+        }
     }
 }
 
