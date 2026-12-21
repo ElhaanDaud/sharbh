@@ -189,11 +189,23 @@ fn srx_audit_cli_sanitizes_terminal_escapes_and_rejects_bad_ranges_and_traversal
     {
         let store = AuditStore::open(&db_path, BreakerConfig::default())
             .unwrap_or_else(|e| panic!("open: {e}"));
-        let entry = AuditOutboxEntry {
+        // Control characters in actor are rejected at write time by AuditStore.
+        let bad_actor = AuditOutboxEntry {
             outbox_seq: OutboxSeq(1),
             event_id: Uuid::now_v7(),
             category: AuditCategory::WorkerHealth,
             actor: "act\x1b[31m\u{202E}or".to_owned(),
+            payload_jcs: "{\"msg\":\"ok\"}".to_owned(),
+            created_ns: 99,
+        };
+        assert!(store.append_idempotent(&bad_actor).is_err());
+
+        // BiDi format char in actor passes control-char check and must be stripped by audit tail.
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::WorkerHealth,
+            actor: "act\u{202E}or".to_owned(),
             payload_jcs: "{\"msg\":\"ok\\u001b]52;c;abcd\\u0007\"}".to_owned(),
             created_ns: 100,
         };

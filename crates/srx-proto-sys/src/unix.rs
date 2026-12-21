@@ -742,6 +742,20 @@ mod tests {
         if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o2700)) {
             panic!("set_permissions 2700 failed: {e}");
         }
+        // macOS silently strips S_ISGID (0o2000) for non-members of the directory's group.
+        let actual_setgid = fs::metadata(&dir)
+            .map(|m| m.permissions().mode() & 0o7777)
+            .unwrap_or(0);
+        if (actual_setgid & 0o2000) != 0 {
+            assert!(matches!(
+                verify_private_socket_dir(&dir),
+                Err(SysIpcError::InsecurePermissions { .. })
+            ));
+        }
+        // Sticky bit (0o1700) is preserved on both Linux and macOS and must be rejected.
+        if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o1700)) {
+            panic!("set_permissions 1700 failed: {e}");
+        }
         assert!(matches!(
             verify_private_socket_dir(&dir),
             Err(SysIpcError::InsecurePermissions { .. })
