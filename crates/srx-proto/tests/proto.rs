@@ -1358,3 +1358,80 @@ fn ff135_ff136_swarm_v1_cap_and_work_loop_dtos_roundtrip() {
         .is_err()
     );
 }
+
+#[test]
+fn push_box_v1_v2_aad_clear_v2_and_ext_tlv_hardening() {
+    let mut pb = EncryptedPushBox {
+        version: 1,
+        box_id: [1u8; 16],
+        device_id: [2u8; 16],
+        sender_node_id: [3u8; 32],
+        sender_ephemeral_x25519: [0u8; 32],
+        nonce: [4u8; 12],
+        expires_ns: 9_000,
+        ciphertext: vec![0xAA; 20],
+        ed25519_sig: [0u8; 64],
+    };
+    let aad_v1 = push_box_aad(&pb);
+    assert_eq!(aad_v1.len(), 73);
+
+    pb.version = 2;
+    pb.sender_ephemeral_x25519 = [5u8; 32];
+    let aad_v2 = push_box_aad(&pb);
+    assert_ne!(aad_v1, aad_v2);
+    assert!(aad_v2.starts_with(PUSH_V2_AAD_DOMAIN));
+
+    let mut pb_diff_ephem = pb.clone();
+    pb_diff_ephem.sender_ephemeral_x25519 = [6u8; 32];
+    assert_ne!(push_box_aad(&pb_diff_ephem), aad_v2);
+
+    let mut pb_diff_nonce = pb.clone();
+    pb_diff_nonce.nonce = [7u8; 12];
+    assert_ne!(push_box_aad(&pb_diff_nonce), aad_v2);
+
+    let sig_v2 = push_box_signing_bytes(&pb);
+    assert!(sig_v2.starts_with(PUSH_V2_SIG_DOMAIN));
+    assert_ne!(sig_v2, aad_v2);
+
+    let c1 = clear_event_signing_bytes_v2(&[1u8; 16], &[2u8; 32], 100);
+    let c2 = clear_event_signing_bytes_v2(&[1u8; 16], &[3u8; 32], 100);
+    let c3 = clear_event_signing_bytes_v2(&[1u8; 16], &[2u8; 32], 101);
+    assert_ne!(c1, c2);
+    assert_ne!(c1, c3);
+
+    // Unknown flag bit rejected.
+    let bad_flag = encode_ext_tlv(&[ExtTlvEntry {
+        tag: 1,
+        flags: 0x02,
+        value: vec![1],
+    }])
+    .unwrap_or_else(|e| panic!("encode bad flag: {e}"));
+    assert!(decode_ext_tlv(&bad_flag, &[1]).is_err());
+
+    // Duplicate tag rejected.
+    let dup = encode_ext_tlv(&[
+        ExtTlvEntry {
+            tag: 5,
+            flags: 0,
+            value: vec![1],
+        },
+        ExtTlvEntry {
+            tag: 5,
+            flags: 0,
+            value: vec![2],
+        },
+    ])
+    .unwrap_or_else(|e| panic!("encode dup: {e}"));
+    assert!(decode_ext_tlv(&dup, &[5]).is_err());
+
+    // More than MAX_EXT_TLV_ENTRIES rejected.
+    let many: Vec<ExtTlvEntry> = (0..=MAX_EXT_TLV_ENTRIES)
+        .map(|i| ExtTlvEntry {
+            tag: (i as u16) + 1,
+            flags: 0,
+            value: Vec::new(),
+        })
+        .collect();
+    let many_raw = encode_ext_tlv(&many).unwrap_or_else(|e| panic!("encode many: {e}"));
+    assert!(decode_ext_tlv(&many_raw, &[]).is_err());
+}

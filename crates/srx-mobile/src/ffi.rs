@@ -9,6 +9,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
+use zeroize::Zeroize;
 
 pub const SRX_MOBILE_OK: i32 = 0;
 pub const SRX_MOBILE_ERR_INVALID_HANDLE: i32 = -1;
@@ -16,9 +17,9 @@ pub const SRX_MOBILE_ERR_INVALID_ARG: i32 = -2;
 pub const SRX_MOBILE_ERR_DECODE: i32 = -3;
 pub const SRX_MOBILE_ERR_INTERNAL: i32 = -4;
 pub const SRX_MOBILE_ERR_PANIC: i32 = -5;
-/// Hard ceiling on inbound C-ABI `postcard` frame sizes (`1 MiB`).
+/// Maximum byte size of an inbound `postcard` C-ABI frame (`1 MiB`).
 pub const MAX_FFI_FRAME_BYTES: usize = 1_048_576;
-/// Hard ceiling on concurrently live C-ABI mobile sessions.
+/// Maximum concurrent live C-ABI sessions.
 pub const MAX_MOBILE_SESSIONS: usize = 256;
 const MAX_PENDING_EVENTS: usize = 1_024;
 
@@ -36,6 +37,14 @@ struct MobileSession {
     lifecycle: LifecyclePhase,
 }
 
+impl Drop for MobileSession {
+    fn drop(&mut self) {
+        if let Some(ref mut err) = self.last_error {
+            err.zeroize();
+        }
+    }
+}
+
 impl MobileSession {
     fn new() -> Self {
         Self {
@@ -44,6 +53,13 @@ impl MobileSession {
             last_error: None,
             lifecycle: LifecyclePhase::Foreground,
         }
+    }
+
+    fn set_last_error(&mut self, next: Option<String>) {
+        if let Some(ref mut err) = self.last_error {
+            err.zeroize();
+        }
+        self.last_error = next;
     }
 }
 
@@ -75,11 +91,10 @@ unsafe fn write_out_buf(data: Vec<u8>, out_ptr: *mut *mut u8, out_len: *mut usiz
         }
         return;
     }
-    let mut boxed = data.into_boxed_slice();
+    let boxed = data.into_boxed_slice();
     let len = boxed.len();
-    let raw = boxed.as_mut_ptr();
-    std::mem::forget(boxed);
-    // SAFETY: Caller passed valid non-null output pointers and frees via srx_mobile_free_buf.
+    let raw = Box::into_raw(boxed) as *mut u8;
+    // SAFETY: Caller passed valid non-null output pointers and frees them with srx_mobile_free_buf.
     unsafe {
         *out_ptr = raw;
         *out_len = len;
@@ -111,7 +126,7 @@ pub extern "C" fn srx_mobile_create() -> u64 {
     .unwrap_or(0)
 }
 
-/// Destroys a mobile session identified by `handle`.
+/// Destroys the mobile session for `handle`.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub extern "C" fn srx_mobile_destroy(handle: u64) -> i32 {
@@ -134,8 +149,8 @@ pub extern "C" fn srx_mobile_destroy(handle: u64) -> i32 {
 /// Decodes a `postcard` [`MobileRequest`] frame and writes a `postcard` [`MobileResponse`].
 ///
 /// # Safety
-/// `ptr` must remain valid for `len` bytes when `len > 0`; `out_ptr` and `out_len` must be valid
-/// writable pointers or null.
+/// Keep `ptr` valid for `len` bytes when `len > 0`. Pass valid writable pointers or null for
+/// `out_ptr` and `out_len` (`out_ptr` and `out_len` must be non-null to succeed).
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_mobile_send_frame(
@@ -174,10 +189,14 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
             return SRX_MOBILE_ERR_INVALID_HANDLE;
         };
 
-        let req: MobileRequest = match postcard::from_bytes(bytes) {
-            Ok(r) => r,
+        let req: MobileRequest = match postcard::take_from_bytes(bytes) {
+            Ok((r, [])) => r,
+            Ok(_) => {
+                session.set_last_error(Some("trailing bytes in frame".to_owned()));
+                return SRX_MOBILE_ERR_DECODE;
+            }
             Err(e) => {
-                session.last_error = Some(format!("decode failed: {e}"));
+                session.set_last_error(Some(format!("decode failed: {e}")));
                 return SRX_MOBILE_ERR_DECODE;
             }
         };
@@ -216,18 +235,18 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
         match resp_res {
             Ok(resp) => match postcard::to_allocvec(&resp) {
                 Ok(encoded) => {
-                    session.last_error = None;
+                    session.set_last_error(None);
                     // SAFETY: Checked non-null output pointers above.
                     unsafe { write_out_buf(encoded, out_ptr, out_len) };
                     SRX_MOBILE_OK
                 }
                 Err(e) => {
-                    session.last_error = Some(e.to_string());
+                    session.set_last_error(Some(e.to_string()));
                     SRX_MOBILE_ERR_INTERNAL
                 }
             },
             Err(e) => {
-                session.last_error = Some(e.to_string());
+                session.set_last_error(Some(e.to_string()));
                 SRX_MOBILE_ERR_INTERNAL
             }
         }
@@ -274,7 +293,7 @@ pub unsafe extern "C" fn srx_mobile_poll_event(
                 SRX_MOBILE_OK
             }
             Err(e) => {
-                session.last_error = Some(e.to_string());
+                session.set_last_error(Some(e.to_string()));
                 SRX_MOBILE_ERR_INTERNAL
             }
         }
@@ -304,6 +323,7 @@ pub extern "C" fn srx_mobile_lifecycle(handle: u64, phase: u8) -> i32 {
             LifecyclePhase::SuspendNow => {
                 session.drafts.clear();
                 session.events.clear();
+                session.set_last_error(None);
                 push_event_bounded(&mut session.events, MobileEvent::SuspendedCleanly);
             }
             LifecyclePhase::NetworkChange => {
@@ -362,11 +382,10 @@ pub unsafe extern "C" fn srx_mobile_last_error(
     .unwrap_or(SRX_MOBILE_ERR_PANIC)
 }
 
-/// Frees a buffer previously allocated by `srx_mobile_send_frame`, `poll_event`, or `last_error`.
+/// Frees a buffer that `srx_mobile_send_frame`, `poll_event`, or `last_error` allocated.
 ///
 /// # Safety
-/// `ptr` and `len` must originate from one of this crate's output buffer functions, and must not
-/// be freed more than once.
+/// Pass `(ptr, len)` from an output buffer function of this crate. Do not free the same buffer twice.
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_mobile_free_buf(ptr: *mut u8, len: usize) {
@@ -374,10 +393,12 @@ pub unsafe extern "C" fn srx_mobile_free_buf(ptr: *mut u8, len: usize) {
         if ptr.is_null() || len == 0 || len > isize::MAX as usize {
             return;
         }
-        // SAFETY: Caller contract guarantees `(ptr, len)` came from `Box<[u8]>::into_raw`.
+        // SAFETY: Caller contract guarantees `(ptr, len)` came from `Box::into_raw(boxed)`.
         unsafe {
             let slice = ptr::slice_from_raw_parts_mut(ptr, len);
-            drop(Box::from_raw(slice));
+            let mut boxed = Box::from_raw(slice);
+            boxed.zeroize();
+            drop(boxed);
         }
     }));
 }

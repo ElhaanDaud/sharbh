@@ -1,4 +1,4 @@
-//! Shared mobile, tablet, and TV types plus coarse `postcard` C-ABI wire enums.
+//! Shared phone, tablet, and TV types and `postcard` wire enums for the C-ABI.
 
 use serde::{Deserialize, Serialize};
 use srx_proto::IdempotencyKey;
@@ -60,7 +60,7 @@ pub enum TvResolution {
     Uhd4k,
 }
 
-/// TV overscan safe-area definition (minimum `5%` margin, `INV-SURF-11`).
+/// Overscan safe area for TV displays (minimum `5%` margin, `INV-SURF-11`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TvSafeArea {
     pub resolution: TvResolution,
@@ -101,7 +101,7 @@ impl LifecyclePhase {
     }
 }
 
-/// Typed errors emitted by `srx-mobile`.
+/// Typed errors that `srx-mobile` returns.
 #[derive(Clone, Debug, PartialEq, Eq, Error)]
 #[non_exhaustive]
 pub enum MobileError {
@@ -109,11 +109,11 @@ pub enum MobileError {
     BlastRadiusMissing,
     #[error("pairing ticket expired")]
     PairingExpired,
-    #[error("nonce or stroke already processed")]
+    #[error("duplicate nonce or stroke")]
     NonceReplayed,
     #[error("device key is revoked")]
     DeviceRevoked,
-    #[error("biometric assertion is required for non-reversible action")]
+    #[error("non-reversible action requires a biometric assertion")]
     BiometricRequired,
     #[error("cryptographic signature verification failed")]
     InvalidSignature,
@@ -125,7 +125,7 @@ pub enum MobileError {
     PushBoxTooLarge { bytes: usize },
     #[error("protocol version mismatch")]
     VersionMismatch,
-    #[error("secret detected in outbound draft")]
+    #[error("outbound draft contains a secret")]
     SecretBlocked,
     #[error("codec error: {0}")]
     Codec(String),

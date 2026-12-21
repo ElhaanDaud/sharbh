@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-//! `srx-relay` CLI binary supporting `serve`, lazy `bridge`, and `--config`.
+//! `srx-relay` CLI binary for `serve`, lazy `bridge`, and `--config`.
 
 use srx_relay::{BlindTlsRelayServer, GatewayConfig, RelayConfig, serve_gateway};
 use std::env;

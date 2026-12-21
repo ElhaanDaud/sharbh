@@ -5,7 +5,7 @@ id = "01a293eb-a7d5-7fa3-9a8a-56341409917f"
 key = "e-cp0e-mobile"
 kind = "epic"
 title = "Mobile Companion and Self-Hosted Relay"
-status = "backlog"
+status = "done"
 priority = "p1"
 
 [ext]

@@ -516,3 +516,243 @@ async fn adr0010_pqc_1216b_single_and_multi_record_sni_forward() {
         .unwrap_or_else(|e| panic!("read echoed: {e}"));
     assert_eq!(echoed, multi);
 }
+
+#[tokio::test]
+async fn relay_v2_x25519_challenges_clear_v2_sni_and_bridge_hardening()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_relay::{
+        MAX_PUSH_BOX_TTL_NS, clear_event_signing_bytes_v2, seal_push_box_x25519,
+        validate_sni_hostname, verify_push_box_envelope,
+    };
+
+    // SNI hostname allows legitimate *.asia domains and blocks uppercase AKIA/ASIA & new prefixes.
+    assert!(validate_sni_hostname("node.asia").is_ok());
+    assert!(validate_sni_hostname("relay.asia").is_ok());
+    for bad in [
+        "AKIA1234567890ABCDEF.example",
+        "ASIA1234567890ABCDEF.example",
+        "xoxp-123.example",
+        "glpat-abc.example",
+        "srx-pqc-secret.example",
+        "eyJabc.example",
+    ] {
+        assert!(validate_sni_hostname(bad).is_err(), "should reject {bad}");
+    }
+
+    // TLS minor version > 0x04 rejected.
+    let mut bad_ver = build_test_client_hello("ok.srx.local");
+    bad_ver[2] = 0x05;
+    assert!(parse_client_hello_sni(&bad_ver).is_err());
+
+    // Semaphore cap drops excess connections without blocking or crashing.
+    let cfg = RelayConfig {
+        max_streams_per_tenant: 1,
+        handshake_timeout_ms: 50,
+        ..RelayConfig::default()
+    };
+    let srv = BlindTlsRelayServer::new(cfg)?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let srv_bg = srv.clone();
+    tokio::spawn(async move {
+        let _ = srv_bg.serve(listener).await;
+    });
+    let _c1 = TcpStream::connect(addr).await?;
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    let mut c2 = TcpStream::connect(addr).await?;
+    let mut b = [0u8; 4];
+    let n = c2.read(&mut b).await.unwrap_or(0);
+    assert_eq!(n, 0);
+
+    // v2 X25519 push box sealing + envelope checks.
+    let sender = SigningKey::from_bytes(&[41u8; 32]);
+    let now_ns = 1_000_000_000i64;
+    let device_id = [10u8; 16];
+    let box_id = [11u8; 16];
+    let mut recipient_pub = [0u8; 32];
+    recipient_pub[0] = 9;
+    let v2_box = seal_push_box_x25519(
+        box_id,
+        device_id,
+        &sender,
+        &recipient_pub,
+        now_ns + 60_000_000_000,
+        PushEventKind::Turn,
+        b"hello v2",
+    )?;
+    assert_eq!(v2_box.version, 2);
+    assert_ne!(v2_box.sender_ephemeral_x25519, [0u8; 32]);
+    verify_push_box_envelope(&v2_box, now_ns)?;
+
+    let mut bad_v2_zero_ephem = v2_box.clone();
+    bad_v2_zero_ephem.sender_ephemeral_x25519 = [0u8; 32];
+    assert_eq!(
+        verify_push_box_envelope(&bad_v2_zero_ephem, now_ns),
+        Err(RelayError::ChallengeFailed)
+    );
+
+    let mut bad_v1_ephem = seal_push_box(
+        [12u8; 16],
+        device_id,
+        &sender,
+        &[7u8; 32],
+        [3u8; 12],
+        now_ns + 60_000_000_000,
+        PushEventKind::Turn,
+        b"v1",
+    )?;
+    bad_v1_ephem.sender_ephemeral_x25519 = [1u8; 32];
+    assert_eq!(
+        verify_push_box_envelope(&bad_v1_ephem, now_ns),
+        Err(RelayError::ChallengeFailed)
+    );
+
+    let excessive_ttl = seal_push_box_x25519(
+        [13u8; 16],
+        device_id,
+        &sender,
+        &recipient_pub,
+        now_ns + MAX_PUSH_BOX_TTL_NS + 1,
+        PushEventKind::Turn,
+        b"too long",
+    )?;
+    assert_eq!(
+        verify_push_box_envelope(&excessive_ttl, now_ns),
+        Err(RelayError::NonceReplayed)
+    );
+
+    // Stateful single-use Ed25519 challenge + broadcast_clear_v2.
+    let hub = InMemoryRelayHub::with_clock(1024, Arc::new(move || now_ns));
+    let pk = sender.verifying_key().to_bytes();
+    let other_pk = SigningKey::from_bytes(&[42u8; 32])
+        .verifying_key()
+        .to_bytes();
+    let ch = hub.issue_challenge(pk).await?;
+    let sig = sender.sign(&ch).to_bytes();
+    assert!(
+        hub.verify_and_consume_challenge(&ch, &pk, &sig)
+            .await
+            .is_ok()
+    );
+    assert_eq!(
+        hub.verify_and_consume_challenge(&ch, &pk, &sig).await,
+        Err(RelayError::NonceReplayed)
+    );
+    let ch2 = hub.issue_challenge(other_pk).await?;
+    let sig2 = sender.sign(&ch2).to_bytes();
+    assert_eq!(
+        hub.verify_and_consume_challenge(&ch2, &pk, &sig2).await,
+        Err(RelayError::ChallengeFailed)
+    );
+
+    let sub = hub.try_subscribe_clears().await?;
+    hub.enqueue_push_box(device_id, &v2_box).await?;
+    let clear_exp = now_ns + 60_000_000_000;
+    let clear_sig = sender
+        .sign(&clear_event_signing_bytes_v2(&box_id, &pk, clear_exp))
+        .to_bytes();
+    hub.broadcast_clear_v2(box_id, clear_exp, &clear_sig)
+        .await?;
+    assert!(hub.is_cleared(box_id).await);
+    assert!(hub.queued_for_device(device_id).await.is_empty());
+    let frame = hub.poll_clear(sub).await?.ok_or("missing clear v2 frame")?;
+    let frame_str = String::from_utf8_lossy(&frame);
+    assert!(frame_str.contains("data: 0502"), "frame={frame_str}");
+    assert_eq!(
+        hub.enqueue_push_box(device_id, &v2_box).await,
+        Err(RelayError::NonceReplayed)
+    );
+    assert!(hub.unsubscribe_clears(sub).await);
+
+    // BridgeSession host pinning, zero-nonce, TV role ceiling, and hint leak checks.
+    let mut bridge = BridgeSession::with_host_node_id(EgressTier::LanVpnMesh, pk);
+    let mut wrong_host = PairingTicket {
+        ticket_id: [1u8; 16],
+        host_node_id: other_pk,
+        intended_surface: SurfaceKind::Mobile,
+        max_role: PeerRole::Operator,
+        lan_hint: None,
+        relay_hint: None,
+        nonce: [9u8; 32],
+        expires_ns: now_ns + 60_000_000_000,
+        host_sig: [0u8; 64],
+    };
+    wrong_host.host_sig = SigningKey::from_bytes(&[42u8; 32])
+        .sign(&pairing_ticket_signing_bytes(&wrong_host))
+        .to_bytes();
+    assert_eq!(
+        bridge.accept_pairing_ticket(&wrong_host, now_ns),
+        Err(RelayError::ChallengeFailed)
+    );
+
+    let mut zero_nonce = PairingTicket {
+        host_node_id: pk,
+        nonce: [0u8; 32],
+        ..wrong_host.clone()
+    };
+    zero_nonce.host_sig = sender
+        .sign(&pairing_ticket_signing_bytes(&zero_nonce))
+        .to_bytes();
+    assert_eq!(
+        bridge.accept_pairing_ticket(&zero_nonce, now_ns),
+        Err(RelayError::ChallengeFailed)
+    );
+
+    let mut tv_op = PairingTicket {
+        intended_surface: SurfaceKind::TvKiosk,
+        max_role: PeerRole::Operator,
+        nonce: [5u8; 32],
+        ..zero_nonce.clone()
+    };
+    tv_op.host_sig = sender
+        .sign(&pairing_ticket_signing_bytes(&tv_op))
+        .to_bytes();
+    assert_eq!(
+        bridge.accept_pairing_ticket(&tv_op, now_ns),
+        Err(RelayError::ChallengeFailed)
+    );
+
+    let mut leaked_hint = PairingTicket {
+        intended_surface: SurfaceKind::Mobile,
+        max_role: PeerRole::Operator,
+        nonce: [0xAB; 32],
+        relay_hint: Some(format!("wss://relay.local/{}", "ab".repeat(32))),
+        ..zero_nonce
+    };
+    leaked_hint.host_sig = sender
+        .sign(&pairing_ticket_signing_bytes(&leaked_hint))
+        .to_bytes();
+    assert!(matches!(
+        bridge.accept_pairing_ticket(&leaked_hint, now_ns),
+        Err(RelayError::ConfigInvalid { .. })
+    ));
+
+    // Wave 2 regression: broadcast_clear_v2 preserves parent box TTL over shorter clear expiry.
+    let clock = Arc::new(std::sync::atomic::AtomicI64::new(now_ns));
+    let clock_ref = Arc::clone(&clock);
+    let ttl_hub = InMemoryRelayHub::with_clock(
+        1024,
+        Arc::new(move || clock_ref.load(std::sync::atomic::Ordering::SeqCst)),
+    );
+    let ttl_box_id = [0x77; 16];
+    let ttl_box = seal_push_box_x25519(
+        ttl_box_id,
+        device_id,
+        &sender,
+        &recipient_pub,
+        now_ns + 120_000_000_000,
+        PushEventKind::Turn,
+        b"long",
+    )?;
+    ttl_hub.enqueue_push_box(device_id, &ttl_box).await?;
+    let short_exp = now_ns + 1_000;
+    let short_sig = sender
+        .sign(&clear_event_signing_bytes_v2(&ttl_box_id, &pk, short_exp))
+        .to_bytes();
+    ttl_hub
+        .broadcast_clear_v2(ttl_box_id, short_exp, &short_sig)
+        .await?;
+    clock.store(short_exp + 10_000, std::sync::atomic::Ordering::SeqCst);
+    assert!(ttl_hub.is_cleared(ttl_box_id).await);
+    Ok(())
+}

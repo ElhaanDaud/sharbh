@@ -1,15 +1,17 @@
 #![deny(rust_2018_idioms)]
 
-//! Unified phone, tablet, and TV companion core exporting the frozen 8-symbol C-ABI (`srx-mobile`).
+//! Phone, tablet, and TV companion core that exports the frozen 8-symbol C-ABI (`srx-mobile`).
 
 pub mod companion;
 pub mod ffi;
 pub mod security;
 pub mod types;
+pub mod x25519;
 
 pub use companion::{
-    MAX_PREDICTIVE_CONFIRMED_BYTES, MAX_PREDICTIVE_SPECULATIVE_BYTES, MAX_SEEN_PUSH_BOXES,
-    MAX_STYLUS_POINTS_PER_STROKE, MAX_STYLUS_STROKES, OfflineDraft, OfflineDraftQueue,
+    MAX_DRAFT_BODY_BYTES, MAX_DRAFT_KEYS, MAX_PREDICTIVE_CONFIRMED_BYTES,
+    MAX_PREDICTIVE_SPECULATIVE_BYTES, MAX_SEEN_PUSH_BOXES, MAX_STYLUS_POINTS_PER_STROKE,
+    MAX_STYLUS_STROKES, MAX_TOTAL_DRAFT_BYTES, OfflineDraft, OfflineDraftQueue,
     PredictiveTerminalState, PushBoxDecryptor, StylusQueue, TvFocusController,
 };
 pub use ffi::{
@@ -19,9 +21,12 @@ pub use ffi::{
     srx_mobile_last_error, srx_mobile_lifecycle, srx_mobile_poll_event, srx_mobile_send_frame,
 };
 pub use security::{
-    ApprovalVerifier, MAX_PAIRING_TTL_NS, MAX_TRACKED_NONCES, PairingGuard,
-    approval_receipt_digest, biometric_assertion_digest, pairing_ticket_signing_bytes,
+    ApprovalVerifier, EXT_TLV_MUST_UNDERSTAND, ExtTlvEntry, MAX_APPROVAL_TTL_NS,
+    MAX_EXT_TLV_ENTRIES, MAX_PAIRING_TTL_NS, MAX_TRACKED_NONCES, PairingGuard,
+    approval_receipt_digest, biometric_assertion_digest, decode_ext_tlv, encode_ext_tlv,
+    pairing_ticket_signing_bytes,
 };
+pub use srx_proto::{MAX_PUSH_BOX_TTL_NS, clear_event_signing_bytes_v2};
 pub use types::{
     ApprovalCard, ApprovalDecision, ApprovalReceipt, BiometricAssertion, DpadDirection,
     EncryptedPushBox, HardwareSig, LifecyclePhase, MAX_PUSH_BOX_BYTES, MobileApprovalCard,
@@ -29,3 +34,4 @@ pub use types::{
     PushEventKind, SRX_MOBILE_ABI_VERSION, StylusPoint, StylusStroke, SurfaceKind,
     TransferManifest, TvResolution, TvSafeArea,
 };
+pub use x25519::{DeviceX25519Key, StaticX25519Key};

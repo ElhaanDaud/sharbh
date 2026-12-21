@@ -1,4 +1,4 @@
-//! Authenticated HTTP/1.1, SSE, and RFC 6455 WebSocket gateway bridging `srxd` for Flutter clients.
+//! Authenticated HTTP/1.1, SSE, and RFC 6455 WebSocket gateway that connects Flutter clients to `srxd`.
 
 use crate::RelayError;
 use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
@@ -31,6 +31,8 @@ const MAX_WS_CONTROL_PAYLOAD: usize = 125;
 const MAX_WS_READ_BUF_BYTES: usize = MAX_WS_FRAME_BYTES + 14;
 const MAX_CONCURRENT_GATEWAY_CONNS: usize = 128;
 const HTTP_READ_TIMEOUT: Duration = Duration::from_secs(10);
+const HTTP_WRITE_TIMEOUT: Duration = Duration::from_secs(5);
+const DAEMON_RPC_TIMEOUT: Duration = Duration::from_secs(10);
 const WS_REAUTH_TICKS: u64 = 375;
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
@@ -56,7 +58,7 @@ impl GatewayConfig {
         }
     }
 
-    /// Validates bind address, token non-emptiness, and configured CORS origin syntax.
+    /// Validates the bind address, bearer token, and CORS origin.
     pub fn validate(&self) -> Result<(), RelayError> {
         let addr: SocketAddr = self
             .listen_addr
@@ -101,10 +103,9 @@ pub async fn serve_gateway(
             _ = shutdown.notified() => break,
             res = listener.accept() => {
                 match res {
-                    Ok((mut stream, _peer)) => {
+                    Ok((stream, _peer)) => {
                         let Ok(permit) = Arc::clone(&permits).try_acquire_owned() else {
-                            let body = serde_json::json!({ "error": "too many concurrent connections" });
-                            let _ = write_json(&mut stream, 503, "Service Unavailable", &body, None).await;
+                            drop(stream);
                             continue;
                         };
                         let cfg = Arc::clone(&shared);
@@ -225,8 +226,20 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
         }
         if key == "transfer-encoding" {
             return Err(HttpReadError::BadRequest(
-                "Transfer-Encoding is not supported".to_owned(),
+                "gateway does not support Transfer-Encoding".to_owned(),
             ));
+        }
+        if matches!(
+            key.as_str(),
+            "authorization"
+                | "origin"
+                | "upgrade"
+                | "sec-websocket-key"
+                | "sec-websocket-version"
+                | "host"
+        ) && headers.contains_key(&key)
+        {
+            return Err(HttpReadError::BadRequest(format!("duplicate {key} header")));
         }
         if key == "content-length" {
             if seen_content_length {
@@ -328,10 +341,10 @@ async fn handle_client(
         let err = serde_json::json!({ "error": "unauthorized" });
         return write_json(&mut stream, 401, "Unauthorized", &err, origin.as_deref()).await;
     };
-    if !is_token_authorized(&config, &token).await {
+    let Some(principal) = authorize_token(&config, &token).await else {
         let err = serde_json::json!({ "error": "unauthorized" });
         return write_json(&mut stream, 401, "Unauthorized", &err, origin.as_deref()).await;
-    }
+    };
 
     if req.method == "GET" && req.path == "/api/v1/events/sse" {
         return handle_sse(stream, config, shutdown, origin.as_deref(), token).await;
@@ -363,10 +376,18 @@ async fn handle_client(
             return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
         }
         let Some(session_id) = req.query.get("id").cloned().filter(|s| !s.is_empty()) else {
-            let err = serde_json::json!({ "error": "missing session id query parameter" });
+            let err = serde_json::json!({ "error": "query parameter 'id' is missing" });
             return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
         };
-        return handle_ws(stream, config, shutdown, &ws_key, session_id, token).await;
+        return handle_ws(
+            stream, config, shutdown, &ws_key, session_id, token, principal,
+        )
+        .await;
+    }
+
+    if req.method == "POST" && principal == AuthPrincipal::ReadOnlyKiosk {
+        let err = serde_json::json!({ "error": "kiosk token is read-only" });
+        return write_json(&mut stream, 403, "Forbidden", &err, origin.as_deref()).await;
     }
 
     let (cmd, payload) = match route_rest(&req) {
@@ -379,7 +400,12 @@ async fn handle_client(
 
     match daemon_rpc(config.state_dir.clone(), cmd, payload).await {
         Ok(resp_bytes) => {
-            write_raw_json(&mut stream, 200, "OK", &resp_bytes, origin.as_deref()).await
+            let final_bytes = if cmd == CMD_PAIR_LIST {
+                redact_pair_list(&resp_bytes)
+            } else {
+                resp_bytes
+            };
+            write_raw_json(&mut stream, 200, "OK", &final_bytes, origin.as_deref()).await
         }
         Err(err) => {
             let payload = serde_json::json!({ "error": err.to_string() });
@@ -442,35 +468,65 @@ fn extract_token(req: &HttpRequest) -> Option<String> {
     {
         return Some(tok.trim().to_owned());
     }
-    req.query.get("token").filter(|s| !s.is_empty()).cloned()
+    if req.path == "/api/v1/events/sse" || req.path == "/api/v1/sessions/ws" {
+        return req.query.get("token").filter(|s| !s.is_empty()).cloned();
+    }
+    None
 }
 
-async fn is_token_authorized(config: &GatewayConfig, presented: &str) -> bool {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AuthPrincipal {
+    Admin,
+    ReadOnlyKiosk,
+}
+
+fn redact_pair_list(raw: &[u8]) -> Vec<u8> {
+    let Ok(mut pairs) = serde_json::from_slice::<Vec<PairedDeviceRecord>>(raw) else {
+        return b"[]".to_vec();
+    };
+    for p in &mut pairs {
+        p.ticket_code = "[redacted]".to_owned();
+    }
+    serde_json::to_vec(&pairs).unwrap_or_else(|_| b"[]".to_vec())
+}
+
+async fn authorize_token(config: &GatewayConfig, presented: &str) -> Option<AuthPrincipal> {
     if let Some(expected) = config.bearer_token.as_deref()
         && !expected.is_empty()
         && constant_time_str_eq(presented, expected)
     {
-        return true;
+        return Some(AuthPrincipal::Admin);
     }
     // Fall back to active, non-revoked, non-expired pairing tickets from `srxd`.
     let Ok(pair_bytes) = daemon_rpc(config.state_dir.clone(), CMD_PAIR_LIST, Vec::new()).await
     else {
-        return false;
+        return None;
     };
     let Ok(pairs) = serde_json::from_slice::<Vec<PairedDeviceRecord>>(&pair_bytes) else {
-        return false;
+        return None;
     };
     let now_ns = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
         .unwrap_or(0);
     let mut matched = false;
+    let mut is_kiosk = false;
     for p in &pairs {
         let eq = constant_time_str_eq(presented, &p.ticket_code);
         let active = !p.revoked && p.expires_ns >= now_ns;
-        matched |= active && eq;
+        if active && eq {
+            matched = true;
+            let surf = p.surface.to_ascii_lowercase();
+            is_kiosk |= surf == "tv" || surf == "tv_kiosk";
+        }
     }
-    matched
+    if !matched {
+        None
+    } else if is_kiosk {
+        Some(AuthPrincipal::ReadOnlyKiosk)
+    } else {
+        Some(AuthPrincipal::Admin)
+    }
 }
 
 fn constant_time_str_eq(a: &str, b: &str) -> bool {
@@ -492,17 +548,11 @@ async fn handle_sse(
     let headers = format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nConnection: keep-alive\r\n{cors_hdr}\r\n"
     );
-    stream
-        .write_all(headers.as_bytes())
-        .await
-        .map_err(|e| RelayError::Io(e.to_string()))?;
+    write_all_timeout(&mut stream, headers.as_bytes()).await?;
 
     let mut last_snapshot = build_snapshot(&config.state_dir).await;
     let first = format!("event: snapshot\ndata: {last_snapshot}\n\n");
-    stream
-        .write_all(first.as_bytes())
-        .await
-        .map_err(|e| RelayError::Io(e.to_string()))?;
+    write_all_timeout(&mut stream, first.as_bytes()).await?;
 
     let mut tick_count = 0u64;
     let mut interval = tokio::time::interval(Duration::from_secs(1));
@@ -512,18 +562,18 @@ async fn handle_sse(
             _ = shutdown.notified() => break,
             _ = interval.tick() => {
                 tick_count = tick_count.saturating_add(1);
-                if tick_count.is_multiple_of(15) && !is_token_authorized(&config, &token).await {
+                if tick_count.is_multiple_of(15) && authorize_token(&config, &token).await.is_none() {
                     break;
                 }
                 let snap = build_snapshot(&config.state_dir).await;
                 if snap != last_snapshot {
                     let frame = format!("event: snapshot\ndata: {snap}\n\n");
-                    if stream.write_all(frame.as_bytes()).await.is_err() {
+                    if write_all_timeout(&mut stream, frame.as_bytes()).await.is_err() {
                         break;
                     }
                     last_snapshot = snap;
                 } else if tick_count.is_multiple_of(15)
-                    && stream.write_all(b"event: heartbeat\ndata: {}\n\n").await.is_err()
+                    && write_all_timeout(&mut stream, b"event: heartbeat\ndata: {}\n\n").await.is_err()
                 {
                     break;
                 }
@@ -563,7 +613,7 @@ async fn build_snapshot(state_dir: &Path) -> String {
     .to_string()
 }
 
-/// Computes RFC 6455 `Sec-WebSocket-Accept` using `ring` SHA-1 and inline base64.
+/// Computes RFC 6455 `Sec-WebSocket-Accept` with `ring` SHA-1 and inline base64.
 pub fn compute_websocket_accept(client_key: &str) -> String {
     let mut input = String::with_capacity(client_key.len() + WS_GUID.len());
     input.push_str(client_key.trim());
@@ -588,15 +638,13 @@ async fn handle_ws(
     ws_key: &str,
     session_id: String,
     token: String,
+    principal: AuthPrincipal,
 ) -> Result<(), RelayError> {
     let accept = compute_websocket_accept(ws_key);
     let handshake = format!(
         "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
     );
-    stream
-        .write_all(handshake.as_bytes())
-        .await
-        .map_err(|e| RelayError::Io(e.to_string()))?;
+    write_all_timeout(&mut stream, handshake.as_bytes()).await?;
 
     let mut after_seq = 0u64;
     let mut ws_ticks = 0u64;
@@ -613,7 +661,7 @@ async fn handle_ws(
             _ = poll.tick() => {
                 ws_ticks = ws_ticks.saturating_add(1);
                 if ws_ticks.is_multiple_of(WS_REAUTH_TICKS)
-                    && !is_token_authorized(&config, &token).await
+                    && authorize_token(&config, &token).await.is_none()
                 {
                     let _ = write_ws_frame(&mut stream, 0x8, &1008u16.to_be_bytes()).await;
                     break;
@@ -661,6 +709,10 @@ async fn handle_ws(
                     read_buf.drain(..consumed);
                     match opcode {
                         0x1 => {
+                            if principal == AuthPrincipal::ReadOnlyKiosk {
+                                let _ = write_ws_frame(&mut stream, 0x8, &1008u16.to_be_bytes()).await;
+                                return Ok(());
+                            }
                             let text = String::from_utf8_lossy(&payload).into_owned();
                             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text)
                                 && val.get("type").and_then(serde_json::Value::as_str) == Some("resize")
@@ -721,10 +773,7 @@ async fn write_ws_frame(
         frame.extend_from_slice(&(len as u64).to_be_bytes());
     }
     frame.extend_from_slice(payload);
-    stream
-        .write_all(&frame)
-        .await
-        .map_err(|e| RelayError::Io(e.to_string()))
+    write_all_timeout(stream, &frame).await
 }
 
 fn parse_ws_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, RelayError> {
@@ -738,15 +787,15 @@ fn parse_ws_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, RelayError
         });
     }
     let opcode = buf[0] & 0x0f;
-    if !matches!(opcode, 0x0 | 0x1 | 0x2 | 0x8 | 0x9 | 0xA) {
+    if !fin || opcode == 0x0 || !matches!(opcode, 0x1 | 0x2 | 0x8 | 0x9 | 0xA) {
         return Err(RelayError::ConfigInvalid {
-            detail: format!("unsupported WebSocket opcode {opcode:#x}"),
+            detail: format!("unsupported or fragmented WebSocket opcode {opcode:#x}"),
         });
     }
     let masked = (buf[1] & 0x80) != 0;
     if !masked {
         return Err(RelayError::ConfigInvalid {
-            detail: "client WebSocket frames must be masked".to_owned(),
+            detail: "client must mask WebSocket frames".to_owned(),
         });
     }
     let len_code = (buf[1] & 0x7f) as usize;
@@ -800,16 +849,25 @@ fn parse_ws_frame(buf: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, RelayError
 
 #[cfg(unix)]
 async fn daemon_rpc(state_dir: PathBuf, kind: u16, body: Vec<u8>) -> Result<Vec<u8>, RelayError> {
-    tokio::task::spawn_blocking(move || {
+    let task = tokio::task::spawn_blocking(move || {
         let sock = state_dir.join("client.sock");
         let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
             .map_err(|e| RelayError::Io(format!("srxd connect failed: {e}")))?;
         client
             .call_raw(kind, body)
             .map_err(|e| RelayError::Io(format!("srxd rpc failed: {e}")))
-    })
-    .await
-    .map_err(|e| RelayError::Io(format!("rpc task join failed: {e}")))?
+    });
+    tokio::time::timeout(DAEMON_RPC_TIMEOUT, task)
+        .await
+        .map_err(|_| RelayError::Io("srxd rpc timed out".to_owned()))?
+        .map_err(|e| RelayError::Io(format!("rpc task join failed: {e}")))?
+}
+
+async fn write_all_timeout(stream: &mut TcpStream, bytes: &[u8]) -> Result<(), RelayError> {
+    tokio::time::timeout(HTTP_WRITE_TIMEOUT, stream.write_all(bytes))
+        .await
+        .map_err(|_| RelayError::Io("gateway write timed out".to_owned()))?
+        .map_err(|e| RelayError::Io(e.to_string()))
 }
 
 #[cfg(not(unix))]
@@ -890,10 +948,7 @@ async fn write_cors_preflight(
     let resp = format!(
         "HTTP/1.1 204 No Content\r\n{origin_hdr}Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Authorization, Content-Type\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     );
-    stream
-        .write_all(resp.as_bytes())
-        .await
-        .map_err(|e| RelayError::Io(e.to_string()))
+    write_all_timeout(stream, resp.as_bytes()).await
 }
 
 async fn write_json(
@@ -921,14 +976,8 @@ async fn write_raw_json(
         "HTTP/1.1 {code} {reason}\r\nContent-Type: application/json\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\n{origin_hdr}Content-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
-    stream
-        .write_all(header.as_bytes())
-        .await
-        .map_err(|e| RelayError::Io(e.to_string()))?;
-    stream
-        .write_all(body)
-        .await
-        .map_err(|e| RelayError::Io(e.to_string()))
+    write_all_timeout(stream, header.as_bytes()).await?;
+    write_all_timeout(stream, body).await
 }
 
 fn percent_decode(raw: &str) -> String {

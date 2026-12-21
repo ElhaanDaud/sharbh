@@ -1,35 +1,59 @@
 //! Companion helpers: push-box decrypt, speculative echo, offline drafts, TV focus, and stylus.
 
+use crate::x25519::DeviceX25519Key;
 use crate::{
     DpadDirection, EncryptedPushBox, MAX_PUSH_BOX_BYTES, MobileError, PushEventKind, StylusStroke,
     TvSafeArea,
 };
-use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
+use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
+use ring::rand::{SecureRandom, SystemRandom};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
-use srx_proto::IdempotencyKey;
-use std::collections::{BTreeSet, VecDeque};
-use zeroize::Zeroize;
+use srx_proto::{
+    IdempotencyKey, MAX_PUSH_BOX_TTL_NS, PUSH_V2_AEAD_INFO, PUSH_V2_SALT_DOMAIN,
+    clear_event_signing_bytes_v2, push_box_aad, push_box_signing_bytes,
+};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use zeroize::{Zeroize, Zeroizing};
 
 /// Hard upper bound for queued offline drafts per session.
 pub const MAX_OFFLINE_DRAFTS: usize = 1_024;
-/// Maximum seen push-box IDs retained for replay defense inside [`PushBoxDecryptor`].
+/// Maximum byte length of one offline draft body (`64 KiB`).
+pub const MAX_DRAFT_BODY_BYTES: usize = 64 * 1024;
+/// Maximum total draft bytes stored in [`OfflineDraftQueue`] (`4 MiB`).
+pub const MAX_TOTAL_DRAFT_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum tracked idempotency keys inside [`OfflineDraftQueue`].
+pub const MAX_DRAFT_KEYS: usize = 4_096;
+/// Maximum push-box IDs stored for replay checks in [`PushBoxDecryptor`].
 pub const MAX_SEEN_PUSH_BOXES: usize = 4_096;
-/// Maximum retained confirmed terminal echo bytes inside [`PredictiveTerminalState`].
+/// Maximum confirmed echo bytes stored in [`PredictiveTerminalState`].
 pub const MAX_PREDICTIVE_CONFIRMED_BYTES: usize = 64 * 1024;
-/// Maximum buffered speculative terminal echo bytes inside [`PredictiveTerminalState`].
+/// Maximum speculative echo bytes stored in [`PredictiveTerminalState`].
 pub const MAX_PREDICTIVE_SPECULATIVE_BYTES: usize = 4 * 1024;
 /// Maximum queued stylus strokes inside [`StylusQueue`].
 pub const MAX_STYLUS_STROKES: usize = 4_096;
 /// Maximum sample points accepted in one [`StylusStroke`].
 pub const MAX_STYLUS_POINTS_PER_STROKE: usize = 4_096;
 
+const DRAFT_STORE_MAGIC: &[u8; 4] = b"SRXD";
+const DRAFT_STORE_VERSION: u8 = 1;
+const DRAFT_STORE_INFO: &[u8] = b"srx.draft.v1";
+const DRAFT_STORE_HEADER_LEN: usize = 4 + 1 + 16 + 12;
+
+struct KeyLen(usize);
+
+impl KeyType for KeyLen {
+    fn len(&self) -> usize {
+        self.0
+    }
+}
+
 /// Decrypts `<= 2,600 B` E2E push boxes and tracks signed `Clear` dismissals (`VER-SURF-56`).
 #[derive(Debug, Default)]
 pub struct PushBoxDecryptor {
-    dismissed_boxes: BTreeSet<[u8; 16]>,
-    seen_boxes: BTreeSet<[u8; 16]>,
-    seen_order: VecDeque<[u8; 16]>,
+    dismissed_boxes: BTreeMap<[u8; 16], i64>,
+    seen_boxes: BTreeMap<[u8; 16], i64>,
 }
 
 impl PushBoxDecryptor {
@@ -38,20 +62,43 @@ impl PushBoxDecryptor {
         Self::default()
     }
 
-    fn record_seen(&mut self, box_id: [u8; 16]) {
-        if self.seen_boxes.contains(&box_id) {
-            return;
-        }
-        if self.seen_boxes.len() >= MAX_SEEN_PUSH_BOXES
-            && let Some(oldest) = self.seen_order.pop_front()
-        {
-            self.seen_boxes.remove(&oldest);
-        }
-        self.seen_boxes.insert(box_id);
-        self.seen_order.push_back(box_id);
+    fn prune_expired(&mut self, now_ns: i64) {
+        self.seen_boxes.retain(|_, exp| *exp > now_ns);
+        self.dismissed_boxes.retain(|_, exp| *exp > now_ns);
     }
 
-    /// Verifies sender/device binding, TTL, replay uniqueness, and signature before decrypting.
+    fn check_seen_capacity(&self, box_id: &[u8; 16]) -> Result<(), MobileError> {
+        if !self.seen_boxes.contains_key(box_id) && self.seen_boxes.len() >= MAX_SEEN_PUSH_BOXES {
+            return Err(MobileError::Codec("push replay table full".to_owned()));
+        }
+        Ok(())
+    }
+
+    fn check_dismissed_capacity(&self, box_id: &[u8; 16]) -> Result<(), MobileError> {
+        if !self.dismissed_boxes.contains_key(box_id)
+            && self.dismissed_boxes.len() >= MAX_SEEN_PUSH_BOXES
+        {
+            return Err(MobileError::Codec("push dismiss table full".to_owned()));
+        }
+        Ok(())
+    }
+
+    fn decode_plaintext(plain: &[u8]) -> Result<(PushEventKind, Vec<u8>), MobileError> {
+        let Some((&kind_byte, payload)) = plain.split_first() else {
+            return Err(MobileError::Codec("empty push box plaintext".to_owned()));
+        };
+        let kind = match kind_byte {
+            1 => PushEventKind::Permission,
+            2 => PushEventKind::Form,
+            3 => PushEventKind::Turn,
+            4 => PushEventKind::Plugin,
+            5 => PushEventKind::Clear,
+            _ => return Err(MobileError::Codec("unknown PushEventKind".to_owned())),
+        };
+        Ok((kind, payload.to_vec()))
+    }
+
+    /// Verifies sender and device binding, TTL, replay uniqueness, and signature before decryption.
     pub fn decrypt_verified(
         &mut self,
         push_box: &EncryptedPushBox,
@@ -60,32 +107,39 @@ impl PushBoxDecryptor {
         expected_device_id: [u8; 16],
         now_ns: i64,
     ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
+        self.prune_expired(now_ns);
         if &push_box.sender_node_id != expected_sender_node_id
             || push_box.device_id != expected_device_id
         {
             return Err(MobileError::InvalidSignature);
         }
-        if push_box.expires_ns <= now_ns {
+        if push_box.expires_ns <= now_ns
+            || push_box.expires_ns.saturating_sub(now_ns) > MAX_PUSH_BOX_TTL_NS
+        {
             return Err(MobileError::PairingExpired);
         }
-        if self.seen_boxes.contains(&push_box.box_id) {
+        if self.seen_boxes.contains_key(&push_box.box_id)
+            || self.dismissed_boxes.contains_key(&push_box.box_id)
+        {
             return Err(MobileError::NonceReplayed);
         }
+        self.check_seen_capacity(&push_box.box_id)?;
         let out = self.decrypt(push_box, aead_key)?;
-        self.record_seen(push_box.box_id);
+        self.seen_boxes.insert(push_box.box_id, push_box.expires_ns);
         Ok(out)
     }
 
-    /// Verifies signature and decrypts one [`EncryptedPushBox`] (`ChaCha20-Poly1305`).
+    /// Verifies signature and decrypts one legacy `v1` [`EncryptedPushBox`] (`ChaCha20-Poly1305`).
+    /// Legacy `v1` `PushEventKind::Clear` is self-referencing and dismisses `push_box.box_id`.
     pub fn decrypt(
         &mut self,
         push_box: &EncryptedPushBox,
         aead_key: &[u8; 32],
     ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
-        if push_box.version != 1 {
+        if push_box.version != 1 || push_box.sender_ephemeral_x25519 != [0u8; 32] {
             return Err(MobileError::InvalidSignature);
         }
-        if self.dismissed_boxes.contains(&push_box.box_id) {
+        if self.dismissed_boxes.contains_key(&push_box.box_id) {
             return Err(MobileError::NonceReplayed);
         }
         let encoded =
@@ -96,63 +150,170 @@ impl PushBoxDecryptor {
             });
         }
 
-        let mut aad = Vec::with_capacity(1 + 16 + 32 + 16 + 8);
-        aad.push(push_box.version);
-        aad.extend_from_slice(&push_box.box_id);
-        aad.extend_from_slice(&push_box.sender_node_id);
-        aad.extend_from_slice(&push_box.device_id);
-        aad.extend_from_slice(&push_box.expires_ns.to_le_bytes());
-
-        let mut signed = aad.clone();
-        signed.extend_from_slice(&push_box.ciphertext);
+        let aad = push_box_aad(push_box);
+        let signed = push_box_signing_bytes(push_box);
 
         let pk = VerifyingKey::from_bytes(&push_box.sender_node_id)
             .map_err(|_| MobileError::InvalidSignature)?;
         let sig = Signature::from_bytes(&push_box.ed25519_sig);
-        pk.verify(&signed, &sig)
+        pk.verify_strict(&signed, &sig)
             .map_err(|_| MobileError::InvalidSignature)?;
 
         let unbound = UnboundKey::new(&CHACHA20_POLY1305, aead_key)
             .map_err(|_| MobileError::InvalidSignature)?;
         let key = LessSafeKey::new(unbound);
-        let mut buf = push_box.ciphertext.clone();
-        let plain = match key.open_in_place(
-            Nonce::assume_unique_for_key(push_box.nonce),
-            Aad::from(&aad),
-            &mut buf,
-        ) {
-            Ok(p) => p,
-            Err(_) => {
-                buf.zeroize();
-                return Err(MobileError::InvalidSignature);
-            }
-        };
+        let mut buf = Zeroizing::new(push_box.ciphertext.clone());
+        let plain = key
+            .open_in_place(
+                Nonce::assume_unique_for_key(push_box.nonce),
+                Aad::from(&aad),
+                &mut buf,
+            )
+            .map_err(|_| MobileError::InvalidSignature)?;
 
-        let result = (|| -> Result<(PushEventKind, Vec<u8>), MobileError> {
-            let Some((&kind_byte, payload)) = plain.split_first() else {
-                return Err(MobileError::Codec("empty push box plaintext".to_owned()));
-            };
-            let kind = match kind_byte {
-                1 => PushEventKind::Permission,
-                2 => PushEventKind::Form,
-                3 => PushEventKind::Turn,
-                4 => PushEventKind::Plugin,
-                5 => PushEventKind::Clear,
-                _ => return Err(MobileError::Codec("unknown PushEventKind".to_owned())),
-            };
-            Ok((kind, payload.to_vec()))
-        })();
-        buf.zeroize();
-        let (kind, out_payload) = result?;
+        let (kind, out_payload) = Self::decode_plaintext(plain)?;
         if kind == PushEventKind::Clear {
-            self.dismissed_boxes.insert(push_box.box_id);
+            self.check_dismissed_capacity(&push_box.box_id)?;
+            self.dismissed_boxes
+                .entry(push_box.box_id)
+                .and_modify(|e| *e = (*e).max(push_box.expires_ns))
+                .or_insert(push_box.expires_ns);
         }
         Ok((kind, out_payload))
     }
 
-    /// Returns `true` when `box_id` was dismissed by a signed `Clear` event.
+    /// Verifies and decrypts one `v2` X25519 + HKDF-SHA256 [`EncryptedPushBox`].
+    pub fn decrypt_x25519(
+        &mut self,
+        push_box: &EncryptedPushBox,
+        device_key: &dyn DeviceX25519Key,
+        expected_sender_node_id: &[u8; 32],
+        expected_device_id: [u8; 16],
+        now_ns: i64,
+    ) -> Result<(PushEventKind, Vec<u8>), MobileError> {
+        if push_box.version != 2 || push_box.sender_ephemeral_x25519 == [0u8; 32] {
+            return Err(MobileError::InvalidSignature);
+        }
+        let encoded =
+            postcard::to_allocvec(push_box).map_err(|e| MobileError::Codec(e.to_string()))?;
+        if encoded.len() > MAX_PUSH_BOX_BYTES {
+            return Err(MobileError::PushBoxTooLarge {
+                bytes: encoded.len(),
+            });
+        }
+        if &push_box.sender_node_id != expected_sender_node_id
+            || push_box.device_id != expected_device_id
+        {
+            return Err(MobileError::InvalidSignature);
+        }
+        if push_box.expires_ns <= now_ns
+            || push_box.expires_ns.saturating_sub(now_ns) > MAX_PUSH_BOX_TTL_NS
+        {
+            return Err(MobileError::PairingExpired);
+        }
+
+        self.prune_expired(now_ns);
+        if self.seen_boxes.contains_key(&push_box.box_id)
+            || self.dismissed_boxes.contains_key(&push_box.box_id)
+        {
+            return Err(MobileError::NonceReplayed);
+        }
+        self.check_seen_capacity(&push_box.box_id)?;
+
+        let aad = push_box_aad(push_box);
+        let signed = push_box_signing_bytes(push_box);
+        let pk = VerifyingKey::from_bytes(&push_box.sender_node_id)
+            .map_err(|_| MobileError::InvalidSignature)?;
+        let sig = Signature::from_bytes(&push_box.ed25519_sig);
+        pk.verify_strict(&signed, &sig)
+            .map_err(|_| MobileError::InvalidSignature)?;
+
+        let shared_secret = device_key.agree_x25519(&push_box.sender_ephemeral_x25519)?;
+        let mut salt_input = Vec::with_capacity(PUSH_V2_SALT_DOMAIN.len() + 32 + 16 + 32 + 16 + 12);
+        salt_input.extend_from_slice(PUSH_V2_SALT_DOMAIN);
+        salt_input.extend_from_slice(&push_box.sender_node_id);
+        salt_input.extend_from_slice(&push_box.device_id);
+        salt_input.extend_from_slice(&push_box.sender_ephemeral_x25519);
+        salt_input.extend_from_slice(&push_box.box_id);
+        salt_input.extend_from_slice(&push_box.nonce);
+
+        let salt = Salt::new(HKDF_SHA256, &salt_input);
+        let prk = salt.extract(shared_secret.as_ref());
+        let mut aead_key = Zeroizing::new([0u8; 32]);
+        let okm = prk
+            .expand(&[PUSH_V2_AEAD_INFO], KeyLen(32))
+            .map_err(|_| MobileError::InvalidSignature)?;
+        okm.fill(aead_key.as_mut())
+            .map_err(|_| MobileError::InvalidSignature)?;
+
+        let unbound = UnboundKey::new(&CHACHA20_POLY1305, aead_key.as_ref())
+            .map_err(|_| MobileError::InvalidSignature)?;
+        let key = LessSafeKey::new(unbound);
+        let mut buf = Zeroizing::new(push_box.ciphertext.clone());
+        let plain = key
+            .open_in_place(
+                Nonce::assume_unique_for_key(push_box.nonce),
+                Aad::from(&aad),
+                &mut buf,
+            )
+            .map_err(|_| MobileError::InvalidSignature)?;
+
+        let (kind, out_payload) = Self::decode_plaintext(plain)?;
+        if kind == PushEventKind::Clear {
+            let target_box_id: [u8; 16] = out_payload
+                .as_slice()
+                .try_into()
+                .map_err(|_| MobileError::Codec("clear payload must be 16 bytes".to_owned()))?;
+            self.check_dismissed_capacity(&target_box_id)?;
+            self.dismissed_boxes
+                .entry(target_box_id)
+                .and_modify(|e| *e = (*e).max(push_box.expires_ns))
+                .or_insert(push_box.expires_ns);
+        }
+        self.seen_boxes.insert(push_box.box_id, push_box.expires_ns);
+        Ok((kind, out_payload))
+    }
+
+    /// Applies a `v2` signed `Clear` event bound to sender and expiry.
+    pub fn apply_signed_clear(
+        &mut self,
+        box_id: [u8; 16],
+        sender_node_id: &[u8; 32],
+        expected_sender_node_id: &[u8; 32],
+        expires_ns: i64,
+        sender_sig: &[u8; 64],
+        now_ns: i64,
+    ) -> Result<(), MobileError> {
+        if sender_node_id != expected_sender_node_id {
+            return Err(MobileError::InvalidSignature);
+        }
+        if expires_ns <= now_ns || expires_ns.saturating_sub(now_ns) > MAX_PUSH_BOX_TTL_NS {
+            return Err(MobileError::PairingExpired);
+        }
+        let pk =
+            VerifyingKey::from_bytes(sender_node_id).map_err(|_| MobileError::InvalidSignature)?;
+        let sig = Signature::from_bytes(sender_sig);
+        let msg = clear_event_signing_bytes_v2(&box_id, sender_node_id, expires_ns);
+        pk.verify_strict(&msg, &sig)
+            .map_err(|_| MobileError::InvalidSignature)?;
+        self.prune_expired(now_ns);
+        self.check_dismissed_capacity(&box_id)?;
+        self.dismissed_boxes
+            .entry(box_id)
+            .and_modify(|e| *e = (*e).max(expires_ns))
+            .or_insert(expires_ns);
+        Ok(())
+    }
+
+    /// Clears all replay and dismissal state on suspension or logout.
+    pub fn clear_sensitive(&mut self) {
+        self.seen_boxes.clear();
+        self.dismissed_boxes.clear();
+    }
+
+    /// Returns `true` when a signed `Clear` event dismissed `box_id`.
     pub fn is_dismissed(&self, box_id: &[u8; 16]) -> bool {
-        self.dismissed_boxes.contains(box_id)
+        self.dismissed_boxes.contains_key(box_id)
     }
 }
 
@@ -161,14 +322,25 @@ impl PushBoxDecryptor {
 pub struct PredictiveTerminalState {
     pub confirmed: String,
     pub speculative: String,
+    pub echo_suppressed: bool,
     pub ctrl_latched: bool,
     pub alt_latched: bool,
     pub meta_latched: bool,
 }
 
+impl Drop for PredictiveTerminalState {
+    fn drop(&mut self) {
+        self.confirmed.zeroize();
+        self.speculative.zeroize();
+    }
+}
+
 impl PredictiveTerminalState {
-    /// Appends local speculative echo bytes up to [`MAX_PREDICTIVE_SPECULATIVE_BYTES`].
+    /// Appends speculative echo bytes up to [`MAX_PREDICTIVE_SPECULATIVE_BYTES`].
     pub fn push_speculative(&mut self, text: &str) {
+        if self.echo_suppressed {
+            return;
+        }
         let remaining = MAX_PREDICTIVE_SPECULATIVE_BYTES.saturating_sub(self.speculative.len());
         if remaining == 0 {
             return;
@@ -180,10 +352,19 @@ impl PredictiveTerminalState {
         self.speculative.push_str(&text[..end]);
     }
 
-    /// Reconciles daemon echo bytes, reverting speculative text on mismatch and bounding history.
+    /// Reconciles daemon echo bytes. Keeps the speculative suffix on match and limits history.
     pub fn reconcile_daemon_echo(&mut self, daemon_text: &str) -> bool {
-        let matched = self.speculative == daemon_text;
-        self.confirmed.push_str(daemon_text);
+        let append_slice = if daemon_text.len() > MAX_PREDICTIVE_CONFIRMED_BYTES {
+            self.confirmed.clear();
+            let mut start = daemon_text.len() - MAX_PREDICTIVE_CONFIRMED_BYTES;
+            while start < daemon_text.len() && !daemon_text.is_char_boundary(start) {
+                start += 1;
+            }
+            &daemon_text[start..]
+        } else {
+            daemon_text
+        };
+        self.confirmed.push_str(append_slice);
         if self.confirmed.len() > MAX_PREDICTIVE_CONFIRMED_BYTES {
             let mut cut = self.confirmed.len() - MAX_PREDICTIVE_CONFIRMED_BYTES;
             while cut < self.confirmed.len() && !self.confirmed.is_char_boundary(cut) {
@@ -191,11 +372,19 @@ impl PredictiveTerminalState {
             }
             self.confirmed.drain(..cut);
         }
-        self.speculative.clear();
-        matched
+        if let Some(rest) = self.speculative.strip_prefix(daemon_text) {
+            let remaining = rest.to_owned();
+            self.speculative.zeroize();
+            self.speculative = remaining;
+            true
+        } else {
+            self.speculative.zeroize();
+            self.speculative.clear();
+            false
+        }
     }
 
-    /// Consumes active sticky modifier latches after emitting one chord.
+    /// Consumes sticky modifier latches after the caller emits one chord.
     pub fn consume_latches(&mut self) -> (bool, bool, bool) {
         let out = (self.ctrl_latched, self.alt_latched, self.meta_latched);
         self.ctrl_latched = false;
@@ -206,20 +395,92 @@ impl PredictiveTerminalState {
 }
 
 /// One queued offline outbound draft.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct OfflineDraft {
     pub idempotency_key: IdempotencyKey,
     pub body: String,
     pub requires_approval: bool,
 }
 
-/// Idempotent FIFO offline draft queue with secret scanning (`VER-SURF-56`).
+impl Drop for OfflineDraft {
+    fn drop(&mut self) {
+        self.body.zeroize();
+    }
+}
+
+fn strip_obfuscation(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let mut scan = chars.clone();
+                    let _ = scan.next();
+                    let mut matched = false;
+                    for c in scan.by_ref() {
+                        if ('\x30'..='\x3f').contains(&c) || ('\x20'..='\x2f').contains(&c) {
+                            continue;
+                        }
+                        if ('\x40'..='\x7e').contains(&c) {
+                            matched = true;
+                        }
+                        break;
+                    }
+                    if matched {
+                        chars = scan;
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let mut scan = chars.clone();
+                    let _ = scan.next();
+                    let mut prev_esc = false;
+                    let mut terminated = false;
+                    for c in scan.by_ref() {
+                        if c == '\x07' || c == '\u{009C}' || (prev_esc && c == '\\') {
+                            terminated = true;
+                            break;
+                        }
+                        prev_esc = c == '\x1b';
+                    }
+                    if terminated {
+                        chars = scan;
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if ('\u{0080}'..='\u{009F}').contains(&ch)
+            || ('\u{200B}'..='\u{200F}').contains(&ch)
+            || ('\u{202A}'..='\u{202E}').contains(&ch)
+            || ('\u{2060}'..='\u{206F}').contains(&ch)
+            || ('\u{FE00}'..='\u{FE0F}').contains(&ch)
+            || ('\u{E0000}'..='\u{E007F}').contains(&ch)
+            || matches!(ch, '\u{00AD}' | '\u{034F}' | '\u{061C}' | '\u{FEFF}' | '\0')
+            || ((ch.is_control() || ch.is_whitespace()) && !matches!(ch, ' ' | '\t' | '\n'))
+        {
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Idempotent FIFO queue for offline drafts with secret checks (`VER-SURF-56`).
 #[derive(Debug, Default)]
 pub struct OfflineDraftQueue {
     queue: VecDeque<OfflineDraft>,
+    total_bytes: usize,
     seen_keys: BTreeSet<[u8; 16]>,
     replayed_keys: BTreeSet<[u8; 16]>,
     secrets: LinearSecretMatcher,
+}
+
+impl Drop for OfflineDraftQueue {
+    fn drop(&mut self) {
+        self.clear();
+    }
 }
 
 impl OfflineDraftQueue {
@@ -228,26 +489,49 @@ impl OfflineDraftQueue {
         Self::default()
     }
 
-    /// Enqueues one draft after scanning for secrets (`K-INV-12`) and deduplicating by key.
+    /// Checks raw and stripped draft text for secrets, then enqueues the draft (`K-INV-12`).
     pub fn enqueue(
         &mut self,
         idempotency_key: IdempotencyKey,
         body: impl Into<String>,
         requires_approval: bool,
     ) -> Result<usize, MobileError> {
-        let body = body.into();
-        if matches!(
+        let mut body = body.into();
+        if body.len() > MAX_DRAFT_BODY_BYTES {
+            body.zeroize();
+            return Err(MobileError::Codec(
+                "offline draft exceeds body cap".to_owned(),
+            ));
+        }
+        let mut stripped = strip_obfuscation(&body);
+        let has_secret = matches!(
             self.secrets.scan(body.as_bytes()),
             ScrubStatus::SecretFound { .. }
-        ) {
+        ) || matches!(
+            self.secrets.scan(stripped.as_bytes()),
+            ScrubStatus::SecretFound { .. }
+        );
+        stripped.zeroize();
+        if has_secret {
+            body.zeroize();
             return Err(MobileError::SecretBlocked);
         }
-        if !self.seen_keys.contains(&idempotency_key.0) && self.queue.len() >= MAX_OFFLINE_DRAFTS {
-            return Err(MobileError::Codec("offline draft queue full".to_owned()));
-        }
-        if !self.seen_keys.insert(idempotency_key.0) {
+        if self.seen_keys.contains(&idempotency_key.0) {
+            body.zeroize();
             return Ok(self.queue.len());
         }
+        if self.queue.len() >= MAX_OFFLINE_DRAFTS || self.seen_keys.len() >= MAX_DRAFT_KEYS {
+            body.zeroize();
+            return Err(MobileError::Codec("offline draft queue full".to_owned()));
+        }
+        if self.total_bytes.saturating_add(body.len()) > MAX_TOTAL_DRAFT_BYTES {
+            body.zeroize();
+            return Err(MobileError::Codec(
+                "offline draft byte cap reached".to_owned(),
+            ));
+        }
+        self.seen_keys.insert(idempotency_key.0);
+        self.total_bytes = self.total_bytes.saturating_add(body.len());
         self.queue.push_back(OfflineDraft {
             idempotency_key,
             body,
@@ -256,10 +540,14 @@ impl OfflineDraftQueue {
         Ok(self.queue.len())
     }
 
-    /// Replays pending drafts exactly once in FIFO order without auto-approving mutations.
+    /// Replays queued drafts once in FIFO order. Does not auto-approve mutations.
     pub fn replay_once(&mut self) -> Vec<OfflineDraft> {
         let mut out = Vec::new();
-        while let Some(draft) = self.queue.pop_front() {
+        while self.replayed_keys.len() < MAX_DRAFT_KEYS {
+            let Some(draft) = self.queue.pop_front() else {
+                break;
+            };
+            self.total_bytes = self.total_bytes.saturating_sub(draft.body.len());
             if self.replayed_keys.insert(draft.idempotency_key.0) {
                 out.push(draft);
             }
@@ -267,16 +555,153 @@ impl OfflineDraftQueue {
         out
     }
 
+    /// Encrypts queued drafts with HKDF-SHA256 and ChaCha20-Poly1305 (`SRXD` format).
+    pub fn seal_encrypted_drafts(&self, key_material: &[u8; 32]) -> Result<Vec<u8>, MobileError> {
+        let rng = SystemRandom::new();
+        let mut salt_bytes = [0u8; 16];
+        let mut nonce_bytes = [0u8; 12];
+        rng.fill(&mut salt_bytes)
+            .map_err(|_| MobileError::InvalidSignature)?;
+        rng.fill(&mut nonce_bytes)
+            .map_err(|_| MobileError::InvalidSignature)?;
+
+        let salt = Salt::new(HKDF_SHA256, &salt_bytes);
+        let prk = salt.extract(key_material);
+        let mut subkey = Zeroizing::new([0u8; 32]);
+        prk.expand(&[DRAFT_STORE_INFO], KeyLen(32))
+            .map_err(|_| MobileError::InvalidSignature)?
+            .fill(subkey.as_mut())
+            .map_err(|_| MobileError::InvalidSignature)?;
+
+        let drafts: Vec<&OfflineDraft> = self.queue.iter().collect();
+        let mut plaintext = Zeroizing::new(
+            postcard::to_allocvec(&drafts).map_err(|e| MobileError::Codec(e.to_string()))?,
+        );
+
+        let mut header = [0u8; DRAFT_STORE_HEADER_LEN];
+        header[0..4].copy_from_slice(DRAFT_STORE_MAGIC);
+        header[4] = DRAFT_STORE_VERSION;
+        header[5..21].copy_from_slice(&salt_bytes);
+        header[21..33].copy_from_slice(&nonce_bytes);
+
+        let unbound = UnboundKey::new(&CHACHA20_POLY1305, subkey.as_ref())
+            .map_err(|_| MobileError::InvalidSignature)?;
+        let key = LessSafeKey::new(unbound);
+        key.seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce_bytes),
+            Aad::from(&header),
+            &mut *plaintext,
+        )
+        .map_err(|_| MobileError::InvalidSignature)?;
+
+        let mut out = Vec::with_capacity(DRAFT_STORE_HEADER_LEN + plaintext.len());
+        out.extend_from_slice(&header);
+        out.extend_from_slice(&plaintext);
+        Ok(out)
+    }
+
+    /// Decrypts `SRXD` draft storage, re-scans every draft for secrets, and preserves approval flags.
+    pub fn open_encrypted_drafts(
+        &mut self,
+        blob: &[u8],
+        key_material: &[u8; 32],
+    ) -> Result<usize, MobileError> {
+        if blob.len() < DRAFT_STORE_HEADER_LEN + 16 {
+            return Err(MobileError::Codec("draft store too short".to_owned()));
+        }
+        let header = &blob[..DRAFT_STORE_HEADER_LEN];
+        if &header[0..4] != DRAFT_STORE_MAGIC || header[4] != DRAFT_STORE_VERSION {
+            return Err(MobileError::Codec("invalid draft store header".to_owned()));
+        }
+        let salt_bytes = &header[5..21];
+        let nonce_bytes: [u8; 12] = header[21..33]
+            .try_into()
+            .map_err(|_| MobileError::Codec("invalid draft store nonce".to_owned()))?;
+
+        let salt = Salt::new(HKDF_SHA256, salt_bytes);
+        let prk = salt.extract(key_material);
+        let mut subkey = Zeroizing::new([0u8; 32]);
+        prk.expand(&[DRAFT_STORE_INFO], KeyLen(32))
+            .map_err(|_| MobileError::InvalidSignature)?
+            .fill(subkey.as_mut())
+            .map_err(|_| MobileError::InvalidSignature)?;
+
+        let unbound = UnboundKey::new(&CHACHA20_POLY1305, subkey.as_ref())
+            .map_err(|_| MobileError::InvalidSignature)?;
+        let key = LessSafeKey::new(unbound);
+        let mut buf = Zeroizing::new(blob[DRAFT_STORE_HEADER_LEN..].to_vec());
+        let plain = key
+            .open_in_place(
+                Nonce::assume_unique_for_key(nonce_bytes),
+                Aad::from(header),
+                &mut buf,
+            )
+            .map_err(|_| MobileError::InvalidSignature)?;
+
+        let (drafts, rest): (Vec<OfflineDraft>, &[u8]) =
+            postcard::take_from_bytes(plain).map_err(|e| MobileError::Codec(e.to_string()))?;
+        if !rest.is_empty() {
+            return Err(MobileError::Codec(
+                "trailing bytes in draft store".to_owned(),
+            ));
+        }
+
+        // Validate every draft atomically before mutating self.
+        let mut pending_keys = self.seen_keys.clone();
+        let mut pending_queue_len = self.queue.len();
+        let mut pending_total_bytes = self.total_bytes;
+        for draft in &drafts {
+            if draft.body.len() > MAX_DRAFT_BODY_BYTES {
+                return Err(MobileError::Codec(
+                    "offline draft exceeds body cap".to_owned(),
+                ));
+            }
+            let mut stripped = strip_obfuscation(&draft.body);
+            let has_secret = matches!(
+                self.secrets.scan(draft.body.as_bytes()),
+                ScrubStatus::SecretFound { .. }
+            ) || matches!(
+                self.secrets.scan(stripped.as_bytes()),
+                ScrubStatus::SecretFound { .. }
+            );
+            stripped.zeroize();
+            if has_secret {
+                return Err(MobileError::SecretBlocked);
+            }
+            if pending_keys.contains(&draft.idempotency_key.0) {
+                continue;
+            }
+            if pending_queue_len >= MAX_OFFLINE_DRAFTS || pending_keys.len() >= MAX_DRAFT_KEYS {
+                return Err(MobileError::Codec("offline draft queue full".to_owned()));
+            }
+            if pending_total_bytes.saturating_add(draft.body.len()) > MAX_TOTAL_DRAFT_BYTES {
+                return Err(MobileError::Codec(
+                    "offline draft byte cap reached".to_owned(),
+                ));
+            }
+            pending_keys.insert(draft.idempotency_key.0);
+            pending_queue_len = pending_queue_len.saturating_add(1);
+            pending_total_bytes = pending_total_bytes.saturating_add(draft.body.len());
+        }
+
+        let mut count = self.queue.len();
+        for mut draft in drafts {
+            let key = draft.idempotency_key;
+            let body = std::mem::take(&mut draft.body);
+            let req = draft.requires_approval;
+            count = self.enqueue(key, body, req)?;
+        }
+        Ok(count)
+    }
+
     /// Clears queued draft text on memory pressure or suspension.
     pub fn clear(&mut self) {
-        for draft in &mut self.queue {
-            draft.body.zeroize();
-        }
         self.queue.clear();
+        self.total_bytes = 0;
     }
 }
 
-/// Tablet offline stylus stroke queue deduplicated by `stroke_id` (`VER-SURF-14`).
+/// Offline queue for tablet stylus strokes. Deduplicates entries by `stroke_id` (`VER-SURF-14`).
 #[derive(Debug, Default)]
 pub struct StylusQueue {
     strokes: Vec<StylusStroke>,
@@ -289,9 +714,14 @@ impl StylusQueue {
         Self::default()
     }
 
-    /// Buffers one stroke losslessly without duplicating `stroke_id` or exceeding [`MAX_STYLUS_STROKES`].
+    /// Buffers one stroke if `stroke_id` is new and the queue stays within [`MAX_STYLUS_STROKES`].
     pub fn push(&mut self, stroke: StylusStroke) -> bool {
         if self.strokes.len() >= MAX_STYLUS_STROKES {
+            return false;
+        }
+        if !self.seen_ids.contains(&stroke.stroke_id)
+            && self.seen_ids.len() >= MAX_STYLUS_STROKES * 4
+        {
             return false;
         }
         if !self.seen_ids.insert(stroke.stroke_id) {
@@ -301,11 +731,11 @@ impl StylusQueue {
         true
     }
 
-    /// Validates stroke metadata, point bounds, finite coordinates, and queue cap before buffering.
+    /// Checks stroke metadata, point bounds, finite coordinates, and queue capacity before push.
     pub fn push_validated(&mut self, stroke: StylusStroke) -> Result<bool, MobileError> {
         if stroke.doc_ref.trim().is_empty() || stroke.doc_ref.chars().any(char::is_control) {
             return Err(MobileError::Codec(
-                "stylus doc_ref must be non-empty and free of control characters".to_owned(),
+                "stylus doc_ref is empty or contains control bytes".to_owned(),
             ));
         }
         if stroke.points.len() > MAX_STYLUS_POINTS_PER_STROKE {
@@ -338,7 +768,7 @@ impl StylusQueue {
     }
 }
 
-/// TV wallboard D-pad focus and overscan safe-area controller (`VER-SURF-15`).
+/// Controller for TV D-pad focus and overscan safe areas (`VER-SURF-15`).
 #[derive(Clone, Debug)]
 pub struct TvFocusController {
     pub safe_area: TvSafeArea,
@@ -349,7 +779,7 @@ pub struct TvFocusController {
 }
 
 impl TvFocusController {
-    /// Creates a TV controller enforcing at least `5%` overscan margin (`INV-SURF-11`).
+    /// Creates a TV controller with at least a `5%` overscan margin (`INV-SURF-11`).
     pub fn new(mut safe_area: TvSafeArea, cols: u8, rows: u8) -> Self {
         safe_area.overscan_margin_pct = safe_area.overscan_margin_pct.max(5);
         Self {
@@ -361,7 +791,7 @@ impl TvFocusController {
         }
     }
 
-    /// Steps focus using D-pad navigation, clamping cleanly inside grid bounds.
+    /// Moves focus from a D-pad input and clamps it inside the grid bounds.
     pub fn step(&mut self, dir: DpadDirection) -> Result<u64, MobileError> {
         match dir {
             DpadDirection::Left => self.focus_col = self.focus_col.saturating_sub(1),
@@ -383,7 +813,7 @@ impl TvFocusController {
         Ok(u64::from(self.focus_row) * u64::from(self.cols) + u64::from(self.focus_col))
     }
 
-    /// Rejects every destructive mutation initiated from a TV remote (`INV-SURF-10`).
+    /// Rejects destructive mutations from a TV remote (`INV-SURF-10`).
     pub fn confirm_mutation(&self, reversible: bool) -> Result<(), MobileError> {
         if !reversible {
             return Err(MobileError::TvRemoteConfirmRejected);

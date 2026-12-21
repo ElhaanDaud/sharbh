@@ -537,6 +537,94 @@ mod unix_gateway_tests {
             "unmasked frame must not forward to CMD_SESSION_WRITE"
         );
 
+        // REST endpoints must reject ?token= query authentication (SSE/WS only).
+        let rest_query = http_call(
+            port,
+            "GET /api/v1/sessions?token=secret-tok HTTP/1.1\r\nHost: localhost\r\n\r\n",
+        )
+        .await;
+        assert!(
+            rest_query.starts_with("HTTP/1.1 401 Unauthorized"),
+            "rest_query={rest_query}"
+        );
+
+        // Duplicate Authorization header fails closed with 400 Bad Request.
+        let dup_auth = http_call(
+            port,
+            "GET /api/v1/status HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\nAuthorization: Bearer evil\r\n\r\n",
+        )
+        .await;
+        assert!(
+            dup_auth.starts_with("HTTP/1.1 400 Bad Request"),
+            "dup_auth={dup_auth}"
+        );
+
+        // GET /api/v1/pairs redacts ticket_code values.
+        let pairs_resp = http_call(
+            port,
+            "GET /api/v1/pairs HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\n\r\n",
+        )
+        .await;
+        assert!(
+            pairs_resp.starts_with("HTTP/1.1 200 OK"),
+            "pairs={pairs_resp}"
+        );
+        assert!(
+            pairs_resp.contains("\"[redacted]\""),
+            "expected redacted ticket_code: {pairs_resp}"
+        );
+        assert!(
+            !pairs_resp.contains("SRX-PAIR-OK"),
+            "must not leak raw ticket_code: {pairs_resp}"
+        );
+
+        // Fragmented WS frame (FIN=0, opcode=1) must close connection without PTY write.
+        let mut ws_frag = TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_or_else(|e| panic!("ws_frag connect: {e}"));
+        ws_frag
+            .write_all(upgrade.as_bytes())
+            .await
+            .unwrap_or_else(|e| panic!("ws_frag write: {e}"));
+        let mut f_acc = Vec::new();
+        loop {
+            let n = tokio::time::timeout(Duration::from_secs(2), ws_frag.read(&mut ws_buf))
+                .await
+                .unwrap_or_else(|_| panic!("ws_frag header timeout"))
+                .unwrap_or_else(|e| panic!("ws_frag read: {e}"));
+            f_acc.extend_from_slice(&ws_buf[..n]);
+            if f_acc.windows(4).any(|w| w == b"\r\n\r\n") {
+                break;
+            }
+        }
+        let mask = [0x11u8, 0x22, 0x33, 0x44];
+        let frag_payload = b"hi";
+        let mut frag_frame = vec![0x01u8, 0x80 | (frag_payload.len() as u8)];
+        frag_frame.extend_from_slice(&mask);
+        for (i, b) in frag_payload.iter().enumerate() {
+            frag_frame.push(b ^ mask[i % 4]);
+        }
+        ws_frag
+            .write_all(&frag_frame)
+            .await
+            .unwrap_or_else(|e| panic!("ws_frag send: {e}"));
+        let mut saw_frag_close = false;
+        for _ in 0..10 {
+            let n = tokio::time::timeout(Duration::from_secs(2), ws_frag.read(&mut ws_buf))
+                .await
+                .unwrap_or_else(|_| panic!("ws_frag close timeout"))
+                .unwrap_or_else(|e| panic!("ws_frag close read: {e}"));
+            if n == 0 || ws_buf[..n].contains(&0x88) {
+                saw_frag_close = true;
+                break;
+            }
+        }
+        assert!(saw_frag_close, "expected close on fragmented WS frame");
+        assert!(
+            writes.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
+            "fragmented frame must not forward to CMD_SESSION_WRITE"
+        );
+
         shutdown.notify_waiters();
         let _ = srv.await;
         let _ = std::fs::remove_dir_all(&state_dir);

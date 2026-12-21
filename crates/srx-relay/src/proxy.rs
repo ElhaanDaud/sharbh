@@ -10,7 +10,7 @@ use tokio::net::TcpStream;
 /// Default timeout for outbound HTTP `CONNECT` and `SOCKS5` proxy handshakes.
 pub const DEFAULT_PROXY_TIMEOUT_MS: u64 = 10_000;
 
-/// Ensures outbound proxy dials are forbidden in [`EgressTier::AirgapLocal`].
+/// Rejects outbound proxy dials in [`EgressTier::AirgapLocal`].
 fn check_egress(egress: EgressTier) -> Result<(), RelayError> {
     if egress == EgressTier::AirgapLocal {
         return Err(RelayError::AirgapBlocked);
@@ -78,7 +78,7 @@ pub async fn connect_via_http_proxy(
         }
         if !resp.ends_with(b"\r\n\r\n") {
             return Err(RelayError::Io(
-                "HTTP proxy response header exceeded cap or missing terminator".to_owned(),
+                "HTTP proxy header exceeds limit or lacks terminator".to_owned(),
             ));
         }
         let header = String::from_utf8_lossy(&resp);
@@ -181,7 +181,7 @@ pub async fn connect_via_socks5_domain(
             }
             other => {
                 return Err(RelayError::Io(format!(
-                    "SOCKS5 reply contained invalid ATYP {other}"
+                    "SOCKS5 reply has invalid ATYP {other}"
                 )));
             }
         }

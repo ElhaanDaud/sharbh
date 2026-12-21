@@ -402,6 +402,111 @@ pub struct EncryptedPushBox {
     pub ed25519_sig: [u8; 64],
 }
 
+/// Maximum QR pairing ticket lifetime (`120 s`, `INV-SURF-07`).
+pub const MAX_PAIRING_TTL_NS: i64 = 120 * 1_000_000_000;
+/// Maximum E2E push box lifetime (`14 d`, `FF-090`).
+pub const MAX_PUSH_BOX_TTL_NS: i64 = 14 * 24 * 3_600 * 1_000_000_000;
+/// Maximum biometric approval receipt lifetime (`120 s`, `FF-091`).
+pub const MAX_APPROVAL_TTL_NS: i64 = 120 * 1_000_000_000;
+/// Domain tag for `v2` push box AAD binding.
+pub const PUSH_V2_AAD_DOMAIN: &[u8] = b"srx.push.v2.aad";
+/// Domain tag for `v2` push box Ed25519 signing bytes.
+pub const PUSH_V2_SIG_DOMAIN: &[u8] = b"srx.push.v2.sig";
+/// Domain tag for `v2` push box HKDF-SHA256 salt.
+pub const PUSH_V2_SALT_DOMAIN: &[u8] = b"srx.push.v2.salt";
+/// Domain tag for `v2` push box HKDF-SHA256 info.
+pub const PUSH_V2_AEAD_INFO: &[u8] = b"srx.push.v2.aead";
+
+fn push_opt_str_le(out: &mut Vec<u8>, value: Option<&str>) {
+    match value {
+        None => out.push(0),
+        Some(s) => {
+            let bytes = s.as_bytes();
+            let len = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+            out.push(1);
+            out.extend_from_slice(&len.to_le_bytes());
+            out.extend_from_slice(bytes);
+        }
+    }
+}
+
+/// Computes canonical AAD for an [`EncryptedPushBox`] (`v1` legacy or `v2` domain-bound).
+pub fn push_box_aad(push_box: &EncryptedPushBox) -> Vec<u8> {
+    if push_box.version == 2 {
+        let mut aad = Vec::with_capacity(PUSH_V2_AAD_DOMAIN.len() + 1 + 16 + 32 + 16 + 32 + 12 + 8);
+        aad.extend_from_slice(PUSH_V2_AAD_DOMAIN);
+        aad.push(push_box.version);
+        aad.extend_from_slice(&push_box.box_id);
+        aad.extend_from_slice(&push_box.sender_node_id);
+        aad.extend_from_slice(&push_box.device_id);
+        aad.extend_from_slice(&push_box.sender_ephemeral_x25519);
+        aad.extend_from_slice(&push_box.nonce);
+        aad.extend_from_slice(&push_box.expires_ns.to_le_bytes());
+        return aad;
+    }
+    let mut aad = Vec::with_capacity(1 + 16 + 32 + 16 + 8);
+    aad.push(push_box.version);
+    aad.extend_from_slice(&push_box.box_id);
+    aad.extend_from_slice(&push_box.sender_node_id);
+    aad.extend_from_slice(&push_box.device_id);
+    aad.extend_from_slice(&push_box.expires_ns.to_le_bytes());
+    aad
+}
+
+/// Computes canonical Ed25519 signing bytes for an [`EncryptedPushBox`].
+pub fn push_box_signing_bytes(push_box: &EncryptedPushBox) -> Vec<u8> {
+    let aad = push_box_aad(push_box);
+    if push_box.version == 2 {
+        let mut msg =
+            Vec::with_capacity(PUSH_V2_SIG_DOMAIN.len() + aad.len() + push_box.ciphertext.len());
+        msg.extend_from_slice(PUSH_V2_SIG_DOMAIN);
+        msg.extend_from_slice(&aad);
+        msg.extend_from_slice(&push_box.ciphertext);
+        return msg;
+    }
+    let mut msg = Vec::with_capacity(aad.len() + push_box.ciphertext.len());
+    msg.extend_from_slice(&aad);
+    msg.extend_from_slice(&push_box.ciphertext);
+    msg
+}
+
+/// Computes canonical Ed25519 signing bytes for a [`PairingTicket`].
+pub fn pairing_ticket_signing_bytes(ticket: &PairingTicket) -> Vec<u8> {
+    let mut out = Vec::with_capacity(11 + 16 + 32 + 1 + 1 + 32 + 8 + 16);
+    out.extend_from_slice(b"srx.pair.v1");
+    out.extend_from_slice(&ticket.ticket_id);
+    out.extend_from_slice(&ticket.host_node_id);
+    out.push(ticket.intended_surface as u8);
+    out.push(ticket.max_role as u8);
+    push_opt_str_le(&mut out, ticket.lan_hint.as_deref());
+    push_opt_str_le(&mut out, ticket.relay_hint.as_deref());
+    out.extend_from_slice(&ticket.nonce);
+    out.extend_from_slice(&ticket.expires_ns.to_le_bytes());
+    out
+}
+
+/// Computes legacy `v1` signing bytes for a cross-device `PushEventKind::Clear` frame.
+pub fn clear_event_signing_bytes(box_id: &[u8; 16]) -> [u8; 28] {
+    let mut out = [0u8; 28];
+    out[..12].copy_from_slice(b"srx.clear.v1");
+    out[12..].copy_from_slice(box_id);
+    out
+}
+
+/// Computes `v2` signing bytes for a cross-device `Clear` frame bound to sender and expiry.
+pub fn clear_event_signing_bytes_v2(
+    box_id: &[u8; 16],
+    sender_node_id: &[u8; 32],
+    expires_ns: i64,
+) -> [u8; 68] {
+    let mut out = [0u8; 68];
+    out[..12].copy_from_slice(b"srx.clear.v2");
+    out[12..28].copy_from_slice(box_id);
+    out[28..60].copy_from_slice(sender_node_id);
+    out[60..68].copy_from_slice(&expires_ns.to_le_bytes());
+    out
+}
+
 impl EncryptedPushBox {
     /// Returns true when the encoded `postcard` representation fits in [`crate::MAX_PUSH_BOX_BYTES`].
     pub fn encoded_len_within_cap(&self) -> Result<bool, ProtoError> {

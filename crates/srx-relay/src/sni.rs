@@ -4,21 +4,30 @@ use crate::{MAX_ALLOWED_CLIENT_HELLO_BYTES, RelayConfig, RelayError};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::RwLock;
+use tokio::sync::{RwLock, Semaphore};
 
 /// Checks that an SNI hostname is valid DNS ASCII and leaks zero secret prefixes.
 pub fn validate_sni_hostname(host: &str) -> Result<(), RelayError> {
-    let lower = host.to_ascii_lowercase();
-    if lower.is_empty() || lower.len() > 253 {
+    if host.is_empty() || host.len() > 253 {
         return Err(RelayError::ConfigInvalid {
             detail: "SNI hostname length out of range".to_owned(),
         });
     }
-    for prefix in ["sk-", "ghp_", "akia", "asia", "xoxb-", "bearer"] {
+    for prefix in ["AKIA", "ASIA"] {
+        if host.contains(prefix) {
+            return Err(RelayError::ConfigInvalid {
+                detail: "SNI hostname contains forbidden secret pattern".to_owned(),
+            });
+        }
+    }
+    let lower = host.to_ascii_lowercase();
+    for prefix in [
+        "sk-", "ghp_", "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "glpat-", "srx-pqc-", "eyj",
+        "bearer",
+    ] {
         if lower.contains(prefix) {
             return Err(RelayError::ConfigInvalid {
                 detail: "SNI hostname contains forbidden secret pattern".to_owned(),
@@ -53,7 +62,7 @@ enum ClientHelloState {
     NeedMoreBytes,
 }
 
-/// Parses the SNI `server_name` extension from one or more TLS `0x16` `ClientHello` records without decrypting anything.
+/// Parses the SNI `server_name` extension from TLS `0x16` `ClientHello` records without decryption.
 pub fn parse_client_hello_sni(buf: &[u8]) -> Result<String, RelayError> {
     match try_parse_client_hello_sni(buf, MAX_ALLOWED_CLIENT_HELLO_BYTES)? {
         ClientHelloState::Complete(sni) => Ok(sni),
@@ -78,7 +87,7 @@ fn try_parse_client_hello_sni(
         if buf.len() - offset < 5 {
             return Ok(ClientHelloState::NeedMoreBytes);
         }
-        if buf[offset] != 0x16 || buf[offset + 1] != 0x03 {
+        if buf[offset] != 0x16 || buf[offset + 1] != 0x03 || buf[offset + 2] > 0x04 {
             return Err(RelayError::ConfigInvalid {
                 detail: "expected TLS handshake record".to_owned(),
             });
@@ -199,7 +208,7 @@ fn parse_client_hello_body_sni(body: &[u8]) -> Result<String, RelayError> {
     })
 }
 
-/// Builds a minimal synthetic TLS `ClientHello` carrying `sni` (for tests and probes).
+/// Builds a minimal synthetic TLS `ClientHello` with `sni` for tests and probes.
 pub fn build_test_client_hello(sni: &str) -> Vec<u8> {
     let sni_bytes = sni.as_bytes();
     let mut ext = Vec::with_capacity(9 + sni_bytes.len());
@@ -239,8 +248,7 @@ pub fn build_test_client_hello(sni: &str) -> Vec<u8> {
     record
 }
 
-/// Builds a synthetic TLS 1.3 `ClientHello` carrying an `X25519MLKEM768` (`0x11EC`) `key_share`
-/// extension split across one or more `0x16` handshake records (for PQC SNI tests).
+/// Builds a synthetic TLS 1.3 `ClientHello` with an `X25519MLKEM768` (`0x11EC`) `key_share` split across `0x16` records.
 pub fn build_test_pqc_client_hello(
     sni: &str,
     key_share_bytes: usize,
@@ -299,35 +307,26 @@ pub fn build_test_pqc_client_hello(
     records
 }
 
-struct StreamSlotGuard {
-    active: Arc<AtomicU32>,
-}
-
-impl Drop for StreamSlotGuard {
-    fn drop(&mut self) {
-        self.active.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
 /// Maximum static SNI routes retained inside [`BlindTlsRelayServer`].
 pub const MAX_SNI_ROUTES: usize = 4_096;
 
-/// Blind-TLS SNI forwarder using a static route map (zero DNS dials, zero TLS termination).
+/// Blind-TLS SNI forwarder with a static route map (no DNS dials or TLS termination).
 #[derive(Clone)]
 pub struct BlindTlsRelayServer {
     config: RelayConfig,
     routes: Arc<RwLock<BTreeMap<String, SocketAddr>>>,
-    active_streams: Arc<AtomicU32>,
+    stream_permits: Arc<Semaphore>,
 }
 
 impl BlindTlsRelayServer {
-    /// Creates a blind-TLS relay server with validated config and empty static route table.
+    /// Creates a blind-TLS relay server with a validated config and an empty route table.
     pub fn new(config: RelayConfig) -> Result<Self, RelayError> {
         config.validate()?;
+        let max_streams = config.max_streams_per_tenant as usize;
         Ok(Self {
             config,
             routes: Arc::new(RwLock::new(BTreeMap::new())),
-            active_streams: Arc::new(AtomicU32::new(0)),
+            stream_permits: Arc::new(Semaphore::new(max_streams)),
         })
     }
 
@@ -358,22 +357,11 @@ impl BlindTlsRelayServer {
 
     /// Accepts and forwards one inbound blind-TLS connection.
     pub async fn handle_stream(&self, mut inbound: TcpStream) -> Result<(), RelayError> {
-        loop {
-            let cur = self.active_streams.load(Ordering::SeqCst);
-            if cur >= self.config.max_streams_per_tenant {
-                return Err(RelayError::BackpressureExceeded);
-            }
-            if self
-                .active_streams
-                .compare_exchange(cur, cur + 1, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok()
-            {
-                break;
-            }
-        }
-        let _slot = StreamSlotGuard {
-            active: Arc::clone(&self.active_streams),
-        };
+        let _permit = self
+            .stream_permits
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| RelayError::BackpressureExceeded)?;
         self.handle_stream_inner(&mut inbound).await
     }
 
@@ -440,16 +428,21 @@ impl BlindTlsRelayServer {
         Ok(())
     }
 
-    /// Runs the accept loop on `listener` until cancelled.
+    /// Runs the accept loop on `listener` until the caller cancels it.
     pub async fn serve(&self, listener: TcpListener) -> Result<(), RelayError> {
         loop {
-            let (stream, _) = listener
+            let (mut stream, _) = listener
                 .accept()
                 .await
                 .map_err(|e| RelayError::Io(e.to_string()))?;
+            let Ok(permit) = self.stream_permits.clone().try_acquire_owned() else {
+                drop(stream);
+                continue;
+            };
             let server = self.clone();
             tokio::spawn(async move {
-                let _ = server.handle_stream(stream).await;
+                let _permit = permit;
+                let _ = server.handle_stream_inner(&mut stream).await;
             });
         }
     }

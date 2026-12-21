@@ -4,9 +4,9 @@ use crate::RelayError;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// Hard upper bound for unauthenticated TLS `ClientHello` reads (`CLB-05`).
+/// Maximum bytes read from an unauthenticated TLS `ClientHello` (`CLB-05`).
 pub const MAX_ALLOWED_CLIENT_HELLO_BYTES: usize = 4_096;
-/// Hard upper bound for unauthenticated TLS handshake reads (`CLB-05`).
+/// Maximum timeout in ms for an unauthenticated TLS handshake read (`CLB-05`).
 pub const MAX_ALLOWED_HANDSHAKE_TIMEOUT_MS: u64 = 2_000;
 
 /// Configuration file schema for `srx-relay.toml`.

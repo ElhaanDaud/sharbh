@@ -1,19 +1,28 @@
-//! E2E push-box hub, single-encode SSE byte backpressure, and lazy bridge mode (`RLY-01..04`).
+//! E2E push-box hub, single-encode SSE backpressure, and lazy bridge mode (`RLY-01..04`).
 
 use crate::RelayError;
 use async_trait::async_trait;
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
-use srx_proto::{ActionRisk, EgressTier, PairingTicket};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use ring::agreement::{EphemeralPrivateKey, UnparsedPublicKey, X25519, agree_ephemeral};
+use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
+use ring::rand::{SecureRandom, SystemRandom};
+use srx_proto::{
+    ActionRisk, EgressTier, PUSH_V2_AEAD_INFO, PUSH_V2_SALT_DOMAIN, PairingTicket, PeerRole,
+    SurfaceKind,
+};
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
+use zeroize::Zeroizing;
 
-pub use srx_proto::{EncryptedPushBox, MAX_PUSH_BOX_BYTES, PushEventKind};
+pub use srx_proto::{
+    EncryptedPushBox, MAX_PAIRING_TTL_NS, MAX_PUSH_BOX_BYTES, MAX_PUSH_BOX_TTL_NS, PushEventKind,
+    clear_event_signing_bytes, clear_event_signing_bytes_v2, pairing_ticket_signing_bytes,
+    push_box_aad, push_box_signing_bytes,
+};
 
-/// Maximum pairing ticket lifetime in seconds (`INV-SURF-07`).
-pub const MAX_PAIRING_TTL_NS: i64 = 120 * 1_000_000_000;
 /// Maximum total unexpired push boxes stored in [`InMemoryRelayHub`].
 pub const MAX_HUB_BOXES: usize = 4_096;
 /// Maximum queued push boxes per target device.
@@ -28,12 +37,33 @@ pub const MAX_SSE_SUBSCRIBERS: usize = 1_024;
 pub const MAX_MAILBOX_CIPHERTEXT_BYTES: usize = 64 * 1024;
 /// Maximum queued envelopes per recipient inside [`BlindMailbox`].
 pub const MAX_MAILBOX_PER_RECIPIENT: usize = 128;
+/// Maximum total pending envelopes across all recipients inside [`BlindMailbox`].
+pub const MAX_MAILBOX_ENVELOPES: usize = 8_192;
+/// Maximum tracked envelope IDs inside [`BlindMailbox`].
+pub const MAX_MAILBOX_SEEN_IDS: usize = 16_384;
 /// Maximum distinct client keys tracked inside [`PairingRateLimiter`].
 pub const MAX_RATE_LIMIT_CLIENTS: usize = 4_096;
+/// Maximum byte length of a pairing ticket hint.
+const MAX_PAIRING_HINT_BYTES: usize = 512;
+/// Maximum lifetime of an issued Ed25519 challenge (`60 s`).
+pub const CHALLENGE_TTL_NS: i64 = 60 * 1_000_000_000;
+/// Maximum pending single-use Ed25519 challenges inside [`InMemoryRelayHub`].
+pub const MAX_PENDING_CHALLENGES: usize = 1_024;
+/// Maximum unexpired pairing nonces retained inside [`BridgeSession`].
+pub const MAX_PAIRING_NONCES: usize = 4_096;
+
+struct KeyLen(usize);
+
+impl KeyType for KeyLen {
+    fn len(&self) -> usize {
+        self.0
+    }
+}
 
 /// Normative transport trait for authenticated E2E push boxes (`specs/collab.md` Section 6.2).
 #[async_trait]
 pub trait RelayPushTransport: Send + Sync {
+    /// Verifies an Ed25519 challenge signature. Use `issue_challenge` and `verify_and_consume_challenge` for stateful single-use proofs.
     async fn verify_ed25519_challenge(
         &self,
         challenge: &[u8; 32],
@@ -61,60 +91,7 @@ pub trait RelayPushTransport: Send + Sync {
     ) -> Result<(), RelayError>;
 }
 
-/// Computes canonical AAD: `version || box_id || sender_node_id || device_id || expires_ns`.
-pub fn push_box_aad(push_box: &EncryptedPushBox) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(1 + 16 + 32 + 16 + 8);
-    aad.push(push_box.version);
-    aad.extend_from_slice(&push_box.box_id);
-    aad.extend_from_slice(&push_box.sender_node_id);
-    aad.extend_from_slice(&push_box.device_id);
-    aad.extend_from_slice(&push_box.expires_ns.to_le_bytes());
-    aad
-}
-
-/// Computes the canonical signing payload for an [`EncryptedPushBox`].
-pub fn push_box_signing_bytes(push_box: &EncryptedPushBox) -> Vec<u8> {
-    let mut msg = push_box_aad(push_box);
-    msg.extend_from_slice(&push_box.ciphertext);
-    msg
-}
-
-/// Canonical signing payload for a [`PairingTicket`] (shared with `srx-mobile`).
-pub fn pairing_ticket_signing_bytes(ticket: &PairingTicket) -> Vec<u8> {
-    let mut out = Vec::with_capacity(11 + 16 + 32 + 1 + 1 + 32 + 8 + 16);
-    out.extend_from_slice(b"srx.pair.v1");
-    out.extend_from_slice(&ticket.ticket_id);
-    out.extend_from_slice(&ticket.host_node_id);
-    out.push(ticket.intended_surface as u8);
-    out.push(ticket.max_role as u8);
-    push_opt_str(&mut out, ticket.lan_hint.as_deref());
-    push_opt_str(&mut out, ticket.relay_hint.as_deref());
-    out.extend_from_slice(&ticket.nonce);
-    out.extend_from_slice(&ticket.expires_ns.to_le_bytes());
-    out
-}
-
-fn push_opt_str(out: &mut Vec<u8>, value: Option<&str>) {
-    match value {
-        None => out.push(0),
-        Some(s) => {
-            let bytes = s.as_bytes();
-            out.push(1);
-            out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
-            out.extend_from_slice(bytes);
-        }
-    }
-}
-
-/// Computes the canonical signing payload for a cross-device `PushEventKind::Clear` frame.
-pub fn clear_event_signing_bytes(box_id: &[u8; 16]) -> [u8; 28] {
-    let mut out = [0u8; 28];
-    out[..12].copy_from_slice(b"srx.clear.v1");
-    out[12..].copy_from_slice(box_id);
-    out
-}
-
-/// Encrypts and Ed25519-signs an [`EncryptedPushBox`] (`ChaCha20-Poly1305`).
+/// Encrypts and Ed25519-signs a legacy `v1` [`EncryptedPushBox`] (`ChaCha20-Poly1305`).
 #[allow(clippy::too_many_arguments)]
 pub fn seal_push_box(
     box_id: [u8; 16],
@@ -137,7 +114,7 @@ pub fn seal_push_box(
         ciphertext: Vec::new(),
         ed25519_sig: [0u8; 64],
     };
-    let mut in_out = Vec::with_capacity(1 + payload.len());
+    let mut in_out = Zeroizing::new(Vec::with_capacity(1 + payload.len()));
     in_out.push(kind as u8);
     in_out.extend_from_slice(payload);
 
@@ -150,13 +127,13 @@ pub fn seal_push_box(
     key.seal_in_place_append_tag(
         Nonce::assume_unique_for_key(nonce),
         Aad::from(&aad_bytes),
-        &mut in_out,
+        &mut *in_out,
     )
     .map_err(|_| RelayError::ConfigInvalid {
         detail: "AEAD seal failed".to_owned(),
     })?;
 
-    push_box.ciphertext = in_out;
+    push_box.ciphertext = std::mem::take(&mut *in_out);
     let sig_input = push_box_signing_bytes(&push_box);
     push_box.ed25519_sig = sender_key.sign(&sig_input).to_bytes();
 
@@ -169,7 +146,114 @@ pub fn seal_push_box(
     Ok(push_box)
 }
 
-/// Verifies an [`EncryptedPushBox`] signature and encoded byte ceiling without decrypting.
+/// Encrypts and Ed25519-signs a `v2` [`EncryptedPushBox`] with ephemeral X25519 and HKDF-SHA256.
+#[allow(clippy::too_many_arguments)]
+pub fn seal_push_box_x25519(
+    box_id: [u8; 16],
+    device_id: [u8; 16],
+    sender_key: &SigningKey,
+    recipient_x25519_pubkey: &[u8; 32],
+    expires_ns: i64,
+    kind: PushEventKind,
+    payload: &[u8],
+) -> Result<EncryptedPushBox, RelayError> {
+    let rng = SystemRandom::new();
+    let mut nonce = [0u8; 12];
+    rng.fill(&mut nonce)
+        .map_err(|_| RelayError::ConfigInvalid {
+            detail: "CSPRNG nonce failed".to_owned(),
+        })?;
+    let ephem =
+        EphemeralPrivateKey::generate(&X25519, &rng).map_err(|_| RelayError::ConfigInvalid {
+            detail: "ephemeral X25519 keygen failed".to_owned(),
+        })?;
+    let ephem_pub_bytes = ephem
+        .compute_public_key()
+        .map_err(|_| RelayError::ConfigInvalid {
+            detail: "ephemeral X25519 public key failed".to_owned(),
+        })?;
+    let ephem_pub: [u8; 32] =
+        ephem_pub_bytes
+            .as_ref()
+            .try_into()
+            .map_err(|_| RelayError::ConfigInvalid {
+                detail: "invalid ephemeral X25519 public key length".to_owned(),
+            })?;
+    let sender_node_id = sender_key.verifying_key().to_bytes();
+
+    let peer_key = UnparsedPublicKey::new(&X25519, recipient_x25519_pubkey);
+    let aead_key = agree_ephemeral(ephem, &peer_key, |shared_secret| {
+        let mut salt_input = Vec::with_capacity(PUSH_V2_SALT_DOMAIN.len() + 32 + 16 + 32 + 16 + 12);
+        salt_input.extend_from_slice(PUSH_V2_SALT_DOMAIN);
+        salt_input.extend_from_slice(&sender_node_id);
+        salt_input.extend_from_slice(&device_id);
+        salt_input.extend_from_slice(&ephem_pub);
+        salt_input.extend_from_slice(&box_id);
+        salt_input.extend_from_slice(&nonce);
+
+        let salt = Salt::new(HKDF_SHA256, &salt_input);
+        let prk = salt.extract(shared_secret);
+        let mut derived = Zeroizing::new([0u8; 32]);
+        let okm = prk.expand(&[PUSH_V2_AEAD_INFO], KeyLen(32)).map_err(|_| {
+            RelayError::ConfigInvalid {
+                detail: "HKDF expand failed".to_owned(),
+            }
+        })?;
+        okm.fill(derived.as_mut())
+            .map_err(|_| RelayError::ConfigInvalid {
+                detail: "HKDF fill failed".to_owned(),
+            })?;
+        Ok(derived)
+    })
+    .map_err(|_| RelayError::ConfigInvalid {
+        detail: "X25519 key agreement failed".to_owned(),
+    })??;
+
+    let mut push_box = EncryptedPushBox {
+        version: 2,
+        box_id,
+        device_id,
+        sender_node_id,
+        sender_ephemeral_x25519: ephem_pub,
+        nonce,
+        expires_ns,
+        ciphertext: Vec::new(),
+        ed25519_sig: [0u8; 64],
+    };
+    let mut in_out = Zeroizing::new(Vec::with_capacity(1 + payload.len()));
+    in_out.push(kind as u8);
+    in_out.extend_from_slice(payload);
+
+    let unbound = UnboundKey::new(&CHACHA20_POLY1305, aead_key.as_ref()).map_err(|_| {
+        RelayError::ConfigInvalid {
+            detail: "invalid AEAD key".to_owned(),
+        }
+    })?;
+    let key = LessSafeKey::new(unbound);
+    let aad_bytes = push_box_aad(&push_box);
+    key.seal_in_place_append_tag(
+        Nonce::assume_unique_for_key(nonce),
+        Aad::from(&aad_bytes),
+        &mut *in_out,
+    )
+    .map_err(|_| RelayError::ConfigInvalid {
+        detail: "AEAD seal failed".to_owned(),
+    })?;
+
+    push_box.ciphertext = std::mem::take(&mut *in_out);
+    let sig_input = push_box_signing_bytes(&push_box);
+    push_box.ed25519_sig = sender_key.sign(&sig_input).to_bytes();
+
+    let encoded = postcard::to_allocvec(&push_box).map_err(|e| RelayError::Io(e.to_string()))?;
+    if encoded.len() > MAX_PUSH_BOX_BYTES {
+        return Err(RelayError::PushBoxTooLarge {
+            bytes: encoded.len(),
+        });
+    }
+    Ok(push_box)
+}
+
+/// Verifies an [`EncryptedPushBox`] signature and byte limit without decryption.
 pub fn verify_push_box_envelope(
     push_box: &EncryptedPushBox,
     now_ns: i64,
@@ -180,17 +264,24 @@ pub fn verify_push_box_envelope(
             bytes: encoded.len(),
         });
     }
-    if push_box.version != 1 || push_box.ciphertext.len() < 17 {
+    let valid_version = match push_box.version {
+        1 => push_box.sender_ephemeral_x25519 == [0u8; 32],
+        2 => push_box.sender_ephemeral_x25519 != [0u8; 32],
+        _ => false,
+    };
+    if !valid_version || push_box.ciphertext.len() < 17 {
         return Err(RelayError::ChallengeFailed);
     }
-    if push_box.expires_ns <= now_ns {
+    if push_box.expires_ns <= now_ns
+        || push_box.expires_ns.saturating_sub(now_ns) > MAX_PUSH_BOX_TTL_NS
+    {
         return Err(RelayError::NonceReplayed);
     }
     let pk = VerifyingKey::from_bytes(&push_box.sender_node_id)
         .map_err(|_| RelayError::ChallengeFailed)?;
     let sig = Signature::from_bytes(&push_box.ed25519_sig);
     let msg = push_box_signing_bytes(push_box);
-    pk.verify(&msg, &sig)
+    pk.verify_strict(&msg, &sig)
         .map_err(|_| RelayError::ChallengeFailed)
 }
 
@@ -202,7 +293,7 @@ struct SseSubscriber {
     disconnected: bool,
 }
 
-/// Single-encode SSE fanout hub disconnecting slow consumers at exact byte caps (`RLY-02`).
+/// SSE fanout hub that encodes once and disconnects slow consumers at byte limits (`RLY-02`).
 #[derive(Debug)]
 pub struct SseFanoutHub {
     max_subscriber_bytes: usize,
@@ -237,8 +328,11 @@ impl SseFanoutHub {
         id
     }
 
-    /// Registers one SSE subscriber, pruning disconnected entries and enforcing [`MAX_SSE_SUBSCRIBERS`].
+    /// Prunes disconnected entries, checks [`MAX_SSE_SUBSCRIBERS`], and registers one SSE subscriber.
     pub fn try_subscribe(&mut self) -> Result<u64, RelayError> {
+        if self.next_id == u64::MAX {
+            return Err(RelayError::BackpressureExceeded);
+        }
         if self.subscribers.len() >= MAX_SSE_SUBSCRIBERS {
             self.subscribers.retain(|_, sub| !sub.disconnected);
         }
@@ -253,7 +347,7 @@ impl SseFanoutHub {
         self.subscribers.remove(&id).is_some()
     }
 
-    /// Returns count of currently live (non-disconnected) SSE subscribers.
+    /// Returns the count of live SSE subscribers.
     pub fn live_subscriber_count(&self) -> usize {
         self.subscribers
             .values()
@@ -309,7 +403,7 @@ impl SseFanoutHub {
         Ok(item)
     }
 
-    /// Returns total single-encode operations performed by this hub.
+    /// Returns the total encode count for this hub.
     pub fn encode_count(&self) -> u64 {
         self.encode_count
     }
@@ -319,14 +413,15 @@ struct RelayHubState {
     boxes: BTreeMap<[u8; 16], EncryptedPushBox>,
     box_risks: BTreeMap<[u8; 16], (ActionRisk, bool)>,
     device_queues: BTreeMap<[u8; 16], Vec<EncryptedPushBox>>,
-    seen_reply_nonces: BTreeSet<[u8; 16]>,
-    cleared_boxes: BTreeSet<[u8; 16]>,
+    seen_reply_nonces: BTreeMap<[u8; 16], i64>,
+    cleared_boxes: BTreeMap<[u8; 16], i64>,
+    pending_challenges: BTreeMap<[u8; 32], ([u8; 32], i64)>,
     inline_replies: Vec<([u8; 16], Vec<u8>)>,
     fanout: SseFanoutHub,
     clear_seq: u64,
 }
 
-/// In-memory relay hub verifying Ed25519 signatures, replay nonces, clear fanout, and backpressure.
+/// In-memory relay hub that verifies Ed25519 signatures, nonces, clear fanout, and backpressure.
 pub struct InMemoryRelayHub {
     state: Mutex<RelayHubState>,
     now_ns_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
@@ -348,14 +443,63 @@ impl InMemoryRelayHub {
                 boxes: BTreeMap::new(),
                 box_risks: BTreeMap::new(),
                 device_queues: BTreeMap::new(),
-                seen_reply_nonces: BTreeSet::new(),
-                cleared_boxes: BTreeSet::new(),
+                seen_reply_nonces: BTreeMap::new(),
+                cleared_boxes: BTreeMap::new(),
+                pending_challenges: BTreeMap::new(),
                 inline_replies: Vec::new(),
                 fanout: SseFanoutHub::new(max_subscriber_bytes),
                 clear_seq: 1,
             }),
             now_ns_fn,
         }
+    }
+
+    /// Issues a single-use CSPRNG Ed25519 challenge bound to `peer_pubkey`.
+    pub async fn issue_challenge(&self, peer_pubkey: [u8; 32]) -> Result<[u8; 32], RelayError> {
+        let now_ns = (self.now_ns_fn)();
+        let mut guard = self.state.lock().await;
+        let _ = Self::purge_expired_locked(&mut guard, now_ns);
+        if guard.pending_challenges.len() >= MAX_PENDING_CHALLENGES {
+            return Err(RelayError::BackpressureExceeded);
+        }
+        let rng = SystemRandom::new();
+        let mut challenge = [0u8; 32];
+        rng.fill(&mut challenge)
+            .map_err(|_| RelayError::ConfigInvalid {
+                detail: "CSPRNG challenge failed".to_owned(),
+            })?;
+        guard.pending_challenges.insert(
+            challenge,
+            (peer_pubkey, now_ns.saturating_add(CHALLENGE_TTL_NS)),
+        );
+        Ok(challenge)
+    }
+
+    /// Verifies and consumes one previously issued Ed25519 challenge.
+    pub async fn verify_and_consume_challenge(
+        &self,
+        challenge: &[u8; 32],
+        peer_pubkey: &[u8; 32],
+        sig: &[u8; 64],
+    ) -> Result<(), RelayError> {
+        let pk = VerifyingKey::from_bytes(peer_pubkey).map_err(|_| RelayError::ChallengeFailed)?;
+        let signature = Signature::from_bytes(sig);
+        pk.verify_strict(challenge, &signature)
+            .map_err(|_| RelayError::ChallengeFailed)?;
+
+        let now_ns = (self.now_ns_fn)();
+        let mut guard = self.state.lock().await;
+        let _ = Self::purge_expired_locked(&mut guard, now_ns);
+        let Some((expected_pk, expires_ns)) = guard.pending_challenges.remove(challenge) else {
+            return Err(RelayError::NonceReplayed);
+        };
+        if expires_ns <= now_ns {
+            return Err(RelayError::NonceReplayed);
+        }
+        if &expected_pk != peer_pubkey {
+            return Err(RelayError::ChallengeFailed);
+        }
+        Ok(())
     }
 
     /// Records risk classification metadata for inline reply enforcement (`RLY-04`).
@@ -365,7 +509,14 @@ impl InMemoryRelayHub {
         risk: ActionRisk,
         is_non_reversible_approve: bool,
     ) {
+        let now_ns = (self.now_ns_fn)();
         let mut guard = self.state.lock().await;
+        let _ = Self::purge_expired_locked(&mut guard, now_ns);
+        if !guard.box_risks.contains_key(&box_id) && guard.box_risks.len() >= MAX_HUB_BOXES * 2 {
+            let state = &mut *guard;
+            let live_boxes = &state.boxes;
+            state.box_risks.retain(|id, _| live_boxes.contains_key(id));
+        }
         guard
             .box_risks
             .insert(box_id, (risk, is_non_reversible_approve));
@@ -375,6 +526,78 @@ impl InMemoryRelayHub {
     pub async fn subscribe_clears(&self) -> u64 {
         let mut guard = self.state.lock().await;
         guard.fanout.subscribe()
+    }
+
+    /// Subscribes a paired device to signed `Clear` fanout events with capacity enforcement.
+    pub async fn try_subscribe_clears(&self) -> Result<u64, RelayError> {
+        let mut guard = self.state.lock().await;
+        guard.fanout.try_subscribe()
+    }
+
+    /// Removes subscriber `id` from `Clear` fanout events.
+    pub async fn unsubscribe_clears(&self, id: u64) -> bool {
+        let mut guard = self.state.lock().await;
+        guard.fanout.unsubscribe(id)
+    }
+
+    /// Broadcasts a `v2` signed `Clear` frame bound to sender and expiry.
+    pub async fn broadcast_clear_v2(
+        &self,
+        box_id: [u8; 16],
+        expires_ns: i64,
+        sender_sig: &[u8; 64],
+    ) -> Result<(), RelayError> {
+        let now_ns = (self.now_ns_fn)();
+        if expires_ns <= now_ns || expires_ns.saturating_sub(now_ns) > MAX_PUSH_BOX_TTL_NS {
+            return Err(RelayError::NonceReplayed);
+        }
+        let mut guard = self.state.lock().await;
+        let _ = Self::purge_expired_locked(&mut guard, now_ns);
+        let (sender_pk_bytes, box_expires_ns) = guard
+            .boxes
+            .get(&box_id)
+            .map(|b| (b.sender_node_id, b.expires_ns))
+            .ok_or(RelayError::ChallengeFailed)?;
+        let pk =
+            VerifyingKey::from_bytes(&sender_pk_bytes).map_err(|_| RelayError::ChallengeFailed)?;
+        let sig = Signature::from_bytes(sender_sig);
+        let msg = clear_event_signing_bytes_v2(&box_id, &sender_pk_bytes, expires_ns);
+        pk.verify_strict(&msg, &sig)
+            .map_err(|_| RelayError::ChallengeFailed)?;
+
+        if !guard.cleared_boxes.contains_key(&box_id)
+            && guard.cleared_boxes.len() >= MAX_REPLY_NONCES
+        {
+            return Err(RelayError::BackpressureExceeded);
+        }
+        let tombstone_exp = box_expires_ns
+            .max(expires_ns)
+            .min(now_ns.saturating_add(MAX_PUSH_BOX_TTL_NS));
+        guard.boxes.remove(&box_id);
+        guard.box_risks.remove(&box_id);
+        guard
+            .cleared_boxes
+            .entry(box_id)
+            .and_modify(|e| *e = (*e).max(tombstone_exp))
+            .or_insert(tombstone_exp);
+        for queue in guard.device_queues.values_mut() {
+            queue.retain(|b| b.box_id != box_id);
+        }
+        let seq = guard.clear_seq;
+        guard.clear_seq = seq.saturating_add(1);
+        let mut payload = Vec::with_capacity(1 + 1 + 16 + 32 + 8 + 64);
+        payload.push(PushEventKind::Clear as u8);
+        payload.push(2u8);
+        payload.extend_from_slice(&box_id);
+        payload.extend_from_slice(&sender_pk_bytes);
+        payload.extend_from_slice(&expires_ns.to_le_bytes());
+        payload.extend_from_slice(sender_sig);
+        let mut hex = String::with_capacity(payload.len() * 2);
+        for b in payload {
+            hex.push_str(&format!("{b:02x}"));
+        }
+        guard.fanout.broadcast(seq, hex.as_bytes());
+        Ok(())
     }
 
     /// Polls the next encoded `Clear` fanout event for subscriber `id`.
@@ -417,13 +640,20 @@ impl InMemoryRelayHub {
                 !queue.is_empty()
             });
         }
+        state.seen_reply_nonces.retain(|_, exp| *exp > now_ns);
+        state.cleared_boxes.retain(|_, exp| *exp > now_ns);
+        state.pending_challenges.retain(|_, (_, exp)| *exp > now_ns);
         expired.len()
     }
 
-    /// Returns `true` when `box_id` was dismissed by a signed `Clear` event.
+    /// Returns `true` when a signed `Clear` event dismissed `box_id`.
     pub async fn is_cleared(&self, box_id: [u8; 16]) -> bool {
+        let now_ns = (self.now_ns_fn)();
         let guard = self.state.lock().await;
-        guard.cleared_boxes.contains(&box_id)
+        guard
+            .cleared_boxes
+            .get(&box_id)
+            .is_some_and(|&exp| exp > now_ns)
     }
 }
 
@@ -437,7 +667,7 @@ impl RelayPushTransport for InMemoryRelayHub {
     ) -> Result<(), RelayError> {
         let pk = VerifyingKey::from_bytes(peer_pubkey).map_err(|_| RelayError::ChallengeFailed)?;
         let signature = Signature::from_bytes(sig);
-        pk.verify(challenge, &signature)
+        pk.verify_strict(challenge, &signature)
             .map_err(|_| RelayError::ChallengeFailed)
     }
 
@@ -453,7 +683,7 @@ impl RelayPushTransport for InMemoryRelayHub {
         }
         let mut guard = self.state.lock().await;
         let _ = Self::purge_expired_locked(&mut guard, now_ns);
-        if guard.cleared_boxes.contains(&push_box.box_id)
+        if guard.cleared_boxes.contains_key(&push_box.box_id)
             || guard.boxes.contains_key(&push_box.box_id)
         {
             return Err(RelayError::NonceReplayed);
@@ -486,8 +716,10 @@ impl RelayPushTransport for InMemoryRelayHub {
                 bytes: ciphertext.len(),
             });
         }
+        let now_ns = (self.now_ns_fn)();
         let mut guard = self.state.lock().await;
-        if guard.cleared_boxes.contains(&box_id) {
+        let _ = Self::purge_expired_locked(&mut guard, now_ns);
+        if guard.cleared_boxes.contains_key(&box_id) {
             return Err(RelayError::NonceReplayed);
         }
         let Some((risk, is_approve)) = guard.box_risks.get(&box_id).copied() else {
@@ -496,14 +728,20 @@ impl RelayPushTransport for InMemoryRelayHub {
         if is_approve && risk >= ActionRisk::LocalStateWrite {
             return Err(RelayError::InlineApprovalForbidden);
         }
+        if guard.seen_reply_nonces.contains_key(&nonce) {
+            return Err(RelayError::NonceReplayed);
+        }
         if guard.inline_replies.len() >= MAX_INLINE_REPLIES
             || guard.seen_reply_nonces.len() >= MAX_REPLY_NONCES
         {
             return Err(RelayError::BackpressureExceeded);
         }
-        if !guard.seen_reply_nonces.insert(nonce) {
-            return Err(RelayError::NonceReplayed);
-        }
+        let nonce_expiry = guard
+            .boxes
+            .get(&box_id)
+            .map(|b| b.expires_ns)
+            .unwrap_or_else(|| now_ns.saturating_add(MAX_PUSH_BOX_TTL_NS));
+        guard.seen_reply_nonces.insert(nonce, nonce_expiry);
         guard.inline_replies.push((box_id, ciphertext.to_vec()));
         Ok(())
     }
@@ -513,20 +751,33 @@ impl RelayPushTransport for InMemoryRelayHub {
         box_id: [u8; 16],
         sender_sig: &[u8; 64],
     ) -> Result<(), RelayError> {
+        let now_ns = (self.now_ns_fn)();
         let mut guard = self.state.lock().await;
-        let sender_pk_bytes = guard
+        let _ = Self::purge_expired_locked(&mut guard, now_ns);
+        let (sender_pk_bytes, expires_ns) = guard
             .boxes
             .get(&box_id)
-            .map(|b| b.sender_node_id)
+            .map(|b| (b.sender_node_id, b.expires_ns))
             .ok_or(RelayError::ChallengeFailed)?;
         let pk =
             VerifyingKey::from_bytes(&sender_pk_bytes).map_err(|_| RelayError::ChallengeFailed)?;
         let sig = Signature::from_bytes(sender_sig);
         let msg = clear_event_signing_bytes(&box_id);
-        pk.verify(&msg, &sig)
+        pk.verify_strict(&msg, &sig)
             .map_err(|_| RelayError::ChallengeFailed)?;
 
-        guard.cleared_boxes.insert(box_id);
+        if !guard.cleared_boxes.contains_key(&box_id)
+            && guard.cleared_boxes.len() >= MAX_REPLY_NONCES
+        {
+            return Err(RelayError::BackpressureExceeded);
+        }
+        guard.boxes.remove(&box_id);
+        guard.box_risks.remove(&box_id);
+        guard
+            .cleared_boxes
+            .entry(box_id)
+            .and_modify(|e| *e = (*e).max(expires_ns))
+            .or_insert(expires_ns);
         for queue in guard.device_queues.values_mut() {
             queue.retain(|b| b.box_id != box_id);
         }
@@ -544,11 +795,12 @@ impl RelayPushTransport for InMemoryRelayHub {
     }
 }
 
-/// Lazy host-side `srx-relay bridge` session keeping `rustls` outside `srxd`.
+/// Lazy host `srx-relay bridge` session that keeps `rustls` outside `srxd`.
 #[derive(Debug)]
 pub struct BridgeSession {
     egress: EgressTier,
-    used_nonces: BTreeSet<[u8; 32]>,
+    host_node_id: Option<[u8; 32]>,
+    used_nonces: BTreeMap<[u8; 32], i64>,
 }
 
 impl BridgeSession {
@@ -556,7 +808,17 @@ impl BridgeSession {
     pub fn new(egress: EgressTier) -> Self {
         Self {
             egress,
-            used_nonces: BTreeSet::new(),
+            host_node_id: None,
+            used_nonces: BTreeMap::new(),
+        }
+    }
+
+    /// Creates a bridge session pinned to an expected `host_node_id`.
+    pub fn with_host_node_id(egress: EgressTier, host_node_id: [u8; 32]) -> Self {
+        Self {
+            egress,
+            host_node_id: Some(host_node_id),
+            used_nonces: BTreeMap::new(),
         }
     }
 
@@ -569,6 +831,14 @@ impl BridgeSession {
         if self.egress == EgressTier::AirgapLocal {
             return Err(RelayError::AirgapBlocked);
         }
+        if let Some(expected) = self.host_node_id
+            && ticket.host_node_id != expected
+        {
+            return Err(RelayError::ChallengeFailed);
+        }
+        if ticket.nonce == [0u8; 32] {
+            return Err(RelayError::ChallengeFailed);
+        }
         if ticket.expires_ns <= now_ns
             || ticket.expires_ns.saturating_sub(now_ns) > MAX_PAIRING_TTL_NS
         {
@@ -578,13 +848,85 @@ impl BridgeSession {
             .map_err(|_| RelayError::ChallengeFailed)?;
         let sig = Signature::from_bytes(&ticket.host_sig);
         let msg = pairing_ticket_signing_bytes(ticket);
-        pk.verify(&msg, &sig)
+        pk.verify_strict(&msg, &sig)
             .map_err(|_| RelayError::ChallengeFailed)?;
-        if !self.used_nonces.insert(ticket.nonce) {
+        if ticket.intended_surface == SurfaceKind::TvKiosk
+            && !matches!(ticket.max_role, PeerRole::KioskViewer | PeerRole::Observer)
+        {
+            return Err(RelayError::ChallengeFailed);
+        }
+        if let Some(hint) = ticket.lan_hint.as_deref() {
+            validate_pairing_hint(hint, ticket)?;
+        }
+        if let Some(hint) = ticket.relay_hint.as_deref() {
+            validate_pairing_hint(hint, ticket)?;
+        }
+        self.used_nonces.retain(|_, exp| *exp > now_ns);
+        if self.used_nonces.contains_key(&ticket.nonce) {
             return Err(RelayError::NonceReplayed);
         }
+        if self.used_nonces.len() >= MAX_PAIRING_NONCES {
+            return Err(RelayError::BackpressureExceeded);
+        }
+        self.used_nonces.insert(ticket.nonce, ticket.expires_ns);
         Ok(())
     }
+}
+
+fn validate_pairing_hint(hint: &str, ticket: &PairingTicket) -> Result<(), RelayError> {
+    if hint.len() > MAX_PAIRING_HINT_BYTES
+        || hint.trim().is_empty()
+        || hint.chars().any(char::is_control)
+        || hint.contains('?')
+        || hint.contains('#')
+        || hint.contains('@')
+    {
+        return Err(RelayError::ConfigInvalid {
+            detail: "pairing hint contains forbidden characters".to_owned(),
+        });
+    }
+    for prefix in ["AKIA", "ASIA"] {
+        if hint.contains(prefix) {
+            return Err(RelayError::ConfigInvalid {
+                detail: "pairing hint contains forbidden secret pattern".to_owned(),
+            });
+        }
+    }
+    let lower = hint.to_ascii_lowercase();
+    for enc in ["%3f", "%23", "%40", "%0d", "%0a"] {
+        if lower.contains(enc) {
+            return Err(RelayError::ConfigInvalid {
+                detail: "pairing hint contains forbidden encoded delimiter".to_owned(),
+            });
+        }
+    }
+    for prefix in [
+        "sk-", "ghp_", "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "glpat-", "srx-pqc-", "eyj",
+        "bearer",
+    ] {
+        if lower.contains(prefix) {
+            return Err(RelayError::ConfigInvalid {
+                detail: "pairing hint contains forbidden secret pattern".to_owned(),
+            });
+        }
+    }
+    for bytes in [
+        ticket.nonce.as_slice(),
+        ticket.ticket_id.as_slice(),
+        ticket.host_sig.as_slice(),
+        &ticket.host_sig[..16],
+    ] {
+        let mut hex = String::with_capacity(bytes.len() * 2);
+        for b in bytes {
+            hex.push_str(&format!("{b:02x}"));
+        }
+        if lower.contains(&hex) {
+            return Err(RelayError::ConfigInvalid {
+                detail: "pairing hint leaks ticket material".to_owned(),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Fixed-window per-client pairing rate limiter (`specs/surfaces.md` §1326).
@@ -614,8 +956,7 @@ impl PairingRateLimiter {
     pub fn check_and_record(&mut self, client_key: &str, now_ns: i64) -> Result<(), RelayError> {
         if client_key.trim().is_empty() || client_key.chars().any(char::is_control) {
             return Err(RelayError::ConfigInvalid {
-                detail: "rate limiter client_key must be non-empty and free of control characters"
-                    .to_owned(),
+                detail: "rate limiter client_key is empty or contains control bytes".to_owned(),
             });
         }
         if let Some((start_ns, count)) = self.windows.get_mut(client_key) {
@@ -653,11 +994,11 @@ pub struct BlindMailboxEnvelope {
     pub mls_ciphertext: Vec<u8>,
 }
 
-/// TTL-bounded opaque mailbox storing `mls_ciphertext` envelopes without plaintext inspection.
+/// TTL-bounded mailbox that stores opaque `mls_ciphertext` envelopes without plaintext inspection.
 #[derive(Debug, Default)]
 pub struct BlindMailbox {
     queues: BTreeMap<[u8; 32], Vec<BlindMailboxEnvelope>>,
-    seen_ids: BTreeSet<[u8; 16]>,
+    seen_ids: BTreeMap<[u8; 16], i64>,
 }
 
 impl BlindMailbox {
@@ -666,7 +1007,7 @@ impl BlindMailbox {
         Self::default()
     }
 
-    /// Deposits one opaque envelope after checking size, TTL, uniqueness, and recipient cap.
+    /// Checks size, TTL, uniqueness, and recipient cap, then deposits one opaque envelope.
     pub fn deposit(&mut self, env: BlindMailboxEnvelope, now_ns: i64) -> Result<(), RelayError> {
         let _ = self.purge_expired(now_ns);
         if env.mls_ciphertext.is_empty() {
@@ -679,17 +1020,22 @@ impl BlindMailbox {
                 bytes: env.mls_ciphertext.len(),
             });
         }
-        if env.expires_ns <= now_ns || self.seen_ids.contains(&env.envelope_id) {
+        if env.expires_ns <= now_ns
+            || env.expires_ns.saturating_sub(now_ns) > MAX_PUSH_BOX_TTL_NS
+            || self.seen_ids.contains_key(&env.envelope_id)
+        {
             return Err(RelayError::NonceReplayed);
         }
-        if self
-            .queues
-            .get(&env.recipient_node_id)
-            .is_some_and(|q| q.len() >= MAX_MAILBOX_PER_RECIPIENT)
+        if self.pending_count() >= MAX_MAILBOX_ENVELOPES
+            || self.seen_ids.len() >= MAX_MAILBOX_SEEN_IDS
+            || self
+                .queues
+                .get(&env.recipient_node_id)
+                .is_some_and(|q| q.len() >= MAX_MAILBOX_PER_RECIPIENT)
         {
             return Err(RelayError::BackpressureExceeded);
         }
-        self.seen_ids.insert(env.envelope_id);
+        self.seen_ids.insert(env.envelope_id, env.expires_ns);
         self.queues
             .entry(env.recipient_node_id)
             .or_default()
@@ -721,6 +1067,7 @@ impl BlindMailbox {
             removed = removed.saturating_add(before.saturating_sub(queue.len()));
             !queue.is_empty()
         });
+        self.seen_ids.retain(|_, exp| *exp > now_ns);
         removed
     }
 

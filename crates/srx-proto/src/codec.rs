@@ -495,9 +495,13 @@ pub fn encode_ext_tlv(entries: &[ExtTlvEntry]) -> Result<Vec<u8>, ProtoError> {
     Ok(out)
 }
 
-/// Decodes extension TLV entries. Rejects unknown tags with [`EXT_TLV_MUST_UNDERSTAND`] set.
+/// Maximum extension TLV entries allowed in one `ext_bytes` buffer (`FF-125`).
+pub const MAX_EXT_TLV_ENTRIES: usize = 64;
+
+/// Decodes extension TLV entries. Rejects unknown critical tags, duplicate tags, extra flags, and excessive entries.
 pub fn decode_ext_tlv(raw: &[u8], known_tags: &[u16]) -> Result<Vec<ExtTlvEntry>, ProtoError> {
     let mut out = Vec::new();
+    let mut seen_tags: Vec<u16> = Vec::new();
     let mut cursor = 0usize;
     while cursor < raw.len() {
         let need_hdr = cursor
@@ -511,6 +515,9 @@ pub fn decode_ext_tlv(raw: &[u8], known_tags: &[u16]) -> Result<Vec<ExtTlvEntry>
         }
         let tag = u16::from_le_bytes([raw[cursor], raw[cursor + 1]]);
         let flags = raw[cursor + 2];
+        if (flags & !EXT_TLV_MUST_UNDERSTAND) != 0 {
+            return Err(ProtoError::Codec("unknown extension TLV flags".into()));
+        }
         let len = u32::from_le_bytes([
             raw[cursor + 3],
             raw[cursor + 4],
@@ -527,6 +534,16 @@ pub fn decode_ext_tlv(raw: &[u8], known_tags: &[u16]) -> Result<Vec<ExtTlvEntry>
                 available: raw.len(),
             });
         }
+        if seen_tags.len() >= MAX_EXT_TLV_ENTRIES {
+            return Err(ProtoError::FrameTooLarge {
+                len: seen_tags.len().saturating_add(1),
+                cap: MAX_EXT_TLV_ENTRIES,
+            });
+        }
+        if seen_tags.contains(&tag) {
+            return Err(ProtoError::Codec("duplicate extension TLV tag".into()));
+        }
+        seen_tags.push(tag);
         let is_known = known_tags.contains(&tag);
         if !is_known && (flags & EXT_TLV_MUST_UNDERSTAND) != 0 {
             return Err(ProtoError::UnsupportedExtension(tag));
