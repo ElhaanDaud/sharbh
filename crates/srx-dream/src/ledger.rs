@@ -1,6 +1,7 @@
 //! Durable crash-safe JSONL journal and idempotent receipt recovery for `srx-dream`.
 
 use crate::budget::{DreamError, StopReason};
+use crate::redact::MAX_CANDIDATE_ID_BYTES;
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{Disposition, Sha256Digest, Sha384Digest, Verdict};
@@ -42,6 +43,7 @@ const UNIX_O_NOFOLLOW: i32 = 0;
 
 /// One append-only ledger entry recording round outcome and oracle receipt metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DreamJournalRecord {
     pub round: u32,
     pub candidate_id: String,
@@ -104,6 +106,22 @@ impl DreamLedger {
 
     /// Validates secret hygiene, repairs a truncated trailing crash line, appends one JSON line, and fsyncs.
     pub fn append(&self, record: &DreamJournalRecord) -> Result<(), DreamError> {
+        if record.candidate_id.trim().is_empty()
+            || record.candidate_id.len() > MAX_CANDIDATE_ID_BYTES
+            || record.candidate_id.chars().any(char::is_control)
+        {
+            return Err(DreamError::Ledger(
+                "record candidate_id failed bounds or control-char check".to_owned(),
+            ));
+        }
+        if record.eval_utc.trim().is_empty()
+            || record.eval_utc.len() > 64
+            || record.eval_utc.chars().any(char::is_control)
+        {
+            return Err(DreamError::Ledger(
+                "record eval_utc failed bounds or control-char check".to_owned(),
+            ));
+        }
         let line = serde_json::to_string(record)
             .map_err(|e| DreamError::Ledger(format!("serialize ledger record: {e}")))?;
         if matches!(
@@ -116,6 +134,19 @@ impl DreamLedger {
         }
         self.repair_truncated_tail_before_append()?;
         let mut file = open_append_private(&self.path)?;
+        let current_len = file
+            .metadata()
+            .map_err(|e| DreamError::Ledger(format!("stat ledger failed: {e}")))?
+            .len();
+        if current_len
+            .saturating_add(line.len() as u64)
+            .saturating_add(1)
+            > MAX_DREAM_LEDGER_BYTES
+        {
+            return Err(DreamError::Ledger(format!(
+                "appending record would exceed {MAX_DREAM_LEDGER_BYTES} byte ledger limit"
+            )));
+        }
         file.write_all(line.as_bytes())
             .and_then(|()| file.write_all(b"\n"))
             .and_then(|()| file.sync_all())

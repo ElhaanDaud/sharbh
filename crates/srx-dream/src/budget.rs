@@ -39,6 +39,7 @@ pub enum DreamError {
 
 /// Fail-closed execution budget enforcing offline operation and finite resource caps (`FF-040`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DreamBudget {
     pub max_rounds: u32,
     pub max_stall_rounds: u32,
@@ -180,6 +181,9 @@ impl DreamBudgetTracker {
 
     /// Charges a proposal's round, token, and wall-time consumption fail-closed before grading.
     pub fn charge_proposal(&mut self, tokens: u64, wall_ms: u64) -> Option<StopReason> {
+        if self.rounds_used >= self.budget.max_rounds {
+            return Some(StopReason::MaxRoundsExhausted);
+        }
         let next_tokens = self.tokens_used.saturating_add(tokens);
         if next_tokens > self.budget.max_total_tokens {
             self.tokens_used = self.budget.max_total_tokens;
@@ -207,6 +211,7 @@ impl DreamBudgetTracker {
 
     /// Updates stall tracking from a candidate score and returns `StallLimitReached` at the cap.
     pub fn record_score(&mut self, score_milli: u32) -> Option<StopReason> {
+        let score_milli = score_milli.min(MAX_SCORE_MILLI);
         let improved = match self.best_score_milli {
             None => true,
             Some(best) => score_milli > best,

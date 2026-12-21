@@ -12,6 +12,73 @@ use std::collections::BTreeSet;
 const MAX_CONFIG_ID_BYTES: usize = 128;
 const MAX_EVAL_UTC_BYTES: usize = 64;
 
+fn parse_ascii_digits(bytes: &[u8]) -> Option<u32> {
+    if bytes.is_empty() || !bytes.iter().all(u8::is_ascii_digit) {
+        return None;
+    }
+    let mut val = 0u32;
+    for &b in bytes {
+        val = val.checked_mul(10)?.checked_add(u32::from(b - b'0'))?;
+    }
+    Some(val)
+}
+
+fn days_in_month(year: u32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if (year.is_multiple_of(4) && !year.is_multiple_of(100)) || year.is_multiple_of(400) {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 0,
+    }
+}
+
+fn is_valid_rfc3339_utc(raw: &str) -> bool {
+    let Some(body) = raw.strip_suffix('Z') else {
+        return false;
+    };
+    let (main, frac_opt) = match body.split_once('.') {
+        Some((m, f)) => (m, Some(f)),
+        None => (body, None),
+    };
+    if let Some(frac) = frac_opt
+        && (!(1..=9).contains(&frac.len()) || !frac.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return false;
+    }
+    let b = main.as_bytes();
+    if b.len() != 19
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+    {
+        return false;
+    }
+    let (Some(year), Some(month), Some(day), Some(hour), Some(minute), Some(second)) = (
+        parse_ascii_digits(&b[0..4]),
+        parse_ascii_digits(&b[5..7]),
+        parse_ascii_digits(&b[8..10]),
+        parse_ascii_digits(&b[11..13]),
+        parse_ascii_digits(&b[14..16]),
+        parse_ascii_digits(&b[17..19]),
+    ) else {
+        return false;
+    };
+    (1970..=9999).contains(&year)
+        && (1..=12).contains(&month)
+        && (1..=days_in_month(year, month)).contains(&day)
+        && hour <= 23
+        && minute <= 59
+        && second <= 60
+}
+
 fn validate_config_field(
     matcher: &LinearSecretMatcher,
     name: &str,
@@ -110,6 +177,11 @@ where
     /// Runs the bounded propose -> `Bucket D` -> oracle barrier loop until admission or stop.
     pub fn run(&mut self, config: &DreamRunConfig) -> Result<DreamRunSummary, DreamError> {
         let cfg_matcher = LinearSecretMatcher::new();
+        if config.run_id == [0u8; 16] {
+            return Err(DreamError::InvalidBudget(
+                "run_id must not be all-zero".to_owned(),
+            ));
+        }
         validate_config_field(
             &cfg_matcher,
             "task_id",
@@ -128,6 +200,12 @@ where
             &config.eval_utc.0,
             MAX_EVAL_UTC_BYTES,
         )?;
+        if !is_valid_rfc3339_utc(&config.eval_utc.0) {
+            return Err(DreamError::InvalidBudget(format!(
+                "eval_utc '{}' is not valid RFC 3339 UTC",
+                config.eval_utc.0
+            )));
+        }
         let mut tracker = DreamBudgetTracker::new(config.budget.clone())?;
         let mut mirrored_ids: BTreeSet<[u8; 16]> = BTreeSet::new();
         let mut recovered_rounds = 0u32;
@@ -245,7 +323,8 @@ where
 
             last_verdict = Some(auditor_view.envelope.verdict);
             let ro_ok = auditor_view.read_only_verified && auditor_view.envelope.read_only_verified;
-            let admitted = auditor_view.bucket == Bucket::Deterministic
+            let admitted = auditor_view.receipt_id != [0u8; 16]
+                && auditor_view.bucket == Bucket::Deterministic
                 && auditor_view.envelope.bucket == Bucket::Deterministic
                 && ro_ok
                 && auditor_view.run_id == config.run_id

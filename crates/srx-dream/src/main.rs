@@ -225,24 +225,25 @@ fn run_self_test() -> Result<(), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match args.first().map(String::as_str) {
-        Some("--self-test") => match run_self_test() {
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    match refs.as_slice() {
+        ["--self-test"] => match run_self_test() {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
                 eprintln!("srx-dream self-test failed: {err}");
                 ExitCode::FAILURE
             }
         },
-        Some("--version" | "-V") => {
+        ["--version" | "-V"] => {
             println!("srx-dream {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        Some("--help" | "-h") | None => {
+        [] | ["--help" | "-h"] => {
             print_help();
             ExitCode::SUCCESS
         }
-        Some(other) => {
-            eprintln!("unknown argument: {other}");
+        _ => {
+            eprintln!("invalid arguments: {}", refs.join(" "));
             print_help();
             ExitCode::FAILURE
         }

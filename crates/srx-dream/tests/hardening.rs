@@ -1,0 +1,209 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Hardening integration tests for `srx-dream` redaction, serde, budget, ledger, worker, and CLI.
+
+use srx_dream::{
+    CandidateProposal, CandidateProposer, DeterministicVerifier, DreamBudget, DreamBudgetTracker,
+    DreamError, DreamJournalRecord, DreamLedger, DreamRunConfig, DreamWorker, MAX_SCORE_MILLI,
+    RoundContext, StopReason, compute_prompt_digest, sanitize_proposal_for_admission,
+};
+use srx_oracle::{AuditorView, AuthorView, EvalUtc, OracleBarrier, OracleError, OracleReceipt};
+use srx_proto::{Disposition, Sha256Digest, Sha384Digest};
+use srx_verify::VerifyReport;
+use std::collections::BTreeMap;
+use std::fs;
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+fn clean_proposal() -> CandidateProposal {
+    CandidateProposal {
+        candidate_id: "cand-1".to_owned(),
+        round: 1,
+        tree_sha384: Sha384Digest([0x11; 48]),
+        diff_summary: "clean patch".to_owned(),
+        prompt_sha256: compute_prompt_digest("private prompt"),
+        tokens_consumed: 100,
+        wall_ms: 10,
+        score_milli: 500,
+        metadata: BTreeMap::new(),
+    }
+}
+
+#[test]
+fn redact_blocks_separator_evasion_zero_digests_and_unknown_serde_fields() {
+    for evasive_key in ["api.key", "raw.prompt", "system/prompt", "auth:header"] {
+        let mut p = clean_proposal();
+        p.metadata.insert(evasive_key.to_owned(), "val".to_owned());
+        assert!(
+            matches!(
+                sanitize_proposal_for_admission(&p),
+                Err(DreamError::PromptOrSecretLeakDetected(_))
+            ),
+            "expected rejection for metadata key '{evasive_key}'"
+        );
+    }
+
+    let mut zero_tree = clean_proposal();
+    zero_tree.tree_sha384 = Sha384Digest([0u8; 48]);
+    assert!(matches!(
+        sanitize_proposal_for_admission(&zero_tree),
+        Err(DreamError::PromptOrSecretLeakDetected(_))
+    ));
+
+    let mut zero_prompt = clean_proposal();
+    zero_prompt.prompt_sha256 = Sha256Digest([0u8; 32]);
+    assert!(matches!(
+        sanitize_proposal_for_admission(&zero_prompt),
+        Err(DreamError::PromptOrSecretLeakDetected(_))
+    ));
+
+    let bad_budget = r#"{"max_rounds":1,"max_stall_rounds":1,"max_total_tokens":100,"max_wall_ms":100,"max_oracle_probes":1,"egress_tier":"AirgapLocal","extra":true}"#;
+    assert!(serde_json::from_str::<DreamBudget>(bad_budget).is_err());
+
+    let mut prop_val =
+        serde_json::to_value(clean_proposal()).unwrap_or_else(|e| panic!("ser: {e}"));
+    if let Some(obj) = prop_val.as_object_mut() {
+        obj.insert("extra".to_owned(), serde_json::json!(true));
+    }
+    assert!(serde_json::from_value::<CandidateProposal>(prop_val).is_err());
+
+    let rec = DreamJournalRecord {
+        round: 1,
+        candidate_id: "c1".to_owned(),
+        tree_sha384: Sha384Digest([1u8; 48]),
+        prompt_sha256: compute_prompt_digest("p"),
+        disposition: Disposition::Hold,
+        oracle_receipt_id: None,
+        oracle_verdict: None,
+        stop_reason: None,
+        eval_utc: "2026-12-21T12:00:00Z".to_owned(),
+    };
+    let mut rec_val = serde_json::to_value(rec).unwrap_or_else(|e| panic!("ser rec: {e}"));
+    if let Some(obj) = rec_val.as_object_mut() {
+        obj.insert("extra".to_owned(), serde_json::json!(true));
+    }
+    assert!(serde_json::from_value::<DreamJournalRecord>(rec_val).is_err());
+}
+
+#[test]
+fn budget_tracker_and_ledger_enforce_round_cap_score_clamp_and_field_hygiene() {
+    let budget = DreamBudget {
+        max_rounds: 1,
+        ..DreamBudget::default()
+    };
+    let mut tracker = DreamBudgetTracker::new(budget).unwrap_or_else(|e| panic!("tracker: {e}"));
+    assert_eq!(tracker.charge_proposal(10, 5), None);
+    assert_eq!(
+        tracker.charge_proposal(10, 5),
+        Some(StopReason::MaxRoundsExhausted)
+    );
+    let _ = tracker.record_score(u32::MAX);
+    assert_eq!(tracker.best_score_milli, Some(MAX_SCORE_MILLI));
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("srx-dream-hard-{}-{nanos}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let ledger =
+        DreamLedger::open(dir.join("ledger.jsonl")).unwrap_or_else(|e| panic!("open: {e}"));
+
+    let bad_cand = DreamJournalRecord {
+        round: 1,
+        candidate_id: "bad\x07id".to_owned(),
+        tree_sha384: Sha384Digest([1u8; 48]),
+        prompt_sha256: compute_prompt_digest("p"),
+        disposition: Disposition::Hold,
+        oracle_receipt_id: None,
+        oracle_verdict: None,
+        stop_reason: None,
+        eval_utc: "2026-12-21T12:00:00Z".to_owned(),
+    };
+    assert!(matches!(
+        ledger.append(&bad_cand),
+        Err(DreamError::Ledger(_))
+    ));
+
+    let bad_utc = DreamJournalRecord {
+        candidate_id: "ok-id".to_owned(),
+        eval_utc: "2026-12-21\n12:00:00Z".to_owned(),
+        ..bad_cand
+    };
+    assert!(matches!(
+        ledger.append(&bad_utc),
+        Err(DreamError::Ledger(_))
+    ));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+struct EmptyProposer;
+impl CandidateProposer for EmptyProposer {
+    fn propose(&mut self, _ctx: &RoundContext) -> Result<Option<CandidateProposal>, DreamError> {
+        Ok(None)
+    }
+}
+
+struct EmptyVerifier;
+impl DeterministicVerifier for EmptyVerifier {
+    fn verify(&mut self, _proposal: &CandidateProposal) -> Result<Vec<VerifyReport>, DreamError> {
+        Ok(Vec::new())
+    }
+}
+
+struct StubOracle;
+impl OracleBarrier for StubOracle {
+    fn evaluate(&self, _view: AuthorView) -> Result<AuditorView, OracleError> {
+        Err(OracleError::IsolationCheckFailed {
+            reason: "should not be called".to_owned(),
+        })
+    }
+
+    fn pending_receipts(&self, _limit: usize) -> Result<Vec<OracleReceipt>, OracleError> {
+        Ok(Vec::new())
+    }
+
+    fn ack_receipts(&self, _receipt_ids: &[[u8; 16]]) -> Result<(), OracleError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn worker_and_cli_reject_zero_run_id_bad_rfc3339_and_trailing_args() {
+    let mut worker = DreamWorker::new(EmptyProposer, EmptyVerifier, StubOracle, None);
+    let zero_run_cfg = DreamRunConfig {
+        run_id: [0u8; 16],
+        task_id: "t".to_owned(),
+        suite_id: "s".to_owned(),
+        eval_utc: EvalUtc("2026-12-21T12:00:00Z".to_owned()),
+        budget: DreamBudget::default(),
+    };
+    assert!(matches!(
+        worker.run(&zero_run_cfg),
+        Err(DreamError::InvalidBudget(_))
+    ));
+
+    for bad_utc in [
+        "not-a-date",
+        "2026-02-30T12:00:00Z",
+        "2026-12-21T12:00:00+05:30",
+    ] {
+        let cfg = DreamRunConfig {
+            run_id: [1u8; 16],
+            eval_utc: EvalUtc(bad_utc.to_owned()),
+            ..zero_run_cfg.clone()
+        };
+        assert!(
+            matches!(worker.run(&cfg), Err(DreamError::InvalidBudget(_))),
+            "expected InvalidBudget for eval_utc '{bad_utc}'"
+        );
+    }
+
+    let out = Command::new(env!("CARGO_BIN_EXE_srx-dream"))
+        .args(["--self-test", "--unexpected"])
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx-dream: {e}"));
+    assert!(!out.status.success());
+}

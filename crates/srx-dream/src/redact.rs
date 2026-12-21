@@ -50,6 +50,7 @@ const EXTRA_FORBIDDEN_KEY_SUBSTRINGS: &[&str] = &[
 
 /// Candidate proposal emitted by a `CandidateProposer` using hashed prompt provenance only.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CandidateProposal {
     pub candidate_id: String,
     pub round: u32,
@@ -95,6 +96,16 @@ pub fn sanitize_proposal_for_admission(proposal: &CandidateProposal) -> Result<(
             "score_milli={} exceeds {MAX_SCORE_MILLI}",
             proposal.score_milli
         )));
+    }
+    if proposal.tree_sha384.0 == [0u8; 48] {
+        return Err(DreamError::PromptOrSecretLeakDetected(
+            "tree_sha384 must not be all-zero".to_owned(),
+        ));
+    }
+    if proposal.prompt_sha256.0 == [0u8; 32] {
+        return Err(DreamError::PromptOrSecretLeakDetected(
+            "prompt_sha256 must not be all-zero".to_owned(),
+        ));
     }
     if proposal.metadata.len() > MAX_METADATA_ENTRIES {
         return Err(DreamError::PromptOrSecretLeakDetected(format!(
@@ -142,7 +153,7 @@ pub fn sanitize_proposal_for_admission(proposal: &CandidateProposal) -> Result<(
 
 fn normalize_metadata_key(raw: &str) -> String {
     raw.chars()
-        .filter(|c| !matches!(c, '_' | '-' | ' ' | '\t'))
+        .filter(char::is_ascii_alphanumeric)
         .map(|c| c.to_ascii_lowercase())
         .collect()
 }
