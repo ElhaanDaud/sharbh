@@ -3,24 +3,28 @@
 use crate::app::TuiApp;
 use srx_kit::{SlashDispatchEnvelope, SwarmSlashCommand};
 use srx_proto::{
-    ActionRisk, IndexStatusResp, LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest,
-    MapRpcResponse, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq,
-    McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
-    PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanProposalApplyRequest,
-    PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest, PlanProposeResponse,
-    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
-    SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
-    WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord,
+    ActionRisk, ApprovalDecideReq, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
+    GateStatus, IndexStatusResp, LiveSessionInfo, LoopConfigDto, LoopStartRequest,
+    LoopStartResponse, MapRpcRequest, MapRpcResponse, McpCallReq, McpCallResp, McpGrantDto,
+    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
+    McpRevokeResp, McpStatusResp, PendingApprovalRecord, PlanListResponse, PlanMutationOp,
+    PlanMutationResponse, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch,
+    PlanProposeRequest, PlanProposeResponse, RelayProbeResp, RelayStatusResp, RunCreateReq,
+    RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp,
+    VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardState,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
-    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
-    CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_LIST,
-    CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_UPDATE_CARD, LiveSessionInfo, LocalRpcClient, PendingApprovalRecord, SocketPlane,
-    rpc_kind,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS,
+    CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE,
+    CMD_MCP_STATUS, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
+    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
+    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -234,6 +238,116 @@ impl DaemonBridge {
         &self,
         _req: &WorktreeCardUpdateReq,
     ) -> Result<WorktreeRecord, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_WORKTREE_CREATE` (`0x0020`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn create_worktree(&self, req: &WorktreeCreateReq) -> Result<WorktreeRecord, String> {
+        self.call_json(CMD_WORKTREE_CREATE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn create_worktree(&self, _req: &WorktreeCreateReq) -> Result<WorktreeRecord, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_WORKTREE_REMOVE` (`0x0024`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn remove_worktree(&self, req: &WorktreeRemoveReq) -> Result<(), String> {
+        self.call_raw_ack(CMD_WORKTREE_REMOVE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn remove_worktree(&self, _req: &WorktreeRemoveReq) -> Result<(), String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_SESSION_SPAWN` (`0x0050`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn spawn_session(&self, req: &SessionSpawnReq) -> Result<LiveSessionInfo, String> {
+        self.call_json(CMD_SESSION_SPAWN, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn spawn_session(&self, _req: &SessionSpawnReq) -> Result<LiveSessionInfo, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_SESSION_READ` (`0x0053`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn read_session(&self, req: &SessionReadReq) -> Result<SessionReadResp, String> {
+        self.call_json(CMD_SESSION_READ, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn read_session(&self, _req: &SessionReadReq) -> Result<SessionReadResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_SESSION_WRITE` (`0x0052`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn write_session(&self, req: &SessionWriteReq) -> Result<(), String> {
+        self.call_raw_ack(CMD_SESSION_WRITE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn write_session(&self, _req: &SessionWriteReq) -> Result<(), String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_SESSION_KILL` (`0x0055`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn kill_session(&self, req: &SessionKillReq) -> Result<(), String> {
+        self.call_raw_ack(CMD_SESSION_KILL, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn kill_session(&self, _req: &SessionKillReq) -> Result<(), String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_APPROVAL_DECIDE` (`0x0061`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn decide_approval(
+        &self,
+        req: &ApprovalDecideReq,
+    ) -> Result<PendingApprovalRecord, String> {
+        self.call_json(CMD_APPROVAL_DECIDE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn decide_approval(
+        &self,
+        _req: &ApprovalDecideReq,
+    ) -> Result<PendingApprovalRecord, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_GATE_LIST` (`0x004A`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn list_gates(&self, run_id: &str) -> Result<Vec<GateRecord>, String> {
+        self.call_json(
+            CMD_GATE_LIST,
+            &GateListReq {
+                run_id: run_id.to_owned(),
+            },
+        )
+    }
+
+    #[cfg(not(unix))]
+    pub fn list_gates(&self, _run_id: &str) -> Result<Vec<GateRecord>, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Sends `CMD_GATE_RESOLVE` (`0x0049`) to `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn resolve_gate(&self, req: &GateResolveReq) -> Result<GateResolveResp, String> {
+        self.call_json(CMD_GATE_RESOLVE, req)
+    }
+
+    #[cfg(not(unix))]
+    pub fn resolve_gate(&self, _req: &GateResolveReq) -> Result<GateResolveResp, String> {
         Err("live UDS TUI client requires Unix".to_owned())
     }
 
@@ -1030,6 +1144,263 @@ impl DaemonBridge {
         }
     }
 
+    /// Executes control-plane slash commands (`/wt-*`, `/pty-*`, `/approve`, `/deny`, `/gates`, `/gate-resolve`).
+    pub fn dispatch_control_slash(&self, app: &mut TuiApp, line: &str) -> Result<String, String> {
+        let trimmed = line.trim();
+        let (cmd, rest) = trimmed
+            .split_once(char::is_whitespace)
+            .map(|(c, r)| (c, r.trim()))
+            .unwrap_or((trimmed, ""));
+        match cmd {
+            "/wt-create" => {
+                let parts: Vec<&str> = rest.split_whitespace().collect();
+                let slug = parts
+                    .first()
+                    .copied()
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| "usage: /wt-create <slug> [branch] [base_ref]".to_owned())?;
+                let branch = parts.get(1).copied().map(str::to_owned);
+                let base_ref = parts.get(2).copied().map(str::to_owned);
+                let rec = self.create_worktree(&WorktreeCreateReq {
+                    slug: slug.to_owned(),
+                    branch,
+                    base_ref,
+                    cow_seed: false,
+                })?;
+                let _ = Self::new(self.state_dir.clone()).sync_into(app);
+                let summary = app.scrub_text(&format!(
+                    "[srxd] wt created id={} slug={} branch={} state={}",
+                    rec.id,
+                    rec.slug,
+                    rec.branch,
+                    rec.card_state.as_str()
+                ));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/wt-card" => {
+                let parts: Vec<&str> = rest.split_whitespace().collect();
+                if parts.len() != 2 {
+                    return Err(
+                        "usage: /wt-card <worktree_id> <todo|in-progress|in-review|completed>"
+                            .to_owned(),
+                    );
+                }
+                let card_state = parse_worktree_card_state(parts[1])?;
+                let rec = self.update_worktree_card(&WorktreeCardUpdateReq {
+                    id: parts[0].to_owned(),
+                    card_state,
+                })?;
+                let _ = Self::new(self.state_dir.clone()).sync_into(app);
+                let summary = app.scrub_text(&format!(
+                    "[srxd] wt updated id={} slug={} state={}",
+                    rec.id,
+                    rec.slug,
+                    rec.card_state.as_str()
+                ));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/wt-remove" => {
+                let parts: Vec<&str> = rest.split_whitespace().collect();
+                let id = parts
+                    .first()
+                    .copied()
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| "usage: /wt-remove <worktree_id> [--force]".to_owned())?;
+                let force = parts.iter().skip(1).any(|p| *p == "--force");
+                self.remove_worktree(&WorktreeRemoveReq {
+                    id: id.to_owned(),
+                    force,
+                })?;
+                let _ = Self::new(self.state_dir.clone()).sync_into(app);
+                let summary = app.scrub_text(&format!("[srxd] wt removed id={id} force={force}"));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/pty-spawn" => {
+                let program = if rest.is_empty() {
+                    None
+                } else {
+                    Some(rest.to_owned())
+                };
+                let info = self.spawn_session(&SessionSpawnReq {
+                    worktree_id: None,
+                    cwd: None,
+                    program,
+                    args: Vec::new(),
+                    cols: Some(120),
+                    rows: Some(36),
+                })?;
+                let _ = Self::new(self.state_dir.clone()).sync_into(app);
+                let summary = app.scrub_text(&format!(
+                    "[srxd] pty spawned id={} program={} pid={}",
+                    info.session_id, info.program, info.pid
+                ));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/pty-write" => {
+                let Some((sid, payload)) = rest.split_once(char::is_whitespace) else {
+                    return Err("usage: /pty-write <session_id> <text...>".to_owned());
+                };
+                let text = payload.trim();
+                if text.is_empty() {
+                    return Err("usage: /pty-write <session_id> <text...>".to_owned());
+                }
+                let mut data_utf8 = text.to_owned();
+                data_utf8.push('\n');
+                if data_utf8.len() > 4096 {
+                    return Err("pty write payload exceeds 4096 bytes".to_owned());
+                }
+                self.write_session(&SessionWriteReq {
+                    session_id: sid.to_owned(),
+                    data_utf8,
+                })?;
+                let _ = Self::new(self.state_dir.clone()).sync_into(app);
+                let summary =
+                    app.scrub_text(&format!("[srxd] pty wrote {} bytes to {sid}", text.len() + 1));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/pty-read" => {
+                let parts: Vec<&str> = rest.split_whitespace().collect();
+                let sid = parts
+                    .first()
+                    .copied()
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| "usage: /pty-read <session_id> [after_seq]".to_owned())?;
+                let after_seq = match parts.get(1) {
+                    Some(raw) => raw
+                        .parse::<u64>()
+                        .map_err(|_| format!("invalid after_seq '{raw}'"))?,
+                    None => 0,
+                };
+                let resp = self.read_session(&SessionReadReq {
+                    session_id: sid.to_owned(),
+                    after_seq,
+                    max_bytes: Some(4096),
+                })?;
+                let scrubbed = app.scrub_text(&resp.data_utf8);
+                let single_line = sanitize_chat_excerpt(&scrubbed, 512);
+                let summary = app.scrub_text(&format!(
+                    "[srxd] pty read id={sid} next_seq={} alive={}: {single_line}",
+                    resp.next_seq, resp.alive
+                ));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/pty-kill" => {
+                let sid = rest
+                    .split_whitespace()
+                    .next()
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| "usage: /pty-kill <session_id>".to_owned())?;
+                self.kill_session(&SessionKillReq {
+                    session_id: sid.to_owned(),
+                })?;
+                let _ = Self::new(self.state_dir.clone()).sync_into(app);
+                let summary = app.scrub_text(&format!("[srxd] pty killed id={sid}"));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/approve" | "/deny" => {
+                let allow = cmd == "/approve";
+                let (approval_id, note) = match rest.split_once(char::is_whitespace) {
+                    Some((id, n)) => {
+                        let trimmed_note = n.trim();
+                        (
+                            id,
+                            (!trimmed_note.is_empty()).then(|| trimmed_note.to_owned()),
+                        )
+                    }
+                    None => (rest, None),
+                };
+                if approval_id.trim().is_empty() {
+                    return Err(format!("usage: {cmd} <approval_id> [note...]"));
+                }
+                let rec = self.decide_approval(&ApprovalDecideReq {
+                    approval_id: approval_id.to_owned(),
+                    allow,
+                    actor: "tui-operator".to_owned(),
+                    note,
+                })?;
+                let _ = Self::new(self.state_dir.clone()).sync_into(app);
+                let summary = app.scrub_text(&format!(
+                    "[srxd] approval id={} status={} title={}",
+                    rec.id, rec.status, rec.title
+                ));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/gates" => {
+                let run_id = rest
+                    .split_whitespace()
+                    .next()
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| "usage: /gates <run_id>".to_owned())?;
+                let gates = self.list_gates(run_id)?;
+                let mut parts = Vec::new();
+                for g in gates.iter().take(8) {
+                    let st = match g.status {
+                        GateStatus::Open => "open",
+                        GateStatus::Resolved => "resolved",
+                    };
+                    let dec = g.decision.as_deref().unwrap_or("-");
+                    parts.push(format!("{} [{st}:{dec}] {}", g.id, g.question));
+                }
+                let body = if parts.is_empty() {
+                    "none".to_owned()
+                } else {
+                    parts.join(" | ")
+                };
+                let summary = app.scrub_text(&format!(
+                    "[srxd] gates run={run_id} count={}: {body}",
+                    gates.len()
+                ));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            "/gate-resolve" => {
+                let mut it = rest.splitn(3, char::is_whitespace);
+                let gate_id = it.next().filter(|s| !s.is_empty()).ok_or_else(|| {
+                    "usage: /gate-resolve <gate_id> <decision> [note...]".to_owned()
+                })?;
+                let decision = it.next().filter(|s| !s.is_empty()).ok_or_else(|| {
+                    "usage: /gate-resolve <gate_id> <decision> [note...]".to_owned()
+                })?;
+                let note = it
+                    .next()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let resp = self.resolve_gate(&GateResolveReq {
+                    gate_id: gate_id.to_owned(),
+                    actor: "tui-operator".to_owned(),
+                    decision: decision.to_owned(),
+                    note,
+                })?;
+                let _ = Self::new(self.state_dir.clone()).sync_into(app);
+                let st = match resp.gate.status {
+                    GateStatus::Open => "open",
+                    GateStatus::Resolved => "resolved",
+                };
+                let summary = app.scrub_text(&format!(
+                    "[srxd] gate id={} status={st} decision={} conflict={}",
+                    resp.gate.id,
+                    resp.gate.decision.as_deref().unwrap_or("-"),
+                    resp.conflict
+                ));
+                app.push_chat_line(&summary);
+                Ok(summary)
+            }
+            _ => Err(
+                "usage: /wt-create, /wt-card, /wt-remove, /pty-spawn, /pty-write, /pty-read, /pty-kill, /approve, /deny, /gates, or /gate-resolve"
+                    .to_owned(),
+            ),
+        }
+    }
+
     #[cfg(unix)]
     fn call_empty_json<Resp: serde::de::DeserializeOwned>(
         &self,
@@ -1057,6 +1428,48 @@ impl DaemonBridge {
         let raw = client.call_raw(kind, body).map_err(|e| e.to_string())?;
         serde_json::from_slice(&raw).map_err(|e| format!("invalid srxd response JSON: {e}"))
     }
+
+    #[cfg(unix)]
+    fn call_raw_ack<Req: serde::Serialize>(&self, kind: u16, req: &Req) -> Result<(), String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd at {}: {e}", sock.display()))?;
+        let body = serde_json::to_vec(req).map_err(|e| e.to_string())?;
+        let _ = client.call_raw(kind, body).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+fn parse_worktree_card_state(raw: &str) -> Result<WorktreeCardState, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "todo" => Ok(WorktreeCardState::Todo),
+        "in-progress" | "in_progress" => Ok(WorktreeCardState::InProgress),
+        "in-review" | "in_review" => Ok(WorktreeCardState::InReview),
+        "completed" | "done" => Ok(WorktreeCardState::Completed),
+        other => Err(format!(
+            "invalid worktree state '{other}'; expected todo, in-progress, in-review, or completed"
+        )),
+    }
+}
+
+fn sanitize_chat_excerpt(raw: &str, max_bytes: usize) -> String {
+    let mut out = String::with_capacity(raw.len().min(max_bytes));
+    for ch in raw.chars() {
+        let piece = if ch == '\r' {
+            continue;
+        } else if ch == '\n' || ch == '\t' {
+            ' '
+        } else if ch.is_control() {
+            continue;
+        } else {
+            ch
+        };
+        if out.len() + piece.len_utf8() > max_bytes {
+            break;
+        }
+        out.push(piece);
+    }
+    out.trim().to_owned()
 }
 
 fn parse_action_risk(raw: &str) -> Result<ActionRisk, String> {

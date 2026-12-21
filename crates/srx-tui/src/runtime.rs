@@ -421,6 +421,16 @@ pub fn dispatch_submitted_line(
                 app.push_chat_line("[srxd] Standalone mode (no --state-dir configured).");
             }
         }
+        "/wt-create" | "/wt-card" | "/wt-remove" | "/pty-spawn" | "/pty-write" | "/pty-read"
+        | "/pty-kill" | "/approve" | "/deny" | "/gates" | "/gate-resolve" => {
+            if let Some(b) = bridge {
+                if let Err(e) = b.dispatch_control_slash(app, trimmed) {
+                    app.push_chat_line(&format!("[srxd] {e}"));
+                }
+            } else {
+                app.push_chat_line("[srxd] Standalone mode (no --state-dir configured).");
+            }
+        }
         "/plan-create" | "/plan-status" | "/plan-dep" => {
             if let Some(b) = bridge {
                 if let Err(e) = b.dispatch_plan_slash(app, trimmed) {

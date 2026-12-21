@@ -1,0 +1,397 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Live `srxd` and mock-UDS control-plane slash-command integration tests for `srx-tui`.
+
+#[cfg(unix)]
+mod unix_tui_live_control_tests {
+    use srx_kernel::PathRedactionContext;
+    use srx_proto::{
+        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_RUN_LIST,
+        CMD_SESSION_LIST, CMD_WORKTREE_LIST, FrameFlags, GateCreateReq, GateRecord,
+        KIND_CLIENT_HELLO, KIND_SERVER_HELLO, LocalRpcClient, PendingApprovalRecord, ProtoVersion,
+        RpcEnvelope, RunCreateReq, SocketPlane, StreamSeqTracker, read_wire_frame,
+        write_wire_frame,
+    };
+    use srx_tui::{DaemonBridge, TuiApp, dispatch_submitted_line};
+    use std::fs;
+    use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
+    use std::process::{Child, Command};
+    use std::thread;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    const FAKE_SECRET: &str = "sk-1234567890abcdefghijklmnop";
+
+    struct ChildGuard(Child);
+
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-{tag}-{nanos}"));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {tag}: {e}"));
+        dir
+    }
+
+    fn find_srxd() -> Option<PathBuf> {
+        let exe = std::env::current_exe().ok()?;
+        for ancestor in exe.ancestors() {
+            let candidate = ancestor.join("srxd");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    fn extract_kv<'a>(line: &'a str, key: &str) -> Option<&'a str> {
+        let prefix = format!("{key}=");
+        line.split_whitespace()
+            .find_map(|tok| tok.strip_prefix(&prefix))
+    }
+
+    #[test]
+    fn live_srxd_tui_worktree_pty_and_gate_slash_commands() {
+        let Some(srxd_bin) = find_srxd() else {
+            eprintln!("skipping live_control_e2e: sibling srxd binary not yet built");
+            return;
+        };
+
+        let state_dir = temp_dir("tc-s");
+        let work_dir = temp_dir("tc-w");
+
+        assert!(
+            Command::new("git")
+                .args(["init", "-q"])
+                .current_dir(&work_dir)
+                .status()
+                .unwrap_or_else(|e| panic!("git init: {e}"))
+                .success()
+        );
+        for (k, v) in [
+            ("user.name", "Sharbh Test"),
+            ("user.email", "test@sharbh.dev"),
+        ] {
+            assert!(
+                Command::new("git")
+                    .args(["config", k, v])
+                    .current_dir(&work_dir)
+                    .status()
+                    .unwrap_or_else(|e| panic!("git config {k}: {e}"))
+                    .success()
+            );
+        }
+        fs::write(work_dir.join("README.md"), "base\n")
+            .unwrap_or_else(|e| panic!("write README: {e}"));
+        assert!(
+            Command::new("git")
+                .args(["add", "README.md"])
+                .current_dir(&work_dir)
+                .status()
+                .unwrap_or_else(|e| panic!("git add: {e}"))
+                .success()
+        );
+        assert!(
+            Command::new("git")
+                .args(["commit", "-q", "-m", "init"])
+                .current_dir(&work_dir)
+                .status()
+                .unwrap_or_else(|e| panic!("git commit: {e}"))
+                .success()
+        );
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args([
+                    "--state-dir",
+                    &state_dir.to_string_lossy(),
+                    "--workspace",
+                    &work_dir.to_string_lossy(),
+                ])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !sock.exists() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert!(sock.exists(), "srxd client.sock did not appear");
+
+        let bridge = DaemonBridge::new(state_dir.clone());
+        let mut app = TuiApp::new();
+        let ctx = PathRedactionContext::default();
+
+        // 1. Worktree create -> card update -> remove.
+        dispatch_submitted_line(
+            &mut app,
+            "/wt-create tui-wt",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let wt_line = app.chat_lines.last().cloned().unwrap_or_default();
+        let wt_id = extract_kv(&wt_line, "id")
+            .unwrap_or_else(|| panic!("missing wt id in: {wt_line}"))
+            .to_owned();
+        assert!(
+            app.sessions.iter().any(|s| s == "wt:tui-wt [todo]"),
+            "sessions={:?}",
+            app.sessions
+        );
+
+        dispatch_submitted_line(
+            &mut app,
+            &format!("/wt-card {wt_id} in-progress"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        assert!(
+            app.sessions.iter().any(|s| s == "wt:tui-wt [in-progress]"),
+            "sessions={:?}",
+            app.sessions
+        );
+
+        dispatch_submitted_line(
+            &mut app,
+            &format!("/wt-remove {wt_id} --force"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let rm_line = app.chat_lines.last().cloned().unwrap_or_default();
+        assert!(rm_line.contains("wt removed"), "rm_line={rm_line}");
+
+        // 2. Live PTY spawn -> write -> poll read -> kill.
+        dispatch_submitted_line(
+            &mut app,
+            "/pty-spawn /bin/sh",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let spawn_line = app.chat_lines.last().cloned().unwrap_or_default();
+        let sid = extract_kv(&spawn_line, "id")
+            .unwrap_or_else(|| panic!("missing sid in: {spawn_line}"))
+            .to_owned();
+
+        dispatch_submitted_line(
+            &mut app,
+            &format!("/pty-write {sid} echo SHARBH_TUI_PTY_OK"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let mut saw_marker = false;
+        let read_deadline = Instant::now() + Duration::from_secs(3);
+        while Instant::now() < read_deadline {
+            dispatch_submitted_line(
+                &mut app,
+                &format!("/pty-read {sid}"),
+                &ctx,
+                Some(&work_dir),
+                Some(&bridge),
+            );
+            let last = app.chat_lines.last().cloned().unwrap_or_default();
+            if last.contains("SHARBH_TUI_PTY_OK") {
+                saw_marker = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(80));
+        }
+        assert!(saw_marker, "did not observe SHARBH_TUI_PTY_OK from PTY");
+
+        dispatch_submitted_line(
+            &mut app,
+            &format!("/pty-kill {sid}"),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let kill_line = app.chat_lines.last().cloned().unwrap_or_default();
+        assert!(kill_line.contains("pty killed"), "kill_line={kill_line}");
+
+        // 3. Run + Decision Gate list -> resolve.
+        let run = bridge
+            .create_run(&RunCreateReq {
+                name: "tui-gate-run".to_owned(),
+                worktree_id: None,
+                max_depth: Some(2),
+            })
+            .unwrap_or_else(|e| panic!("create run: {e}"));
+        let mut rpc = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .unwrap_or_else(|e| panic!("connect rpc: {e}"));
+        let gate_raw = rpc
+            .call_raw(
+                CMD_GATE_CREATE,
+                serde_json::to_vec(&GateCreateReq {
+                    run_id: run.id.clone(),
+                    task_id: None,
+                    question: "Approve TUI parity?".to_owned(),
+                    options: vec!["approve".to_owned(), "reject".to_owned()],
+                })
+                .unwrap_or_default(),
+            )
+            .unwrap_or_else(|e| panic!("gate create: {e}"));
+        let gate: GateRecord =
+            serde_json::from_slice(&gate_raw).unwrap_or_else(|e| panic!("decode gate: {e}"));
+
+        dispatch_submitted_line(
+            &mut app,
+            &format!("/gates {}", run.id),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let gates_line = app.chat_lines.last().cloned().unwrap_or_default();
+        assert!(
+            gates_line.contains("Approve TUI parity?"),
+            "gates_line={gates_line}"
+        );
+
+        dispatch_submitted_line(
+            &mut app,
+            &format!("/gate-resolve {} approve verified", gate.id),
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let resolved_line = app.chat_lines.last().cloned().unwrap_or_default();
+        assert!(
+            resolved_line.contains("status=resolved")
+                && resolved_line.contains("decision=approve")
+                && resolved_line.contains("conflict=false"),
+            "resolved_line={resolved_line}"
+        );
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
+
+    #[test]
+    fn mock_uds_tui_approval_decide_and_secret_scrubbing() {
+        let state_dir = temp_dir("tc-m");
+        let sock_path = state_dir.join("client.sock");
+        let listener =
+            UnixListener::bind(&sock_path).unwrap_or_else(|e| panic!("bind mock uds: {e}"));
+        thread::spawn(move || {
+            for conn in listener.incoming().flatten() {
+                thread::spawn(move || {
+                    let mut stream = conn;
+                    let mut rx = StreamSeqTracker::new();
+                    let Ok((_h, hello)) = read_wire_frame(&mut stream, true, &mut rx) else {
+                        return;
+                    };
+                    if hello.kind != KIND_CLIENT_HELLO {
+                        return;
+                    }
+                    let mut sh_bytes = Vec::with_capacity(36);
+                    sh_bytes.extend_from_slice(&[1u8, 0u8]);
+                    sh_bytes.extend_from_slice(&[9u8; 32]);
+                    sh_bytes.extend_from_slice(&[0u8, 0u8]);
+                    let sh = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: KIND_SERVER_HELLO,
+                        body_bytes: sh_bytes,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::empty(),
+                        0,
+                        &sh,
+                        true,
+                    )
+                    .is_err()
+                    {
+                        return;
+                    }
+                    if read_wire_frame(&mut stream, true, &mut rx).is_err() {
+                        return;
+                    }
+                    let mut tx_seq = 1u64;
+                    while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut rx) {
+                        let body_bytes = match env.kind {
+                            CMD_WORKTREE_LIST | CMD_SESSION_LIST | CMD_RUN_LIST
+                            | CMD_APPROVAL_LIST => b"[]".to_vec(),
+                            CMD_APPROVAL_DECIDE => {
+                                let req: ApprovalDecideReq = serde_json::from_slice(
+                                    &env.body_bytes,
+                                )
+                                .unwrap_or(ApprovalDecideReq {
+                                    approval_id: "unknown".to_owned(),
+                                    allow: false,
+                                    actor: "none".to_owned(),
+                                    note: None,
+                                });
+                                let status = if req.allow { "approved" } else { "denied" };
+                                serde_json::to_vec(&PendingApprovalRecord {
+                                    id: req.approval_id,
+                                    session_id: Some("s1".to_owned()),
+                                    title: format!("Action token={FAKE_SECRET}"),
+                                    scope: "shell".to_owned(),
+                                    status: status.to_owned(),
+                                    created_ns: 1,
+                                    decided_ns: Some(2),
+                                })
+                                .unwrap_or_default()
+                            }
+                            _ => b"{}".to_vec(),
+                        };
+                        let resp = RpcEnvelope {
+                            proto_version: ProtoVersion::CURRENT,
+                            kind: env.kind,
+                            body_bytes,
+                            ext_bytes: Vec::new(),
+                        };
+                        if write_wire_frame(
+                            &mut stream,
+                            SocketPlane::Client,
+                            FrameFlags::RESPONSE,
+                            tx_seq,
+                            &resp,
+                            false,
+                        )
+                        .is_err()
+                        {
+                            break;
+                        }
+                        tx_seq += 1;
+                    }
+                });
+            }
+        });
+
+        let bridge = DaemonBridge::new(state_dir.clone());
+        let mut app = TuiApp::new();
+        let ctx = PathRedactionContext::default();
+
+        dispatch_submitted_line(&mut app, "/approve ap-1 ship it", &ctx, None, Some(&bridge));
+        let ap_line = app.chat_lines.last().cloned().unwrap_or_default();
+        assert!(ap_line.contains("status=approved"), "ap_line={ap_line}");
+        assert!(!ap_line.contains(FAKE_SECRET), "leaked secret: {ap_line}");
+
+        dispatch_submitted_line(&mut app, "/deny ap-2 blocked", &ctx, None, Some(&bridge));
+        let deny_line = app.chat_lines.last().cloned().unwrap_or_default();
+        assert!(deny_line.contains("status=denied"), "deny_line={deny_line}");
+        assert!(
+            !deny_line.contains(FAKE_SECRET),
+            "leaked secret: {deny_line}"
+        );
+
+        let _ = fs::remove_dir_all(&state_dir);
+    }
+}
