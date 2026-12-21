@@ -1114,7 +1114,9 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             ("prangri/wave2/sbc/sbc.sn", "prangri"),
             ("shulni/crates/srx-sn/wave3/runtime/runtime.sn", "shulni"),
             ("shulni/crates/srx-sn/wave4/stage2/lexer.sn", "shulni"),
+            ("shulni/crates/srx-sn/wave4/stage2/parser.sn", "shulni"),
         ];
+        let mut corpus_paths = Vec::with_capacity(corpus.len());
         for (rel, sub) in corpus {
             let full = require_submodule_file(repo_root, rel, sub)?;
             let out_b = Command::new(&s2b_bin)
@@ -1135,10 +1137,92 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
                     "G8 Stage 2b vs Stage 2c lex manifest mismatch on {rel}."
                 ));
             }
+            corpus_paths.push(full);
         }
 
+        let parser_sn = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/parser.sn",
+            "shulni",
+        )?;
+        let parser_tracked_h = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/abi/parser.h",
+            "shulni",
+        )?;
+        let parser_driver_c = require_submodule_file(
+            repo_root,
+            "shulni/crates/srx-sn/wave4/stage2/parser_driver.c",
+            "shulni",
+        )?;
+        let parser_out_dir = tmp_root.join("parser_out");
+        let parser_abi_dir = tmp_root.join("parser_abi");
+
+        run_cmd(
+            Command::new(&sn_bin)
+                .args(["fmt", "--check"])
+                .arg(&parser_sn),
+            "srx-sn fmt --check wave4/stage2/parser.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin).arg("check").arg(&parser_sn),
+            "srx-sn check wave4/stage2/parser.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin)
+                .args(["emit-c11", "--out-dir"])
+                .arg(&parser_out_dir)
+                .args(["--abi-dir"])
+                .arg(&parser_abi_dir)
+                .arg(&parser_sn),
+            "srx-sn emit-c11 wave4/stage2/parser.sn",
+        )?;
+        let parser_gen_h = fs::read(parser_abi_dir.join("parser.h"))
+            .map_err(|e| format!("Failed reading generated parser.h: {e}"))?;
+        let parser_ref_h = fs::read(&parser_tracked_h).map_err(|e| {
+            format!(
+                "Failed reading tracked '{}': {e}",
+                parser_tracked_h.display()
+            )
+        })?;
+        if parser_gen_h != parser_ref_h {
+            return Err(
+                "ABI drift (G16): generated parser.h differs from tracked shulni/crates/srx-sn/wave4/stage2/abi/parser.h."
+                    .to_owned(),
+            );
+        }
+        let parser_bin = tmp_root.join(format!("stage2_parser{}", std::env::consts::EXE_SUFFIX));
+        run_cmd(
+            Command::new(&cc)
+                .args([
+                    "-O2",
+                    "-std=c11",
+                    "-pedantic-errors",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-ffp-contract=off",
+                    "-fsanitize=undefined",
+                    "-I",
+                ])
+                .arg(&parser_abi_dir)
+                .arg(parser_out_dir.join("parser.c"))
+                .arg(&parser_driver_c)
+                .args(["-o"])
+                .arg(&parser_bin),
+            &format!("{cc} compile Wave 4 Stage 2 parser"),
+        )?;
+        let mut parser_cmd = Command::new(&parser_bin);
+        for path in &corpus_paths {
+            parser_cmd.arg(path);
+        }
+        run_cmd(
+            &mut parser_cmd,
+            "run Wave 4 Stage 2 parser UBSan self-check",
+        )?;
+
         println!(
-            "OK: Wave 4 G8 Stage 2 bootstrap fixed-point verified (files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
+            "OK: Wave 4 G8 Stage 2 bootstrap fixed-point and parser.sn UBSan self-check verified (files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
             corpus.len()
         );
         Ok(())
